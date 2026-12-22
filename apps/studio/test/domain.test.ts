@@ -165,6 +165,9 @@ describe("step state machine (TRD §6), every status × event", () => {
     },
     approved: {
       upstream_approved: { to: "stale" },
+      // FR-PL-6: the owner revises an approved step.
+      edit: { to: "approved", saveEditAsVersion: true, staleDownstream: true },
+      regenerate: { to: "pending", newVersion: true },
     },
     stale: {
       rerun: { to: "pending", newVersion: true },

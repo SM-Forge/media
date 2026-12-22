@@ -8,6 +8,7 @@ import {
   VoiceOutput,
   FinalOutput,
   type GateAction,
+  type Mode,
   type Step,
   type StepKind,
   type VideoDetail,
@@ -97,6 +98,11 @@ export function VideoPage() {
   const steps = v ? latestSteps(v) : [];
   const open = v?.status === "in_progress";
   const atGate = steps.find((s) => s.status === "waiting_owner");
+  const [revising, setRevising] = useState<string | null>(null);
+  // Once its new version exists, the revised step is no longer the latest.
+  const revised = open
+    ? steps.find((s) => s.id === revising && s.status === "approved")
+    : undefined;
   const failed = steps.find((s) => s.status === "failed");
   const pack = steps.find(
     (s) => s.kind === "publish_pack" && s.status === "approved",
@@ -119,6 +125,9 @@ export function VideoPage() {
                 <th scope="col">Step</th>
                 <th scope="col">Version</th>
                 <th scope="col">Status</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -127,11 +136,31 @@ export function VideoPage() {
                   <td>{STEP_LABELS[s.kind]}</td>
                   <td>v{s.version}</td>
                   <td>{STEP_STATUS_LABELS[s.status]}</td>
+                  <td>
+                    {open && s.status === "approved" && hasJob(s.kind) && (
+                      <button
+                        type="button"
+                        aria-label={`Revise the ${STEP_LABELS[s.kind].toLowerCase()}`}
+                        onClick={() => setRevising(s.id)}
+                      >
+                        Revise
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {open && atGate && <Gate key={atGate.id} video={v} step={atGate} />}
+          {revised ? (
+            <Gate
+              key={revised.id}
+              video={v}
+              step={revised}
+              onClose={() => setRevising(null)}
+            />
+          ) : (
+            open && atGate && <Gate key={atGate.id} video={v} step={atGate} />
+          )}
           {open && failed && <Failed key={failed.id} video={v} step={failed} />}
           {v.status === "done" && pack && <PublishPack video={v} step={pack} />}
           {v.status === "rejected" && atGate?.comment && (
@@ -163,8 +192,22 @@ function withHook(script: ScriptOutput, hook: number): ScriptOutput {
   };
 }
 
-/** PRD FR-PL-3, FR-PL-7, FR-PL-8: inputs, output, diff and rationale, then approve, edit, regenerate or reject. */
-function Gate({ video, step }: { video: VideoDetail; step: Step }) {
+/**
+ * PRD FR-PL-3, FR-PL-7, FR-PL-8: inputs, output, diff and rationale, then
+ * approve, edit, regenerate or reject. With `onClose`, the step is already
+ * approved and the owner revises it (FR-PL-6): an edit or a regeneration
+ * makes a new version, and its approval makes every later step stale.
+ */
+function Gate({
+  video,
+  step,
+  onClose,
+}: {
+  video: VideoDetail;
+  step: Step;
+  onClose?: () => void;
+}) {
+  const revising = onClose !== undefined;
   const api = useApi();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -184,6 +227,11 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
       queryClient.setQueryData(["video", video.id], updated);
       await queryClient.invalidateQueries({ queryKey: ["videos"] });
     },
+  });
+  const mode = useMutation({
+    mutationFn: (m: Mode | null) => api.setStepMode(step.id, m),
+    onSuccess: (updated) =>
+      queryClient.setQueryData(["video", video.id], updated),
   });
   const diff = useQuery({
     queryKey: ["diff", step.id],
@@ -208,8 +256,15 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
   return (
     <section aria-labelledby="gate" className="gate">
       <h2 id="gate">
-        {STEP_LABELS[step.kind]} v{step.version}: your review
+        {STEP_LABELS[step.kind]} v{step.version}:{" "}
+        {revising ? "revise" : "your review"}
       </h2>
+      {revising && (
+        <p>
+          Edit or regenerate this approved step. Its new approved version makes
+          every later step stale, and they run again from it.
+        </p>
+      )}
       {step.comment && (
         <p>
           <strong>Your comment for this version:</strong> {step.comment}
@@ -319,22 +374,40 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
           </>
         ) : (
           <>
-            <button
-              type="button"
-              onClick={() =>
-                act.mutate(
-                  script && hook !== script.chosenHook
-                    ? { action: "edit", output: withHook(script, hook) }
-                    : { action: "approve" },
-                )
-              }
-              disabled={act.isPending}
-            >
-              Approve
-            </button>
+            {!revising && (
+              <button
+                type="button"
+                onClick={() =>
+                  act.mutate(
+                    script && hook !== script.chosenHook
+                      ? { action: "edit", output: withHook(script, hook) }
+                      : { action: "approve" },
+                  )
+                }
+                disabled={act.isPending}
+              >
+                Approve
+              </button>
+            )}
+            {revising && script && hook !== script.chosenHook && (
+              <button
+                type="button"
+                onClick={() =>
+                  act.mutate({ action: "edit", output: withHook(script, hook) })
+                }
+                disabled={act.isPending}
+              >
+                Use this hook
+              </button>
+            )}
             {hasJob(step.kind) && isEditable(step.kind) && (
               <button type="button" onClick={() => setEditing(true)}>
                 Edit
+              </button>
+            )}
+            {revising && (
+              <button type="button" onClick={onClose}>
+                Close
               </button>
             )}
           </>
@@ -361,27 +434,45 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
           </button>
         </fieldset>
       )}
-      <fieldset>
-        <legend>Reject</legend>
-        <label className="field">
-          <span>Reason (optional)</span>
-          <input
-            name="reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          className="danger"
-          onClick={() =>
-            act.mutate({ action: "reject", reason: reason.trim() || null })
+      <label className="field">
+        <span>Mode of this step&apos;s next versions</span>
+        <select
+          name="mode"
+          value={step.modeOverride ?? ""}
+          disabled={mode.isPending}
+          onChange={(e) =>
+            mode.mutate(e.target.value === "" ? null : (e.target.value as Mode))
           }
-          disabled={act.isPending}
         >
-          Reject video
-        </button>
-      </fieldset>
+          <option value="">The channel&apos;s default</option>
+          <option value="manual">Manual: stop at the gate</option>
+          <option value="auto">Auto: approve with no gate</option>
+        </select>
+      </label>
+      <Problems error={mode.error} />
+      {!revising && (
+        <fieldset>
+          <legend>Reject</legend>
+          <label className="field">
+            <span>Reason (optional)</span>
+            <input
+              name="reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="danger"
+            onClick={() =>
+              act.mutate({ action: "reject", reason: reason.trim() || null })
+            }
+            disabled={act.isPending}
+          >
+            Reject video
+          </button>
+        </fieldset>
+      )}
     </section>
   );
 }

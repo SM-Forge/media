@@ -202,7 +202,14 @@ Every scene exports:
 | `waiting_owner`      | reject                                       | video becomes `rejected` |
 | `failed`             | owner retries                                | `pending`                |
 | `approved`           | an upstream step gets a new approved version | `stale`, then `pending`  |
+| `approved`           | owner revises: edit (video in progress)      | `approved` (new version) |
+| `approved`           | owner revises: regenerate (comment)          | `pending` (new version)  |
 
+- Revising an approved step is how a step gets a new approved version once
+  later steps exist (FR-PL-6). A stale step re-runs when the pipeline reaches
+  it again; in manual mode its new version stops at its gate.
+- A step's own mode (`mode_override`) is set from its gate and carries over to
+  its next versions.
 - Mode resolution: see PRD FR-PL-4. Implement it as a pure function and test it
   exhaustively.
 - Retries: 2 automatic retries with exponential backoff, then `failed`.

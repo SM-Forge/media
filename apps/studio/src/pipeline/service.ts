@@ -2,6 +2,7 @@ import {
   STEP_KINDS,
   STEP_OUTPUTS,
   type GateAction,
+  type Mode,
   type StepDiff,
   type StepKind,
 } from "@media/schema";
@@ -91,6 +92,7 @@ export class PipelineService {
               status: next.to,
               input: row.input,
               output: output.data,
+              modeOverride: row.modeOverride,
             })
             .returning();
           await markDownstreamStale(tx, edited!);
@@ -128,6 +130,22 @@ export class PipelineService {
       return { videoId: row.videoId, enqueue: id };
     });
     return this.finish(after);
+  }
+
+  /**
+   * FR-PL-4: the step's own mode (null: the channel default). It applies to
+   * the step's next versions (a regeneration, a re-run); it does not pass a
+   * gate that is already open. Returns its video's id.
+   */
+  async setMode(stepId: string, mode: Mode | null): Promise<string> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.current(tx, stepId);
+      await tx
+        .update(step)
+        .set({ modeOverride: mode })
+        .where(eq(step.id, row.id));
+      return row.videoId;
+    });
   }
 
   /**
@@ -174,6 +192,7 @@ export class PipelineService {
             kind,
             version: row ? row.version + 1 : 1,
             input,
+            modeOverride: row?.modeOverride ?? null,
           })
           .returning();
         if (hasJob(kind)) return created!.id;
@@ -286,6 +305,7 @@ async function newVersion(
       version: row.version + 1,
       input,
       comment,
+      modeOverride: row.modeOverride,
     })
     .returning({ id: step.id });
   return created!.id;

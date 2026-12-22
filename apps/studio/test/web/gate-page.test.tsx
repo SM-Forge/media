@@ -541,3 +541,82 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
   await until(() => expect(link(zipLink)).toBeTruthy());
   expect(text()).not.toContain("your review");
 });
+
+test("the Settings page switches global auto on and off (FR-PL-5)", async () => {
+  await render(api, "/settings");
+  await until(() => expect(heading()).toBe("Settings"));
+  expect(link("Settings")?.getAttribute("aria-current")).toBe("page");
+  const box = () => field("globalAuto");
+  await until(() => expect(box().checked).toBe(false));
+  expect(text()).toContain("Off: each step follows its own mode");
+  await click(box());
+  await until(() => expect(box().checked).toBe(true));
+  expect((await api.settings()).globalAuto).toBe(true);
+  expect(text()).toContain("A gate that is already open stays open.");
+  await click(box());
+  await until(() => expect(box().checked).toBe(false));
+  expect((await api.settings()).globalAuto).toBe(false);
+});
+
+test("an approved step is revised from the steps table; its new version makes the later ones stale (FR-PL-4, FR-PL-6)", async () => {
+  const id = await atGate("Gate revise");
+  await api.gate((await research(id)).id, { action: "approve" });
+  const latest = async (kind: string) =>
+    (await api.video(id)).steps.filter((s) => s.kind === kind).at(-1)!;
+  const script = fixture("script/en-script");
+  script.sections.at(-1).text =
+    "Comment GATE and I will send you the full list.";
+  await work((await latest("script")).id, script);
+
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Script v1: your review"));
+  // The gate sets the step's own mode, for its next versions.
+  await type(field<HTMLSelectElement>("mode"), "auto");
+  await until(async () =>
+    expect((await latest("script")).modeOverride).toBe("auto"),
+  );
+
+  // Only steps with a job can be revised: the research, not the topic.
+  expect(
+    [...document.querySelectorAll("button")].filter(
+      (b) => b.textContent === "Revise",
+    ),
+  ).toHaveLength(1);
+  await click(button("Revise"));
+  await until(() => expect(text()).toContain("Research v1: revise"));
+  expect(button("Approve")).toBeFalsy();
+  expect(button("Reject video")).toBeFalsy();
+  await click(button("Close"));
+  await until(() => expect(text()).toContain("Script v1: your review"));
+
+  await click(button("Revise"));
+  await until(() => expect(text()).toContain("Research v1: revise"));
+  await type(field<HTMLTextAreaElement>("comment"), "Mention beginners.");
+  await click(button("Regenerate"));
+  await until(() => expect(text()).toContain("Script v1: your review"));
+  const v2 = await latest("research");
+  expect([v2.version, v2.status, v2.comment]).toEqual([
+    2,
+    "running",
+    "Mention beginners.",
+  ]);
+
+  await work(v2.id, { ...brief, avoid: ["Do not shame beginners."] });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Research v2: your review"));
+  await click(button("Approve"));
+  await until(() => expect(text()).toContain("Scriptv2Running"));
+  const scripts = (await api.video(id)).steps.filter(
+    (s) => s.kind === "script",
+  );
+  expect(
+    scripts.map((s) => [s.version, s.status, s.stale, s.modeOverride]),
+  ).toEqual([
+    [1, "stale", true, "auto"],
+    [2, "running", false, "auto"],
+  ]);
+  expect(scripts[1]!.input).toMatchObject({
+    brief: { ...brief, avoid: ["Do not shame beginners."] },
+  });
+});
