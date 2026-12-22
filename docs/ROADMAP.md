@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | Phase 0: P0-03 (#11, T4 render), P0-04 (#12, T1a voice), then P0-05 (#13); V1-02 (#15) is unblocked by T5                                         |
-| **Next**             | V1-02 → V1-03 → V1-04 …; V1-08 after V1-02; R0-05 (#8) once R0-03 (#57) is merged                                                                 |
-| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                |
-| **Last session**     | 2026-12-22: M0 done except the guardrail PRs. P0-01 merged (#59). P0-02: T5 PASS, 10/10 valid runs for `claude` and `codex` (`docs/phase0/T5.md`) |
+|                      |                                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | P0-04 (#12, T1a voice engines), then P0-05 (#13)                                                                                                                                          |
+| **Next**             | V1-03 (#16) → V1-04 …; V1-08 (#21); V1-13 (#26) after V1-02; R0-05 (#8) once R0-03 (#57) is merged                                                                                        |
+| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                        |
+| **Last session**     | 2026-12-22: P0-02 T5 PASS (#60). V1-02 schema package (#61). P0-03 T4 PASS: 60 s reel in 69.5 s on `linux-cpu` (4 CPUs/6 GB), 171 s on the Mac; TRD §8 checks green (`docs/phase0/T4.md`) |
 
 ## Owner checkpoints (all human input is grouped here)
 

@@ -1,0 +1,792 @@
+[
+  {
+    "text": "Git",
+    "startMs": 30,
+    "endMs": 240
+  },
+  {
+    "text": "does",
+    "startMs": 240,
+    "endMs": 530
+  },
+  {
+    "text": "not",
+    "startMs": 530,
+    "endMs": 760
+  },
+  {
+    "text": "store",
+    "startMs": 760,
+    "endMs": 1140
+  },
+  {
+    "text": "your",
+    "startMs": 1140,
+    "endMs": 1440
+  },
+  {
+    "text": "changes.",
+    "startMs": 1440,
+    "endMs": 2160
+  },
+  {
+    "text": "It",
+    "startMs": 2160,
+    "endMs": 2400
+  },
+  {
+    "text": "stores",
+    "startMs": 2400,
+    "endMs": 2910
+  },
+  {
+    "text": "snapshots.",
+    "startMs": 2910,
+    "endMs": 3880
+  },
+  {
+    "text": "Here",
+    "startMs": 3880,
+    "endMs": 4130
+  },
+  {
+    "text": "is",
+    "startMs": 4130,
+    "endMs": 4250
+  },
+  {
+    "text": "what",
+    "startMs": 4250,
+    "endMs": 4500
+  },
+  {
+    "text": "really",
+    "startMs": 4500,
+    "endMs": 4880
+  },
+  {
+    "text": "happens",
+    "startMs": 4880,
+    "endMs": 5360
+  },
+  {
+    "text": "inside",
+    "startMs": 5360,
+    "endMs": 6040
+  },
+  {
+    "text": "the",
+    "startMs": 6040,
+    "endMs": 6070
+  },
+  {
+    "text": ".git",
+    "startMs": 6070,
+    "endMs": 6520
+  },
+  {
+    "text": "folder.",
+    "startMs": 6520,
+    "endMs": 7240
+  },
+  {
+    "text": "Git",
+    "startMs": 7240,
+    "endMs": 7480
+  },
+  {
+    "text": "is",
+    "startMs": 7480,
+    "endMs": 7600
+  },
+  {
+    "text": "a",
+    "startMs": 7600,
+    "endMs": 7670
+  },
+  {
+    "text": "content",
+    "startMs": 7670,
+    "endMs": 8190
+  },
+  {
+    "text": "addressable",
+    "startMs": 8190,
+    "endMs": 9000
+  },
+  {
+    "text": "file",
+    "startMs": 9000,
+    "endMs": 9400
+  },
+  {
+    "text": "system.",
+    "startMs": 9400,
+    "endMs": 10000
+  },
+  {
+    "text": "Every",
+    "startMs": 10000,
+    "endMs": 10420
+  },
+  {
+    "text": "object",
+    "startMs": 10420,
+    "endMs": 10840
+  },
+  {
+    "text": "is",
+    "startMs": 10840,
+    "endMs": 10980
+  },
+  {
+    "text": "named",
+    "startMs": 10980,
+    "endMs": 11360
+  },
+  {
+    "text": "by",
+    "startMs": 11360,
+    "endMs": 11510
+  },
+  {
+    "text": "the",
+    "startMs": 11510,
+    "endMs": 11720
+  },
+  {
+    "text": "hash",
+    "startMs": 11720,
+    "endMs": 12160
+  },
+  {
+    "text": "of",
+    "startMs": 12160,
+    "endMs": 12180
+  },
+  {
+    "text": "its",
+    "startMs": 12180,
+    "endMs": 12450
+  },
+  {
+    "text": "content.",
+    "startMs": 12450,
+    "endMs": 13200
+  },
+  {
+    "text": "A",
+    "startMs": 13200,
+    "endMs": 13280
+  },
+  {
+    "text": "SHA1",
+    "startMs": 13280,
+    "endMs": 13780
+  },
+  {
+    "text": "name",
+    "startMs": 13780,
+    "endMs": 14110
+  },
+  {
+    "text": "is",
+    "startMs": 14110,
+    "endMs": 14270
+  },
+  {
+    "text": "40",
+    "startMs": 14270,
+    "endMs": 14760
+  },
+  {
+    "text": "hexadecimal",
+    "startMs": 14760,
+    "endMs": 15680
+  },
+  {
+    "text": "characters.",
+    "startMs": 15680,
+    "endMs": 16840
+  },
+  {
+    "text": "There",
+    "startMs": 16840,
+    "endMs": 17260
+  },
+  {
+    "text": "are",
+    "startMs": 17260,
+    "endMs": 17460
+  },
+  {
+    "text": "only",
+    "startMs": 17460,
+    "endMs": 17770
+  },
+  {
+    "text": "four",
+    "startMs": 17770,
+    "endMs": 18090
+  },
+  {
+    "text": "object",
+    "startMs": 18090,
+    "endMs": 18540
+  },
+  {
+    "text": "types.",
+    "startMs": 18540,
+    "endMs": 19200
+  },
+  {
+    "text": "A",
+    "startMs": 19200,
+    "endMs": 19280
+  },
+  {
+    "text": "blob",
+    "startMs": 19280,
+    "endMs": 19620
+  },
+  {
+    "text": "holds",
+    "startMs": 19620,
+    "endMs": 20040
+  },
+  {
+    "text": "the",
+    "startMs": 20040,
+    "endMs": 20260
+  },
+  {
+    "text": "content",
+    "startMs": 20260,
+    "endMs": 20830
+  },
+  {
+    "text": "of",
+    "startMs": 20830,
+    "endMs": 20980
+  },
+  {
+    "text": "one",
+    "startMs": 20980,
+    "endMs": 21360
+  },
+  {
+    "text": "file.",
+    "startMs": 21360,
+    "endMs": 21840
+  },
+  {
+    "text": "A",
+    "startMs": 21840,
+    "endMs": 21910
+  },
+  {
+    "text": "tree",
+    "startMs": 21910,
+    "endMs": 22260
+  },
+  {
+    "text": "is",
+    "startMs": 22260,
+    "endMs": 22370
+  },
+  {
+    "text": "a",
+    "startMs": 22370,
+    "endMs": 22440
+  },
+  {
+    "text": "directory.",
+    "startMs": 22440,
+    "endMs": 23400
+  },
+  {
+    "text": "It",
+    "startMs": 23400,
+    "endMs": 23640
+  },
+  {
+    "text": "lists",
+    "startMs": 23640,
+    "endMs": 23920
+  },
+  {
+    "text": "blobs",
+    "startMs": 23920,
+    "endMs": 24290
+  },
+  {
+    "text": "and",
+    "startMs": 24290,
+    "endMs": 24510
+  },
+  {
+    "text": "other",
+    "startMs": 24510,
+    "endMs": 24880
+  },
+  {
+    "text": "trees.",
+    "startMs": 24880,
+    "endMs": 25520
+  },
+  {
+    "text": "A",
+    "startMs": 25520,
+    "endMs": 25590
+  },
+  {
+    "text": "commit",
+    "startMs": 25590,
+    "endMs": 26030
+  },
+  {
+    "text": "points",
+    "startMs": 26030,
+    "endMs": 26470
+  },
+  {
+    "text": "to",
+    "startMs": 26470,
+    "endMs": 26620
+  },
+  {
+    "text": "one",
+    "startMs": 26620,
+    "endMs": 26840
+  },
+  {
+    "text": "tree,",
+    "startMs": 26840,
+    "endMs": 27340
+  },
+  {
+    "text": "its",
+    "startMs": 27340,
+    "endMs": 27680
+  },
+  {
+    "text": "parent,",
+    "startMs": 27680,
+    "endMs": 28420
+  },
+  {
+    "text": "and",
+    "startMs": 28420,
+    "endMs": 28630
+  },
+  {
+    "text": "the",
+    "startMs": 28630,
+    "endMs": 28840
+  },
+  {
+    "text": "author.",
+    "startMs": 28840,
+    "endMs": 29280
+  },
+  {
+    "text": "And",
+    "startMs": 29310,
+    "endMs": 29520
+  },
+  {
+    "text": "an",
+    "startMs": 29520,
+    "endMs": 29700
+  },
+  {
+    "text": "annotated",
+    "startMs": 29700,
+    "endMs": 30380
+  },
+  {
+    "text": "tag",
+    "startMs": 30380,
+    "endMs": 30620
+  },
+  {
+    "text": "points",
+    "startMs": 30620,
+    "endMs": 31090
+  },
+  {
+    "text": "to",
+    "startMs": 31090,
+    "endMs": 31330
+  },
+  {
+    "text": "a",
+    "startMs": 31330,
+    "endMs": 31440
+  },
+  {
+    "text": "commit.",
+    "startMs": 31440,
+    "endMs": 31880
+  },
+  {
+    "text": "Objects",
+    "startMs": 31880,
+    "endMs": 32470
+  },
+  {
+    "text": "live",
+    "startMs": 32470,
+    "endMs": 32810
+  },
+  {
+    "text": "compressed",
+    "startMs": 32810,
+    "endMs": 33650
+  },
+  {
+    "text": "under",
+    "startMs": 33650,
+    "endMs": 34090
+  },
+  {
+    "text": ".git/objects.",
+    "startMs": 34090,
+    "endMs": 35320
+  },
+  {
+    "text": "In",
+    "startMs": 35320,
+    "endMs": 35460
+  },
+  {
+    "text": "a",
+    "startMs": 35460,
+    "endMs": 35560
+  },
+  {
+    "text": "folder",
+    "startMs": 35560,
+    "endMs": 35950
+  },
+  {
+    "text": "named",
+    "startMs": 35950,
+    "endMs": 36300
+  },
+  {
+    "text": "after",
+    "startMs": 36300,
+    "endMs": 36650
+  },
+  {
+    "text": "the",
+    "startMs": 36650,
+    "endMs": 36860
+  },
+  {
+    "text": "first",
+    "startMs": 36860,
+    "endMs": 37440
+  },
+  {
+    "text": "two",
+    "startMs": 37440,
+    "endMs": 37480
+  },
+  {
+    "text": "characters",
+    "startMs": 37480,
+    "endMs": 38100
+  },
+  {
+    "text": "of",
+    "startMs": 38100,
+    "endMs": 38300
+  },
+  {
+    "text": "the",
+    "startMs": 38300,
+    "endMs": 38630
+  },
+  {
+    "text": "hash.",
+    "startMs": 38630,
+    "endMs": 39080
+  },
+  {
+    "text": "Want",
+    "startMs": 39080,
+    "endMs": 39430
+  },
+  {
+    "text": "to",
+    "startMs": 39430,
+    "endMs": 39600
+  },
+  {
+    "text": "see",
+    "startMs": 39600,
+    "endMs": 39920
+  },
+  {
+    "text": "one?",
+    "startMs": 39920,
+    "endMs": 40400
+  },
+  {
+    "text": "Run",
+    "startMs": 40400,
+    "endMs": 40700
+  },
+  {
+    "text": "git",
+    "startMs": 40700,
+    "endMs": 41000
+  },
+  {
+    "text": "cat",
+    "startMs": 41000,
+    "endMs": 41300
+  },
+  {
+    "text": "file",
+    "startMs": 41300,
+    "endMs": 41700
+  },
+  {
+    "text": "-p",
+    "startMs": 41700,
+    "endMs": 41900
+  },
+  {
+    "text": "with",
+    "startMs": 41900,
+    "endMs": 42560
+  },
+  {
+    "text": "any",
+    "startMs": 42560,
+    "endMs": 42600
+  },
+  {
+    "text": "hash.",
+    "startMs": 42600,
+    "endMs": 43320
+  },
+  {
+    "text": "Pack",
+    "startMs": 43320,
+    "endMs": 43610
+  },
+  {
+    "text": "files",
+    "startMs": 43610,
+    "endMs": 44070
+  },
+  {
+    "text": "store",
+    "startMs": 44070,
+    "endMs": 44330
+  },
+  {
+    "text": "similar",
+    "startMs": 44330,
+    "endMs": 44830
+  },
+  {
+    "text": "objects",
+    "startMs": 44830,
+    "endMs": 45480
+  },
+  {
+    "text": "as",
+    "startMs": 45480,
+    "endMs": 45540
+  },
+  {
+    "text": "deltas",
+    "startMs": 45540,
+    "endMs": 46100
+  },
+  {
+    "text": "to",
+    "startMs": 46100,
+    "endMs": 46300
+  },
+  {
+    "text": "save",
+    "startMs": 46300,
+    "endMs": 47240
+  },
+  {
+    "text": "space.",
+    "startMs": 47240,
+    "endMs": 47320
+  },
+  {
+    "text": "But",
+    "startMs": 47320,
+    "endMs": 47560
+  },
+  {
+    "text": "every",
+    "startMs": 47560,
+    "endMs": 47890
+  },
+  {
+    "text": "commit",
+    "startMs": 47890,
+    "endMs": 48320
+  },
+  {
+    "text": "still",
+    "startMs": 48320,
+    "endMs": 48680
+  },
+  {
+    "text": "points",
+    "startMs": 48680,
+    "endMs": 49090
+  },
+  {
+    "text": "to",
+    "startMs": 49090,
+    "endMs": 49320
+  },
+  {
+    "text": "a",
+    "startMs": 49320,
+    "endMs": 49480
+  },
+  {
+    "text": "full",
+    "startMs": 49480,
+    "endMs": 49670
+  },
+  {
+    "text": "snapshot.",
+    "startMs": 49670,
+    "endMs": 50440
+  },
+  {
+    "text": "So",
+    "startMs": 50440,
+    "endMs": 50680
+  },
+  {
+    "text": "when",
+    "startMs": 50680,
+    "endMs": 50870
+  },
+  {
+    "text": "you",
+    "startMs": 50870,
+    "endMs": 51190
+  },
+  {
+    "text": "check",
+    "startMs": 51190,
+    "endMs": 51450
+  },
+  {
+    "text": "out",
+    "startMs": 51450,
+    "endMs": 51690
+  },
+  {
+    "text": "an",
+    "startMs": 51690,
+    "endMs": 51810
+  },
+  {
+    "text": "old",
+    "startMs": 51810,
+    "endMs": 52030
+  },
+  {
+    "text": "commit,",
+    "startMs": 52030,
+    "endMs": 52640
+  },
+  {
+    "text": "Git",
+    "startMs": 52640,
+    "endMs": 52890
+  },
+  {
+    "text": "just",
+    "startMs": 52890,
+    "endMs": 53220
+  },
+  {
+    "text": "reads",
+    "startMs": 53220,
+    "endMs": 53610
+  },
+  {
+    "text": "one",
+    "startMs": 53610,
+    "endMs": 53840
+  },
+  {
+    "text": "tree.",
+    "startMs": 53840,
+    "endMs": 54440
+  },
+  {
+    "text": "Comment",
+    "startMs": 54440,
+    "endMs": 54860
+  },
+  {
+    "text": "git",
+    "startMs": 54860,
+    "endMs": 55020
+  },
+  {
+    "text": "and",
+    "startMs": 55020,
+    "endMs": 55180
+  },
+  {
+    "text": "I",
+    "startMs": 55180,
+    "endMs": 55280
+  },
+  {
+    "text": "will",
+    "startMs": 55280,
+    "endMs": 55470
+  },
+  {
+    "text": "send",
+    "startMs": 55470,
+    "endMs": 55700
+  },
+  {
+    "text": "you",
+    "startMs": 55700,
+    "endMs": 55870
+  },
+  {
+    "text": "the",
+    "startMs": 55870,
+    "endMs": 56030
+  },
+  {
+    "text": "cheat",
+    "startMs": 56030,
+    "endMs": 56600
+  },
+  {
+    "text": "sheet.",
+    "startMs": 56600,
+    "endMs": 56880
+  },
+  {
+    "text": "[BLANK_AUDIO]",
+    "startMs": 59310,
+    "endMs": 60000
+  }
+]
