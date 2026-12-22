@@ -55,7 +55,7 @@ Pin exact versions in the lockfile. Renovate bumps them.
 
 ```text
 media/                         # mono-repo SM-Forge/media (ADR-M8)
-├─ apps/studio/                # → container, deployed by the platform (service "studio")
+├─ apps/studio/                # → container, deployed by the platform (service "media-studio")
 │   ├─ src/api/                # Fastify routes; src/api/auth.ts = the single auth hook (§11)
 │   ├─ src/web/                # React app
 │   └─ src/domain/             # pipeline state machine, mode resolution, TTL sweeper
@@ -77,7 +77,7 @@ Rules (enforced in CI with ESLint `no-restricted-imports`, so a violation fails 
 - Every app and package has its own `AGENTS.md` (scope, local commands,
   invariants). An agent works inside one folder per task, unless the task says
   otherwise.
-- Tags are per service: `studio/vX.Y.Z`, `worker/vX.Y.Z` (platform `naming.md`).
+- Tags are per service: `media-studio/vX.Y.Z`, `media-worker/vX.Y.Z` (platform `naming.md`; names in §10.4).
 
 ## 4. Interfaces
 
@@ -120,7 +120,7 @@ export interface AgentRunner {
 ### 4.2 Worker ↔ Studio API (pull-based)
 
 Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
-`infisical:/media/prod/studio#WORKER_TOKEN`.
+`infisical:/media/prod/media-studio#WORKER_TOKEN`.
 
 | Method & path                         | Purpose                                                                                       |
 | ------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -300,7 +300,7 @@ Every job runs in its own temporary working directory, deleted afterwards.
   `ghcr.io/sm-forge/media-worker`.
 - **Deployment state:** a **private** repo in the other org pins the image
   digest. Renovate there opens update PRs. **No fork** of the source.
-- **Release:** a tag `worker/vX.Y.Z` builds and pushes the image only. There is
+- **Release:** a tag `media-worker/vX.Y.Z` builds and pushes the image only. There is
   no `-cd` dispatch, because the deployment repo lives in the other org. This
   needs a release workflow variant ⏳ (at the production stage).
 - **Resources:** one job at a time, memory limit about 6Gi ⏳ (from Phase 0).
@@ -333,20 +333,38 @@ used locally only); `project.repoLayout=mono`.
 | 4. Public mono-repo `SM-Forge/media` from `template-service-typescript` (properties `project=media`, `repo-kind=service`, topic `project-media`; Sonar) | now              | agent, after the owner's explicit yes |
 | 3. `gitops/projects/media/project.yaml` (namespaces, database)                                                                                          | production stage | agent (platform PR)                   |
 | 5. DNS records                                                                                                                                          | production stage | owner                                 |
-| Service intake for `studio` (draft below)                                                                                                               | production stage | agent + owner                         |
+| Service intake for `media-studio` (draft below)                                                                                                         | production stage | agent + owner                         |
 
-Service intake draft for `studio` (to confirm at the production stage):
+**Names (R0-06, decided 2026-12-22 under the documented default; the owner may
+override).** Service names are unique across the org (platform `naming.md`), so
+both carry the project prefix:
+
+| Thing           | Studio                                                                                      | Worker                                                  |
+| --------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Service name    | `media-studio`                                                                              | `media-worker`                                          |
+| Source path     | `apps/studio`                                                                               | `apps/worker`                                           |
+| Image           | `ghcr.io/sm-forge/media-studio`                                                             | `ghcr.io/sm-forge/media-worker`                         |
+| Git tag         | `media-studio/vX.Y.Z`                                                                       | `media-worker/vX.Y.Z`                                   |
+| Infisical path  | `/media-studio/<KEY>`                                                                       | none: the worker holds no platform secrets (TC-3, §4.2) |
+| Database / role | `media_media_studio`                                                                        | none (TC-4)                                             |
+| Hostnames       | `media-studio.media.<baseDomain>`, staging `media-studio.media.<stagingLabel>.<baseDomain>` | none (no inbound, TC-3)                                 |
+| Deployment      | `media-studio-cd` repo, ArgoCD apps `media-studio-staging`, `media-studio-prod`             | the other org's private repo (§10.3)                    |
+
+The macOS user that runs the native worker is also named `media-worker`
+(§10.2); it is a local account, not a platform name.
+
+Service intake draft for `media-studio` (to confirm at the production stage):
 `typescript`, `sourcePath=apps/studio`, exposed, port `8080`, `/health`,
 database `true`, memory `256Mi / 384Mi`.
 
 **Platform changes needed at the production stage:**
 
-| ID   | Change                                                                                                                                                             | Who                 |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
-| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                            | owner               |
-| PC-2 | Infisical `media` staging/prod, `/studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`. Never shown to agents | owner               |
-| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                | agent (platform PR) |
-| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                | owner               |
+| ID   | Change                                                                                                                                                                   | Who                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                  | owner               |
+| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`. Never shown to agents | owner               |
+| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                      | agent (platform PR) |
+| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                      | owner               |
 
 ## 11. Non-functional requirements
 

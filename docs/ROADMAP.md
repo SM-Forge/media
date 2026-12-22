@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | R0-06 (names), then R0-02a (mono-repo skeleton)                                                                                                                                                                              |
-| **Next**             | R0-02b (guardrail files, owner review), R0-03 → R0-05, R0-04; P0-01 → Phase 0                                                                                                                                                |
-| **Waiting on owner** | Nothing yet. Everything else is deferred to CP-1 (#37, end of M3)                                                                                                                                                            |
-| **Last session**     | 2026-12-22: CP-0 recorded and closed (#7). SonarCloud Automatic Analysis switched off for `SM-Forge_media` (R0-04 step). R0-01: docs moved into `docs/`, media/env files git-ignored (tested in `test/repo-hygiene.test.ts`) |
+|                      |                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | R0-02a (mono-repo skeleton)                                                                                                                                                                         |
+| **Next**             | R0-02b (guardrail files, owner review), R0-03 → R0-05, R0-04; P0-01 → Phase 0                                                                                                                       |
+| **Waiting on owner** | Nothing yet. Everything else is deferred to CP-1 (#37, end of M3)                                                                                                                                   |
+| **Last session**     | 2026-12-22: CP-0 recorded and closed (#7). SonarCloud Automatic Analysis off for `SM-Forge_media`. R0-01 merged (#51). R0-06: service names `media-studio` and `media-worker` recorded in TRD §10.4 |
 
 ## Owner checkpoints (all human input is grouped here)
 
