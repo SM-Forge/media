@@ -245,7 +245,7 @@ export async function analyseReference(
   );
   const sheets = (await readdir(cwd))
     .filter((f) => f.startsWith(`${name}-sheet-`) && f.endsWith(".jpg"))
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 
   return {
     name,
