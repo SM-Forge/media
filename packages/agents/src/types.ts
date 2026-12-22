@@ -12,6 +12,11 @@ export interface AgentTask<T> {
   readOnlyPaths?: string[];
   /** Absolute paths of images the agent looks at (e.g. contact sheets of reference frames, FR-CH-3). */
   images?: string[];
+  /**
+   * Live web access: fetch and search, nothing else (TRD §10.2, AR-2). Only
+   * research asks for it; every other job runs offline.
+   */
+  web?: boolean;
   /** The output MUST validate or the run fails. */
   outputSchema: z.ZodType<T>;
   timeoutMs: number;

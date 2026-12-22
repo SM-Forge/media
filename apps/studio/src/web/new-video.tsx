@@ -9,7 +9,7 @@ type TopicType = TopicInput["type"];
 const TOPIC_LABELS: Record<TopicType, string> = {
   text: "Topic",
   url: "Page URL",
-  app: "App repository (absolute path of a local clone)",
+  app: "App repository (https:// URL, or absolute path of a local clone)",
 };
 
 function topicOf(type: TopicType, value: string): TopicInput {
@@ -19,9 +19,8 @@ function topicOf(type: TopicType, value: string): TopicInput {
 }
 
 /**
- * PRD FR-TP-1: a manual topic, as free text, a URL or an app repository.
- * Until V1-26 the research runs without web access: a URL is named to the
- * agent but not opened, and an app repo must be a local folder.
+ * PRD FR-TP-1: a manual topic, as free text, a URL or an app repository
+ * (an https:// URL read on the web, or a local clone read-only).
  */
 export function NewVideo({
   channels,

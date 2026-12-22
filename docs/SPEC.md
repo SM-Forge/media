@@ -143,7 +143,8 @@ Until CP-1, stand-ins replace everything that would need you:
 - **MinIO**, a local copy of R2, for storage
 - **stock AI voices** instead of your clone
 - **a test channel** with a placeholder brand
-- **recorded test data** instead of live web research
+- **recorded test data** in the automated tests (live web research is on since
+  V1-26a, on your account, until the `media-worker` user exists)
 
 **Tracking:** every task is a GitHub issue in `SM-Forge/media`, shown on the
 **"SM-Forge Media"** Project board. Issues that need you carry the

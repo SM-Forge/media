@@ -303,11 +303,16 @@ owner's machine and never enter Git or object storage.
 
   Verify the sandbox and permission flags against the installed CLI versions.
 
-- **Until CP-1 the `media-worker` user does not exist.** The worker then runs in
-  the owner's account on **trusted inputs only**: no live web fetching, and
-  research is tested on recorded fixtures. Live web research is enabled only
-  after the move to `media-worker` (V1-26).
-- ⏳ T6 (V1-26) verifies that the GPU is usable from a launchd service running
+- **Until the end of v1 the `media-worker` user does not exist.** The worker
+  runs in the owner's account. **Owner decision (2026-12-22), temporary,
+  accepted risk AR-2:** live web research is enabled there already (V1-26a).
+  A web page could carry instructions aimed at the agent (prompt injection),
+  and the agent can read what the owner's account reads. Mitigations that
+  stay in place: research agents get read-only tools plus web fetch and
+  search, never a shell or write access; each run has its own temporary
+  folder; the worker holds no storage or database credentials (§4.2).
+  The move to `media-worker` closes AR-2 at the end of v1 (V1-26b).
+- ⏳ T6 (V1-26b) verifies that the GPU is usable from a launchd service running
   as `media-worker`.
 
 ### 10.3 Production worker (homelab K3s)
@@ -416,7 +421,7 @@ database `true`, memory `256Mi / 384Mi`.
 | T5      | Agents: 10 script→storyboard runs per CLI                                 | Phase 0 (P0-02)    | ≥ 9/10 validate on the first or second try; the measured usage projects to 2 videos/day within Pro and Plus limits |
 | T4      | Render: a 60 s motion-graphics storyboard built from 6–8 prototype scenes | Phase 0 (P0-03)    | ≤ 10 min on `linux-cpu`, recorded on both runtimes; no out-of-memory                                               |
 | T1a     | Voice engines with **stock voices**, EN and FR                            | Phase 0 (P0-04)    | ≤ 5 min of generation per 60 s of audio on `macos-gpu`; recorded on `linux-cpu`; samples kept outside Git          |
-| T6      | Worker as the `media-worker` user under launchd, with the GPU (§10.2)     | After CP-1 (V1-26) | Voice generation runs on the GPU from that context                                                                 |
+| T6      | Worker as the `media-worker` user under launchd, with the GPU (§10.2)     | End of v1 (V1-26b) | Voice generation runs on the GPU from that context                                                                 |
 | T1 / T2 | The owner's clone: EN approaches (FR-VO-4) and FR polished (FR-VO-3)      | After CP-1 (V1-27) | The owner says "would post" in a blind listening test                                                              |
 | T3      | Avatar: 2D SVG character + Rhubarb + Remotion                             | v1.1 (V11-02)      | Mouth sync within 1 frame; the owner approves the look                                                             |
 
