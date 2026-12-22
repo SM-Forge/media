@@ -1,0 +1,11 @@
+name: pr
+on:
+  pull_request: {}
+permissions: { contents: read, packages: write, pull-requests: read }
+jobs:
+  pr:
+    uses: SM-Forge/deployment-workflows/.github/workflows/ci-pr-node.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+    with:
+      service-name: ${{ github.event.repository.name }}
+    secrets:
+      sonar-token: ${{ secrets.SONAR_TOKEN }}
