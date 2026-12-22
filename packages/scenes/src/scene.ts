@@ -1,0 +1,24 @@
+import type { FC } from "react";
+import type { z } from "zod";
+
+/** The scene contract (TRD §4.4). */
+export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
+  key: string;
+  version: number;
+  propsSchema: S;
+  component: FC<z.infer<S>>;
+  /** Shortest and longest time on screen, in ms. */
+  minMs: number;
+  maxMs: number;
+  /** For the agent's catalogue: what the scene shows and when to use it. */
+  description: string;
+  /** Valid props used by previews, contract and snapshot tests (TS-2, TS-3). */
+  defaultProps: z.infer<S>;
+}
+
+/** Keeps the component's props tied to the schema. */
+export function defineScene<S extends z.ZodType>(
+  scene: SceneDefinition<S>,
+): SceneDefinition<S> {
+  return scene;
+}
