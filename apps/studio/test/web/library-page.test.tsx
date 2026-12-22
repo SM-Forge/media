@@ -95,19 +95,22 @@ const rows = () =>
 test("global items, then what a channel sees, with the item in use marked", async () => {
   await render(api, "/channels");
   await click(link("Library"));
-  await until(() => expect(rows()).toHaveLength(2));
-  expect(heading()).toBe("Library");
-  expect(rows()).toEqual([
-    ["prompt hook@2 in use", "global", "own"],
-    ["prompt hook@1", "global", "own"],
-  ]);
-  await type(field<HTMLSelectElement>("channel"), channelId);
-  await until(() => expect(rows()).toHaveLength(3));
-  expect(location()).toBe(`/library?channel=${channelId}`);
+  // The "in use" marks come from a second query: wait for the whole table.
   await until(() =>
-    expect(rows()[0]).toEqual(["prompt hook@1 in use", "channel", "own"]),
+    expect(rows()).toEqual([
+      ["prompt hook@2 in use", "global", "own"],
+      ["prompt hook@1", "global", "own"],
+    ]),
   );
-  expect(rows()[1]).toEqual(["prompt hook@2", "global", "own"]);
+  expect(heading()).toBe("Library");
+  await type(field<HTMLSelectElement>("channel"), channelId);
+  await until(() =>
+    expect(rows().slice(0, 2)).toEqual([
+      ["prompt hook@1 in use", "channel", "own"],
+      ["prompt hook@2", "global", "own"],
+    ]),
+  );
+  expect(location()).toBe(`/library?channel=${channelId}`);
 });
 
 test("adds a channel music item with its file", async () => {
