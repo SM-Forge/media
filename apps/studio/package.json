@@ -5,9 +5,9 @@
   "type": "module",
   "exports": {
     ".": {
-      "source": "./src/app.ts",
-      "types": "./dist/app.d.ts",
-      "default": "./dist/app.js"
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -17,5 +17,15 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11"
+  },
+  "dependencies": {
+    "@media/schema": "*",
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.10",
+    "pg": "8.23.1"
   }
 }

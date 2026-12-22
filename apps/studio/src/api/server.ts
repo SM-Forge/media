@@ -1,0 +1,65 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import { registerAuth, type AuthHook } from "./auth.js";
+
+export interface ServerDeps {
+  /** Readiness probe for the database; absent when the Studio runs without one. */
+  ping?: () => Promise<void>;
+  auth?: AuthHook;
+  logLevel?: string;
+}
+
+export interface RouteEntry {
+  method: string;
+  url: string;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Every /api route registered on this instance; the NFR-6 test walks this list. */
+    apiRoutes: RouteEntry[];
+  }
+}
+
+export function buildServer(deps: ServerDeps = {}): FastifyInstance {
+  // Fastify logs JSON to stdout (NFR-5). Never log bodies, secrets or URLs with tokens.
+  const app = Fastify({
+    logger: deps.logLevel
+      ? { level: deps.logLevel, redact: ["req.headers.authorization"] }
+      : false,
+  });
+  const apiRoutes: RouteEntry[] = [];
+  app.decorate("apiRoutes", apiRoutes);
+  app.addHook("onRoute", (route) => {
+    if (route.url !== "/api" && !route.url.startsWith("/api/")) return;
+    for (const method of [route.method].flat())
+      if (method !== "HEAD") apiRoutes.push({ method, url: route.url });
+  });
+
+  registerAuth(app, deps.auth);
+  let requests = 0;
+  app.addHook("onRequest", async () => {
+    requests += 1;
+  });
+
+  // Probes run every few seconds: keep them out of the info logs.
+  const probe = { logLevel: "warn" as const };
+  app.get("/health", probe, async () => ({ status: "ok" as const }));
+  app.get("/ready", probe, async (_req, reply) => {
+    if (!deps.ping) return { status: "ok", db: "absent" };
+    try {
+      await deps.ping();
+      return { status: "ok", db: "ok" };
+    } catch {
+      return reply.code(503).send({ status: "unavailable", db: "error" });
+    }
+  });
+  app.get("/metrics", probe, async (_req, reply) =>
+    reply
+      .type("text/plain; version=0.0.4")
+      .send(
+        `# TYPE http_requests_total counter\nhttp_requests_total ${requests}\n`,
+      ),
+  );
+  app.get("/api", async () => ({ service: "media-studio" }));
+  return app;
+}
