@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | P0-01 (#9, spike tooling), then Phase 0: P0-02, P0-03, P0-04 → P0-05                                                                                                                                          |
-| **Next**             | V1-02 (#15, after P0-02) → V1-03 …; R0-05 (#8) once R0-03 (#57) is merged                                                                                                                                     |
-| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                                            |
-| **Last session**     | 2026-12-22: CP-0 closed (#7). R0-01 (#51), R0-06 (#52), R0-02a (#55) merged; R0-04 closed (Sonar off-autoscan, per-workspace coverage). Guardrail PRs open: #56, #57. V1-01: ADR-M1…M6, M8, M9 in `docs/adr/` |
+|                      |                                                                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | Phase 0: P0-02 (#10, T5 agents), P0-03 (#11, T4 render), P0-04 (#12, T1a voice), then P0-05 (#13)                                                                                                                                                                         |
+| **Next**             | V1-02 (#15, after P0-02) → V1-03 → V1-04 …; R0-05 (#8) once R0-03 (#57) is merged                                                                                                                                                                                         |
+| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                                                                                                        |
+| **Last session**     | 2026-12-22: M0 done except the guardrail PRs. V1-01 ADRs merged (#58). P0-01: `spikes/` tooling on both runtimes (`linux-cpu` = Colima VM `media-cpu`, Docker context `colima-media-cpu`); findings in `spikes/README.md` (Remotion needs Chrome for Testing on macOS 27) |
 
 ## Owner checkpoints (all human input is grouped here)
 
