@@ -3,6 +3,7 @@ import {
   ChannelList,
   LibraryItem,
   LibraryList,
+  Settings,
   StepDiff,
   Video,
   VideoDetail,
@@ -13,6 +14,8 @@ import {
   type LibraryItemInput,
   type LibraryQuery,
   type GateAction,
+  type Mode,
+  type SettingsUpdate,
   type VideoCreate,
 } from "@media/schema";
 import { createContext, useContext } from "react";
@@ -61,6 +64,11 @@ export interface StudioApi {
   retryStep(stepId: string): Promise<VideoDetail>;
   /** A version's output against the previous version's (FR-PL-7). */
   stepDiff(stepId: string): Promise<StepDiff>;
+  /** The step's own mode; null falls back to the channel default (FR-PL-4). */
+  setStepMode(stepId: string, mode: Mode | null): Promise<VideoDetail>;
+  settings(): Promise<Settings>;
+  /** Global auto (FR-PL-5). */
+  updateSettings(update: SettingsUpdate): Promise<Settings>;
   /** Every global item, plus one channel's (FR-LIB-1). */
   library(query: LibraryQuery): Promise<LibraryItem[]>;
   /** One item per (kind, key): what the channel (or the global scope) uses. */
@@ -232,6 +240,15 @@ export function createApi(
       ),
     stepDiff: (stepId) =>
       json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
+    setStepMode: (stepId, mode) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/mode`,
+        VideoDetail,
+        send("PUT", { mode }),
+      ),
+    settings: () => json("/api/settings", Settings),
+    updateSettings: (update) =>
+      json("/api/settings", Settings, send("PUT", update)),
   };
 }
 

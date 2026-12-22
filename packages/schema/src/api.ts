@@ -13,6 +13,9 @@ export const Settings = z.strictObject({
   telegramChatRef: z.string().min(1).nullable(),
 });
 export type Settings = z.infer<typeof Settings>;
+/** What the owner changes from the Settings page: global auto (PRD FR-PL-5). */
+export const SettingsUpdate = Settings.pick({ globalAuto: true });
+export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
 export const DEFAULT_SETTINGS: Settings = {
   globalAuto: false,
   ttlDays: { "14d": 14, "60d": 60 },

@@ -219,3 +219,7 @@ export const GateAction = z.discriminatedUnion("action", [
   }),
 ]);
 export type GateAction = z.infer<typeof GateAction>;
+
+/** PRD FR-PL-4: a step's own mode, set from its gate; `null` falls back to the channel default. */
+export const StepModeUpdate = z.strictObject({ mode: Mode.nullable() });
+export type StepModeUpdate = z.infer<typeof StepModeUpdate>;

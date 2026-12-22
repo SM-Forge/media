@@ -25,7 +25,7 @@ export type StepEvent =
   | { type: "retry" }
   /** A step upstream got a new approved version (FR-PL-6). */
   | { type: "upstream_approved" }
-  /** A stale step is re-run (on its own in auto mode, by the owner in manual). */
+  /** A stale step is re-run when the pipeline reaches it again; in manual mode its new version stops at the gate. */
   | { type: "rerun" };
 
 export type StepEventType = StepEvent["type"];
@@ -103,6 +103,16 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
       break;
     case "approved":
       if (event.type === "upstream_approved") return { to: "stale" };
+      // FR-PL-6: the owner revises an approved step; its new approved
+      // version makes every later step stale.
+      if (event.type === "edit")
+        return {
+          to: "approved",
+          saveEditAsVersion: true,
+          staleDownstream: true,
+        };
+      if (event.type === "regenerate")
+        return { to: "pending", newVersion: true };
       break;
     case "stale":
       if (event.type === "rerun") return { to: "pending", newVersion: true };

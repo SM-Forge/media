@@ -11,6 +11,7 @@ import { registerAssetRoutes } from "./assets.js";
 import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
+import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerVideoRoutes } from "./videos.js";
 import { registerErrorHandler } from "./errors.js";
@@ -102,6 +103,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   });
   registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
   registerCatalogRoutes(app, { db: deps.db });
+  registerSettingsRoutes(app, { db: deps.db });
   registerChannelRoutes(app, {
     channels: deps.db
       ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })
