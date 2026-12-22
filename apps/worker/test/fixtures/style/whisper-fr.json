@@ -1,0 +1,77 @@
+{
+  "result": {
+    "language": "fr"
+  },
+  "transcription": [
+    {
+      "text": "",
+      "offsets": {
+        "from": 0,
+        "to": 0
+      }
+    },
+    {
+      "text": " (Musique)",
+      "offsets": {
+        "from": 0,
+        "to": 900
+      }
+    },
+    {
+      "text": " Trois",
+      "offsets": {
+        "from": 1000,
+        "to": 1300
+      }
+    },
+    {
+      "text": " alias",
+      "offsets": {
+        "from": 1300,
+        "to": 1700
+      }
+    },
+    {
+      "text": " git",
+      "offsets": {
+        "from": 1700,
+        "to": 1900
+      }
+    },
+    {
+      "text": " qui",
+      "offsets": {
+        "from": 1900,
+        "to": 2050
+      }
+    },
+    {
+      "text": " changent",
+      "offsets": {
+        "from": 2050,
+        "to": 2500
+      }
+    },
+    {
+      "text": " tout.",
+      "offsets": {
+        "from": 2500,
+        "to": 2900
+      }
+    },
+    {
+      "text": " Le",
+      "offsets": {
+        "from": 3100,
+        "to": 3250
+      }
+    },
+    {
+      "text": " premier",
+      "offsets": {
+        "from": 3250,
+        "to": 3700
+      }
+    }
+  ]
+}

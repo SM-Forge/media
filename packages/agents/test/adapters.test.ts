@@ -196,6 +196,29 @@ describe("arguments", () => {
       ]),
     );
   });
+  test("images: Claude reads their folders with its read-only tools; Codex gets each one with --image", async () => {
+    const images = ["/work/sheets/a.jpg", "/work/sheets/b.jpg"];
+    const claude = replay("claude/success.json");
+    await new ClaudeCliRunner(claude).run(task({ images }));
+    const args = claude.calls[0]!.args;
+    expect(args.slice(args.indexOf("--tools"))).toEqual([
+      "--tools",
+      "Read,Glob,Grep",
+      "--add-dir",
+      "/work/sheets",
+    ]);
+    const codex = replay("codex/success.json");
+    await new CodexCliRunner(codex).run(task({ images }));
+    const c = codex.calls[0]!.args;
+    expect(c.slice(c.indexOf("--image"), c.indexOf("--image") + 4)).toEqual([
+      "--image",
+      "/work/sheets/a.jpg",
+      "--image",
+      "/work/sheets/b.jpg",
+    ]);
+    // The prompt still comes last, from stdin.
+    expect(c.at(-1)).toBe("-");
+  });
   test("codex: read-only sandbox, no approval prompts, and its temporary files are cleaned up", async () => {
     const exec = replay("codex/success.json");
     const t = task({ readOnlyPaths: ["/repo/app"] });

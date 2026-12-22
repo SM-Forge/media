@@ -1,0 +1,10 @@
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'synthetic.mp4':
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 720x1280 [SAR 1:1 DAR 9:16], 10 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 69 kb/s (default)
+  Stream #0:0 -> #0:0 (h264 (native) -> wrapped_avframe (native))
+[Parsed_metadata_1 @ 0x774304dc80] frame:0    pts:30720   pts_time:2
+[Parsed_metadata_1 @ 0x774304dc80] lavfi.scene_score=0.790000
+Output #0, null, to 'pipe:':
+  Stream #0:0(und): Video: wrapped_avframe, yuv420p(progressive), 720x1280 [SAR 1:1 DAR 9:16], q=2-31, 200 kb/s, 30 fps, 30 tbn (default)
+[Parsed_metadata_1 @ 0x774304dc80] frame:1    pts:76800   pts_time:5
+[Parsed_metadata_1 @ 0x774304dc80] lavfi.scene_score=0.960000

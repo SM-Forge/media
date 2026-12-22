@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
 import { clip, processFailure, tryJson, validated } from "./result.js";
@@ -11,7 +12,11 @@ interface ClaudeJson {
   structured_output?: unknown;
 }
 
-/** `claude -p` with structured output (finding of T5). No tools unless the task names read-only paths. */
+/**
+ * `claude -p` with structured output (finding of T5). No tools unless the
+ * task names read-only paths or images: then only the read-only tools, on
+ * those folders (Claude reads an image with its Read tool).
+ */
 export function claudeArgs(task: AgentTask<unknown>): string[] {
   const args = [
     "-p",
@@ -24,7 +29,12 @@ export function claudeArgs(task: AgentTask<unknown>): string[] {
     "project",
     "--no-session-persistence",
   ];
-  const paths = task.readOnlyPaths ?? [];
+  const paths = [
+    ...new Set([
+      ...(task.readOnlyPaths ?? []),
+      ...(task.images ?? []).map((i) => dirname(i)),
+    ]),
+  ];
   if (paths.length === 0) return [...args, "--tools", ""];
   return [
     ...args,

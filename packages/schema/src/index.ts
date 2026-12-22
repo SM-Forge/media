@@ -12,3 +12,4 @@ export * from "./outputs.js";
 export * from "./compose.js";
 export * from "./final.js";
 export * from "./publish.js";
+export * from "./style.js";

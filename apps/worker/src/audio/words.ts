@@ -138,8 +138,27 @@ export async function transcribe(
   exec: Exec,
   cwd: string,
   take: string,
-  { model, language }: { model: string; language: Language },
+  options: { model: string; language: Language },
 ): Promise<TimedWord[]> {
+  const { words } = await transcript(exec, cwd, take, options);
+  if (words.length === 0)
+    throw new JobFailure(
+      "invalid_output",
+      "whisper.cpp heard no words in the take",
+    );
+  return words;
+}
+
+/**
+ * Every word whisper.cpp hears in a file, with its timing, and the language
+ * it heard (`auto` detects it; FR-CH-3 references come in any language).
+ */
+export async function transcript(
+  exec: Exec,
+  cwd: string,
+  file: string,
+  { model, language }: { model: string; language: Language | "auto" },
+): Promise<{ words: TimedWord[]; language: string | null }> {
   const opts = { cwd, timeoutMs: TRANSCRIBE_TIMEOUT_MS };
   await runTool(
     exec,
@@ -150,7 +169,7 @@ export async function transcribe(
       "error",
       "-y",
       "-i",
-      take,
+      file,
       "-ar",
       "16000",
       "-ac",
@@ -181,13 +200,12 @@ export async function transcribe(
     ],
     opts,
   );
-  const words = whisperWords(
-    JSON.parse(await readFile(join(cwd, "words.json"), "utf8")),
-  );
-  if (words.length === 0)
-    throw new JobFailure(
-      "invalid_output",
-      "whisper.cpp heard no words in the take",
-    );
-  return words;
+  const json = JSON.parse(await readFile(join(cwd, "words.json"), "utf8")) as {
+    result?: { language?: unknown };
+  };
+  const heard = json.result?.language;
+  return {
+    words: whisperWords(json),
+    language: typeof heard === "string" ? heard : null,
+  };
 }
