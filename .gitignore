@@ -1,3 +1,23 @@
 node_modules
 dist
 coverage
+
+# Media and personal data never enter Git (TRD TC-2, PRD C-PRIV).
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
+references/
+video-references/
+exports/
+voice-samples/
+renders/
+# Local environment files: secrets come from Infisical, never from files.
+.env
+.env.*
