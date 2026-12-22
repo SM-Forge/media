@@ -57,7 +57,15 @@ const restrict = (...patterns) => ({
 });
 
 export default tseslint.config(
-  { ignores: ["**/dist", "**/coverage", "**/node_modules", "spikes/**"] },
+  {
+    ignores: [
+      "**/dist",
+      "**/coverage",
+      "**/node_modules",
+      "**/.venv",
+      "spikes/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ["packages/**/*.{ts,tsx,js}"], rules: restrict(apps, spikes) },

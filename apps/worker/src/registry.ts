@@ -3,12 +3,17 @@ import type { HandlerRegistry } from "./handlers.js";
 import { researchHandler } from "./research.js";
 import { scriptHandler } from "./script.js";
 import { storyboardHandler } from "./storyboard.js";
+import { voiceHandler, type VoiceTools } from "./voice.js";
 
 /** The production handlers; each pipeline task adds its job kind here (V1-14 onwards). */
-export function createHandlers(runners: Runners): HandlerRegistry {
+export function createHandlers(
+  runners: Runners,
+  voice?: VoiceTools,
+): HandlerRegistry {
   return {
     research: researchHandler(runners),
     script: scriptHandler(runners),
     storyboard: storyboardHandler(runners),
+    ...(voice ? { voice: voiceHandler(voice) } : {}),
   };
 }

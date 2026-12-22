@@ -1,4 +1,5 @@
 import {
+  narration,
   ResearchBrief,
   ScriptOutput,
   type ResearchInput,
@@ -6,6 +7,7 @@ import {
   type StoryboardInput,
   type StepKind,
   type TopicInput,
+  type VoiceInput,
 } from "@media/schema";
 import type { channel } from "../db/schema.js";
 
@@ -63,6 +65,16 @@ export function storyboardInput({
   };
 }
 
+/** TRD §7: the voice job reads the approved script (with its chosen hook) in the channel's voice. */
+export function voiceInput({ channel, approved }: InputContext): VoiceInput {
+  return {
+    language: channel.language,
+    text: narration(ScriptOutput.parse(approved.script?.output)),
+    voice: channel.voice,
+    comment: null,
+  };
+}
+
 /**
  * The input of each step, built when the step is created (FR-PL-1 order).
  * Each pipeline task adds its step here (script V1-15, storyboard V1-16…);
@@ -72,4 +84,5 @@ export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
   research: researchInput,
   script: scriptInput,
   storyboard: storyboardInput,
+  voice: voiceInput,
 };

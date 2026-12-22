@@ -2,6 +2,8 @@ import {
   ScriptOutput,
   STEP_KINDS,
   StoryboardOutput,
+  VOICE_TARGETS,
+  VoiceOutput,
   type GateAction,
   type Step,
   type StepKind,
@@ -248,6 +250,7 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
           </ul>
         </>
       )}
+      {step.kind === "voice" && !editing && <Take step={step} />}
       <h3>Output</h3>
       {editing ? (
         <label className="field">
@@ -358,6 +361,35 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
 }
 
 /** TRD §6: a step that used up its retries waits for the owner to retry it. */
+/** The voice take at its gate: the audio, its measurements (FR-VO-2) and the timed words (FR-VO-5). */
+function Take({ step }: { step: Step }) {
+  const api = useApi();
+  const take = VoiceOutput.safeParse(step.output).data;
+  const url = useQuery({
+    queryKey: ["asset-url", take?.audioAssetId],
+    queryFn: () => api.assetUrl(take!.audioAssetId),
+    enabled: take !== undefined,
+    staleTime: 5 * 60_000,
+  });
+  if (!take) return null;
+  const { integratedLufs, lufsTolerance, maxGapMs } = VOICE_TARGETS;
+  return (
+    <>
+      <h3>Take</h3>
+      {url.data && (
+        <audio controls preload="none" src={url.data} aria-label="Voice take" />
+      )}
+      <Problems error={url.error} />
+      <p className="muted">
+        {(take.durationMs / 1000).toFixed(1)} s · {take.integratedLufs} LUFS
+        (target {integratedLufs} ±{lufsTolerance}) · longest gap{" "}
+        {take.longestGapMs} ms (at most {maxGapMs}) · {take.words.length}{" "}
+        {take.words.length === 1 ? "word" : "words"} timed
+      </p>
+    </>
+  );
+}
+
 function Failed({ video, step }: { video: VideoDetail; step: Step }) {
   const api = useApi();
   const queryClient = useQueryClient();

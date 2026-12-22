@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaimedJob } from "@media/schema";
@@ -10,9 +11,12 @@ import { runMigrations } from "../../src/db/migrate.js";
 import { step } from "../../src/db/schema.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { JobService } from "../../src/jobs/service.js";
+import { AssetService } from "../../src/storage/assets.js";
+import type { ObjectStore } from "../../src/storage/object-store.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { freshDatabase } from "../helpers/db.js";
+import { freshStore } from "../helpers/storage.js";
 import {
   alert,
   button,
@@ -50,6 +54,7 @@ const brief = {
 };
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+let store: ObjectStore;
 let queue: JobQueue;
 let app: FastifyInstance;
 let api: StudioApi;
@@ -58,12 +63,15 @@ let channelId: string;
 beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
+  store = await freshStore();
+  const assets = new AssetService(fresh.database.db, store);
   queue = new JobQueue(fresh.url);
-  const jobs = new JobService(fresh.database.db, queue);
+  const jobs = new JobService(fresh.database.db, queue, assets);
   await jobs.start();
   app = buildServer({
     db: fresh.database.db,
     jobs,
+    assets,
     workerToken: TOKEN,
     claimWaitMs: 1_000,
     claimPollMs: 100,
@@ -82,11 +90,16 @@ afterEach(cleanup);
 afterAll(async () => {
   await app?.close();
   await queue?.stop();
+  store?.destroy();
   await fresh?.drop();
 });
 
-/** Plays the worker: claims the job of `stepId` and returns `output`. */
-async function work(stepId: string, output: unknown): Promise<void> {
+/** Plays the worker: claims the job of `stepId` and returns `output`, or what `make` builds from the job. */
+async function work(
+  stepId: string,
+  output: unknown,
+  make?: (job: ClaimedJob) => Promise<{ output: unknown; assetIds: string[] }>,
+): Promise<void> {
   for (let i = 0; i < 40; i += 1) {
     const r = await app.inject({
       method: "POST",
@@ -100,7 +113,7 @@ async function work(stepId: string, output: unknown): Promise<void> {
       method: "POST",
       url: `/api/worker/jobs/${job.id}/complete`,
       headers: auth,
-      payload: { output, assetIds: [] },
+      payload: make ? await make(job) : { output, assetIds: [] },
     });
     expect(done.statusCode).toBe(200);
     return;
@@ -283,7 +296,7 @@ test("at the script gate the owner picks a hook; another pick saves a new versio
   });
 });
 
-test("the storyboard gate lists the scene requests (FR-SB-2)", async () => {
+test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate plays the take (FR-VO-2)", async () => {
   const id = await atGate("Gate storyboard");
   await api.gate((await research(id)).id, { action: "approve" });
   const step = async (kind: string) =>
@@ -302,5 +315,46 @@ test("the storyboard gate lists the scene requests (FR-SB-2)", async () => {
   expect(text()).toContain("Scene requests");
   expect(text()).toContain(
     "Section 5: An animated git log graph that draws commits and branches as the voice names them. (closest: code-snippet@1)",
+  );
+
+  await click(button("Approve"));
+  await until(() => expect(text()).not.toContain("Storyboard v1: your review"));
+  await work((await step("voice")).id, null, async (job) => {
+    const audio = Buffer.from("RIFF....WAVEfmt a polished take");
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/worker/assets",
+      headers: auth,
+      payload: {
+        kind: "voice_take",
+        bytes: audio.length,
+        sha256: createHash("sha256").update(audio).digest("hex"),
+        mime: "audio/wav",
+        jobId: job.id,
+      },
+    });
+    const { assetId, uploadUrl } = created.json();
+    await fetch(uploadUrl, { method: "PUT", body: new Uint8Array(audio) });
+    const output = {
+      audioAssetId: assetId,
+      durationMs: 42_106,
+      integratedLufs: -14.3,
+      longestGapMs: 357,
+      words: [{ text: "Three", startMs: 10, endMs: 340, highlight: false }],
+    };
+    return { output, assetIds: [assetId] };
+  });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Voice v1: your review"));
+  expect(text()).toContain(
+    "42.1 s · -14.3 LUFS (target -14 ±1) · longest gap 357 ms (at most 400) · 1 word timed",
+  );
+  const voice = (await step("voice")).output as { audioAssetId: string };
+  await until(() =>
+    expect(
+      document.querySelector<HTMLAudioElement>('audio[aria-label="Voice take"]')
+        ?.src,
+    ).toContain(voice.audioAssetId),
   );
 });

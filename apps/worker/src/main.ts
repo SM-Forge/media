@@ -1,5 +1,5 @@
 import { tmpdir } from "node:os";
-import { ClaudeCliRunner, CodexCliRunner } from "@media/agents";
+import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
@@ -14,10 +14,13 @@ const worker = new Worker(
   studio,
   config.handlers === "noop"
     ? noopHandlers
-    : createHandlers({
-        "claude-cli": new ClaudeCliRunner(),
-        "codex-cli": new CodexCliRunner(),
-      }),
+    : createHandlers(
+        {
+          "claude-cli": new ClaudeCliRunner(),
+          "codex-cli": new CodexCliRunner(),
+        },
+        { exec: execProcess, whisperModel: config.whisperModel },
+      ),
   jsonLog,
 );
 

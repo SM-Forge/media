@@ -26,6 +26,8 @@ export interface WorkerConfig {
   heartbeatMs: number;
   /** `noop` answers jobs with fixed outputs, for smoke tests; `default` runs the real handlers. */
   handlers: "default" | "noop";
+  /** WHISPER_MODEL: the whisper.cpp model file the voice job needs (FR-VO-5). */
+  whisperModel: string | undefined;
 }
 
 export function loadConfig(
@@ -47,5 +49,6 @@ export function loadConfig(
     workdirRoot: env.WORKDIR_ROOT || tmp,
     heartbeatMs,
     handlers,
+    whisperModel: env.WHISPER_MODEL || undefined,
   };
 }

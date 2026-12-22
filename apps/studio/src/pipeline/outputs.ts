@@ -33,3 +33,16 @@ export function jobOutputSchema(
   }
   return STEP_OUTPUTS[kind];
 }
+
+/**
+ * The assets an output names (`audioAssetId`, `videoAssetId`…). Each must
+ * be one the job uploaded and the Studio verified (TRD §4.2).
+ */
+export function outputAssetIds(output: unknown): string[] {
+  if (typeof output !== "object" || output === null) return [];
+  return Object.entries(output)
+    .filter(
+      ([key, value]) => key.endsWith("AssetId") && typeof value === "string",
+    )
+    .map(([, value]) => value as string);
+}
