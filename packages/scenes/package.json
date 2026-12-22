@@ -14,7 +14,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:snapshots": "sh scripts/snapshots.sh"
   },
   "dependencies": {
     "@media/schema": "*",
