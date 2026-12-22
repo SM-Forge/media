@@ -1,0 +1,16 @@
+import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
+import monoUrl from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2";
+
+/**
+ * The fonts the scenes are drawn with (OFL, bundled from npm), under the
+ * names the default brand kit uses, so the preview shows the same glyphs as
+ * the scene snapshots and the final render. A channel naming another font
+ * falls back to the scenes' fallback families.
+ */
+export function loadSceneFonts(): void {
+  for (const face of [
+    new FontFace("Inter", `url(${interUrl})`, { weight: "100 900" }),
+    new FontFace("JetBrains Mono", `url(${monoUrl})`, { weight: "100 800" }),
+  ])
+    document.fonts.add(face);
+}

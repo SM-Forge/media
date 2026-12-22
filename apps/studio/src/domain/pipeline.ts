@@ -1,14 +1,6 @@
 import { STEP_KINDS, type StepKind } from "@media/schema";
 
-/** Steps that are a gate with no worker job (TRD §6): `preview` renders in the browser. */
-export const GATE_ONLY_STEPS: ReadonlySet<StepKind> = new Set([
-  "topic",
-  "preview",
-]);
-
-export function hasJob(kind: StepKind): boolean {
-  return !GATE_ONLY_STEPS.has(kind);
-}
+export { GATE_ONLY_STEPS, hasJob } from "@media/schema";
 
 /** The step after `kind` in the fixed order (FR-PL-1), or null after publish_pack. */
 export function nextStep(kind: StepKind): StepKind | null {

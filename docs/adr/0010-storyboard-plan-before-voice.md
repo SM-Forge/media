@@ -32,6 +32,16 @@ hold before the voice exists.
   - the section's scenes share that span in proportion to their estimates.
     The full §4.3 invariants are checked on the composed Storyboard, and any
     issue shows at the preview gate.
+- Applied in V1-19 (`composeStoryboard` in `packages/schema/src/compose.ts`):
+  - a section starts at its first word (counted, since the captions are the
+    script's words; the first section starts at 0) and ends where the next
+    one starts, or with the take;
+  - after the proportional share, durations are fitted to each scene's
+    bounds (scenes outside them are pinned, the rest share what is left),
+    and the last scene ends exactly with the take;
+  - the composition runs in the browser at the preview gate, from the
+    storyboard and voice versions the preview step names; the storyboard
+    step's input supplies the script.
 
 ## Alternatives
 

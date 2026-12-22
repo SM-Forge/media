@@ -6,6 +6,7 @@ import {
   type ScriptInput,
   type StoryboardInput,
   type StepKind,
+  type PreviewOutput,
   type TopicInput,
   type VoiceInput,
 } from "@media/schema";
@@ -76,6 +77,17 @@ export function voiceInput({ channel, approved }: InputContext): VoiceInput {
 }
 
 /**
+ * TRD §6: the preview is a gate with no job; its input, which is also its
+ * output, names the storyboard and voice versions to compose (ADR-M10).
+ */
+export function previewInput({ approved }: InputContext): PreviewOutput {
+  return {
+    storyboardStepVersion: approved.storyboard!.version,
+    voiceStepVersion: approved.voice!.version,
+  };
+}
+
+/**
  * The input of each step, built when the step is created (FR-PL-1 order).
  * Each pipeline task adds its step here (script V1-15, storyboard V1-16…);
  * the pipeline stops before a step that has no builder yet.
@@ -85,4 +97,5 @@ export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
   script: scriptInput,
   storyboard: storyboardInput,
   voice: voiceInput,
+  preview: previewInput,
 };

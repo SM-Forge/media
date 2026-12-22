@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  narration,
+  type ScriptOutput,
+  type Step,
+  type VideoDetail,
+} from "@media/schema";
+import { describe, expect, test } from "vitest";
+import { composeFor } from "../../src/web/preview.js";
+
+// V1-19: what the preview gate composes (ADR-M10).
+const fixture = (name: string) =>
+  JSON.parse(
+    // Not `new URL(…, import.meta.url)`: Vite rewrites it under jsdom.
+    readFileSync(
+      join(__dirname, `../../../worker/test/fixtures/${name}.json`),
+      "utf8",
+    ),
+  );
+const script = fixture("script/en-script") as ScriptOutput;
+const plan = fixture("storyboard/plan");
+const step = (kind: Step["kind"], version: number, over: Partial<Step>): Step =>
+  ({
+    id: `6f1c1b7e-0000-4000-8000-00000000${kind.length}${version}00`.slice(
+      0,
+      36,
+    ),
+    videoId: "6f1c1b7e-0000-4000-8000-000000000001",
+    kind,
+    version,
+    status: "approved",
+    modeOverride: null,
+    input: {},
+    output: null,
+    comment: null,
+    rationale: null,
+    stale: false,
+    failure: null,
+    ...over,
+  }) as Step;
+const words = (n: number) =>
+  narration(script)
+    .split(" ")
+    .slice(0, n)
+    .map((text, i) => ({
+      text,
+      startMs: i * 300,
+      endMs: i * 300 + 280,
+      highlight: false,
+    }));
+const video = (
+  voiceWords: ReturnType<typeof words>,
+  durationMs: number,
+): VideoDetail =>
+  ({
+    id: "6f1c1b7e-0000-4000-8000-000000000001",
+    channelId: plan.plan.channelId,
+    title: "Git aliases",
+    status: "in_progress",
+    steps: [
+      step("storyboard", 1, {
+        input: {
+          channelId: plan.plan.channelId,
+          language: "en",
+          script,
+          styleMd: "",
+          captionStyle: "pop",
+          agentOrder: ["claude-cli"],
+          comment: null,
+        },
+        output: plan,
+      }),
+      step("voice", 1, {
+        output: {
+          audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
+          durationMs,
+          integratedLufs: -14,
+          longestGapMs: 300,
+          words: voiceWords,
+        },
+      }),
+    ],
+  }) as unknown as VideoDetail;
+const preview = (storyboardStepVersion: number) =>
+  step("preview", 1, {
+    status: "waiting_owner",
+    output: { storyboardStepVersion, voiceStepVersion: 1 },
+  });
+
+describe("the preview's composition", () => {
+  test("a take that fits gives a playable Storyboard", () => {
+    const composed = composeFor(video(words(140), 42_000), preview(1));
+    expect("issues" in composed && composed.issues).toEqual([]);
+  });
+  test("a take too short for the planned scenes is reported, not played", () => {
+    const composed = composeFor(
+      video(words(140).slice(0, 20), 6_000),
+      preview(1),
+    );
+    expect("issues" in composed && composed.issues.length).toBeGreaterThan(0);
+  });
+  test("a version the preview names but the video lacks", () => {
+    expect(composeFor(video(words(140), 42_000), preview(2))).toEqual({
+      problem:
+        "The approved storyboard or voice this preview names is missing.",
+    });
+  });
+});

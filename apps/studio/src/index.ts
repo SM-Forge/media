@@ -17,6 +17,7 @@ export {
   scriptInput,
   storyboardInput,
   voiceInput,
+  previewInput,
   type InputBuilder,
   type InputContext,
 } from "./pipeline/inputs.js";

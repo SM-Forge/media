@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ClaimedJob } from "@media/schema";
+import { ClaimedJob, narration, type ScriptOutput } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
@@ -52,6 +52,13 @@ const brief = {
   ],
   avoid: [],
 };
+
+// Remotion Player measures its container.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
 let store: ObjectStore;
@@ -319,6 +326,20 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
 
   await click(button("Approve"));
   await until(() => expect(text()).not.toContain("Storyboard v1: your review"));
+  // The script's words with the timings whisper.cpp gave in V1-17.
+  const heard = (
+    fixture("voice/whisper-en") as {
+      transcription: { text: string; offsets: { from: number; to: number } }[];
+    }
+  ).transcription.filter((t) => /\w/.test(t.text));
+  const words = narration(script as ScriptOutput)
+    .split(" ")
+    .map((text, i) => ({
+      text,
+      startMs: heard[i]!.offsets.from,
+      endMs: heard[i]!.offsets.to,
+      highlight: false,
+    }));
   await work((await step("voice")).id, null, async (job) => {
     const audio = Buffer.from("RIFF....WAVEfmt a polished take");
     const created = await app.inject({
@@ -340,7 +361,7 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
       durationMs: 42_106,
       integratedLufs: -14.3,
       longestGapMs: 357,
-      words: [{ text: "Three", startMs: 10, endMs: 340, highlight: false }],
+      words,
     };
     return { output, assetIds: [assetId] };
   });
@@ -348,7 +369,7 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
   await render(api, `/videos/${id}`);
   await until(() => expect(text()).toContain("Voice v1: your review"));
   expect(text()).toContain(
-    "42.1 s · -14.3 LUFS (target -14 ±1) · longest gap 357 ms (at most 400) · 1 word timed",
+    "42.1 s · -14.3 LUFS (target -14 ±1) · longest gap 357 ms (at most 400) · 139 words timed",
   );
   const voice = (await step("voice")).output as { audioAssetId: string };
   await until(() =>
@@ -356,5 +377,28 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
       document.querySelector<HTMLAudioElement>('audio[aria-label="Voice take"]')
         ?.src,
     ).toContain(voice.audioAssetId),
+  );
+
+  // Approving the voice opens the preview gate: the Storyboard is composed
+  // in the browser and plays in Remotion Player (FR-RD-1, ADR-M10).
+  await click(button("Approve"));
+  await until(() => expect(text()).toContain("Preview v1: your review"));
+  expect((await step("preview")).output).toEqual({
+    storyboardStepVersion: 1,
+    voiceStepVersion: 1,
+  });
+  await until(() =>
+    expect(text()).toContain(
+      "12 scenes · 42.1 s · captions: pop · plays in your browser",
+    ),
+  );
+  expect(alert()).toBeUndefined();
+  // No agent behind a preview: nothing to edit or regenerate here.
+  expect(button("Edit")).toBeFalsy();
+  expect(button("Regenerate")).toBeFalsy();
+  await until(() =>
+    expect(
+      document.querySelector(".player audio, .player video, .player div"),
+    ).toBeTruthy(),
   );
 });
