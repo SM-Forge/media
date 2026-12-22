@@ -46,6 +46,10 @@ interface After {
  * is approved (FR-PL-1, FR-PL-6). Every change goes through the domain state
  * machine inside one transaction that locks the step and its video.
  */
+/** What `advance` did: queued a job, opened a gate with no job, or finished the video. */
+type Advanced =
+  { stepId: string } | { gate: StepKind } | { done: true } | undefined;
+
 export class PipelineService {
   constructor(
     private readonly db: Db,
@@ -154,7 +158,7 @@ export class PipelineService {
    * straight to its gate. Once `publish_pack` is approved the video is done.
    */
   async advance(videoId: string): Promise<void> {
-    const enqueue = await this.db.transaction(async (tx) => {
+    const enqueue = await this.db.transaction(async (tx): Promise<Advanced> => {
       const [v] = await tx
         .select()
         .from(video)
@@ -195,7 +199,7 @@ export class PipelineService {
             modeOverride: row?.modeOverride ?? null,
           })
           .returning();
-        if (hasJob(kind)) return created!.id;
+        if (hasJob(kind)) return { stepId: created!.id };
         // A gate with no job: its output is its input (TRD §6, `preview`).
         const next = transition("pending", {
           type: "prepared",
@@ -205,16 +209,20 @@ export class PipelineService {
           .update(step)
           .set({ status: next.to, output: input })
           .where(eq(step.id, created!.id));
-        if (next.to !== "approved") return undefined;
+        if (next.to !== "approved") return { gate: kind };
         approved[kind] = { version: created!.version, output: input };
       }
       await tx
         .update(video)
         .set({ status: "done" })
         .where(eq(video.id, videoId));
-      return undefined;
+      return { done: true };
     });
-    if (enqueue) await this.jobs.enqueueStep(enqueue);
+    if (enqueue && "stepId" in enqueue)
+      await this.jobs.enqueueStep(enqueue.stepId);
+    else if (enqueue && "gate" in enqueue)
+      this.jobs.emit({ type: "gate", videoId, kind: enqueue.gate });
+    else if (enqueue) this.jobs.emit({ type: "done", videoId });
   }
 
   /** FR-PL-7: a version's output against the previous version's. */

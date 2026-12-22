@@ -7,6 +7,7 @@ import { runMigrations } from "../src/db/migrate.js";
 import { channel, settings, step, video } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
+import type { PipelineEvent } from "../src/notify/notifications.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 
@@ -27,6 +28,10 @@ let queue: JobQueue;
 let jobs: JobService;
 let app: FastifyInstance;
 let channelId: string;
+/** FR-NT-1: what the owner would be told. */
+const events: PipelineEvent[] = [];
+const eventsFor = (videoId: string) =>
+  events.filter((e) => "videoId" in e && e.videoId === videoId);
 
 beforeAll(async () => {
   fresh = await freshDatabase();
@@ -39,6 +44,11 @@ beforeAll(async () => {
     retryDelaySeconds: 1,
   });
   jobs = new JobService(fresh.database.db, queue);
+  jobs.onEvent((e) => events.push(e));
+  // A listener that throws never breaks the pipeline.
+  jobs.onEvent(() => {
+    throw new Error("listener failure");
+  });
   await jobs.start();
   app = buildServer({
     jobs,
@@ -214,6 +224,9 @@ describe("claim, heartbeat, complete (V1-06)", () => {
     });
     const after = await stepRow(s.id);
     expect(after.output).toEqual(script);
+    expect(eventsFor(s.videoId)).toEqual([
+      { type: "gate", videoId: s.videoId, kind: "script" },
+    ]);
 
     // Duplicate complete: nothing changes, even with a different output.
     const dup = await post(`/api/worker/jobs/${job.id}/complete`, {
@@ -223,6 +236,7 @@ describe("claim, heartbeat, complete (V1-06)", () => {
     expect(dup.statusCode).toBe(200);
     expect(dup.json()).toEqual({ status: "ignored" });
     expect(await stepRow(s.id)).toEqual(after);
+    expect(eventsFor(s.videoId)).toHaveLength(1);
 
     expect(
       (await post(`/api/worker/jobs/${job.id}/heartbeat`)).statusCode,
@@ -312,8 +326,13 @@ describe("failures and retries (TRD §6)", () => {
         detail: "ffmpeg exited 1",
       });
       expect(r.json()).toEqual({ status: "recorded", stepStatus: status });
+      // FR-NT-1: only the final failure is announced.
+      expect(eventsFor(s.videoId)).toHaveLength(status === "failed" ? 1 : 0);
     }
     expect((await stepRow(s.id)).status).toBe("failed");
+    expect(eventsFor(s.videoId)).toEqual([
+      { type: "failed", videoId: s.videoId, kind: "voice", reason: "error" },
+    ]);
   }, 30_000);
 
   test("a usage-limit failure pauses the step and resumes it at retryAt", async () => {
@@ -335,6 +354,9 @@ describe("failures and retries (TRD §6)", () => {
       status: "recorded",
       stepStatus: "paused_usage_limit",
     });
+    expect(eventsFor(s.videoId)).toEqual([
+      { type: "usage_limit", videoId: s.videoId, kind: "script", retryAt },
+    ]);
 
     const resumed = await claimFor(s.id);
     expect(resumed.id).not.toBe(job.id);
@@ -369,5 +391,8 @@ describe("failures and retries (TRD §6)", () => {
     // An outdated report changes nothing.
     await jobs.retriesExhausted({ stepId: s.id, stepVersion: 1 });
     expect((await stepRow(s.id)).status).toBe("failed");
+    expect(eventsFor(s.videoId)).toEqual([
+      { type: "failed", videoId: s.videoId, kind: "voice", reason: "timeout" },
+    ]);
   });
 });

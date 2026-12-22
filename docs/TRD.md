@@ -382,12 +382,12 @@ database `true`, memory `256Mi / 384Mi`.
 
 **Platform changes needed at the production stage:**
 
-| ID   | Change                                                                                                                                                                   | Who                 |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
-| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                  | owner               |
-| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`. Never shown to agents | owner               |
-| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                      | agent (platform PR) |
-| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                      | owner               |
+| ID   | Change                                                                                                                                                                                       | Who                 |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                                      | owner               |
+| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`. Never shown to agents | owner               |
+| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                                          | agent (platform PR) |
+| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                                          | owner               |
 
 ## 11. Non-functional requirements
 

@@ -8,6 +8,7 @@ describe("loadConfig", () => {
       host: "0.0.0.0",
       databaseUrl: undefined,
       logLevel: "info",
+      publicUrl: "http://localhost:8080",
     });
   });
   test("reads the environment", () => {
@@ -28,7 +29,27 @@ describe("loadConfig", () => {
       workerToken: "t",
       storage: undefined,
       webDir: "/srv/web",
+      publicUrl: "http://localhost:3000",
     });
+  });
+  test("Telegram (FR-NT-1): both values or none; a numeric chat id; the public link", () => {
+    expect(loadConfig({}).telegram).toBeUndefined();
+    expect(
+      loadConfig({ TELEGRAM_BOT_TOKEN: "123:abc", TELEGRAM_CHAT_ID: "-42" })
+        .telegram,
+    ).toEqual({ botToken: "123:abc", chatId: "-42" });
+    expect(() => loadConfig({ TELEGRAM_BOT_TOKEN: "123:abc" })).toThrow(
+      /set together/,
+    );
+    expect(() =>
+      loadConfig({ TELEGRAM_BOT_TOKEN: "123:abc", TELEGRAM_CHAT_ID: "@me" }),
+    ).toThrow(/numeric chat id/);
+    expect(
+      loadConfig({ STUDIO_PUBLIC_URL: "http://studio.local:8080/" }).publicUrl,
+    ).toBe("http://studio.local:8080");
+    expect(() => loadConfig({ STUDIO_PUBLIC_URL: "studio" })).toThrow(
+      /STUDIO_PUBLIC_URL/,
+    );
   });
   test("storage from the R2_* variables (MinIO before CP-1)", () => {
     const env = {

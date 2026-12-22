@@ -15,6 +15,7 @@ import { runMigrations } from "../src/db/migrate.js";
 import { channel } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
+import type { PipelineEvent } from "../src/notify/notifications.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
@@ -41,6 +42,10 @@ let store: ObjectStore;
 let queue: JobQueue;
 let app: FastifyInstance;
 let channelId: string;
+/** FR-NT-1: what the owner would be told. */
+const events: PipelineEvent[] = [];
+const eventsFor = (videoId: string) =>
+  events.filter((e) => "videoId" in e && e.videoId === videoId);
 
 beforeAll(async () => {
   fresh = await freshDatabase();
@@ -54,6 +59,7 @@ beforeAll(async () => {
     retryDelaySeconds: 1,
   });
   const jobs = new JobService(fresh.database.db, queue, assets);
+  jobs.onEvent((e) => events.push(e));
   await jobs.start();
   app = buildServer({
     db: fresh.database.db,
@@ -297,6 +303,8 @@ describe("global auto (FR-PL-5)", () => {
       "final@1:approved",
       "publish_pack@1:approved",
     ]);
+    // FR-NT-1: no gate to announce, one "done" message.
+    expect(eventsFor(id)).toEqual([{ type: "done", videoId: id }]);
     // The preview has no job: in auto it is passed as soon as it is ready.
     expect(latest(v, "preview").output).toEqual({
       storyboardStepVersion: 1,
@@ -310,6 +318,20 @@ describe("global auto (FR-PL-5)", () => {
 });
 
 describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
+  test("manual mode announces each gate, the preview included (FR-NT-1)", async () => {
+    const id = await atVoiceGate("Announced gates");
+    expect(
+      (await gate(latest(await detail(id), "voice").id, { action: "approve" }))
+        .statusCode,
+    ).toBe(200);
+    expect(latest(await detail(id), "preview").status).toBe("waiting_owner");
+    expect(eventsFor(id)).toEqual(
+      (["research", "script", "storyboard", "voice", "preview"] as const).map(
+        (kind) => ({ type: "gate", videoId: id, kind }),
+      ),
+    );
+  });
+
   test("revising an approved step makes the later ones stale; they run again from its new version", async () => {
     const id = await atVoiceGate("Revise by edit");
     const script = latest(await detail(id), "script");

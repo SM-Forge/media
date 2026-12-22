@@ -1,0 +1,158 @@
+import { STEP_LABELS, type StepKind } from "@media/schema";
+import { eq } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { video } from "../db/schema.js";
+
+/** What the pipeline tells the owner about (PRD FR-NT-1; TRD §9 for storage). */
+export type PipelineEvent =
+  | { type: "gate"; videoId: string; kind: StepKind }
+  | { type: "done"; videoId: string }
+  | { type: "failed"; videoId: string; kind: StepKind; reason: string }
+  | { type: "usage_limit"; videoId: string; kind: StepKind; retryAt: string }
+  | { type: "storage"; bytes: number };
+
+export type PipelineListener = (event: PipelineEvent) => void;
+
+/** Sends one plain-text message; resolves false when it could not. */
+export type Sender = (text: string) => Promise<boolean>;
+
+const REASONS: Record<string, string> = {
+  usage_limit: "every agent reached its usage limit",
+  invalid_output: "the output was refused",
+  timeout: "it timed out",
+  error: "it failed",
+};
+
+const GB = 1024 ** 3;
+
+/** `2026-12-22 18:30 UTC`. */
+function when(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/**
+ * The message for an event (FR-NT-1): the video title and a link to the
+ * Studio, never a secret, a path or an agent's error text (the Studio shows
+ * the details).
+ */
+export function messageFor(
+  event: PipelineEvent,
+  title: string,
+  studioUrl: string,
+): string {
+  const base = studioUrl.replace(/\/+$/, "");
+  if (event.type === "storage")
+    return `⚠️ Storage: ${(event.bytes / GB).toFixed(1)} GB used of the 10 GB free tier.\n${base}/`;
+  const link = `${base}/videos/${event.videoId}`;
+  const name = `“${title}”`;
+  switch (event.type) {
+    case "gate":
+      return `⏸ ${STEP_LABELS[event.kind]} is waiting for you: ${name}\n${link}`;
+    case "done":
+      return `✅ Video done: ${name}. The MP4 and the publish pack are ready.\n${link}`;
+    case "failed":
+      return `❌ ${STEP_LABELS[event.kind]} failed after its retries (${REASONS[event.reason] ?? "it failed"}): ${name}\n${link}`;
+    case "usage_limit":
+      return `⏳ Usage limit: ${STEP_LABELS[event.kind]} of ${name} is paused until ${when(event.retryAt)}.\n${link}`;
+  }
+}
+
+export interface TelegramConfig {
+  botToken: string;
+  chatId: string;
+}
+
+const TELEGRAM_TIMEOUT_MS = 10_000;
+
+/**
+ * Telegram's sendMessage, as plain text (no parse mode, so a title needs no
+ * escaping). The token is part of the URL: the URL is never logged or thrown.
+ */
+export function telegramSender(
+  config: TelegramConfig,
+  fetchImpl: typeof fetch = fetch,
+): Sender {
+  const url = `https://api.telegram.org/bot${config.botToken}/sendMessage`;
+  return async (text) => {
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chat_id: config.chatId,
+          text,
+          link_preview_options: { is_disabled: true },
+        }),
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+}
+
+export interface NotifyLog {
+  warn(fields: Record<string, unknown>, msg: string): void;
+}
+
+/**
+ * Turns pipeline events into messages. A failed send is logged (event type
+ * and video only) and never fails the pipeline: notifications are best
+ * effort. Without a sender (no bot token yet) events are dropped.
+ */
+export class Notifications {
+  private pending = new Set<Promise<void>>();
+
+  constructor(
+    private readonly db: Db | undefined,
+    private readonly send: Sender | undefined,
+    private readonly studioUrl: string,
+    private readonly log: NotifyLog,
+  ) {}
+
+  get enabled(): boolean {
+    return this.send !== undefined;
+  }
+
+  /** A listener for JobService.onEvent; returns at once. */
+  readonly handle: PipelineListener = (event) => {
+    if (!this.send) return;
+    const p = this.deliver(event, this.send).finally(() =>
+      this.pending.delete(p),
+    );
+    this.pending.add(p);
+  };
+
+  /** Waits for the messages in flight (tests, shutdown). */
+  async drain(): Promise<void> {
+    await Promise.all([...this.pending]);
+  }
+
+  private async deliver(event: PipelineEvent, send: Sender): Promise<void> {
+    const title =
+      event.type === "storage" ? "" : await this.title(event.videoId);
+    const ok = await send(messageFor(event, title, this.studioUrl));
+    if (!ok)
+      this.log.warn(
+        {
+          event: event.type,
+          ...(event.type === "storage" ? {} : { videoId: event.videoId }),
+        },
+        "telegram notification not sent",
+      );
+  }
+
+  private async title(videoId: string): Promise<string> {
+    const [row] = this.db
+      ? await this.db
+          .select({ title: video.title })
+          .from(video)
+          .where(eq(video.id, videoId))
+          .catch(() => [])
+      : [];
+    return row?.title ?? "a video";
+  }
+}

@@ -1,3 +1,4 @@
+import type { TelegramConfig } from "./notify/notifications.js";
 import type { StorageConfig } from "./storage/object-store.js";
 
 // Runtime configuration from the environment. Secrets never have defaults
@@ -14,6 +15,25 @@ export interface Config {
   storage: StorageConfig | undefined;
   /** Folder of the built web app; unset means the one next to dist/main.js, if built. */
   webDir: string | undefined;
+  /** FR-NT-1: unset until the owner creates the bot; notifications are then off. */
+  telegram: TelegramConfig | undefined;
+  /** The Studio address the owner opens; links in notifications point here. */
+  publicUrl: string;
+}
+
+function telegramConfig(
+  env: Record<string, string | undefined>,
+): TelegramConfig | undefined {
+  const botToken = env.TELEGRAM_BOT_TOKEN || undefined;
+  const chatId = env.TELEGRAM_CHAT_ID || undefined;
+  if (!botToken && !chatId) return undefined;
+  if (!botToken || !chatId)
+    throw new Error(
+      "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set together or not at all",
+    );
+  if (!/^-?\d+$/.test(chatId))
+    throw new Error("TELEGRAM_CHAT_ID must be a numeric chat id");
+  return { botToken, chatId };
 }
 
 function storageConfig(
@@ -50,5 +70,14 @@ export function loadConfig(
     workerToken: env.WORKER_TOKEN || undefined,
     storage: storageConfig(env),
     webDir: env.WEB_DIR || undefined,
+    telegram: telegramConfig(env),
+    publicUrl: publicUrl(env.STUDIO_PUBLIC_URL, port),
   };
+}
+
+function publicUrl(value: string | undefined, port: number): string {
+  if (!value) return `http://localhost:${port}`;
+  if (!/^https?:\/\/[^\s/]+(\/\S*)?$/.test(value))
+    throw new Error("STUDIO_PUBLIC_URL must be an http(s) URL");
+  return value.replace(/\/+$/, "");
 }

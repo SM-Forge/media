@@ -6,6 +6,7 @@ import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
+import { Notifications, telegramSender } from "./notify/notifications.js";
 import { AssetService } from "./storage/assets.js";
 import { ObjectStore } from "./storage/object-store.js";
 import { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
@@ -90,12 +91,32 @@ if (process.argv[2] === "storage-setup") {
     database && store ? new AssetService(database.db, store) : undefined;
   const jobs =
     database && queue ? new JobService(database.db, queue, assets) : undefined;
+  // FR-NT-1: off until the owner creates the Telegram bot (the token comes from Infisical).
+  const log = {
+    warn: (fields: Record<string, unknown>, msg: string) =>
+      console.log(JSON.stringify({ level: 40, msg, ...fields })),
+  };
+  const notifications = new Notifications(
+    database?.db,
+    config.telegram ? telegramSender(config.telegram) : undefined,
+    config.publicUrl,
+    log,
+  );
+  if (jobs) jobs.onEvent(notifications.handle);
+  console.log(
+    JSON.stringify({
+      level: 30,
+      msg: "telegram notifications",
+      enabled: notifications.enabled,
+    }),
+  );
   await jobs?.start();
   if (queue && assets) {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
       const deleted = await assets.sweep();
       const capacity = await assets.capacity();
-      // The Telegram alert (FR-NT-1) plugs in here once notifications exist.
+      if (capacity.alert)
+        notifications.handle({ type: "storage", bytes: capacity.bytes });
       console.log(
         JSON.stringify({
           level: capacity.alert ? 40 : 30,
@@ -126,6 +147,7 @@ if (process.argv[2] === "storage-setup") {
     process.on(signal, () => {
       void app.close().then(async () => {
         await queue?.stop();
+        await notifications.drain();
         store?.destroy();
         await database?.close();
         process.exit(0);

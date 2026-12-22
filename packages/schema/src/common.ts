@@ -27,6 +27,18 @@ export const STEP_KINDS = [
 export const StepKind = z.enum(STEP_KINDS);
 export type StepKind = z.infer<typeof StepKind>;
 
+/** How the owner reads a step's name, in the Studio and in notifications. */
+export const STEP_LABELS: Record<StepKind, string> = {
+  topic: "Topic",
+  research: "Research",
+  script: "Script",
+  storyboard: "Storyboard",
+  voice: "Voice",
+  preview: "Preview",
+  final: "Final render",
+  publish_pack: "Publish pack",
+};
+
 /** Steps that are a gate with no worker job (TRD §6): `preview` plays in the browser. */
 export const GATE_ONLY_STEPS: ReadonlySet<StepKind> = new Set([
   "topic",
