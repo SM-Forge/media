@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | P0-03 (#11, T4: rendered, PASS, to write up), P0-04 (#12, T1a voice), then P0-05 (#13)                                                                                                                  |
-| **Next**             | V1-03 (#16) → V1-04 …; V1-08 (#21) is unblocked by V1-02; R0-05 (#8) once R0-03 (#57) is merged                                                                                                         |
-| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                                      |
-| **Last session**     | 2026-12-22: M0 done except the guardrail PRs. P0-01 (#59), P0-02 T5 PASS (#60) merged. V1-02: `@media/schema` (Zod: Storyboard with every TRD §4.3 invariant, Channel, steps, gate actions, worker API) |
+|                      |                                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | P0-04 (#12, T1a voice engines), then P0-05 (#13)                                                                                                                                          |
+| **Next**             | V1-03 (#16) → V1-04 …; V1-08 (#21); V1-13 (#26) after V1-02; R0-05 (#8) once R0-03 (#57) is merged                                                                                        |
+| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                        |
+| **Last session**     | 2026-12-22: P0-02 T5 PASS (#60). V1-02 schema package (#61). P0-03 T4 PASS: 60 s reel in 69.5 s on `linux-cpu` (4 CPUs/6 GB), 171 s on the Mac; TRD §8 checks green (`docs/phase0/T4.md`) |
 
 ## Owner checkpoints (all human input is grouped here)
 
