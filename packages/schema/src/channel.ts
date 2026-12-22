@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
   AgentId,
+  AssetKind,
   Id,
+  LibraryItemKind,
   Language,
   Mode,
   Platform,
+  Sha256,
   Slug,
   StepKind,
 } from "./common.js";
@@ -102,3 +105,44 @@ export const Channel = ChannelInput.extend({
   archivedAt: z.iso.datetime().nullable(),
 });
 export type Channel = z.infer<typeof Channel>;
+
+/** A channel-scoped library item as it travels in a channel export. */
+export const ExportedLibraryItem = z.strictObject({
+  id: Id,
+  kind: LibraryItemKind,
+  key: z.string().min(1),
+  version: z.number().int().min(1),
+  meta: z.record(z.string(), z.unknown()),
+  assetId: Id.nullable(),
+  licence: z.string(),
+  source: z.string(),
+});
+export type ExportedLibraryItem = z.infer<typeof ExportedLibraryItem>;
+
+/** An asset whose bytes are in the archive, under `assets/<id>`. */
+export const ExportedAsset = z.strictObject({
+  id: Id,
+  kind: AssetKind,
+  mime: z.string().min(1),
+  bytes: z.number().int().positive(),
+  sha256: Sha256,
+});
+export type ExportedAsset = z.infer<typeof ExportedAsset>;
+
+export const CHANNEL_EXPORT_FORMAT = "media-channel-export";
+
+/**
+ * `manifest.json` of a channel archive (PRD FR-CH-2): the channel's settings,
+ * brand kit, STYLE.md, its channel-scoped library items, and every asset they
+ * reference (logo, voice samples, item files). The platform has no backups:
+ * this file is the backup (ADR-M5).
+ */
+export const ChannelExport = z.strictObject({
+  format: z.literal(CHANNEL_EXPORT_FORMAT),
+  version: z.literal(1),
+  exportedAt: z.iso.datetime(),
+  channel: ChannelInput.extend({ id: Id }),
+  libraryItems: z.array(ExportedLibraryItem),
+  assets: z.array(ExportedAsset),
+});
+export type ChannelExport = z.infer<typeof ChannelExport>;

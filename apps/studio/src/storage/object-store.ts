@@ -1,5 +1,7 @@
+import type { Readable } from "node:stream";
 import {
   CreateBucketCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
@@ -82,6 +84,44 @@ export class ObjectStore {
       )
         return undefined;
       throw error;
+    }
+  }
+
+  /** Streams an object (channel export). Throws when it does not exist. */
+  async read(key: string): Promise<Readable> {
+    const object = await this.client.send(
+      new GetObjectCommand({ Bucket: this.config.bucket, Key: key }),
+    );
+    return object.Body as Readable;
+  }
+
+  /** Writes an object the Studio holds in memory (channel import). */
+  async write(key: string, body: Uint8Array, mime: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        Body: body,
+        ContentType: mime,
+        ContentLength: body.byteLength,
+      }),
+    );
+  }
+
+  /** Deletes objects; missing ones are not an error. Only on an explicit owner action (TRD §9). */
+  async remove(keys: string[]): Promise<void> {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const batch = keys.slice(i, i + 1000);
+      const result = await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.config.bucket,
+          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+        }),
+      );
+      if (result.Errors?.length)
+        throw new Error(
+          `could not delete ${result.Errors.length} object(s): ${result.Errors[0]?.Code}`,
+        );
     }
   }
 

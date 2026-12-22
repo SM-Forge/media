@@ -58,3 +58,46 @@ td {
   border: 1px solid var(--line);
   font-size: 0.875em;
 }
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 48rem;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.75rem;
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+.inline {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-right: 1rem;
+}
+.palette,
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+.actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.logo {
+  max-height: 4rem;
+  max-width: 12rem;
+}
+.danger {
+  color: #b91c1c;
+}
+textarea {
+  font-family: ui-monospace, monospace;
+}
