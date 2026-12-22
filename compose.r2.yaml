@@ -1,0 +1,25 @@
+# Overlay for the end of v1 (V1-28): the Studio on R2 `media-dev`, with every
+# secret injected by Infisical at start time, never written to a file:
+#   infisical run --env=dev --path=/media-studio -- \
+#     docker compose -f compose.yaml -f compose.r2.yaml up -d --wait
+# MinIO and its setup still start (compose.yaml), but the Studio no longer
+# uses them. Postgres keeps its local, non-secret development password.
+x-r2: &r2
+  R2_ENDPOINT: ${R2_ENDPOINT:?run through infisical run}
+  R2_PUBLIC_ENDPOINT: ""
+  R2_BUCKET: ${R2_BUCKET:?run through infisical run}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?run through infisical run}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?run through infisical run}
+
+services:
+  studio:
+    environment:
+      <<: *r2
+      WORKER_TOKEN: ${WORKER_TOKEN:?run through infisical run}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      STUDIO_PUBLIC_URL: http://localhost:8080
+
+  worker:
+    environment:
+      WORKER_TOKEN: ${WORKER_TOKEN:?run through infisical run}

@@ -23,3 +23,26 @@ imports the Studio, nothing imports `spikes/`.
 From the root (all workspaces) or inside one workspace:
 `npm run lint` · `npm run typecheck` · `npm test` · `npm run build`.
 Root only: `npm run format:check`, `npm run test:coverage`.
+
+## Running locally
+
+- **Development stack, no secrets:** `docker compose up -d --wait` starts Postgres, MinIO and the Studio on <http://127.0.0.1:8080>. Every credential in `compose.yaml` is a local, non-secret default.
+- **On R2 and Infisical** (V1-28, once `media-dev` and the Infisical project exist):
+
+  ```sh
+  # Studio secrets: Infisical env dev, folder /media-studio
+  infisical run --env=dev --path=/media-studio -- \
+    docker compose -f compose.yaml -f compose.r2.yaml up -d --wait
+  # check the bucket: round trip, CORS from the Studio, TTL rules
+  infisical run --env=dev --path=/media-studio -- node apps/studio/dist/main.js storage-check
+  ```
+
+- **Native worker** (`macos-gpu`): it gets only `WORKER_TOKEN`, from its own folder `/media-worker`, never the storage keys:
+
+  ```sh
+  infisical run --env=dev --path=/media-worker -- \
+    env STUDIO_URL=http://127.0.0.1:8080 WORKER_RUNTIME=macos-gpu \
+    WHISPER_MODEL="$HOME/models/ggml-small.bin" node apps/worker/dist/main.js
+  ```
+
+- **STYLE.md from references:** `node apps/worker/dist/main.js style --out <file> <3–5 videos>` (needs `ffmpeg`, `whisper-cli` and `WHISPER_MODEL`).

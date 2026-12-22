@@ -285,6 +285,12 @@ owner's machine and never enter Git or object storage.
 | Secrets           | Until CP-1: none needed. Local-only containers use non-secret dev defaults written in the Compose file (for example the local Postgres password), never reused anywhere. From CP-1: Infisical project `media`, env `dev`, injected with `infisical run --env=dev -- …` (no `.env` file) | Studio: Infisical `media` staging/prod. Worker: the other org's secret manager     |
 | Access            | `localhost` only                                                                                                                                                                                                                                                                        | Netbird                                                                            |
 
+- **Local secrets (V1-28):** the Studio runs with
+  `infisical run --env=dev --path=/media-studio` and the overlay
+  `compose.r2.yaml`. The native worker runs with `--path=/media-worker`, a
+  folder that holds only `WORKER_TOKEN` (the same value), so the worker never
+  sees the storage keys (TC-3). `node dist/main.js storage-check` checks the
+  bucket: the presigned round trip, CORS from the Studio and the TTL rules.
 - **When to move to production:** the owner decides; the usual trigger is
   wanting 24/7 auto mode. The local stage is **not** production-identical, on
   purpose.
