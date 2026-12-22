@@ -11,3 +11,4 @@ export * from "./voice.js";
 export * from "./outputs.js";
 export * from "./compose.js";
 export * from "./final.js";
+export * from "./publish.js";

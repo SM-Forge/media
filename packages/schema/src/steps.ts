@@ -1,13 +1,5 @@
 import { z } from "zod";
-import {
-  AgentId,
-  Id,
-  Language,
-  Mode,
-  Platform,
-  StepKind,
-  StepStatus,
-} from "./common.js";
+import { AgentId, Id, Language, Mode, StepKind, StepStatus } from "./common.js";
 
 /** PRD FR-TP-1: free text, a URL, or an app reference (an absolute repo path, or a repo URL; read-only). */
 export const TopicInput = z.discriminatedUnion("type", [
@@ -182,15 +174,6 @@ export const ScriptOutput = z
     path: ["chosenHook"],
   });
 export type ScriptOutput = z.infer<typeof ScriptOutput>;
-
-/** PRD FR-PP-1: the zip holds the cover, the texts, the hashtags and the CTA; never the MP4. */
-export const PublishPackOutput = z.strictObject({
-  zipAssetId: Id,
-  coverAssetId: Id,
-  posts: z.partialRecord(Platform, z.string().min(1)),
-  hashtags: z.array(z.string().regex(/^#[\p{L}\p{N}_]+$/u)).max(30),
-  ctaKeyword: z.string().min(1),
-});
 
 /** `preview` is a gate with no job (TRD §6): its output is the approved storyboard plus the voice. */
 export const PreviewOutput = z.strictObject({

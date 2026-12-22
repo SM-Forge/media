@@ -112,6 +112,13 @@ describe("upload → verify → expire against MinIO (V1-07)", () => {
     expect(new Date(expiresAt).getTime() - clock.getTime()).toBe(
       15 * 60 * 1000,
     );
+    const saved = await fetch(
+      (await assets.downloadUrl(assetId, "take.wav")).url,
+    );
+    expect(saved.headers.get("content-disposition")).toBe(
+      'attachment; filename="take.wav"',
+    );
+    expect(Buffer.from(await saved.arrayBuffer())).toEqual(body);
 
     // Day 13: still there. Day 15: the daily sweep removes the row (the lifecycle rule removes the object).
     clock = new Date(clock.getTime() + 13 * DAY);

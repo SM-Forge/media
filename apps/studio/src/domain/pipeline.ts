@@ -1,6 +1,6 @@
 import { STEP_KINDS, type StepKind } from "@media/schema";
 
-export { GATE_ONLY_STEPS, hasJob } from "@media/schema";
+export { GATE_ONLY_STEPS, hasJob, isEditable } from "@media/schema";
 
 /** The step after `kind` in the fixed order (FR-PL-1), or null after publish_pack. */
 export function nextStep(kind: StepKind): StepKind | null {

@@ -48,7 +48,8 @@ export interface StudioApi {
   importChannel(archive: Blob): Promise<Channel>;
   /** Owner upload (TRD §4.2): asset row, then a PUT of the bytes to the presigned URL. */
   uploadAsset(kind: AssetKind, file: Blob, channelId?: string): Promise<string>;
-  assetUrl(id: string): Promise<string>;
+  /** With `download`, the URL saves the file under that name instead of opening it. */
+  assetUrl(id: string, download?: string): Promise<string>;
   videos(channelId?: string): Promise<Video[]>;
   /** Starts a video from a manual topic (FR-TP-1); its research job is queued. */
   createVideo(input: VideoCreate): Promise<Video>;
@@ -192,10 +193,12 @@ export function createApi(
         throw new ApiError(put.status, `upload failed (HTTP ${put.status})`);
       return created.assetId;
     },
-    assetUrl: async (id) =>
+    assetUrl: async (id, download) =>
       (
         (await (
-          await call(`/api/assets/${encodeURIComponent(id)}/url`)
+          await call(
+            `/api/assets/${encodeURIComponent(id)}/url${download ? `?download=${encodeURIComponent(download)}` : ""}`,
+          )
         ).json()) as { url: string }
       ).url,
     library: (q) => json(`/api/library${libraryQuery(q)}`, LibraryList),

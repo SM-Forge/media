@@ -19,6 +19,7 @@ export {
   voiceInput,
   previewInput,
   finalInput,
+  publishPackInput,
   type InputBuilder,
   type InputContext,
 } from "./pipeline/inputs.js";

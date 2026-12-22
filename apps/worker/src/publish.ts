@@ -1,0 +1,163 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  refOf,
+  resolveScene,
+  SCENES,
+  type StoryboardVideoProps,
+} from "@media/scenes";
+import {
+  packTexts,
+  PublishPackInput,
+  PublishPackOutput,
+  publishTextsFor,
+  storyboardSchema,
+  type AssetKind,
+  type ClaimedJob,
+  type CompleteRequest,
+} from "@media/schema";
+import { runAgent, withLastFailure, type Runners } from "./agent.js";
+import { JobFailure, type JobContext } from "./handlers.js";
+import { publishPrompt } from "./prompts/publish.js";
+import type { Still } from "./render.js";
+import { zip } from "./zip.js";
+
+export const PUBLISH_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** The cover: one title card of 2 s, taken at 1.5 s, once its entrance has settled. */
+export const COVER = { durationMs: 2000, frame: 45, width: 1080, height: 1920 };
+
+const COVER_SCENE = refOf(SCENES.filter((s) => s.key === "title-card").at(-1)!);
+
+/** The cover as a one-scene Storyboard, with the channel's brand kit and safe zone. */
+export function coverProps(
+  input: PublishPackInput,
+  title: string,
+): StoryboardVideoProps {
+  const storyboard = storyboardSchema(resolveScene).parse({
+    schemaVersion: 1,
+    channelId: "cover",
+    language: input.language,
+    width: COVER.width,
+    height: COVER.height,
+    fps: 30,
+    audio: { assetId: "none", durationMs: COVER.durationMs },
+    captions: { style: "pop", words: [] },
+    scenes: [
+      {
+        id: "cover",
+        scene: COVER_SCENE,
+        startMs: 0,
+        endMs: COVER.durationMs,
+        props: { title, subtitle: null },
+      },
+    ],
+  });
+  return {
+    storyboard,
+    brandKit: input.brandKit,
+    zone: input.zone,
+    audioSrc: null,
+  };
+}
+
+/** Width and height from a PNG's IHDR chunk, or undefined if it is not a PNG. */
+export function pngSize(
+  png: Uint8Array,
+): { width: number; height: number } | undefined {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (png.byteLength < 24 || signature.some((b, i) => png[i] !== b))
+    return undefined;
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  if (view.getUint32(12) !== 0x49484452) return undefined; // "IHDR"
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+async function upload(
+  ctx: JobContext,
+  job: ClaimedJob,
+  kind: AssetKind,
+  bytes: Uint8Array<ArrayBuffer>,
+  mime: string,
+): Promise<string> {
+  const { assetId, uploadUrl } = await ctx.studio.createAsset({
+    kind,
+    bytes: bytes.byteLength,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    mime,
+    jobId: job.id,
+  });
+  await ctx.studio.upload(uploadUrl, bytes, mime);
+  return assetId;
+}
+
+/**
+ * The `publish_pack` job (TRD §7, PRD FR-PP-1): the agent writes the cover
+ * title, a post per platform within its limits and the hashtags; the cover
+ * is a still of the scene library's title card with the channel's brand
+ * kit; the zip holds the cover and the texts, never the MP4 (the owner
+ * downloads that from the final step).
+ */
+export function publishPackHandler(runners: Runners, still: Still) {
+  return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
+    const parsed = PublishPackInput.safeParse(job.input);
+    if (!parsed.success)
+      throw new JobFailure(
+        "error",
+        `invalid publish_pack input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
+      );
+    const input = parsed.data;
+    const { output: texts } = await runAgent(runners, input.agentOrder, {
+      kind: "publish_pack",
+      prompt: withLastFailure(publishPrompt(input), job),
+      cwd: ctx.workdir,
+      outputSchema: publishTextsFor(input),
+      timeoutMs: PUBLISH_TIMEOUT_MS,
+    });
+
+    const coverFile = join(ctx.workdir, "cover.png");
+    await still({
+      inputProps: coverProps(input, texts.coverTitle),
+      frame: COVER.frame,
+      output: coverFile,
+    });
+    const cover = new Uint8Array(await readFile(coverFile));
+    const size = pngSize(cover);
+    if (size?.width !== COVER.width || size.height !== COVER.height)
+      throw new JobFailure(
+        "invalid_output",
+        `the cover is ${size ? `${size.width}×${size.height}` : "not a PNG"}; it must be a ${COVER.width}×${COVER.height} PNG`,
+      );
+
+    const files = [
+      { path: "cover.png", data: cover },
+      ...packTexts({ ...texts, ctaKeyword: input.ctaKeyword }).map((t) => ({
+        path: t.path,
+        data: new Uint8Array(Buffer.from(`${t.text}\n`, "utf8")),
+      })),
+    ];
+    const archive = new Uint8Array(zip(files, new Date()));
+    const coverAssetId = await upload(
+      ctx,
+      job,
+      "publish_pack",
+      cover,
+      "image/png",
+    );
+    const zipAssetId = await upload(
+      ctx,
+      job,
+      "publish_pack",
+      archive,
+      "application/zip",
+    );
+    const output = PublishPackOutput.parse({
+      ...texts,
+      ctaKeyword: input.ctaKeyword,
+      coverAssetId,
+      zipAssetId,
+    });
+    return { output, assetIds: [coverAssetId, zipAssetId] };
+  };
+}

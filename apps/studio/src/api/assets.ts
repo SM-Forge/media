@@ -8,6 +8,9 @@ import type { AssetService } from "../storage/assets.js";
 import { need } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
+/** A name the browser saves a download under (FR-PP-1): safe in a quoted header value. */
+export const DOWNLOAD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
 /** Browser access to assets (TRD §4.2): playback and downloads, owner uploads (references, voice samples). */
 export function registerAssetRoutes(
   app: FastifyInstance,
@@ -35,9 +38,16 @@ export function registerAssetRoutes(
     });
   });
 
-  app.get<{ Params: { id: string } }>(
+  app.get<{ Params: { id: string }; Querystring: { download?: string } }>(
     "/api/assets/:id/url",
     { preHandler: uuidParam },
-    async (request) => assets().downloadUrl(request.params.id),
+    async (request) => {
+      const { download } = request.query;
+      if (download !== undefined && !DOWNLOAD_NAME.test(download))
+        throw new RejectedError(
+          "download must be a file name of letters, digits, '.', '_' or '-'",
+        );
+      return assets().downloadUrl(request.params.id, download);
+    },
   );
 }

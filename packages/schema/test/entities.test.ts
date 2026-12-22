@@ -173,8 +173,13 @@ describe("steps", () => {
     const pack = {
       zipAssetId: uuid(4),
       coverAssetId: uuid(5),
-      posts: { tiktok: "text" },
-      hashtags: ["#git", "#dev_tips"],
+      coverTitle: "Three git aliases",
+      posts: {
+        instagram: null,
+        tiktok: { caption: "Comment GIT for the list" },
+        youtube_shorts: null,
+      },
+      hashtags: ["#git", "#dev_tips", "#terminal"],
       ctaKeyword: "GIT",
     };
     expect(PublishPackOutput.safeParse(pack).success).toBe(true);
@@ -182,7 +187,8 @@ describe("steps", () => {
       PublishPackOutput.safeParse({ ...pack, mp4AssetId: uuid(6) }).success,
     ).toBe(false);
     expect(
-      PublishPackOutput.safeParse({ ...pack, hashtags: ["git"] }).success,
+      PublishPackOutput.safeParse({ ...pack, hashtags: ["git", "#a", "#b"] })
+        .success,
     ).toBe(false);
   });
   test("a step row", () => {

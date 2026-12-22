@@ -443,4 +443,101 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
       )?.src,
     ).toContain(final.videoAssetId),
   );
+  // The MP4 changes only by rendering again (V1-21).
+  expect(button("Edit")).toBeFalsy();
+  expect(button("Regenerate")).toBeTruthy();
+
+  // Approving the final starts the publish pack (FR-PP-1); its gate shows
+  // the cover, the two downloads and each platform's text.
+  await click(button("Approve"));
+  await until(() =>
+    expect(text()).not.toContain("Final render v1: your review"),
+  );
+  const pack = {
+    coverTitle: "Stop typing git twice",
+    posts: {
+      instagram: { caption: "Three aliases, hours saved. Comment GATE." },
+      tiktok: { caption: "Comment GATE for the aliases" },
+      youtube_shorts: null,
+    },
+    hashtags: ["#git", "#devtips", "#terminal"],
+    ctaKeyword: "GATE",
+  };
+  await work((await step("publish_pack")).id, null, async (job) => {
+    const put = async (kind: string, mime: string, body: Buffer) => {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/worker/assets",
+        headers: auth,
+        payload: {
+          kind,
+          bytes: body.length,
+          sha256: createHash("sha256").update(body).digest("hex"),
+          mime,
+          jobId: job.id,
+        },
+      });
+      const { assetId, uploadUrl } = created.json();
+      await fetch(uploadUrl, { method: "PUT", body: new Uint8Array(body) });
+      return assetId as string;
+    };
+    const coverAssetId = await put(
+      "publish_pack",
+      "image/png",
+      Buffer.from("\x89PNG a cover"),
+    );
+    const zipAssetId = await put(
+      "publish_pack",
+      "application/zip",
+      Buffer.from("PK a zip"),
+    );
+    return {
+      output: { ...pack, coverAssetId, zipAssetId },
+      assetIds: [coverAssetId, zipAssetId],
+    };
+  });
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (t: string) => void copied.push(t) },
+  });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Publish pack v1: your review"));
+  const output = (await step("publish_pack")).output as {
+    coverAssetId: string;
+    zipAssetId: string;
+  };
+  const href = (label: string) => new URL(link(label)!.getAttribute("href")!);
+  await until(() => expect(link("Download the MP4")).toBeTruthy());
+  expect(href("Download the MP4").pathname).toContain(final.videoAssetId);
+  expect(
+    href("Download the MP4").searchParams.get("response-content-disposition"),
+  ).toBe('attachment; filename="gate-storyboard-final.mp4"');
+  const zipLink = "Download the pack (zip: cover, texts, hashtags, CTA)";
+  expect(href(zipLink).pathname).toContain(output.zipAssetId);
+  expect(href(zipLink).searchParams.get("response-content-disposition")).toBe(
+    'attachment; filename="gate-storyboard-publish-pack.zip"',
+  );
+  expect(
+    document.querySelector<HTMLImageElement>('img[alt="Cover"]')?.src,
+  ).toContain(output.coverAssetId);
+  const caption =
+    "Three aliases, hours saved. Comment GATE.\n\n#git #devtips #terminal";
+  expect(text()).toContain(`Instagram caption ${caption.length} / 2200`);
+  expect(text()).toContain("TikTok caption");
+  expect(text()).not.toContain("YouTube Shorts");
+  expect(text()).toContain(
+    "Hashtags: #git #devtips #terminal · CTA keyword: GATE",
+  );
+  await click(button("Copy the Instagram caption")!);
+  await until(() => expect(button("Copied")).toBeTruthy());
+  expect(copied).toEqual([caption]);
+  expect(button("Edit")).toBeFalsy();
+
+  // Approved, the video is done and its pack stays one click away.
+  await click(button("Approve"));
+  await until(() => expect(text()).toContain("Done"));
+  await until(() => expect(link(zipLink)).toBeTruthy());
+  expect(text()).not.toContain("your review");
 });

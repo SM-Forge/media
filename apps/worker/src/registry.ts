@@ -4,6 +4,8 @@ import { researchHandler } from "./research.js";
 import { scriptHandler } from "./script.js";
 import { storyboardHandler } from "./storyboard.js";
 import { finalHandler, type FinalTools } from "./final.js";
+import { publishPackHandler } from "./publish.js";
+import type { Still } from "./render.js";
 import { voiceHandler, type VoiceTools } from "./voice.js";
 
 /** The production handlers; each pipeline task adds its job kind here (V1-14 onwards). */
@@ -11,6 +13,7 @@ export function createHandlers(
   runners: Runners,
   voice?: VoiceTools,
   final?: FinalTools,
+  still?: Still,
 ): HandlerRegistry {
   return {
     research: researchHandler(runners),
@@ -18,5 +21,6 @@ export function createHandlers(
     storyboard: storyboardHandler(runners),
     ...(voice ? { voice: voiceHandler(voice) } : {}),
     ...(final ? { final: finalHandler(final) } : {}),
+    ...(still ? { publish_pack: publishPackHandler(runners, still) } : {}),
   };
 }

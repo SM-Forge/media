@@ -1,5 +1,6 @@
 import {
   hasJob,
+  isEditable,
   ScriptOutput,
   STEP_KINDS,
   StoryboardOutput,
@@ -16,6 +17,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { PublishPack } from "./publish-pack.js";
 import { QueryState } from "./status.js";
 
 const route = getRouteApi("/videos/$videoId");
@@ -96,6 +98,9 @@ export function VideoPage() {
   const open = v?.status === "in_progress";
   const atGate = steps.find((s) => s.status === "waiting_owner");
   const failed = steps.find((s) => s.status === "failed");
+  const pack = steps.find(
+    (s) => s.kind === "publish_pack" && s.status === "approved",
+  );
 
   return (
     <section>
@@ -128,6 +133,7 @@ export function VideoPage() {
           </table>
           {open && atGate && <Gate key={atGate.id} video={v} step={atGate} />}
           {open && failed && <Failed key={failed.id} video={v} step={failed} />}
+          {v.status === "done" && pack && <PublishPack video={v} step={pack} />}
           {v.status === "rejected" && atGate?.comment && (
             <p>Rejected: {atGate.comment}</p>
           )}
@@ -259,6 +265,9 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
       )}
       {step.kind === "voice" && !editing && <Take step={step} />}
       {step.kind === "final" && !editing && <FinalVideo step={step} />}
+      {step.kind === "publish_pack" && (
+        <PublishPack video={video} step={step} />
+      )}
       {step.kind === "preview" && (
         <Suspense fallback={<p className="muted">Loading the player…</p>}>
           <Preview video={video} step={step} />
@@ -323,7 +332,7 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
             >
               Approve
             </button>
-            {hasJob(step.kind) && (
+            {hasJob(step.kind) && isEditable(step.kind) && (
               <button type="button" onClick={() => setEditing(true)}>
                 Edit
               </button>

@@ -1,4 +1,8 @@
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import {
+  renderMedia,
+  renderStill,
+  selectComposition,
+} from "@remotion/renderer";
 import {
   STORYBOARD_COMPOSITION_ID,
   type StoryboardVideoProps,
@@ -56,5 +60,36 @@ export const remotionRender: Render = async ({
     outputLocation: output,
     timeoutInMilliseconds: FRAME_TIMEOUT_MS,
     ...(runtime === "macos-gpu" ? { concurrency: 5 } : {}),
+  });
+};
+
+export interface StillRequest {
+  inputProps: StoryboardVideoProps;
+  frame: number;
+  /** Absolute path of the PNG to write. */
+  output: string;
+}
+export type Still = (request: StillRequest) => Promise<void>;
+
+/** One frame of the same composition as a PNG (TRD §7 `publish_pack` cover). */
+export const remotionStill: Still = async ({ inputProps, frame, output }) => {
+  const serveUrl = renderBundleDir();
+  const chromeMode = chromeModeFor(process.platform);
+  const composition = await selectComposition({
+    serveUrl,
+    id: STORYBOARD_COMPOSITION_ID,
+    inputProps,
+    chromeMode,
+    timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+  });
+  await renderStill({
+    composition,
+    serveUrl,
+    inputProps,
+    chromeMode,
+    frame,
+    imageFormat: "png",
+    output,
+    timeoutInMilliseconds: FRAME_TIMEOUT_MS,
   });
 };
