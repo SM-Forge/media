@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                                                                                                                                                                                                     |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | R0-02b (#54, guardrail files: open the PR for owner review), then P0-01 (#9) and R0-03 (#6)                                                                                                                                                                                                                                         |
-| **Next**             | R0-04 (#5); R0-05 (#8) after R0-03 is merged; Phase 0 (P0-02…P0-05); V1-01 (#14)                                                                                                                                                                                                                                                    |
-| **Waiting on owner** | Nothing yet. Everything else is deferred to CP-1 (#37, end of M3)                                                                                                                                                                                                                                                                   |
-| **Last session**     | 2026-12-22: CP-0 closed (#7). Sonar Automatic Analysis off. R0-01 (#51), R0-06 (#52) merged. R0-02 split into R0-02a (#53, skeleton) and R0-02b (#54, guardrails, owner review). R0-02a: npm workspaces, ESLint boundaries (`test/boundaries.test.ts`), root coverage; the root `Dockerfile` builds the Studio until R0-03 moves it |
+|                      |                                                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | P0-01 (#9, spike tooling), then Phase 0: P0-02, P0-03, P0-04 → P0-05                                                                                                                                          |
+| **Next**             | V1-02 (#15, after P0-02) → V1-03 …; R0-05 (#8) once R0-03 (#57) is merged                                                                                                                                     |
+| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                                            |
+| **Last session**     | 2026-12-22: CP-0 closed (#7). R0-01 (#51), R0-06 (#52), R0-02a (#55) merged; R0-04 closed (Sonar off-autoscan, per-workspace coverage). Guardrail PRs open: #56, #57. V1-01: ADR-M1…M6, M8, M9 in `docs/adr/` |
 
 ## Owner checkpoints (all human input is grouped here)
 
