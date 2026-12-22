@@ -34,7 +34,8 @@ export function registerWorkerRoutes(
 
   app.post("/api/worker/jobs/claim", async (request, reply) => {
     const abort = new AbortController();
-    request.raw.once("close", () => abort.abort());
+    // The response closes when the worker hangs up (or once we answered): stop polling then.
+    reply.raw.once("close", () => abort.abort());
     const job = await jobs().claim({
       waitMs: claimWaitMs,
       pollMs: claimPollMs,

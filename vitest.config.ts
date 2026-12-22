@@ -8,7 +8,25 @@ export default defineConfig({
     projects: [
       "packages/*",
       "apps/*",
-      { test: { name: "repo", include: ["test/**/*.test.ts"] } },
+      {
+        test: {
+          name: "repo",
+          include: ["test/**/*.test.ts"],
+          exclude: ["test/e2e/**"],
+        },
+      },
+      {
+        // Studio and worker together, across the app boundary (only tests may do this).
+        resolve: { conditions: ["source"] },
+        ssr: { resolve: { conditions: ["source"] } },
+        test: {
+          name: "e2e",
+          include: ["test/e2e/**/*.test.ts"],
+          globalSetup: ["apps/studio/test/setup/services.ts"],
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
+        },
+      },
     ],
     coverage: {
       provider: "v8",

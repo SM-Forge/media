@@ -77,7 +77,10 @@ export const AssetCreateResponse = z.strictObject({
   assetId: Id,
   uploadUrl: z.url(),
 });
+export type AssetCreateResponse = z.infer<typeof AssetCreateResponse>;
+
 export const AssetUrlResponse = z.strictObject({
   url: z.url(),
   expiresAt: z.iso.datetime(),
 });
+export type AssetUrlResponse = z.infer<typeof AssetUrlResponse>;
