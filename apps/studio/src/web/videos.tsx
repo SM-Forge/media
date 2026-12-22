@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
 import { NewVideo } from "./new-video.js";
 import { QueryState } from "./status.js";
@@ -79,7 +79,11 @@ export function VideosPage() {
           <tbody>
             {videos.data.map((v) => (
               <tr key={v.id}>
-                <td>{v.title}</td>
+                <td>
+                  <Link to="/videos/$videoId" params={{ videoId: v.id }}>
+                    {v.title}
+                  </Link>
+                </td>
                 <td>{names.get(v.channelId) ?? "…"}</td>
                 <td>
                   <span className={`status status-${v.status}`}>

@@ -1,0 +1,307 @@
+import {
+  STEP_KINDS,
+  type GateAction,
+  type Step,
+  type StepKind,
+  type VideoDetail,
+} from "@media/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
+import { useState } from "react";
+import { useApi } from "./api.js";
+import { Problems } from "./channel-form.js";
+import { QueryState } from "./status.js";
+
+const route = getRouteApi("/videos/$videoId");
+
+export const STEP_LABELS: Record<StepKind, string> = {
+  topic: "Topic",
+  research: "Research",
+  script: "Script",
+  storyboard: "Storyboard",
+  voice: "Voice",
+  preview: "Preview",
+  final: "Final render",
+  publish_pack: "Publish pack",
+};
+
+export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
+  pending: "Pending",
+  running: "Running",
+  waiting_owner: "Waiting for you",
+  approved: "Approved",
+  failed: "Failed",
+  paused_usage_limit: "Paused (usage limit)",
+  stale: "Stale",
+};
+
+const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {
+  in_progress: "In progress",
+  done: "Done",
+  rejected: "Rejected",
+};
+
+/** The latest version of each step, in pipeline order. */
+function latestSteps(video: VideoDetail): Step[] {
+  const latest = new Map<StepKind, Step>();
+  for (const s of video.steps) {
+    const seen = latest.get(s.kind);
+    if (!seen || s.version > seen.version) latest.set(s.kind, s);
+  }
+  return STEP_KINDS.flatMap((k) => latest.get(k) ?? []);
+}
+
+const busy = (s: Step) => s.status === "pending" || s.status === "running";
+const pretty = (value: unknown) => JSON.stringify(value, null, 2);
+
+/** FR-PL-8: the agent's reason for its choices, from the step or its output. */
+function rationaleOf(s: Step): string | null {
+  const fromOutput =
+    s.output && typeof s.output === "object" && "rationale" in s.output
+      ? (s.output as { rationale: unknown }).rationale
+      : null;
+  return typeof fromOutput === "string" ? fromOutput : s.rationale;
+}
+
+export function VideoPage() {
+  const api = useApi();
+  const { videoId } = route.useParams();
+  const video = useQuery({
+    queryKey: ["video", videoId],
+    queryFn: () => api.video(videoId),
+    // Follow a running job until it reaches its gate.
+    refetchInterval: (q) =>
+      q.state.data && latestSteps(q.state.data).some(busy) ? 5_000 : false,
+  });
+  const v = video.data;
+  const steps = v ? latestSteps(v) : [];
+  const open = v?.status === "in_progress";
+  const atGate = steps.find((s) => s.status === "waiting_owner");
+  const failed = steps.find((s) => s.status === "failed");
+
+  return (
+    <section>
+      <h1>{v?.title ?? "Video"}</h1>
+      <QueryState pending={video.isPending} error={video.error} />
+      {v && (
+        <>
+          <p>
+            <span className={`status status-${v.status}`}>
+              {VIDEO_STATUS_LABELS[v.status]}
+            </span>
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">Version</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {steps.map((s) => (
+                <tr key={s.id}>
+                  <td>{STEP_LABELS[s.kind]}</td>
+                  <td>v{s.version}</td>
+                  <td>{STEP_STATUS_LABELS[s.status]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {open && atGate && <Gate key={atGate.id} video={v} step={atGate} />}
+          {open && failed && <Failed key={failed.id} video={v} step={failed} />}
+          {v.status === "rejected" && atGate?.comment && (
+            <p>Rejected: {atGate.comment}</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** PRD FR-PL-3, FR-PL-7, FR-PL-8: inputs, output, diff and rationale, then approve, edit, regenerate or reject. */
+function Gate({ video, step }: { video: VideoDetail; step: Step }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState(() => pretty(step.output));
+  const [comment, setComment] = useState("");
+  const [reason, setReason] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const act = useMutation({
+    mutationFn: (action: GateAction) => api.gate(step.id, action),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(["video", video.id], updated);
+      await queryClient.invalidateQueries({ queryKey: ["videos"] });
+    },
+  });
+  const diff = useQuery({
+    queryKey: ["diff", step.id],
+    queryFn: () => api.stepDiff(step.id),
+    enabled: step.version > 1,
+  });
+  const rationale = rationaleOf(step);
+
+  const saveEdit = () => {
+    let output: unknown;
+    try {
+      output = JSON.parse(edited);
+    } catch {
+      act.reset();
+      setEditError("The edit is not valid JSON.");
+      return;
+    }
+    setEditError(null);
+    act.mutate({ action: "edit", output });
+  };
+
+  return (
+    <section aria-labelledby="gate" className="gate">
+      <h2 id="gate">
+        {STEP_LABELS[step.kind]} v{step.version}: your review
+      </h2>
+      {step.comment && (
+        <p>
+          <strong>Your comment for this version:</strong> {step.comment}
+        </p>
+      )}
+      {rationale && (
+        <p>
+          <strong>Rationale:</strong> {rationale}
+        </p>
+      )}
+      <details>
+        <summary>Inputs</summary>
+        <pre>{pretty(step.input)}</pre>
+      </details>
+      <h3>Output</h3>
+      {editing ? (
+        <label className="field">
+          <span>Edited output (JSON)</span>
+          <textarea
+            name="output"
+            rows={16}
+            value={edited}
+            onChange={(e) => setEdited(e.target.value)}
+          />
+        </label>
+      ) : (
+        <pre>{pretty(step.output)}</pre>
+      )}
+      {diff.data && diff.data.previousVersion && (
+        <>
+          <h3>Changes since v{diff.data.previousVersion}</h3>
+          <pre className="diff">
+            {diff.data.lines.map((l, i) => (
+              <span key={i} className={`diff-${l.op}`}>
+                {l.op === "add" ? "+ " : l.op === "remove" ? "- " : "  "}
+                {l.text}
+                {"\n"}
+              </span>
+            ))}
+          </pre>
+        </>
+      )}
+      {editError && (
+        <div role="alert" className="error">
+          <p>{editError}</p>
+        </div>
+      )}
+      <Problems error={act.error} />
+      <div className="actions">
+        {editing ? (
+          <>
+            <button type="button" onClick={saveEdit} disabled={act.isPending}>
+              Save edit
+            </button>
+            <button type="button" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => act.mutate({ action: "approve" })}
+              disabled={act.isPending}
+            >
+              Approve
+            </button>
+            <button type="button" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          </>
+        )}
+      </div>
+      <fieldset>
+        <legend>Regenerate</legend>
+        <label className="field">
+          <span>Comment for the agent</span>
+          <textarea
+            name="comment"
+            rows={2}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => act.mutate({ action: "regenerate", comment })}
+          disabled={act.isPending}
+        >
+          Regenerate
+        </button>
+      </fieldset>
+      <fieldset>
+        <legend>Reject</legend>
+        <label className="field">
+          <span>Reason (optional)</span>
+          <input
+            name="reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="danger"
+          onClick={() =>
+            act.mutate({ action: "reject", reason: reason.trim() || null })
+          }
+          disabled={act.isPending}
+        >
+          Reject video
+        </button>
+      </fieldset>
+    </section>
+  );
+}
+
+/** TRD §6: a step that used up its retries waits for the owner to retry it. */
+function Failed({ video, step }: { video: VideoDetail; step: Step }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => api.retryStep(step.id),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(["video", video.id], updated);
+      await queryClient.invalidateQueries({ queryKey: ["videos"] });
+    },
+  });
+  return (
+    <section aria-labelledby="failed">
+      <h2 id="failed">
+        {STEP_LABELS[step.kind]} v{step.version} failed
+      </h2>
+      <p>The job failed after its automatic retries.</p>
+      <Problems error={retry.error} />
+      <button
+        type="button"
+        onClick={() => retry.mutate()}
+        disabled={retry.isPending}
+      >
+        Retry
+      </button>
+    </section>
+  );
+}

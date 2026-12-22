@@ -5,25 +5,25 @@ import {
   STEP_OUTPUTS,
   type ClaimedJob,
   type JobPayload,
-  type StepKind,
 } from "@media/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { AssetService } from "../storage/assets.js";
-import { channel, settings, step, video } from "../db/schema.js";
+import { channel, step, video } from "../db/schema.js";
 import {
-  downstreamOf,
-  effectiveMode,
   hasJob,
   retryDecision,
   transition,
   type StepEvent,
 } from "../domain/index.js";
+import {
+  lockStep,
+  markDownstreamStale,
+  modeFor,
+  type StepRow,
+} from "../pipeline/steps.js";
 import type { JobQueue } from "./queue.js";
-
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-type StepRow = typeof step.$inferSelect;
 
 export type CompleteResult =
   | { status: "completed"; stepStatus: StepRow["status"] }
@@ -57,11 +57,18 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  * already moved on, is ignored.
  */
 export class JobService {
+  private approved: ((videoId: string) => Promise<void>) | undefined;
+
   constructor(
     private readonly db: Db,
     private readonly queue: JobQueue,
     private readonly assets?: AssetService,
   ) {}
+
+  /** Called after a job's result is approved with no gate (auto mode), to move the video on. */
+  onApproved(listener: (videoId: string) => Promise<void>): void {
+    this.approved = listener;
+  }
 
   async start(): Promise<void> {
     await this.queue.start();
@@ -134,10 +141,16 @@ export class JobService {
         .set({ status: next.to, output: output.data })
         .where(eq(step.id, row.id));
       if (next.staleDownstream) await markDownstreamStale(tx, row);
-      return { status: "completed", stepStatus: next.to } as const;
+      return {
+        status: "completed",
+        stepStatus: next.to,
+        videoId: row.videoId,
+      } as const;
     });
     await this.queue.complete(jobId);
-    return result;
+    if (result.status === "ignored") return result;
+    if (result.stepStatus === "approved") await this.approved?.(result.videoId);
+    return { status: "completed", stepStatus: result.stepStatus };
   }
 
   async fail(jobId: string, body: unknown): Promise<FailResult> {
@@ -243,52 +256,5 @@ export class JobService {
         input: row.input,
       };
     });
-  }
-}
-
-async function lockStep(tx: Tx, stepId: string): Promise<StepRow> {
-  const [row] = await tx
-    .select()
-    .from(step)
-    .where(eq(step.id, stepId))
-    .for("update");
-  if (!row) throw new RejectedError(`unknown step ${stepId}`);
-  return row;
-}
-
-/** FR-PL-4, from the settings row, the step and its channel. */
-async function modeFor(tx: Tx, row: StepRow) {
-  const [s] = await tx
-    .select({ globalAuto: settings.globalAuto })
-    .from(settings);
-  const [c] = await tx
-    .select({ defaultModes: channel.defaultModes })
-    .from(video)
-    .innerJoin(channel, eq(channel.id, video.channelId))
-    .where(eq(video.id, row.videoId));
-  return effectiveMode({
-    globalAuto: s?.globalAuto ?? false,
-    stepOverride: row.modeOverride,
-    channelDefault: c?.defaultModes[row.kind],
-  });
-}
-
-/** FR-PL-6: the latest version of every later step goes stale (unless it has not started). */
-async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
-  for (const kind of downstreamOf(row.kind) as StepKind[]) {
-    const [latest] = await tx
-      .select()
-      .from(step)
-      .where(and(eq(step.videoId, row.videoId), eq(step.kind, kind)))
-      .orderBy(desc(step.version))
-      .limit(1)
-      .for("update");
-    if (!latest) continue;
-    const next = transition(latest.status, { type: "upstream_approved" });
-    if (next.to !== latest.status)
-      await tx
-        .update(step)
-        .set({ status: next.to, stale: true })
-        .where(eq(step.id, latest.id));
   }
 }
