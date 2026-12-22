@@ -1,0 +1,35 @@
+{
+  "hooks": [
+    { "text": "Arrête de taper git status.", "why": "une gêne quotidienne" },
+    { "text": "Trois alias, une minute.", "why": "une promesse concrète" }
+  ],
+  "chosenHook": 1,
+  "rationale": "La promesse est concrète et tient en une minute.",
+  "sections": [
+    { "kind": "hook", "text": "Trois alias, une minute." },
+    {
+      "kind": "context",
+      "text": "Un développeur tape git status environ 30 fois par jour. Chaque commande complète prend quelques secondes, et ces secondes finissent par compter sur une semaine."
+    },
+    {
+      "kind": "point",
+      "text": "D'abord, ajoute st pour status. Dans la section alias de la configuration, git st fait le même travail avec deux lettres."
+    },
+    {
+      "kind": "point",
+      "text": "Ensuite, ajoute co pour checkout. Changer de branche devient git co suivi du nom de la branche, une commande que tu tapes très souvent."
+    },
+    {
+      "kind": "point",
+      "text": "Enfin, ajoute lg pour un journal compact. Un alias court affiche un graphe lisible des derniers commits quand tu en as besoin."
+    },
+    {
+      "kind": "outcome",
+      "text": "Avec ces alias, les commandes que tu tapes le plus souvent tiennent en deux lettres, et ton terminal suit enfin ton rythme."
+    },
+    {
+      "kind": "cta",
+      "text": "Commente GIT et je t'envoie la liste complète des alias."
+    }
+  ]
+}

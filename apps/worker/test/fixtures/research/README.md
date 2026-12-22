@@ -12,3 +12,10 @@ no web access until V1-26, and Phase 0 already measured the CLIs (T5).
 - `app-brief.json`: an app promo; repo facts cite `repo:<path>`.
 - `unsourced-number.json`: the angle states a number no fact backs.
 - `missing-source.json`: a fact with no source.
+
+## Script fixtures (`../script/`, V1-15)
+
+Scripts written for the brief of `text-brief.json`, in the same recorded
+format: `en-script.json` and `fr-script.json` meet every rule;
+`missing-sections.json` breaks the default structure and
+`mixed-language.json` has a French section in an English script.

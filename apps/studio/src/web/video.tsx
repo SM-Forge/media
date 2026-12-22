@@ -1,4 +1,5 @@
 import {
+  ScriptOutput,
   STEP_KINDS,
   type GateAction,
   type Step,
@@ -119,6 +120,26 @@ export function VideoPage() {
   );
 }
 
+/** A script output, when the step is a script with a valid one. */
+function scriptOf(s: Step): ScriptOutput | null {
+  if (s.kind !== "script") return null;
+  const parsed = ScriptOutput.safeParse(s.output);
+  return parsed.success ? parsed.data : null;
+}
+
+/** FR-SC-1: the owner's pick of a hook, saved as an edit that also opens the script with it. */
+function withHook(script: ScriptOutput, hook: number): ScriptOutput {
+  return {
+    ...script,
+    chosenHook: hook,
+    sections: script.sections.map((s, i) =>
+      i === 0 && s.kind === "hook"
+        ? { ...s, text: script.hooks[hook]!.text }
+        : s,
+    ),
+  };
+}
+
 /** PRD FR-PL-3, FR-PL-7, FR-PL-8: inputs, output, diff and rationale, then approve, edit, regenerate or reject. */
 function Gate({ video, step }: { video: VideoDetail; step: Step }) {
   const api = useApi();
@@ -128,6 +149,8 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
   const [comment, setComment] = useState("");
   const [reason, setReason] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
+  const script = scriptOf(step);
+  const [hook, setHook] = useState(script?.chosenHook ?? 0);
   const act = useMutation({
     mutationFn: (action: GateAction) => api.gate(step.id, action),
     onSuccess: async (updated) => {
@@ -174,6 +197,28 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
         <summary>Inputs</summary>
         <pre>{pretty(step.input)}</pre>
       </details>
+      {script && !editing && (
+        <fieldset>
+          <legend>Hook</legend>
+          {script.hooks.map((h, i) => (
+            <label key={i} className="inline">
+              <input
+                type="radio"
+                name="hook"
+                value={i}
+                checked={hook === i}
+                onChange={() => setHook(i)}
+              />
+              <span>
+                {h.text} <span className="muted">({h.why})</span>
+                {i === script.chosenHook && (
+                  <span className="muted"> · recommended</span>
+                )}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <h3>Output</h3>
       {editing ? (
         <label className="field">
@@ -222,7 +267,13 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
           <>
             <button
               type="button"
-              onClick={() => act.mutate({ action: "approve" })}
+              onClick={() =>
+                act.mutate(
+                  script && hook !== script.chosenHook
+                    ? { action: "edit", output: withHook(script, hook) }
+                    : { action: "approve" },
+                )
+              }
               disabled={act.isPending}
             >
               Approve

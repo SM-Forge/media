@@ -19,6 +19,8 @@ export { jsonLog, silentLog, type Log } from "./log.js";
 export { researchPrompt } from "./prompts/research.js";
 export { createHandlers } from "./registry.js";
 export { RESEARCH_TIMEOUT_MS, researchHandler } from "./research.js";
+export { scriptPrompt } from "./prompts/script.js";
+export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export {
   DEFAULT_USAGE_LIMIT_PAUSE_MS,

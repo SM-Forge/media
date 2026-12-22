@@ -1,0 +1,48 @@
+{
+  "hooks": [
+    {
+      "text": "Stop typing git status all day.",
+      "why": "names a daily annoyance"
+    },
+    {
+      "text": "Three aliases, one minute, less typing.",
+      "why": "a concrete promise"
+    },
+    {
+      "text": "Your fingers deserve git aliases.",
+      "why": "playful"
+    }
+  ],
+  "chosenHook": 1,
+  "rationale": "The promise is concrete and fits a 60-second format.",
+  "sections": [
+    {
+      "kind": "hook",
+      "text": "Three aliases, one minute, less typing."
+    },
+    {
+      "kind": "context",
+      "text": "A developer runs git status about 30 times on a busy day. Every full command you type costs a few seconds, and those seconds add up across a week of work."
+    },
+    {
+      "kind": "point",
+      "text": "First, add st for status. Put it in the alias section of your git config, and git st does the same job with two letters."
+    },
+    {
+      "kind": "point",
+      "text": "Second, add co for checkout. Switching branches becomes git co plus the branch name, which you type many times a week."
+    },
+    {
+      "kind": "point",
+      "text": "Third, add lg for a compact log. One short alias gives you a readable graph of recent commits whenever you need it."
+    },
+    {
+      "kind": "outcome",
+      "text": "Avec ces alias, les commandes que tu tapes le plus souvent tiennent en deux lettres, et ton terminal suit enfin ton rythme."
+    },
+    {
+      "kind": "cta",
+      "text": "Comment GIT and I will send you the full alias list."
+    }
+  ]
+}

@@ -36,7 +36,13 @@ let channelId: string;
 beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
-  queue = new JobQueue(fresh.url);
+  // Short timings, so a retried attempt comes back within the test.
+  queue = new JobQueue(fresh.url, {
+    heartbeatSeconds: 10,
+    monitorIntervalSeconds: 1,
+    expireInSeconds: 60,
+    retryDelaySeconds: 1,
+  });
   const jobs = new JobService(fresh.database.db, queue);
   await jobs.start();
   app = buildServer({
@@ -120,4 +126,76 @@ test("a manual topic is researched by the worker and waits for the owner", async
     ["research", "waiting_owner"],
   ]);
   expect(video.steps[1]!.output).toEqual(brief);
+});
+
+test("the owner approves the brief and the worker writes the script, held to the script rules", async () => {
+  const load = async (path: string) =>
+    JSON.parse(
+      await readFile(
+        new URL(
+          `../../apps/worker/test/fixtures/${path}.json`,
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+  const outputs = [
+    await load("research/text-brief"),
+    await load("script/mixed-language"),
+    await load("script/en-script"),
+  ];
+  const exec: Exec = async () => ({
+    code: 0,
+    stdout: JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      structured_output: outputs.shift(),
+    }),
+    stderr: "",
+    timedOut: false,
+    durationMs: 10,
+  });
+  const created = await fetch(`${studioUrl}/api/videos`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      channelId,
+      title: "Git aliases",
+      topic: { type: "text", text: "git aliases that save typing" },
+    }),
+  });
+  const { id } = (await created.json()) as { id: string };
+  const config = loadConfig(
+    { STUDIO_URL: studioUrl, WORKER_TOKEN: TOKEN, HEARTBEAT_MS: "200" },
+    tmpdir(),
+  );
+  const worker = new Worker(
+    config,
+    new StudioClient(config.studioUrl, config.workerToken),
+    createHandlers({ "claude-cli": new ClaudeCliRunner(exec) }),
+    silentLog,
+  );
+  const video = async () =>
+    VideoDetail.parse(
+      await (await fetch(`${studioUrl}/api/videos/${id}`)).json(),
+    );
+  expect(await worker.runOnce()).toBe("completed");
+  const research = (await video()).steps[1]!;
+  const approved = await fetch(`${studioUrl}/api/steps/${research.id}/gate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "approve" }),
+  });
+  expect(approved.status).toBe(200);
+
+  // First answer mixes languages: the attempt fails as invalid output and is retried.
+  expect(await worker.runOnce()).toBe("failed");
+  let outcome = await worker.runOnce();
+  for (let i = 0; outcome === "idle" && i < 20; i += 1)
+    outcome = await worker.runOnce();
+  expect(outcome).toBe("completed");
+  const script = (await video()).steps.find((s) => s.kind === "script")!;
+  expect([script.version, script.status]).toEqual([1, "waiting_owner"]);
+  expect(script.output).toEqual(await load("script/en-script"));
 });

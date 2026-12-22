@@ -1,4 +1,10 @@
-import type { ResearchInput, StepKind, TopicInput } from "@media/schema";
+import {
+  ResearchBrief,
+  type ResearchInput,
+  type ScriptInput,
+  type StepKind,
+  type TopicInput,
+} from "@media/schema";
 import type { channel } from "../db/schema.js";
 
 /** What a step's input is built from: the video, its channel, and the approved output of every earlier step. */
@@ -21,6 +27,23 @@ export function researchInput({ video, channel }: InputContext): ResearchInput {
   };
 }
 
+/** TRD §7: the script job gets the approved brief and the channel's style, CTA keyword, language and agents. */
+export function scriptInput({
+  video,
+  channel,
+  approved,
+}: InputContext): ScriptInput {
+  return {
+    title: video.title,
+    language: channel.language,
+    brief: ResearchBrief.parse(approved.research?.output),
+    styleMd: channel.styleMd,
+    ctaKeyword: channel.ctaKeyword,
+    agentOrder: channel.agentOrder,
+    comment: null,
+  };
+}
+
 /**
  * The input of each step, built when the step is created (FR-PL-1 order).
  * Each pipeline task adds its step here (script V1-15, storyboard V1-16…);
@@ -28,4 +51,5 @@ export function researchInput({ video, channel }: InputContext): ResearchInput {
  */
 export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
   research: researchInput,
+  script: scriptInput,
 };

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   ClaimedJob,
   StepDiff,
@@ -117,6 +118,18 @@ async function detail(id: string): Promise<VideoDetail> {
   return VideoDetail.parse(r.json());
 }
 
+/** The worker's script fixtures (apps/worker/test/fixtures/script). */
+const workerFixture = (name: string): unknown =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        `../../worker/test/fixtures/script/${name}.json`,
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+
 const latest = (v: VideoDetail, kind: StepKind) =>
   v.steps.filter((s) => s.kind === kind).at(-1)!;
 
@@ -148,7 +161,7 @@ async function researched(title = "Git aliases") {
 }
 
 describe("approve", () => {
-  test("approves the brief; the pipeline stops before a step with no builder yet", async () => {
+  test("approving the brief starts the script with the brief and the channel's style (V1-15)", async () => {
     const { videoId, stepId } = await researched();
     const r = await gate(stepId, { action: "approve" });
     expect(r.statusCode).toBe(200);
@@ -158,7 +171,45 @@ describe("approve", () => {
     expect(v.steps.map((s) => [s.kind, s.version, s.status])).toEqual([
       ["topic", 1, "approved"],
       ["research", 1, "approved"],
+      ["script", 1, "running"],
     ]);
+    const s = latest(v, "script");
+    expect(s.input).toEqual({
+      title: "Git aliases",
+      language: "en",
+      brief,
+      styleMd: "",
+      ctaKeyword: "GIT",
+      agentOrder: ["claude-cli", "codex-cli"],
+      comment: null,
+    });
+
+    // The Studio holds results to the script rules too: a mixed-language script is refused.
+    const job = await claimFor(s.id);
+    const refused = await app.inject({
+      method: "POST",
+      url: `/api/worker/jobs/${job.id}/complete`,
+      headers: auth,
+      payload: { output: workerFixture("mixed-language"), assetIds: [] },
+    });
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json().issues[0].message).toBe(
+      "this reads as French; the channel writes English",
+    );
+    await complete(job, workerFixture("en-script"));
+    expect(latest(await detail(videoId), "script").status).toBe(
+      "waiting_owner",
+    );
+
+    // Nothing builds the storyboard yet (V1-16): approving the script stops there.
+    const done = VideoDetail.parse(
+      (
+        await gate(latest(await detail(videoId), "script").id, {
+          action: "approve",
+        })
+      ).json(),
+    );
+    expect(done.steps.map((x) => x.kind)).not.toContain("storyboard");
   });
 
   test("only a step waiting for the owner can be approved", async () => {

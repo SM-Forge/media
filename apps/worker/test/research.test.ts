@@ -1,12 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  ClaudeCliRunner,
-  type AgentRunner,
-  type Exec,
-  type ProcessRequest,
-} from "@media/agents";
+import { ClaudeCliRunner, type AgentRunner } from "@media/agents";
 import {
   ResearchBrief,
   unsourcedNumbers,
@@ -23,41 +18,13 @@ import {
   type JobContext,
   type StudioClient,
 } from "../src/index.js";
+import { claudeReplay, fixture } from "./helpers.js";
 
 // V1-14 Done when: each number in a brief has a source URL (fixture tests).
 // The briefs replay through the real ClaudeCliRunner, so its argument list
 // (no web tools) and its schema validation are part of what is tested.
 
-async function brief(name: string): Promise<unknown> {
-  return JSON.parse(
-    await readFile(
-      new URL(`./fixtures/research/${name}.json`, import.meta.url),
-      "utf8",
-    ),
-  );
-}
-
-/** Replays one `claude -p --output-format json` run that returned `output`. */
-function claudeReplay(output: unknown): Exec & { calls: ProcessRequest[] } {
-  const calls: ProcessRequest[] = [];
-  const exec: Exec = async (request) => {
-    calls.push(request);
-    return {
-      code: 0,
-      stdout: JSON.stringify({
-        type: "result",
-        subtype: "success",
-        is_error: false,
-        result: "",
-        structured_output: output,
-      }),
-      stderr: "",
-      timedOut: false,
-      durationMs: 1200,
-    };
-  };
-  return Object.assign(exec, { calls });
-}
+const brief = (name: string) => fixture(`research/${name}`);
 
 const input = (over: Partial<ResearchInput> = {}): ResearchInput => ({
   title: "Git aliases",
@@ -326,7 +293,7 @@ describe("agent results become job failures", () => {
 
 describe("registry and prompt", () => {
   test("the production registry handles research jobs", () => {
-    expect(Object.keys(createHandlers({}))).toEqual(["research"]);
+    expect(Object.keys(createHandlers({}))).toContain("research");
   });
 
   test("the prompt never names a path other than the app repo", () => {
