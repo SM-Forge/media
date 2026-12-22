@@ -10,6 +10,7 @@ import {
   type GateAction,
   type Mode,
   type Step,
+  STEP_LABELS,
   type StepKind,
   type VideoDetail,
 } from "@media/schema";
@@ -28,16 +29,7 @@ const Preview = lazy(() =>
   import("./preview.js").then((m) => ({ default: m.Preview })),
 );
 
-export const STEP_LABELS: Record<StepKind, string> = {
-  topic: "Topic",
-  research: "Research",
-  script: "Script",
-  storyboard: "Storyboard",
-  voice: "Voice",
-  preview: "Preview",
-  final: "Final render",
-  publish_pack: "Publish pack",
-};
+export { STEP_LABELS };
 
 export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
   pending: "Pending",

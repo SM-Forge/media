@@ -24,6 +24,10 @@ import {
   modeFor,
   type StepRow,
 } from "../pipeline/steps.js";
+import type {
+  PipelineEvent,
+  PipelineListener,
+} from "../notify/notifications.js";
 import type { JobQueue } from "./queue.js";
 
 export type CompleteResult =
@@ -33,6 +37,15 @@ export type CompleteResult =
 
 export type FailResult =
   { status: "recorded"; stepStatus: StepRow["status"] } | { status: "ignored" };
+
+type Applied =
+  | {
+      status: "recorded";
+      stepStatus: StepRow["status"];
+      videoId: string;
+      kind: StepRow["kind"];
+    }
+  | { status: "ignored" };
 
 export interface ClaimOptions {
   /** TRD §4.2: long-poll for up to 30 s. */
@@ -59,6 +72,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  */
 export class JobService {
   private approved: ((videoId: string) => Promise<void>) | undefined;
+  private listeners: PipelineListener[] = [];
 
   constructor(
     private readonly db: Db,
@@ -69,6 +83,22 @@ export class JobService {
   /** Called after a job's result is approved with no gate (auto mode), to move the video on. */
   onApproved(listener: (videoId: string) => Promise<void>): void {
     this.approved = listener;
+  }
+
+  /** Pipeline events for the owner (FR-NT-1): gates, done videos, final failures, usage limits. */
+  onEvent(listener: PipelineListener): void {
+    this.listeners.push(listener);
+  }
+
+  /** Tells every listener; a listener never throws into the pipeline. */
+  emit(event: PipelineEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // Notifications are best effort.
+      }
+    }
   }
 
   async start(): Promise<void> {
@@ -155,10 +185,13 @@ export class JobService {
         status: "completed",
         stepStatus: next.to,
         videoId: row.videoId,
+        kind: row.kind,
       } as const;
     });
     await this.queue.complete(jobId);
     if (result.status === "ignored") return result;
+    if (result.stepStatus === "waiting_owner")
+      this.emit({ type: "gate", videoId: result.videoId, kind: result.kind });
     if (result.stepStatus === "approved") await this.approved?.(result.videoId);
     return { status: "completed", stepStatus: result.stepStatus };
   }
@@ -181,9 +214,16 @@ export class JobService {
         { reason, detail },
       );
       await this.queue.complete(jobId);
-      if (result.status === "recorded")
+      if (result.status === "recorded") {
         await this.queue.send({ stepId, stepVersion }, new Date(retryAt!));
-      return result;
+        this.emit({
+          type: "usage_limit",
+          videoId: result.videoId,
+          kind: result.kind,
+          retryAt: retryAt!,
+        });
+      }
+      return recorded(result);
     }
     const decision = retryDecision(job.retryCount + 1);
     const result = await this.apply(
@@ -194,12 +234,13 @@ export class JobService {
     );
     // pg-boss re-queues with backoff while retries remain (same limit as the domain).
     await this.queue.fail(jobId, { reason, detail });
-    return result;
+    this.failedForGood(result, reason);
+    return recorded(result);
   }
 
   /** A job used up its retries without a worker reporting it (missed heartbeats). */
   async retriesExhausted({ stepId, stepVersion }: JobPayload): Promise<void> {
-    await this.apply(
+    const result = await this.apply(
       stepId,
       stepVersion,
       { type: "failed", retry: false },
@@ -208,6 +249,18 @@ export class JobService {
         detail: "no worker reported a result: the job expired",
       },
     );
+    this.failedForGood(result, "timeout");
+  }
+
+  /** FR-NT-1: a step that failed with no retry left. */
+  private failedForGood(result: Applied, reason: string): void {
+    if (result.status === "recorded" && result.stepStatus === "failed")
+      this.emit({
+        type: "failed",
+        videoId: result.videoId,
+        kind: result.kind,
+        reason,
+      });
   }
 
   private async apply(
@@ -215,7 +268,7 @@ export class JobService {
     stepVersion: number,
     event: StepEvent,
     failure: StepFailure,
-  ): Promise<FailResult> {
+  ): Promise<Applied> {
     return this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       if (row.version !== stepVersion || row.status !== "running")
@@ -225,7 +278,12 @@ export class JobService {
         .update(step)
         .set({ status: next.to, failure })
         .where(eq(step.id, row.id));
-      return { status: "recorded", stepStatus: next.to } as const;
+      return {
+        status: "recorded",
+        stepStatus: next.to,
+        videoId: row.videoId,
+        kind: row.kind,
+      } as const;
     });
   }
 
@@ -285,4 +343,11 @@ export class JobService {
       };
     });
   }
+}
+
+/** The public shape of a recorded failure. */
+function recorded(result: Applied): FailResult {
+  return result.status === "recorded"
+    ? { status: "recorded", stepStatus: result.stepStatus }
+    : result;
 }
