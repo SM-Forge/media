@@ -1,12 +1,14 @@
 """Kokoro-82M with a stock voice (TRD §7 voice job, ADR-M7).
 
 usage: kokoro_tts.py <text-file> <voice> <out.wav>
+Both files must be inside the current directory (the job's private folder).
 The voice's first letter is Kokoro's language code (a, b: English; f: French).
 Prints one JSON line: the audio length, the device and the timings.
 """
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -21,8 +23,20 @@ SAMPLE_RATE = 24000
 REPO = "hexgrad/Kokoro-82M"
 
 
+def inside_cwd(path: str) -> str:
+    """The resolved path, if it is inside the current directory; exits otherwise."""
+    here = os.path.realpath(os.getcwd())
+    resolved = os.path.realpath(os.path.join(here, path))
+    if os.path.commonpath([here, resolved]) != here:
+        sys.exit(f"{path} is outside the working directory")
+    return resolved
+
+
 def main() -> None:
     text_file, voice, out = sys.argv[1:4]
+    text_file, out = inside_cwd(text_file), inside_cwd(out)
+    if not re.fullmatch(r"[a-z][fm]_[a-z0-9]+", voice):
+        sys.exit(f"{voice} is not a Kokoro voice name")
     with open(text_file, encoding="utf-8") as f:
         text = f.read().strip()
     device = "mps" if torch.backends.mps.is_available() else "cpu"

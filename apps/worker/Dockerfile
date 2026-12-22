@@ -34,10 +34,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/apps/worker/voice
 COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock ./
-RUN uv sync --frozen --no-install-project
+RUN uv sync --frozen --no-build --no-install-project
 COPY apps/worker/voice/*.py ./
-RUN uv run --frozen python fetch_models.py ${KOKORO_REVISION}
-RUN curl -fsSL -o /opt/models/ggml-small.bin \
+RUN uv run --frozen --no-build python fetch_models.py ${KOKORO_REVISION}
+RUN curl --proto '=https' --tlsv1.2 -fsSL -o /opt/models/ggml-small.bin \
       https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
  && echo "${WHISPER_MODEL_SHA256}  /opt/models/ggml-small.bin" | sha256sum -c -
 

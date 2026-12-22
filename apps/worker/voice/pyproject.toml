@@ -7,6 +7,9 @@ dependencies = ["kokoro==0.9.4", "soundfile>=0.13", "torch==2.15.0"]
 
 [tool.uv]
 package = false
+# Wheels only (`--no-build`): docopt has none, and only num2words' command-line
+# script uses it, never the library Kokoro calls.
+override-dependencies = ["docopt; sys_platform == 'never'"]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]

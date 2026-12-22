@@ -348,6 +348,7 @@ describe("the voice job", () => {
     expect(exec.calls[0]!.args).toEqual([
       "run",
       "--frozen",
+      "--no-build",
       "--quiet",
       "--project",
       "/app/voice",

@@ -43,6 +43,7 @@ export async function kokoro(
     [
       "run",
       "--frozen",
+      "--no-build",
       "--quiet",
       "--project",
       project,

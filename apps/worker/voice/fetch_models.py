@@ -33,8 +33,9 @@ def main() -> None:
             with open(src, "w", encoding="utf-8") as f:
                 f.write(text)
             subprocess.run(
-                [sys.executable, os.path.join(here, "kokoro_tts.py"), src, voice, os.path.join(tmp, f"{voice}.wav")],
+                [sys.executable, os.path.join(here, "kokoro_tts.py"), f"{voice}.txt", voice, f"{voice}.wav"],
                 check=True,
+                cwd=tmp,
             )
 
 
