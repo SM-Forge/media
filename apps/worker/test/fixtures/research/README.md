@@ -19,3 +19,11 @@ Scripts written for the brief of `text-brief.json`, in the same recorded
 format: `en-script.json` and `fr-script.json` meet every rule;
 `missing-sections.json` breaks the default structure and
 `mixed-language.json` has a French section in an English script.
+
+## Storyboard fixtures (`../storyboard/`, V1-16)
+
+Plans for `../script/en-script.json` (ADR-M10), on the channel id
+`6f1c1b7e-0000-4000-8000-0000000000c1`: `plan.json` meets every rule and
+files one scene request; `unknown-scene.json` uses a scene that is not in
+the library, `out-of-bounds.json` a scene shorter than its minimum, and
+`missing-section.json` leaves a script section without a scene.

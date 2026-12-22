@@ -1,6 +1,7 @@
 import {
   ScriptOutput,
   STEP_KINDS,
+  StoryboardOutput,
   type GateAction,
   type Step,
   type StepKind,
@@ -34,6 +35,13 @@ export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
   failed: "Failed",
   paused_usage_limit: "Paused (usage limit)",
   stale: "Stale",
+};
+
+const FAILURE_LABELS: Record<NonNullable<Step["failure"]>["reason"], string> = {
+  usage_limit: "every agent reached its usage limit",
+  invalid_output: "the output did not meet the rules",
+  timeout: "it took too long",
+  error: "an error",
 };
 
 const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {
@@ -150,6 +158,10 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
   const [reason, setReason] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const script = scriptOf(step);
+  const requests =
+    step.kind === "storyboard"
+      ? StoryboardOutput.safeParse(step.output).data?.sceneRequests
+      : undefined;
   const [hook, setHook] = useState(script?.chosenHook ?? 0);
   const act = useMutation({
     mutationFn: (action: GateAction) => api.gate(step.id, action),
@@ -218,6 +230,23 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
             </label>
           ))}
         </fieldset>
+      )}
+      {requests && requests.length > 0 && (
+        <>
+          <h3>Scene requests</h3>
+          <p className="muted">
+            No library scene fitted these moments; the closest one is used. Each
+            request can become a scene task (FR-SB-2).
+          </p>
+          <ul>
+            {requests.map((r, i) => (
+              <li key={i}>
+                Section {r.section + 1}: {r.description}{" "}
+                <span className="muted">(closest: {r.closestScene})</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <h3>Output</h3>
       {editing ? (
@@ -344,7 +373,11 @@ function Failed({ video, step }: { video: VideoDetail; step: Step }) {
       <h2 id="failed">
         {STEP_LABELS[step.kind]} v{step.version} failed
       </h2>
-      <p>The job failed after its automatic retries.</p>
+      <p>
+        The job failed after its automatic retries
+        {step.failure && <>: {FAILURE_LABELS[step.failure.reason]}</>}.
+      </p>
+      {step.failure && <pre>{step.failure.detail}</pre>}
       <Problems error={retry.error} />
       <button
         type="button"

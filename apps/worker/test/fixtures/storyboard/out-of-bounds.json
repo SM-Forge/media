@@ -1,0 +1,144 @@
+{
+  "rationale": "Code snippets show each alias as it is named; the number and the summary list make the gain concrete.",
+  "plan": {
+    "schemaVersion": 1,
+    "channelId": "6f1c1b7e-0000-4000-8000-0000000000c1",
+    "language": "en",
+    "captions": {
+      "style": "pop"
+    },
+    "scenes": [
+      {
+        "id": "s1",
+        "scene": "kinetic-text@1",
+        "section": 0,
+        "durationMs": 2400,
+        "props": {
+          "words": "Three aliases, one minute",
+          "emphasis": "aliases"
+        }
+      },
+      {
+        "id": "s2",
+        "scene": "big-number@1",
+        "section": 1,
+        "durationMs": 3500,
+        "props": {
+          "value": "30",
+          "label": "git status calls a day",
+          "sourceNote": "Developer habits survey"
+        }
+      },
+      {
+        "id": "s3",
+        "scene": "title-card@1",
+        "section": 1,
+        "durationMs": 4000,
+        "props": {
+          "title": "Every command costs seconds",
+          "subtitle": "and they add up over a week"
+        }
+      },
+      {
+        "id": "s4",
+        "scene": "icon-callout@1",
+        "section": 1,
+        "durationMs": 4000,
+        "props": {
+          "icon": "git",
+          "text": "Seconds add up"
+        }
+      },
+      {
+        "id": "s5",
+        "scene": "code-snippet@1",
+        "section": 2,
+        "durationMs": 5000,
+        "props": {
+          "language": "bash",
+          "code": "git config --global alias.st status\ngit st",
+          "caption": "st for status"
+        }
+      },
+      {
+        "id": "s6",
+        "scene": "kinetic-text@1",
+        "section": 2,
+        "durationMs": 3000,
+        "props": {
+          "words": "Two letters, same job",
+          "emphasis": "letters"
+        }
+      },
+      {
+        "id": "s7",
+        "scene": "code-snippet@1",
+        "section": 3,
+        "durationMs": 5000,
+        "props": {
+          "language": "bash",
+          "code": "git config --global alias.co checkout\ngit co main",
+          "caption": "co for checkout"
+        }
+      },
+      {
+        "id": "s8",
+        "scene": "kinetic-text@1",
+        "section": 3,
+        "durationMs": 3000,
+        "props": {
+          "words": "Switch branches faster",
+          "emphasis": "faster"
+        }
+      },
+      {
+        "id": "s9",
+        "scene": "code-snippet@1",
+        "section": 4,
+        "durationMs": 5000,
+        "props": {
+          "language": "bash",
+          "code": "git config --global alias.lg \"log --oneline --graph\"\ngit lg",
+          "caption": "lg for a compact log"
+        }
+      },
+      {
+        "id": "s10",
+        "scene": "bullet-list@1",
+        "section": 5,
+        "durationMs": 1000,
+        "props": {
+          "heading": "Your new aliases",
+          "items": ["st: status", "co: checkout", "lg: log --graph"]
+        }
+      },
+      {
+        "id": "s11",
+        "scene": "title-card@1",
+        "section": 5,
+        "durationMs": 4000,
+        "props": {
+          "title": "Your terminal keeps up",
+          "subtitle": "Fewer keystrokes, same commands"
+        }
+      },
+      {
+        "id": "s12",
+        "scene": "cta-end@1",
+        "section": 6,
+        "durationMs": 4400,
+        "props": {
+          "keyword": "GIT",
+          "line": "and get the full alias list"
+        }
+      }
+    ]
+  },
+  "sceneRequests": [
+    {
+      "description": "An animated git log graph that draws commits and branches as the voice names them.",
+      "closestScene": "code-snippet@1",
+      "section": 4
+    }
+  ]
+}

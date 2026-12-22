@@ -34,6 +34,7 @@ const toStep = (row: StepRow): VideoDetail["steps"][number] => ({
   comment: row.comment,
   rationale: row.rationale,
   stale: row.stale,
+  failure: row.failure ?? null,
 });
 
 /**

@@ -7,7 +7,7 @@ FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402c
 WORKDIR /app
 COPY . .
 RUN npm ci --ignore-scripts \
- && npm run build -w @media/schema -w @media/agents -w @media/worker
+ && npm run build -w @media/schema -w @media/agents -w @media/scenes -w @media/worker
 
 # Production dependencies only, resolved through node_modules/@media/* links.
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS deps
@@ -30,6 +30,8 @@ COPY --from=build /app/packages/schema/package.json packages/schema/
 COPY --from=build /app/packages/schema/dist packages/schema/dist
 COPY --from=build /app/packages/agents/package.json packages/agents/
 COPY --from=build /app/packages/agents/dist packages/agents/dist
+COPY --from=build /app/packages/scenes/package.json packages/scenes/
+COPY --from=build /app/packages/scenes/dist packages/scenes/dist
 COPY --from=build /app/apps/worker/package.json apps/worker/
 COPY --from=build /app/apps/worker/dist apps/worker/dist
 WORKDIR /app/apps/worker

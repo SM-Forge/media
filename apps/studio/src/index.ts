@@ -15,6 +15,7 @@ export {
   INPUT_BUILDERS,
   researchInput,
   scriptInput,
+  storyboardInput,
   type InputBuilder,
   type InputContext,
 } from "./pipeline/inputs.js";

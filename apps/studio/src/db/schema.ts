@@ -15,6 +15,7 @@ import {
   type BrandKit,
   type Mode as ModeT,
   type Platform,
+  type StepFailure,
   type StepKind as StepKindT,
   type TopicInput,
   type TopicSource,
@@ -199,6 +200,8 @@ export const step = pgTable(
     comment: text("comment"),
     rationale: text("rationale"),
     stale: boolean("stale").notNull().default(false),
+    /** Why the last attempt failed; cleared when a result is accepted. */
+    failure: jsonb("failure").$type<StepFailure>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

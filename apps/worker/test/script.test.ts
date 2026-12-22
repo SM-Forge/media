@@ -169,6 +169,6 @@ describe("script prompt", () => {
   });
 
   test("the production registry handles script jobs", () => {
-    expect(Object.keys(createHandlers({}))).toEqual(["research", "script"]);
+    expect(Object.keys(createHandlers({}))).toContain("script");
   });
 });
