@@ -6,6 +6,7 @@ import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
 import { AssetService } from "./storage/assets.js";
 import { ObjectStore } from "./storage/object-store.js";
+import { smoke } from "./smoke.js";
 
 const config = loadConfig();
 
@@ -26,6 +27,27 @@ if (process.argv[2] === "storage-setup") {
       bucket: config.storage.bucket,
     }),
   );
+} else if (process.argv[2] === "smoke") {
+  // Queues one script job and waits for a worker (run the worker with WORKER_HANDLERS=noop).
+  if (!config.databaseUrl)
+    throw new Error("DATABASE_URL is required for smoke");
+  const database = connect(config.databaseUrl);
+  const queue = new JobQueue(config.databaseUrl);
+  await queue.start();
+  try {
+    const status = await smoke(database.db, new JobService(database.db, queue));
+    console.log(
+      JSON.stringify({
+        level: status === "waiting_owner" ? 30 : 50,
+        msg: "smoke test",
+        stepStatus: status,
+      }),
+    );
+    process.exitCode = status === "waiting_owner" ? 0 : 1;
+  } finally {
+    await queue.stop();
+    await database.close();
+  }
 } else if (process.argv[2] === "migrate") {
   // The chart's migration job, and the `migrate` service in compose.yaml.
   if (!config.databaseUrl)
