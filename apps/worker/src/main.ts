@@ -4,6 +4,7 @@ import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
 import { createHandlers } from "./registry.js";
+import { remotionRender } from "./render.js";
 import { StudioClient } from "./studio-client.js";
 import { Worker } from "./worker.js";
 
@@ -20,6 +21,7 @@ const worker = new Worker(
           "codex-cli": new CodexCliRunner(),
         },
         { exec: execProcess, whisperModel: config.whisperModel },
+        { exec: execProcess, render: remotionRender },
       ),
   jsonLog,
 );

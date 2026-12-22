@@ -1,8 +1,9 @@
 # Worker image (service media-worker), the linux-cpu runtime (TRD §10.1, §10.3).
 # Built from the repo root because the worker uses the workspace packages.
 # The pipeline tasks add their tools here: FFmpeg, whisper.cpp and Kokoro
-# for the voice job (V1-17); the Chrome libraries and the claude and codex
-# CLIs come with their tasks.
+# for the voice job (V1-17); Chrome's headless shell and the prebuilt
+# Remotion bundle for the final render (V1-20); the claude and codex CLIs
+# come with their task.
 # Multi-arch bases pinned by digest (Renovate bumps them).
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 WORKDIR /app
@@ -57,7 +58,11 @@ ENV NODE_ENV=production WORKER_RUNTIME=linux-cpu WORKDIR_ROOT=/tmp \
     UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_PROJECT_ENVIRONMENT=/opt/voice-venv \
     UV_OFFLINE=1 UV_NO_SYNC=1 UV_CACHE_DIR=/tmp/uv-cache \
     HF_HOME=/opt/models/hf HF_HUB_OFFLINE=1 WHISPER_MODEL=/opt/models/ggml-small.bin
+# FFmpeg, and the libraries Chrome's headless shell needs (T4).
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+      libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libgbm1 libasound2 \
+      libxrandr2 libxkbcommon0 libxfixes3 libxcomposite1 libxdamage1 \
+      libpango-1.0-0 libcairo2 libcups2 fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /usr/local/bin/
 COPY --from=whisper /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
@@ -76,6 +81,8 @@ COPY --from=build /app/packages/scenes/package.json packages/scenes/
 COPY --from=build /app/packages/scenes/dist packages/scenes/dist
 COPY --from=build /app/apps/worker/package.json apps/worker/
 COPY --from=build /app/apps/worker/dist apps/worker/dist
+# The headless shell, fetched at build time so a render never downloads.
+RUN cd apps/worker && node -e "import('@remotion/renderer').then((r) => r.ensureBrowser({ chromeMode: 'headless-shell' }))"
 COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock apps/worker/voice/kokoro_tts.py apps/worker/voice/
 WORKDIR /app/apps/worker
 USER 65532:65532

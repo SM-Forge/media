@@ -401,4 +401,46 @@ test("the storyboard gate lists the scene requests (FR-SB-2); the voice gate pla
       document.querySelector(".player audio, .player video, .player div"),
     ).toBeTruthy(),
   );
+
+  // Approving the preview starts the final render; its gate plays the MP4.
+  await click(button("Approve"));
+  await until(() => expect(text()).not.toContain("Preview v1: your review"));
+  await work((await step("final")).id, null, async (job) => {
+    const mp4 = Buffer.from("....ftyp....moov....mdat....");
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/worker/assets",
+      headers: auth,
+      payload: {
+        kind: "final",
+        bytes: mp4.length,
+        sha256: createHash("sha256").update(mp4).digest("hex"),
+        mime: "video/mp4",
+        jobId: job.id,
+      },
+    });
+    const { assetId, uploadUrl } = created.json();
+    await fetch(uploadUrl, { method: "PUT", body: new Uint8Array(mp4) });
+    const output = {
+      videoAssetId: assetId,
+      durationMs: 42_176,
+      integratedLufs: -14,
+      truePeakDb: -1.4,
+    };
+    return { output, assetIds: [assetId] };
+  });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Final render v1: your review"));
+  expect(text()).toContain(
+    "42.2 s · 1080×1920 H.264 · -14 LUFS · true peak -1.4 dBTP",
+  );
+  const final = (await step("final")).output as { videoAssetId: string };
+  await until(() =>
+    expect(
+      document.querySelector<HTMLVideoElement>(
+        'video[aria-label="Final video"]',
+      )?.src,
+    ).toContain(final.videoAssetId),
+  );
 });

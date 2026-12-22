@@ -1,5 +1,6 @@
 import {
   AssetCreateResponse,
+  AssetUrlResponse,
   ClaimedJob,
   type AssetCreateRequest,
   type CompleteRequest,
@@ -92,6 +93,15 @@ export class StudioClient {
         "create asset",
       ),
     );
+  }
+
+  /** A short-lived download URL for an asset of the job's video (TRD §4.2). */
+  async assetUrl(assetId: string): Promise<string> {
+    const response = await this.fetchImpl(
+      `${this.baseUrl}/api/worker/assets/${encodeURIComponent(assetId)}/url`,
+      { headers: { authorization: `Bearer ${this.token}` } },
+    );
+    return AssetUrlResponse.parse(await this.ok(response, "asset url")).url;
   }
 
   async upload(

@@ -5,6 +5,7 @@ import {
   StoryboardOutput,
   VOICE_TARGETS,
   VoiceOutput,
+  FinalOutput,
   type GateAction,
   type Step,
   type StepKind,
@@ -257,6 +258,7 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
         </>
       )}
       {step.kind === "voice" && !editing && <Take step={step} />}
+      {step.kind === "final" && !editing && <FinalVideo step={step} />}
       {step.kind === "preview" && (
         <Suspense fallback={<p className="muted">Loading the player…</p>}>
           <Preview video={video} step={step} />
@@ -400,6 +402,38 @@ function Take({ step }: { step: Step }) {
         (target {integratedLufs} ±{lufsTolerance}) · longest gap{" "}
         {take.longestGapMs} ms (at most {maxGapMs}) · {take.words.length}{" "}
         {take.words.length === 1 ? "word" : "words"} timed
+      </p>
+    </>
+  );
+}
+
+/** The final MP4 at its gate (FR-RD-2), with what TRD §8 measured. */
+function FinalVideo({ step }: { step: Step }) {
+  const api = useApi();
+  const final = FinalOutput.safeParse(step.output).data;
+  const url = useQuery({
+    queryKey: ["asset-url", final?.videoAssetId],
+    queryFn: () => api.assetUrl(final!.videoAssetId),
+    enabled: final !== undefined,
+    staleTime: 5 * 60_000,
+  });
+  if (!final) return null;
+  return (
+    <>
+      <h3>Final video</h3>
+      {url.data && (
+        <video
+          className="player"
+          controls
+          preload="metadata"
+          src={url.data}
+          aria-label="Final video"
+        />
+      )}
+      <Problems error={url.error} />
+      <p className="muted">
+        {(final.durationMs / 1000).toFixed(1)} s · 1080×1920 H.264 ·{" "}
+        {final.integratedLufs} LUFS · true peak {final.truePeakDb} dBTP
       </p>
     </>
   );

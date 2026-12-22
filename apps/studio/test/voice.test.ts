@@ -134,20 +134,24 @@ async function storyboarded(): Promise<string> {
 }
 
 /** The worker's upload: an asset row, then a PUT of the bytes. */
-async function upload(job: ClaimedJob): Promise<string> {
-  const audio = Buffer.from("RIFF....WAVEfmt a polished take");
+async function upload(
+  job: ClaimedJob,
+  kind = "voice_take",
+  mime = "audio/wav",
+): Promise<string> {
+  const audio = Buffer.from(`${kind}: some bytes`);
   const created = await post("/api/worker/assets", {
-    kind: "voice_take",
+    kind,
     bytes: audio.length,
     sha256: createHash("sha256").update(audio).digest("hex"),
-    mime: "audio/wav",
+    mime,
     jobId: job.id,
   });
   const { assetId, uploadUrl } = created.json();
   const put = await fetch(uploadUrl, {
     method: "PUT",
     body: new Uint8Array(audio),
-    headers: { "content-type": "audio/wav" },
+    headers: { "content-type": mime },
   });
   expect(put.status).toBe(200);
   return assetId as string;
@@ -214,5 +218,59 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       "waiting_owner",
       take(assetId),
     ]);
+  });
+
+  test("an approved preview starts the final render with what it composed; the MP4 is held to TRD §8", async () => {
+    const id = await storyboarded();
+    const voice = latest(await detail(id), "voice");
+    const job = await claimFor(voice.id);
+    const assetId = await upload(job);
+    expect((await complete(job, take(assetId), [assetId])).statusCode).toBe(
+      200,
+    );
+    expect((await approve(voice.id)).statusCode).toBe(200);
+    const preview = latest(await detail(id), "preview");
+    expect([preview.status, preview.output]).toEqual([
+      "waiting_owner",
+      { storyboardStepVersion: 1, voiceStepVersion: 1 },
+    ]);
+    expect((await approve(preview.id)).statusCode).toBe(200);
+
+    const final = latest(await detail(id), "final");
+    expect(final.status).toBe("running");
+    const plan = worker("storyboard/plan") as StoryboardOutput;
+    expect(final.input).toEqual({
+      plan: { ...plan.plan, channelId },
+      script: worker("script/en-script"),
+      voice: take(assetId),
+      brandKit: expect.objectContaining({ captionStyle: "pop" }),
+      zone: { top: 260, bottom: 420, left: 90, right: 150 },
+    });
+
+    const render = await claimFor(final.id);
+    const mp4 = await upload(render, "final", "video/mp4");
+    const video = {
+      videoAssetId: mp4,
+      durationMs: 42_176,
+      integratedLufs: -14,
+      truePeakDb: -1.4,
+    };
+    const loud = await complete(
+      render,
+      { ...video, truePeakDb: -0.2, durationMs: 95_000 },
+      [mp4],
+    );
+    expect(loud.statusCode).toBe(422);
+    expect(
+      loud.json().issues.map((i: { message: string }) => i.message),
+    ).toEqual([
+      "the true peak is -0.2 dBTP; at most -1",
+      "the video lasts 95.0 s; TRD §8 allows 30–90 s",
+    ]);
+    expect((await complete(render, video, [mp4])).statusCode).toBe(200);
+    expect(latest(await detail(id), "final")).toMatchObject({
+      status: "waiting_owner",
+      output: video,
+    });
   });
 });

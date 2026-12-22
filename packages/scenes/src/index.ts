@@ -30,3 +30,4 @@ export {
   storyboardFrames,
   type StoryboardVideoProps,
 } from "./storyboard-video.js";
+export { STORYBOARD_COMPOSITION_ID } from "./composition.js";

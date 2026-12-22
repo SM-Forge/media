@@ -183,13 +183,6 @@ export const ScriptOutput = z
   });
 export type ScriptOutput = z.infer<typeof ScriptOutput>;
 
-export const FinalOutput = z.strictObject({
-  videoAssetId: Id,
-  durationMs: z.number().int().positive(),
-  integratedLufs: z.number(),
-  truePeakDb: z.number(),
-});
-
 /** PRD FR-PP-1: the zip holds the cover, the texts, the hashtags and the CTA; never the MP4. */
 export const PublishPackOutput = z.strictObject({
   zipAssetId: Id,

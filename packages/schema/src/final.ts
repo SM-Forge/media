@@ -1,0 +1,73 @@
+import { z } from "zod";
+import { BrandKit } from "./channel.js";
+import { Id } from "./common.js";
+import { StoryboardPlan } from "./plan.js";
+import { ScriptOutput } from "./steps.js";
+import { VoiceOutput } from "./voice.js";
+
+/** TRD §8: what every final MP4 must be. */
+export const FINAL_SPEC = {
+  width: 1080,
+  height: 1920,
+  fps: "30/1",
+  videoCodec: "h264",
+  pixelFormat: "yuv420p",
+  colorSpace: "bt709",
+  audioCodec: "aac",
+  sampleRate: 48_000,
+  channels: 2,
+  integratedLufs: -14,
+  lufsTolerance: 1,
+  maxTruePeakDb: -1,
+  minDurationMs: 30_000,
+  maxDurationMs: 90_000,
+} as const;
+
+/**
+ * TRD §7 `final`: what the preview composed (ADR-M10), so the worker
+ * composes the very same Storyboard with the scene library, then renders it.
+ */
+export const FinalInput = z.strictObject({
+  plan: StoryboardPlan,
+  script: ScriptOutput,
+  voice: VoiceOutput,
+  brandKit: BrandKit,
+  zone: z.strictObject({
+    top: z.number().int().min(0),
+    bottom: z.number().int().min(0),
+    left: z.number().int().min(0),
+    right: z.number().int().min(0),
+  }),
+});
+export type FinalInput = z.infer<typeof FinalInput>;
+
+/** PRD FR-RD-2: the MP4, with the measurements TRD §8 holds it to. */
+export const FinalOutput = z
+  .strictObject({
+    videoAssetId: Id,
+    durationMs: z.number().int().positive(),
+    integratedLufs: z.number(),
+    truePeakDb: z.number(),
+  })
+  .superRefine((v, ctx) => {
+    const s = FINAL_SPEC;
+    if (Math.abs(v.integratedLufs - s.integratedLufs) > s.lufsTolerance)
+      ctx.addIssue({
+        code: "custom",
+        path: ["integratedLufs"],
+        message: `the video is at ${v.integratedLufs} LUFS; the target is ${s.integratedLufs} ±${s.lufsTolerance}`,
+      });
+    if (v.truePeakDb > s.maxTruePeakDb)
+      ctx.addIssue({
+        code: "custom",
+        path: ["truePeakDb"],
+        message: `the true peak is ${v.truePeakDb} dBTP; at most ${s.maxTruePeakDb}`,
+      });
+    if (v.durationMs < s.minDurationMs || v.durationMs > s.maxDurationMs)
+      ctx.addIssue({
+        code: "custom",
+        path: ["durationMs"],
+        message: `the video lasts ${(v.durationMs / 1000).toFixed(1)} s; TRD §8 allows ${s.minDurationMs / 1000}–${s.maxDurationMs / 1000} s`,
+      });
+  });
+export type FinalOutput = z.infer<typeof FinalOutput>;
