@@ -1,0 +1,8 @@
+{
+  "code": 0,
+  "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"00000000-0000-4000-8000-000000000000\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"agent_message\",\"text\":\"{\\\"word\\\":\\\"git\\\",\\\"letters\\\":3}\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":16940,\"cached_input_tokens\":0,\"cache_write_input_tokens\":0,\"output_tokens\":19,\"reasoning_output_tokens\":0}}\n",
+  "stderr": "WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.\n- To review requests yourself, run this turn from the TUI.\n- To change the thread's saved reviewer, pass `--config 'approvals_reviewer=\"auto_review\"'` to `codex exec resume`.\n- To disable approval prompts for this and future turns, pass `--config 'approval_policy=\"never\"'` to `codex exec resume`.\n",
+  "timedOut": false,
+  "durationMs": 5261,
+  "lastMessage": "{\"word\":\"git\",\"letters\":3}"
+}
