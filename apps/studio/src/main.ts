@@ -8,6 +8,7 @@ import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
 import { Notifications, telegramSender } from "./notify/notifications.js";
 import { AssetService } from "./storage/assets.js";
+import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
 import { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
 import { smoke } from "./smoke.js";
@@ -31,6 +32,25 @@ if (process.argv[2] === "storage-setup") {
       bucket: config.storage.bucket,
     }),
   );
+} else if (process.argv[2] === "storage-check") {
+  // V1-28: round trip, CORS from the Studio's origin and TTL rules, on MinIO or R2.
+  //   infisical run --env=dev --path=/media-studio -- node dist/main.js storage-check
+  if (!config.storage)
+    throw new Error("R2_ENDPOINT is required for storage-check");
+  const store = new ObjectStore(config.storage);
+  try {
+    const report = await checkStorage(store, config.publicUrl);
+    console.log(
+      JSON.stringify({
+        level: report.ok ? 30 : 50,
+        msg: "storage check",
+        ...report,
+      }),
+    );
+    process.exitCode = report.ok ? 0 : 1;
+  } finally {
+    store.destroy();
+  }
 } else if (process.argv[2] === "smoke") {
   // Queues one script job and waits for a worker (run the worker with WORKER_HANDLERS=noop).
   if (!config.databaseUrl)

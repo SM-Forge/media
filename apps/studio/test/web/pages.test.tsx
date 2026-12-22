@@ -151,13 +151,15 @@ describe("channels page", () => {
     await render(seeded, "/channels");
     await until(() => expect(link("Videos of Dev Shorts")).toBeTruthy());
     await click(link("Videos of Dev Shorts"));
-    await until(() => expect(rows()).toHaveLength(2));
+    // The channel names load after the rows: wait for both.
+    await until(() =>
+      expect(rows().map((r) => r.slice(0, 3))).toEqual([
+        ["Git bisect", "Dev Shorts", "Rejected"],
+        ["Git rebase", "Dev Shorts", "In progress"],
+      ]),
+    );
     expect(location()).toBe(`/videos?channel=${seed.devShorts.id}`);
     expect(heading()).toBe("Videos");
-    expect(rows().map((r) => r.slice(0, 3))).toEqual([
-      ["Git bisect", "Dev Shorts", "Rejected"],
-      ["Git rebase", "Dev Shorts", "In progress"],
-    ]);
     const select = container.querySelector("select")!;
     expect(select.value).toBe(seed.devShorts.id);
   });

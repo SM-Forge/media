@@ -2,6 +2,7 @@ import type { Readable } from "node:stream";
 import {
   CreateBucketCommand,
   DeleteObjectsCommand,
+  GetBucketLifecycleConfigurationCommand,
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
@@ -27,6 +28,18 @@ export const PRESIGN_SECONDS = 15 * 60;
 
 /** Days after which each expiring prefix is deleted by the bucket's lifecycle rules (TRD §9). */
 export const LIFECYCLE_DAYS = { "ttl-14d/": 14, "ttl-60d/": 60 } as const;
+
+/** One lifecycle rule, as `storage-check` reads it. */
+export interface LifecycleRule {
+  prefix: string;
+  enabled: boolean;
+  /** Days before objects under `prefix` are deleted; undefined when the rule deletes nothing. */
+  days: number | undefined;
+}
+
+const httpStatus = (error: unknown) =>
+  (error as { $metadata?: { httpStatusCode?: number } }).$metadata
+    ?.httpStatusCode;
 
 /**
  * The S3 API calls the Studio makes. Written against S3 only (path-style,
@@ -154,6 +167,30 @@ export class ObjectStore {
         },
       }),
     );
+  }
+
+  /**
+   * The bucket's lifecycle rules; `unreadable` when the credentials may not
+   * read them (a bucket-scoped R2 object token). No rule at all is an empty list.
+   */
+  async lifecycle(): Promise<LifecycleRule[] | "unreadable"> {
+    try {
+      const result = await this.client.send(
+        new GetBucketLifecycleConfigurationCommand({
+          Bucket: this.config.bucket,
+        }),
+      );
+      return (result.Rules ?? []).map((rule) => ({
+        prefix: rule.Filter?.Prefix ?? rule.Prefix ?? "",
+        enabled: rule.Status === "Enabled",
+        days: rule.Expiration?.Days,
+      }));
+    } catch (error) {
+      if ((error as { name?: string }).name === "NoSuchLifecycleConfiguration")
+        return [];
+      if (httpStatus(error) === 403) return "unreadable";
+      throw error;
+    }
   }
 
   destroy(): void {
