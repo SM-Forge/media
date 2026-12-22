@@ -1,0 +1,31 @@
+import type { AgentId } from "@media/schema";
+import type { z } from "zod";
+
+// TRD §4.1.
+export interface AgentTask<T> {
+  /** e.g. "script", "storyboard". */
+  kind: string;
+  prompt: string;
+  /** Isolated temporary workdir of the job. */
+  cwd: string;
+  /** e.g. the app repo for promos (FR-TP-3); the agent may read them, never write. */
+  readOnlyPaths?: string[];
+  /** The output MUST validate or the run fails. */
+  outputSchema: z.ZodType<T>;
+  timeoutMs: number;
+}
+
+export type AgentResult<T> =
+  | { ok: true; output: T; agent: AgentId; durationMs: number }
+  | { ok: false; reason: "usage_limit"; agent: AgentId; resetsAt?: string }
+  | {
+      ok: false;
+      reason: "invalid_output" | "timeout" | "error";
+      agent: AgentId;
+      detail: string;
+    };
+
+export interface AgentRunner {
+  id: AgentId;
+  run<T>(task: AgentTask<T>): Promise<AgentResult<T>>;
+}
