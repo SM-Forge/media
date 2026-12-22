@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Read(./**/video-references/**)",
+      "Read(./**/voice-samples/**)",
+      "Edit(./**/.env*)",
+      "Write(./**/.env*)",
+      "Bash(sudo:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main:*)",
+      "Bash(gh pr merge --admin:*)",
+      "Bash(gh repo delete:*)",
+      "Bash(gh repo edit:*)",
+      "Bash(npm publish:*)",
+      "Bash(infisical export:*)",
+      "Bash(infisical secrets set:*)",
+      "Bash(infisical secrets delete:*)",
+      "Bash(printenv:*)",
+      "Bash(env)"
+    ]
+  }
+}
