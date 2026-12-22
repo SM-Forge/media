@@ -17,12 +17,14 @@ describe("loadConfig", () => {
         HOST: "127.0.0.1",
         DATABASE_URL: "postgres://db/x",
         LOG_LEVEL: "debug",
+        WORKER_TOKEN: "t",
       }),
     ).toEqual({
       port: 3000,
       host: "127.0.0.1",
       databaseUrl: "postgres://db/x",
       logLevel: "debug",
+      workerToken: "t",
     });
   });
   test("rejects a bad port", () => {

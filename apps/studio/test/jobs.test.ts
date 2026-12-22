@@ -1,0 +1,373 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { buildServer } from "../src/index.js";
+import { runMigrations } from "../src/db/migrate.js";
+import { channel, settings, step, video } from "../src/db/schema.js";
+import { JobQueue } from "../src/jobs/queue.js";
+import { JobService } from "../src/jobs/service.js";
+import { freshDatabase } from "./helpers/db.js";
+import { channelInput } from "./helpers/fixtures.js";
+
+const TOKEN = "test-worker-token";
+const auth = { authorization: `Bearer ${TOKEN}` };
+const script = {
+  hooks: [
+    { text: "Git can undo almost anything.", why: "promise" },
+    { text: "Stop fearing git reset.", why: "fear" },
+  ],
+  chosenHook: 0,
+  rationale: "the promise fits a beginner audience",
+  sections: [{ kind: "hook", text: "Git can undo almost anything." }],
+};
+
+let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+let queue: JobQueue;
+let jobs: JobService;
+let app: FastifyInstance;
+let channelId: string;
+
+beforeAll(async () => {
+  fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  // Short timings so heartbeat expiry and retries happen within the test.
+  queue = new JobQueue(fresh.url, {
+    heartbeatSeconds: 10,
+    monitorIntervalSeconds: 1,
+    expireInSeconds: 60,
+    retryDelaySeconds: 1,
+  });
+  jobs = new JobService(fresh.database.db, queue);
+  await jobs.start();
+  app = buildServer({
+    jobs,
+    workerToken: TOKEN,
+    claimWaitMs: 1_500,
+    claimPollMs: 100,
+  });
+  const [ch] = await fresh.database.db
+    .insert(channel)
+    .values(channelInput())
+    .returning();
+  channelId = ch!.id;
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await queue?.stop();
+  await fresh?.drop();
+});
+
+const db = () => fresh.database.db;
+async function newVideo() {
+  const [v] = await db()
+    .insert(video)
+    .values({
+      channelId,
+      title: "Git undo",
+      topic: { type: "text", text: "git undo" },
+    })
+    .returning();
+  return v!.id;
+}
+type Kind = "script" | "storyboard" | "voice" | "preview";
+async function newStep(
+  kind: Kind,
+  status: "pending" | "approved" = "pending",
+  videoId?: string,
+) {
+  const [row] = await db()
+    .insert(step)
+    .values({
+      videoId: videoId ?? (await newVideo()),
+      kind,
+      version: 1,
+      status,
+      input: { brief: kind },
+    })
+    .returning();
+  return row!;
+}
+const stepRow = async (id: string) =>
+  (await db().select().from(step).where(eq(step.id, id)))[0]!;
+const claim = () =>
+  app.inject({ method: "POST", url: "/api/worker/jobs/claim", headers: auth });
+const post = (url: string, payload?: object) =>
+  app.inject({ method: "POST", url, headers: auth, payload: payload ?? {} });
+/** Claims until the job for `stepId` comes up (earlier tests may leave delayed retries behind). */
+async function claimFor(stepId: string, tries = 40) {
+  for (let i = 0; i < tries; i++) {
+    const r = await claim();
+    if (r.statusCode === 200 && r.json().job.stepId === stepId)
+      return r.json().job;
+    if (r.statusCode === 200)
+      await post(`/api/worker/jobs/${r.json().job.id}/complete`, {
+        output: {},
+        assetIds: [],
+      });
+  }
+  throw new Error(`no job for step ${stepId}`);
+}
+
+describe("worker auth (TRD §4.2, NFR-6)", () => {
+  test("worker routes need the bearer token", async () => {
+    expect(
+      (await app.inject({ method: "POST", url: "/api/worker/jobs/claim" }))
+        .statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/worker/jobs/claim",
+          headers: { authorization: "Bearer wrong" },
+        })
+      ).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/worker/jobs/claim",
+          headers: { authorization: TOKEN },
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
+  test("without a configured token every worker call is refused", async () => {
+    const closed = buildServer({ jobs });
+    expect(
+      (
+        await closed.inject({
+          method: "POST",
+          url: "/api/worker/jobs/claim",
+          headers: auth,
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
+  test("without a queue the worker routes answer 503", async () => {
+    const noQueue = buildServer({ workerToken: TOKEN });
+    expect(
+      (
+        await noQueue.inject({
+          method: "POST",
+          url: "/api/worker/jobs/claim",
+          headers: auth,
+        })
+      ).statusCode,
+    ).toBe(503);
+  });
+});
+
+describe("claim, heartbeat, complete (V1-06)", () => {
+  test("an empty queue answers 204 after the long-poll", async () => {
+    const started = Date.now();
+    expect((await claim()).statusCode).toBe(204);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+  });
+
+  test("a queued step is claimed, heartbeated and completed; a duplicate complete is a no-op", async () => {
+    const s = await newStep("script");
+    await jobs.enqueueStep(s.id);
+    expect((await stepRow(s.id)).status).toBe("running");
+
+    const job = await claimFor(s.id);
+    expect(job).toMatchObject({
+      kind: "script",
+      stepId: s.id,
+      stepVersion: 1,
+      attempt: 1,
+      input: { brief: "script" },
+    });
+    expect((await post(`/api/worker/jobs/${job.id}/heartbeat`)).json()).toEqual(
+      { status: "ok" },
+    );
+
+    const invalid = await post(`/api/worker/jobs/${job.id}/complete`, {
+      output: { hooks: [] },
+      assetIds: [],
+    });
+    expect(invalid.statusCode).toBe(422);
+    expect((await stepRow(s.id)).status).toBe("running");
+    expect(
+      (await post(`/api/worker/jobs/${job.id}/complete`, { output: script }))
+        .statusCode,
+    ).toBe(422);
+    expect(
+      (
+        await post(`/api/worker/jobs/${job.id}/complete`, {
+          output: script,
+          assetIds: [randomUUID()],
+        })
+      ).statusCode,
+    ).toBe(422);
+
+    const done = await post(`/api/worker/jobs/${job.id}/complete`, {
+      output: script,
+      assetIds: [],
+    });
+    expect(done.json()).toEqual({
+      status: "completed",
+      stepStatus: "waiting_owner",
+    });
+    const after = await stepRow(s.id);
+    expect(after.output).toEqual(script);
+
+    // Duplicate complete: nothing changes, even with a different output.
+    const dup = await post(`/api/worker/jobs/${job.id}/complete`, {
+      output: { ...script, rationale: "changed" },
+      assetIds: [],
+    });
+    expect(dup.statusCode).toBe(200);
+    expect(dup.json()).toEqual({ status: "ignored" });
+    expect(await stepRow(s.id)).toEqual(after);
+
+    expect(
+      (await post(`/api/worker/jobs/${job.id}/heartbeat`)).statusCode,
+    ).toBe(409);
+  });
+
+  test("unknown jobs are 404", async () => {
+    expect(
+      (
+        await post(`/api/worker/jobs/${randomUUID()}/complete`, {
+          output: script,
+          assetIds: [],
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await post(`/api/worker/jobs/${randomUUID()}/fail`, {
+          reason: "error",
+          detail: "x",
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (await post(`/api/worker/jobs/not-a-uuid/heartbeat`)).statusCode,
+    ).toBe(404);
+  });
+
+  test("in global auto, completion approves and marks later steps stale (FR-PL-5, FR-PL-6)", async () => {
+    await db().update(settings).set({ globalAuto: true });
+    try {
+      const later = await newStep("storyboard", "approved");
+      const s = await newStep("script", "pending", later.videoId);
+      await db().update(step).set({ version: 2 }).where(eq(step.id, s.id)); // a regenerated script
+      await jobs.enqueueStep(s.id);
+      const job = await claimFor(s.id);
+      expect(job.stepVersion).toBe(2);
+      const done = await post(`/api/worker/jobs/${job.id}/complete`, {
+        output: script,
+        assetIds: [],
+      });
+      expect(done.json()).toEqual({
+        status: "completed",
+        stepStatus: "approved",
+      });
+      expect(await stepRow(later.id)).toMatchObject({
+        status: "stale",
+        stale: true,
+      });
+    } finally {
+      await db().update(settings).set({ globalAuto: false });
+    }
+  });
+
+  test("a job for an outdated step version is dropped at claim", async () => {
+    const s = await newStep("voice");
+    await jobs.enqueueStep(s.id);
+    await db()
+      .update(step)
+      .set({ version: 2, status: "pending" })
+      .where(eq(step.id, s.id));
+    expect((await claim()).statusCode).toBe(204);
+  });
+
+  test("a gate-only step cannot be queued", async () => {
+    const preview = await newStep("preview");
+    await expect(jobs.enqueueStep(preview.id)).rejects.toThrow(/has no job/);
+    await expect(jobs.enqueueStep(randomUUID())).rejects.toThrow(
+      /unknown step/,
+    );
+  });
+});
+
+describe("failures and retries (TRD §6)", () => {
+  test("two automatic retries, then failed", async () => {
+    const s = await newStep("voice");
+    await jobs.enqueueStep(s.id);
+    for (const [attempt, status] of [
+      [1, "running"],
+      [2, "running"],
+      [3, "failed"],
+    ] as const) {
+      const job = await claimFor(s.id);
+      expect(job.attempt).toBe(attempt);
+      const r = await post(`/api/worker/jobs/${job.id}/fail`, {
+        reason: "error",
+        detail: "ffmpeg exited 1",
+      });
+      expect(r.json()).toEqual({ status: "recorded", stepStatus: status });
+    }
+    expect((await stepRow(s.id)).status).toBe("failed");
+  }, 30_000);
+
+  test("a usage-limit failure pauses the step and resumes it at retryAt", async () => {
+    const s = await newStep("script");
+    await jobs.enqueueStep(s.id);
+    const job = await claimFor(s.id);
+    const bad = await post(`/api/worker/jobs/${job.id}/fail`, {
+      reason: "usage_limit",
+      detail: "limited",
+    });
+    expect(bad.statusCode).toBe(422);
+    const retryAt = new Date(Date.now() + 1_000).toISOString();
+    const r = await post(`/api/worker/jobs/${job.id}/fail`, {
+      reason: "usage_limit",
+      detail: "all agents limited",
+      retryAt,
+    });
+    expect(r.json()).toEqual({
+      status: "recorded",
+      stepStatus: "paused_usage_limit",
+    });
+
+    const resumed = await claimFor(s.id);
+    expect(resumed.id).not.toBe(job.id);
+    expect(resumed.attempt).toBe(1); // a pause uses up no retry
+    expect((await stepRow(s.id)).status).toBe("running");
+  }, 30_000);
+
+  test("an expired heartbeat re-queues the job", async () => {
+    const s = await newStep("storyboard");
+    await jobs.enqueueStep(s.id);
+    const job = await claimFor(s.id);
+    // No heartbeat: after heartbeatSeconds (10 s here, 120 s in production) pg-boss re-queues it.
+    await expect
+      .poll(async () => (await queue.getJob(job.id))?.state, {
+        timeout: 25_000,
+        interval: 500,
+      })
+      .toBe("retry");
+    expect(
+      (await post(`/api/worker/jobs/${job.id}/heartbeat`)).statusCode,
+    ).toBe(409);
+    const again = await claimFor(s.id);
+    expect(again).toMatchObject({ id: job.id, attempt: 2 });
+    expect((await stepRow(s.id)).status).toBe("running");
+  }, 40_000);
+
+  test("a job that used up its retries without a report fails its step", async () => {
+    const s = await newStep("voice");
+    await jobs.enqueueStep(s.id);
+    await jobs.retriesExhausted({ stepId: s.id, stepVersion: 1 });
+    expect((await stepRow(s.id)).status).toBe("failed");
+    // An outdated report changes nothing.
+    await jobs.retriesExhausted({ stepId: s.id, stepVersion: 1 });
+    expect((await stepRow(s.id)).status).toBe("failed");
+  });
+});
