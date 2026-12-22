@@ -4,7 +4,7 @@ import {
   type ClaimedJob,
   type CompleteRequest,
 } from "@media/schema";
-import { runAgent, type Runners } from "./agent.js";
+import { runAgent, withLastFailure, type Runners } from "./agent.js";
 import { JobFailure, type JobContext } from "./handlers.js";
 import { scriptPrompt } from "./prompts/script.js";
 
@@ -27,7 +27,7 @@ export function scriptHandler(runners: Runners) {
     const input = parsed.data;
     const { output } = await runAgent(runners, input.agentOrder, {
       kind: "script",
-      prompt: scriptPrompt(input),
+      prompt: withLastFailure(scriptPrompt(input), job),
       cwd: ctx.workdir,
       outputSchema: scriptOutputFor(input),
       timeoutMs: SCRIPT_TIMEOUT_MS,

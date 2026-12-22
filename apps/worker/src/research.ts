@@ -6,7 +6,7 @@ import {
   type ClaimedJob,
   type CompleteRequest,
 } from "@media/schema";
-import { runAgent, type Runners } from "./agent.js";
+import { runAgent, withLastFailure, type Runners } from "./agent.js";
 import { JobFailure, type JobContext } from "./handlers.js";
 import { researchPrompt } from "./prompts/research.js";
 
@@ -34,7 +34,7 @@ export function researchHandler(runners: Runners) {
         : undefined;
     const { output } = await runAgent(runners, input.agentOrder, {
       kind: "research",
-      prompt: researchPrompt(input, repo),
+      prompt: withLastFailure(researchPrompt(input, repo), job),
       cwd: ctx.workdir,
       ...(repo ? { readOnlyPaths: [repo] } : {}),
       outputSchema: researchBriefFor(input.topic),

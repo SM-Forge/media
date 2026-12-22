@@ -201,7 +201,7 @@ describe("approve", () => {
       "waiting_owner",
     );
 
-    // Nothing builds the storyboard yet (V1-16): approving the script stops there.
+    // Approving the script starts the storyboard (V1-16); nothing builds the voice yet (V1-17).
     const done = VideoDetail.parse(
       (
         await gate(latest(await detail(videoId), "script").id, {
@@ -209,7 +209,9 @@ describe("approve", () => {
         })
       ).json(),
     );
-    expect(done.steps.map((x) => x.kind)).not.toContain("storyboard");
+    expect(latest(done, "storyboard").status).toBe("running");
+    expect(done.steps.map((x) => x.kind)).not.toContain("voice");
+    await claimFor(latest(done, "storyboard").id);
   });
 
   test("only a step waiting for the owner can be approved", async () => {

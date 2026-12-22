@@ -205,7 +205,7 @@ test("reject ends the video with its reason", async () => {
   expect((await api.video(id)).status).toBe("rejected");
 });
 
-test("a failed step offers a retry", async () => {
+test("a failed step shows why and offers a retry", async () => {
   const v = await api.createVideo({
     channelId,
     title: "Gate retry",
@@ -215,10 +215,18 @@ test("a failed step offers a retry", async () => {
   await work(r1.id, brief);
   await fresh.database.db
     .update(step)
-    .set({ status: "failed" })
+    .set({
+      status: "failed",
+      failure: {
+        reason: "invalid_output",
+        detail: "facts.0.source: a source is an http(s) URL",
+      },
+    })
     .where(eq(step.id, r1.id));
   await render(api, `/videos/${v.id}`);
   await until(() => expect(text()).toContain("Research v1 failed"));
+  expect(text()).toContain("the output did not meet the rules");
+  expect(text()).toContain("facts.0.source: a source is an http(s) URL");
   await click(button("Retry"));
   await until(() => expect(text()).not.toContain("failed after"));
   const r2 = await research(v.id);
@@ -226,17 +234,21 @@ test("a failed step offers a retry", async () => {
   await work(r2.id, brief);
 });
 
+/** The worker fixture `name` (`script/en-script`, …). */
+const fixture = (name: string) =>
+  JSON.parse(
+    // Not `new URL(…, import.meta.url)`: Vite rewrites it under jsdom.
+    readFileSync(
+      join(__dirname, `../../../worker/test/fixtures/${name}.json`),
+      "utf8",
+    ),
+  );
+
 test("at the script gate the owner picks a hook; another pick saves a new version opening with it (FR-SC-1)", async () => {
   const id = await atGate("Gate hooks");
   await api.gate((await research(id)).id, { action: "approve" });
   const script = (await api.video(id)).steps.find((s) => s.kind === "script")!;
-  const output = JSON.parse(
-    // Not `new URL(…, import.meta.url)`: Vite rewrites it under jsdom.
-    readFileSync(
-      join(__dirname, "../../../worker/test/fixtures/script/en-script.json"),
-      "utf8",
-    ),
-  );
+  const output = fixture("script/en-script");
   // This channel's CTA keyword is GATE.
   output.sections.at(-1).text =
     "Comment GATE and I will send you the full list.";
@@ -269,4 +281,26 @@ test("at the script gate the owner picks a hook; another pick saves a new versio
       { kind: "hook", text: "Stop typing git status all day." },
     ]),
   });
+});
+
+test("the storyboard gate lists the scene requests (FR-SB-2)", async () => {
+  const id = await atGate("Gate storyboard");
+  await api.gate((await research(id)).id, { action: "approve" });
+  const step = async (kind: string) =>
+    (await api.video(id)).steps.find((s) => s.kind === kind)!;
+  const script = fixture("script/en-script");
+  script.sections.at(-1).text =
+    "Comment GATE and I will send you the full list.";
+  await work((await step("script")).id, script);
+  await api.gate((await step("script")).id, { action: "approve" });
+  const storyboard = fixture("storyboard/plan");
+  storyboard.plan.channelId = channelId;
+  await work((await step("storyboard")).id, storyboard);
+
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Storyboard v1: your review"));
+  expect(text()).toContain("Scene requests");
+  expect(text()).toContain(
+    "Section 5: An animated git log graph that draws commits and branches as the voice names them. (closest: code-snippet@1)",
+  );
 });

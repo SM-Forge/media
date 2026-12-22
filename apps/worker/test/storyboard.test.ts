@@ -1,0 +1,167 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ClaudeCliRunner } from "@media/agents";
+import { catalogueForAgent, resolveScene } from "@media/scenes";
+import {
+  planIssues,
+  StoryboardOutput,
+  type ClaimedJob,
+  type ScriptOutput,
+  type StoryboardInput,
+} from "@media/schema";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  JobFailure,
+  STORYBOARD_TIMEOUT_MS,
+  createHandlers,
+  storyboardHandler,
+  storyboardPrompt,
+  withLastFailure,
+  type JobContext,
+  type StudioClient,
+} from "../src/index.js";
+import { claudeReplay, fixture } from "./helpers.js";
+
+// V1-16: the storyboard plan (ADR-M10) uses library scenes only, within
+// their bounds and with valid props; an invalid plan fails the attempt, and
+// the next attempt is told why.
+
+const CHANNEL = "6f1c1b7e-0000-4000-8000-0000000000c1";
+let script: ScriptOutput;
+let workdir: string;
+beforeAll(async () => {
+  script = (await fixture("script/en-script")) as ScriptOutput;
+  workdir = await mkdtemp(join(tmpdir(), "storyboard-job-"));
+});
+afterAll(() => rm(workdir, { recursive: true, force: true }));
+
+const input = (over: Partial<StoryboardInput> = {}): StoryboardInput => ({
+  channelId: CHANNEL,
+  language: "en",
+  script,
+  styleMd: "",
+  captionStyle: "pop",
+  agentOrder: ["claude-cli"],
+  comment: null,
+  ...over,
+});
+const job = (payload: unknown, lastFailure?: string): ClaimedJob => ({
+  id: "6f1c1b7e-0000-4000-8000-000000000021",
+  kind: "storyboard",
+  stepId: "6f1c1b7e-0000-4000-8000-000000000022",
+  stepVersion: 1,
+  attempt: lastFailure ? 2 : 1,
+  input: payload,
+  ...(lastFailure ? { lastFailure } : {}),
+});
+const ctx = (): JobContext => ({
+  workdir,
+  runtime: "linux-cpu",
+  signal: new AbortController().signal,
+  studio: {} as StudioClient,
+});
+
+async function run(output: unknown, claimed: ClaimedJob) {
+  const exec = claudeReplay(output);
+  const result = await storyboardHandler({
+    "claude-cli": new ClaudeCliRunner(exec),
+  })(claimed, ctx()).then(
+    (r) => ({ ok: true as const, r }),
+    (e: unknown) => ({ ok: false as const, e: e as JobFailure }),
+  );
+  return { result, exec };
+}
+
+describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
+  test("a plan of library scenes that follows the script comes back, with its scene request", async () => {
+    const expected = await fixture("storyboard/plan");
+    const { result, exec } = await run(expected, job(input()));
+    expect(result.ok && result.r).toEqual({ output: expected, assetIds: [] });
+    const out = StoryboardOutput.parse(expected);
+    expect(planIssues(out, input(), resolveScene)).toEqual([]);
+    expect(out.sceneRequests).toHaveLength(1);
+    const call = exec.calls[0]!;
+    expect(call.timeoutMs).toBe(STORYBOARD_TIMEOUT_MS);
+    expect(call.args[call.args.indexOf("--tools") + 1]).toBe("");
+    // The catalogue, never the code (TRD §4.4).
+    expect(call.stdin).toContain('"scene": "code-snippet@1"');
+    expect(call.stdin).not.toContain("useCurrentFrame");
+  });
+
+  for (const [name, message] of [
+    ["unknown-scene", "uses terminal-graph@1, which is not in the library"],
+    ["out-of-bounds", "lasts 1000 ms, allowed 3000–6000 ms"],
+    ["missing-section", "no scene covers section 5 (outcome)"],
+  ] as const)
+    test(`${name}: invalid output`, async () => {
+      const { result } = await run(
+        await fixture(`storyboard/${name}`),
+        job(input()),
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.e.reason).toBe("invalid_output");
+        expect(result.e.message).toContain(message);
+      }
+    });
+
+  test("invalid props are invalid output", async () => {
+    const plan = structuredClone(
+      (await fixture("storyboard/plan")) as StoryboardOutput,
+    );
+    plan.plan.scenes[0]!.props = { words: 42 };
+    const { result } = await run(plan, job(input()));
+    expect(result.ok).toBe(false);
+    if (!result.ok)
+      expect(result.e.message).toContain("kinetic-text@1) props are invalid");
+  });
+
+  test("on a retry the agent is told why the previous answer was refused", async () => {
+    const expected = await fixture("storyboard/plan");
+    const { exec } = await run(
+      expected,
+      job(input(), "scene s10 (bullet-list@1) lasts 1000 ms"),
+    );
+    expect(exec.calls[0]!.stdin).toContain(
+      "Your previous answer was refused for this reason; fix it:\nscene s10 (bullet-list@1) lasts 1000 ms",
+    );
+  });
+
+  test("invalid input fails before any agent runs", async () => {
+    const { result, exec } = await run({}, job({ script: "none" }));
+    expect(result.ok).toBe(false);
+    if (!result.ok)
+      expect(result.e.message).toMatch(/^invalid storyboard input/);
+    expect(exec.calls).toHaveLength(0);
+  });
+});
+
+describe("storyboard prompt", () => {
+  test("sections with their estimates, the catalogue, the channel's values, STYLE.md and the comment", () => {
+    const text = storyboardPrompt(
+      input({ styleMd: "Cut every 2 s.", comment: "More code on screen." }),
+      catalogueForAgent(),
+    );
+    expect(text).toContain('"kind": "context"');
+    expect(text).toContain('"estimatedMs": 12400');
+    expect(text).toContain(`\`plan.channelId\` is "${CHANNEL}"`);
+    expect(text).toContain('`plan.captions.style` is "pop"');
+    expect(text).toContain('"scene": "cta-end@1"');
+    expect(text).toContain("Cut every 2 s.");
+    expect(text).toContain("More code on screen.");
+    expect(storyboardPrompt(input(), [])).not.toContain("STYLE.md");
+  });
+
+  test("withLastFailure leaves a first attempt's prompt alone", () => {
+    expect(withLastFailure("p", {})).toBe("p");
+  });
+
+  test("the production registry handles storyboard jobs", () => {
+    expect(Object.keys(createHandlers({}))).toEqual([
+      "research",
+      "script",
+      "storyboard",
+    ]);
+  });
+});

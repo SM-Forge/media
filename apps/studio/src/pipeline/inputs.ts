@@ -1,7 +1,9 @@
 import {
   ResearchBrief,
+  ScriptOutput,
   type ResearchInput,
   type ScriptInput,
+  type StoryboardInput,
   type StepKind,
   type TopicInput,
 } from "@media/schema";
@@ -9,7 +11,7 @@ import type { channel } from "../db/schema.js";
 
 /** What a step's input is built from: the video, its channel, and the approved output of every earlier step. */
 export interface InputContext {
-  video: { id: string; title: string; topic: TopicInput };
+  video: { id: string; channelId: string; title: string; topic: TopicInput };
   channel: typeof channel.$inferSelect;
   approved: Partial<Record<StepKind, { version: number; output: unknown }>>;
 }
@@ -44,6 +46,23 @@ export function scriptInput({
   };
 }
 
+/** TRD §7: the storyboard job gets the approved script and the channel's style and caption style. */
+export function storyboardInput({
+  video,
+  channel,
+  approved,
+}: InputContext): StoryboardInput {
+  return {
+    channelId: video.channelId,
+    language: channel.language,
+    script: ScriptOutput.parse(approved.script?.output),
+    styleMd: channel.styleMd,
+    captionStyle: channel.brandKit.captionStyle,
+    agentOrder: channel.agentOrder,
+    comment: null,
+  };
+}
+
 /**
  * The input of each step, built when the step is created (FR-PL-1 order).
  * Each pipeline task adds its step here (script V1-15, storyboard V1-16…);
@@ -52,4 +71,5 @@ export function scriptInput({
 export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
   research: researchInput,
   script: scriptInput,
+  storyboard: storyboardInput,
 };

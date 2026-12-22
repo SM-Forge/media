@@ -1,0 +1,57 @@
+import type { CatalogueEntry } from "@media/scenes";
+import { WORDS_PER_SECOND, type StoryboardInput } from "@media/schema";
+
+/**
+ * The storyboard prompt (PRD FR-SB-1, FR-SB-2; ADR-M10). The agent sees the
+ * scene catalogue (key@version, description, bounds, props as JSON Schema),
+ * never scene code, and plans scenes against the approved script's sections.
+ */
+export function storyboardPrompt(
+  input: StoryboardInput,
+  catalogue: readonly CatalogueEntry[],
+): string {
+  const sections = input.script.sections.map((s, i) => ({
+    section: i,
+    kind: s.kind,
+    text: s.text,
+    estimatedMs: Math.round(
+      (s.text.split(/\s+/).filter(Boolean).length / WORDS_PER_SECOND) * 1000,
+    ),
+  }));
+  const lines = [
+    "You are the storyboard step of a pipeline that makes one short vertical video (1080×1920, 30 fps) for a social-media channel.",
+    "Plan the scenes shown while the voice-over below is spoken.",
+    "",
+    "Rules:",
+    "- Use only scenes from the catalogue below, by their exact `key@version`. Never invent a scene, and never write code.",
+    "- `plan.scenes` follow the script's sections in order. Every section gets at least one scene; a scene's `section` is the index of the section it is shown during.",
+    "- Each scene's `durationMs` is your estimate (the voice sets the real times later). Keep it within the scene's minMs–maxMs, and let the scenes of a section add up to about the section's `estimatedMs`.",
+    "- Each scene's `props` must validate against that scene's props JSON Schema. Write all on-screen text in the script's language and take it from the script; never add a number that is not in the script.",
+    `- \`plan.schemaVersion\` is 1, \`plan.channelId\` is "${input.channelId}", \`plan.language\` is "${input.language}", \`plan.captions.style\` is "${input.captionStyle}". Leave out \`music\`.`,
+    "- Scene ids are unique, for example `s1`, `s2`.",
+    "- When no scene fits a moment, use the closest one in that section and add a `sceneRequests` entry: a description of the scene that is missing (what it shows and how it moves), the `closestScene` you used and its `section`. Otherwise `sceneRequests` is empty.",
+    "- `rationale`: why these scenes tell this script well.",
+  ];
+  if (input.styleMd.trim())
+    lines.push(
+      "",
+      "The channel's STYLE.md (follow its rules on pacing and visuals):",
+      input.styleMd.trim(),
+    );
+  lines.push(
+    "",
+    "Script sections (JSON):",
+    JSON.stringify(sections, null, 2),
+    "",
+    "Scene catalogue (JSON):",
+    JSON.stringify(catalogue, null, 2),
+  );
+  if (input.comment)
+    lines.push(
+      "",
+      "The owner asked for a new version with this comment; follow it:",
+      input.comment,
+    );
+  lines.push("", "Answer with the JSON object only.");
+  return lines.join("\n");
+}

@@ -1,0 +1,178 @@
+import { z } from "zod";
+import { AgentId, Id, Language, SceneRef } from "./common.js";
+import { ScriptOutput } from "./steps.js";
+import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
+
+// ADR-M10: the storyboard step runs before the voice exists, so it plans
+// scenes against the script's sections with estimated durations. The §4.3
+// Storyboard (audio, captions, exact times) is composed from this plan and
+// the voice's word timings at preview and final render.
+
+/** One scene of the plan: which script section it illustrates, for about how long. */
+export const PlannedScene = z.strictObject({
+  id: z.string().min(1),
+  scene: SceneRef,
+  /** Index of the script section this scene is shown during. */
+  section: z.number().int().min(0),
+  /** Estimated duration; the voice timings set the real one. */
+  durationMs: z.number().int().positive(),
+  props: z.unknown(),
+});
+export type PlannedScene = z.infer<typeof PlannedScene>;
+
+/** PRD FR-SB-2: no scene fits, so the closest one is used and a new scene is asked for. */
+export const SceneRequest = z.strictObject({
+  description: z.string().min(10),
+  closestScene: SceneRef,
+  section: z.number().int().min(0),
+});
+export type SceneRequest = z.infer<typeof SceneRequest>;
+
+export const StoryboardPlan = z.strictObject({
+  schemaVersion: z.literal(STORYBOARD_SCHEMA_VERSION),
+  channelId: Id,
+  language: Language,
+  captions: z.strictObject({ style: z.string().min(1) }),
+  scenes: z.array(PlannedScene).min(1),
+  music: z
+    .strictObject({ item: z.string().min(1), gainDb: z.number().max(0) })
+    .optional(),
+});
+export type StoryboardPlan = z.infer<typeof StoryboardPlan>;
+
+/** What the storyboard job gets (TRD §7): the approved script, the channel's style and caption style. */
+export const StoryboardInput = z.strictObject({
+  channelId: Id,
+  language: Language,
+  script: ScriptOutput,
+  styleMd: z.string(),
+  captionStyle: z.string().min(1),
+  agentOrder: z.array(AgentId).min(1),
+  comment: z.string().min(1).nullable(),
+});
+export type StoryboardInput = z.infer<typeof StoryboardInput>;
+
+export interface PlanIssue {
+  path: (string | number)[];
+  message: string;
+}
+
+/**
+ * The rules a plan must meet (PRD FR-SB-1, FR-SB-2, TRD §4.3): it belongs to
+ * the channel, in its language and caption style; its scenes follow the
+ * script's sections in order, covering each; ids are unique; and, with a
+ * resolver, every scene exists in the library, lasts within its bounds and
+ * gets valid props. A scene request's closest scene must be used in its
+ * section.
+ */
+export function planIssues(
+  output: { plan: StoryboardPlan; sceneRequests: SceneRequest[] },
+  input: Pick<
+    StoryboardInput,
+    "channelId" | "language" | "script" | "captionStyle"
+  >,
+  resolve?: SceneResolver,
+): PlanIssue[] {
+  const { plan, sceneRequests } = output;
+  const issues: PlanIssue[] = [];
+  const sections = input.script.sections.length;
+  if (plan.channelId !== input.channelId)
+    issues.push({
+      path: ["plan", "channelId"],
+      message: "the plan belongs to another channel",
+    });
+  if (plan.language !== input.language)
+    issues.push({
+      path: ["plan", "language"],
+      message: `the plan is in ${plan.language}; the channel writes ${input.language}`,
+    });
+  if (plan.captions.style !== input.captionStyle)
+    issues.push({
+      path: ["plan", "captions", "style"],
+      message: `the caption style is the channel's: ${input.captionStyle}`,
+    });
+
+  const ids = new Set<string>();
+  let previous = 0;
+  const covered = new Set<number>();
+  plan.scenes.forEach((s, i) => {
+    const at = ["plan", "scenes", i];
+    if (ids.has(s.id))
+      issues.push({
+        path: [...at, "id"],
+        message: `the scene id ${s.id} is used twice`,
+      });
+    ids.add(s.id);
+    if (s.section >= sections)
+      issues.push({
+        path: [...at, "section"],
+        message: `scene ${s.id} points to section ${s.section}; the script has ${sections}`,
+      });
+    else if (s.section < previous)
+      issues.push({
+        path: [...at, "section"],
+        message: `scene ${s.id} goes back to section ${s.section}: scenes follow the script in order`,
+      });
+    previous = Math.max(previous, s.section);
+    covered.add(s.section);
+    if (!resolve) return;
+    const def = resolve(s.scene);
+    if (!def) {
+      issues.push({
+        path: [...at, "scene"],
+        message: `scene ${s.id} uses ${s.scene}, which is not in the library`,
+      });
+      return;
+    }
+    if (s.durationMs < def.minMs || s.durationMs > def.maxMs)
+      issues.push({
+        path: [...at, "durationMs"],
+        message: `scene ${s.id} (${s.scene}) lasts ${s.durationMs} ms, allowed ${def.minMs}–${def.maxMs} ms`,
+      });
+    const props = def.propsSchema.safeParse(s.props);
+    if (!props.success)
+      issues.push({
+        path: [...at, "props"],
+        message: `scene ${s.id} (${s.scene}) props are invalid: ${props.error.issues
+          .map((x) => `${x.path.join(".") || "props"}: ${x.message}`)
+          .join("; ")}`,
+      });
+  });
+  for (let section = 0; section < sections; section += 1)
+    if (!covered.has(section))
+      issues.push({
+        path: ["plan", "scenes"],
+        message: `no scene covers section ${section} (${input.script.sections[section]!.kind})`,
+      });
+
+  sceneRequests.forEach((r, i) => {
+    const used = plan.scenes.some(
+      (s) => s.section === r.section && s.scene === r.closestScene,
+    );
+    if (!used)
+      issues.push({
+        path: ["sceneRequests", i],
+        message: `the request's closest scene ${r.closestScene} must be used in section ${r.section}`,
+      });
+  });
+  return issues;
+}
+
+/** PRD FR-SB-1/2: the plan, the requests for missing scenes, and why (FR-PL-8). */
+export const StoryboardOutput = z.strictObject({
+  rationale: z.string().min(1),
+  plan: StoryboardPlan,
+  sceneRequests: z.array(SceneRequest),
+});
+export type StoryboardOutput = z.infer<typeof StoryboardOutput>;
+
+/** The storyboard schema for this input: the shape plus every plan rule (scene checks need the resolver). */
+export function storyboardOutputFor(
+  input: StoryboardInput,
+  resolve?: SceneResolver,
+) {
+  return StoryboardOutput.superRefine((output, ctx) => {
+    for (const issue of planIssues(output, input, resolve))
+      ctx.addIssue({ code: "custom", ...issue });
+  });
+}

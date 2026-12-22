@@ -29,6 +29,8 @@ export const ClaimedJob = z.strictObject({
   stepVersion: z.number().int().min(1),
   attempt: z.number().int().min(1),
   input: z.unknown(),
+  /** On a retry, why the previous attempt failed, so the agent can do better (FR-SB-1). */
+  lastFailure: z.string().max(4000).optional(),
 });
 export type ClaimedJob = z.infer<typeof ClaimedJob>;
 

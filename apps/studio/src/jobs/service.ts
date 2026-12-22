@@ -4,6 +4,7 @@ import {
   JobKind,
   type ClaimedJob,
   type JobPayload,
+  type StepFailure,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
@@ -140,7 +141,7 @@ export class JobService {
       const next = transition(row.status, { type: "completed", mode });
       await tx
         .update(step)
-        .set({ status: next.to, output: output.data })
+        .set({ status: next.to, output: output.data, failure: null })
         .where(eq(step.id, row.id));
       if (next.staleDownstream) await markDownstreamStale(tx, row);
       return {
@@ -166,19 +167,24 @@ export class JobService {
 
     if (reason === "usage_limit") {
       // Every agent is limited: pause, and come back once the limit resets (TRD §6). No retry is used up.
-      const result = await this.apply(stepId, stepVersion, {
-        type: "usage_limited",
-      });
+      const result = await this.apply(
+        stepId,
+        stepVersion,
+        { type: "usage_limited" },
+        { reason, detail },
+      );
       await this.queue.complete(jobId);
       if (result.status === "recorded")
         await this.queue.send({ stepId, stepVersion }, new Date(retryAt!));
       return result;
     }
     const decision = retryDecision(job.retryCount + 1);
-    const result = await this.apply(stepId, stepVersion, {
-      type: "failed",
-      retry: decision.retry,
-    });
+    const result = await this.apply(
+      stepId,
+      stepVersion,
+      { type: "failed", retry: decision.retry },
+      { reason, detail },
+    );
     // pg-boss re-queues with backoff while retries remain (same limit as the domain).
     await this.queue.fail(jobId, { reason, detail });
     return result;
@@ -186,20 +192,32 @@ export class JobService {
 
   /** A job used up its retries without a worker reporting it (missed heartbeats). */
   async retriesExhausted({ stepId, stepVersion }: JobPayload): Promise<void> {
-    await this.apply(stepId, stepVersion, { type: "failed", retry: false });
+    await this.apply(
+      stepId,
+      stepVersion,
+      { type: "failed", retry: false },
+      {
+        reason: "timeout",
+        detail: "no worker reported a result: the job expired",
+      },
+    );
   }
 
   private async apply(
     stepId: string,
     stepVersion: number,
     event: StepEvent,
+    failure: StepFailure,
   ): Promise<FailResult> {
     return this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       if (row.version !== stepVersion || row.status !== "running")
         return { status: "ignored" } as const;
       const next = transition(row.status, event);
-      await tx.update(step).set({ status: next.to }).where(eq(step.id, row.id));
+      await tx
+        .update(step)
+        .set({ status: next.to, failure })
+        .where(eq(step.id, row.id));
       return { status: "recorded", stepStatus: next.to } as const;
     });
   }
@@ -256,6 +274,7 @@ export class JobService {
         stepVersion: row.version,
         attempt,
         input: row.input,
+        ...(row.failure ? { lastFailure: row.failure.detail } : {}),
       };
     });
   }

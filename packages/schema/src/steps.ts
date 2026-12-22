@@ -8,7 +8,7 @@ import {
   StepKind,
   StepStatus,
 } from "./common.js";
-import { CaptionWord, Storyboard } from "./storyboard.js";
+import { CaptionWord } from "./storyboard.js";
 
 /** PRD FR-TP-1: free text, a URL, or an app reference (an absolute repo path, or a repo URL; read-only). */
 export const TopicInput = z.discriminatedUnion("type", [
@@ -184,11 +184,6 @@ export const ScriptOutput = z
   });
 export type ScriptOutput = z.infer<typeof ScriptOutput>;
 
-export const StoryboardOutput = z.strictObject({
-  rationale: z.string().min(1),
-  storyboard: Storyboard,
-});
-
 /** PRD FR-VO-5: word-level timestamps for captions. */
 export const VoiceOutput = z.strictObject({
   audioAssetId: Id,
@@ -218,16 +213,12 @@ export const PreviewOutput = z.strictObject({
   voiceStepVersion: z.number().int().min(1),
 });
 
-export const STEP_OUTPUTS = {
-  topic: TopicOutput,
-  research: ResearchBrief,
-  script: ScriptOutput,
-  storyboard: StoryboardOutput,
-  voice: VoiceOutput,
-  preview: PreviewOutput,
-  final: FinalOutput,
-  publish_pack: PublishPackOutput,
-} as const satisfies Record<StepKind, z.ZodType>;
+/** Why the last attempt of a step failed (TRD §4.2 fail reasons); shown at the gate. */
+export const StepFailure = z.strictObject({
+  reason: z.enum(["usage_limit", "invalid_output", "timeout", "error"]),
+  detail: z.string().max(4000),
+});
+export type StepFailure = z.infer<typeof StepFailure>;
 
 export const Step = z.strictObject({
   id: Id,
@@ -241,6 +232,7 @@ export const Step = z.strictObject({
   comment: z.string().nullable(),
   rationale: z.string().nullable(),
   stale: z.boolean(),
+  failure: StepFailure.nullable(),
 });
 export type Step = z.infer<typeof Step>;
 

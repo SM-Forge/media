@@ -198,9 +198,16 @@ describe("steps", () => {
       comment: null,
       rationale: null,
       stale: false,
+      failure: null,
     };
     expect(Step.safeParse(step).success).toBe(true);
     expect(Step.safeParse({ ...step, version: 0 }).success).toBe(false);
+    const failure = { reason: "timeout", detail: "the job expired" };
+    expect(Step.safeParse({ ...step, failure }).success).toBe(true);
+    expect(
+      Step.safeParse({ ...step, failure: { ...failure, reason: "crash" } })
+        .success,
+    ).toBe(false);
   });
   test("gate actions; a regeneration needs a comment (FR-PL-3)", () => {
     expect(GateAction.safeParse({ action: "approve" }).success).toBe(true);
