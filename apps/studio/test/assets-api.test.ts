@@ -18,6 +18,8 @@ const voiceOutput = (audioAssetId: string) => ({
   audioAssetId,
   words: [{ text: "Git", startMs: 0, endMs: 300, highlight: false }],
   durationMs: 300,
+  integratedLufs: -14.2,
+  longestGapMs: 0,
 });
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;

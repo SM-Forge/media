@@ -8,7 +8,6 @@ import {
   StepKind,
   StepStatus,
 } from "./common.js";
-import { CaptionWord } from "./storyboard.js";
 
 /** PRD FR-TP-1: free text, a URL, or an app reference (an absolute repo path, or a repo URL; read-only). */
 export const TopicInput = z.discriminatedUnion("type", [
@@ -183,13 +182,6 @@ export const ScriptOutput = z
     path: ["chosenHook"],
   });
 export type ScriptOutput = z.infer<typeof ScriptOutput>;
-
-/** PRD FR-VO-5: word-level timestamps for captions. */
-export const VoiceOutput = z.strictObject({
-  audioAssetId: Id,
-  durationMs: z.number().int().positive(),
-  words: z.array(CaptionWord).min(1),
-});
 
 export const FinalOutput = z.strictObject({
   videoAssetId: Id,

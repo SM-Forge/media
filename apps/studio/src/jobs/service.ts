@@ -17,7 +17,7 @@ import {
   transition,
   type StepEvent,
 } from "../domain/index.js";
-import { jobOutputSchema } from "../pipeline/outputs.js";
+import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
 import {
   lockStep,
   markDownstreamStale,
@@ -136,6 +136,13 @@ export class JobService {
         throw new RejectedError(
           `output does not match the ${row.kind} schema`,
           output.error.issues,
+        );
+      const foreign = outputAssetIds(output.data).filter(
+        (id) => !request.data.assetIds.includes(id),
+      );
+      if (foreign.length > 0)
+        throw new RejectedError(
+          `the output names assets the job did not upload: ${foreign.join(", ")}`,
         );
       const mode = await modeFor(tx, row);
       const next = transition(row.status, { type: "completed", mode });

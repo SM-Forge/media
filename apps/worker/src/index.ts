@@ -24,6 +24,24 @@ export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
 export { storyboardPrompt } from "./prompts/storyboard.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
+export { voiceHandler, type VoiceTools } from "./voice.js";
+export {
+  checkVoice,
+  kokoro,
+  kokoroLanguage,
+  VOICE_PROJECT,
+} from "./audio/kokoro.js";
+export { GAP_DB, measureTake, parseMeasure } from "./audio/measure.js";
+export {
+  GAP_CUT_S,
+  LOUDNORM,
+  POLISH_FILTERS,
+  parseLoudnorm,
+  polish,
+  secondPassFilter,
+} from "./audio/polish.js";
+export { runTool, toolEnv } from "./audio/tools.js";
+export { alignToScript, transcribe, whisperWords } from "./audio/words.js";
 export {
   DEFAULT_USAGE_LIMIT_PAUSE_MS,
   Worker,

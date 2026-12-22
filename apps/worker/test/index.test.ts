@@ -26,6 +26,7 @@ describe("loadConfig", () => {
       workdirRoot: "/tmp",
       heartbeatMs: 30_000,
       handlers: "default",
+      whisperModel: undefined,
     });
   });
   test("reads the environment", () => {
@@ -36,6 +37,7 @@ describe("loadConfig", () => {
         WORKDIR_ROOT: "/work",
         HEARTBEAT_MS: "1000",
         WORKER_HANDLERS: "noop",
+        WHISPER_MODEL: "/models/ggml-small.bin",
       },
       "/tmp",
     );
@@ -44,6 +46,7 @@ describe("loadConfig", () => {
       workdirRoot: "/work",
       heartbeatMs: 1000,
       handlers: "noop",
+      whisperModel: "/models/ggml-small.bin",
     });
   });
   test("refuses missing or bad values", () => {

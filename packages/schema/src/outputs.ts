@@ -8,8 +8,8 @@ import {
   ResearchBrief,
   ScriptOutput,
   TopicOutput,
-  VoiceOutput,
 } from "./steps.js";
+import { VoiceOutput } from "./voice.js";
 
 /** The output schema of each step, without the checks that depend on its input. */
 export const STEP_OUTPUTS = {
