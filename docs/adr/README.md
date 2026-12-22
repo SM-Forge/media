@@ -4,14 +4,14 @@ Company format: Status · Context · Decision · Alternatives · Consequences. O
 decision per file; a superseded ADR keeps its text. Platform decisions live in
 the `platform` repo. Backlog: TRD §13.
 
-| ADR    | File                                                 | Decision                                                                       | Status                                      |
-| ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
-| ADR-M1 | [0001](0001-llm-through-cli-subscriptions.md)        | LLMs through the `claude` and `codex` CLIs, behind AgentRunner                 | Accepted                                    |
-| ADR-M2 | [0002](0002-pull-only-worker.md)                     | Pull-only worker without database access; native on the Mac, homelab K3s later | Accepted                                    |
-| ADR-M3 | [0003](0003-storyboards-are-data-scenes-are-code.md) | Storyboards are data, scenes are versioned code                                | Accepted                                    |
-| ADR-M4 | [0004](0004-react-for-the-studio-web.md)             | React over Angular for the Studio web UI                                       | Accepted                                    |
-| ADR-M5 | [0005](0005-media-in-r2.md)                          | Media in Cloudflare R2 through presigned URLs, TTL by lifecycle rules          | Accepted                                    |
-| ADR-M6 | [0006](0006-job-queue-in-postgres.md)                | Job queue in Postgres with pg-boss, no Redis                                   | Accepted                                    |
-| ADR-M7 | 0007                                                 | Voice stack                                                                    | ⏳ Phase 0 (P0-05 draft), final after V1-27 |
-| ADR-M8 | [0008](0008-mono-repo.md)                            | Mono-repo with enforced boundaries and split triggers                          | Accepted                                    |
-| ADR-M9 | [0009](0009-local-first-stage.md)                    | Local-first stage on the owner's Mac                                           | Accepted                                    |
+| ADR    | File                                                 | Decision                                                                       | Status                             |
+| ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
+| ADR-M1 | [0001](0001-llm-through-cli-subscriptions.md)        | LLMs through the `claude` and `codex` CLIs, behind AgentRunner                 | Accepted                           |
+| ADR-M2 | [0002](0002-pull-only-worker.md)                     | Pull-only worker without database access; native on the Mac, homelab K3s later | Accepted                           |
+| ADR-M3 | [0003](0003-storyboards-are-data-scenes-are-code.md) | Storyboards are data, scenes are versioned code                                | Accepted                           |
+| ADR-M4 | [0004](0004-react-for-the-studio-web.md)             | React over Angular for the Studio web UI                                       | Accepted                           |
+| ADR-M5 | [0005](0005-media-in-r2.md)                          | Media in Cloudflare R2 through presigned URLs, TTL by lifecycle rules          | Accepted                           |
+| ADR-M6 | [0006](0006-job-queue-in-postgres.md)                | Job queue in Postgres with pg-boss, no Redis                                   | Accepted                           |
+| ADR-M7 | [0007](0007-voice-stack.md)                          | Voice stack: Kokoro for library voices, Chatterbox as the clone candidate      | Draft (Phase 0); final after V1-27 |
+| ADR-M8 | [0008](0008-mono-repo.md)                            | Mono-repo with enforced boundaries and split triggers                          | Accepted                           |
+| ADR-M9 | [0009](0009-local-first-stage.md)                    | Local-first stage on the owner's Mac                                           | Accepted                           |
