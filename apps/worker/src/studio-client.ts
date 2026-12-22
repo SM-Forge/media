@@ -1,0 +1,110 @@
+import {
+  AssetCreateResponse,
+  ClaimedJob,
+  type AssetCreateRequest,
+  type CompleteRequest,
+  type FailRequest,
+} from "@media/schema";
+
+export class StudioError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "StudioError";
+  }
+}
+
+type Fetch = typeof fetch;
+
+/** The worker side of the Worker ↔ Studio API (TRD §4.2). */
+export class StudioClient {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly token: string,
+    private readonly fetchImpl: Fetch = fetch,
+  ) {}
+
+  private async post(
+    path: string,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    return this.fetchImpl(`${this.baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body ?? {}),
+      signal: signal ?? null,
+    });
+  }
+
+  private async ok(response: Response, what: string): Promise<unknown> {
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new StudioError(
+        response.status,
+        `${what}: HTTP ${response.status} ${text.slice(0, 500)}`,
+      );
+    }
+    return response.status === 204 ? undefined : response.json();
+  }
+
+  /** Long-polls for a job (up to 30 s on the Studio side); undefined when there is none. */
+  async claim(signal?: AbortSignal): Promise<ClaimedJob | undefined> {
+    const body = (await this.ok(
+      await this.post("/api/worker/jobs/claim", {}, signal),
+      "claim",
+    )) as { job: unknown } | undefined;
+    return body ? ClaimedJob.parse(body.job) : undefined;
+  }
+
+  /** False when the Studio says the job is no longer ours (409): stop working on it. */
+  async heartbeat(jobId: string): Promise<boolean> {
+    const response = await this.post(`/api/worker/jobs/${jobId}/heartbeat`, {});
+    if (response.status === 409) return false;
+    await this.ok(response, "heartbeat");
+    return true;
+  }
+
+  async complete(jobId: string, body: CompleteRequest): Promise<unknown> {
+    return this.ok(
+      await this.post(`/api/worker/jobs/${jobId}/complete`, body),
+      "complete",
+    );
+  }
+
+  async fail(jobId: string, body: FailRequest): Promise<unknown> {
+    return this.ok(
+      await this.post(`/api/worker/jobs/${jobId}/fail`, body),
+      "fail",
+    );
+  }
+
+  /** Registers an output and returns where to PUT it; the worker never holds storage credentials. */
+  async createAsset(request: AssetCreateRequest): Promise<AssetCreateResponse> {
+    return AssetCreateResponse.parse(
+      await this.ok(
+        await this.post("/api/worker/assets", request),
+        "create asset",
+      ),
+    );
+  }
+
+  async upload(
+    url: string,
+    body: Uint8Array<ArrayBuffer>,
+    mime: string,
+  ): Promise<void> {
+    const response = await this.fetchImpl(url, {
+      method: "PUT",
+      body,
+      headers: { "content-type": mime },
+    });
+    if (!response.ok)
+      throw new StudioError(response.status, `upload: HTTP ${response.status}`);
+  }
+}

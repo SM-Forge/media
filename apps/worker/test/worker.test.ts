@@ -1,0 +1,246 @@
+import { existsSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import type { ClaimedJob, CompleteRequest, FailRequest } from "@media/schema";
+import { describe, expect, test, vi } from "vitest";
+import {
+  JobFailure,
+  Worker,
+  loadConfig,
+  noopHandlers,
+  silentLog,
+  type HandlerRegistry,
+  type StudioClient,
+} from "../src/index.js";
+
+const config = {
+  ...loadConfig({ STUDIO_URL: "http://studio", WORKER_TOKEN: "t" }, tmpdir()),
+  heartbeatMs: 20,
+};
+const job = (kind: ClaimedJob["kind"] = "script"): ClaimedJob => ({
+  id: "6f1c1b7e-0000-4000-8000-000000000001",
+  kind,
+  stepId: "6f1c1b7e-0000-4000-8000-000000000002",
+  stepVersion: 1,
+  attempt: 1,
+  input: {},
+});
+
+function fakeStudio(
+  claimed: ClaimedJob | undefined,
+  heartbeat: () => Promise<boolean> = async () => true,
+) {
+  const calls = {
+    complete: [] as CompleteRequest[],
+    fail: [] as FailRequest[],
+    heartbeats: 0,
+  };
+  const studio = {
+    claim: vi.fn(async () => claimed),
+    heartbeat: vi.fn(async () => {
+      calls.heartbeats += 1;
+      return heartbeat();
+    }),
+    complete: vi.fn(async (_id: string, body: CompleteRequest) =>
+      calls.complete.push(body),
+    ),
+    fail: vi.fn(async (_id: string, body: FailRequest) =>
+      calls.fail.push(body),
+    ),
+  };
+  return { studio: studio as unknown as StudioClient, calls };
+}
+
+describe("Worker.runOnce", () => {
+  test("idle when there is no job", async () => {
+    const { studio } = fakeStudio(undefined);
+    expect(await new Worker(config, studio, {}, silentLog).runOnce()).toBe(
+      "idle",
+    );
+  });
+
+  test("runs the handler in a private workdir, heartbeats, completes, and cleans up", async () => {
+    const { studio, calls } = fakeStudio(job());
+    let seen = "";
+    const handlers: HandlerRegistry = {
+      script: async (_job, ctx) => {
+        seen = ctx.workdir;
+        expect(statSync(ctx.workdir).mode & 0o777).toBe(0o700);
+        expect(ctx.runtime).toBe("linux-cpu");
+        await new Promise((r) => setTimeout(r, 70));
+        return { output: { ok: true }, assetIds: [] };
+      },
+    };
+    expect(
+      await new Worker(config, studio, handlers, silentLog).runOnce(),
+    ).toBe("completed");
+    expect(calls.complete).toEqual([{ output: { ok: true }, assetIds: [] }]);
+    expect(calls.heartbeats).toBeGreaterThanOrEqual(2);
+    expect(existsSync(seen)).toBe(false);
+  });
+
+  test("a job kind without a handler is failed with a reason", async () => {
+    const { studio, calls } = fakeStudio(job("final"));
+    expect(
+      await new Worker(config, studio, noopHandlers, silentLog).runOnce(),
+    ).toBe("failed");
+    expect(calls.fail).toEqual([
+      { reason: "error", detail: "this worker has no handler for final jobs" },
+    ]);
+  });
+
+  test.each([
+    [
+      new JobFailure("invalid_output", "bad storyboard"),
+      { reason: "invalid_output", detail: "bad storyboard" },
+    ],
+    [
+      new JobFailure("timeout", "render stalled"),
+      { reason: "timeout", detail: "render stalled" },
+    ],
+    [
+      new JobFailure(
+        "usage_limit",
+        "all agents limited",
+        "2027-01-01T12:00:00.000Z",
+      ),
+      {
+        reason: "usage_limit",
+        detail: "all agents limited",
+        retryAt: "2027-01-01T12:00:00.000Z",
+      },
+    ],
+    [
+      new Error("ffmpeg exited 1"),
+      { reason: "error", detail: "ffmpeg exited 1" },
+    ],
+  ])("failure %#", async (thrown, expected) => {
+    const { studio, calls } = fakeStudio(job());
+    await new Worker(
+      config,
+      studio,
+      { script: async () => Promise.reject(thrown) },
+      silentLog,
+    ).runOnce();
+    expect(calls.fail).toEqual([expected]);
+  });
+
+  test("a usage limit without a reset time pauses for 30 min", async () => {
+    const { studio, calls } = fakeStudio(job());
+    const before = Date.now();
+    await new Worker(
+      config,
+      studio,
+      {
+        script: async () =>
+          Promise.reject(new JobFailure("usage_limit", "limited")),
+      },
+      silentLog,
+    ).runOnce();
+    const retryAt = Date.parse((calls.fail[0] as { retryAt: string }).retryAt);
+    expect(retryAt - before).toBeGreaterThanOrEqual(30 * 60 * 1000);
+  });
+
+  test("when the Studio takes the job back (409), the worker stops and reports nothing", async () => {
+    const { studio, calls } = fakeStudio(job(), async () => false);
+    const handlers: HandlerRegistry = {
+      script: (_job, ctx) =>
+        new Promise((resolve, reject) => {
+          ctx.signal.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+          setTimeout(() => resolve({ output: {}, assetIds: [] }), 500);
+        }),
+    };
+    expect(
+      await new Worker(config, studio, handlers, silentLog).runOnce(),
+    ).toBe("abandoned");
+    expect(calls.complete).toEqual([]);
+    expect(calls.fail).toEqual([]);
+  });
+
+  test("a handler that ignores the abort is still not reported", async () => {
+    const { studio, calls } = fakeStudio(job(), async () => false);
+    const handlers: HandlerRegistry = {
+      script: async () =>
+        new Promise((r) =>
+          setTimeout(() => r({ output: {}, assetIds: [] }), 80),
+        ),
+    };
+    expect(
+      await new Worker(config, studio, handlers, silentLog).runOnce(),
+    ).toBe("abandoned");
+    expect(calls.complete).toEqual([]);
+  });
+
+  test("a failing heartbeat is logged and the job goes on", async () => {
+    const { studio, calls } = fakeStudio(job(), async () =>
+      Promise.reject(new Error("network down")),
+    );
+    const log = vi.fn();
+    const handlers: HandlerRegistry = {
+      script: async () =>
+        new Promise((r) =>
+          setTimeout(() => r({ output: {}, assetIds: [] }), 60),
+        ),
+    };
+    expect(await new Worker(config, studio, handlers, log).runOnce()).toBe(
+      "completed",
+    );
+    expect(calls.complete).toHaveLength(1);
+    expect(log).toHaveBeenCalledWith(
+      "warn",
+      "heartbeat failed",
+      expect.objectContaining({ error: "network down" }),
+    );
+  });
+});
+
+describe("Worker.run", () => {
+  test("keeps polling after errors and stops on the signal", async () => {
+    const stop = new AbortController();
+    let n = 0;
+    const studio = {
+      claim: vi.fn(async () => {
+        n += 1;
+        if (n === 1) throw new Error("connection refused");
+        if (n >= 3) stop.abort();
+        return undefined;
+      }),
+    } as unknown as StudioClient;
+    const log = vi.fn();
+    await new Worker(config, studio, {}, log).run(stop.signal, 1);
+    expect(n).toBe(3);
+    expect(log).toHaveBeenCalledWith("warn", "claim loop error", {
+      error: "connection refused",
+    });
+    expect(log).toHaveBeenLastCalledWith("info", "worker stopped");
+  });
+});
+
+test("stopping during a long-poll exits at once, without an error", async () => {
+  const stop = new AbortController();
+  const studio = {
+    claim: vi.fn(async () => {
+      stop.abort();
+      throw new Error("This operation was aborted");
+    }),
+  } as unknown as StudioClient;
+  const log = vi.fn();
+  await new Worker(config, studio, {}, log).run(stop.signal, 60_000);
+  expect(log).not.toHaveBeenCalledWith(
+    "warn",
+    expect.anything(),
+    expect.anything(),
+  );
+  expect(log).toHaveBeenLastCalledWith("info", "worker stopped");
+});
+
+describe("no-op handlers", () => {
+  test("produce schema-valid outputs for research and script", async () => {
+    const { STEP_OUTPUTS } = await import("@media/schema");
+    for (const kind of ["research", "script"] as const) {
+      const result = await noopHandlers[kind]!(job(kind), {} as never);
+      expect(STEP_OUTPUTS[kind].safeParse(result.output).success).toBe(true);
+    }
+  });
+});

@@ -1,0 +1,126 @@
+import { describe, expect, test } from "vitest";
+import { StudioClient, StudioError } from "../src/index.js";
+
+const job = {
+  id: "6f1c1b7e-0000-4000-8000-000000000001",
+  kind: "script",
+  stepId: "6f1c1b7e-0000-4000-8000-000000000002",
+  stepVersion: 1,
+  attempt: 1,
+  input: {},
+};
+
+function fakeFetch(status: number, body?: unknown) {
+  const requests: { url: string; init: RequestInit }[] = [];
+  const impl = (async (url: string, init: RequestInit) => {
+    requests.push({ url, init });
+    return new Response(body === undefined ? null : JSON.stringify(body), {
+      status,
+    });
+  }) as unknown as typeof fetch;
+  return { impl, requests };
+}
+
+describe("StudioClient", () => {
+  test("claim sends the bearer token and parses the job; 204 means none", async () => {
+    const f = fakeFetch(200, { job });
+    expect(
+      await new StudioClient("http://studio", "tok", f.impl).claim(),
+    ).toEqual(job);
+    expect(f.requests[0]!.url).toBe("http://studio/api/worker/jobs/claim");
+    expect(
+      (f.requests[0]!.init.headers as Record<string, string>).authorization,
+    ).toBe("Bearer tok");
+    expect(
+      await new StudioClient(
+        "http://studio",
+        "tok",
+        fakeFetch(204).impl,
+      ).claim(),
+    ).toBeUndefined();
+  });
+  test("a malformed job is refused", async () => {
+    await expect(
+      new StudioClient(
+        "http://s",
+        "t",
+        fakeFetch(200, { job: { id: 1 } }).impl,
+      ).claim(),
+    ).rejects.toThrow();
+  });
+  test("heartbeat: 200 active, 409 taken back, other errors throw", async () => {
+    expect(
+      await new StudioClient(
+        "http://s",
+        "t",
+        fakeFetch(200, { status: "ok" }).impl,
+      ).heartbeat(job.id),
+    ).toBe(true);
+    expect(
+      await new StudioClient(
+        "http://s",
+        "t",
+        fakeFetch(409, { error: "x" }).impl,
+      ).heartbeat(job.id),
+    ).toBe(false);
+    await expect(
+      new StudioClient(
+        "http://s",
+        "t",
+        fakeFetch(500, { error: "x" }).impl,
+      ).heartbeat(job.id),
+    ).rejects.toThrow(StudioError);
+  });
+  test("complete and fail post their bodies; errors carry the status", async () => {
+    const f = fakeFetch(200, { status: "completed" });
+    expect(
+      await new StudioClient("http://s", "t", f.impl).complete(job.id, {
+        output: {},
+        assetIds: [],
+      }),
+    ).toEqual({ status: "completed" });
+    expect(JSON.parse(f.requests[0]!.init.body as string)).toEqual({
+      output: {},
+      assetIds: [],
+    });
+    const err = await new StudioClient(
+      "http://s",
+      "t",
+      fakeFetch(422, { error: "bad" }).impl,
+    )
+      .fail(job.id, { reason: "error", detail: "x" })
+      .catch((e: StudioError) => e);
+    expect(err).toBeInstanceOf(StudioError);
+    expect((err as StudioError).status).toBe(422);
+  });
+  test("assets: create, then upload to the presigned URL", async () => {
+    const created = { assetId: job.stepId, uploadUrl: "http://store/put" };
+    expect(
+      await new StudioClient(
+        "http://s",
+        "t",
+        fakeFetch(200, created).impl,
+      ).createAsset({
+        kind: "voice_take",
+        bytes: 3,
+        sha256: "a".repeat(64),
+        mime: "audio/wav",
+        jobId: job.id,
+      }),
+    ).toEqual(created);
+    const up = fakeFetch(200);
+    await new StudioClient("http://s", "t", up.impl).upload(
+      "http://store/put",
+      new Uint8Array([1, 2, 3]),
+      "audio/wav",
+    );
+    expect(up.requests[0]!.init.method).toBe("PUT");
+    await expect(
+      new StudioClient("http://s", "t", fakeFetch(403).impl).upload(
+        "http://store/put",
+        new Uint8Array(),
+        "audio/wav",
+      ),
+    ).rejects.toThrow(/upload: HTTP 403/);
+  });
+});
