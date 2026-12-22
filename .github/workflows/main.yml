@@ -1,11 +1,60 @@
 name: main
+# Mono-repo callers (R0-03): verify and Sonar once, then push the image of
+# each changed service as ghcr.io/<org>/<service>:sha-<7> (platform naming).
+# No release callers yet: they come with the production stage (M5).
 on:
   push: { branches: [main] }
 permissions: { contents: read, packages: write, pull-requests: read }
+concurrency:
+  group: main-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  main:
-    uses: SM-Forge/deployment-workflows/.github/workflows/ci-main-node.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      media-studio: ${{ steps.c.outputs.media-studio }}
+      media-worker: ${{ steps.c.outputs.media-worker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - id: c
+        env: { BASE: "${{ github.event.before }}" }
+        run: .github/scripts/changed-services.sh "$BASE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 } # Sonar needs history for new-code detection
+      - uses: SM-Forge/deployment-workflows/.github/actions/node-verify@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+        with: { working-directory: "." }
+      - uses: SM-Forge/deployment-workflows/.github/actions/sonar-node@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+        with:
+          sonar-token: ${{ secrets.SONAR_TOKEN }}
+          project-key: ${{ github.repository_owner }}_${{ github.event.repository.name }}
+          organization: ${{ vars.SONAR_ORGANIZATION }}
+          working-directory: "."
+
+  image-media-studio:
+    needs: [changes, verify]
+    if: needs.changes.outputs.media-studio == 'true'
+    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
     with:
-      service-name: ${{ github.event.repository.name }}
-    secrets:
-      sonar-token: ${{ secrets.SONAR_TOKEN }}
+      {
+        service-name: media-studio,
+        context: ".",
+        dockerfile: apps/studio/Dockerfile,
+        push: true,
+      }
+
+  image-media-worker:
+    needs: [changes, verify]
+    if: needs.changes.outputs.media-worker == 'true'
+    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+    with:
+      {
+        service-name: media-worker,
+        context: ".",
+        dockerfile: apps/worker/Dockerfile,
+        push: true,
+      }

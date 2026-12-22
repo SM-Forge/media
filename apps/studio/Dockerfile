@@ -1,5 +1,5 @@
-# Studio image (service media-studio). Built from the repo root because the
-# Studio uses the workspace packages. R0-03 moves this file to apps/studio/.
+# Studio image (service media-studio). Build context: the repo root, because
+# the Studio uses the workspace packages (R0-03).
 # Multi-arch bases pinned by digest (Renovate bumps them).
 FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /app
