@@ -1,0 +1,214 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { eq, getTableName, sql } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { MIGRATIONS_FOLDER, runMigrations } from "../src/db/migrate.js";
+import {
+  asset,
+  channel,
+  libraryItem,
+  settings,
+  step,
+  video,
+} from "../src/db/schema.js";
+import { freshDatabase } from "./helpers/db.js";
+import { channelInput } from "./helpers/fixtures.js";
+
+const TABLES = [
+  "asset",
+  "channel",
+  "library_item",
+  "settings",
+  "step",
+  "video",
+];
+
+describe("V1-04 migrations", () => {
+  let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+  beforeAll(async () => {
+    fresh = await freshDatabase();
+  });
+  afterAll(async () => {
+    await fresh.drop();
+  });
+
+  test("apply cleanly from an empty database, then again as a no-op", async () => {
+    const { db } = fresh.database;
+    await runMigrations(fresh.database);
+    const rows = await db.execute<{ table_name: string }>(
+      sql`select table_name from information_schema.tables where table_schema = 'public' order by table_name`,
+    );
+    expect(rows.rows.map((r) => r.table_name)).toEqual(TABLES);
+    expect(await db.select().from(settings)).toMatchObject([
+      { id: 1, globalAuto: false, ttl: { "14d": 14, "60d": 60 } },
+    ]);
+
+    await runMigrations(fresh.database);
+    const applied = await db.execute(
+      sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
+    );
+    expect(applied.rows[0]).toEqual({
+      n: readdirSync(MIGRATIONS_FOLDER).filter((f) => f.endsWith(".sql"))
+        .length,
+    });
+  });
+
+  test("constraints hold: one settings row, unique step versions, library identity, keep never expires", async () => {
+    const { db } = fresh.database;
+    await expect(db.insert(settings).values({ id: 2 })).rejects.toThrow();
+
+    const [ch] = await db.insert(channel).values(channelInput()).returning();
+    const [v] = await db
+      .insert(video)
+      .values({
+        channelId: ch!.id,
+        title: "Git in 60 s",
+        topic: { type: "text", text: "git basics" },
+      })
+      .returning();
+    expect(v!.status).toBe("in_progress");
+    await db
+      .insert(step)
+      .values({ videoId: v!.id, kind: "script", version: 1 });
+    await expect(
+      db.insert(step).values({ videoId: v!.id, kind: "script", version: 1 }),
+    ).rejects.toThrow();
+    await db
+      .insert(step)
+      .values({ videoId: v!.id, kind: "script", version: 2 });
+    await expect(
+      db.insert(step).values({ videoId: v!.id, kind: "script", version: 0 }),
+    ).rejects.toThrow();
+
+    const item = {
+      scope: "global" as const,
+      kind: "scene" as const,
+      key: "title-card",
+      version: 1,
+      licence: "own",
+      source: "studio",
+    };
+    await db.insert(libraryItem).values(item);
+    await expect(db.insert(libraryItem).values(item)).rejects.toThrow();
+    await expect(
+      db.insert(libraryItem).values({ ...item, version: 2, channelId: ch!.id }),
+    ).rejects.toThrow();
+    await db
+      .insert(libraryItem)
+      .values({ ...item, scope: "channel", channelId: ch!.id });
+
+    const a = {
+      kind: "reference" as const,
+      ttlClass: "keep" as const,
+      bytes: 10,
+      sha256: "a".repeat(64),
+      mime: "image/png",
+    };
+    await expect(
+      db
+        .insert(asset)
+        .values({ ...a, objectKey: "keep/x/1", expiresAt: new Date() }),
+    ).rejects.toThrow();
+    await expect(
+      db.insert(asset).values({ ...a, objectKey: "keep/x/2", bytes: 0 }),
+    ).rejects.toThrow();
+    await db.insert(asset).values({ ...a, objectKey: "keep/x/3" });
+
+    // updated_at follows every update.
+    const [renamed] = await db
+      .update(video)
+      .set({ title: "Git in 45 s" })
+      .where(eq(video.id, v!.id))
+      .returning();
+    expect(renamed!.updatedAt.getTime()).toBeGreaterThan(
+      v!.updatedAt.getTime(),
+    );
+    const [ch2] = await db
+      .update(channel)
+      .set({ name: "Dev Shorts EN" })
+      .returning();
+    expect(ch2!.updatedAt.getTime()).toBeGreaterThan(ch!.updatedAt.getTime());
+    const [st] = await db
+      .update(step)
+      .set({ status: "running" })
+      .where(eq(step.version, 2))
+      .returning();
+    expect(st!.status).toBe("running");
+    const [st2] = await db
+      .update(settings)
+      .set({ globalAuto: true })
+      .returning();
+    expect(st2!.globalAuto).toBe(true);
+
+    // Deleting a video removes its steps (they have no meaning without it).
+    await db.delete(video).where(sql`${video.id} = ${v!.id}`);
+    expect(await db.select().from(step)).toEqual([]);
+  });
+});
+
+describe("foreign keys (TRD §5)", () => {
+  test("each table references what the data model says", () => {
+    const refs = (t: Parameters<typeof getTableConfig>[0]) =>
+      getTableConfig(t)
+        .foreignKeys.map((fk) => {
+          const r = fk.reference();
+          return `${r.columns[0]!.name}->${getTableName(r.foreignTable)}`;
+        })
+        .sort();
+    expect(refs(asset)).toEqual(["channel_id->channel", "video_id->video"]);
+    expect(refs(libraryItem)).toEqual([
+      "asset_id->asset",
+      "channel_id->channel",
+    ]);
+    expect(refs(video)).toEqual(["channel_id->channel"]);
+    expect(refs(step)).toEqual(["video_id->video"]);
+  });
+});
+
+describe("schema and migrations stay in sync", () => {
+  test("drizzle-kit generate finds no change to src/db/schema.ts", () => {
+    const root = resolve(import.meta.dirname, "..");
+    const tmp = mkdtempSync(join(tmpdir(), "drizzle-check-"));
+    try {
+      execFileSync("npm", ["run", "build", "-w", "@media/schema"], {
+        cwd: resolve(root, "../.."),
+        stdio: "ignore",
+      });
+      cpSync(MIGRATIONS_FOLDER, join(tmp, "drizzle"), { recursive: true });
+      const config = join(tmp, "drizzle.config.json");
+      // drizzle-kit reads `out` relative to the working directory, and exits 0 even on errors.
+      const out = relative(root, join(tmp, "drizzle"));
+      writeFileSync(
+        config,
+        JSON.stringify({
+          dialect: "postgresql",
+          schema: "./src/db/schema.ts",
+          out,
+        }),
+      );
+      const before = readdirSync(join(tmp, "drizzle")).sort();
+      const run = spawnSync(
+        join(root, "../../node_modules/.bin/drizzle-kit"),
+        ["generate", "--config", config],
+        {
+          cwd: root,
+          encoding: "utf8",
+        },
+      );
+      expect(`${run.stdout}${run.stderr}`).toMatch(/No schema changes/);
+      // A schema change without its migration would make drizzle-kit write a new SQL file.
+      expect(readdirSync(join(tmp, "drizzle")).sort()).toEqual(before);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

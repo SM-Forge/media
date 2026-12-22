@@ -36,14 +36,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # One-shot: applies the SQL migrations, like the chart's migration job.
+  migrate:
+    build: .
+    image: media-studio:local
+    command: ["dist/main.js", "migrate"]
+    environment:
+      DATABASE_URL: postgres://media:local-dev-only@postgres:5432/media_media_studio
+    depends_on:
+      postgres: { condition: service_healthy }
+
   studio:
     build: .
+    image: media-studio:local
     environment:
       DATABASE_URL: postgres://media:local-dev-only@postgres:5432/media_media_studio
       LOG_LEVEL: info
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     healthcheck:
       test:
         [
