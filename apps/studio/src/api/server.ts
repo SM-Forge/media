@@ -3,8 +3,10 @@ import type { Db } from "../db/client.js";
 import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
 import { registerAssetRoutes } from "./assets.js";
+import { registerCatalogRoutes } from "./catalog.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerAuth, type AuthHook } from "./auth.js";
+import { registerWebRoutes } from "./web.js";
 import { registerWorkerRoutes } from "./worker.js";
 
 export interface ServerDeps {
@@ -20,6 +22,8 @@ export interface ServerDeps {
   assets?: AssetService | undefined;
   /** Drizzle, for the routes that read the database directly. */
   db?: Db | undefined;
+  /** The built web app (dist/web); unset serves the API only. */
+  webDir?: string | undefined;
   claimWaitMs?: number;
   claimPollMs?: number;
   logLevel?: string;
@@ -86,5 +90,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     claimPollMs: deps.claimPollMs,
   });
   registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
+  registerCatalogRoutes(app, { db: deps.db });
+  if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;
 }

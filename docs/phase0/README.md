@@ -66,7 +66,7 @@ The first end-to-end auto run measures it for real.
 | Finding                                                                                     | Task                |
 | ------------------------------------------------------------------------------------------- | ------------------- |
 | Use the CLIs' structured-output flags; Zod plus one retry with the errors                   | V1-08 (done), V1-16 |
-| macOS 27: Remotion needs Chrome for Testing, a frame timeout and a retry; set `bt709`       | V1-09, V1-20        |
+| macOS 27: Remotion needs Chrome for Testing, a frame timeout and a retry; set `bt709`       | V1-20               |
 | Captions overflow the frame on long words                                                   | V1-19               |
 | Pin the Python voice stacks (torch 2.15.0 for Kokoro, `setuptools<81`, CPU wheels on Linux) | V1-17               |
 | Chatterbox: sentence by sentence; French is borderline on the Mac                           | V1-17, V1-27        |

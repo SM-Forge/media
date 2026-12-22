@@ -18,6 +18,7 @@ describe("loadConfig", () => {
         DATABASE_URL: "postgres://db/x",
         LOG_LEVEL: "debug",
         WORKER_TOKEN: "t",
+        WEB_DIR: "/srv/web",
       }),
     ).toEqual({
       port: 3000,
@@ -26,6 +27,7 @@ describe("loadConfig", () => {
       logLevel: "debug",
       workerToken: "t",
       storage: undefined,
+      webDir: "/srv/web",
     });
   });
   test("storage from the R2_* variables (MinIO before CP-1)", () => {
