@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                                                                     |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | R0-02a (mono-repo skeleton)                                                                                                                                                                         |
-| **Next**             | R0-02b (guardrail files, owner review), R0-03 → R0-05, R0-04; P0-01 → Phase 0                                                                                                                       |
-| **Waiting on owner** | Nothing yet. Everything else is deferred to CP-1 (#37, end of M3)                                                                                                                                   |
-| **Last session**     | 2026-12-22: CP-0 recorded and closed (#7). SonarCloud Automatic Analysis off for `SM-Forge_media`. R0-01 merged (#51). R0-06: service names `media-studio` and `media-worker` recorded in TRD §10.4 |
+|                      |                                                                                                                                                                                                                                                                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | R0-02b (#54, guardrail files: open the PR for owner review), then P0-01 (#9) and R0-03 (#6)                                                                                                                                                                                                                                         |
+| **Next**             | R0-04 (#5); R0-05 (#8) after R0-03 is merged; Phase 0 (P0-02…P0-05); V1-01 (#14)                                                                                                                                                                                                                                                    |
+| **Waiting on owner** | Nothing yet. Everything else is deferred to CP-1 (#37, end of M3)                                                                                                                                                                                                                                                                   |
+| **Last session**     | 2026-12-22: CP-0 closed (#7). Sonar Automatic Analysis off. R0-01 (#51), R0-06 (#52) merged. R0-02 split into R0-02a (#53, skeleton) and R0-02b (#54, guardrails, owner review). R0-02a: npm workspaces, ESLint boundaries (`test/boundaries.test.ts`), root coverage; the root `Dockerfile` builds the Studio until R0-03 moves it |
 
 ## Owner checkpoints (all human input is grouped here)
 

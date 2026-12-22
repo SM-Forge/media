@@ -19,7 +19,7 @@ export function createApp(): Server {
     } else if (req.url === "/") {
       res
         .writeHead(200, { "content-type": "application/json" })
-        .end('{"service":"service"}');
+        .end('{"service":"media-studio"}');
     } else {
       res.writeHead(404).end();
     }
