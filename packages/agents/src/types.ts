@@ -10,6 +10,8 @@ export interface AgentTask<T> {
   cwd: string;
   /** e.g. the app repo for promos (FR-TP-3); the agent may read them, never write. */
   readOnlyPaths?: string[];
+  /** Absolute paths of images the agent looks at (e.g. contact sheets of reference frames, FR-CH-3). */
+  images?: string[];
   /** The output MUST validate or the run fails. */
   outputSchema: z.ZodType<T>;
   timeoutMs: number;

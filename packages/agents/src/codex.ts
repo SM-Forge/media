@@ -31,6 +31,7 @@ export function codexArgs(
     "-C",
     task.cwd,
     ...(task.readOnlyPaths ?? []).flatMap((p) => ["--add-dir", p]),
+    ...(task.images ?? []).flatMap((p) => ["--image", p]),
     "--output-schema",
     schemaFile,
     "--json",

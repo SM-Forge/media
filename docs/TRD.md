@@ -230,6 +230,15 @@ Every scene exports:
 
 Every job runs in its own temporary working directory, deleted afterwards.
 
+STYLE.md (PRD FR-CH-3) is not a job: the owner runs
+`node apps/worker/dist/main.js style --out <file> <3–5 videos>` on the native
+worker host (needs `ffmpeg`, `ffprobe`, `whisper-cli` and `WHISPER_MODEL`).
+FFmpeg measures each reference (shots, visual changes, loudness), whisper.cpp
+measures the speech, and contact sheets go to AgentRunner as read-only images.
+The agent writes 15–25 rules, each with a number, and a never-do list. The
+owner pastes the file into the channel settings. The references stay on the
+owner's machine and never enter Git or object storage.
+
 ## 8. Output specification
 
 - Video: 1080×1920, 30 fps, H.264 (yuv420p, `+faststart`), AAC 48 kHz

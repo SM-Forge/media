@@ -45,6 +45,29 @@ export {
 } from "./publish.js";
 export { publishPrompt } from "./prompts/publish.js";
 export { zip, type ZipEntry } from "./zip.js";
+export {
+  analyseReference,
+  CHANGE_THRESHOLD,
+  CUT_THRESHOLD,
+  parseSceneChanges,
+  SHEET,
+  SHEET_SECONDS,
+  shotStats,
+  speechStats,
+  type ReferenceAnalysis,
+} from "./style/analyse.js";
+export {
+  parseStyleArgs,
+  runStyleCommand,
+  STYLE_USAGE,
+  type StyleArgs,
+} from "./style/command.js";
+export {
+  generateStyle,
+  STYLE_TIMEOUT_MS,
+  type StyleResult,
+} from "./style/generate.js";
+export { PIPELINE_SPECS, stylePrompt } from "./style/prompt.js";
 export { checkMp4, moovFirst, mp4Issues, type Probe } from "./audio/mp4.js";
 export {
   checkVoice,
@@ -62,7 +85,12 @@ export {
   secondPassFilter,
 } from "./audio/polish.js";
 export { runTool, toolEnv } from "./audio/tools.js";
-export { alignToScript, transcribe, whisperWords } from "./audio/words.js";
+export {
+  alignToScript,
+  transcribe,
+  transcript,
+  whisperWords,
+} from "./audio/words.js";
 export {
   DEFAULT_USAGE_LIMIT_PAUSE_MS,
   Worker,
