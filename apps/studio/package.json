@@ -25,6 +25,8 @@
     "drizzle-kit": "0.31.11"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1195.0",
+    "@aws-sdk/s3-request-presigner": "3.1195.0",
     "@media/schema": "*",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",

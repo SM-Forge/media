@@ -7,9 +7,11 @@ import {
   type JobPayload,
   type StepKind,
 } from "@media/schema";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { asset, channel, settings, step, video } from "../db/schema.js";
+import { NotFoundError, RejectedError } from "../errors.js";
+import type { AssetService } from "../storage/assets.js";
+import { channel, settings, step, video } from "../db/schema.js";
 import {
   downstreamOf,
   effectiveMode,
@@ -30,24 +32,6 @@ export type CompleteResult =
 
 export type FailResult =
   { status: "recorded"; stepStatus: StepRow["status"] } | { status: "ignored" };
-
-/** A request the worker must not repeat as is (HTTP 422). */
-export class JobRejectedError extends Error {
-  constructor(
-    message: string,
-    readonly issues?: unknown,
-  ) {
-    super(message);
-    this.name = "JobRejectedError";
-  }
-}
-
-export class UnknownJobError extends Error {
-  constructor(id: string) {
-    super(`unknown job ${id}`);
-    this.name = "UnknownJobError";
-  }
-}
 
 export interface ClaimOptions {
   /** TRD §4.2: long-poll for up to 30 s. */
@@ -76,6 +60,7 @@ export class JobService {
   constructor(
     private readonly db: Db,
     private readonly queue: JobQueue,
+    private readonly assets?: AssetService,
   ) {}
 
   async start(): Promise<void> {
@@ -88,7 +73,7 @@ export class JobService {
     const payload = await this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       if (!hasJob(row.kind))
-        throw new JobRejectedError(`step kind ${row.kind} has no job`);
+        throw new RejectedError(`step kind ${row.kind} has no job`);
       const next = transition(row.status, { type: "queued" });
       await tx.update(step).set({ status: next.to }).where(eq(step.id, row.id));
       return { stepId: row.id, stepVersion: row.version };
@@ -127,19 +112,21 @@ export class JobService {
   async complete(jobId: string, body: unknown): Promise<CompleteResult> {
     const request = CompleteRequest.safeParse(body);
     if (!request.success)
-      throw new JobRejectedError("invalid completion", request.error.issues);
+      throw new RejectedError("invalid completion", request.error.issues);
     const { stepId, stepVersion } = await this.payload(jobId);
+    if (!this.assets && request.data.assetIds.length > 0)
+      throw new RejectedError("object storage is not configured");
+    await this.assets?.verify(request.data.assetIds);
     const result = await this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       if (row.version !== stepVersion || row.status !== "running")
         return { status: "ignored" } as const;
       const output = STEP_OUTPUTS[row.kind].safeParse(request.data.output);
       if (!output.success)
-        throw new JobRejectedError(
+        throw new RejectedError(
           `output does not match the ${row.kind} schema`,
           output.error.issues,
         );
-      await checkAssets(tx, request.data.assetIds);
       const mode = await modeFor(tx, row);
       const next = transition(row.status, { type: "completed", mode });
       await tx
@@ -156,10 +143,10 @@ export class JobService {
   async fail(jobId: string, body: unknown): Promise<FailResult> {
     const request = FailRequest.safeParse(body);
     if (!request.success)
-      throw new JobRejectedError("invalid failure", request.error.issues);
+      throw new RejectedError("invalid failure", request.error.issues);
     const { reason, detail, retryAt } = request.data;
     const job = await this.queue.getJob(jobId);
-    if (!job) throw new UnknownJobError(jobId);
+    if (!job) throw new NotFoundError(`unknown job ${jobId}`);
     const { stepId, stepVersion } = job.data;
 
     if (reason === "usage_limit") {
@@ -202,9 +189,28 @@ export class JobService {
     });
   }
 
+  /** The video and channel of a job, for the assets its worker uploads. */
+  async owner(
+    jobId: string,
+  ): Promise<{ videoId: string; channelId: string; channelSlug: string }> {
+    const { stepId } = await this.payload(jobId);
+    const [row] = await this.db
+      .select({
+        videoId: video.id,
+        channelId: channel.id,
+        channelSlug: channel.slug,
+      })
+      .from(step)
+      .innerJoin(video, eq(video.id, step.videoId))
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(eq(step.id, stepId));
+    if (!row) throw new NotFoundError(`unknown job ${jobId}`);
+    return row;
+  }
+
   private async payload(jobId: string): Promise<JobPayload> {
     const job = await this.queue.getJob(jobId);
-    if (!job) throw new UnknownJobError(jobId);
+    if (!job) throw new NotFoundError(`unknown job ${jobId}`);
     return job.data;
   }
 
@@ -246,7 +252,7 @@ async function lockStep(tx: Tx, stepId: string): Promise<StepRow> {
     .from(step)
     .where(eq(step.id, stepId))
     .for("update");
-  if (!row) throw new JobRejectedError(`unknown step ${stepId}`);
+  if (!row) throw new RejectedError(`unknown step ${stepId}`);
   return row;
 }
 
@@ -265,17 +271,6 @@ async function modeFor(tx: Tx, row: StepRow) {
     stepOverride: row.modeOverride,
     channelDefault: c?.defaultModes[row.kind],
   });
-}
-
-/** The assets a job reports must exist. V1-07 adds the HEAD check on the object itself. */
-async function checkAssets(tx: Tx, assetIds: string[]): Promise<void> {
-  if (assetIds.length === 0) return;
-  const found = await tx
-    .select({ id: asset.id })
-    .from(asset)
-    .where(inArray(asset.id, assetIds));
-  if (found.length !== new Set(assetIds).size)
-    throw new JobRejectedError("unknown asset in assetIds");
 }
 
 /** FR-PL-6: the latest version of every later step goes stale (unless it has not started). */
