@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ClaimedJob } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -222,4 +224,49 @@ test("a failed step offers a retry", async () => {
   const r2 = await research(v.id);
   expect([r2.version, r2.status]).toEqual([2, "running"]);
   await work(r2.id, brief);
+});
+
+test("at the script gate the owner picks a hook; another pick saves a new version opening with it (FR-SC-1)", async () => {
+  const id = await atGate("Gate hooks");
+  await api.gate((await research(id)).id, { action: "approve" });
+  const script = (await api.video(id)).steps.find((s) => s.kind === "script")!;
+  const output = JSON.parse(
+    // Not `new URL(…, import.meta.url)`: Vite rewrites it under jsdom.
+    readFileSync(
+      join(__dirname, "../../../worker/test/fixtures/script/en-script.json"),
+      "utf8",
+    ),
+  );
+  // This channel's CTA keyword is GATE.
+  output.sections.at(-1).text =
+    "Comment GATE and I will send you the full list.";
+  await work(script.id, output);
+
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("Script v1: your review"));
+  const radios = () => [
+    ...document.querySelectorAll<HTMLInputElement>('input[name="hook"]'),
+  ];
+  await until(() => expect(radios()).toHaveLength(3));
+  expect(radios().map((r) => r.checked)).toEqual([false, true, false]);
+  expect(text()).toContain(
+    "Three aliases, one minute, less typing. (a concrete promise) · recommended",
+  );
+
+  await click(radios()[0]);
+  await click(button("Approve"));
+  await until(() => expect(text()).not.toContain("your review"));
+  const scripts = (await api.video(id)).steps.filter(
+    (s) => s.kind === "script",
+  );
+  expect(scripts.map((s) => [s.version, s.status])).toEqual([
+    [1, "waiting_owner"],
+    [2, "approved"],
+  ]);
+  expect(scripts[1]!.output).toMatchObject({
+    chosenHook: 0,
+    sections: expect.arrayContaining([
+      { kind: "hook", text: "Stop typing git status all day." },
+    ]),
+  });
 });

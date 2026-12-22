@@ -5,3 +5,4 @@ export * from "./jobs.js";
 export * from "./steps.js";
 export * from "./storyboard.js";
 export * from "./library.js";
+export * from "./script.js";

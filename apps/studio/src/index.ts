@@ -14,6 +14,7 @@ export { PipelineService } from "./pipeline/service.js";
 export {
   INPUT_BUILDERS,
   researchInput,
+  scriptInput,
   type InputBuilder,
   type InputContext,
 } from "./pipeline/inputs.js";

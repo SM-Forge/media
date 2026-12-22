@@ -2,7 +2,6 @@ import {
   CompleteRequest,
   FailRequest,
   JobKind,
-  STEP_OUTPUTS,
   type ClaimedJob,
   type JobPayload,
 } from "@media/schema";
@@ -17,6 +16,7 @@ import {
   transition,
   type StepEvent,
 } from "../domain/index.js";
+import { jobOutputSchema } from "../pipeline/outputs.js";
 import {
   lockStep,
   markDownstreamStale,
@@ -128,7 +128,9 @@ export class JobService {
       const row = await lockStep(tx, stepId);
       if (row.version !== stepVersion || row.status !== "running")
         return { status: "ignored" } as const;
-      const output = STEP_OUTPUTS[row.kind].safeParse(request.data.output);
+      const output = jobOutputSchema(row.kind, row.input).safeParse(
+        request.data.output,
+      );
       if (!output.success)
         throw new RejectedError(
           `output does not match the ${row.kind} schema`,
