@@ -79,6 +79,8 @@ export const ASSET_TTL = {
   voice_sample: "keep",
   brand: "keep",
   channel_export: "keep",
+  /** Files of library items: fonts, music, sound effects, icons (FR-LIB-2). */
+  library: "keep",
   voice_take: "14d",
   frames: "14d",
   final: "60d",

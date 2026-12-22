@@ -15,6 +15,13 @@
       "when": 1797962786917,
       "tag": "0001_settings_row",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797967720941,
+      "tag": "0002_library_asset_kind",
+      "breakpoints": true
     }
   ]
 }

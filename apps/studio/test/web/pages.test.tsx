@@ -237,8 +237,13 @@ describe("errors", () => {
   });
 
   test("shows a plain message when the Studio cannot be reached", async () => {
-    const offline = createApi("", () =>
-      Promise.reject(new TypeError("fetch failed")),
+    // Fails a moment later, as a real network error does, so "Loading…" shows first.
+    const offline = createApi(
+      "",
+      () =>
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new TypeError("fetch failed")), 200),
+        ),
     );
     await render(offline, "/channels");
     expect(text()).toContain("Loading…");

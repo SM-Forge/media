@@ -13,3 +13,9 @@ export {
   type StepEventType,
   type Transition,
 } from "./state-machine.js";
+export {
+  licenceProblem,
+  resolveItem,
+  resolveLibrary,
+  type ResolvableItem,
+} from "./library.js";
