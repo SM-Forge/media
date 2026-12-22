@@ -15,6 +15,15 @@ export default defineConfig({
       include: ["apps/*/src/**", "packages/*/src/**"],
       exclude: ["**/main.ts", "**/*.d.ts"],
       reporter: ["text", "json-summary", "lcov"],
+      thresholds: {
+        // TRD TS-1: the Studio's pure domain logic is fully covered, branches included.
+        "apps/studio/src/domain/**": {
+          statements: 100,
+          branches: 100,
+          functions: 100,
+          lines: 100,
+        },
+      },
     },
   },
 });
