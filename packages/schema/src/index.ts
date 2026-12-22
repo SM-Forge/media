@@ -9,3 +9,4 @@ export * from "./script.js";
 export * from "./plan.js";
 export * from "./voice.js";
 export * from "./outputs.js";
+export * from "./compose.js";

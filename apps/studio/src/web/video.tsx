@@ -1,4 +1,5 @@
 import {
+  hasJob,
   ScriptOutput,
   STEP_KINDS,
   StoryboardOutput,
@@ -11,12 +12,17 @@ import {
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { QueryState } from "./status.js";
 
 const route = getRouteApi("/videos/$videoId");
+
+/** Remotion is loaded only at a preview gate, in its own chunk. */
+const Preview = lazy(() =>
+  import("./preview.js").then((m) => ({ default: m.Preview })),
+);
 
 export const STEP_LABELS: Record<StepKind, string> = {
   topic: "Topic",
@@ -251,6 +257,11 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
         </>
       )}
       {step.kind === "voice" && !editing && <Take step={step} />}
+      {step.kind === "preview" && (
+        <Suspense fallback={<p className="muted">Loading the player…</p>}>
+          <Preview video={video} step={step} />
+        </Suspense>
+      )}
       <h3>Output</h3>
       {editing ? (
         <label className="field">
@@ -310,31 +321,35 @@ function Gate({ video, step }: { video: VideoDetail; step: Step }) {
             >
               Approve
             </button>
-            <button type="button" onClick={() => setEditing(true)}>
-              Edit
-            </button>
+            {hasJob(step.kind) && (
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            )}
           </>
         )}
       </div>
-      <fieldset>
-        <legend>Regenerate</legend>
-        <label className="field">
-          <span>Comment for the agent</span>
-          <textarea
-            name="comment"
-            rows={2}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => act.mutate({ action: "regenerate", comment })}
-          disabled={act.isPending}
-        >
-          Regenerate
-        </button>
-      </fieldset>
+      {hasJob(step.kind) && (
+        <fieldset>
+          <legend>Regenerate</legend>
+          <label className="field">
+            <span>Comment for the agent</span>
+            <textarea
+              name="comment"
+              rows={2}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => act.mutate({ action: "regenerate", comment })}
+            disabled={act.isPending}
+          >
+            Regenerate
+          </button>
+        </fieldset>
+      )}
       <fieldset>
         <legend>Reject</legend>
         <label className="field">

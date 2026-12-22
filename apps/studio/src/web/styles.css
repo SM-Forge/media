@@ -131,3 +131,10 @@ pre {
 .gate fieldset > button {
   justify-self: start;
 }
+
+/* V1-19: the preview player, at phone width, 9:16. */
+.player {
+  max-width: 360px;
+  border-radius: 12px;
+  overflow: hidden;
+}

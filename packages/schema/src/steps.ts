@@ -204,6 +204,7 @@ export const PreviewOutput = z.strictObject({
   storyboardStepVersion: z.number().int().min(1),
   voiceStepVersion: z.number().int().min(1),
 });
+export type PreviewOutput = z.infer<typeof PreviewOutput>;
 
 /** Why the last attempt of a step failed (TRD §4.2 fail reasons); shown at the gate. */
 export const StepFailure = z.strictObject({

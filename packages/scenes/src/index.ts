@@ -18,3 +18,15 @@ export {
 export { parseSceneRef, sceneRef, type SceneRef } from "./ref.js";
 export { defineScene, type SceneDefinition } from "./scene.js";
 export { ICON_PATHS } from "./scenes/icon-callout.js";
+export {
+  CAPTION_MAX_PX,
+  CAPTION_MIN_PX,
+  Captions,
+  captionAt,
+  captionFontSize,
+} from "./captions.js";
+export {
+  StoryboardVideo,
+  storyboardFrames,
+  type StoryboardVideoProps,
+} from "./storyboard-video.js";

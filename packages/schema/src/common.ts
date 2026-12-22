@@ -27,6 +27,16 @@ export const STEP_KINDS = [
 export const StepKind = z.enum(STEP_KINDS);
 export type StepKind = z.infer<typeof StepKind>;
 
+/** Steps that are a gate with no worker job (TRD §6): `preview` plays in the browser. */
+export const GATE_ONLY_STEPS: ReadonlySet<StepKind> = new Set([
+  "topic",
+  "preview",
+]);
+
+export function hasJob(kind: StepKind): boolean {
+  return !GATE_ONLY_STEPS.has(kind);
+}
+
 export const Mode = z.enum(["manual", "auto"]);
 export type Mode = z.infer<typeof Mode>;
 
