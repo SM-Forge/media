@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { ChannelService } from "../channels/service.js";
+import { LibraryService } from "../library/service.js";
 import type { Db } from "../db/client.js";
 import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
@@ -7,6 +8,7 @@ import type { ObjectStore } from "../storage/object-store.js";
 import { registerAssetRoutes } from "./assets.js";
 import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
+import { registerLibraryRoutes } from "./library.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerAuth, type AuthHook } from "./auth.js";
 import { registerWebRoutes } from "./web.js";
@@ -99,6 +101,11 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerChannelRoutes(app, {
     channels: deps.db
       ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })
+      : undefined,
+  });
+  registerLibraryRoutes(app, {
+    library: deps.db
+      ? new LibraryService(deps.db, { assets: deps.assets, store: deps.store })
       : undefined,
   });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);

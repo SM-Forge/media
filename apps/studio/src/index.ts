@@ -8,3 +8,4 @@ export { JobService } from "./jobs/service.js";
 export { SMOKE_CHANNEL_SLUG, smoke, type SmokeOptions } from "./smoke.js";
 export { ChannelService } from "./channels/service.js";
 export { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
+export { LibraryService } from "./library/service.js";

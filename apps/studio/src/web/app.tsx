@@ -12,6 +12,7 @@ import {
 import { ApiContext, type StudioApi } from "./api.js";
 import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
+import { LibraryPage } from "./library.js";
 import { VideosPage } from "./videos.js";
 
 function Layout() {
@@ -34,6 +35,13 @@ function Layout() {
             activeProps={{ "aria-current": "page" }}
           >
             Videos
+          </Link>
+          <Link
+            to="/library"
+            search={{}}
+            activeProps={{ "aria-current": "page" }}
+          >
+            Library
           </Link>
         </nav>
       </header>
@@ -95,12 +103,23 @@ const videosRoute = createRoute({
   component: VideosPage,
 });
 
+const libraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/library",
+  validateSearch: (search: Record<string, unknown>): { channel?: string } =>
+    typeof search.channel === "string" && search.channel
+      ? { channel: search.channel }
+      : {},
+  component: LibraryPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   channelsRoute,
   newChannelRoute,
   channelRoute,
   videosRoute,
+  libraryRoute,
 ]);
 
 /** The browser uses its own history; tests pass a memory history. */

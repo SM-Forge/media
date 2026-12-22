@@ -235,11 +235,11 @@ Every job runs in its own temporary working directory, deleted afterwards.
 
 ## 9. Storage and TTL
 
-| Asset kind                                             | TTL class              | Object key prefix |
-| ------------------------------------------------------ | ---------------------- | ----------------- |
-| `reference`, `voice_sample`, `brand`, `channel_export` | `keep` (owner deletes) | `keep/`           |
-| `voice_take`, `frames`                                 | `14d`                  | `ttl-14d/`        |
-| `final`, `publish_pack`                                | `60d`                  | `ttl-60d/`        |
+| Asset kind                                                        | TTL class              | Object key prefix |
+| ----------------------------------------------------------------- | ---------------------- | ----------------- |
+| `reference`, `voice_sample`, `brand`, `library`, `channel_export` | `keep` (owner deletes) | `keep/`           |
+| `voice_take`, `frames`                                            | `14d`                  | `ttl-14d/`        |
+| `final`, `publish_pack`                                           | `60d`                  | `ttl-60d/`        |
 
 - **Location:** Cloudflare R2. Use one private bucket per environment:
   `media-staging` and `media-prod` (❓ OWNER may rename). Object key:

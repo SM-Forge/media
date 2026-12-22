@@ -1,10 +1,14 @@
 import {
   Channel,
   ChannelList,
+  LibraryItem,
+  LibraryList,
   VideoList,
   type AssetKind,
   type ChannelInput,
   type ChannelSummary,
+  type LibraryItemInput,
+  type LibraryQuery,
   type Video,
 } from "@media/schema";
 import { createContext, useContext } from "react";
@@ -42,6 +46,12 @@ export interface StudioApi {
   uploadAsset(kind: AssetKind, file: Blob, channelId?: string): Promise<string>;
   assetUrl(id: string): Promise<string>;
   videos(channelId?: string): Promise<Video[]>;
+  /** Every global item, plus one channel's (FR-LIB-1). */
+  library(query: LibraryQuery): Promise<LibraryItem[]>;
+  /** One item per (kind, key): what the channel (or the global scope) uses. */
+  libraryResolved(query: LibraryQuery): Promise<LibraryItem[]>;
+  createLibraryItem(input: LibraryItemInput): Promise<LibraryItem>;
+  deleteLibraryItem(id: string): Promise<void>;
 }
 
 interface Schema<T> {
@@ -108,6 +118,13 @@ export function createApi(
           headers: { "content-type": "application/json" },
         }),
   });
+  const libraryQuery = (q: LibraryQuery) => {
+    const params = new URLSearchParams();
+    if (q.channelId) params.set("channelId", q.channelId);
+    if (q.kind) params.set("kind", q.kind);
+    const query = params.toString();
+    return query ? `?${query}` : "";
+  };
   const channelPath = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
 
   return {
@@ -167,6 +184,14 @@ export function createApi(
           await call(`/api/assets/${encodeURIComponent(id)}/url`)
         ).json()) as { url: string }
       ).url,
+    library: (q) => json(`/api/library${libraryQuery(q)}`, LibraryList),
+    libraryResolved: (q) =>
+      json(`/api/library/resolved${libraryQuery(q)}`, LibraryList),
+    createLibraryItem: (input) =>
+      json("/api/library", LibraryItem, send("POST", input)),
+    deleteLibraryItem: async (id) => {
+      await call(`/api/library/${encodeURIComponent(id)}`, send("DELETE"));
+    },
     videos: (channelId) =>
       json(
         channelId
