@@ -66,6 +66,10 @@ export const AssetCreateRequest = z.strictObject({
     .max(2 * 1024 ** 3),
   sha256: Sha256,
   mime: z.string().regex(/^[a-z]+\/[a-z0-9.+-]+$/),
+  /** Worker uploads: the job the asset belongs to (its video and channel). */
+  jobId: Id.optional(),
+  /** Owner uploads: the channel, or none for a global asset. */
+  channelId: Id.optional(),
 });
 export type AssetCreateRequest = z.infer<typeof AssetCreateRequest>;
 
