@@ -1,0 +1,497 @@
+import { createHash, randomUUID } from "node:crypto";
+import { Readable, pipeline } from "node:stream";
+import { createGunzip, createGzip } from "node:zlib";
+import {
+  ASSET_TTL,
+  CHANNEL_EXPORT_FORMAT,
+  ChannelExport,
+  type Channel,
+  type ChannelInput,
+  type ExportedAsset,
+} from "@media/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { asset, channel, libraryItem, video } from "../db/schema.js";
+import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import { PREFIX, type AssetService } from "../storage/assets.js";
+import type { ObjectStore } from "../storage/object-store.js";
+import { readTar, TarError, writeTar, type TarFile } from "./tar.js";
+
+/** One file in a channel archive is at most this big (voice samples, music). */
+export const MAX_ARCHIVE_ENTRY_BYTES = 256 * 1024 * 1024;
+const MANIFEST = "manifest.json";
+const ASSET_ENTRY = /^assets\/([0-9a-f-]{36})$/;
+
+type ChannelRow = typeof channel.$inferSelect;
+
+/** A channel's settings and id: what its archive carries. */
+function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    language: row.language,
+    platforms: row.platforms,
+    brandKit: row.brandKit,
+    styleMd: row.styleMd,
+    ctaKeyword: row.ctaKeyword,
+    voice: row.voice,
+    avatar: null,
+    agentOrder: row.agentOrder,
+    defaultModes: row.defaultModes,
+    topicSources: row.topicSources,
+  };
+}
+
+export function toChannel(row: ChannelRow): Channel {
+  return {
+    ...settingsOf(row),
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+  };
+}
+
+/** The asset ids a channel's settings point at (logo, voice samples). */
+export function referencedAssets(input: ChannelInput): string[] {
+  return [
+    ...(input.brandKit.logoAssetId ? [input.brandKit.logoAssetId] : []),
+    ...(input.voice.source === "clone" ? input.voice.sampleAssetIds : []),
+  ];
+}
+
+/** The `code` of an error or of one of its causes (Postgres SQLSTATE, zlib). */
+function errorCode(error: unknown): string | undefined {
+  for (let e = error; e && typeof e === "object"; e = (e as Error).cause) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return undefined;
+}
+
+/** Channels (PRD FR-CH-1) and their archive (FR-CH-2). */
+export class ChannelService {
+  constructor(
+    private readonly db: Db,
+    private readonly storage: {
+      store?: ObjectStore | undefined;
+      assets?: AssetService | undefined;
+    } = {},
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  private async row(id: string): Promise<ChannelRow> {
+    const [row] = await this.db
+      .select()
+      .from(channel)
+      .where(eq(channel.id, id));
+    if (!row) throw new NotFoundError(`unknown channel ${id}`);
+    return row;
+  }
+
+  async get(id: string): Promise<Channel> {
+    return toChannel(await this.row(id));
+  }
+
+  /** Logo and voice samples must exist, be of the right kind, and be uploaded. */
+  private async checkReferences(input: ChannelInput): Promise<void> {
+    const ids = referencedAssets(input);
+    if (ids.length === 0) return;
+    const rows = await this.db
+      .select({ id: asset.id, kind: asset.kind })
+      .from(asset)
+      .where(inArray(asset.id, ids));
+    const kinds = new Map(rows.map((r) => [r.id, r.kind]));
+    const logo = input.brandKit.logoAssetId;
+    if (logo && kinds.get(logo) !== "brand")
+      throw new RejectedError("logoAssetId must be an uploaded brand asset");
+    if (
+      input.voice.source === "clone" &&
+      input.voice.sampleAssetIds.some((id) => kinds.get(id) !== "voice_sample")
+    )
+      throw new RejectedError(
+        "sampleAssetIds must be uploaded voice_sample assets",
+      );
+    if (!this.storage.assets)
+      throw Object.assign(new Error("object storage is not configured"), {
+        statusCode: 503,
+      });
+    await this.storage.assets.verify(ids);
+  }
+
+  private async write<T>(op: () => Promise<T>, slug: string): Promise<T> {
+    try {
+      return await op();
+    } catch (error) {
+      if (errorCode(error) === "23505")
+        throw new ConflictError(`a channel with the slug ${slug} exists`);
+      throw error;
+    }
+  }
+
+  async create(input: ChannelInput): Promise<Channel> {
+    await this.checkReferences(input);
+    const [row] = await this.write(
+      () => this.db.insert(channel).values(input).returning(),
+      input.slug,
+    );
+    return toChannel(row!);
+  }
+
+  /** Replaces the settings. The slug names the channel's storage folder, so it never changes. */
+  async update(id: string, input: ChannelInput): Promise<Channel> {
+    const current = await this.row(id);
+    if (input.slug !== current.slug)
+      throw new RejectedError("the slug of a channel cannot change");
+    await this.checkReferences(input);
+    const [row] = await this.db
+      .update(channel)
+      .set(input)
+      .where(eq(channel.id, id))
+      .returning();
+    return toChannel(row!);
+  }
+
+  async setArchived(id: string, archived: boolean): Promise<Channel> {
+    await this.row(id);
+    const [row] = await this.db
+      .update(channel)
+      .set({ archivedAt: archived ? this.now() : null })
+      .where(eq(channel.id, id))
+      .returning();
+    return toChannel(row!);
+  }
+
+  /**
+   * Deletes an archived channel without videos, its channel-scoped library
+   * items, and the assets it owns, objects included (an explicit owner
+   * action, TRD §9). Export it first: the archive is the only backup.
+   */
+  async remove(id: string): Promise<void> {
+    const current = await this.row(id);
+    if (!current.archivedAt)
+      throw new ConflictError("archive the channel before deleting it");
+    const [used] = await this.db
+      .select({ id: video.id })
+      .from(video)
+      .where(eq(video.channelId, id))
+      .limit(1);
+    if (used)
+      throw new ConflictError("the channel has videos: keep it archived");
+    const owned = await this.db
+      .select({ key: asset.objectKey })
+      .from(asset)
+      .where(eq(asset.channelId, id));
+    const store = owned.length > 0 ? this.requireStore() : undefined;
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.delete(libraryItem).where(eq(libraryItem.channelId, id));
+        await tx.delete(asset).where(eq(asset.channelId, id));
+        await tx.delete(channel).where(eq(channel.id, id));
+      });
+    } catch (error) {
+      if (errorCode(error) === "23503")
+        throw new ConflictError(
+          "an asset of this channel is still used elsewhere",
+        );
+      throw error;
+    }
+    await store?.remove(owned.map((o) => o.key));
+  }
+
+  private requireStore(): ObjectStore {
+    if (!this.storage.store)
+      throw Object.assign(new Error("object storage is not configured"), {
+        statusCode: 503,
+      });
+    return this.storage.store;
+  }
+
+  /** The archive's manifest and the assets whose bytes go with it. */
+  async manifest(id: string): Promise<{
+    manifest: ChannelExport;
+    objects: { id: string; key: string; bytes: number }[];
+  }> {
+    const row = await this.row(id);
+    const settings = settingsOf(row);
+    const items = await this.db
+      .select()
+      .from(libraryItem)
+      .where(
+        and(eq(libraryItem.scope, "channel"), eq(libraryItem.channelId, id)),
+      )
+      .orderBy(
+        asc(libraryItem.kind),
+        asc(libraryItem.key),
+        asc(libraryItem.version),
+      );
+    const ids = [
+      ...new Set([
+        ...referencedAssets(settings),
+        ...items.flatMap((i) => (i.assetId ? [i.assetId] : [])),
+      ]),
+    ];
+    const rows =
+      ids.length === 0
+        ? []
+        : await this.db
+            .select()
+            .from(asset)
+            .where(inArray(asset.id, ids))
+            .orderBy(asc(asset.id));
+    const missing = ids.filter((i) => !rows.some((r) => r.id === i));
+    if (missing.length > 0)
+      throw new ConflictError(
+        `the channel points at assets that no longer exist: ${missing.join(", ")}`,
+      );
+    return {
+      manifest: {
+        format: CHANNEL_EXPORT_FORMAT,
+        version: 1,
+        exportedAt: this.now().toISOString(),
+        channel: settings,
+        libraryItems: items.map((i) => ({
+          id: i.id,
+          kind: i.kind,
+          key: i.key,
+          version: i.version,
+          meta: i.meta,
+          assetId: i.assetId,
+          licence: i.licence,
+          source: i.source,
+        })),
+        assets: rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          mime: r.mime,
+          bytes: r.bytes,
+          sha256: r.sha256,
+        })),
+      },
+      objects: rows.map((r) => ({
+        id: r.id,
+        key: r.objectKey,
+        bytes: r.bytes,
+      })),
+    };
+  }
+
+  /**
+   * The channel archive (PRD FR-CH-2): a `.tar.gz` with `manifest.json`, then
+   * `assets/<id>` for every asset it lists. Streamed: assets are never held
+   * in memory. Every object is checked before the first byte is sent.
+   */
+  async export(
+    id: string,
+    onError: (error: Error) => void = () => undefined,
+  ): Promise<{ filename: string; stream: Readable }> {
+    const { manifest, objects } = await this.manifest(id);
+    const store = objects.length > 0 ? this.requireStore() : undefined;
+    for (const o of objects) {
+      const size = await store!.size(o.key);
+      if (size !== o.bytes)
+        throw new ConflictError(`the object of asset ${o.id} is missing`);
+    }
+    const body = Buffer.from(JSON.stringify(manifest, null, 2) + "\n");
+    async function* files(): AsyncGenerator<TarFile> {
+      yield { name: MANIFEST, size: body.byteLength, body };
+      for (const o of objects)
+        yield {
+          name: `assets/${o.id}`,
+          size: o.bytes,
+          body: await store!.read(o.key),
+        };
+    }
+    const mtime = Math.floor(this.now().getTime() / 1000);
+    const gzip = createGzip();
+    pipeline(Readable.from(writeTar(files(), mtime)), gzip, (error) => {
+      if (error) onError(error);
+    });
+    return {
+      filename: `${manifest.channel.slug}.media-channel.tar.gz`,
+      stream: gzip,
+    };
+  }
+
+  /**
+   * Restores a channel from its archive. The slug must be free. Ids are kept
+   * when free, so export → delete → import gives the same channel; an asset
+   * that still exists with the same bytes is reused, not uploaded again.
+   */
+  async import(source: Readable): Promise<Channel> {
+    const gunzip = createGunzip();
+    pipeline(source, gunzip, () => undefined);
+    const uploaded: string[] = [];
+    try {
+      return await this.importEntries(
+        readTar(gunzip, MAX_ARCHIVE_ENTRY_BYTES),
+        uploaded,
+      );
+    } catch (error) {
+      if (uploaded.length > 0)
+        await this.storage.store?.remove(uploaded).catch(() => undefined);
+      if (error instanceof TarError)
+        throw new RejectedError(`not a channel archive: ${error.message}`);
+      if (errorCode(error)?.startsWith("Z_"))
+        throw new RejectedError(
+          "not a channel archive: not gzip data, or cut short",
+        );
+      throw error;
+    }
+  }
+
+  private async importEntries(
+    entries: AsyncGenerator<{ name: string; body: Buffer }>,
+    uploaded: string[],
+  ): Promise<Channel> {
+    const first = await entries.next();
+    if (first.done || first.value.name !== MANIFEST)
+      throw new RejectedError(
+        `not a channel archive: ${MANIFEST} must come first`,
+      );
+    let json: unknown;
+    try {
+      json = JSON.parse(first.value.body.toString("utf8"));
+    } catch {
+      throw new RejectedError(`not a channel archive: ${MANIFEST} is not JSON`);
+    }
+    const parsed = ChannelExport.safeParse(json);
+    if (!parsed.success)
+      throw new RejectedError("invalid channel archive", parsed.error.issues);
+    const manifest = parsed.data;
+    const { id: wantedId, ...input } = manifest.channel;
+
+    const listed = new Map(manifest.assets.map((a) => [a.id, a]));
+    if (listed.size !== manifest.assets.length)
+      throw new RejectedError("the archive lists an asset twice");
+    for (const ref of [
+      ...referencedAssets(input),
+      ...manifest.libraryItems.flatMap((i) => (i.assetId ? [i.assetId] : [])),
+    ])
+      if (!listed.has(ref))
+        throw new RejectedError(`the archive misses the asset ${ref}`);
+    for (const a of manifest.assets)
+      if (ASSET_TTL[a.kind] !== "keep")
+        throw new RejectedError(`a ${a.kind} asset cannot be restored`);
+
+    const [taken] = await this.db
+      .select({ id: channel.id })
+      .from(channel)
+      .where(eq(channel.slug, input.slug));
+    if (taken)
+      throw new ConflictError(`a channel with the slug ${input.slug} exists`);
+
+    // Reuse identical assets still in place; give a new id to any id now taken by other bytes.
+    const existing =
+      listed.size === 0
+        ? []
+        : await this.db
+            .select()
+            .from(asset)
+            .where(inArray(asset.id, [...listed.keys()]));
+    const ids = new Map<string, string>();
+    const toUpload = new Map<string, ExportedAsset>();
+    for (const a of manifest.assets) {
+      const row = existing.find((r) => r.id === a.id);
+      if (row && row.sha256 === a.sha256 && row.bytes === a.bytes)
+        ids.set(a.id, a.id);
+      else {
+        ids.set(a.id, row ? randomUUID() : a.id);
+        toUpload.set(a.id, a);
+      }
+    }
+    const store = toUpload.size > 0 ? this.requireStore() : undefined;
+
+    const keys = new Map<string, string>();
+    const seen = new Set<string>();
+    for await (const entry of entries) {
+      const id = ASSET_ENTRY.exec(entry.name)?.[1];
+      if (!id || !listed.has(id) || seen.has(id))
+        throw new RejectedError(
+          `unexpected file in the archive: ${entry.name}`,
+        );
+      seen.add(id);
+      const wanted = toUpload.get(id);
+      if (!wanted) continue; // reused: the bytes are already in storage
+      const sha256 = createHash("sha256").update(entry.body).digest("hex");
+      if (entry.body.byteLength !== wanted.bytes || sha256 !== wanted.sha256)
+        throw new RejectedError(`assets/${id} does not match the manifest`);
+      const key = `${PREFIX.keep}${input.slug}/${ids.get(id)}`;
+      await store!.write(key, entry.body, wanted.mime);
+      uploaded.push(key);
+      keys.set(id, key);
+    }
+    for (const id of toUpload.keys())
+      if (!keys.has(id))
+        throw new RejectedError(`the archive misses assets/${id}`);
+
+    const map = (id: string) => ids.get(id) as string;
+    const settings: ChannelInput = {
+      ...input,
+      brandKit: {
+        ...input.brandKit,
+        logoAssetId: input.brandKit.logoAssetId
+          ? map(input.brandKit.logoAssetId)
+          : null,
+      },
+      voice:
+        input.voice.source === "clone"
+          ? {
+              ...input.voice,
+              sampleAssetIds: input.voice.sampleAssetIds.map(map),
+            }
+          : input.voice,
+    };
+    const now = this.now();
+    const row = await this.write(
+      () =>
+        this.db.transaction(async (tx) => {
+          const [free] = await tx
+            .select({ id: channel.id })
+            .from(channel)
+            .where(eq(channel.id, wantedId));
+          const [created] = await tx
+            .insert(channel)
+            .values({ ...settings, id: free ? randomUUID() : wantedId })
+            .returning();
+          const channelId = created!.id;
+          if (toUpload.size > 0)
+            await tx.insert(asset).values(
+              [...toUpload.values()].map((a) => ({
+                id: map(a.id),
+                kind: a.kind,
+                objectKey: keys.get(a.id) as string,
+                ttlClass: "keep" as const,
+                bytes: a.bytes,
+                sha256: a.sha256,
+                mime: a.mime,
+                verifiedAt: now,
+                channelId,
+                createdAt: now,
+              })),
+            );
+          if (manifest.libraryItems.length > 0) {
+            const itemIds = manifest.libraryItems.map((i) => i.id);
+            const takenItems = new Set(
+              (
+                await tx
+                  .select({ id: libraryItem.id })
+                  .from(libraryItem)
+                  .where(inArray(libraryItem.id, itemIds))
+              ).map((r) => r.id),
+            );
+            await tx.insert(libraryItem).values(
+              manifest.libraryItems.map((i) => ({
+                ...i,
+                id: takenItems.has(i.id) ? randomUUID() : i.id,
+                assetId: i.assetId ? map(i.assetId) : null,
+                scope: "channel" as const,
+                channelId,
+              })),
+            );
+          }
+          return created!;
+        }),
+      input.slug,
+    );
+    return toChannel(row);
+  }
+}

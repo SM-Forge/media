@@ -10,6 +10,7 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { ApiContext, type StudioApi } from "./api.js";
+import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
 import { VideosPage } from "./videos.js";
 
@@ -19,7 +20,12 @@ function Layout() {
       <header>
         <span className="brand">Media Studio</span>
         <nav aria-label="Main">
-          <Link to="/channels" activeProps={{ "aria-current": "page" }}>
+          <Link
+            to="/channels"
+            search={{}}
+            activeOptions={{ exact: true }}
+            activeProps={{ "aria-current": "page" }}
+          >
             Channels
           </Link>
           <Link
@@ -42,7 +48,9 @@ function NotFound() {
   return (
     <section>
       <h1>Page not found</h1>
-      <Link to="/channels">Back to the channels</Link>
+      <Link to="/channels" search={{}}>
+        Back to the channels
+      </Link>
     </section>
   );
 }
@@ -61,7 +69,21 @@ const indexRoute = createRoute({
 const channelsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/channels",
+  validateSearch: (search: Record<string, unknown>): { archived?: boolean } =>
+    search.archived === true || search.archived === "true"
+      ? { archived: true }
+      : {},
   component: ChannelsPage,
+});
+const newChannelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/channels/new",
+  component: NewChannelPage,
+});
+const channelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/channels/$channelId",
+  component: ChannelPage,
 });
 const videosRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -76,6 +98,8 @@ const videosRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   channelsRoute,
+  newChannelRoute,
+  channelRoute,
   videosRoute,
 ]);
 

@@ -8,6 +8,7 @@ import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
 import { AssetService } from "./storage/assets.js";
 import { ObjectStore } from "./storage/object-store.js";
+import { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
 import { smoke } from "./smoke.js";
 
 const config = loadConfig();
@@ -48,6 +49,24 @@ if (process.argv[2] === "storage-setup") {
     process.exitCode = status === "waiting_owner" ? 0 : 1;
   } finally {
     await queue.stop();
+    await database.close();
+  }
+} else if (process.argv[2] === "sandbox") {
+  // Development only: the placeholder channel the pipeline uses before CP-1.
+  if (!config.databaseUrl)
+    throw new Error("DATABASE_URL is required for sandbox");
+  const database = connect(config.databaseUrl);
+  try {
+    const id = await ensureSandbox(database.db);
+    console.log(
+      JSON.stringify({
+        level: 30,
+        msg: "sandbox channel ready",
+        slug: SANDBOX_CHANNEL.slug,
+        id,
+      }),
+    );
+  } finally {
     await database.close();
   }
 } else if (process.argv[2] === "migrate") {
@@ -97,6 +116,7 @@ if (process.argv[2] === "storage-setup") {
     ping: database?.ping,
     jobs,
     assets,
+    store,
     db: database?.db,
     workerToken: config.workerToken,
     logLevel: config.logLevel,

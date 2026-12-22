@@ -1,11 +1,13 @@
 import type { FastifyInstance } from "fastify";
-import { NotFoundError, RejectedError } from "../errors.js";
+import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 
-/** One error mapping for every route: 404 / 422 from the domain, the status Fastify set, else 500. */
+/** One error mapping for every route: 404 / 409 / 422 from the domain, the status Fastify set, else 500. */
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(async (error, request, reply) => {
     if (error instanceof NotFoundError)
       return reply.code(404).send({ error: error.message });
+    if (error instanceof ConflictError)
+      return reply.code(409).send({ error: error.message });
     if (error instanceof RejectedError)
       return reply
         .code(422)

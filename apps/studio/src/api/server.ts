@@ -1,9 +1,12 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import { ChannelService } from "../channels/service.js";
 import type { Db } from "../db/client.js";
 import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
+import type { ObjectStore } from "../storage/object-store.js";
 import { registerAssetRoutes } from "./assets.js";
 import { registerCatalogRoutes } from "./catalog.js";
+import { registerChannelRoutes } from "./channels.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerAuth, type AuthHook } from "./auth.js";
 import { registerWebRoutes } from "./web.js";
@@ -20,6 +23,8 @@ export interface ServerDeps {
   jobs?: JobService | undefined;
   /** Object storage; unset answers 503 on the asset routes. */
   assets?: AssetService | undefined;
+  /** The object store itself, for channel export and import (streamed through the Studio). */
+  store?: ObjectStore | undefined;
   /** Drizzle, for the routes that read the database directly. */
   db?: Db | undefined;
   /** The built web app (dist/web); unset serves the API only. */
@@ -91,6 +96,11 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   });
   registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
   registerCatalogRoutes(app, { db: deps.db });
+  registerChannelRoutes(app, {
+    channels: deps.db
+      ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })
+      : undefined,
+  });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;
 }

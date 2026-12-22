@@ -15,7 +15,8 @@ export const CAPACITY_ALERT_BYTES = 8 * 10 ** 9;
 /** An upload that was never verified is forgotten after a day. */
 export const UNVERIFIED_GRACE_MS = 24 * 60 * 60 * 1000;
 
-const PREFIX: Record<TtlClass, string> = {
+/** Object key prefix per TTL class; the bucket lifecycle rules match these (TRD §9). */
+export const PREFIX: Record<TtlClass, string> = {
   keep: "keep/",
   "14d": "ttl-14d/",
   "60d": "ttl-60d/",

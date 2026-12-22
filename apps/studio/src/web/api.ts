@@ -1,25 +1,46 @@
 import {
+  Channel,
   ChannelList,
   VideoList,
+  type AssetKind,
+  type ChannelInput,
   type ChannelSummary,
   type Video,
 } from "@media/schema";
 import { createContext, useContext } from "react";
+
+/** One validation problem the Studio reported (Zod issue). */
+export interface Issue {
+  path: (string | number)[];
+  message: string;
+}
 
 /** An API call that did not answer 2xx; `message` is the Studio's `error` text when it sent one. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly issues: Issue[] = [],
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
 
-/** What the pages read from the Studio API. Every answer is validated with the shared Zod schemas. */
+/** What the pages read from and send to the Studio API. Answers are validated with the shared Zod schemas. */
 export interface StudioApi {
   channels(options?: { archived?: boolean }): Promise<ChannelSummary[]>;
+  channel(id: string): Promise<Channel>;
+  createChannel(input: ChannelInput): Promise<Channel>;
+  updateChannel(id: string, input: ChannelInput): Promise<Channel>;
+  setArchived(id: string, archived: boolean): Promise<Channel>;
+  deleteChannel(id: string): Promise<void>;
+  /** The URL that downloads the channel archive (FR-CH-2). */
+  exportUrl(id: string): string;
+  importChannel(archive: Blob): Promise<Channel>;
+  /** Owner upload (TRD §4.2): asset row, then a PUT of the bytes to the presigned URL. */
+  uploadAsset(kind: AssetKind, file: Blob, channelId?: string): Promise<string>;
+  assetUrl(id: string): Promise<string>;
   videos(channelId?: string): Promise<Video[]>;
 }
 
@@ -27,33 +48,127 @@ interface Schema<T> {
   parse(value: unknown): T;
 }
 
+const asIssues = (value: unknown): Issue[] =>
+  Array.isArray(value)
+    ? value.filter(
+        (i): i is Issue =>
+          typeof i === "object" &&
+          i !== null &&
+          Array.isArray((i as Issue).path) &&
+          typeof (i as Issue).message === "string",
+      )
+    : [];
+
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /** `baseUrl` is empty in the browser (same origin); tests point it at a real Studio. */
 export function createApi(
   baseUrl = "",
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): StudioApi {
-  async function get<T>(path: string, schema: Schema<T>): Promise<T> {
+  async function call(path: string, init: RequestInit = {}): Promise<Response> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
-      headers: { accept: "application/json" },
+      ...init,
+      headers: { accept: "application/json", ...init.headers },
     });
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => undefined);
-      const error =
-        body && typeof body === "object" && "error" in body
-          ? String(body.error)
-          : `HTTP ${response.status}`;
-      throw new ApiError(response.status, error);
+      const fields =
+        body && typeof body === "object"
+          ? (body as { error?: unknown; issues?: unknown })
+          : {};
+      throw new ApiError(
+        response.status,
+        fields.error === undefined
+          ? `HTTP ${response.status}`
+          : String(fields.error),
+        asIssues(fields.issues),
+      );
     }
-    return schema.parse(await response.json());
+    return response;
   }
+  async function json<T>(
+    path: string,
+    schema: Schema<T>,
+    init?: RequestInit,
+  ): Promise<T> {
+    return schema.parse(await (await call(path, init)).json());
+  }
+  const send = (method: string, body?: unknown): RequestInit => ({
+    method,
+    ...(body === undefined
+      ? {}
+      : {
+          body: JSON.stringify(body),
+          headers: { "content-type": "application/json" },
+        }),
+  });
+  const channelPath = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
+
   return {
     channels: (options) =>
-      get(
+      json(
         options?.archived ? "/api/channels?archived=true" : "/api/channels",
         ChannelList,
       ),
+    channel: (id) => json(channelPath(id), Channel),
+    createChannel: (input) =>
+      json("/api/channels", Channel, send("POST", input)),
+    updateChannel: (id, input) =>
+      json(channelPath(id), Channel, send("PUT", input)),
+    setArchived: (id, archived) =>
+      json(
+        `${channelPath(id)}/${archived ? "archive" : "restore"}`,
+        Channel,
+        send("POST"),
+      ),
+    deleteChannel: async (id) => {
+      await call(channelPath(id), send("DELETE"));
+    },
+    exportUrl: (id) => `${baseUrl}${channelPath(id)}/export`,
+    importChannel: async (archive) =>
+      json("/api/channels/import", Channel, {
+        method: "POST",
+        headers: { "content-type": "application/gzip" },
+        body: new Uint8Array(await archive.arrayBuffer()),
+      }),
+    uploadAsset: async (kind, file, channelId) => {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = file.type || "application/octet-stream";
+      const created = (await (
+        await call(
+          "/api/assets",
+          send("POST", {
+            kind,
+            bytes: bytes.byteLength,
+            sha256: await sha256(bytes),
+            mime,
+            ...(channelId ? { channelId } : {}),
+          }),
+        )
+      ).json()) as { assetId: string; uploadUrl: string };
+      const put = await fetchImpl(created.uploadUrl, {
+        method: "PUT",
+        body: bytes,
+        headers: { "content-type": mime },
+      });
+      if (!put.ok)
+        throw new ApiError(put.status, `upload failed (HTTP ${put.status})`);
+      return created.assetId;
+    },
+    assetUrl: async (id) =>
+      (
+        (await (
+          await call(`/api/assets/${encodeURIComponent(id)}/url`)
+        ).json()) as { url: string }
+      ).url,
     videos: (channelId) =>
-      get(
+      json(
         channelId
           ? `/api/videos?channelId=${encodeURIComponent(channelId)}`
           : "/api/videos",
