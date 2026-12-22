@@ -32,24 +32,24 @@ Breaking one of these needs an ADR.
 
 Pin exact versions in the lockfile. Renovate bumps them.
 
-| Area           | Choice                                                                                                                 | Notes                                                                                                                   |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Runtime        | Node 22, TypeScript strict, ESM                                                                                        | Same tooling as `template-service-typescript` (ESLint, Prettier, Vitest)                                                |
-| Monorepo       | npm workspaces                                                                                                         | Turborepo only when CI exceeds 10 min (ADR-M8)                                                                          |
-| Local runtime  | Docker Compose (Studio, Postgres, MinIO); launchd (native worker)                                                      | Local stage, §10.1. MinIO is a **development stand-in** for R2 (same S3 API) until CP-1; it is never used in production |
-| Studio API     | Fastify                                                                                                                | Serves the API and the built web assets from one container                                                              |
-| Studio web     | React, Vite, TanStack Router, TanStack Query                                                                           | React is required by `@remotion/player` (ADR-M4)                                                                        |
-| Schemas        | Zod                                                                                                                    | Single source for the storyboard, scene props, API payloads and job payloads                                            |
-| Database       | Postgres 17 (platform CNPG), Drizzle ORM + drizzle-kit migrations                                                      | Migrations run as a chart migration job                                                                                 |
-| Queue          | pg-boss, inside the Studio's database                                                                                  |                                                                                                                         |
-| Object storage | Cloudflare R2 (free tier: 10 GB) through its S3-compatible API: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` | Only the Studio holds R2 credentials. Clients get presigned URLs (§9)                                                   |
-| Video          | Remotion (`remotion`, `@remotion/player`, `@remotion/renderer`), FFmpeg                                                | Remotion licence: free for individuals and companies of up to 3 people. Re-check before selling                         |
-| Transcription  | whisper.cpp (Metal on `macos-gpu`, CPU on `linux-cpu`)                                                                 | Word timestamps, on the worker                                                                                          |
-| Lip-sync       | Rhubarb Lip Sync                                                                                                       | v1.1                                                                                                                    |
-| Voice          | ⏳ PHASE0. Candidates: Kokoro (Apache-2.0), Chatterbox (MIT), OpenVoice v2 (MIT); MLX/Metal backends on `macos-gpu`    | Selected in ADR-M7                                                                                                      |
-| Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)        |                                                                                                                         |
-| Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                     | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
-| Notifications  | Telegram Bot API over HTTPS                                                                                            | No SDK; use `fetch`                                                                                                     |
+| Area           | Choice                                                                                                                                                                      | Notes                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Runtime        | Node 22, TypeScript strict, ESM                                                                                                                                             | Same tooling as `template-service-typescript` (ESLint, Prettier, Vitest)                                                |
+| Monorepo       | npm workspaces                                                                                                                                                              | Turborepo only when CI exceeds 10 min (ADR-M8)                                                                          |
+| Local runtime  | Docker Compose (Studio, Postgres, MinIO); launchd (native worker)                                                                                                           | Local stage, §10.1. MinIO is a **development stand-in** for R2 (same S3 API) until CP-1; it is never used in production |
+| Studio API     | Fastify                                                                                                                                                                     | Serves the API and the built web assets from one container                                                              |
+| Studio web     | React, Vite, TanStack Router, TanStack Query                                                                                                                                | React is required by `@remotion/player` (ADR-M4)                                                                        |
+| Schemas        | Zod                                                                                                                                                                         | Single source for the storyboard, scene props, API payloads and job payloads                                            |
+| Database       | Postgres 17 (platform CNPG), Drizzle ORM + drizzle-kit migrations                                                                                                           | Migrations run as a chart migration job                                                                                 |
+| Queue          | pg-boss, inside the Studio's database                                                                                                                                       |                                                                                                                         |
+| Object storage | Cloudflare R2 (free tier: 10 GB) through its S3-compatible API: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`                                                      | Only the Studio holds R2 credentials. Clients get presigned URLs (§9)                                                   |
+| Video          | Remotion (`remotion`, `@remotion/player`, `@remotion/renderer`), FFmpeg                                                                                                     | Remotion licence: free for individuals and companies of up to 3 people. Re-check before selling                         |
+| Transcription  | whisper.cpp (Metal on `macos-gpu`, CPU on `linux-cpu`)                                                                                                                      | Word timestamps, on the worker                                                                                          |
+| Lip-sync       | Rhubarb Lip Sync                                                                                                                                                            | v1.1                                                                                                                    |
+| Voice          | Kokoro-82M (Apache-2.0) for library voices on every runtime; Chatterbox (MIT) as the candidate for the owner's clone, `macos-gpu` only. OpenVoice v2 dropped (Phase 0, T1a) | Draft [ADR-M7](adr/0007-voice-stack.md); final after T1/T2 (V1-27)                                                      |
+| Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)                                                             |                                                                                                                         |
+| Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                                                                          | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
+| Notifications  | Telegram Bot API over HTTPS                                                                                                                                                 | No SDK; use `fetch`                                                                                                     |
 
 ## 3. Components and repo layout
 
@@ -303,7 +303,9 @@ Every job runs in its own temporary working directory, deleted afterwards.
 - **Release:** a tag `media-worker/vX.Y.Z` builds and pushes the image only. There is
   no `-cd` dispatch, because the deployment repo lives in the other org. This
   needs a release workflow variant ⏳ (at the production stage).
-- **Resources:** one job at a time, memory limit about 6Gi ⏳ (from Phase 0).
+- **Resources:** one job at a time, memory limit about 6Gi. Phase 0: the render
+  peaks at 1.2 GB and Kokoro at 4.2 GB; a Chatterbox clone does not fit on CPU
+  (the production gap in `docs/phase0/README.md`).
 - **Volume:** a PVC for the model cache and Codex's `auth.json`. The file is
   writable because Codex refreshes it; the secret only seeds it.
 - **Claude login:** `CLAUDE_CODE_OAUTH_TOKEN`, created with `claude setup-token`.
@@ -368,15 +370,15 @@ database `true`, memory `256Mi / 384Mi`.
 
 ## 11. Non-functional requirements
 
-| ID    | Requirement                                                                                                                                      |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| NFR-1 | Studio memory ≤ 384Mi under normal use (TC-6)                                                                                                    |
-| NFR-2 | ⏳ Final render of a 60 s video ≤ 10 min on `linux-cpu` (measured on both runtimes)                                                              |
-| NFR-3 | ⏳ Global auto, from topic to publish pack, ≤ 60 min per video, excluding usage-limit pauses                                                     |
-| NFR-4 | A worker restart loses no work: heartbeat expiry re-queues jobs, and jobs are idempotent (§4.2)                                                  |
-| NFR-5 | Logs are JSON on stdout. MUST NOT log secrets, prompts at info level, voice data or tokens (platform rule 13)                                    |
-| NFR-6 | Auth readiness: every `/api/**` route except `/health` passes through `apps/studio/src/api/auth.ts`, a no-op in v1. MUST NOT scatter auth checks |
-| NFR-7 | Multi-user readiness: domain tables carry no user assumptions beyond the single owner. v2 may add `owner_id`; do not add it in v1                |
+| ID    | Requirement                                                                                                                                                                                                                                   |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NFR-1 | Studio memory ≤ 384Mi under normal use (TC-6)                                                                                                                                                                                                 |
+| NFR-2 | Final render of a 60 s video ≤ 10 min on `linux-cpu`. Measured in Phase 0 (T4): 69.5 s on `linux-cpu`, 171 s on `macos-gpu`                                                                                                                   |
+| NFR-3 | Global auto, from topic to publish pack, ≤ 60 min per video, excluding usage-limit pauses. Phase 0 estimate from measured parts: ≈ 10 min on `linux-cpu` (Kokoro), ≈ 16 min on `macos-gpu` (clone); measured end to end at the first auto run |
+| NFR-4 | A worker restart loses no work: heartbeat expiry re-queues jobs, and jobs are idempotent (§4.2)                                                                                                                                               |
+| NFR-5 | Logs are JSON on stdout. MUST NOT log secrets, prompts at info level, voice data or tokens (platform rule 13)                                                                                                                                 |
+| NFR-6 | Auth readiness: every `/api/**` route except `/health` passes through `apps/studio/src/api/auth.ts`, a no-op in v1. MUST NOT scatter auth checks                                                                                              |
+| NFR-7 | Multi-user readiness: domain tables carry no user assumptions beyond the single owner. v2 may add `owner_id`; do not add it in v1                                                                                                             |
 
 ## 12. Phase 0: feasibility tests
 
@@ -419,7 +421,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M4 | React over Angular, because Remotion Player is React-only                                                                                                                                                                       | Accepted: [0004](adr/0004-react-for-the-studio-web.md)             |
 | ADR-M5 | Media in Cloudflare R2 (free tier), with TTL through lifecycle rules and presigned URLs only; never in Git, never on a cluster volume; channel export as the backup                                                             | Accepted: [0005](adr/0005-media-in-r2.md)                          |
 | ADR-M6 | Job queue in Postgres (pg-boss), no Redis                                                                                                                                                                                       | Accepted: [0006](adr/0006-job-queue-in-postgres.md)                |
-| ADR-M7 | Voice stack                                                                                                                                                                                                                     | ⏳ PHASE0                                                          |
+| ADR-M7 | Voice stack: Kokoro for library voices, Chatterbox as the clone candidate on `macos-gpu`                                                                                                                                        | Draft: [0007](adr/0007-voice-stack.md); final after T1/T2 (V1-27)  |
 | ADR-M8 | Mono-repo. Revisit triggers: a part needs different visibility (for example private paid features), its own owner or team, or becomes its own product. Extraction with `git filter-repo`, made cheap by the enforced boundaries | Accepted: [0008](adr/0008-mono-repo.md)                            |
 | ADR-M9 | Local-first stage on the owner's Mac (not production-identical, on purpose); production when 24/7 auto mode is needed                                                                                                           | Accepted: [0009](adr/0009-local-first-stage.md)                    |
 
