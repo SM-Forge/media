@@ -27,6 +27,8 @@ COPY --from=build /app/packages/schema/package.json packages/schema/
 COPY --from=build /app/packages/schema/dist packages/schema/dist
 COPY --from=build /app/apps/studio/package.json apps/studio/
 COPY --from=build /app/apps/studio/dist apps/studio/dist
+# SQL migrations, applied by `node dist/main.js migrate` (the chart migration job).
+COPY --from=build /app/apps/studio/drizzle apps/studio/drizzle
 WORKDIR /app/apps/studio
 EXPOSE 8080
 # distroless "nonroot"; numeric so Kubernetes runAsNonRoot can verify it

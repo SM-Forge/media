@@ -16,7 +16,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "npm run build -w @media/schema && drizzle-kit generate",
+    "db:check": "npm run build -w @media/schema && drizzle-kit check"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
