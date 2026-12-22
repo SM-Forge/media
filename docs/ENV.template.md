@@ -1,0 +1,34 @@
+# Environment: every Infisical path, explained
+
+Values never go here, nor anywhere else in Git. Secrets live in the Infisical project `media` (environments `dev`, `staging`, `prod`) under `/<service>/KEY` (platform rule 12). They are injected at start time with `infisical run`; there is never a `.env` file. Before the end-of-v1 checklist (#37), local runs use the non-secret defaults in `compose.yaml`.
+
+## `/media-studio` (the Studio)
+
+| Key                    | What it is                                                                                          | Where it comes from                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `R2_ENDPOINT`          | S3 API endpoint of the account, without the bucket: `https://<account-id>.r2.cloudflarestorage.com` | R2 → the API token page                                |
+| `R2_BUCKET`            | `media-dev` (`dev`), then `media-staging` and `media-prod`                                          | The bucket name; not secret, kept here with the others |
+| `R2_ACCESS_KEY_ID`     | Access key of a token limited to that bucket, Object Read & Write                                   | R2 → Manage R2 API Tokens                              |
+| `R2_SECRET_ACCESS_KEY` | Its secret                                                                                          | Same page, shown once                                  |
+| `WORKER_TOKEN`         | Bearer token the worker presents to the Studio (TRD §4.2)                                           | `openssl rand -hex 32`, never displayed                |
+| `TELEGRAM_BOT_TOKEN`   | The notification bot (FR-NT-1); optional, notifications are off without it                          | @BotFather `/newbot`                                   |
+| `TELEGRAM_CHAT_ID`     | The owner's chat with the bot (a number); set together with the token                               | The bot's `getUpdates`, once                           |
+
+Not in Infisical:
+
+- `DATABASE_URL` is the local Compose default; at the production stage the platform provides it.
+- `STUDIO_PUBLIC_URL` defaults to `http://localhost:8080`; it is not secret.
+- `R2_PUBLIC_ENDPOINT` exists only for MinIO in Compose.
+
+## `/media-worker` (the native worker, `dev` only)
+
+| Key            | What it is                                     |
+| -------------- | ---------------------------------------------- |
+| `WORKER_TOKEN` | The same value as `/media-studio/WORKER_TOKEN` |
+
+The worker never gets the storage keys (TC-3). It reads only this folder:
+`infisical run --env=dev --path=/media-worker -- …`. At the production stage the worker's token comes from the other org's secret manager (TRD §10.3).
+
+## Not secrets, set per host
+
+`STUDIO_URL`, `WORKER_RUNTIME` (`macos-gpu` or `linux-cpu`), `WHISPER_MODEL` (path of `ggml-small.bin`), `WORKDIR_ROOT`, `WORKER_HANDLERS`, `HEARTBEAT_MS`, `LOG_LEVEL`, `PORT`, `HOST`.
