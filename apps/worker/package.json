@@ -15,11 +15,13 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:voice": "vitest run test/voice.test.ts"
+    "test:voice": "vitest run test/voice.test.ts",
+    "test:render": "vitest run test/final.render.test.ts"
   },
   "dependencies": {
     "@media/agents": "*",
     "@media/scenes": "*",
-    "@media/schema": "*"
+    "@media/schema": "*",
+    "@remotion/renderer": "4.0.551"
   }
 }

@@ -1,0 +1,328 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Exec, ProcessRequest } from "@media/agents";
+import { DEFAULT_BRAND_KIT } from "@media/scenes";
+import {
+  narration,
+  StoryboardOutput,
+  type ClaimedJob,
+  type ScriptOutput,
+} from "@media/schema";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  chromeModeFor,
+  createHandlers,
+  finalHandler,
+  JobFailure,
+  moovFirst,
+  mp4Issues,
+  type JobContext,
+  type Probe,
+  type Render,
+  type RenderRequest,
+  type StudioClient,
+} from "../src/index.js";
+import { fixture } from "./helpers.js";
+
+// V1-20: the final render (PRD FR-RD-2) is checked against TRD §8. The
+// ffprobe and EBU R128 outputs are recorded from a real render
+// (test/fixtures/final/README.md); final.render.test.ts runs the real one.
+
+let workdir: string;
+let probe: Probe;
+let ebur: string;
+let script: ScriptOutput;
+let input: Record<string, unknown>;
+beforeAll(async () => {
+  workdir = await mkdtemp(join(tmpdir(), "final-job-"));
+  probe = (await fixture("final/ffprobe")) as Probe;
+  ebur = await readFile(
+    new URL("./fixtures/final/ebur128.txt", import.meta.url),
+    "utf8",
+  );
+  script = (await fixture("script/en-script")) as ScriptOutput;
+  const heard = (
+    (await fixture("voice/whisper-en")) as {
+      transcription: { text: string; offsets: { from: number; to: number } }[];
+    }
+  ).transcription.filter((t) => /\w/.test(t.text));
+  input = {
+    plan: StoryboardOutput.parse(await fixture("storyboard/plan")).plan,
+    script,
+    voice: {
+      audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
+      durationMs: 42_106,
+      integratedLufs: -14.3,
+      longestGapMs: 357,
+      words: narration(script)
+        .split(" ")
+        .map((text, i) => ({
+          text,
+          startMs: heard[i]!.offsets.from,
+          endMs: heard[i]!.offsets.to,
+          highlight: false,
+        })),
+    },
+    brandKit: DEFAULT_BRAND_KIT,
+    zone: { top: 260, bottom: 420, left: 90, right: 150 },
+  };
+});
+afterAll(() => rm(workdir, { recursive: true, force: true }));
+
+const failure = async (p: Promise<unknown>) => {
+  const error = await p.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(JobFailure);
+  return error as JobFailure;
+};
+const streams = (over: Record<string, unknown>[]): Probe => ({
+  ...probe,
+  streams: probe.streams!.map((s, i) => ({ ...s, ...over[i] })),
+});
+
+describe("TRD §8 checks", () => {
+  test("the recorded render passes", () => {
+    expect(mp4Issues(probe, true)).toEqual([]);
+  });
+  test("each deviation is named", () => {
+    expect(
+      mp4Issues(
+        streams([
+          {
+            width: 720,
+            height: 1280,
+            r_frame_rate: "25/1",
+            pix_fmt: "yuvj420p",
+            color_space: undefined,
+          },
+          { sample_rate: "44100", channels: 1 },
+        ]),
+        false,
+      ),
+    ).toEqual([
+      "the video is 720×1280, not 1080×1920",
+      "the frame rate is 25/1, not 30/1",
+      "the video is h264 yuvj420p, not h264 yuv420p",
+      "color_space is unset, not bt709",
+      "the audio is aac 44100 Hz × 1, not aac 48000 Hz stereo",
+      "the moov atom is not at the start (+faststart)",
+    ]);
+    expect(mp4Issues({ streams: [] }, true)).toEqual([
+      "the file has no video stream",
+    ]);
+    expect(mp4Issues({ streams: [probe.streams![0]!] }, true)).toEqual([
+      "the file has no audio stream",
+    ]);
+  });
+  test("+faststart: moov before mdat", async () => {
+    const file = (name: string, text: string) =>
+      writeFile(join(workdir, name), Buffer.from(text, "latin1"));
+    await file("fast.mp4", "....ftyp....moov....mdat....");
+    await file("slow.mp4", "....ftyp....mdat....moov....");
+    await file("bare.mp4", "....ftyp....");
+    expect(await moovFirst(join(workdir, "fast.mp4"))).toBe(true);
+    expect(await moovFirst(join(workdir, "slow.mp4"))).toBe(false);
+    expect(await moovFirst(join(workdir, "bare.mp4"))).toBe(false);
+  });
+  test("Chrome for Testing on macOS, the headless shell elsewhere (T4 finding 1)", () => {
+    expect(chromeModeFor("darwin")).toBe("chrome-for-testing");
+    expect(chromeModeFor("linux")).toBe("headless-shell");
+  });
+});
+
+const MP4 = new TextEncoder().encode("....ftyp....moov....mdat....");
+const ASSET = "6f1c1b7e-0000-4000-8000-0000000000f1";
+const job = (payload: unknown): ClaimedJob => ({
+  id: "6f1c1b7e-0000-4000-8000-000000000041",
+  kind: "final",
+  stepId: "6f1c1b7e-0000-4000-8000-000000000042",
+  stepVersion: 1,
+  attempt: 1,
+  input: payload,
+});
+
+/** FFmpeg and ffprobe as recorded; the remux writes the MP4 the checks read. */
+function tools(over: { probe?: Probe; ebur?: string } = {}) {
+  const calls: ProcessRequest[] = [];
+  const exec: Exec = async (request) => {
+    calls.push(request);
+    const out = {
+      code: 0,
+      stdout: "",
+      stderr: "",
+      timedOut: false,
+      durationMs: 5,
+    };
+    if (request.command === "ffprobe")
+      return { ...out, stdout: JSON.stringify(over.probe ?? probe) };
+    if (request.args.includes("ebur128=peak=true"))
+      return { ...out, stderr: over.ebur ?? ebur };
+    if (request.args.at(-1) === "final.mp4")
+      await writeFile(join(request.cwd, "final.mp4"), MP4);
+    return out;
+  };
+  return Object.assign(exec, { calls });
+}
+function studio() {
+  const calls = { create: [] as unknown[], upload: [] as unknown[] };
+  const client = {
+    assetUrl: async (id: string) => `http://storage/${id}`,
+    createAsset: async (r: unknown) => {
+      calls.create.push(r);
+      return { assetId: ASSET, uploadUrl: "http://storage/put" };
+    },
+    upload: async (url: string, body: Uint8Array, mime: string) => {
+      calls.upload.push([url, body.byteLength, mime]);
+    },
+  } as unknown as StudioClient;
+  return { client, calls };
+}
+const ctx = (client: StudioClient): JobContext => ({
+  workdir,
+  runtime: "linux-cpu",
+  signal: new AbortController().signal,
+  studio: client,
+});
+
+describe("the final job", () => {
+  test("composes the preview's storyboard, renders, remuxes, checks, then uploads the MP4", async () => {
+    const requests: RenderRequest[] = [];
+    const render: Render = async (r) => {
+      requests.push(r);
+    };
+    const exec = tools();
+    const { client, calls } = studio();
+    const result = await finalHandler({ exec, render })(
+      job(input),
+      ctx(client),
+    );
+
+    expect(requests).toHaveLength(1);
+    const props = requests[0]!.inputProps;
+    expect(props.audioSrc).toBe(
+      "http://storage/6f1c1b7e-0000-4000-8000-0000000000a1",
+    );
+    expect(props.storyboard.scenes).toHaveLength(12);
+    expect(props.storyboard.scenes.at(-1)!.endMs).toBe(42_106);
+    expect(props.zone).toEqual(input.zone);
+    expect(requests[0]!.output).toBe(join(workdir, "render.mp4"));
+    expect(exec.calls[0]!.args).toEqual(
+      expect.arrayContaining([
+        "-movflags",
+        "+faststart",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+      ]),
+    );
+    expect(result).toEqual({
+      output: {
+        videoAssetId: ASSET,
+        durationMs: 42_176,
+        integratedLufs: -14,
+        truePeakDb: -10.2,
+      },
+      assetIds: [ASSET],
+    });
+    expect(calls.create).toEqual([
+      {
+        kind: "final",
+        bytes: MP4.byteLength,
+        sha256: createHash("sha256").update(MP4).digest("hex"),
+        mime: "video/mp4",
+        jobId: job(null).id,
+      },
+    ]);
+    expect(calls.upload).toEqual([
+      ["http://storage/put", MP4.byteLength, "video/mp4"],
+    ]);
+  });
+
+  test("a failed render is tried once more; two failures fail the job", async () => {
+    let attempts = 0;
+    const flaky: Render = async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("delayRender timed out at frame 702");
+    };
+    await finalHandler({ exec: tools(), render: flaky })(
+      job(input),
+      ctx(studio().client),
+    );
+    expect(attempts).toBe(2);
+
+    const broken: Render = async () => {
+      throw new Error("Chrome crashed");
+    };
+    const error = await failure(
+      finalHandler({ exec: tools(), render: broken })(
+        job(input),
+        ctx(studio().client),
+      ),
+    );
+    expect([error.reason, error.message]).toEqual([
+      "error",
+      "the render failed twice: Chrome crashed / Chrome crashed",
+    ]);
+  });
+
+  test("an MP4 off the spec fails as invalid output, and nothing is uploaded", async () => {
+    const { client, calls } = studio();
+    const error = await failure(
+      finalHandler({
+        exec: tools({
+          probe: streams([{ pix_fmt: "yuvj420p" }, {}]),
+          ebur: ebur.replace(
+            "-14.0 LUFS\n    Threshold",
+            "-16.4 LUFS\n    Threshold",
+          ),
+        }),
+        render: async () => undefined,
+      })(job(input), ctx(client)),
+    );
+    expect(error.reason).toBe("invalid_output");
+    expect(error.message).toBe(
+      "the video is h264 yuvj420p, not h264 yuv420p; the video is at -16.4 LUFS; the target is -14 ±1",
+    );
+    expect(calls.create).toEqual([]);
+  });
+
+  test("a plan that cannot fit the take, or bad input, fails before rendering", async () => {
+    let rendered = false;
+    const render: Render = async () => {
+      rendered = true;
+    };
+    const short = {
+      ...input,
+      voice: {
+        ...(input.voice as object),
+        durationMs: 5000,
+        words: [{ text: "Three", startMs: 0, endMs: 300, highlight: false }],
+      },
+    };
+    const tooShort = await failure(
+      finalHandler({ exec: tools(), render })(job(short), ctx(studio().client)),
+    );
+    expect(tooShort.reason).toBe("invalid_output");
+    expect(tooShort.message).toMatch(/^the storyboard does not fit the take: /);
+    const bad = await failure(
+      finalHandler({ exec: tools(), render })(job({}), ctx(studio().client)),
+    );
+    expect(bad.message).toMatch(/^invalid final input: /);
+    expect(rendered).toBe(false);
+  });
+
+  test("the registry has the final job only with its tools", () => {
+    expect(createHandlers({})).not.toHaveProperty("final");
+    expect(
+      createHandlers({}, undefined, {
+        exec: tools(),
+        render: async () => undefined,
+      }),
+    ).toHaveProperty("final");
+  });
+});

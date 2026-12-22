@@ -25,6 +25,15 @@ export { storyboardPrompt } from "./prompts/storyboard.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export { voiceHandler, type VoiceTools } from "./voice.js";
+export { finalHandler, type FinalTools } from "./final.js";
+export {
+  chromeModeFor,
+  FRAME_TIMEOUT_MS,
+  remotionRender,
+  type Render,
+  type RenderRequest,
+} from "./render.js";
+export { checkMp4, moovFirst, mp4Issues, type Probe } from "./audio/mp4.js";
 export {
   checkVoice,
   kokoro,

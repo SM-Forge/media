@@ -123,4 +123,21 @@ describe("StudioClient", () => {
       ),
     ).rejects.toThrow(/upload: HTTP 403/);
   });
+  test("assetUrl reads a signed download URL for an asset", async () => {
+    const f = fakeFetch(200, {
+      url: "http://store/get",
+      expiresAt: "2026-12-22T00:00:00.000Z",
+    });
+    expect(
+      await new StudioClient("http://s", "t", f.impl).assetUrl(job.stepId),
+    ).toBe("http://store/get");
+    expect(f.requests[0]!.url).toBe(
+      `http://s/api/worker/assets/${job.stepId}/url`,
+    );
+    await expect(
+      new StudioClient("http://s", "t", fakeFetch(404).impl).assetUrl(
+        job.stepId,
+      ),
+    ).rejects.toThrow();
+  });
 });

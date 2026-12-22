@@ -134,6 +134,8 @@ pre {
 
 /* V1-19: the preview player, at phone width, 9:16. */
 .player {
+  display: block;
+  width: 100%;
   max-width: 360px;
   border-radius: 12px;
   overflow: hidden;

@@ -1,0 +1,152 @@
+import { execFileSync } from "node:child_process";
+import { createReadStream } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execProcess, type Exec } from "@media/agents";
+import { DEFAULT_BRAND_KIT } from "@media/scenes";
+import {
+  FinalOutput,
+  narration,
+  safeZoneFor,
+  StoryboardOutput,
+  type ScriptOutput,
+} from "@media/schema";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  finalHandler,
+  measureTake,
+  polish,
+  remotionRender,
+  type StudioClient,
+} from "../src/index.js";
+import { fixture } from "./helpers.js";
+
+// V1-20 with the real tools: Remotion renders the composed Storyboard from
+// the prebuilt bundle, then FFmpeg and ffprobe check the MP4 against TRD §8.
+// Slow (minutes), so opt-in: MEDIA_RENDER_TEST=1 npm run test:render -w @media/worker
+// (needs `npm run build -w @media/scenes` first). RECORD=<dir> keeps the
+// tools' outputs for the replayed tests in final.test.ts.
+
+const RUN = process.env.MEDIA_RENDER_TEST === "1";
+let dir: string;
+let server: Server;
+let audioUrl: string;
+let durationMs: number;
+
+describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "final-render-"));
+    // A stand-in take: a steady tone, polished to −14 LUFS like a voice.
+    execFileSync(
+      "ffmpeg",
+      [
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=220:d=42.2,tremolo=f=4:d=0.6,volume=0.1",
+        "-ac",
+        "1",
+        "raw.wav",
+      ],
+      { cwd: dir },
+    );
+    await polish(execProcess, dir, "raw.wav", "take.wav");
+    durationMs = (await measureTake(execProcess, dir, "take.wav")).durationMs;
+    server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "audio/wav" });
+      createReadStream(join(dir, "take.wav")).pipe(res);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const address = server.address() as { port: number };
+    audioUrl = `http://127.0.0.1:${address.port}/take.wav`;
+  }, 120_000);
+  afterAll(async () => {
+    server?.close();
+    if (!process.env.RECORD) await rm(dir, { recursive: true, force: true });
+  });
+
+  test("renders the plan with the take into an MP4 that meets TRD §8", async () => {
+    const script = (await fixture("script/en-script")) as ScriptOutput;
+    const { plan } = StoryboardOutput.parse(await fixture("storyboard/plan"));
+    const heard = (
+      (await fixture("voice/whisper-en")) as {
+        transcription: {
+          text: string;
+          offsets: { from: number; to: number };
+        }[];
+      }
+    ).transcription.filter((t) => /\w/.test(t.text));
+    const words = narration(script)
+      .split(" ")
+      .map((text, i) => ({
+        text,
+        startMs: Math.min(heard[i]!.offsets.from, durationMs),
+        endMs: Math.min(heard[i]!.offsets.to, durationMs),
+        highlight: false,
+      }));
+    const record: Record<string, string> = {};
+    const exec: Exec = async (request) => {
+      const result = await execProcess(request);
+      if (request.command === "ffprobe") record.ffprobe = result.stdout;
+      if (request.args.includes("ebur128=peak=true"))
+        record.ebur128 = result.stderr;
+      return result;
+    };
+    const uploads: unknown[] = [];
+    const studio = {
+      assetUrl: async () => audioUrl,
+      createAsset: async (r: unknown) => (
+        uploads.push(r),
+        {
+          assetId: "6f1c1b7e-0000-4000-8000-0000000000f1",
+          uploadUrl: "http://studio/put",
+        }
+      ),
+      upload: async () => undefined,
+    } as unknown as StudioClient;
+    const workdir = await mkdtemp(join(dir, "job-"));
+    const started = Date.now();
+    const result = await finalHandler({ exec, render: remotionRender })(
+      {
+        id: "6f1c1b7e-0000-4000-8000-000000000041",
+        kind: "final",
+        stepId: "6f1c1b7e-0000-4000-8000-000000000042",
+        stepVersion: 1,
+        attempt: 1,
+        input: {
+          plan,
+          script,
+          voice: {
+            audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
+            durationMs,
+            integratedLufs: -14,
+            longestGapMs: 0,
+            words,
+          },
+          brandKit: DEFAULT_BRAND_KIT,
+          zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
+        },
+      },
+      {
+        workdir,
+        runtime: "macos-gpu",
+        signal: new AbortController().signal,
+        studio,
+      },
+    );
+    const output = FinalOutput.parse(result.output);
+    console.log(
+      JSON.stringify({ seconds: (Date.now() - started) / 1000, ...output }),
+    );
+    expect(Math.abs(output.durationMs - durationMs)).toBeLessThan(100);
+    expect(uploads).toHaveLength(1);
+    if (process.env.RECORD)
+      for (const [name, text] of Object.entries(record))
+        await writeFile(join(process.env.RECORD, `${name}.txt`), text);
+  }, 900_000);
+});
