@@ -59,6 +59,20 @@ export type VideoCreate = z.infer<typeof VideoCreate>;
 export const VideoDetail = Video.extend({ steps: z.array(Step) });
 export type VideoDetail = z.infer<typeof VideoDetail>;
 
+/** One line of a step diff (FR-PL-7): kept, added, or removed. */
+export const DiffLine = z.strictObject({
+  op: z.enum(["same", "add", "remove"]),
+  text: z.string(),
+});
+export type DiffLine = z.infer<typeof DiffLine>;
+
+/** `GET /api/steps/:id/diff`: this version's output against the previous version's. */
+export const StepDiff = z.strictObject({
+  previousVersion: z.number().int().min(1).nullable(),
+  lines: z.array(DiffLine),
+});
+export type StepDiff = z.infer<typeof StepDiff>;
+
 export const Health = z.strictObject({ status: z.literal("ok") });
 export const ApiError = z.strictObject({
   error: z.string(),

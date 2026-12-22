@@ -13,6 +13,7 @@ import { ApiContext, type StudioApi } from "./api.js";
 import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
 import { LibraryPage } from "./library.js";
+import { VideoPage } from "./video.js";
 import { VideosPage } from "./videos.js";
 
 function Layout() {
@@ -103,6 +104,11 @@ const videosRoute = createRoute({
   component: VideosPage,
 });
 
+const videoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/videos/$videoId",
+  component: VideoPage,
+});
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/library",
@@ -119,6 +125,7 @@ const routeTree = rootRoute.addChildren([
   newChannelRoute,
   channelRoute,
   videosRoute,
+  videoRoute,
   libraryRoute,
 ]);
 

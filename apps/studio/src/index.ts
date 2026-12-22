@@ -10,3 +10,10 @@ export { ChannelService } from "./channels/service.js";
 export { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
 export { LibraryService } from "./library/service.js";
 export { VideoService } from "./videos/service.js";
+export { PipelineService } from "./pipeline/service.js";
+export {
+  INPUT_BUILDERS,
+  researchInput,
+  type InputBuilder,
+  type InputContext,
+} from "./pipeline/inputs.js";

@@ -3,13 +3,16 @@ import {
   ChannelList,
   LibraryItem,
   LibraryList,
+  StepDiff,
   Video,
+  VideoDetail,
   VideoList,
   type AssetKind,
   type ChannelInput,
   type ChannelSummary,
   type LibraryItemInput,
   type LibraryQuery,
+  type GateAction,
   type VideoCreate,
 } from "@media/schema";
 import { createContext, useContext } from "react";
@@ -49,6 +52,14 @@ export interface StudioApi {
   videos(channelId?: string): Promise<Video[]>;
   /** Starts a video from a manual topic (FR-TP-1); its research job is queued. */
   createVideo(input: VideoCreate): Promise<Video>;
+  /** The video with every version of its steps. */
+  video(id: string): Promise<VideoDetail>;
+  /** A gate action on the latest version of a step (FR-PL-3). */
+  gate(stepId: string, action: GateAction): Promise<VideoDetail>;
+  /** Runs a failed step again (TRD §6). */
+  retryStep(stepId: string): Promise<VideoDetail>;
+  /** A version's output against the previous version's (FR-PL-7). */
+  stepDiff(stepId: string): Promise<StepDiff>;
   /** Every global item, plus one channel's (FR-LIB-1). */
   library(query: LibraryQuery): Promise<LibraryItem[]>;
   /** One item per (kind, key): what the channel (or the global scope) uses. */
@@ -203,6 +214,21 @@ export function createApi(
         VideoList,
       ),
     createVideo: (input) => json("/api/videos", Video, send("POST", input)),
+    video: (id) => json(`/api/videos/${encodeURIComponent(id)}`, VideoDetail),
+    gate: (stepId, action) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/gate`,
+        VideoDetail,
+        send("POST", action),
+      ),
+    retryStep: (stepId) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/retry`,
+        VideoDetail,
+        send("POST", {}),
+      ),
+    stepDiff: (stepId) =>
+      json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
   };
 }
 

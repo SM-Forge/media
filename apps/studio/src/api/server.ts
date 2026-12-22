@@ -5,11 +5,13 @@ import type { Db } from "../db/client.js";
 import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
+import { PipelineService } from "../pipeline/service.js";
 import { VideoService } from "../videos/service.js";
 import { registerAssetRoutes } from "./assets.js";
 import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
+import { registerStepRoutes } from "./steps.js";
 import { registerVideoRoutes } from "./videos.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerAuth, type AuthHook } from "./auth.js";
@@ -110,10 +112,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
       ? new LibraryService(deps.db, { assets: deps.assets, store: deps.store })
       : undefined,
   });
-  registerVideoRoutes(app, {
-    videos:
-      deps.db && deps.jobs ? new VideoService(deps.db, deps.jobs) : undefined,
-  });
+  const pipeline =
+    deps.db && deps.jobs ? new PipelineService(deps.db, deps.jobs) : undefined;
+  const videos =
+    deps.db && pipeline ? new VideoService(deps.db, pipeline) : undefined;
+  registerVideoRoutes(app, { videos });
+  registerStepRoutes(app, { pipeline, videos });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;
 }

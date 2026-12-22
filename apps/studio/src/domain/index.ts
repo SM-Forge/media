@@ -19,3 +19,4 @@ export {
   resolveLibrary,
   type ResolvableItem,
 } from "./library.js";
+export { lineDiff, MAX_DIFF_LINES, outputText } from "./diff.js";
