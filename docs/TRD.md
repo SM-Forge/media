@@ -1,0 +1,444 @@
+# TRD — SM-Forge-Media
+
+```yaml
+doc: TRD
+audience: AI agents (Claude Code, Codex). Human summary: SPEC.md
+version: 0.2
+date: 2026-12-22
+companion: PRD.md       # requirement IDs FR-*, QR-*, C-* are defined there
+status: APPROVED at CP-0 (2026-12-22). ⏳ PHASE0 items wait for the Phase 0 results (§12)
+```
+
+The PRD §0 conventions apply here: RFC 2119 keywords, requirement IDs,
+⏳ PHASE0, ❓ OWNER, and "stop on conflict".
+
+## 1. Hard technical constraints
+
+Breaking one of these needs an ADR.
+
+| ID   | Constraint                                                                                                                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TC-1 | Platform rules apply in full: `platform/plugins/platform-ops/skills/platform-ops/references/rulebook/rules.md` and `naming.md`. Platform changes go through the `platform-ops` skill and its intake.                      |
+| TC-2 | Repos are public (ADR 0013). MUST NOT commit secrets, IP addresses, e-mail addresses, `.env` files, voice samples, scripts, renders or brand kits.                                                                        |
+| TC-3 | The worker MUST NOT accept inbound connections. It only makes outgoing HTTPS calls to the Studio, R2 and public sources.                                                                                                  |
+| TC-4 | The worker MUST NOT connect to Postgres. All its state goes through the Studio API (§4.2).                                                                                                                                |
+| TC-5 | LLM calls MUST go through `AgentRunner` (§4.1). No other code spawns `claude` or `codex`, or calls an LLM.                                                                                                                |
+| TC-6 | The Studio MUST stay within 256Mi request / 384Mi limit. Any rendering, transcoding or model inference in the Studio is forbidden. The Studio MUST NOT proxy media bytes; all media moves through presigned R2 URLs (§9). |
+| TC-7 | Dependencies: only the stack in §2, plus the transitive dependencies of those packages. A new direct dependency needs a justification in its PR, and an ADR if it is runtime-significant.                                 |
+| TC-8 | Voice, TTS and lip-sync models MUST have licences that allow commercial use. **Excluded:** XTTS-v2 (CPML) and F5-TTS weights (CC-BY-NC).                                                                                  |
+| TC-9 | Video work never needs paid APIs in v1 (PRD C-BUD).                                                                                                                                                                       |
+
+## 2. Stack (approved list)
+
+Pin exact versions in the lockfile. Renovate bumps them.
+
+| Area           | Choice                                                                                                                 | Notes                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Runtime        | Node 22, TypeScript strict, ESM                                                                                        | Same tooling as `template-service-typescript` (ESLint, Prettier, Vitest)                                                |
+| Monorepo       | npm workspaces                                                                                                         | Turborepo only when CI exceeds 10 min (ADR-M8)                                                                          |
+| Local runtime  | Docker Compose (Studio, Postgres, MinIO); launchd (native worker)                                                      | Local stage, §10.1. MinIO is a **development stand-in** for R2 (same S3 API) until CP-1; it is never used in production |
+| Studio API     | Fastify                                                                                                                | Serves the API and the built web assets from one container                                                              |
+| Studio web     | React, Vite, TanStack Router, TanStack Query                                                                           | React is required by `@remotion/player` (ADR-M4)                                                                        |
+| Schemas        | Zod                                                                                                                    | Single source for the storyboard, scene props, API payloads and job payloads                                            |
+| Database       | Postgres 17 (platform CNPG), Drizzle ORM + drizzle-kit migrations                                                      | Migrations run as a chart migration job                                                                                 |
+| Queue          | pg-boss, inside the Studio's database                                                                                  |                                                                                                                         |
+| Object storage | Cloudflare R2 (free tier: 10 GB) through its S3-compatible API: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` | Only the Studio holds R2 credentials. Clients get presigned URLs (§9)                                                   |
+| Video          | Remotion (`remotion`, `@remotion/player`, `@remotion/renderer`), FFmpeg                                                | Remotion licence: free for individuals and companies of up to 3 people. Re-check before selling                         |
+| Transcription  | whisper.cpp (Metal on `macos-gpu`, CPU on `linux-cpu`)                                                                 | Word timestamps, on the worker                                                                                          |
+| Lip-sync       | Rhubarb Lip Sync                                                                                                       | v1.1                                                                                                                    |
+| Voice          | ⏳ PHASE0. Candidates: Kokoro (Apache-2.0), Chatterbox (MIT), OpenVoice v2 (MIT); MLX/Metal backends on `macos-gpu`    | Selected in ADR-M7                                                                                                      |
+| Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)        |                                                                                                                         |
+| Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                     | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
+| Notifications  | Telegram Bot API over HTTPS                                                                                            | No SDK; use `fetch`                                                                                                     |
+
+## 3. Components and repo layout
+
+```text
+media/                         # mono-repo SM-Forge/media (ADR-M8)
+├─ apps/studio/                # → container, deployed by the platform (service "studio")
+│   ├─ src/api/                # Fastify routes; src/api/auth.ts = the single auth hook (§11)
+│   ├─ src/web/                # React app
+│   └─ src/domain/             # pipeline state machine, mode resolution, TTL sweeper
+├─ apps/worker/                # native macOS (local, launchd plist in launchd/) AND container image (production), §10
+├─ packages/schema/            # Zod: Storyboard, Channel, Step, Job payloads, API DTOs
+├─ packages/scenes/            # Remotion scene library (global scope, code)
+├─ packages/agents/            # AgentRunner + ClaudeCliRunner + CodexCliRunner
+├─ spikes/                     # Phase 0 only; never imported by apps/ or packages/
+└─ docs/                       # SPEC, PRD, TRD, ROADMAP, adr/
+```
+
+Rules (enforced in CI with ESLint `no-restricted-imports`, so a violation fails the build):
+
+- `packages/*` MUST NOT import from `apps/*`.
+- `apps/worker` MUST NOT import Studio code; it shares only `packages/*`.
+- Channel-scoped **scenes** are code too. They live in `packages/scenes/channels/<channel-slug>/`
+  and must not contain personal data. Every other channel-scoped item kind is
+  data (database + R2).
+- Every app and package has its own `AGENTS.md` (scope, local commands,
+  invariants). An agent works inside one folder per task, unless the task says
+  otherwise.
+- Tags are per service: `studio/vX.Y.Z`, `worker/vX.Y.Z` (platform `naming.md`).
+
+## 4. Interfaces
+
+### 4.1 AgentRunner (`packages/agents`)
+
+```ts
+export type AgentId = "claude-cli" | "codex-cli"; // "claude-api" reserved for v2
+export interface AgentTask<T> {
+  kind: string; // e.g. "script", "storyboard"
+  prompt: string;
+  cwd: string; // isolated temp workdir per job
+  readOnlyPaths?: string[]; // e.g. app repo for promos (FR-TP-3)
+  outputSchema: z.ZodType<T>; // output MUST validate or the run fails
+  timeoutMs: number;
+}
+export type AgentResult<T> =
+  | { ok: true; output: T; agent: AgentId; durationMs: number }
+  | { ok: false; reason: "usage_limit"; agent: AgentId; resetsAt?: string }
+  | {
+      ok: false;
+      reason: "invalid_output" | "timeout" | "error";
+      agent: AgentId;
+      detail: string;
+    };
+export interface AgentRunner {
+  id: AgentId;
+  run<T>(task: AgentTask<T>): Promise<AgentResult<T>>;
+}
+```
+
+- **Fallback order:** a per-channel setting, `["claude-cli", "codex-cli"]` by
+  default. When one agent returns `usage_limit`, try the next. When all are
+  limited, the job goes to `paused_usage_limit` until the earliest `resetsAt`
+  (FR-NT-1).
+- Usage-limit detection depends on CLI output. Keep the matching patterns in one
+  file, with tests that use recorded CLI outputs.
+- The runner MUST NOT pass secrets in prompts or arguments, and MUST NOT log
+  prompts at info level.
+
+### 4.2 Worker ↔ Studio API (pull-based)
+
+Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
+`infisical:/media/prod/studio#WORKER_TOKEN`.
+
+| Method & path                         | Purpose                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `POST /api/worker/jobs/claim`         | Long-poll for up to 30 s. Returns `200 {job}` or `204`                                        |
+| `POST /api/worker/jobs/:id/heartbeat` | Every 30 s. Missing heartbeats for 2 min → the job is re-queued                               |
+| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema            |
+| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?}`                                                             |
+| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min |
+| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                            |
+
+- A job is idempotent on `(stepId, stepVersion)`. A duplicate `complete` is a
+  no-op.
+- On `complete`, the Studio HEADs every asset in `assetIds`. A missing object
+  or a size mismatch rejects the completion.
+- The worker never holds R2 credentials.
+
+The browser uses the same pattern: `GET /api/assets/:id/url` for playback
+(Remotion Player, downloads) and `POST /api/assets` for owner uploads
+(references, voice samples).
+
+### 4.3 Storyboard (`packages/schema`), sketch
+
+```ts
+Storyboard = {
+  schemaVersion: 1,
+  channelId: string, language: "en" | "fr",
+  width: 1080, height: 1920, fps: 30,
+  audio: { assetId: string, durationMs: number },
+  captions: { style: string /* library key */, words: { text: string, startMs: number, endMs: number, highlight: boolean }[] },
+  scenes: { id: string, scene: `${string}@${number}` /* key@version */, startMs: number, endMs: number, props: unknown /* validated by the scene's propsSchema */ }[],
+  music?: { item: string, gainDb: number },
+}
+```
+
+Invariants (all tested):
+
+- The scenes are contiguous, start at 0 and end at `audio.durationMs`.
+- Each scene's duration is within that scene's `[minMs, maxMs]`.
+- `props` validate against that scene's `propsSchema`.
+- Caption words are monotonic and lie within the audio.
+
+### 4.4 Scene contract (`packages/scenes`)
+
+Every scene exports:
+
+```ts
+{ key: string, version: number, propsSchema: z.ZodType, component: React.FC<Props>, minMs: number, maxMs: number, description: string /* for the agent's catalogue */ }
+```
+
+- Scenes MUST read colours and fonts from the brand-kit context. MUST NOT
+  hardcode them.
+- An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
+  never the source code.
+
+## 5. Data model (Drizzle; key fields only)
+
+| Table          | Key fields                                                                                                                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`     | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                      |
+| `channel`      | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `archived_at` |
+| `library_item` | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                          |
+| `video`        | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `created_at`                                                                                                               |
+| `step`         | `id`, `video_id`, `kind`, `version`, `status`, `mode_override null`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                |
+| `asset`        | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                     |
+| pg-boss schema | Managed by pg-boss; job payload = `{stepId, stepVersion}`                                                                                                                                                      |
+
+## 6. Step state machine (`apps/studio/src/domain`)
+
+| From                 | Event                                        | To                       |
+| -------------------- | -------------------------------------------- | ------------------------ |
+| `pending`            | queued                                       | `running`                |
+| `running`            | complete, effective mode `manual`            | `waiting_owner`          |
+| `running`            | complete, effective mode `auto`              | `approved`               |
+| `running`            | fail after retries                           | `failed`                 |
+| `running`            | all agents limited                           | `paused_usage_limit`     |
+| `paused_usage_limit` | resetsAt reached                             | `running`                |
+| `waiting_owner`      | approve or edit                              | `approved`               |
+| `waiting_owner`      | regenerate (comment)                         | `pending` (new version)  |
+| `waiting_owner`      | reject                                       | video becomes `rejected` |
+| `failed`             | owner retries                                | `pending`                |
+| `approved`           | an upstream step gets a new approved version | `stale`, then `pending`  |
+
+- Mode resolution: see PRD FR-PL-4. Implement it as a pure function and test it
+  exhaustively.
+- Retries: 2 automatic retries with exponential backoff, then `failed`.
+- `preview` is a gate with no job. The output is the approved storyboard plus
+  the voice, and it renders in the browser.
+
+## 7. Worker pipeline per job kind
+
+| Job kind            | Does                                                                                                                                    | Output                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `research`          | AgentRunner; read-only web and repo access                                                                                              | Brief, with source URLs       |
+| `script`            | AgentRunner                                                                                                                             | Script plus 2–3 hooks         |
+| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                      | Validated Storyboard (§4.3)   |
+| `voice`             | TTS / clone, then the FFmpeg polish chain (PRD FR-VO-2), then whisper.cpp                                                               | Audio asset plus word timings |
+| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                         | MP4 asset                     |
+| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice) | Zip asset                     |
+| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                             | Topic list                    |
+
+Every job runs in its own temporary working directory, deleted afterwards.
+
+## 8. Output specification
+
+- Video: 1080×1920, 30 fps, H.264 (yuv420p, `+faststart`), AAC 48 kHz
+  stereo, −14 LUFS integrated (±1), true peak ≤ −1 dBTP.
+- Safe zones: one config per platform (px margins: top, bottom, left, right);
+  captions and key text MUST stay inside the intersection of the channel's
+  platform safe zones. Defaults ⏳ are measured from each platform's current UI
+  during v1, not guessed.
+- Length: 30–90 s. Scene duration defaults to 1.5–6 s; STYLE.md may tighten it.
+
+## 9. Storage and TTL
+
+| Asset kind                                             | TTL class              | Object key prefix |
+| ------------------------------------------------------ | ---------------------- | ----------------- |
+| `reference`, `voice_sample`, `brand`, `channel_export` | `keep` (owner deletes) | `keep/`           |
+| `voice_take`, `frames`                                 | `14d`                  | `ttl-14d/`        |
+| `final`, `publish_pack`                                | `60d`                  | `ttl-60d/`        |
+
+- **Location:** Cloudflare R2. Use one private bucket per environment:
+  `media-staging` and `media-prod` (❓ OWNER may rename). Object key:
+  `<prefix><channelSlug>/<assetId>`.
+- **Expiry:** R2 lifecycle rules delete objects under `ttl-14d/` and `ttl-60d/`
+  by age. A daily Studio job deletes the `asset` rows whose `expires_at` has
+  passed. The Studio never deletes `keep/` objects, except on an explicit owner
+  action.
+- **Capacity guard:** the Studio tracks the total `bytes`, and sends a Telegram
+  alert at 8 GB (80% of the free tier). Estimate at 2 videos/day: about
+  3–4 GB steady state.
+- **Bucket CORS:** allow `GET` and `PUT` from the Studio origins only (prod and
+  staging hostnames).
+- **Presigned URLs** are valid for at most 15 min, and are never logged
+  (NFR-5).
+- The Studio is stateless (no volume), so the shared app chart needs no change.
+
+## 10. Hosting, stages and platform integration
+
+### 10.1 Stages
+
+|                   | Local stage (now)                                                                                                                                                                                                                                                                       | Production stage (later)                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Studio + Postgres | Docker Compose on the owner's Mac (M5, 24 GB)                                                                                                                                                                                                                                           | M1 cluster (SM-Forge platform), namespace `media-prod` (and `media-staging`)       |
+| Worker            | **Native macOS**, under the dedicated user `media-worker`, as a launchd service, `WORKER_RUNTIME=macos-gpu` (MLX/Metal)                                                                                                                                                                 | Homelab K3s (another org owned by the owner), container `WORKER_RUNTIME=linux-cpu` |
+| Media             | MinIO container until CP-1, then R2 bucket `media-dev` (V1-28)                                                                                                                                                                                                                          | R2 buckets `media-staging`, `media-prod`                                           |
+| Secrets           | Until CP-1: none needed. Local-only containers use non-secret dev defaults written in the Compose file (for example the local Postgres password), never reused anywhere. From CP-1: Infisical project `media`, env `dev`, injected with `infisical run --env=dev -- …` (no `.env` file) | Studio: Infisical `media` staging/prod. Worker: the other org's secret manager     |
+| Access            | `localhost` only                                                                                                                                                                                                                                                                        | Netbird                                                                            |
+
+- **When to move to production:** the owner decides; the usual trigger is
+  wanting 24/7 auto mode. The local stage is **not** production-identical, on
+  purpose.
+- **Runtime abstraction:** voice, transcription and encoding engines choose
+  their backend from `WORKER_RUNTIME`. Code paths MUST work on both runtimes;
+  CI tests `linux-cpu`. Phase 0 measures both (§12).
+
+### 10.2 Security of the local native worker
+
+- The worker MUST run as the macOS user `media-worker`: its own home folder, no
+  read access to the owner's home, its own `claude` and `codex` logins.
+- Every agent run MUST:
+  - use its own temporary working directory
+  - be sandboxed by the CLI, writing only inside that directory
+  - get only the tools its job kind needs
+
+  Verify the sandbox and permission flags against the installed CLI versions.
+
+- **Until CP-1 the `media-worker` user does not exist.** The worker then runs in
+  the owner's account on **trusted inputs only**: no live web fetching, and
+  research is tested on recorded fixtures. Live web research is enabled only
+  after the move to `media-worker` (V1-26).
+- ⏳ T6 (V1-26) verifies that the GPU is usable from a launchd service running
+  as `media-worker`.
+
+### 10.3 Production worker (homelab K3s)
+
+- **Image:** built by SM-Forge CI (multi-arch) and published publicly as
+  `ghcr.io/sm-forge/media-worker`.
+- **Deployment state:** a **private** repo in the other org pins the image
+  digest. Renovate there opens update PRs. **No fork** of the source.
+- **Release:** a tag `worker/vX.Y.Z` builds and pushes the image only. There is
+  no `-cd` dispatch, because the deployment repo lives in the other org. This
+  needs a release workflow variant ⏳ (at the production stage).
+- **Resources:** one job at a time, memory limit about 6Gi ⏳ (from Phase 0).
+- **Volume:** a PVC for the model cache and Codex's `auth.json`. The file is
+  writable because Codex refreshes it; the secret only seeds it.
+- **Claude login:** `CLAUDE_CODE_OAUTH_TOKEN`, created with `claude setup-token`.
+- **NetworkPolicy:**
+  - ingress: deny all
+  - egress: DNS; internet except `10.0.0.0/8`, `172.16.0.0/12`,
+    `192.168.0.0/16` and `100.64.0.0/10`; plus the platform's Netbird
+    peer `/32`. The IP is allowed here because the repo is private.
+- **Netbird:** the homelab VM peer gets a policy to the platform group on TCP
+  443 only. The VM receives the DNS zone `s.mustapha.fyi`. Nothing goes from the
+  platform to the homelab (platform ADR 0008).
+- **Accepted risk AR-1:** other pods on the homelab VM can reach the Studio UI
+  (no auth in v1). The owner accepted it on 2026-12-22. Revisit when the
+  homelab runs untrusted workloads. No Proxmox firewall rule is needed.
+
+### 10.4 Platform procedure, split (approved by the owner)
+
+Confirmed intake answers for the `project` phase: `project.name=media`;
+`project.description="Personal studio that produces short vertical videos from
+a topic"`; `project.environments=[staging, prod]` (Infisical also has `dev`,
+used locally only); `project.repoLayout=mono`.
+
+| Step (`add-a-project.md`)                                                                                                                               | When             | Who                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------- |
+| 1. Add `media` to the org custom property `project`                                                                                                     | now              | agent, after the owner's explicit yes |
+| 2. Infisical project `media` with envs `dev`, `staging`, `prod`                                                                                         | now              | owner                                 |
+| 4. Public mono-repo `SM-Forge/media` from `template-service-typescript` (properties `project=media`, `repo-kind=service`, topic `project-media`; Sonar) | now              | agent, after the owner's explicit yes |
+| 3. `gitops/projects/media/project.yaml` (namespaces, database)                                                                                          | production stage | agent (platform PR)                   |
+| 5. DNS records                                                                                                                                          | production stage | owner                                 |
+| Service intake for `studio` (draft below)                                                                                                               | production stage | agent + owner                         |
+
+Service intake draft for `studio` (to confirm at the production stage):
+`typescript`, `sourcePath=apps/studio`, exposed, port `8080`, `/health`,
+database `true`, memory `256Mi / 384Mi`.
+
+**Platform changes needed at the production stage:**
+
+| ID   | Change                                                                                                                                                             | Who                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                            | owner               |
+| PC-2 | Infisical `media` staging/prod, `/studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`. Never shown to agents | owner               |
+| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                | agent (platform PR) |
+| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                | owner               |
+
+## 11. Non-functional requirements
+
+| ID    | Requirement                                                                                                                                      |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| NFR-1 | Studio memory ≤ 384Mi under normal use (TC-6)                                                                                                    |
+| NFR-2 | ⏳ Final render of a 60 s video ≤ 10 min on `linux-cpu` (measured on both runtimes)                                                              |
+| NFR-3 | ⏳ Global auto, from topic to publish pack, ≤ 60 min per video, excluding usage-limit pauses                                                     |
+| NFR-4 | A worker restart loses no work: heartbeat expiry re-queues jobs, and jobs are idempotent (§4.2)                                                  |
+| NFR-5 | Logs are JSON on stdout. MUST NOT log secrets, prompts at info level, voice data or tokens (platform rule 13)                                    |
+| NFR-6 | Auth readiness: every `/api/**` route except `/health` passes through `apps/studio/src/api/auth.ts`, a no-op in v1. MUST NOT scatter auth checks |
+| NFR-7 | Multi-user readiness: domain tables carry no user assumptions beyond the single owner. v2 may add `owner_id`; do not add it in v1                |
+
+## 12. Phase 0: feasibility tests
+
+- **Where:** in `spikes/`. These are throw-away tests; production code never
+  imports them.
+- **Record:** each test writes its results to `docs/phase0/T<n>.md`: command,
+  tool versions, runtime, peak memory, wall time, verdict.
+- **Runtimes:** every test runs on `macos-gpu` (the owner's Mac, native,
+  owner's account, trusted inputs only). T1a and T4 also run on `linux-cpu`:
+  a Docker container capped at 4 CPUs and 6 GB, approximating the homelab VM.
+  ⏳ A final check on the homelab VM itself happens at the production stage
+  (PR-05).
+- **No blocking owner step.** Objective gates are checked automatically. The
+  report (P0-05) is posted for the owner to read when they like. Only a failed
+  objective gate needs the owner.
+
+| ID      | Test                                                                      | When               | Pass criteria                                                                                                      |
+| ------- | ------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| T5      | Agents: 10 script→storyboard runs per CLI                                 | Phase 0 (P0-02)    | ≥ 9/10 validate on the first or second try; the measured usage projects to 2 videos/day within Pro and Plus limits |
+| T4      | Render: a 60 s motion-graphics storyboard built from 6–8 prototype scenes | Phase 0 (P0-03)    | ≤ 10 min on `linux-cpu`, recorded on both runtimes; no out-of-memory                                               |
+| T1a     | Voice engines with **stock voices**, EN and FR                            | Phase 0 (P0-04)    | ≤ 5 min of generation per 60 s of audio on `macos-gpu`; recorded on `linux-cpu`; samples kept outside Git          |
+| T6      | Worker as the `media-worker` user under launchd, with the GPU (§10.2)     | After CP-1 (V1-26) | Voice generation runs on the GPU from that context                                                                 |
+| T1 / T2 | The owner's clone: EN approaches (FR-VO-4) and FR polished (FR-VO-3)      | After CP-1 (V1-27) | The owner says "would post" in a blind listening test                                                              |
+| T3      | Avatar: 2D SVG character + Rhubarb + Remotion                             | v1.1 (V11-02)      | Mouth sync within 1 frame; the owner approves the look                                                             |
+
+**Exit of Phase 0 (P0-05):**
+
+- An engine shortlist (draft ADR-M7). The final ADR-M7 comes after T1/T2.
+- NFR-2 and NFR-3 get their measured values, per runtime.
+- The production gap is recorded: whether `linux-cpu` is enough, or the
+  production stage needs a GPU option (decided at that stage).
+
+## 13. ADR backlog (project ADRs go in `docs/adr/`; platform ones in the `platform` repo)
+
+| ID     | Decision                                                                                                                                                                                                                        | Status              |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| ADR-M1 | LLMs through the CLIs on subscriptions, behind AgentRunner. ⏳ Verify the terms for commercial use; assume API keys are needed if the product is sold                                                                           | to write            |
+| ADR-M2 | Worker: pull-only, no DB access; native `macos-gpu` in the local stage; in production, the homelab K3s through the other org's process, with the image shared (not a fork)                                                      | to write (and PC-3) |
+| ADR-M3 | Storyboards are data, scenes are versioned code; no ad-hoc scene code during runs                                                                                                                                               | to write            |
+| ADR-M4 | React over Angular, because Remotion Player is React-only                                                                                                                                                                       | to write            |
+| ADR-M5 | Media in Cloudflare R2 (free tier), with TTL through lifecycle rules and presigned URLs only; never in Git, never on a cluster volume; channel export as the backup                                                             | to write            |
+| ADR-M6 | Job queue in Postgres (pg-boss), no Redis                                                                                                                                                                                       | to write            |
+| ADR-M7 | Voice stack                                                                                                                                                                                                                     | ⏳ PHASE0           |
+| ADR-M8 | Mono-repo. Revisit triggers: a part needs different visibility (for example private paid features), its own owner or team, or becomes its own product. Extraction with `git filter-repo`, made cheap by the enforced boundaries | to write            |
+| ADR-M9 | Local-first stage on the owner's Mac (not production-identical, on purpose); production when 24/7 auto mode is needed                                                                                                           | to write            |
+
+## 14. Testing requirements
+
+| ID   | Requirement                                                                                                                                                 |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TS-1 | Unit tests (Vitest) for mode resolution, state transitions, TTL rules and library resolution, with 100% branch coverage on `src/domain`                     |
+| TS-2 | Contract tests: every storyboard invariant in §4.3; every scene's `propsSchema` against its default props                                                   |
+| TS-3 | Scene snapshots: `renderStill` at fixed frames, compared with stored PNGs within a pixel-diff tolerance. Updating a snapshot needs an explanation in the PR |
+| TS-4 | AgentRunner adapters are tested against **recorded** CLI outputs (fixtures), including the usage-limit case. CI never calls a real CLI                      |
+| TS-5 | The company CI pipeline (lint, tests, coverage, SonarCloud quality gate, gitleaks) MUST pass; it MUST NOT be weakened                                       |
+
+## 15. Documentation map
+
+Do not create docs outside this map without an ADR. Decided 2026-12-22.
+
+| File                                             | Audience            | Purpose                                                                                                                                                                                                                  | Created               |
+| ------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| `docs/SPEC.md`                                   | Owner (human first) | Summary of PRD + TRD                                                                                                                                                                                                     | done                  |
+| `docs/PRD.md`                                    | Agents              | What and why; requirement IDs                                                                                                                                                                                            | done                  |
+| `docs/TRD.md`                                    | Agents              | How; it also holds architecture, data flow, the plain-English model (§1–§3) and the approved stack (§2)                                                                                                                  | done                  |
+| `docs/adr/NNNN-*.md`                             | Agents              | One decision per file (company ADR format); the backlog is in §13                                                                                                                                                        | as decisions are made |
+| `docs/ROADMAP.md`                                | Agents              | Rules, the **handover block** (Now / Next / Waiting / Last session), owner checkpoints, milestones. **Tasks are not here**                                                                                               | done                  |
+| GitHub Issues + Project "SM-Forge Media"         | Agents + owner      | **Source of truth for tasks:** one issue per task, milestones M0–M5, labels (`owner-action`, `checkpoint`, `phase0`, `ai-regression`, `area:*`), dependencies                                                            | done                  |
+| `AGENTS.md` + `CLAUDE.md` (a pointer)            | Agents              | Conventions; hard constraints (links to §1); definition of done; dependency rule (TC-7); every commit carries a `Co-Authored-By:` trailer naming its model (Claude **and** Codex); rollback = platform `release-flow.md` | at repo creation      |
+| `.github/pull_request_template.md`               | Agents + owner      | Verification checklist, filled in on every PR                                                                                                                                                                            | at repo creation      |
+| `.claude/settings.json` deny rules, `CODEOWNERS` | Tooling             | Enforce the constraints instead of only describing them                                                                                                                                                                  | at repo creation      |
+| `docs/ENV.template.md`                           | Agents + owner      | Each Infisical path, explained in plain English. **Never values**                                                                                                                                                        | with the first secret |
+
+**Not created, and why:**
+
+| Not created                                                        | Covered by                                                                       |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| BUGS                                                               | GitHub Issues with the label `ai-regression`; lessons go into AGENTS.md as rules |
+| DIFFS                                                              | Git history and merged PRs                                                       |
+| MODELS                                                             | Commit trailers                                                                  |
+| ROLLBACK                                                           | Platform `release-flow.md`                                                       |
+| DEPENDENCIES                                                       | The lockfile + TC-7                                                              |
+| CONSTRAINTS, CHECKLIST, FLOW, MENTAL-MODEL, ARCHITECTURE, HANDOVER | Merged into the files above                                                      |
