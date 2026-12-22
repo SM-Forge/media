@@ -114,8 +114,21 @@ describe("Channel (PRD FR-CH-1)", () => {
 describe("steps", () => {
   test("a topic is text, a URL or an app reference (FR-TP-1)", () => {
     expect(
-      TopicInput.safeParse({ type: "app", repo: "../my-app" }).success,
+      TopicInput.safeParse({ type: "app", repo: "/srv/repos/my-app" }).success,
     ).toBe(true);
+    expect(
+      TopicInput.safeParse({
+        type: "app",
+        repo: "https://github.com/example/app",
+      }).success,
+    ).toBe(true);
+    // A relative path depends on where the worker runs: refused at once.
+    expect(
+      TopicInput.safeParse({ type: "app", repo: "../my-app" }).success,
+    ).toBe(false);
+    expect(
+      TopicInput.safeParse({ type: "url", url: "ftp://example.com/x" }).success,
+    ).toBe(false);
     expect(
       TopicInput.safeParse({ type: "url", url: "https://example.com" }).success,
     ).toBe(true);

@@ -1,12 +1,32 @@
 import { z } from "zod";
-import { Id, Mode, Platform, StepKind, StepStatus } from "./common.js";
+import {
+  AgentId,
+  Id,
+  Language,
+  Mode,
+  Platform,
+  StepKind,
+  StepStatus,
+} from "./common.js";
 import { CaptionWord, Storyboard } from "./storyboard.js";
 
-/** PRD FR-TP-1: free text, a URL, or an app reference (repo path or URL, read-only). */
+/** PRD FR-TP-1: free text, a URL, or an app reference (an absolute repo path, or a repo URL; read-only). */
 export const TopicInput = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("text"), text: z.string().min(3).max(500) }),
-  z.strictObject({ type: z.literal("url"), url: z.url() }),
-  z.strictObject({ type: z.literal("app"), repo: z.string().min(1) }),
+  z.strictObject({
+    type: z.literal("url"),
+    url: z.url({ protocol: /^https?$/ }),
+  }),
+  z.strictObject({
+    type: z.literal("app"),
+    repo: z
+      .string()
+      .max(500)
+      .regex(
+        /^(\/\S.*|https:\/\/\S+)$/,
+        "an absolute repo path or an https:// repo URL",
+      ),
+  }),
 ]);
 export type TopicInput = z.infer<typeof TopicInput>;
 
@@ -15,17 +35,118 @@ export const TopicOutput = z.strictObject({
   topic: TopicInput,
 });
 
-/** PRD FR-RS-1: key facts with sources, an angle, and the claims to avoid. */
-export const ResearchBrief = z.strictObject({
+/** What the research job gets (TRD §7): the topic, the channel's language and agent order, and an owner comment on regeneration. */
+export const ResearchInput = z.strictObject({
+  title: z.string().min(1).max(120),
+  topic: TopicInput,
+  language: Language,
+  agentOrder: z.array(AgentId).min(1),
+  comment: z.string().min(1).nullable(),
+});
+export type ResearchInput = z.infer<typeof ResearchInput>;
+
+/** A fact's source: a public http(s) URL, or `repo:<path>` for a file of the app repo (FR-TP-3). */
+export const FactSource = z.union([
+  z.url({ protocol: /^https?$/ }),
+  z
+    .string()
+    .regex(/^repo:[^\s/][^\s]*$/, "expected repo:<path inside the repo>"),
+]);
+
+/** PRD FR-TP-3: what an app promo is about, read from the app repo. */
+export const AppProfile = z.strictObject({
+  features: z.array(z.string().min(1)).min(1),
+  benefits: z.array(z.string().min(1)).min(1),
+  targetUser: z.string().min(1),
+  keyScreens: z.array(z.string().min(1)),
+});
+export type AppProfile = z.infer<typeof AppProfile>;
+
+const briefShape = {
   topic: z.string().min(1),
   angle: z.string().min(1),
   facts: z
-    .array(z.strictObject({ claim: z.string().min(1), source: z.url() }))
+    .array(z.strictObject({ claim: z.string().min(1), source: FactSource }))
     .min(1),
   avoid: z.array(z.string().min(1)),
-});
+};
+
+/**
+ * The numbers in a text, as digit strings with their separators removed, so
+ * "1,250", "1.250" and "1250" match each other. Used to trace every number
+ * back to a sourced fact (PRD FR-RS-1).
+ */
+export function numbersIn(text: string): string[] {
+  return [...text.matchAll(/\d(?:[\d.,]*\d)?/g)].map((m) =>
+    m[0].replace(/[.,]/g, ""),
+  );
+}
+
+/**
+ * PRD FR-RS-1: every number the brief states outside its facts (the angle,
+ * the app profile) must appear in a fact, and every fact has a source. The
+ * claims to avoid are exempt: they are what the video must not say.
+ */
+export function unsourcedNumbers(brief: {
+  angle: string;
+  facts: readonly { claim: string }[];
+  app?: AppProfile | undefined;
+}): { path: (string | number)[]; number: string }[] {
+  const sourced = new Set(brief.facts.flatMap((f) => numbersIn(f.claim)));
+  const texts: { path: (string | number)[]; text: string }[] = [
+    { path: ["angle"], text: brief.angle },
+  ];
+  if (brief.app) {
+    const { features, benefits, targetUser, keyScreens } = brief.app;
+    for (const [key, list] of [
+      ["features", features],
+      ["benefits", benefits],
+      ["keyScreens", keyScreens],
+    ] as const)
+      list.forEach((text, i) => texts.push({ path: ["app", key, i], text }));
+    texts.push({ path: ["app", "targetUser"], text: targetUser });
+  }
+  return texts.flatMap(({ path, text }) =>
+    numbersIn(text)
+      .filter((n) => !sourced.has(n))
+      .map((number) => ({ path, number })),
+  );
+}
+
+function checkNumbers(
+  brief: Parameters<typeof unsourcedNumbers>[0],
+  ctx: z.core.$RefinementCtx,
+): void {
+  for (const { path, number } of unsourcedNumbers(brief))
+    ctx.addIssue({
+      code: "custom",
+      path,
+      message: `the number ${number} is not in any sourced fact`,
+    });
+}
+
+/** PRD FR-RS-1: key facts with sources, an angle, and the claims to avoid; an app promo adds its app profile. */
+export const ResearchBrief = z
+  .strictObject({ ...briefShape, app: AppProfile.optional() })
+  .superRefine(checkNumbers);
 export type ResearchBrief = z.infer<typeof ResearchBrief>;
 
+/** The brief asked of an agent for a text or URL topic: no app profile. */
+export const TopicResearchBrief = z
+  .strictObject(briefShape)
+  .superRefine(checkNumbers);
+
+/** The brief asked of an agent for an app promo: the app profile is required (FR-TP-3). */
+export const AppResearchBrief = z
+  .strictObject({ ...briefShape, app: AppProfile })
+  .superRefine(checkNumbers);
+
+/** The output schema of a research run: both are valid `ResearchBrief`s. */
+export function researchBriefFor(
+  topic: TopicInput,
+): typeof TopicResearchBrief | typeof AppResearchBrief {
+  return topic.type === "app" ? AppResearchBrief : TopicResearchBrief;
+}
 export const SECTION_KINDS = [
   "hook",
   "context",

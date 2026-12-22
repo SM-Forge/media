@@ -9,13 +9,16 @@ export {
 } from "./config.js";
 export {
   JobFailure,
-  defaultHandlers,
   noopHandlers,
   type HandlerRegistry,
   type JobContext,
   type JobHandler,
 } from "./handlers.js";
+export { runAgent, type Runners } from "./agent.js";
 export { jsonLog, silentLog, type Log } from "./log.js";
+export { researchPrompt } from "./prompts/research.js";
+export { createHandlers } from "./registry.js";
+export { RESEARCH_TIMEOUT_MS, researchHandler } from "./research.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export {
   DEFAULT_USAGE_LIMIT_PAUSE_MS,
