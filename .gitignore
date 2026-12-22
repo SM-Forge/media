@@ -21,3 +21,8 @@ renders/
 # Local environment files: secrets come from Infisical, never from files.
 .env
 .env.*
+
+# Local tool caches and outputs (also in spikes/.gitignore; repeated here for Prettier).
+.venv/
+spikes/out/
+spikes/.cache/
