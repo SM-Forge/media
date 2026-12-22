@@ -54,7 +54,7 @@ function sorted(value: unknown): unknown {
   if (value && typeof value === "object")
     return Object.fromEntries(
       Object.keys(value)
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .map((k) => [k, sorted((value as Record<string, unknown>)[k])]),
     );
   return value;
