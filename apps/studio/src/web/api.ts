@@ -3,13 +3,14 @@ import {
   ChannelList,
   LibraryItem,
   LibraryList,
+  Video,
   VideoList,
   type AssetKind,
   type ChannelInput,
   type ChannelSummary,
   type LibraryItemInput,
   type LibraryQuery,
-  type Video,
+  type VideoCreate,
 } from "@media/schema";
 import { createContext, useContext } from "react";
 
@@ -46,6 +47,8 @@ export interface StudioApi {
   uploadAsset(kind: AssetKind, file: Blob, channelId?: string): Promise<string>;
   assetUrl(id: string): Promise<string>;
   videos(channelId?: string): Promise<Video[]>;
+  /** Starts a video from a manual topic (FR-TP-1); its research job is queued. */
+  createVideo(input: VideoCreate): Promise<Video>;
   /** Every global item, plus one channel's (FR-LIB-1). */
   library(query: LibraryQuery): Promise<LibraryItem[]>;
   /** One item per (kind, key): what the channel (or the global scope) uses. */
@@ -199,6 +202,7 @@ export function createApi(
           : "/api/videos",
         VideoList,
       ),
+    createVideo: (input) => json("/api/videos", Video, send("POST", input)),
   };
 }
 

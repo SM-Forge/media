@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
+import { NewVideo } from "./new-video.js";
 import { QueryState } from "./status.js";
 
 const route = getRouteApi("/videos");
@@ -53,6 +54,13 @@ export function VideosPage() {
           ))}
         </select>
       </label>
+      {channels.data && (
+        <NewVideo
+          key={channel ?? "all"}
+          channels={channels.data}
+          channelId={channel}
+        />
+      )}
       <QueryState
         pending={videos.isPending}
         error={videos.error ?? channels.error}

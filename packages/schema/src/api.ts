@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Channel } from "./channel.js";
 import { Id, VideoStatus } from "./common.js";
-import { TopicInput } from "./steps.js";
+import { Step, TopicInput } from "./steps.js";
 
 export const Settings = z.strictObject({
   globalAuto: z.boolean(),
@@ -54,6 +54,10 @@ export const VideoCreate = z.strictObject({
   topic: TopicInput,
 });
 export type VideoCreate = z.infer<typeof VideoCreate>;
+
+/** `GET /api/videos/:id`: the video and every version of its steps, in pipeline order. */
+export const VideoDetail = Video.extend({ steps: z.array(Step) });
+export type VideoDetail = z.infer<typeof VideoDetail>;
 
 export const Health = z.strictObject({ status: z.literal("ok") });
 export const ApiError = z.strictObject({

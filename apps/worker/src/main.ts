@@ -1,7 +1,9 @@
 import { tmpdir } from "node:os";
+import { ClaudeCliRunner, CodexCliRunner } from "@media/agents";
 import { loadConfig } from "./config.js";
-import { defaultHandlers, noopHandlers } from "./handlers.js";
+import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
+import { createHandlers } from "./registry.js";
 import { StudioClient } from "./studio-client.js";
 import { Worker } from "./worker.js";
 
@@ -10,7 +12,12 @@ const studio = new StudioClient(config.studioUrl, config.workerToken);
 const worker = new Worker(
   config,
   studio,
-  config.handlers === "noop" ? noopHandlers : defaultHandlers,
+  config.handlers === "noop"
+    ? noopHandlers
+    : createHandlers({
+        "claude-cli": new ClaudeCliRunner(),
+        "codex-cli": new CodexCliRunner(),
+      }),
   jsonLog,
 );
 

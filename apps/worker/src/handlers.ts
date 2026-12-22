@@ -29,9 +29,6 @@ export class JobFailure extends Error {
   }
 }
 
-/** The real handlers arrive with the pipeline tasks (research, script… V1-14 onwards). */
-export const defaultHandlers: HandlerRegistry = {};
-
 /**
  * Smoke-test handlers: fixed, schema-valid outputs with no agent, no model
  * and no upload. They prove the claim → heartbeat → complete path on a

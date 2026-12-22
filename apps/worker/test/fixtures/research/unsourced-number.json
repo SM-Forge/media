@@ -1,0 +1,11 @@
+{
+  "topic": "Git aliases that save typing",
+  "angle": "Aliases save 45 minutes a week",
+  "facts": [
+    {
+      "claim": "Git lets you define command aliases in its configuration.",
+      "source": "https://git-scm.com/docs/git-config"
+    }
+  ],
+  "avoid": []
+}
