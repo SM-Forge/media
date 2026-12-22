@@ -81,13 +81,19 @@ export class AssetService {
     };
   }
 
-  async downloadUrl(id: string): Promise<{ url: string; expiresAt: string }> {
+  async downloadUrl(
+    id: string,
+    download?: string,
+  ): Promise<{ url: string; expiresAt: string }> {
     const [row] = await this.db.select().from(asset).where(eq(asset.id, id));
     if (!row) throw new NotFoundError(`unknown asset ${id}`);
     const expiresAt = new Date(
       this.now().getTime() + PRESIGN_SECONDS * 1000,
     ).toISOString();
-    return { url: await this.store.presignGet(row.objectKey), expiresAt };
+    return {
+      url: await this.store.presignGet(row.objectKey, download),
+      expiresAt,
+    };
   }
 
   /** TRD §4.2: every reported object must exist with the declared size. Marks them verified. */

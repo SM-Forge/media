@@ -30,9 +30,21 @@ export {
   chromeModeFor,
   FRAME_TIMEOUT_MS,
   remotionRender,
+  remotionStill,
   type Render,
   type RenderRequest,
+  type Still,
+  type StillRequest,
 } from "./render.js";
+export {
+  COVER,
+  coverProps,
+  pngSize,
+  PUBLISH_TIMEOUT_MS,
+  publishPackHandler,
+} from "./publish.js";
+export { publishPrompt } from "./prompts/publish.js";
+export { zip, type ZipEntry } from "./zip.js";
 export { checkMp4, moovFirst, mp4Issues, type Probe } from "./audio/mp4.js";
 export {
   checkVoice,

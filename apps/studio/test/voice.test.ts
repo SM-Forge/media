@@ -220,7 +220,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
     ]);
   });
 
-  test("an approved preview starts the final render with what it composed; the MP4 is held to TRD §8", async () => {
+  test("an approved preview starts the final render with what it composed; the MP4 is held to TRD §8; the publish pack follows and ends the video", async () => {
     const id = await storyboarded();
     const voice = latest(await detail(id), "voice");
     const job = await claimFor(voice.id);
@@ -272,5 +272,81 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       status: "waiting_owner",
       output: video,
     });
+
+    // V1-21: the final's output describes the MP4, so it is not edited.
+    const edit = await app.inject({
+      method: "POST",
+      url: `/api/steps/${final.id}/gate`,
+      payload: { action: "edit", output: { ...video, truePeakDb: -2 } },
+    });
+    expect(edit.statusCode).toBe(422);
+    expect(edit.json().error).toBe(
+      "the final output describes files the job built; regenerate it instead",
+    );
+    expect((await approve(final.id)).statusCode).toBe(200);
+
+    // FR-PP-1: the approved final starts the publish pack.
+    const pack = latest(await detail(id), "publish_pack");
+    expect(pack.status).toBe("running");
+    expect(pack.input).toEqual({
+      language: "en",
+      title: "Git aliases",
+      script: worker("script/en-script"),
+      platforms: ["instagram", "tiktok"],
+      ctaKeyword: "GIT",
+      styleMd: expect.any(String),
+      agentOrder: expect.any(Array),
+      brandKit: expect.objectContaining({ captionStyle: "pop" }),
+      zone: { top: 260, bottom: 420, left: 90, right: 150 },
+      comment: null,
+    });
+    const packJob = await claimFor(pack.id);
+    const cover = await upload(packJob, "publish_pack", "image/png");
+    const zipId = await upload(packJob, "publish_pack", "application/zip");
+    const output = {
+      coverTitle: "Stop typing git twice",
+      posts: {
+        instagram: { caption: "Three aliases. Comment GIT." },
+        tiktok: { caption: "Comment GIT for the aliases" },
+        youtube_shorts: null,
+      },
+      hashtags: ["#git", "#devtips", "#terminal"],
+      ctaKeyword: "GIT",
+      coverAssetId: cover,
+      zipAssetId: zipId,
+    };
+    expect((await complete(packJob, output, [cover])).statusCode).toBe(422);
+    const long = await complete(
+      packJob,
+      {
+        ...output,
+        posts: {
+          ...output.posts,
+          tiktok: { caption: `Comment GIT ${"x".repeat(2200)}` },
+        },
+      },
+      [cover, zipId],
+    );
+    expect(long.statusCode).toBe(422);
+    expect(
+      long.json().issues.map((i: { message: string }) => i.message),
+    ).toEqual([
+      "the tiktok caption is 2237 characters with the hashtags; at most 2200",
+    ]);
+    expect((await complete(packJob, output, [cover, zipId])).statusCode).toBe(
+      200,
+    );
+    expect(latest(await detail(id), "publish_pack")).toMatchObject({
+      status: "waiting_owner",
+      output,
+    });
+    const packEdit = await app.inject({
+      method: "POST",
+      url: `/api/steps/${pack.id}/gate`,
+      payload: { action: "edit", output },
+    });
+    expect(packEdit.statusCode).toBe(422);
+    expect((await approve(pack.id)).statusCode).toBe(200);
+    expect((await detail(id)).status).toBe("done");
   });
 });

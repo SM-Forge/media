@@ -62,10 +62,14 @@ export class ObjectStore {
     return getSignedUrl(this.signer, command, { expiresIn: PRESIGN_SECONDS });
   }
 
-  presignGet(key: string): Promise<string> {
+  /** With `download`, the browser saves the object under that name instead of opening it. */
+  presignGet(key: string, download?: string): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.config.bucket,
       Key: key,
+      ...(download
+        ? { ResponseContentDisposition: `attachment; filename="${download}"` }
+        : {}),
     });
     return getSignedUrl(this.signer, command, { expiresIn: PRESIGN_SECONDS });
   }

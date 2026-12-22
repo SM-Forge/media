@@ -140,3 +140,22 @@ pre {
   border-radius: 12px;
   overflow: hidden;
 }
+
+/* V1-21: the publish pack, its cover at phone width and its texts. */
+.cover {
+  display: block;
+  width: 100%;
+  max-width: 270px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.post pre {
+  white-space: pre-wrap;
+}

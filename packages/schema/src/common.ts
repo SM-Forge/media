@@ -37,6 +37,20 @@ export function hasJob(kind: StepKind): boolean {
   return !GATE_ONLY_STEPS.has(kind);
 }
 
+/**
+ * Steps whose output describes files the job built (the MP4, the cover and
+ * the zip): an edit would not rebuild them, so they change only by
+ * regenerating.
+ */
+export const FILE_STEPS: ReadonlySet<StepKind> = new Set([
+  "final",
+  "publish_pack",
+]);
+
+export function isEditable(kind: StepKind): boolean {
+  return !FILE_STEPS.has(kind);
+}
+
 export const Mode = z.enum(["manual", "auto"]);
 export type Mode = z.infer<typeof Mode>;
 

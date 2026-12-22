@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createReadStream } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,10 +15,14 @@ import {
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
+  COVER,
+  coverProps,
   finalHandler,
   measureTake,
+  pngSize,
   polish,
   remotionRender,
+  remotionStill,
   type StudioClient,
 } from "../src/index.js";
 import { fixture } from "./helpers.js";
@@ -27,7 +31,8 @@ import { fixture } from "./helpers.js";
 // the prebuilt bundle, then FFmpeg and ffprobe check the MP4 against TRD §8.
 // Slow (minutes), so opt-in: MEDIA_RENDER_TEST=1 npm run test:render -w @media/worker
 // (needs `npm run build -w @media/scenes` first). RECORD=<dir> keeps the
-// tools' outputs for the replayed tests in final.test.ts.
+// tools' outputs for the replayed tests in final.test.ts, and the V1-21
+// cover (cover.png) to look at.
 
 const RUN = process.env.MEDIA_RENDER_TEST === "1";
 let dir: string;
@@ -149,4 +154,45 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
       for (const [name, text] of Object.entries(record))
         await writeFile(join(process.env.RECORD, `${name}.txt`), text);
   }, 900_000);
+});
+
+describe.runIf(RUN)("the publish-pack cover with Remotion", () => {
+  test("renders the title card as a 1080×1920 PNG", async () => {
+    const out = await mkdtemp(join(tmpdir(), "cover-render-"));
+    try {
+      const props = coverProps(
+        {
+          language: "en",
+          title: "Git aliases",
+          script: (await fixture("script/en-script")) as ScriptOutput,
+          platforms: ["instagram", "tiktok", "youtube_shorts"],
+          ctaKeyword: "GIT",
+          styleMd: "",
+          agentOrder: ["claude-cli"],
+          brandKit: DEFAULT_BRAND_KIT,
+          zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
+          comment: null,
+        },
+        "Stop typing git twice",
+      );
+      const file = join(out, "cover.png");
+      const started = Date.now();
+      await remotionStill({
+        inputProps: props,
+        frame: COVER.frame,
+        output: file,
+      });
+      console.log(
+        JSON.stringify({ coverSeconds: (Date.now() - started) / 1000 }),
+      );
+      expect(pngSize(await readFile(file))).toEqual({
+        width: COVER.width,
+        height: COVER.height,
+      });
+      if (process.env.RECORD)
+        await copyFile(file, join(process.env.RECORD, "cover.png"));
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+  }, 300_000);
 });

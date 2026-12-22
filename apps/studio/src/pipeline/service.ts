@@ -10,6 +10,7 @@ import type { Db } from "../db/client.js";
 import { channel, step, video } from "../db/schema.js";
 import {
   hasJob,
+  isEditable,
   InvalidTransitionError,
   lineDiff,
   outputText,
@@ -71,6 +72,10 @@ export class PipelineService {
           return { ...done, advance: true } as const;
         case "edit": {
           // FR-PL-3: the edit is saved as a new, approved version.
+          if (!isEditable(row.kind))
+            throw new RejectedError(
+              `the ${row.kind} output describes files the job built; regenerate it instead`,
+            );
           const output = STEP_OUTPUTS[row.kind].safeParse(action.output);
           if (!output.success)
             throw new RejectedError(

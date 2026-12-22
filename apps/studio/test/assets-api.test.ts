@@ -207,6 +207,23 @@ describe("owner assets (browser)", () => {
       url: `/api/assets/${g.json().assetId}/url`,
     });
     expect(url.json().url).toContain(g.json().assetId);
+    // FR-PP-1: a download is saved under the name asked for.
+    const named = await app.inject({
+      method: "GET",
+      url: `/api/assets/${g.json().assetId}/url?download=git-aliases-final.mp4`,
+    });
+    expect(
+      new URL(named.json().url).searchParams.get(
+        "response-content-disposition",
+      ),
+    ).toBe('attachment; filename="git-aliases-final.mp4"');
+    for (const bad of ["../x", "a b.zip", 'a"b.zip', ".hidden", ""]) {
+      const r = await app.inject({
+        method: "GET",
+        url: `/api/assets/${g.json().assetId}/url?download=${encodeURIComponent(bad)}`,
+      });
+      expect(r.statusCode, bad).toBe(422);
+    }
   });
   test("refuses bad requests", async () => {
     expect(

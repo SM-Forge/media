@@ -4,11 +4,11 @@ import { StoryboardOutput } from "./plan.js";
 import { FinalOutput } from "./final.js";
 import {
   PreviewOutput,
-  PublishPackOutput,
   ResearchBrief,
   ScriptOutput,
   TopicOutput,
 } from "./steps.js";
+import { PublishPackOutput } from "./publish.js";
 import { VoiceOutput } from "./voice.js";
 
 /** The output schema of each step, without the checks that depend on its input. */

@@ -10,6 +10,7 @@ import {
   type StoryboardInput,
   type StepKind,
   type FinalInput,
+  type PublishPackInput,
   type PreviewOutput,
   type TopicInput,
   type VoiceInput,
@@ -106,6 +107,26 @@ export function finalInput({ channel, approved }: InputContext): FinalInput {
   };
 }
 
+/** TRD §7: the publish pack is written from the approved script, for the channel's platforms. */
+export function publishPackInput({
+  video,
+  channel,
+  approved,
+}: InputContext): PublishPackInput {
+  return {
+    language: channel.language,
+    title: video.title,
+    script: ScriptOutput.parse(approved.script?.output),
+    platforms: channel.platforms,
+    ctaKeyword: channel.ctaKeyword,
+    styleMd: channel.styleMd,
+    agentOrder: channel.agentOrder,
+    brandKit: channel.brandKit,
+    zone: safeZoneFor(channel.platforms),
+    comment: null,
+  };
+}
+
 /**
  * The input of each step, built when the step is created (FR-PL-1 order).
  * Each pipeline task adds its step here (script V1-15, storyboard V1-16…);
@@ -118,4 +139,5 @@ export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
   voice: voiceInput,
   preview: previewInput,
   final: finalInput,
+  publish_pack: publishPackInput,
 };
