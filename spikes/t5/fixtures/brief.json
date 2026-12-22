@@ -1,0 +1,45 @@
+{
+  "channel": {
+    "id": "sandbox",
+    "language": "en",
+    "ctaKeyword": "GIT",
+    "audience": "developers who use Git daily but never looked inside .git"
+  },
+  "topic": "How Git really stores your files",
+  "angle": "Git stores snapshots as content-addressed objects, not diffs; four object types explain everything.",
+  "facts": [
+    {
+      "claim": "Git is a content-addressable filesystem: every object is named by the hash of its content.",
+      "source": "https://git-scm.com/book/en/v2/Git-Internals-Git-Objects"
+    },
+    {
+      "claim": "There are four object types: blob (file content), tree (directory), commit, and annotated tag.",
+      "source": "https://git-scm.com/book/en/v2/Git-Internals-Git-Objects"
+    },
+    {
+      "claim": "A SHA-1 object name is 40 hexadecimal characters.",
+      "source": "https://git-scm.com/book/en/v2/Git-Internals-Git-Objects"
+    },
+    {
+      "claim": "Loose objects are stored zlib-compressed under .git/objects, in a folder named after the first 2 characters of the hash.",
+      "source": "https://git-scm.com/book/en/v2/Git-Internals-Git-Objects"
+    },
+    {
+      "claim": "git cat-file -p <hash> prints the content of any object.",
+      "source": "https://git-scm.com/book/en/v2/Git-Internals-Git-Objects"
+    },
+    {
+      "claim": "Packfiles store similar objects as deltas to save space, but each commit still points to a full snapshot tree.",
+      "source": "https://git-scm.com/book/en/v2/Git-Internals-Packfiles"
+    },
+    {
+      "claim": "Repositories can use SHA-256 object names (git init --object-format=sha256).",
+      "source": "https://git-scm.com/docs/hash-function-transition"
+    }
+  ],
+  "avoid": [
+    "Saying Git stores diffs between versions",
+    "Any number not listed in the facts",
+    "Security claims about SHA-1 collisions"
+  ]
+}
