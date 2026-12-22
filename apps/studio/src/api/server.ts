@@ -1,10 +1,19 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import type { JobService } from "../jobs/service.js";
 import { registerAuth, type AuthHook } from "./auth.js";
+import { registerWorkerRoutes } from "./worker.js";
 
 export interface ServerDeps {
   /** Readiness probe for the database; absent when the Studio runs without one. */
   ping?: () => Promise<void>;
+  /** Owner auth hook (no-op in v1). */
   auth?: AuthHook;
+  /** WORKER_TOKEN for /api/worker/**; unset refuses every worker call. */
+  workerToken?: string | undefined;
+  /** The job queue; unset answers 503 on the worker routes. */
+  jobs?: JobService | undefined;
+  claimWaitMs?: number;
+  claimPollMs?: number;
   logLevel?: string;
 }
 
@@ -35,7 +44,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
       if (method !== "HEAD") apiRoutes.push({ method, url: route.url });
   });
 
-  registerAuth(app, deps.auth);
+  registerAuth(app, { owner: deps.auth, workerToken: deps.workerToken });
   let requests = 0;
   app.addHook("onRequest", async () => {
     requests += 1;
@@ -61,5 +70,10 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
       ),
   );
   app.get("/api", async () => ({ service: "media-studio" }));
+  registerWorkerRoutes(app, {
+    jobs: deps.jobs,
+    claimWaitMs: deps.claimWaitMs,
+    claimPollMs: deps.claimPollMs,
+  });
   return app;
 }

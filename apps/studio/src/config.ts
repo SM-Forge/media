@@ -6,6 +6,8 @@ export interface Config {
   host: string;
   databaseUrl: string | undefined;
   logLevel: string;
+  /** Bearer token the worker presents (TRD §4.2); from Infisical after CP-1. */
+  workerToken: string | undefined;
 }
 
 export function loadConfig(
@@ -19,5 +21,6 @@ export function loadConfig(
     host: env.HOST ?? "0.0.0.0",
     databaseUrl: env.DATABASE_URL || undefined,
     logLevel: env.LOG_LEVEL ?? "info",
+    workerToken: env.WORKER_TOKEN || undefined,
   };
 }

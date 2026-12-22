@@ -2,6 +2,8 @@ import { buildServer } from "./api/server.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
+import { JobQueue } from "./jobs/queue.js";
+import { JobService } from "./jobs/service.js";
 
 const config = loadConfig();
 
@@ -18,11 +20,23 @@ if (process.argv[2] === "migrate") {
   }
 } else {
   const database = config.databaseUrl ? connect(config.databaseUrl) : undefined;
-  const app = buildServer({ ping: database?.ping, logLevel: config.logLevel });
+  const queue = config.databaseUrl
+    ? new JobQueue(config.databaseUrl)
+    : undefined;
+  const jobs =
+    database && queue ? new JobService(database.db, queue) : undefined;
+  await jobs?.start();
+  const app = buildServer({
+    ping: database?.ping,
+    jobs,
+    workerToken: config.workerToken,
+    logLevel: config.logLevel,
+  });
   await app.listen({ port: config.port, host: config.host });
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {
       void app.close().then(async () => {
+        await queue?.stop();
         await database?.close();
         process.exit(0);
       });

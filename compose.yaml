@@ -51,6 +51,7 @@ services:
     image: media-studio:local
     environment:
       DATABASE_URL: postgres://media:local-dev-only@postgres:5432/media_media_studio
+      WORKER_TOKEN: local-dev-only-worker-token
       LOG_LEVEL: info
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
