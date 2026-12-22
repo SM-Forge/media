@@ -96,6 +96,19 @@ export class JobQueue {
     await this.boss.fail(JOB_QUEUE, id, detail);
   }
 
+  /** Runs `handler` on a cron schedule (pg-boss keeps one run per tick across Studio pods). */
+  async schedule(
+    name: string,
+    cron: string,
+    handler: () => Promise<void>,
+  ): Promise<void> {
+    await this.boss.createQueue(name);
+    await this.boss.schedule(name, cron);
+    await this.boss.work(name, async () => {
+      await handler();
+    });
+  }
+
   /** Runs `handler` for each job that used up its retries. */
   async onFailed(
     handler: (payload: JobPayload) => Promise<void>,

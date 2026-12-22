@@ -4,10 +4,29 @@ import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
+import { AssetService } from "./storage/assets.js";
+import { ObjectStore } from "./storage/object-store.js";
 
 const config = loadConfig();
 
-if (process.argv[2] === "migrate") {
+/** TRD §9: the daily TTL sweep (rows only; the bucket's lifecycle rules delete the objects). */
+const SWEEP_CRON = "17 3 * * *";
+
+if (process.argv[2] === "storage-setup") {
+  // Creates the bucket and its lifecycle rules (local MinIO; on R2 the owner can do it in the dashboard).
+  if (!config.storage)
+    throw new Error("R2_ENDPOINT is required for storage-setup");
+  const store = new ObjectStore(config.storage);
+  await store.setup();
+  store.destroy();
+  console.log(
+    JSON.stringify({
+      level: 30,
+      msg: "storage ready",
+      bucket: config.storage.bucket,
+    }),
+  );
+} else if (process.argv[2] === "migrate") {
   // The chart's migration job, and the `migrate` service in compose.yaml.
   if (!config.databaseUrl)
     throw new Error("DATABASE_URL is required to migrate");
@@ -23,12 +42,33 @@ if (process.argv[2] === "migrate") {
   const queue = config.databaseUrl
     ? new JobQueue(config.databaseUrl)
     : undefined;
+  const store = config.storage ? new ObjectStore(config.storage) : undefined;
+  const assets =
+    database && store ? new AssetService(database.db, store) : undefined;
   const jobs =
-    database && queue ? new JobService(database.db, queue) : undefined;
+    database && queue ? new JobService(database.db, queue, assets) : undefined;
   await jobs?.start();
+  if (queue && assets) {
+    await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
+      const deleted = await assets.sweep();
+      const capacity = await assets.capacity();
+      // The Telegram alert (FR-NT-1) plugs in here once notifications exist.
+      console.log(
+        JSON.stringify({
+          level: capacity.alert ? 40 : 30,
+          msg: "asset sweep",
+          deleted,
+          storageBytes: capacity.bytes,
+          capacityAlert: capacity.alert,
+        }),
+      );
+    });
+  }
   const app = buildServer({
     ping: database?.ping,
     jobs,
+    assets,
+    db: database?.db,
     workerToken: config.workerToken,
     logLevel: config.logLevel,
   });
@@ -37,6 +77,7 @@ if (process.argv[2] === "migrate") {
     process.on(signal, () => {
       void app.close().then(async () => {
         await queue?.stop();
+        store?.destroy();
         await database?.close();
         process.exit(0);
       });

@@ -63,3 +63,22 @@ describe("NFR-6: one auth hook covers every /api route", () => {
     });
   });
 });
+
+describe("error mapping", () => {
+  test("malformed JSON is a 400; an unexpected error is a 500 without details", async () => {
+    const app = buildServer();
+    app.get("/api/boom", async () => {
+      throw new Error("secret detail");
+    });
+    const bad = await app.inject({
+      method: "POST",
+      url: "/api/assets",
+      headers: { "content-type": "application/json" },
+      payload: "{",
+    });
+    expect(bad.statusCode).toBe(400);
+    const boom = await app.inject("/api/boom");
+    expect(boom.statusCode).toBe(500);
+    expect(boom.json()).toEqual({ error: "internal error" });
+  });
+});

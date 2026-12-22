@@ -5,6 +5,15 @@
 # Infisical after CP-1 and never from a file in this repo.
 name: media
 
+# MinIO stands in for R2 behind the same variables (TRD §9). The Studio calls
+# it as minio:9000; presigned URLs name 127.0.0.1:9000 so the host can use them.
+x-storage: &storage
+  R2_ENDPOINT: http://minio:9000
+  R2_PUBLIC_ENDPOINT: http://127.0.0.1:9000
+  R2_BUCKET: media-local
+  R2_ACCESS_KEY_ID: media-local
+  R2_SECRET_ACCESS_KEY: local-dev-only
+
 services:
   postgres:
     image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
@@ -46,10 +55,20 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # One-shot: creates the bucket and its TTL lifecycle rules.
+  storage-setup:
+    build: .
+    image: media-studio:local
+    command: ["dist/main.js", "storage-setup"]
+    environment: *storage
+    depends_on:
+      minio: { condition: service_healthy }
+
   studio:
     build: .
     image: media-studio:local
     environment:
+      <<: *storage
       DATABASE_URL: postgres://media:local-dev-only@postgres:5432/media_media_studio
       WORKER_TOKEN: local-dev-only-worker-token
       LOG_LEVEL: info
@@ -57,6 +76,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
+      storage-setup: { condition: service_completed_successfully }
     healthcheck:
       test:
         [
