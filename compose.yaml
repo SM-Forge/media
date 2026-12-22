@@ -1,5 +1,6 @@
 # Local stack (ADR-0009): Studio + Postgres 17 + MinIO (the R2 stand-in).
-#   docker compose up -d --wait   →  http://127.0.0.1:8080/health
+#   docker compose up -d --wait   →  http://127.0.0.1:8080 (web app), /health
+#   npm run dev:web -w @media/studio  →  the web app with hot reload, API on :8080
 # Every credential below is a NON-SECRET local development default, valid only
 # for these throwaway containers on 127.0.0.1. Real secrets come from
 # Infisical after CP-1 and never from a file in this repo.

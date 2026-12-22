@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { buildServer } from "./api/server.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
@@ -86,7 +88,12 @@ if (process.argv[2] === "storage-setup") {
       );
     });
   }
+  // `npm run build` puts the Vite output in dist/web, next to this file.
+  const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
   const app = buildServer({
+    webDir:
+      config.webDir ??
+      (existsSync(`${builtWeb}/index.html`) ? builtWeb : undefined),
     ping: database?.ping,
     jobs,
     assets,

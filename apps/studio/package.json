@@ -13,16 +13,25 @@
   "scripts": {
     "dev": "node --watch --experimental-strip-types src/main.ts",
     "start": "node dist/main.js",
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json",
     "lint": "eslint .",
     "test": "vitest run",
     "db:generate": "npm run build -w @media/schema && drizzle-kit generate",
-    "db:check": "npm run build -w @media/schema && drizzle-kit check"
+    "db:check": "npm run build -w @media/schema && drizzle-kit check",
+    "dev:web": "vite"
   },
   "devDependencies": {
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-router": "1.171.0",
     "@types/pg": "8.23.1",
-    "drizzle-kit": "0.31.11"
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "drizzle-kit": "0.31.11",
+    "jsdom": "31.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.5"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1195.0",

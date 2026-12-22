@@ -31,7 +31,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["apps/*/src/**", "packages/*/src/**"],
-      exclude: ["**/main.ts", "**/*.d.ts"],
+      exclude: ["**/main.{ts,tsx}", "**/*.d.ts"],
       reporter: ["text", "json-summary", "lcov"],
       thresholds: {
         // TRD TS-1: the Studio's pure domain logic is fully covered, branches included.

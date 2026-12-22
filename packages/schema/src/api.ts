@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Channel } from "./channel.js";
 import { Id, VideoStatus } from "./common.js";
 import { TopicInput } from "./steps.js";
 
@@ -27,6 +28,25 @@ export const Video = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 export type Video = z.infer<typeof Video>;
+
+/** A row of the Studio's channel list (`GET /api/channels`). */
+export const ChannelSummary = Channel.pick({
+  id: true,
+  slug: true,
+  name: true,
+  language: true,
+  platforms: true,
+  archivedAt: true,
+});
+export type ChannelSummary = z.infer<typeof ChannelSummary>;
+export const ChannelList = z.array(ChannelSummary);
+
+/** `GET /api/videos`: newest first, optionally for one channel. */
+export const VideoList = z.array(Video);
+export const VideoListQuery = z.strictObject({
+  channelId: Id.optional(),
+});
+export type VideoListQuery = z.infer<typeof VideoListQuery>;
 
 export const VideoCreate = z.strictObject({
   channelId: Id,

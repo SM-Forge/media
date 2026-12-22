@@ -12,6 +12,8 @@ export interface Config {
   workerToken: string | undefined;
   /** S3-API object storage: R2 from CP-1, MinIO before (TRD §9). Unset without R2_ENDPOINT. */
   storage: StorageConfig | undefined;
+  /** Folder of the built web app; unset means the one next to dist/main.js, if built. */
+  webDir: string | undefined;
 }
 
 function storageConfig(
@@ -47,5 +49,6 @@ export function loadConfig(
     logLevel: env.LOG_LEVEL ?? "info",
     workerToken: env.WORKER_TOKEN || undefined,
     storage: storageConfig(env),
+    webDir: env.WEB_DIR || undefined,
   };
 }
