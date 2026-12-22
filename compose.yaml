@@ -1,0 +1,61 @@
+# Local stack (ADR-0009): Studio + Postgres 17 + MinIO (the R2 stand-in).
+#   docker compose up -d --wait   →  http://127.0.0.1:8080/health
+# Every credential below is a NON-SECRET local development default, valid only
+# for these throwaway containers on 127.0.0.1. Real secrets come from
+# Infisical after CP-1 and never from a file in this repo.
+name: media
+
+services:
+  postgres:
+    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    environment:
+      POSTGRES_USER: media
+      POSTGRES_PASSWORD: local-dev-only
+      POSTGRES_DB: media_media_studio
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "media", "-d", "media_media_studio"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Upstream MinIO no longer publishes community images; Chainguard's build
+  # is the same server (S3 API on :9000, console on :9001).
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:bfa661bc333439608b9b8c84e97db9c9129345c03f200de971f75ab80f97f01b
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: media-local
+      MINIO_ROOT_PASSWORD: local-dev-only
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [minio:/data]
+    healthcheck:
+      test: ["CMD", "/usr/bin/mc", "ready", "local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  studio:
+    build: .
+    environment:
+      DATABASE_URL: postgres://media:local-dev-only@postgres:5432/media_media_studio
+      LOG_LEVEL: info
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/nodejs/bin/node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres:
+  minio:

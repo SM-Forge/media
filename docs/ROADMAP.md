@@ -39,12 +39,12 @@ they would drift.
 
 ## Handover block
 
-|                      |                                                                                                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Now**              | P0-03 (#11, T4: rendered, PASS, to write up), P0-04 (#12, T1a voice), then P0-05 (#13)                                                                                                                  |
-| **Next**             | V1-03 (#16) → V1-04 …; V1-08 (#21) is unblocked by V1-02; R0-05 (#8) once R0-03 (#57) is merged                                                                                                         |
-| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                                      |
-| **Last session**     | 2026-12-22: M0 done except the guardrail PRs. P0-01 (#59), P0-02 T5 PASS (#60) merged. V1-02: `@media/schema` (Zod: Storyboard with every TRD §4.3 invariant, Channel, steps, gate actions, worker API) |
+|                      |                                                                                                                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Now**              | P0-04 (#12, T1a voice engines: Mac runs done, Linux runs and report left), then P0-05 (#13)                                                                                                                                                                       |
+| **Next**             | V1-04 (#17) → V1-05 (#18) → V1-06 (#19); V1-07 (#20); V1-08 (#21); V1-13 (#26); R0-05 (#8) once R0-03 (#57) is merged                                                                                                                                             |
+| **Waiting on owner** | Review of guardrail PRs #56 (R0-02b) and #57 (R0-03); R0-05 follows #57. Everything else is deferred to CP-1 (#37)                                                                                                                                                |
+| **Last session**     | 2026-12-22: P0-02 T5 PASS (#60). V1-02 schema package (#61). P0-03 T4 PASS (#62). V1-03 Studio skeleton: Fastify `/health` `/ready` `/metrics`, one auth hook on `/api/**`, Drizzle on Postgres 17, `compose.yaml` (Studio + Postgres + MinIO, dev-only defaults) |
 
 ## Owner checkpoints (all human input is grouped here)
 

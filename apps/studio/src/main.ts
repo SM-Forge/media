@@ -1,9 +1,17 @@
-import { createApp } from "./app.js";
+import { buildServer } from "./api/server.js";
+import { loadConfig } from "./config.js";
+import { connect } from "./db/client.js";
 
-const port = Number(process.env.PORT ?? 8080);
-const server = createApp().listen(port, () => {
-  console.log(JSON.stringify({ level: "info", msg: "listening", port }));
-});
+const config = loadConfig();
+const database = config.databaseUrl ? connect(config.databaseUrl) : undefined;
+const app = buildServer({ ping: database?.ping, logLevel: config.logLevel });
+
+await app.listen({ port: config.port, host: config.host });
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.on(signal, () => server.close(() => process.exit(0)));
+  process.on(signal, () => {
+    void app.close().then(async () => {
+      await database?.close();
+      process.exit(0);
+    });
+  });
 }
