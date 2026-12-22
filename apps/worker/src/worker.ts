@@ -14,8 +14,8 @@ export const DEFAULT_USAGE_LIMIT_PAUSE_MS = 30 * 60 * 1000;
 
 /**
  * The claim loop (TRD §7, ADR-0002): pull a job, run its handler in a private
- * temporary folder while sending heartbeats, report the result. Until V1-26
- * the worker runs in the owner's account, so it takes trusted jobs only.
+ * temporary folder while sending heartbeats, report the result. Until V1-26b
+ * the worker runs in the owner's account (TRD §10.2, AR-2).
  */
 export class Worker {
   constructor(

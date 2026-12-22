@@ -12,10 +12,14 @@ interface ClaudeJson {
   structured_output?: unknown;
 }
 
+/** The tools a web task gets: fetch a page and search, never a shell or a write. */
+export const CLAUDE_WEB_TOOLS = ["WebFetch", "WebSearch"] as const;
+
 /**
  * `claude -p` with structured output (finding of T5). No tools unless the
- * task names read-only paths or images: then only the read-only tools, on
- * those folders (Claude reads an image with its Read tool).
+ * task names read-only paths, images or web access: then only the read-only
+ * file tools, on those folders (Claude reads an image with its Read tool),
+ * and the web tools, pre-approved because a print run cannot ask.
  */
 export function claudeArgs(task: AgentTask<unknown>): string[] {
   const args = [
@@ -35,11 +39,15 @@ export function claudeArgs(task: AgentTask<unknown>): string[] {
       ...(task.images ?? []).map((i) => dirname(i)),
     ]),
   ];
-  if (paths.length === 0) return [...args, "--tools", ""];
+  const tools = [
+    ...(paths.length > 0 ? ["Read", "Glob", "Grep"] : []),
+    ...(task.web ? CLAUDE_WEB_TOOLS : []),
+  ];
   return [
     ...args,
     "--tools",
-    "Read,Glob,Grep",
+    tools.join(","),
+    ...(task.web ? ["--allowedTools", CLAUDE_WEB_TOOLS.join(",")] : []),
     ...paths.flatMap((p) => ["--add-dir", p]),
   ];
 }

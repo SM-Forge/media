@@ -219,6 +219,44 @@ describe("arguments", () => {
     // The prompt still comes last, from stdin.
     expect(c.at(-1)).toBe("-");
   });
+  test("web (AR-2): fetch and search only, pre-approved; never a shell or a write tool", async () => {
+    const claude = replay("claude/success.json");
+    await new ClaudeCliRunner(claude).run(task({ web: true }));
+    await new ClaudeCliRunner(claude).run(
+      task({ web: true, readOnlyPaths: ["/repo/app"] }),
+    );
+    const [webOnly, withRepo] = claude.calls.map((c) => c.args);
+    expect(webOnly!.slice(webOnly!.indexOf("--tools"))).toEqual([
+      "--tools",
+      "WebFetch,WebSearch",
+      "--allowedTools",
+      "WebFetch,WebSearch",
+    ]);
+    expect(withRepo!.slice(withRepo!.indexOf("--tools"))).toEqual([
+      "--tools",
+      "Read,Glob,Grep,WebFetch,WebSearch",
+      "--allowedTools",
+      "WebFetch,WebSearch",
+      "--add-dir",
+      "/repo/app",
+    ]);
+    for (const args of [webOnly!, withRepo!])
+      expect(args.join(" ")).not.toMatch(
+        /Bash|Edit|Write|skip-permissions|bypassPermissions/,
+      );
+
+    const codex = replay("codex/success.json");
+    await new CodexCliRunner(codex).run(task({ web: true }));
+    await new CodexCliRunner(codex).run(task());
+    const [codexWeb, codexPlain] = codex.calls.map((c) => c.args);
+    expect(codexWeb!.slice(0, 4)).toEqual([
+      "--search",
+      "exec",
+      "--sandbox",
+      "read-only",
+    ]);
+    expect(codexPlain).not.toContain("--search");
+  });
   test("codex: read-only sandbox, no approval prompts, and its temporary files are cleaned up", async () => {
     const exec = replay("codex/success.json");
     const t = task({ readOnlyPaths: ["/repo/app"] });

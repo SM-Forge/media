@@ -1,0 +1,21 @@
+{
+  "topic": "Tasklet, a to-do app for teams",
+  "angle": "Plan a week of work in 2 minutes",
+  "facts": [
+    {
+      "claim": "Tasklet plans a week of tasks in 2 minutes from a list.",
+      "source": "https://github.com/example/tasklet/blob/main/README.md"
+    },
+    {
+      "claim": "The board screen groups tasks by day.",
+      "source": "https://github.com/example/tasklet/blob/main/src/screens/board.tsx"
+    }
+  ],
+  "avoid": ["Do not compare Tasklet with named competitors."],
+  "app": {
+    "features": ["Weekly planning from a plain list", "Board grouped by day"],
+    "benefits": ["Less time spent planning"],
+    "targetUser": "Small teams who plan their week together",
+    "keyScreens": ["Board", "Planner"]
+  }
+}

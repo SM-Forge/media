@@ -18,8 +18,9 @@ read untrusted web content, so its blast radius must stay small.
   goes through the Studio API, media through presigned URLs.
 - **Local stage:** native macOS on the owner's Mac (`WORKER_RUNTIME=macos-gpu`,
   MLX/Metal), as a launchd service under the dedicated user `media-worker`
-  (after CP-1). Until then it runs in the owner's account on trusted inputs
-  only.
+  (at the end of v1, V1-26b). Until then it runs in the owner's account, with
+  live web research enabled by the owner's decision of 2026-12-22 (TRD §10.2,
+  AR-2).
 - **Production stage:** a container (`linux-cpu`) in the owner's homelab K3s,
   deployed by the other org's process from the public image
   `ghcr.io/sm-forge/media-worker`, pinned by digest in that org's private

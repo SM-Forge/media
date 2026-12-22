@@ -11,13 +11,18 @@ interface CodexEvent {
   error?: { message?: string };
 }
 
-/** `codex exec` read-only, with structured output (finding of T5). */
+/**
+ * `codex exec` read-only, with structured output (finding of T5). A web task
+ * adds the native web search (`--search`, a top-level flag); the shell stays
+ * in the read-only sandbox, without network.
+ */
 export function codexArgs(
   task: AgentTask<unknown>,
   schemaFile: string,
   lastFile: string,
 ): string[] {
   return [
+    ...(task.web ? ["--search"] : []),
     "exec",
     "--sandbox",
     "read-only",

@@ -93,7 +93,9 @@ test("an app promo needs an absolute repository path: the Studio's reason is sho
   );
   await type(field<HTMLSelectElement>("topicType"), "app");
   await until(() =>
-    expect(text()).toContain("App repository (absolute path of a local clone)"),
+    expect(text()).toContain(
+      "App repository (https:// URL, or absolute path of a local clone)",
+    ),
   );
   await type(field("topic"), "../tasklet");
   await type(field("title"), "Tasklet");
