@@ -1,5 +1,9 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import type { Db } from "../db/client.js";
 import type { JobService } from "../jobs/service.js";
+import type { AssetService } from "../storage/assets.js";
+import { registerAssetRoutes } from "./assets.js";
+import { registerErrorHandler } from "./errors.js";
 import { registerAuth, type AuthHook } from "./auth.js";
 import { registerWorkerRoutes } from "./worker.js";
 
@@ -12,6 +16,10 @@ export interface ServerDeps {
   workerToken?: string | undefined;
   /** The job queue; unset answers 503 on the worker routes. */
   jobs?: JobService | undefined;
+  /** Object storage; unset answers 503 on the asset routes. */
+  assets?: AssetService | undefined;
+  /** Drizzle, for the routes that read the database directly. */
+  db?: Db | undefined;
   claimWaitMs?: number;
   claimPollMs?: number;
   logLevel?: string;
@@ -45,6 +53,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   });
 
   registerAuth(app, { owner: deps.auth, workerToken: deps.workerToken });
+  registerErrorHandler(app);
   let requests = 0;
   app.addHook("onRequest", async () => {
     requests += 1;
@@ -72,8 +81,10 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   app.get("/api", async () => ({ service: "media-studio" }));
   registerWorkerRoutes(app, {
     jobs: deps.jobs,
+    assets: deps.assets,
     claimWaitMs: deps.claimWaitMs,
     claimPollMs: deps.claimPollMs,
   });
+  registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
   return app;
 }
