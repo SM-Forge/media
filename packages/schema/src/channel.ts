@@ -1,0 +1,148 @@
+import { z } from "zod";
+import {
+  AgentId,
+  AssetKind,
+  Id,
+  LibraryItemKind,
+  Language,
+  Mode,
+  Platform,
+  Sha256,
+  Slug,
+  StepKind,
+} from "./common.js";
+
+export const HexColor = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
+
+/** Colours and fonts every scene reads through the brand-kit context (TRD §4.4). */
+export const BrandKit = z.strictObject({
+  palette: z.strictObject({
+    bg: HexColor,
+    grid: HexColor,
+    fg: HexColor,
+    muted: HexColor,
+    card: HexColor,
+    accent: HexColor,
+    accentSoft: HexColor,
+    warn: HexColor,
+  }),
+  font: z.string().min(1),
+  mono: z.string().min(1),
+  radius: z.number().int().min(0).max(80),
+  captionStyle: z.string().min(1),
+  logoAssetId: Id.nullable(),
+});
+export type BrandKit = z.infer<typeof BrandKit>;
+
+/** PRD FR-VO-1: a library AI voice or the owner's clone (always polished, FR-VO-2). */
+export const VoiceConfig = z.discriminatedUnion("source", [
+  z.strictObject({
+    source: z.literal("library"),
+    engine: z.string().min(1),
+    voice: z.string().min(1),
+  }),
+  z.strictObject({
+    source: z.literal("clone"),
+    engine: z.string().min(1),
+    sampleAssetIds: z.array(Id).min(1),
+  }),
+]);
+export type VoiceConfig = z.infer<typeof VoiceConfig>;
+
+/** Trend sources (used from v1.1, PRD FR-TP-2); free APIs and feeds only. */
+export const TopicSource = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("hacker_news") }),
+  z.strictObject({
+    type: z.literal("github_trending"),
+    language: z.string().min(1).nullable(),
+  }),
+  z.strictObject({ type: z.literal("product_hunt") }),
+  z.strictObject({
+    type: z.literal("subreddit"),
+    name: z.string().regex(/^[A-Za-z0-9_]{2,21}$/),
+  }),
+  z.strictObject({
+    type: z.literal("youtube_search"),
+    query: z.string().min(1),
+  }),
+  z.strictObject({ type: z.literal("rss"), url: z.url() }),
+]);
+export type TopicSource = z.infer<typeof TopicSource>;
+
+export const CtaKeyword = z
+  .string()
+  .regex(/^[A-Z0-9]{2,20}$/, "2–20 uppercase letters or digits");
+
+const unique = <T>(xs: T[]) => new Set(xs).size === xs.length;
+
+/** Editable channel fields (PRD FR-CH-1). One language per channel. */
+export const ChannelInput = z.strictObject({
+  slug: Slug,
+  name: z.string().min(1).max(60),
+  language: Language,
+  platforms: z
+    .array(Platform)
+    .min(1)
+    .refine(unique, "platforms must be unique"),
+  brandKit: BrandKit,
+  styleMd: z.string(),
+  ctaKeyword: CtaKeyword,
+  voice: VoiceConfig,
+  avatar: z.null(), // v1.1 (PRD FR-AV-1)
+  agentOrder: z
+    .array(AgentId)
+    .min(1)
+    .refine(unique, "agentOrder must be unique"),
+  defaultModes: z.partialRecord(StepKind, Mode),
+  topicSources: z.array(TopicSource),
+});
+export type ChannelInput = z.infer<typeof ChannelInput>;
+
+export const Channel = ChannelInput.extend({
+  id: Id,
+  archivedAt: z.iso.datetime().nullable(),
+});
+export type Channel = z.infer<typeof Channel>;
+
+/** A channel-scoped library item as it travels in a channel export. */
+export const ExportedLibraryItem = z.strictObject({
+  id: Id,
+  kind: LibraryItemKind,
+  key: z.string().min(1),
+  version: z.number().int().min(1),
+  meta: z.record(z.string(), z.unknown()),
+  assetId: Id.nullable(),
+  licence: z.string(),
+  source: z.string(),
+});
+export type ExportedLibraryItem = z.infer<typeof ExportedLibraryItem>;
+
+/** An asset whose bytes are in the archive, under `assets/<id>`. */
+export const ExportedAsset = z.strictObject({
+  id: Id,
+  kind: AssetKind,
+  mime: z.string().min(1),
+  bytes: z.number().int().positive(),
+  sha256: Sha256,
+});
+export type ExportedAsset = z.infer<typeof ExportedAsset>;
+
+export const CHANNEL_EXPORT_FORMAT = "media-channel-export";
+
+/**
+ * `manifest.json` of a channel archive (PRD FR-CH-2): the channel's settings,
+ * brand kit, STYLE.md, its channel-scoped library items, and every asset they
+ * reference (logo, voice samples, item files). The platform has no backups:
+ * this file is the backup (ADR-M5).
+ */
+export const ChannelExport = z.strictObject({
+  format: z.literal(CHANNEL_EXPORT_FORMAT),
+  version: z.literal(1),
+  exportedAt: z.iso.datetime(),
+  channel: ChannelInput.extend({ id: Id }),
+  libraryItems: z.array(ExportedLibraryItem),
+  assets: z.array(ExportedAsset),
+});
+export type ChannelExport = z.infer<typeof ChannelExport>;

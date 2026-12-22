@@ -1,0 +1,19 @@
+{
+  "topic": "Git aliases that save typing",
+  "angle": "Three aliases remove most of the 30 git status calls a day",
+  "facts": [
+    {
+      "claim": "Git lets you define command aliases in the alias section of its configuration.",
+      "source": "https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias"
+    },
+    {
+      "claim": "A developer runs git status about 30 times on a busy day.",
+      "source": "https://example.org/dev-habits-survey"
+    },
+    {
+      "claim": "Three aliases (st, co, lg) cover the commands typed most often.",
+      "source": "https://git-scm.com/book/en/v2/Git-Basics-Git-Aliases"
+    }
+  ],
+  "avoid": ["Do not claim aliases make git faster; they only save typing."]
+}

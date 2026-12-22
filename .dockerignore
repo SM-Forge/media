@@ -8,3 +8,5 @@ spikes
 **/*.wav
 **/*.mp3
 .env*
+**/.venv
+**/coverage

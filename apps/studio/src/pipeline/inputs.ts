@@ -1,0 +1,143 @@
+import {
+  narration,
+  safeZoneFor,
+  StoryboardOutput,
+  VoiceOutput,
+  ResearchBrief,
+  ScriptOutput,
+  type ResearchInput,
+  type ScriptInput,
+  type StoryboardInput,
+  type StepKind,
+  type FinalInput,
+  type PublishPackInput,
+  type PreviewOutput,
+  type TopicInput,
+  type VoiceInput,
+} from "@media/schema";
+import type { channel } from "../db/schema.js";
+
+/** What a step's input is built from: the video, its channel, and the approved output of every earlier step. */
+export interface InputContext {
+  video: { id: string; channelId: string; title: string; topic: TopicInput };
+  channel: typeof channel.$inferSelect;
+  approved: Partial<Record<StepKind, { version: number; output: unknown }>>;
+}
+
+export type InputBuilder = (ctx: InputContext) => unknown;
+
+/** TRD §7: the research job gets the topic, the channel's language and agent order. */
+export function researchInput({ video, channel }: InputContext): ResearchInput {
+  return {
+    title: video.title,
+    topic: video.topic,
+    language: channel.language,
+    agentOrder: channel.agentOrder,
+    comment: null,
+  };
+}
+
+/** TRD §7: the script job gets the approved brief and the channel's style, CTA keyword, language and agents. */
+export function scriptInput({
+  video,
+  channel,
+  approved,
+}: InputContext): ScriptInput {
+  return {
+    title: video.title,
+    language: channel.language,
+    brief: ResearchBrief.parse(approved.research?.output),
+    styleMd: channel.styleMd,
+    ctaKeyword: channel.ctaKeyword,
+    agentOrder: channel.agentOrder,
+    comment: null,
+  };
+}
+
+/** TRD §7: the storyboard job gets the approved script and the channel's style and caption style. */
+export function storyboardInput({
+  video,
+  channel,
+  approved,
+}: InputContext): StoryboardInput {
+  return {
+    channelId: video.channelId,
+    language: channel.language,
+    script: ScriptOutput.parse(approved.script?.output),
+    styleMd: channel.styleMd,
+    captionStyle: channel.brandKit.captionStyle,
+    agentOrder: channel.agentOrder,
+    comment: null,
+  };
+}
+
+/** TRD §7: the voice job reads the approved script (with its chosen hook) in the channel's voice. */
+export function voiceInput({ channel, approved }: InputContext): VoiceInput {
+  return {
+    language: channel.language,
+    text: narration(ScriptOutput.parse(approved.script?.output)),
+    voice: channel.voice,
+    comment: null,
+  };
+}
+
+/**
+ * TRD §6: the preview is a gate with no job; its input, which is also its
+ * output, names the storyboard and voice versions to compose (ADR-M10).
+ */
+export function previewInput({ approved }: InputContext): PreviewOutput {
+  return {
+    storyboardStepVersion: approved.storyboard!.version,
+    voiceStepVersion: approved.voice!.version,
+  };
+}
+
+/**
+ * TRD §7 `final`: what the approved preview composed, so the worker
+ * composes the same Storyboard (ADR-M10) and renders it in the channel's
+ * brand, inside its platforms' safe zone.
+ */
+export function finalInput({ channel, approved }: InputContext): FinalInput {
+  return {
+    plan: StoryboardOutput.parse(approved.storyboard?.output).plan,
+    script: ScriptOutput.parse(approved.script?.output),
+    voice: VoiceOutput.parse(approved.voice?.output),
+    brandKit: channel.brandKit,
+    zone: safeZoneFor(channel.platforms),
+  };
+}
+
+/** TRD §7: the publish pack is written from the approved script, for the channel's platforms. */
+export function publishPackInput({
+  video,
+  channel,
+  approved,
+}: InputContext): PublishPackInput {
+  return {
+    language: channel.language,
+    title: video.title,
+    script: ScriptOutput.parse(approved.script?.output),
+    platforms: channel.platforms,
+    ctaKeyword: channel.ctaKeyword,
+    styleMd: channel.styleMd,
+    agentOrder: channel.agentOrder,
+    brandKit: channel.brandKit,
+    zone: safeZoneFor(channel.platforms),
+    comment: null,
+  };
+}
+
+/**
+ * The input of each step, built when the step is created (FR-PL-1 order).
+ * Each pipeline task adds its step here (script V1-15, storyboard V1-16…);
+ * the pipeline stops before a step that has no builder yet.
+ */
+export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
+  research: researchInput,
+  script: scriptInput,
+  storyboard: storyboardInput,
+  voice: voiceInput,
+  preview: previewInput,
+  final: finalInput,
+  publish_pack: publishPackInput,
+};

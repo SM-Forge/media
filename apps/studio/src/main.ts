@@ -1,9 +1,135 @@
-import { createApp } from "./app.js";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { buildServer } from "./api/server.js";
+import { loadConfig } from "./config.js";
+import { connect } from "./db/client.js";
+import { runMigrations } from "./db/migrate.js";
+import { JobQueue } from "./jobs/queue.js";
+import { JobService } from "./jobs/service.js";
+import { AssetService } from "./storage/assets.js";
+import { ObjectStore } from "./storage/object-store.js";
+import { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
+import { smoke } from "./smoke.js";
 
-const port = Number(process.env.PORT ?? 8080);
-const server = createApp().listen(port, () => {
-  console.log(JSON.stringify({ level: "info", msg: "listening", port }));
-});
-for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.on(signal, () => server.close(() => process.exit(0)));
+const config = loadConfig();
+
+/** TRD §9: the daily TTL sweep (rows only; the bucket's lifecycle rules delete the objects). */
+const SWEEP_CRON = "17 3 * * *";
+
+if (process.argv[2] === "storage-setup") {
+  // Creates the bucket and its lifecycle rules (local MinIO; on R2 the owner can do it in the dashboard).
+  if (!config.storage)
+    throw new Error("R2_ENDPOINT is required for storage-setup");
+  const store = new ObjectStore(config.storage);
+  await store.setup();
+  store.destroy();
+  console.log(
+    JSON.stringify({
+      level: 30,
+      msg: "storage ready",
+      bucket: config.storage.bucket,
+    }),
+  );
+} else if (process.argv[2] === "smoke") {
+  // Queues one script job and waits for a worker (run the worker with WORKER_HANDLERS=noop).
+  if (!config.databaseUrl)
+    throw new Error("DATABASE_URL is required for smoke");
+  const database = connect(config.databaseUrl);
+  const queue = new JobQueue(config.databaseUrl);
+  await queue.start();
+  try {
+    const status = await smoke(database.db, new JobService(database.db, queue));
+    console.log(
+      JSON.stringify({
+        level: status === "waiting_owner" ? 30 : 50,
+        msg: "smoke test",
+        stepStatus: status,
+      }),
+    );
+    process.exitCode = status === "waiting_owner" ? 0 : 1;
+  } finally {
+    await queue.stop();
+    await database.close();
+  }
+} else if (process.argv[2] === "sandbox") {
+  // Development only: the placeholder channel the pipeline uses before CP-1.
+  if (!config.databaseUrl)
+    throw new Error("DATABASE_URL is required for sandbox");
+  const database = connect(config.databaseUrl);
+  try {
+    const id = await ensureSandbox(database.db);
+    console.log(
+      JSON.stringify({
+        level: 30,
+        msg: "sandbox channel ready",
+        slug: SANDBOX_CHANNEL.slug,
+        id,
+      }),
+    );
+  } finally {
+    await database.close();
+  }
+} else if (process.argv[2] === "migrate") {
+  // The chart's migration job, and the `migrate` service in compose.yaml.
+  if (!config.databaseUrl)
+    throw new Error("DATABASE_URL is required to migrate");
+  const database = connect(config.databaseUrl);
+  try {
+    await runMigrations(database);
+    console.log(JSON.stringify({ level: 30, msg: "migrations applied" }));
+  } finally {
+    await database.close();
+  }
+} else {
+  const database = config.databaseUrl ? connect(config.databaseUrl) : undefined;
+  const queue = config.databaseUrl
+    ? new JobQueue(config.databaseUrl)
+    : undefined;
+  const store = config.storage ? new ObjectStore(config.storage) : undefined;
+  const assets =
+    database && store ? new AssetService(database.db, store) : undefined;
+  const jobs =
+    database && queue ? new JobService(database.db, queue, assets) : undefined;
+  await jobs?.start();
+  if (queue && assets) {
+    await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
+      const deleted = await assets.sweep();
+      const capacity = await assets.capacity();
+      // The Telegram alert (FR-NT-1) plugs in here once notifications exist.
+      console.log(
+        JSON.stringify({
+          level: capacity.alert ? 40 : 30,
+          msg: "asset sweep",
+          deleted,
+          storageBytes: capacity.bytes,
+          capacityAlert: capacity.alert,
+        }),
+      );
+    });
+  }
+  // `npm run build` puts the Vite output in dist/web, next to this file.
+  const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
+  const app = buildServer({
+    webDir:
+      config.webDir ??
+      (existsSync(`${builtWeb}/index.html`) ? builtWeb : undefined),
+    ping: database?.ping,
+    jobs,
+    assets,
+    store,
+    db: database?.db,
+    workerToken: config.workerToken,
+    logLevel: config.logLevel,
+  });
+  await app.listen({ port: config.port, host: config.host });
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.on(signal, () => {
+      void app.close().then(async () => {
+        await queue?.stop();
+        store?.destroy();
+        await database?.close();
+        process.exit(0);
+      });
+    });
+  }
 }

@@ -1,0 +1,163 @@
+import type { Readable } from "node:stream";
+import {
+  CreateBucketCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutBucketLifecycleConfigurationCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+export interface StorageConfig {
+  /** S3 API endpoint the Studio calls (R2, or MinIO before CP-1). */
+  endpoint: string;
+  /** Endpoint written into presigned URLs, when clients reach the store by another name (Compose). */
+  publicEndpoint?: string | undefined;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  region?: string;
+}
+
+/** TRD §9: presigned URLs are valid for at most 15 min. */
+export const PRESIGN_SECONDS = 15 * 60;
+
+/** Days after which each expiring prefix is deleted by the bucket's lifecycle rules (TRD §9). */
+export const LIFECYCLE_DAYS = { "ttl-14d/": 14, "ttl-60d/": 60 } as const;
+
+/**
+ * The S3 API calls the Studio makes. Written against S3 only (path-style,
+ * region `auto`), so R2 replaces MinIO with a configuration change (V1-28).
+ * Only the Studio holds these credentials; clients get presigned URLs.
+ */
+export class ObjectStore {
+  private readonly client: S3Client;
+  private readonly signer: S3Client;
+
+  constructor(readonly config: StorageConfig) {
+    const base = {
+      region: config.region ?? "auto",
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+      },
+    };
+    this.client = new S3Client({ ...base, endpoint: config.endpoint });
+    this.signer = config.publicEndpoint
+      ? new S3Client({ ...base, endpoint: config.publicEndpoint })
+      : this.client;
+  }
+
+  presignPut(key: string, mime: string, bytes: number): Promise<string> {
+    const command = new PutObjectCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+      ContentType: mime,
+      ContentLength: bytes,
+    });
+    return getSignedUrl(this.signer, command, { expiresIn: PRESIGN_SECONDS });
+  }
+
+  /** With `download`, the browser saves the object under that name instead of opening it. */
+  presignGet(key: string, download?: string): Promise<string> {
+    const command = new GetObjectCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+      ...(download
+        ? { ResponseContentDisposition: `attachment; filename="${download}"` }
+        : {}),
+    });
+    return getSignedUrl(this.signer, command, { expiresIn: PRESIGN_SECONDS });
+  }
+
+  /** The object's size, or undefined when it does not exist. */
+  async size(key: string): Promise<number | undefined> {
+    try {
+      const head = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
+      return head.ContentLength;
+    } catch (error) {
+      if (
+        (error as { $metadata?: { httpStatusCode?: number } }).$metadata
+          ?.httpStatusCode === 404
+      )
+        return undefined;
+      throw error;
+    }
+  }
+
+  /** Streams an object (channel export). Throws when it does not exist. */
+  async read(key: string): Promise<Readable> {
+    const object = await this.client.send(
+      new GetObjectCommand({ Bucket: this.config.bucket, Key: key }),
+    );
+    return object.Body as Readable;
+  }
+
+  /** Writes an object the Studio holds in memory (channel import). */
+  async write(key: string, body: Uint8Array, mime: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        Body: body,
+        ContentType: mime,
+        ContentLength: body.byteLength,
+      }),
+    );
+  }
+
+  /** Deletes objects; missing ones are not an error. Only on an explicit owner action (TRD §9). */
+  async remove(keys: string[]): Promise<void> {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const batch = keys.slice(i, i + 1000);
+      const result = await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.config.bucket,
+          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+        }),
+      );
+      if (result.Errors?.length)
+        throw new Error(
+          `could not delete ${result.Errors.length} object(s): ${result.Errors[0]?.Code}`,
+        );
+    }
+  }
+
+  /**
+   * Creates the bucket if needed and sets the TTL lifecycle rules. Needs
+   * bucket-admin rights: run by `node dist/main.js storage-setup` locally;
+   * on R2 the owner may set the same rules in the dashboard (CP-1).
+   */
+  async setup(): Promise<void> {
+    const Bucket = this.config.bucket;
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket }));
+    } catch {
+      await this.client.send(new CreateBucketCommand({ Bucket }));
+    }
+    await this.client.send(
+      new PutBucketLifecycleConfigurationCommand({
+        Bucket,
+        LifecycleConfiguration: {
+          Rules: Object.entries(LIFECYCLE_DAYS).map(([prefix, days]) => ({
+            ID: `expire-${prefix.replace("/", "")}`,
+            Status: "Enabled",
+            Filter: { Prefix: prefix },
+            Expiration: { Days: days },
+          })),
+        },
+      }),
+    );
+  }
+
+  destroy(): void {
+    this.client.destroy();
+    if (this.signer !== this.client) this.signer.destroy();
+  }
+}

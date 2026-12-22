@@ -1,0 +1,197 @@
+import {
+  STEP_KINDS,
+  StepStatus,
+  type Mode,
+  type StepKind,
+} from "@media/schema";
+import { describe, expect, test } from "vitest";
+import {
+  InvalidTransitionError,
+  downstreamOf,
+  effectiveMode,
+  hasJob,
+  nextStep,
+  retryDecision,
+  transition,
+  type StepEvent,
+  type Transition,
+} from "../src/domain/index.js";
+
+describe("FR-PL-4 effective mode, every combination", () => {
+  const modes: (Mode | null | undefined)[] = [
+    "manual",
+    "auto",
+    null,
+    undefined,
+  ];
+  for (const globalAuto of [true, false])
+    for (const stepOverride of modes)
+      for (const channelDefault of modes) {
+        const expected = globalAuto
+          ? "auto"
+          : (stepOverride ?? channelDefault ?? "manual");
+        test(`global=${globalAuto} override=${stepOverride} channel=${channelDefault} → ${expected}`, () => {
+          expect(
+            effectiveMode({ globalAuto, stepOverride, channelDefault }),
+          ).toBe(expected);
+        });
+      }
+  test("spot checks of the rule's precedence", () => {
+    expect(
+      effectiveMode({
+        globalAuto: true,
+        stepOverride: "manual",
+        channelDefault: "manual",
+      }),
+    ).toBe("auto");
+    expect(
+      effectiveMode({
+        globalAuto: false,
+        stepOverride: "manual",
+        channelDefault: "auto",
+      }),
+    ).toBe("manual");
+    expect(
+      effectiveMode({
+        globalAuto: false,
+        stepOverride: null,
+        channelDefault: "auto",
+      }),
+    ).toBe("auto");
+    expect(
+      effectiveMode({
+        globalAuto: false,
+        stepOverride: null,
+        channelDefault: null,
+      }),
+    ).toBe("manual");
+  });
+});
+
+describe("pipeline order (FR-PL-1)", () => {
+  test("next and downstream steps", () => {
+    expect(nextStep("topic")).toBe("research");
+    expect(nextStep("preview")).toBe("final");
+    expect(nextStep("publish_pack")).toBeNull();
+    expect(downstreamOf("storyboard")).toEqual([
+      "voice",
+      "preview",
+      "final",
+      "publish_pack",
+    ]);
+    expect(downstreamOf("publish_pack")).toEqual([]);
+  });
+  test("topic and preview are gates with no job; every other step has one", () => {
+    const withJob = STEP_KINDS.filter(hasJob);
+    expect(withJob).toEqual([
+      "research",
+      "script",
+      "storyboard",
+      "voice",
+      "final",
+      "publish_pack",
+    ] satisfies StepKind[]);
+  });
+});
+
+describe("retries (TRD §6): 2 automatic retries with exponential backoff", () => {
+  test("first and second failures retry, doubling the delay; the third fails", () => {
+    expect(retryDecision(1)).toEqual({ retry: true, delayMs: 30_000 });
+    expect(retryDecision(2)).toEqual({ retry: true, delayMs: 60_000 });
+    expect(retryDecision(3)).toEqual({ retry: false });
+  });
+  test("rejects a nonsense count", () => {
+    expect(() => retryDecision(0)).toThrow(RangeError);
+    expect(() => retryDecision(1.5)).toThrow(RangeError);
+  });
+});
+
+describe("step state machine (TRD §6), every status × event", () => {
+  const events: StepEvent[] = [
+    { type: "queued" },
+    { type: "prepared", mode: "manual" },
+    { type: "prepared", mode: "auto" },
+    { type: "completed", mode: "manual" },
+    { type: "completed", mode: "auto" },
+    { type: "failed", retry: true },
+    { type: "failed", retry: false },
+    { type: "usage_limited" },
+    { type: "usage_reset" },
+    { type: "approve" },
+    { type: "edit" },
+    { type: "regenerate" },
+    { type: "reject" },
+    { type: "retry" },
+    { type: "upstream_approved" },
+    { type: "rerun" },
+  ];
+  const key = (e: StepEvent) =>
+    "mode" in e
+      ? `${e.type}:${e.mode}`
+      : "retry" in e
+        ? `${e.type}:${e.retry}`
+        : e.type;
+
+  // The whole table. Any pair missing here must throw.
+  const expected: Record<string, Record<string, Transition>> = {
+    pending: {
+      queued: { to: "running" },
+      "prepared:manual": { to: "waiting_owner" },
+      "prepared:auto": { to: "approved", staleDownstream: true },
+      upstream_approved: { to: "pending" },
+    },
+    running: {
+      "completed:manual": { to: "waiting_owner" },
+      "completed:auto": { to: "approved", staleDownstream: true },
+      "failed:true": { to: "running", requeue: true },
+      "failed:false": { to: "failed" },
+      usage_limited: { to: "paused_usage_limit" },
+      upstream_approved: { to: "stale" },
+    },
+    paused_usage_limit: {
+      usage_reset: { to: "running", requeue: true },
+      upstream_approved: { to: "stale" },
+    },
+    waiting_owner: {
+      approve: { to: "approved", staleDownstream: true },
+      edit: { to: "approved", saveEditAsVersion: true, staleDownstream: true },
+      regenerate: { to: "pending", newVersion: true },
+      reject: { to: "waiting_owner", rejectVideo: true },
+      upstream_approved: { to: "stale" },
+    },
+    failed: {
+      retry: { to: "pending", newVersion: true },
+      upstream_approved: { to: "stale" },
+    },
+    approved: {
+      upstream_approved: { to: "stale" },
+      // FR-PL-6: the owner revises an approved step.
+      edit: { to: "approved", saveEditAsVersion: true, staleDownstream: true },
+      regenerate: { to: "pending", newVersion: true },
+    },
+    stale: {
+      rerun: { to: "pending", newVersion: true },
+      upstream_approved: { to: "stale" },
+    },
+  };
+
+  test("the table covers every status", () => {
+    expect(Object.keys(expected).sort()).toEqual(
+      [...StepStatus.options].sort(),
+    );
+  });
+
+  for (const from of StepStatus.options)
+    for (const event of events) {
+      const want = expected[from]![key(event)];
+      test(`${from} + ${key(event)} → ${want ? want.to : "invalid"}`, () => {
+        if (want) expect(transition(from, event)).toEqual(want);
+        else {
+          expect(() => transition(from, event)).toThrow(InvalidTransitionError);
+          expect(() => transition(from, event)).toThrow(
+            `no transition from "${from}" on "${event.type}"`,
+          );
+        }
+      });
+    }
+});

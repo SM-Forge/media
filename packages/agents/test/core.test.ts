@@ -1,0 +1,265 @@
+import { z } from "zod";
+import { describe, expect, test } from "vitest";
+import {
+  cliEnv,
+  cliJsonSchema,
+  detectUsageLimit,
+  execProcess,
+  runWithFallback,
+  type AgentResult,
+  type AgentRunner,
+  type AgentTask,
+} from "../src/index.js";
+
+describe("execProcess", () => {
+  test("captures output and exit code", async () => {
+    const r = await execProcess({
+      command: process.execPath,
+      args: [
+        "-e",
+        "process.stdin.pipe(process.stdout); process.stderr.write('err')",
+      ],
+      stdin: "hello",
+      cwd: process.cwd(),
+      timeoutMs: 10_000,
+      env: cliEnv(),
+    });
+    expect(r).toMatchObject({
+      code: 0,
+      stdout: "hello",
+      stderr: "err",
+      timedOut: false,
+    });
+  });
+  test("kills the process group on timeout", async () => {
+    const r = await execProcess({
+      command: process.execPath,
+      args: ["-e", "setTimeout(() => {}, 60000)"],
+      stdin: "",
+      cwd: process.cwd(),
+      timeoutMs: 300,
+      env: cliEnv(),
+    });
+    expect(r.timedOut).toBe(true);
+    expect(r.durationMs).toBeLessThan(5_000);
+  });
+  test("rejects when the command does not exist", async () => {
+    await expect(
+      execProcess({
+        command: "/nonexistent/cli",
+        args: [],
+        stdin: "",
+        cwd: process.cwd(),
+        timeoutMs: 1000,
+        env: cliEnv(),
+      }),
+    ).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe("cliEnv: the CLI gets no secret", () => {
+  test("keeps what the CLI needs, drops everything else", () => {
+    const env = cliEnv({
+      PATH: "/bin",
+      HOME: "/home/u",
+      WORKER_TOKEN: "x",
+      R2_SECRET_ACCESS_KEY: "y",
+      DATABASE_URL: "z",
+    });
+    expect(env).toEqual({
+      PATH: "/bin",
+      HOME: "/home/u",
+      GIT_CONFIG_COUNT: "0",
+      NO_COLOR: "1",
+    });
+  });
+});
+
+describe("cliJsonSchema", () => {
+  test("strips keywords strict modes reject and closes every object", () => {
+    const schema = z.strictObject({
+      title: z.string().min(1).max(60),
+      tags: z
+        .array(z.string().regex(/^[a-z]+$/))
+        .min(1)
+        .max(3),
+      nested: z.object({
+        n: z.number().int().min(0).max(10),
+        note: z.string().optional(),
+      }),
+    });
+    const json = cliJsonSchema(schema);
+    const text = JSON.stringify(json);
+    for (const k of [
+      "minLength",
+      "maxLength",
+      "minItems",
+      "maxItems",
+      "pattern",
+      "minimum",
+      "maximum",
+      "$schema",
+    ])
+      expect(text).not.toContain(`"${k}"`);
+    const nested = (json.properties as Record<string, Record<string, unknown>>)
+      .nested!;
+    expect(nested.additionalProperties).toBe(false);
+    expect(nested.required).toEqual(["n", "note"]);
+  });
+});
+
+describe("detectUsageLimit", () => {
+  const now = new Date("2027-01-01T10:00:00Z");
+  test.each([
+    ["Claude AI usage limit reached|1798128000", "2026-12-24T16:00:00.000Z"],
+    [
+      "You've hit your usage limit. … try again in 2 hours 13 minutes.",
+      "2027-01-01T12:13:00.000Z",
+    ],
+    [
+      "You've hit your usage limit, try again in 45 minutes",
+      "2027-01-01T10:45:00.000Z",
+    ],
+    ["weekly limit reached, try again in 3 days", "2027-01-04T10:00:00.000Z"],
+    [
+      '{"error":{"type":"usage_limit_reached","resets_at":"2027-01-01T15:00:00Z"}}',
+      "2027-01-01T15:00:00.000Z",
+    ],
+  ])("%s", (text, resetsAt) => {
+    expect(detectUsageLimit(text, now)).toEqual({ resetsAt });
+  });
+  test.each([
+    "5-hour limit reached ∙ resets 3pm",
+    "429 Too Many Requests",
+    "rate_limit_exceeded",
+  ])("%s (no reset time)", (text) => {
+    expect(detectUsageLimit(text, now)).toEqual({});
+  });
+  test.each(["model not found", "The 'x' model is not supported", ""])(
+    "not a limit: %s",
+    (text) => {
+      expect(detectUsageLimit(text, now)).toBeUndefined();
+    },
+  );
+});
+
+type WithoutAgent<U> = U extends unknown ? Omit<U, "agent"> : never;
+
+describe("runWithFallback (TRD §4.1)", () => {
+  const task = {
+    kind: "t",
+    prompt: "p",
+    cwd: "/tmp",
+    outputSchema: z.string(),
+    timeoutMs: 1,
+  } as AgentTask<string>;
+  const runner = (
+    id: AgentRunner["id"],
+    result: WithoutAgent<AgentResult<string>>,
+  ): AgentRunner & { runs: number } => {
+    const r = {
+      id,
+      runs: 0,
+      async run<T>() {
+        r.runs += 1;
+        return { ...result, agent: id } as AgentResult<T>;
+      },
+    };
+    return r;
+  };
+
+  test("the first agent's result is final when it is not a usage limit", async () => {
+    const claude = runner("claude-cli", {
+      ok: false,
+      reason: "invalid_output",
+      detail: "x",
+    });
+    const codex = runner("codex-cli", { ok: true, output: "y", durationMs: 1 });
+    expect(
+      await runWithFallback(
+        ["claude-cli", "codex-cli"],
+        { "claude-cli": claude, "codex-cli": codex },
+        task,
+      ),
+    ).toMatchObject({
+      reason: "invalid_output",
+    });
+    expect(codex.runs).toBe(0);
+  });
+  test("a usage limit falls back to the next agent", async () => {
+    const claude = runner("claude-cli", { ok: false, reason: "usage_limit" });
+    const codex = runner("codex-cli", { ok: true, output: "y", durationMs: 1 });
+    expect(
+      await runWithFallback(
+        ["claude-cli", "codex-cli"],
+        { "claude-cli": claude, "codex-cli": codex },
+        task,
+      ),
+    ).toMatchObject({
+      ok: true,
+      agent: "codex-cli",
+    });
+  });
+  test("the channel's order is respected", async () => {
+    const claude = runner("claude-cli", {
+      ok: true,
+      output: "c",
+      durationMs: 1,
+    });
+    const codex = runner("codex-cli", { ok: true, output: "x", durationMs: 1 });
+    expect(
+      await runWithFallback(
+        ["codex-cli", "claude-cli"],
+        { "claude-cli": claude, "codex-cli": codex },
+        task,
+      ),
+    ).toMatchObject({
+      agent: "codex-cli",
+    });
+  });
+  test("all limited: the earliest known reset wins", async () => {
+    const claude = runner("claude-cli", {
+      ok: false,
+      reason: "usage_limit",
+      resetsAt: "2027-01-01T15:00:00.000Z",
+    });
+    const codex = runner("codex-cli", {
+      ok: false,
+      reason: "usage_limit",
+      resetsAt: "2027-01-01T12:00:00.000Z",
+    });
+    expect(
+      await runWithFallback(
+        ["claude-cli", "codex-cli"],
+        { "claude-cli": claude, "codex-cli": codex },
+        task,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "usage_limit",
+      agent: "codex-cli",
+      resetsAt: "2027-01-01T12:00:00.000Z",
+    });
+  });
+  test("all limited, no reset time known", async () => {
+    const claude = runner("claude-cli", { ok: false, reason: "usage_limit" });
+    expect(
+      await runWithFallback(["claude-cli"], { "claude-cli": claude }, task),
+    ).toEqual({
+      ok: false,
+      reason: "usage_limit",
+      agent: "claude-cli",
+    });
+  });
+  test("no runner for the channel's agents", async () => {
+    expect(await runWithFallback(["codex-cli"], {}, task)).toMatchObject({
+      ok: false,
+      reason: "error",
+    });
+    expect(await runWithFallback([], {}, task)).toMatchObject({
+      ok: false,
+      reason: "error",
+      agent: "claude-cli",
+    });
+  });
+});

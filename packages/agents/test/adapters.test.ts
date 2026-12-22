@@ -1,0 +1,216 @@
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { describe, expect, test } from "vitest";
+import {
+  ClaudeCliRunner,
+  CodexCliRunner,
+  cliEnv,
+  type AgentTask,
+} from "../src/index.js";
+import { fixture, replay } from "./helpers.js";
+
+const schema = z.strictObject({ word: z.string(), letters: z.number().int() });
+const task = (
+  overrides: Partial<AgentTask<z.infer<typeof schema>>> = {},
+): AgentTask<z.infer<typeof schema>> => ({
+  kind: "fixture",
+  prompt: "PROMPT-TEXT",
+  cwd: mkdtempSync(join(tmpdir(), "agents-")),
+  outputSchema: schema,
+  timeoutMs: 60_000,
+  ...overrides,
+});
+
+const runners = {
+  claude: (exec: ReturnType<typeof replay>) => new ClaudeCliRunner(exec),
+  codex: (exec: ReturnType<typeof replay>) => new CodexCliRunner(exec),
+};
+
+describe.each(["claude", "codex"] as const)(
+  "%s adapter, recorded outputs",
+  (agent) => {
+    const id = `${agent}-cli`;
+
+    test("success: the structured output validates", async () => {
+      const exec = replay(`${agent}/success.json`);
+      const result = await runners[agent](exec).run(task());
+      expect(result).toEqual({
+        ok: true,
+        output: { word: "git", letters: 3 },
+        agent: id,
+        durationMs: expect.any(Number),
+      });
+      // The prompt goes through stdin, never in the arguments (TRD §4.1), and no secret reaches the CLI.
+      const call = exec.calls[0]!;
+      expect(call.stdin).toBe("PROMPT-TEXT");
+      expect(call.args.join(" ")).not.toContain("PROMPT-TEXT");
+      expect(Object.keys(call.env).sort()).toEqual(
+        Object.keys(cliEnv()).sort(),
+      );
+    });
+
+    test("invalid output: valid JSON that fails the full Zod schema", async () => {
+      const strict = z.strictObject({
+        word: z.string(),
+        letters: z.number().int().min(5),
+      });
+      const result = await runners[agent](replay(`${agent}/success.json`)).run({
+        ...task(),
+        outputSchema: strict,
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        reason: "invalid_output",
+        agent: id,
+      });
+      expect(
+        result.ok === false && "detail" in result && result.detail,
+      ).toMatch(/letters/);
+    });
+
+    test("error: the CLI's own error is reported", async () => {
+      const result = await runners[agent](
+        replay(`${agent}/bad-model.json`),
+      ).run(task());
+      expect(result).toMatchObject({ ok: false, reason: "error", agent: id });
+      expect(
+        result.ok === false && "detail" in result && result.detail,
+      ).toMatch(/no-such-model/);
+    });
+
+    test("timeout", async () => {
+      const timedOut = {
+        ...fixture(`${agent}/success.json`),
+        stdout: "",
+        timedOut: true,
+        code: null,
+        lastMessage: null,
+      };
+      const result = await runners[agent](replay(timedOut)).run(
+        task({ timeoutMs: 1234 }),
+      );
+      expect(result).toEqual({
+        ok: false,
+        reason: "timeout",
+        agent: id,
+        detail: "no result after 1234 ms",
+      });
+    });
+
+    test("a CLI that cannot start is an error", async () => {
+      const broken = Object.assign(
+        async () => Promise.reject(new Error("spawn ENOENT")),
+        { calls: [] },
+      );
+      const result = await runners[agent](broken).run(task());
+      expect(result).toMatchObject({
+        ok: false,
+        reason: "error",
+        detail: expect.stringMatching(/ENOENT/),
+      });
+    });
+
+    test("output that is not JSON at all", async () => {
+      const garbage = {
+        ...fixture(`${agent}/success.json`),
+        stdout: "Segmentation fault",
+        code: 139,
+        lastMessage: null,
+      };
+      const result = await runners[agent](replay(garbage)).run(task());
+      expect(result).toMatchObject({ ok: false, reason: "error", agent: id });
+    });
+  },
+);
+
+describe("usage limits (recorded formats, reconstructed)", () => {
+  test("claude: epoch reset time", async () => {
+    const result = await new ClaudeCliRunner(
+      replay("claude/usage-limit-epoch.json"),
+    ).run(task());
+    expect(result).toEqual({
+      ok: false,
+      reason: "usage_limit",
+      agent: "claude-cli",
+      resetsAt: "2026-12-24T16:00:00.000Z",
+    });
+  });
+  test("claude: session limit without a parsable time", async () => {
+    const result = await new ClaudeCliRunner(
+      replay("claude/usage-limit-session.json"),
+    ).run(task());
+    expect(result).toEqual({
+      ok: false,
+      reason: "usage_limit",
+      agent: "claude-cli",
+    });
+  });
+  test("codex: relative reset time", async () => {
+    const before = Date.now();
+    const result = await new CodexCliRunner(
+      replay("codex/usage-limit-relative.json"),
+    ).run(task());
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "usage_limit",
+      agent: "codex-cli",
+    });
+    const resetsAt = Date.parse((result as { resetsAt: string }).resetsAt);
+    expect(resetsAt - before).toBeGreaterThanOrEqual(
+      (2 * 3600 + 13 * 60) * 1000,
+    );
+    expect(resetsAt - before).toBeLessThan((2 * 3600 + 14 * 60) * 1000);
+  });
+  test("a successful output that talks about rate limits is not a usage limit", async () => {
+    const f = fixture("claude/success.json");
+    const json = JSON.parse(f.stdout);
+    json.structured_output = { word: "rate limit reached", letters: 3 };
+    const result = await new ClaudeCliRunner(
+      replay({ ...f, stdout: JSON.stringify(json) }),
+    ).run(task());
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("arguments", () => {
+  test("claude: no tools without read-only paths; read tools and --add-dir with them", async () => {
+    const exec = replay("claude/success.json");
+    await new ClaudeCliRunner(exec).run(task());
+    await new ClaudeCliRunner(exec).run(task({ readOnlyPaths: ["/repo/app"] }));
+    const [plain, withRepo] = exec.calls.map((c) => c.args);
+    expect(plain!.slice(-2)).toEqual(["--tools", ""]);
+    expect(withRepo).toEqual(
+      expect.arrayContaining([
+        "--tools",
+        "Read,Glob,Grep",
+        "--add-dir",
+        "/repo/app",
+      ]),
+    );
+    expect(plain).toEqual(
+      expect.arrayContaining([
+        "--no-session-persistence",
+        "--strict-mcp-config",
+      ]),
+    );
+  });
+  test("codex: read-only sandbox, no approval prompts, and its temporary files are cleaned up", async () => {
+    const exec = replay("codex/success.json");
+    const t = task({ readOnlyPaths: ["/repo/app"] });
+    await new CodexCliRunner(exec).run(t);
+    const args = exec.calls[0]!.args;
+    expect(args).toEqual(
+      expect.arrayContaining([
+        "--sandbox",
+        "read-only",
+        "--ephemeral",
+        "--add-dir",
+        "/repo/app",
+        'approval_policy="never"',
+      ]),
+    );
+    expect(readdirSync(t.cwd)).toEqual([]);
+  });
+});

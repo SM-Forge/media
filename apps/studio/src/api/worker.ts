@@ -1,0 +1,82 @@
+import { AssetCreateRequest, Id } from "@media/schema";
+import type { FastifyInstance } from "fastify";
+import { NotFoundError, RejectedError } from "../errors.js";
+import type { JobService } from "../jobs/service.js";
+import type { AssetService } from "../storage/assets.js";
+import { need } from "./errors.js";
+
+export interface WorkerRouteOptions {
+  jobs: JobService | undefined;
+  assets: AssetService | undefined;
+  /** TRD §4.2: claim long-polls for up to 30 s. */
+  claimWaitMs?: number | undefined;
+  claimPollMs?: number | undefined;
+}
+
+type Params = { Params: { id: string } };
+
+/** Path ids are UUIDs; anything else names nothing. */
+export async function uuidParam(request: { params: unknown }): Promise<void> {
+  const { id } = request.params as { id?: string };
+  if (id !== undefined && !Id.safeParse(id).success)
+    throw new NotFoundError(`unknown id ${id}`);
+}
+
+/** Worker ↔ Studio API (TRD §4.2). Auth: the bearer token, checked in auth.ts only (NFR-6). */
+export function registerWorkerRoutes(
+  app: FastifyInstance,
+  options: WorkerRouteOptions,
+): void {
+  const { claimWaitMs = 30_000, claimPollMs = 1_000 } = options;
+  const jobs = (): JobService => need(options.jobs, "the job queue");
+  const assets = (): AssetService => need(options.assets, "object storage");
+  const opts = { preHandler: uuidParam };
+
+  app.post("/api/worker/jobs/claim", async (request, reply) => {
+    const abort = new AbortController();
+    // The response closes when the worker hangs up (or once we answered): stop polling then.
+    reply.raw.once("close", () => abort.abort());
+    const job = await jobs().claim({
+      waitMs: claimWaitMs,
+      pollMs: claimPollMs,
+      signal: abort.signal,
+    });
+    return job ? reply.send({ job }) : reply.code(204).send();
+  });
+
+  app.post<Params>(
+    "/api/worker/jobs/:id/heartbeat",
+    opts,
+    async (request, reply) => {
+      const active = await jobs().heartbeat(request.params.id);
+      return active
+        ? { status: "ok" }
+        : reply
+            .code(409)
+            .send({ error: "job is not active: stop working on it" });
+    },
+  );
+
+  app.post<Params>("/api/worker/jobs/:id/complete", opts, async (request) =>
+    jobs().complete(request.params.id, request.body),
+  );
+
+  app.post<Params>("/api/worker/jobs/:id/fail", opts, async (request) =>
+    jobs().fail(request.params.id, request.body),
+  );
+
+  // The worker uploads its outputs straight to storage with a presigned PUT; it never holds storage credentials.
+  app.post("/api/worker/assets", async (request) => {
+    const body = AssetCreateRequest.safeParse(request.body);
+    if (!body.success)
+      throw new RejectedError("invalid asset", body.error.issues);
+    if (!body.data.jobId)
+      throw new RejectedError("a worker asset needs its jobId");
+    const owner = await jobs().owner(body.data.jobId);
+    return assets().create(body.data, owner);
+  });
+
+  app.get<Params>("/api/worker/assets/:id/url", opts, async (request) =>
+    assets().downloadUrl(request.params.id),
+  );
+}

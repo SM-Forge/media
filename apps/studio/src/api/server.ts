@@ -1,0 +1,125 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import { ChannelService } from "../channels/service.js";
+import { LibraryService } from "../library/service.js";
+import type { Db } from "../db/client.js";
+import type { JobService } from "../jobs/service.js";
+import type { AssetService } from "../storage/assets.js";
+import type { ObjectStore } from "../storage/object-store.js";
+import { PipelineService } from "../pipeline/service.js";
+import { VideoService } from "../videos/service.js";
+import { registerAssetRoutes } from "./assets.js";
+import { registerCatalogRoutes } from "./catalog.js";
+import { registerChannelRoutes } from "./channels.js";
+import { registerLibraryRoutes } from "./library.js";
+import { registerSettingsRoutes } from "./settings.js";
+import { registerStepRoutes } from "./steps.js";
+import { registerVideoRoutes } from "./videos.js";
+import { registerErrorHandler } from "./errors.js";
+import { registerAuth, type AuthHook } from "./auth.js";
+import { registerWebRoutes } from "./web.js";
+import { registerWorkerRoutes } from "./worker.js";
+
+export interface ServerDeps {
+  /** Readiness probe for the database; absent when the Studio runs without one. */
+  ping?: () => Promise<void>;
+  /** Owner auth hook (no-op in v1). */
+  auth?: AuthHook;
+  /** WORKER_TOKEN for /api/worker/**; unset refuses every worker call. */
+  workerToken?: string | undefined;
+  /** The job queue; unset answers 503 on the worker routes. */
+  jobs?: JobService | undefined;
+  /** Object storage; unset answers 503 on the asset routes. */
+  assets?: AssetService | undefined;
+  /** The object store itself, for channel export and import (streamed through the Studio). */
+  store?: ObjectStore | undefined;
+  /** Drizzle, for the routes that read the database directly. */
+  db?: Db | undefined;
+  /** The built web app (dist/web); unset serves the API only. */
+  webDir?: string | undefined;
+  claimWaitMs?: number;
+  claimPollMs?: number;
+  logLevel?: string;
+}
+
+export interface RouteEntry {
+  method: string;
+  url: string;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Every /api route registered on this instance; the NFR-6 test walks this list. */
+    apiRoutes: RouteEntry[];
+  }
+}
+
+export function buildServer(deps: ServerDeps = {}): FastifyInstance {
+  // Fastify logs JSON to stdout (NFR-5). Never log bodies, secrets or URLs with tokens.
+  const app = Fastify({
+    logger: deps.logLevel
+      ? { level: deps.logLevel, redact: ["req.headers.authorization"] }
+      : false,
+  });
+  const apiRoutes: RouteEntry[] = [];
+  app.decorate("apiRoutes", apiRoutes);
+  app.addHook("onRoute", (route) => {
+    if (route.url !== "/api" && !route.url.startsWith("/api/")) return;
+    for (const method of [route.method].flat())
+      if (method !== "HEAD") apiRoutes.push({ method, url: route.url });
+  });
+
+  registerAuth(app, { owner: deps.auth, workerToken: deps.workerToken });
+  registerErrorHandler(app);
+  let requests = 0;
+  app.addHook("onRequest", async () => {
+    requests += 1;
+  });
+
+  // Probes run every few seconds: keep them out of the info logs.
+  const probe = { logLevel: "warn" as const };
+  app.get("/health", probe, async () => ({ status: "ok" as const }));
+  app.get("/ready", probe, async (_req, reply) => {
+    if (!deps.ping) return { status: "ok", db: "absent" };
+    try {
+      await deps.ping();
+      return { status: "ok", db: "ok" };
+    } catch {
+      return reply.code(503).send({ status: "unavailable", db: "error" });
+    }
+  });
+  app.get("/metrics", probe, async (_req, reply) =>
+    reply
+      .type("text/plain; version=0.0.4")
+      .send(
+        `# TYPE http_requests_total counter\nhttp_requests_total ${requests}\n`,
+      ),
+  );
+  app.get("/api", async () => ({ service: "media-studio" }));
+  registerWorkerRoutes(app, {
+    jobs: deps.jobs,
+    assets: deps.assets,
+    claimWaitMs: deps.claimWaitMs,
+    claimPollMs: deps.claimPollMs,
+  });
+  registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
+  registerCatalogRoutes(app, { db: deps.db });
+  registerSettingsRoutes(app, { db: deps.db });
+  registerChannelRoutes(app, {
+    channels: deps.db
+      ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })
+      : undefined,
+  });
+  registerLibraryRoutes(app, {
+    library: deps.db
+      ? new LibraryService(deps.db, { assets: deps.assets, store: deps.store })
+      : undefined,
+  });
+  const pipeline =
+    deps.db && deps.jobs ? new PipelineService(deps.db, deps.jobs) : undefined;
+  const videos =
+    deps.db && pipeline ? new VideoService(deps.db, pipeline) : undefined;
+  registerVideoRoutes(app, { videos });
+  registerStepRoutes(app, { pipeline, videos });
+  if (deps.webDir) registerWebRoutes(app, deps.webDir);
+  return app;
+}

@@ -1,0 +1,24 @@
+import type { z } from "zod";
+import type { StepKind } from "./common.js";
+import { StoryboardOutput } from "./plan.js";
+import { FinalOutput } from "./final.js";
+import {
+  PreviewOutput,
+  ResearchBrief,
+  ScriptOutput,
+  TopicOutput,
+} from "./steps.js";
+import { PublishPackOutput } from "./publish.js";
+import { VoiceOutput } from "./voice.js";
+
+/** The output schema of each step, without the checks that depend on its input. */
+export const STEP_OUTPUTS = {
+  topic: TopicOutput,
+  research: ResearchBrief,
+  script: ScriptOutput,
+  storyboard: StoryboardOutput,
+  voice: VoiceOutput,
+  preview: PreviewOutput,
+  final: FinalOutput,
+  publish_pack: PublishPackOutput,
+} as const satisfies Record<StepKind, z.ZodType>;

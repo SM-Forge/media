@@ -1,0 +1,161 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  --muted: #6b7280;
+  --line: #d1d5db;
+  --accent: #2563eb;
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  gap: 2rem;
+  align-items: center;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-weight: 600;
+}
+nav {
+  display: flex;
+  gap: 1rem;
+}
+nav a[aria-current="page"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+main {
+  padding: 1rem 1.5rem;
+  max-width: 72rem;
+}
+a {
+  color: var(--accent);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 1rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.875em;
+}
+.error {
+  color: #b91c1c;
+}
+.status {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.875em;
+}
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 48rem;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.75rem;
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+.inline {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-right: 1rem;
+}
+.palette,
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+.actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.logo {
+  max-height: 4rem;
+  max-width: 12rem;
+}
+.danger {
+  color: #b91c1c;
+}
+textarea {
+  font-family: ui-monospace, monospace;
+}
+.warn {
+  color: #b45309;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Translucent tints read on light and dark backgrounds alike. */
+.diff-add {
+  background: rgb(34 197 94 / 20%);
+}
+
+.diff-remove {
+  background: rgb(239 68 68 / 20%);
+}
+
+.gate fieldset > button {
+  justify-self: start;
+}
+
+/* V1-19: the preview player, at phone width, 9:16. */
+.player {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* V1-21: the publish pack, its cover at phone width and its texts. */
+.cover {
+  display: block;
+  width: 100%;
+  max-width: 270px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.post pre {
+  white-space: pre-wrap;
+}

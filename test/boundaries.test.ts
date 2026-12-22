@@ -21,6 +21,10 @@ describe("violations fail lint", () => {
     ["apps/worker/src/v.ts", "../../studio/src/app.js"],
     ["apps/studio/src/v.ts", "@media/worker"],
     ["apps/studio/src/v.ts", "../../../spikes/t4/render.js"],
+    ["apps/studio/src/web/v.tsx", "../db/client.js"],
+    ["apps/studio/src/web/v.tsx", "node:fs"],
+    ["apps/studio/src/web/v.tsx", "drizzle-orm"],
+    ["apps/studio/src/web/v.tsx", "@media/worker"],
   ])("%s importing %s", async (file, imported) => {
     expect(await restrictedImportErrors(file, imported)).toHaveLength(1);
   });
@@ -31,6 +35,9 @@ describe("allowed imports pass", () => {
     ["apps/worker/src/v.ts", "@media/agents"],
     ["apps/studio/src/v.ts", "@media/schema"],
     ["packages/agents/src/v.ts", "@media/schema"],
+    ["apps/studio/src/web/v.tsx", "@media/schema"],
+    ["apps/studio/src/web/v.tsx", "./api.js"],
+    ["apps/studio/src/web/v.tsx", "@tanstack/react-router"],
   ])("%s importing %s", async (file, imported) => {
     expect(await restrictedImportErrors(file, imported)).toHaveLength(0);
   });

@@ -1,0 +1,261 @@
+import {
+  Channel,
+  ChannelList,
+  LibraryItem,
+  LibraryList,
+  Settings,
+  StepDiff,
+  Video,
+  VideoDetail,
+  VideoList,
+  type AssetKind,
+  type ChannelInput,
+  type ChannelSummary,
+  type LibraryItemInput,
+  type LibraryQuery,
+  type GateAction,
+  type Mode,
+  type SettingsUpdate,
+  type VideoCreate,
+} from "@media/schema";
+import { createContext, useContext } from "react";
+
+/** One validation problem the Studio reported (Zod issue). */
+export interface Issue {
+  path: (string | number)[];
+  message: string;
+}
+
+/** An API call that did not answer 2xx; `message` is the Studio's `error` text when it sent one. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly issues: Issue[] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** What the pages read from and send to the Studio API. Answers are validated with the shared Zod schemas. */
+export interface StudioApi {
+  channels(options?: { archived?: boolean }): Promise<ChannelSummary[]>;
+  channel(id: string): Promise<Channel>;
+  createChannel(input: ChannelInput): Promise<Channel>;
+  updateChannel(id: string, input: ChannelInput): Promise<Channel>;
+  setArchived(id: string, archived: boolean): Promise<Channel>;
+  deleteChannel(id: string): Promise<void>;
+  /** The URL that downloads the channel archive (FR-CH-2). */
+  exportUrl(id: string): string;
+  importChannel(archive: Blob): Promise<Channel>;
+  /** Owner upload (TRD §4.2): asset row, then a PUT of the bytes to the presigned URL. */
+  uploadAsset(kind: AssetKind, file: Blob, channelId?: string): Promise<string>;
+  /** With `download`, the URL saves the file under that name instead of opening it. */
+  assetUrl(id: string, download?: string): Promise<string>;
+  videos(channelId?: string): Promise<Video[]>;
+  /** Starts a video from a manual topic (FR-TP-1); its research job is queued. */
+  createVideo(input: VideoCreate): Promise<Video>;
+  /** The video with every version of its steps. */
+  video(id: string): Promise<VideoDetail>;
+  /** A gate action on the latest version of a step (FR-PL-3). */
+  gate(stepId: string, action: GateAction): Promise<VideoDetail>;
+  /** Runs a failed step again (TRD §6). */
+  retryStep(stepId: string): Promise<VideoDetail>;
+  /** A version's output against the previous version's (FR-PL-7). */
+  stepDiff(stepId: string): Promise<StepDiff>;
+  /** The step's own mode; null falls back to the channel default (FR-PL-4). */
+  setStepMode(stepId: string, mode: Mode | null): Promise<VideoDetail>;
+  settings(): Promise<Settings>;
+  /** Global auto (FR-PL-5). */
+  updateSettings(update: SettingsUpdate): Promise<Settings>;
+  /** Every global item, plus one channel's (FR-LIB-1). */
+  library(query: LibraryQuery): Promise<LibraryItem[]>;
+  /** One item per (kind, key): what the channel (or the global scope) uses. */
+  libraryResolved(query: LibraryQuery): Promise<LibraryItem[]>;
+  createLibraryItem(input: LibraryItemInput): Promise<LibraryItem>;
+  deleteLibraryItem(id: string): Promise<void>;
+}
+
+interface Schema<T> {
+  parse(value: unknown): T;
+}
+
+const asIssues = (value: unknown): Issue[] =>
+  Array.isArray(value)
+    ? value.filter(
+        (i): i is Issue =>
+          typeof i === "object" &&
+          i !== null &&
+          Array.isArray((i as Issue).path) &&
+          typeof (i as Issue).message === "string",
+      )
+    : [];
+
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** `baseUrl` is empty in the browser (same origin); tests point it at a real Studio. */
+export function createApi(
+  baseUrl = "",
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+): StudioApi {
+  async function call(path: string, init: RequestInit = {}): Promise<Response> {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      ...init,
+      headers: { accept: "application/json", ...init.headers },
+    });
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => undefined);
+      const fields =
+        body && typeof body === "object"
+          ? (body as { error?: unknown; issues?: unknown })
+          : {};
+      throw new ApiError(
+        response.status,
+        fields.error === undefined
+          ? `HTTP ${response.status}`
+          : String(fields.error),
+        asIssues(fields.issues),
+      );
+    }
+    return response;
+  }
+  async function json<T>(
+    path: string,
+    schema: Schema<T>,
+    init?: RequestInit,
+  ): Promise<T> {
+    return schema.parse(await (await call(path, init)).json());
+  }
+  const send = (method: string, body?: unknown): RequestInit => ({
+    method,
+    ...(body === undefined
+      ? {}
+      : {
+          body: JSON.stringify(body),
+          headers: { "content-type": "application/json" },
+        }),
+  });
+  const libraryQuery = (q: LibraryQuery) => {
+    const params = new URLSearchParams();
+    if (q.channelId) params.set("channelId", q.channelId);
+    if (q.kind) params.set("kind", q.kind);
+    const query = params.toString();
+    return query ? `?${query}` : "";
+  };
+  const channelPath = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
+
+  return {
+    channels: (options) =>
+      json(
+        options?.archived ? "/api/channels?archived=true" : "/api/channels",
+        ChannelList,
+      ),
+    channel: (id) => json(channelPath(id), Channel),
+    createChannel: (input) =>
+      json("/api/channels", Channel, send("POST", input)),
+    updateChannel: (id, input) =>
+      json(channelPath(id), Channel, send("PUT", input)),
+    setArchived: (id, archived) =>
+      json(
+        `${channelPath(id)}/${archived ? "archive" : "restore"}`,
+        Channel,
+        send("POST"),
+      ),
+    deleteChannel: async (id) => {
+      await call(channelPath(id), send("DELETE"));
+    },
+    exportUrl: (id) => `${baseUrl}${channelPath(id)}/export`,
+    importChannel: async (archive) =>
+      json("/api/channels/import", Channel, {
+        method: "POST",
+        headers: { "content-type": "application/gzip" },
+        body: new Uint8Array(await archive.arrayBuffer()),
+      }),
+    uploadAsset: async (kind, file, channelId) => {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = file.type || "application/octet-stream";
+      const created = (await (
+        await call(
+          "/api/assets",
+          send("POST", {
+            kind,
+            bytes: bytes.byteLength,
+            sha256: await sha256(bytes),
+            mime,
+            ...(channelId ? { channelId } : {}),
+          }),
+        )
+      ).json()) as { assetId: string; uploadUrl: string };
+      const put = await fetchImpl(created.uploadUrl, {
+        method: "PUT",
+        body: bytes,
+        headers: { "content-type": mime },
+      });
+      if (!put.ok)
+        throw new ApiError(put.status, `upload failed (HTTP ${put.status})`);
+      return created.assetId;
+    },
+    assetUrl: async (id, download) =>
+      (
+        (await (
+          await call(
+            `/api/assets/${encodeURIComponent(id)}/url${download ? `?download=${encodeURIComponent(download)}` : ""}`,
+          )
+        ).json()) as { url: string }
+      ).url,
+    library: (q) => json(`/api/library${libraryQuery(q)}`, LibraryList),
+    libraryResolved: (q) =>
+      json(`/api/library/resolved${libraryQuery(q)}`, LibraryList),
+    createLibraryItem: (input) =>
+      json("/api/library", LibraryItem, send("POST", input)),
+    deleteLibraryItem: async (id) => {
+      await call(`/api/library/${encodeURIComponent(id)}`, send("DELETE"));
+    },
+    videos: (channelId) =>
+      json(
+        channelId
+          ? `/api/videos?channelId=${encodeURIComponent(channelId)}`
+          : "/api/videos",
+        VideoList,
+      ),
+    createVideo: (input) => json("/api/videos", Video, send("POST", input)),
+    video: (id) => json(`/api/videos/${encodeURIComponent(id)}`, VideoDetail),
+    gate: (stepId, action) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/gate`,
+        VideoDetail,
+        send("POST", action),
+      ),
+    retryStep: (stepId) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/retry`,
+        VideoDetail,
+        send("POST", {}),
+      ),
+    stepDiff: (stepId) =>
+      json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
+    setStepMode: (stepId, mode) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/mode`,
+        VideoDetail,
+        send("PUT", { mode }),
+      ),
+    settings: () => json("/api/settings", Settings),
+    updateSettings: (update) =>
+      json("/api/settings", Settings, send("PUT", update)),
+  };
+}
+
+export const ApiContext = createContext<StudioApi | undefined>(undefined);
+
+export function useApi(): StudioApi {
+  const api = useContext(ApiContext);
+  if (!api) throw new Error("useApi needs an <ApiContext.Provider>");
+  return api;
+}

@@ -38,12 +38,34 @@ const workerFromStudio = {
   message:
     "apps/studio must not import worker code; share code through packages/* (TRD §3).",
 };
+const serverFromWeb = {
+  group: [
+    "../*",
+    "node:*",
+    "fastify",
+    "pg",
+    "pg-boss",
+    "drizzle-orm",
+    "drizzle-orm/*",
+    "@aws-sdk/*",
+  ],
+  message:
+    "apps/studio/src/web is the browser app: it imports its own files and packages/* only; server code and Node APIs stay out of the bundle.",
+};
 const restrict = (...patterns) => ({
   "no-restricted-imports": ["error", { patterns }],
 });
 
 export default tseslint.config(
-  { ignores: ["**/dist", "**/coverage", "**/node_modules", "spikes/**"] },
+  {
+    ignores: [
+      "**/dist",
+      "**/coverage",
+      "**/node_modules",
+      "**/.venv",
+      "spikes/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ["packages/**/*.{ts,tsx,js}"], rules: restrict(apps, spikes) },
@@ -54,5 +76,9 @@ export default tseslint.config(
   {
     files: ["apps/studio/**/*.{ts,tsx,js}"],
     rules: restrict(workerFromStudio, spikes),
+  },
+  {
+    files: ["apps/studio/src/web/**/*.{ts,tsx}"],
+    rules: restrict(workerFromStudio, spikes, serverFromWeb),
   },
 );

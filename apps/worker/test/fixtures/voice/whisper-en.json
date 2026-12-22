@@ -1,0 +1,998 @@
+{
+  "transcription": [
+    {
+      "text": "",
+      "offsets": {
+        "from": 0,
+        "to": 10
+      }
+    },
+    {
+      "text": " Three",
+      "offsets": {
+        "from": 10,
+        "to": 340
+      }
+    },
+    {
+      "text": " aliases,",
+      "offsets": {
+        "from": 340,
+        "to": 940
+      }
+    },
+    {
+      "text": " one",
+      "offsets": {
+        "from": 940,
+        "to": 1140
+      }
+    },
+    {
+      "text": " minute",
+      "offsets": {
+        "from": 1140,
+        "to": 1550
+      }
+    },
+    {
+      "text": " less",
+      "offsets": {
+        "from": 1550,
+        "to": 1820
+      }
+    },
+    {
+      "text": " typing.",
+      "offsets": {
+        "from": 1820,
+        "to": 2500
+      }
+    },
+    {
+      "text": " A",
+      "offsets": {
+        "from": 2500,
+        "to": 2560
+      }
+    },
+    {
+      "text": " developer",
+      "offsets": {
+        "from": 2560,
+        "to": 3160
+      }
+    },
+    {
+      "text": " runs",
+      "offsets": {
+        "from": 3160,
+        "to": 3440
+      }
+    },
+    {
+      "text": " Git",
+      "offsets": {
+        "from": 3440,
+        "to": 3620
+      }
+    },
+    {
+      "text": " status",
+      "offsets": {
+        "from": 3620,
+        "to": 4040
+      }
+    },
+    {
+      "text": " about",
+      "offsets": {
+        "from": 4040,
+        "to": 4340
+      }
+    },
+    {
+      "text": " 30",
+      "offsets": {
+        "from": 4340,
+        "to": 4950
+      }
+    },
+    {
+      "text": " times",
+      "offsets": {
+        "from": 4950,
+        "to": 5040
+      }
+    },
+    {
+      "text": " on",
+      "offsets": {
+        "from": 5040,
+        "to": 5210
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 5210,
+        "to": 5290
+      }
+    },
+    {
+      "text": " busy",
+      "offsets": {
+        "from": 5290,
+        "to": 5640
+      }
+    },
+    {
+      "text": " day.",
+      "offsets": {
+        "from": 5640,
+        "to": 6180
+      }
+    },
+    {
+      "text": " Every",
+      "offsets": {
+        "from": 6180,
+        "to": 6460
+      }
+    },
+    {
+      "text": " full",
+      "offsets": {
+        "from": 6460,
+        "to": 6680
+      }
+    },
+    {
+      "text": " command",
+      "offsets": {
+        "from": 6680,
+        "to": 7120
+      }
+    },
+    {
+      "text": " you",
+      "offsets": {
+        "from": 7120,
+        "to": 7240
+      }
+    },
+    {
+      "text": " type",
+      "offsets": {
+        "from": 7240,
+        "to": 7460
+      }
+    },
+    {
+      "text": " costs",
+      "offsets": {
+        "from": 7460,
+        "to": 7740
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 7740,
+        "to": 7790
+      }
+    },
+    {
+      "text": " few",
+      "offsets": {
+        "from": 7790,
+        "to": 7960
+      }
+    },
+    {
+      "text": " seconds,",
+      "offsets": {
+        "from": 7960,
+        "to": 8540
+      }
+    },
+    {
+      "text": " and",
+      "offsets": {
+        "from": 8540,
+        "to": 8540
+      }
+    },
+    {
+      "text": " those",
+      "offsets": {
+        "from": 8540,
+        "to": 8840
+      }
+    },
+    {
+      "text": " seconds",
+      "offsets": {
+        "from": 8840,
+        "to": 9260
+      }
+    },
+    {
+      "text": " add",
+      "offsets": {
+        "from": 9260,
+        "to": 9480
+      }
+    },
+    {
+      "text": " up",
+      "offsets": {
+        "from": 9480,
+        "to": 9560
+      }
+    },
+    {
+      "text": " across",
+      "offsets": {
+        "from": 9560,
+        "to": 9920
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 9920,
+        "to": 9980
+      }
+    },
+    {
+      "text": " week",
+      "offsets": {
+        "from": 9980,
+        "to": 10220
+      }
+    },
+    {
+      "text": " of",
+      "offsets": {
+        "from": 10220,
+        "to": 10340
+      }
+    },
+    {
+      "text": " work.",
+      "offsets": {
+        "from": 10340,
+        "to": 10780
+      }
+    },
+    {
+      "text": " First,",
+      "offsets": {
+        "from": 10780,
+        "to": 11280
+      }
+    },
+    {
+      "text": " add",
+      "offsets": {
+        "from": 11280,
+        "to": 11490
+      }
+    },
+    {
+      "text": " sent",
+      "offsets": {
+        "from": 11490,
+        "to": 11770
+      }
+    },
+    {
+      "text": " for",
+      "offsets": {
+        "from": 11770,
+        "to": 11980
+      }
+    },
+    {
+      "text": " status.",
+      "offsets": {
+        "from": 11980,
+        "to": 12660
+      }
+    },
+    {
+      "text": " Put",
+      "offsets": {
+        "from": 12660,
+        "to": 12830
+      }
+    },
+    {
+      "text": " it",
+      "offsets": {
+        "from": 12830,
+        "to": 12940
+      }
+    },
+    {
+      "text": " in",
+      "offsets": {
+        "from": 12940,
+        "to": 13050
+      }
+    },
+    {
+      "text": " the",
+      "offsets": {
+        "from": 13050,
+        "to": 13220
+      }
+    },
+    {
+      "text": " alias",
+      "offsets": {
+        "from": 13220,
+        "to": 13500
+      }
+    },
+    {
+      "text": " section",
+      "offsets": {
+        "from": 13500,
+        "to": 13900
+      }
+    },
+    {
+      "text": " of",
+      "offsets": {
+        "from": 13900,
+        "to": 14010
+      }
+    },
+    {
+      "text": " your",
+      "offsets": {
+        "from": 14010,
+        "to": 14230
+      }
+    },
+    {
+      "text": " git",
+      "offsets": {
+        "from": 14230,
+        "to": 14410
+      }
+    },
+    {
+      "text": " config,",
+      "offsets": {
+        "from": 14410,
+        "to": 15060
+      }
+    },
+    {
+      "text": " and",
+      "offsets": {
+        "from": 15060,
+        "to": 15060
+      }
+    },
+    {
+      "text": " git",
+      "offsets": {
+        "from": 15060,
+        "to": 15260
+      }
+    },
+    {
+      "text": " sent",
+      "offsets": {
+        "from": 15260,
+        "to": 15520
+      }
+    },
+    {
+      "text": " does",
+      "offsets": {
+        "from": 15520,
+        "to": 15780
+      }
+    },
+    {
+      "text": " the",
+      "offsets": {
+        "from": 15780,
+        "to": 16000
+      }
+    },
+    {
+      "text": " same",
+      "offsets": {
+        "from": 16000,
+        "to": 16240
+      }
+    },
+    {
+      "text": " job",
+      "offsets": {
+        "from": 16240,
+        "to": 16440
+      }
+    },
+    {
+      "text": " with",
+      "offsets": {
+        "from": 16440,
+        "to": 16700
+      }
+    },
+    {
+      "text": " two",
+      "offsets": {
+        "from": 16700,
+        "to": 16900
+      }
+    },
+    {
+      "text": " letters.",
+      "offsets": {
+        "from": 16900,
+        "to": 17620
+      }
+    },
+    {
+      "text": " Second,",
+      "offsets": {
+        "from": 17620,
+        "to": 18160
+      }
+    },
+    {
+      "text": " add",
+      "offsets": {
+        "from": 18160,
+        "to": 18360
+      }
+    },
+    {
+      "text": " co",
+      "offsets": {
+        "from": 18360,
+        "to": 18560
+      }
+    },
+    {
+      "text": " for",
+      "offsets": {
+        "from": 18560,
+        "to": 18690
+      }
+    },
+    {
+      "text": " checkout.",
+      "offsets": {
+        "from": 18690,
+        "to": 19500
+      }
+    },
+    {
+      "text": " Switching",
+      "offsets": {
+        "from": 19500,
+        "to": 20050
+      }
+    },
+    {
+      "text": " branches",
+      "offsets": {
+        "from": 20050,
+        "to": 20540
+      }
+    },
+    {
+      "text": " becomes",
+      "offsets": {
+        "from": 20540,
+        "to": 20970
+      }
+    },
+    {
+      "text": " git",
+      "offsets": {
+        "from": 20970,
+        "to": 21180
+      }
+    },
+    {
+      "text": " co",
+      "offsets": {
+        "from": 21180,
+        "to": 21270
+      }
+    },
+    {
+      "text": " plus",
+      "offsets": {
+        "from": 21270,
+        "to": 21540
+      }
+    },
+    {
+      "text": " the",
+      "offsets": {
+        "from": 21540,
+        "to": 21950
+      }
+    },
+    {
+      "text": " branch",
+      "offsets": {
+        "from": 21950,
+        "to": 22170
+      }
+    },
+    {
+      "text": " name,",
+      "offsets": {
+        "from": 22170,
+        "to": 22460
+      }
+    },
+    {
+      "text": " which",
+      "offsets": {
+        "from": 22460,
+        "to": 22760
+      }
+    },
+    {
+      "text": " you",
+      "offsets": {
+        "from": 22760,
+        "to": 22940
+      }
+    },
+    {
+      "text": " type",
+      "offsets": {
+        "from": 22940,
+        "to": 23180
+      }
+    },
+    {
+      "text": " many",
+      "offsets": {
+        "from": 23180,
+        "to": 23420
+      }
+    },
+    {
+      "text": " times",
+      "offsets": {
+        "from": 23420,
+        "to": 23720
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 23720,
+        "to": 23780
+      }
+    },
+    {
+      "text": " week.",
+      "offsets": {
+        "from": 23780,
+        "to": 24220
+      }
+    },
+    {
+      "text": " Third,",
+      "offsets": {
+        "from": 24220,
+        "to": 24850
+      }
+    },
+    {
+      "text": " add",
+      "offsets": {
+        "from": 24850,
+        "to": 25150
+      }
+    },
+    {
+      "text": " lg",
+      "offsets": {
+        "from": 25150,
+        "to": 25260
+      }
+    },
+    {
+      "text": " for",
+      "offsets": {
+        "from": 25260,
+        "to": 25520
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 25520,
+        "to": 25620
+      }
+    },
+    {
+      "text": " compact",
+      "offsets": {
+        "from": 25620,
+        "to": 26220
+      }
+    },
+    {
+      "text": " log.",
+      "offsets": {
+        "from": 26220,
+        "to": 26820
+      }
+    },
+    {
+      "text": "",
+      "offsets": {
+        "from": 26820,
+        "to": 26830
+      }
+    },
+    {
+      "text": " One",
+      "offsets": {
+        "from": 26830,
+        "to": 27010
+      }
+    },
+    {
+      "text": " short",
+      "offsets": {
+        "from": 27010,
+        "to": 27320
+      }
+    },
+    {
+      "text": " alias",
+      "offsets": {
+        "from": 27320,
+        "to": 27630
+      }
+    },
+    {
+      "text": " gives",
+      "offsets": {
+        "from": 27630,
+        "to": 27940
+      }
+    },
+    {
+      "text": " you",
+      "offsets": {
+        "from": 27940,
+        "to": 28130
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 28130,
+        "to": 28200
+      }
+    },
+    {
+      "text": " readable",
+      "offsets": {
+        "from": 28200,
+        "to": 28720
+      }
+    },
+    {
+      "text": " graph",
+      "offsets": {
+        "from": 28720,
+        "to": 29180
+      }
+    },
+    {
+      "text": " of",
+      "offsets": {
+        "from": 29180,
+        "to": 29270
+      }
+    },
+    {
+      "text": " recent",
+      "offsets": {
+        "from": 29270,
+        "to": 29620
+      }
+    },
+    {
+      "text": " commits",
+      "offsets": {
+        "from": 29620,
+        "to": 30020
+      }
+    },
+    {
+      "text": " whenever",
+      "offsets": {
+        "from": 30020,
+        "to": 30480
+      }
+    },
+    {
+      "text": " you",
+      "offsets": {
+        "from": 30480,
+        "to": 30650
+      }
+    },
+    {
+      "text": " need",
+      "offsets": {
+        "from": 30650,
+        "to": 30880
+      }
+    },
+    {
+      "text": " it.",
+      "offsets": {
+        "from": 30880,
+        "to": 31180
+      }
+    },
+    {
+      "text": " With",
+      "offsets": {
+        "from": 31180,
+        "to": 31490
+      }
+    },
+    {
+      "text": " these",
+      "offsets": {
+        "from": 31490,
+        "to": 31880
+      }
+    },
+    {
+      "text": " aliases",
+      "offsets": {
+        "from": 31880,
+        "to": 32420
+      }
+    },
+    {
+      "text": " in",
+      "offsets": {
+        "from": 32420,
+        "to": 32580
+      }
+    },
+    {
+      "text": " place,",
+      "offsets": {
+        "from": 32580,
+        "to": 33140
+      }
+    },
+    {
+      "text": " the",
+      "offsets": {
+        "from": 33140,
+        "to": 33630
+      }
+    },
+    {
+      "text": " commands",
+      "offsets": {
+        "from": 33630,
+        "to": 33740
+      }
+    },
+    {
+      "text": " you",
+      "offsets": {
+        "from": 33740,
+        "to": 33900
+      }
+    },
+    {
+      "text": " type",
+      "offsets": {
+        "from": 33900,
+        "to": 34140
+      }
+    },
+    {
+      "text": " most",
+      "offsets": {
+        "from": 34140,
+        "to": 34420
+      }
+    },
+    {
+      "text": " shrink",
+      "offsets": {
+        "from": 34420,
+        "to": 34790
+      }
+    },
+    {
+      "text": " to",
+      "offsets": {
+        "from": 34790,
+        "to": 34910
+      }
+    },
+    {
+      "text": " a",
+      "offsets": {
+        "from": 34910,
+        "to": 34970
+      }
+    },
+    {
+      "text": " couple",
+      "offsets": {
+        "from": 34970,
+        "to": 35360
+      }
+    },
+    {
+      "text": " of",
+      "offsets": {
+        "from": 35360,
+        "to": 35460
+      }
+    },
+    {
+      "text": " letters,",
+      "offsets": {
+        "from": 35460,
+        "to": 36010
+      }
+    },
+    {
+      "text": " and",
+      "offsets": {
+        "from": 36010,
+        "to": 36220
+      }
+    },
+    {
+      "text": " your",
+      "offsets": {
+        "from": 36220,
+        "to": 36430
+      }
+    },
+    {
+      "text": " terminal",
+      "offsets": {
+        "from": 36430,
+        "to": 36870
+      }
+    },
+    {
+      "text": " finally",
+      "offsets": {
+        "from": 36870,
+        "to": 37340
+      }
+    },
+    {
+      "text": " keeps",
+      "offsets": {
+        "from": 37340,
+        "to": 37680
+      }
+    },
+    {
+      "text": " up",
+      "offsets": {
+        "from": 37680,
+        "to": 37810
+      }
+    },
+    {
+      "text": " with",
+      "offsets": {
+        "from": 37810,
+        "to": 38080
+      }
+    },
+    {
+      "text": " you.",
+      "offsets": {
+        "from": 38080,
+        "to": 38500
+      }
+    },
+    {
+      "text": " Comment",
+      "offsets": {
+        "from": 38500,
+        "to": 38980
+      }
+    },
+    {
+      "text": " git,",
+      "offsets": {
+        "from": 38980,
+        "to": 39310
+      }
+    },
+    {
+      "text": " and",
+      "offsets": {
+        "from": 39310,
+        "to": 39510
+      }
+    },
+    {
+      "text": " I",
+      "offsets": {
+        "from": 39510,
+        "to": 39580
+      }
+    },
+    {
+      "text": " will",
+      "offsets": {
+        "from": 39580,
+        "to": 39850
+      }
+    },
+    {
+      "text": " send",
+      "offsets": {
+        "from": 39850,
+        "to": 40110
+      }
+    },
+    {
+      "text": " you",
+      "offsets": {
+        "from": 40110,
+        "to": 40400
+      }
+    },
+    {
+      "text": " the",
+      "offsets": {
+        "from": 40400,
+        "to": 40890
+      }
+    },
+    {
+      "text": " full",
+      "offsets": {
+        "from": 40890,
+        "to": 40950
+      }
+    },
+    {
+      "text": " alias",
+      "offsets": {
+        "from": 40950,
+        "to": 41250
+      }
+    },
+    {
+      "text": " list.",
+      "offsets": {
+        "from": 41250,
+        "to": 41780
+      }
+    }
+  ]
+}

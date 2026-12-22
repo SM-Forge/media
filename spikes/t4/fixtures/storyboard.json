@@ -1,0 +1,1158 @@
+{
+  "schemaVersion": 1,
+  "channelId": "sandbox",
+  "language": "en",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "audio": {
+    "assetId": "narration.wav",
+    "durationMs": 60000
+  },
+  "captions": {
+    "style": "default",
+    "words": [
+      {
+        "text": "Git",
+        "startMs": 30,
+        "endMs": 240,
+        "highlight": false
+      },
+      {
+        "text": "does",
+        "startMs": 240,
+        "endMs": 530,
+        "highlight": false
+      },
+      {
+        "text": "not",
+        "startMs": 530,
+        "endMs": 760,
+        "highlight": false
+      },
+      {
+        "text": "store",
+        "startMs": 760,
+        "endMs": 1140,
+        "highlight": false
+      },
+      {
+        "text": "your",
+        "startMs": 1140,
+        "endMs": 1440,
+        "highlight": false
+      },
+      {
+        "text": "changes.",
+        "startMs": 1440,
+        "endMs": 2160,
+        "highlight": false
+      },
+      {
+        "text": "It",
+        "startMs": 2160,
+        "endMs": 2400,
+        "highlight": false
+      },
+      {
+        "text": "stores",
+        "startMs": 2400,
+        "endMs": 2910,
+        "highlight": false
+      },
+      {
+        "text": "snapshots.",
+        "startMs": 2910,
+        "endMs": 3880,
+        "highlight": false
+      },
+      {
+        "text": "Here",
+        "startMs": 3880,
+        "endMs": 4130,
+        "highlight": false
+      },
+      {
+        "text": "is",
+        "startMs": 4130,
+        "endMs": 4250,
+        "highlight": false
+      },
+      {
+        "text": "what",
+        "startMs": 4250,
+        "endMs": 4500,
+        "highlight": false
+      },
+      {
+        "text": "really",
+        "startMs": 4500,
+        "endMs": 4880,
+        "highlight": false
+      },
+      {
+        "text": "happens",
+        "startMs": 4880,
+        "endMs": 5360,
+        "highlight": false
+      },
+      {
+        "text": "inside",
+        "startMs": 5360,
+        "endMs": 6040,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 6040,
+        "endMs": 6070,
+        "highlight": false
+      },
+      {
+        "text": ".git",
+        "startMs": 6070,
+        "endMs": 6520,
+        "highlight": false
+      },
+      {
+        "text": "folder.",
+        "startMs": 6520,
+        "endMs": 7240,
+        "highlight": false
+      },
+      {
+        "text": "Git",
+        "startMs": 7240,
+        "endMs": 7480,
+        "highlight": false
+      },
+      {
+        "text": "is",
+        "startMs": 7480,
+        "endMs": 7600,
+        "highlight": false
+      },
+      {
+        "text": "a",
+        "startMs": 7600,
+        "endMs": 7670,
+        "highlight": false
+      },
+      {
+        "text": "content",
+        "startMs": 7670,
+        "endMs": 8190,
+        "highlight": false
+      },
+      {
+        "text": "addressable",
+        "startMs": 8190,
+        "endMs": 9000,
+        "highlight": false
+      },
+      {
+        "text": "file",
+        "startMs": 9000,
+        "endMs": 9400,
+        "highlight": false
+      },
+      {
+        "text": "system.",
+        "startMs": 9400,
+        "endMs": 10000,
+        "highlight": false
+      },
+      {
+        "text": "Every",
+        "startMs": 10000,
+        "endMs": 10420,
+        "highlight": false
+      },
+      {
+        "text": "object",
+        "startMs": 10420,
+        "endMs": 10840,
+        "highlight": false
+      },
+      {
+        "text": "is",
+        "startMs": 10840,
+        "endMs": 10980,
+        "highlight": false
+      },
+      {
+        "text": "named",
+        "startMs": 10980,
+        "endMs": 11360,
+        "highlight": false
+      },
+      {
+        "text": "by",
+        "startMs": 11360,
+        "endMs": 11510,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 11510,
+        "endMs": 11720,
+        "highlight": false
+      },
+      {
+        "text": "hash",
+        "startMs": 11720,
+        "endMs": 12160,
+        "highlight": false
+      },
+      {
+        "text": "of",
+        "startMs": 12160,
+        "endMs": 12180,
+        "highlight": false
+      },
+      {
+        "text": "its",
+        "startMs": 12180,
+        "endMs": 12450,
+        "highlight": false
+      },
+      {
+        "text": "content.",
+        "startMs": 12450,
+        "endMs": 13200,
+        "highlight": false
+      },
+      {
+        "text": "A",
+        "startMs": 13200,
+        "endMs": 13280,
+        "highlight": false
+      },
+      {
+        "text": "SHA1",
+        "startMs": 13280,
+        "endMs": 13780,
+        "highlight": false
+      },
+      {
+        "text": "name",
+        "startMs": 13780,
+        "endMs": 14110,
+        "highlight": false
+      },
+      {
+        "text": "is",
+        "startMs": 14110,
+        "endMs": 14270,
+        "highlight": false
+      },
+      {
+        "text": "40",
+        "startMs": 14270,
+        "endMs": 14760,
+        "highlight": false
+      },
+      {
+        "text": "hexadecimal",
+        "startMs": 14760,
+        "endMs": 15680,
+        "highlight": false
+      },
+      {
+        "text": "characters.",
+        "startMs": 15680,
+        "endMs": 16840,
+        "highlight": false
+      },
+      {
+        "text": "There",
+        "startMs": 16840,
+        "endMs": 17260,
+        "highlight": false
+      },
+      {
+        "text": "are",
+        "startMs": 17260,
+        "endMs": 17460,
+        "highlight": false
+      },
+      {
+        "text": "only",
+        "startMs": 17460,
+        "endMs": 17770,
+        "highlight": false
+      },
+      {
+        "text": "four",
+        "startMs": 17770,
+        "endMs": 18090,
+        "highlight": false
+      },
+      {
+        "text": "object",
+        "startMs": 18090,
+        "endMs": 18540,
+        "highlight": false
+      },
+      {
+        "text": "types.",
+        "startMs": 18540,
+        "endMs": 19200,
+        "highlight": false
+      },
+      {
+        "text": "A",
+        "startMs": 19200,
+        "endMs": 19280,
+        "highlight": false
+      },
+      {
+        "text": "blob",
+        "startMs": 19280,
+        "endMs": 19620,
+        "highlight": false
+      },
+      {
+        "text": "holds",
+        "startMs": 19620,
+        "endMs": 20040,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 20040,
+        "endMs": 20260,
+        "highlight": false
+      },
+      {
+        "text": "content",
+        "startMs": 20260,
+        "endMs": 20830,
+        "highlight": false
+      },
+      {
+        "text": "of",
+        "startMs": 20830,
+        "endMs": 20980,
+        "highlight": false
+      },
+      {
+        "text": "one",
+        "startMs": 20980,
+        "endMs": 21360,
+        "highlight": false
+      },
+      {
+        "text": "file.",
+        "startMs": 21360,
+        "endMs": 21840,
+        "highlight": false
+      },
+      {
+        "text": "A",
+        "startMs": 21840,
+        "endMs": 21910,
+        "highlight": false
+      },
+      {
+        "text": "tree",
+        "startMs": 21910,
+        "endMs": 22260,
+        "highlight": false
+      },
+      {
+        "text": "is",
+        "startMs": 22260,
+        "endMs": 22370,
+        "highlight": false
+      },
+      {
+        "text": "a",
+        "startMs": 22370,
+        "endMs": 22440,
+        "highlight": false
+      },
+      {
+        "text": "directory.",
+        "startMs": 22440,
+        "endMs": 23400,
+        "highlight": false
+      },
+      {
+        "text": "It",
+        "startMs": 23400,
+        "endMs": 23640,
+        "highlight": false
+      },
+      {
+        "text": "lists",
+        "startMs": 23640,
+        "endMs": 23920,
+        "highlight": false
+      },
+      {
+        "text": "blobs",
+        "startMs": 23920,
+        "endMs": 24290,
+        "highlight": false
+      },
+      {
+        "text": "and",
+        "startMs": 24290,
+        "endMs": 24510,
+        "highlight": false
+      },
+      {
+        "text": "other",
+        "startMs": 24510,
+        "endMs": 24880,
+        "highlight": false
+      },
+      {
+        "text": "trees.",
+        "startMs": 24880,
+        "endMs": 25520,
+        "highlight": false
+      },
+      {
+        "text": "A",
+        "startMs": 25520,
+        "endMs": 25590,
+        "highlight": false
+      },
+      {
+        "text": "commit",
+        "startMs": 25590,
+        "endMs": 26030,
+        "highlight": false
+      },
+      {
+        "text": "points",
+        "startMs": 26030,
+        "endMs": 26470,
+        "highlight": false
+      },
+      {
+        "text": "to",
+        "startMs": 26470,
+        "endMs": 26620,
+        "highlight": false
+      },
+      {
+        "text": "one",
+        "startMs": 26620,
+        "endMs": 26840,
+        "highlight": false
+      },
+      {
+        "text": "tree,",
+        "startMs": 26840,
+        "endMs": 27340,
+        "highlight": false
+      },
+      {
+        "text": "its",
+        "startMs": 27340,
+        "endMs": 27680,
+        "highlight": false
+      },
+      {
+        "text": "parent,",
+        "startMs": 27680,
+        "endMs": 28420,
+        "highlight": false
+      },
+      {
+        "text": "and",
+        "startMs": 28420,
+        "endMs": 28630,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 28630,
+        "endMs": 28840,
+        "highlight": false
+      },
+      {
+        "text": "author.",
+        "startMs": 28840,
+        "endMs": 29280,
+        "highlight": false
+      },
+      {
+        "text": "And",
+        "startMs": 29310,
+        "endMs": 29520,
+        "highlight": false
+      },
+      {
+        "text": "an",
+        "startMs": 29520,
+        "endMs": 29700,
+        "highlight": false
+      },
+      {
+        "text": "annotated",
+        "startMs": 29700,
+        "endMs": 30380,
+        "highlight": false
+      },
+      {
+        "text": "tag",
+        "startMs": 30380,
+        "endMs": 30620,
+        "highlight": false
+      },
+      {
+        "text": "points",
+        "startMs": 30620,
+        "endMs": 31090,
+        "highlight": false
+      },
+      {
+        "text": "to",
+        "startMs": 31090,
+        "endMs": 31330,
+        "highlight": false
+      },
+      {
+        "text": "a",
+        "startMs": 31330,
+        "endMs": 31440,
+        "highlight": false
+      },
+      {
+        "text": "commit.",
+        "startMs": 31440,
+        "endMs": 31880,
+        "highlight": false
+      },
+      {
+        "text": "Objects",
+        "startMs": 31880,
+        "endMs": 32470,
+        "highlight": false
+      },
+      {
+        "text": "live",
+        "startMs": 32470,
+        "endMs": 32810,
+        "highlight": false
+      },
+      {
+        "text": "compressed",
+        "startMs": 32810,
+        "endMs": 33650,
+        "highlight": false
+      },
+      {
+        "text": "under",
+        "startMs": 33650,
+        "endMs": 34090,
+        "highlight": false
+      },
+      {
+        "text": ".git/objects.",
+        "startMs": 34090,
+        "endMs": 35320,
+        "highlight": false
+      },
+      {
+        "text": "In",
+        "startMs": 35320,
+        "endMs": 35460,
+        "highlight": false
+      },
+      {
+        "text": "a",
+        "startMs": 35460,
+        "endMs": 35560,
+        "highlight": false
+      },
+      {
+        "text": "folder",
+        "startMs": 35560,
+        "endMs": 35950,
+        "highlight": false
+      },
+      {
+        "text": "named",
+        "startMs": 35950,
+        "endMs": 36300,
+        "highlight": false
+      },
+      {
+        "text": "after",
+        "startMs": 36300,
+        "endMs": 36650,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 36650,
+        "endMs": 36860,
+        "highlight": false
+      },
+      {
+        "text": "first",
+        "startMs": 36860,
+        "endMs": 37440,
+        "highlight": false
+      },
+      {
+        "text": "two",
+        "startMs": 37440,
+        "endMs": 37480,
+        "highlight": false
+      },
+      {
+        "text": "characters",
+        "startMs": 37480,
+        "endMs": 38100,
+        "highlight": false
+      },
+      {
+        "text": "of",
+        "startMs": 38100,
+        "endMs": 38300,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 38300,
+        "endMs": 38630,
+        "highlight": false
+      },
+      {
+        "text": "hash.",
+        "startMs": 38630,
+        "endMs": 39080,
+        "highlight": false
+      },
+      {
+        "text": "Want",
+        "startMs": 39080,
+        "endMs": 39430,
+        "highlight": false
+      },
+      {
+        "text": "to",
+        "startMs": 39430,
+        "endMs": 39600,
+        "highlight": false
+      },
+      {
+        "text": "see",
+        "startMs": 39600,
+        "endMs": 39920,
+        "highlight": false
+      },
+      {
+        "text": "one?",
+        "startMs": 39920,
+        "endMs": 40400,
+        "highlight": false
+      },
+      {
+        "text": "Run",
+        "startMs": 40400,
+        "endMs": 40700,
+        "highlight": false
+      },
+      {
+        "text": "git",
+        "startMs": 40700,
+        "endMs": 41000,
+        "highlight": false
+      },
+      {
+        "text": "cat",
+        "startMs": 41000,
+        "endMs": 41300,
+        "highlight": false
+      },
+      {
+        "text": "file",
+        "startMs": 41300,
+        "endMs": 41700,
+        "highlight": false
+      },
+      {
+        "text": "-p",
+        "startMs": 41700,
+        "endMs": 41900,
+        "highlight": false
+      },
+      {
+        "text": "with",
+        "startMs": 41900,
+        "endMs": 42560,
+        "highlight": false
+      },
+      {
+        "text": "any",
+        "startMs": 42560,
+        "endMs": 42600,
+        "highlight": false
+      },
+      {
+        "text": "hash.",
+        "startMs": 42600,
+        "endMs": 43320,
+        "highlight": false
+      },
+      {
+        "text": "Pack",
+        "startMs": 43320,
+        "endMs": 43610,
+        "highlight": false
+      },
+      {
+        "text": "files",
+        "startMs": 43610,
+        "endMs": 44070,
+        "highlight": false
+      },
+      {
+        "text": "store",
+        "startMs": 44070,
+        "endMs": 44330,
+        "highlight": false
+      },
+      {
+        "text": "similar",
+        "startMs": 44330,
+        "endMs": 44830,
+        "highlight": false
+      },
+      {
+        "text": "objects",
+        "startMs": 44830,
+        "endMs": 45480,
+        "highlight": false
+      },
+      {
+        "text": "as",
+        "startMs": 45480,
+        "endMs": 45540,
+        "highlight": false
+      },
+      {
+        "text": "deltas",
+        "startMs": 45540,
+        "endMs": 46100,
+        "highlight": false
+      },
+      {
+        "text": "to",
+        "startMs": 46100,
+        "endMs": 46300,
+        "highlight": false
+      },
+      {
+        "text": "save",
+        "startMs": 46300,
+        "endMs": 47240,
+        "highlight": false
+      },
+      {
+        "text": "space.",
+        "startMs": 47240,
+        "endMs": 47320,
+        "highlight": false
+      },
+      {
+        "text": "But",
+        "startMs": 47320,
+        "endMs": 47560,
+        "highlight": false
+      },
+      {
+        "text": "every",
+        "startMs": 47560,
+        "endMs": 47890,
+        "highlight": false
+      },
+      {
+        "text": "commit",
+        "startMs": 47890,
+        "endMs": 48320,
+        "highlight": false
+      },
+      {
+        "text": "still",
+        "startMs": 48320,
+        "endMs": 48680,
+        "highlight": false
+      },
+      {
+        "text": "points",
+        "startMs": 48680,
+        "endMs": 49090,
+        "highlight": false
+      },
+      {
+        "text": "to",
+        "startMs": 49090,
+        "endMs": 49320,
+        "highlight": false
+      },
+      {
+        "text": "a",
+        "startMs": 49320,
+        "endMs": 49480,
+        "highlight": false
+      },
+      {
+        "text": "full",
+        "startMs": 49480,
+        "endMs": 49670,
+        "highlight": false
+      },
+      {
+        "text": "snapshot.",
+        "startMs": 49670,
+        "endMs": 50440,
+        "highlight": false
+      },
+      {
+        "text": "So",
+        "startMs": 50440,
+        "endMs": 50680,
+        "highlight": false
+      },
+      {
+        "text": "when",
+        "startMs": 50680,
+        "endMs": 50870,
+        "highlight": false
+      },
+      {
+        "text": "you",
+        "startMs": 50870,
+        "endMs": 51190,
+        "highlight": false
+      },
+      {
+        "text": "check",
+        "startMs": 51190,
+        "endMs": 51450,
+        "highlight": false
+      },
+      {
+        "text": "out",
+        "startMs": 51450,
+        "endMs": 51690,
+        "highlight": false
+      },
+      {
+        "text": "an",
+        "startMs": 51690,
+        "endMs": 51810,
+        "highlight": false
+      },
+      {
+        "text": "old",
+        "startMs": 51810,
+        "endMs": 52030,
+        "highlight": false
+      },
+      {
+        "text": "commit,",
+        "startMs": 52030,
+        "endMs": 52640,
+        "highlight": false
+      },
+      {
+        "text": "Git",
+        "startMs": 52640,
+        "endMs": 52890,
+        "highlight": false
+      },
+      {
+        "text": "just",
+        "startMs": 52890,
+        "endMs": 53220,
+        "highlight": false
+      },
+      {
+        "text": "reads",
+        "startMs": 53220,
+        "endMs": 53610,
+        "highlight": false
+      },
+      {
+        "text": "one",
+        "startMs": 53610,
+        "endMs": 53840,
+        "highlight": false
+      },
+      {
+        "text": "tree.",
+        "startMs": 53840,
+        "endMs": 54440,
+        "highlight": false
+      },
+      {
+        "text": "Comment",
+        "startMs": 54440,
+        "endMs": 54860,
+        "highlight": false
+      },
+      {
+        "text": "git",
+        "startMs": 54860,
+        "endMs": 55020,
+        "highlight": false
+      },
+      {
+        "text": "and",
+        "startMs": 55020,
+        "endMs": 55180,
+        "highlight": false
+      },
+      {
+        "text": "I",
+        "startMs": 55180,
+        "endMs": 55280,
+        "highlight": false
+      },
+      {
+        "text": "will",
+        "startMs": 55280,
+        "endMs": 55470,
+        "highlight": false
+      },
+      {
+        "text": "send",
+        "startMs": 55470,
+        "endMs": 55700,
+        "highlight": false
+      },
+      {
+        "text": "you",
+        "startMs": 55700,
+        "endMs": 55870,
+        "highlight": false
+      },
+      {
+        "text": "the",
+        "startMs": 55870,
+        "endMs": 56030,
+        "highlight": false
+      },
+      {
+        "text": "cheat",
+        "startMs": 56030,
+        "endMs": 56600,
+        "highlight": false
+      },
+      {
+        "text": "sheet.",
+        "startMs": 56600,
+        "endMs": 56880,
+        "highlight": false
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "scene": "title-card@1",
+      "startMs": 0,
+      "endMs": 2160,
+      "props": {
+        "title": "Git doesn't store changes",
+        "subtitle": null
+      }
+    },
+    {
+      "id": "s2",
+      "scene": "kinetic-text@1",
+      "startMs": 2160,
+      "endMs": 3880,
+      "props": {
+        "words": "It stores snapshots.",
+        "emphasis": "snapshots"
+      }
+    },
+    {
+      "id": "s3",
+      "scene": "icon-callout@1",
+      "startMs": 3880,
+      "endMs": 7240,
+      "props": {
+        "icon": "search",
+        "text": "What really happens inside .git"
+      }
+    },
+    {
+      "id": "s4",
+      "scene": "kinetic-text@1",
+      "startMs": 7240,
+      "endMs": 10000,
+      "props": {
+        "words": "A content-addressable filesystem",
+        "emphasis": "content-addressable"
+      }
+    },
+    {
+      "id": "s5",
+      "scene": "icon-callout@1",
+      "startMs": 10000,
+      "endMs": 13200,
+      "props": {
+        "icon": "git",
+        "text": "Every object is named by the hash of its content"
+      }
+    },
+    {
+      "id": "s6",
+      "scene": "big-number@1",
+      "startMs": 13200,
+      "endMs": 16840,
+      "props": {
+        "value": "40",
+        "label": "hex characters in a SHA-1 name",
+        "sourceNote": "git-scm.com · Git Internals"
+      }
+    },
+    {
+      "id": "s7",
+      "scene": "big-number@1",
+      "startMs": 16840,
+      "endMs": 19200,
+      "props": {
+        "value": "4",
+        "label": "object types",
+        "sourceNote": "git-scm.com · Git Internals"
+      }
+    },
+    {
+      "id": "s8",
+      "scene": "kinetic-text@1",
+      "startMs": 19200,
+      "endMs": 21840,
+      "props": {
+        "words": "blob = one file's content",
+        "emphasis": "blob"
+      }
+    },
+    {
+      "id": "s9",
+      "scene": "code-snippet@1",
+      "startMs": 21840,
+      "endMs": 25520,
+      "props": {
+        "language": "text",
+        "code": "tree\n├─ blob  README.md\n├─ blob  main.ts\n└─ tree  src/",
+        "caption": "A tree is a directory"
+      }
+    },
+    {
+      "id": "s10",
+      "scene": "bullet-list@1",
+      "startMs": 25520,
+      "endMs": 29310,
+      "props": {
+        "heading": "A commit points to",
+        "items": ["one tree", "its parent", "the author"]
+      }
+    },
+    {
+      "id": "s11",
+      "scene": "icon-callout@1",
+      "startMs": 29310,
+      "endMs": 31880,
+      "props": {
+        "icon": "check",
+        "text": "An annotated tag points to a commit"
+      }
+    },
+    {
+      "id": "s12",
+      "scene": "icon-callout@1",
+      "startMs": 31880,
+      "endMs": 35320,
+      "props": {
+        "icon": "lock",
+        "text": "Stored zlib-compressed in .git/objects"
+      }
+    },
+    {
+      "id": "s13",
+      "scene": "code-snippet@1",
+      "startMs": 35320,
+      "endMs": 39080,
+      "props": {
+        "language": "bash",
+        "code": ".git/objects/\n  e6/\n    9de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "caption": "First 2 characters = folder"
+      }
+    },
+    {
+      "id": "s14",
+      "scene": "code-snippet@1",
+      "startMs": 39080,
+      "endMs": 43320,
+      "props": {
+        "language": "bash",
+        "code": "$ git cat-file -p e69de29\n$ git cat-file -p HEAD\ntree 4b825dc\nauthor you",
+        "caption": "See any object"
+      }
+    },
+    {
+      "id": "s15",
+      "scene": "compare-split@1",
+      "startMs": 43320,
+      "endMs": 47320,
+      "props": {
+        "leftLabel": "Packfile",
+        "leftText": "Similar objects stored as deltas",
+        "rightLabel": "Commit",
+        "rightText": "Still points to a full snapshot"
+      }
+    },
+    {
+      "id": "s16",
+      "scene": "kinetic-text@1",
+      "startMs": 47320,
+      "endMs": 50440,
+      "props": {
+        "words": "Every commit = full snapshot",
+        "emphasis": "snapshot"
+      }
+    },
+    {
+      "id": "s17",
+      "scene": "icon-callout@1",
+      "startMs": 50440,
+      "endMs": 54440,
+      "props": {
+        "icon": "clock",
+        "text": "Checking out an old commit reads one tree"
+      }
+    },
+    {
+      "id": "s18",
+      "scene": "kinetic-text@1",
+      "startMs": 54440,
+      "endMs": 56940,
+      "props": {
+        "words": "Comment GIT",
+        "emphasis": "GIT"
+      }
+    },
+    {
+      "id": "s19",
+      "scene": "cta-end@1",
+      "startMs": 56940,
+      "endMs": 60000,
+      "props": {
+        "keyword": "GIT",
+        "line": "Get the Git internals cheat sheet"
+      }
+    }
+  ]
+}

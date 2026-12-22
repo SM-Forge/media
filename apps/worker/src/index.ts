@@ -1,21 +1,73 @@
 import { DEFAULT_AGENT_ORDER, type AgentId } from "@media/agents";
 
-// The claim loop lands here in V1-09 (TRD §7, §10).
-export const WORKER_RUNTIMES = ["macos-gpu", "linux-cpu"] as const;
-export type WorkerRuntime = (typeof WORKER_RUNTIMES)[number];
-
-/** Reads WORKER_RUNTIME; the container image defaults to linux-cpu (TRD §10.1). */
-export function resolveRuntime(
-  env: Record<string, string | undefined>,
-): WorkerRuntime {
-  const value = env.WORKER_RUNTIME ?? "linux-cpu";
-  if (!(WORKER_RUNTIMES as readonly string[]).includes(value)) {
-    throw new Error(
-      `WORKER_RUNTIME must be one of ${WORKER_RUNTIMES.join(", ")}`,
-    );
-  }
-  return value as WorkerRuntime;
-}
+export {
+  WORKER_RUNTIMES,
+  loadConfig,
+  resolveRuntime,
+  type WorkerConfig,
+  type WorkerRuntime,
+} from "./config.js";
+export {
+  JobFailure,
+  noopHandlers,
+  type HandlerRegistry,
+  type JobContext,
+  type JobHandler,
+} from "./handlers.js";
+export { runAgent, withLastFailure, type Runners } from "./agent.js";
+export { jsonLog, silentLog, type Log } from "./log.js";
+export { researchPrompt } from "./prompts/research.js";
+export { createHandlers } from "./registry.js";
+export { RESEARCH_TIMEOUT_MS, researchHandler } from "./research.js";
+export { scriptPrompt } from "./prompts/script.js";
+export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
+export { storyboardPrompt } from "./prompts/storyboard.js";
+export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
+export { StudioClient, StudioError } from "./studio-client.js";
+export { voiceHandler, type VoiceTools } from "./voice.js";
+export { finalHandler, type FinalTools } from "./final.js";
+export {
+  chromeModeFor,
+  FRAME_TIMEOUT_MS,
+  remotionRender,
+  remotionStill,
+  type Render,
+  type RenderRequest,
+  type Still,
+  type StillRequest,
+} from "./render.js";
+export {
+  COVER,
+  coverProps,
+  pngSize,
+  PUBLISH_TIMEOUT_MS,
+  publishPackHandler,
+} from "./publish.js";
+export { publishPrompt } from "./prompts/publish.js";
+export { zip, type ZipEntry } from "./zip.js";
+export { checkMp4, moovFirst, mp4Issues, type Probe } from "./audio/mp4.js";
+export {
+  checkVoice,
+  kokoro,
+  kokoroLanguage,
+  VOICE_PROJECT,
+} from "./audio/kokoro.js";
+export { GAP_DB, measureTake, parseMeasure } from "./audio/measure.js";
+export {
+  GAP_CUT_S,
+  LOUDNORM,
+  POLISH_FILTERS,
+  parseLoudnorm,
+  polish,
+  secondPassFilter,
+} from "./audio/polish.js";
+export { runTool, toolEnv } from "./audio/tools.js";
+export { alignToScript, transcribe, whisperWords } from "./audio/words.js";
+export {
+  DEFAULT_USAGE_LIMIT_PAUSE_MS,
+  Worker,
+  type RunOutcome,
+} from "./worker.js";
 
 export function defaultAgentOrder(): readonly AgentId[] {
   return DEFAULT_AGENT_ORDER;

@@ -1,0 +1,15 @@
+[Parsed_loudnorm_6 @ 0x7834c20d80] 
+{
+	"input_i" : "-23.75",
+	"input_tp" : "-3.75",
+	"input_lra" : "1.40",
+	"input_thresh" : "-33.91",
+	"output_i" : "-14.63",
+	"output_tp" : "-1.50",
+	"output_lra" : "1.70",
+	"output_thresh" : "-24.80",
+	"normalization_type" : "dynamic",
+	"target_offset" : "0.63"
+}
+[out#0/null @ 0x7834c20180] video:0KiB audio:15790KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+size=N/A time=00:00:42.20 bitrate=N/A speed=72.8x elapsed=0:00:00.57    
