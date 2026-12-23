@@ -1005,8 +1005,9 @@ describe.runIf(KOKORO)("the voice job with Kokoro and whisper.cpp", () => {
             process.env.T3_REPORT,
             `${JSON.stringify({ pace: language, wpm: output.wordsPerMinute, durationMs: output.durationMs, longestGapMs: output.longestGapMs })}\n`,
           );
-        // Almost every word is heard where it is spoken.
-        const timed = output.words.filter((w) => w.endMs - w.startMs >= 60);
+        // Almost every word is heard where it is spoken. At the STYLE.md pace
+        // (V1-29a), short French words ("tu", "que", "je") last 30–50 ms.
+        const timed = output.words.filter((w) => w.endMs - w.startMs >= 30);
         expect(timed.length / output.words.length).toBeGreaterThan(0.95);
       } finally {
         await rm(dir, { recursive: true, force: true });
