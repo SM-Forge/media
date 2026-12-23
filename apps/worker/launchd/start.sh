@@ -21,10 +21,29 @@ if [ -z "$(find "$identity" -prune -perm 600)" ]; then
 fi
 : "${WORKER_PROJECT_ID:?set by the launchd plist}"
 
-set -a
-# shellcheck source=/dev/null
-. "$identity"
-set +a
+# The file is read as KEY=value lines, never run as shell code: a value with
+# shell characters (a pasted `<…>`) stays a value.
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=*) INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="${line#*=}" ;;
+    INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=*) INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="${line#*=}" ;;
+  esac
+done <"$identity"
+# A client id is a UUID; the value itself is never printed.
+uuid='[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+# shellcheck disable=SC2254
+case "${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}" in
+  $uuid) ;;
+  *)
+    echo "start.sh: the client id in $identity is not a UUID (no < > around it; see README)" >&2
+    exit 78
+    ;;
+esac
+if [ -z "${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}" ]; then
+  echo "start.sh: $identity has no client secret" >&2
+  exit 78
+fi
+export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
 INFISICAL_TOKEN="$(infisical login --method=universal-auth --silent --plain)"
 unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
 export INFISICAL_TOKEN

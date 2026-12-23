@@ -62,7 +62,19 @@ Root only: `npm run format:check`, `npm run test:coverage`.
 - **Native worker as a launchd daemon** (V1-26b, ADR-M11): it runs as
   `media-worker` at boot, from `~media-worker/media`. It signs in to Infisical
   as a machine identity that reads only the project `media-worker`; the
-  identity sits in `~media-worker/.config/media-worker/identity` (mode 600).
+  identity sits in `~media-worker/.config/media-worker/identity` (mode 600),
+  as two `KEY=value` lines that `start.sh` reads as values, never as shell
+  code. As `media-worker`, write it from prompts (the secret is not echoed):
+
+  ```sh
+  mkdir -p ~/.config/media-worker && chmod 700 ~/.config/media-worker
+  read -r "id?Client ID: "; read -rs "secret?Client secret: "; echo
+  ( umask 077
+    printf 'INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=%s\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=%s\n' \
+      "$id" "$secret" > ~/.config/media-worker/identity )
+  unset id secret
+  ```
+
   The owner installs it once from their own checkout, and can remove it:
 
   ```sh
