@@ -57,12 +57,13 @@ esac`,
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-const identity = (mode: number) => {
+const CLIENT_ID = "6f1c1b7e-0000-4000-8000-0000000000aa";
+const identity = (
+  mode: number,
+  body = `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=${CLIENT_ID}\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=client-secret\n`,
+) => {
   const path = join(home, ".config/media-worker/identity");
-  writeFileSync(
-    path,
-    "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=client-id\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=client-secret\n",
-  );
+  writeFileSync(path, body);
   chmodSync(path, mode);
 };
 
@@ -107,14 +108,48 @@ describe("launchd start.sh (V1-26b)", () => {
   });
 
   test("a failed sign-in stops before the worker starts (launchd retries)", () => {
-    identity(0o600);
-    writeFileSync(
-      join(home, ".config/media-worker/identity"),
-      "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=client-id\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=wrong\n",
+    identity(
+      0o600,
+      `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=${CLIENT_ID}\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=wrong\n`,
     );
     const run = start();
     expect(run.status).not.toBe(0);
     expect(readFileSync(record, "utf8")).not.toContain("node ");
+  });
+
+  test("the identity file is read as values, never run: a pasted <…> id is refused, unprinted", () => {
+    identity(
+      0o600,
+      `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<${CLIENT_ID}>\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=client-secret\n`,
+    );
+    const run = start();
+    expect(run.status).toBe(78);
+    expect(run.stderr).toContain("is not a UUID (no < > around it");
+    expect(run.stderr).not.toContain(CLIENT_ID);
+    expect(() => readFileSync(record, "utf8")).toThrow();
+  });
+
+  test("a secret with shell characters stays a value; a missing secret is refused", () => {
+    // The stand-in signs in only with the exact secret, and $(…) never runs.
+    stub(
+      "infisical",
+      `case "$1" in
+  login) [ "$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET" = '$(touch pwned) <a>' ] && echo "access-token" ;;
+  run) echo ran >> "${record}" ;;
+esac`,
+    );
+    identity(
+      0o600,
+      `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=${CLIENT_ID}\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=$(touch pwned) <a>`,
+    );
+    const run = start();
+    expect(run.status).toBe(0);
+    expect(readFileSync(record, "utf8")).toBe("ran\n");
+    expect(() => readFileSync(join(home, "pwned"))).toThrow();
+    identity(0o600, `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=${CLIENT_ID}\n`);
+    const none = start();
+    expect(none.status).toBe(78);
+    expect(none.stderr).toContain("has no client secret");
   });
 
   test("the plist runs start.sh as media-worker and holds no secret", () => {
