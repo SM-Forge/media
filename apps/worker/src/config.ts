@@ -28,6 +28,8 @@ export interface WorkerConfig {
   handlers: "default" | "noop";
   /** WHISPER_MODEL: the whisper.cpp model file the voice job needs (FR-VO-5). */
   whisperModel: string | undefined;
+  /** YOUTUBE_API_KEY: YouTube Data API key for the `youtube_search` trend source; never logged. */
+  youtubeApiKey: string | undefined;
 }
 
 export function loadConfig(
@@ -50,5 +52,6 @@ export function loadConfig(
     heartbeatMs,
     handlers,
     whisperModel: env.WHISPER_MODEL || undefined,
+    youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
   };
 }

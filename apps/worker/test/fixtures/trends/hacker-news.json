@@ -1,0 +1,36 @@
+{
+  "hits": [
+    {
+      "objectID": "1001",
+      "title": "Show HN: A terminal multiplexer written in 400 lines",
+      "url": "https://example.org/tiny-mux?utm_source=hn",
+      "points": 412,
+      "num_comments": 230,
+      "created_at": "2026-12-22T21:10:00.000Z"
+    },
+    {
+      "objectID": "1002",
+      "title": "Ask HN: How do you keep your dotfiles in sync?",
+      "url": null,
+      "points": 96,
+      "num_comments": 140,
+      "created_at": "2026-12-22T18:00:00.000Z"
+    },
+    {
+      "objectID": "1003",
+      "title": "Shell history search, finally fast",
+      "url": "https://example.org/fast-history",
+      "points": 51,
+      "num_comments": 12,
+      "created_at": "2026-12-14T08:00:00.000Z"
+    },
+    {
+      "objectID": "1004",
+      "title": "",
+      "url": "https://example.org/untitled",
+      "points": 1,
+      "num_comments": 0,
+      "created_at": "2026-12-22T08:00:00.000Z"
+    }
+  ]
+}
