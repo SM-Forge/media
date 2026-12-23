@@ -131,8 +131,11 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 | `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min |
 | `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                            |
 
-- A job is idempotent on `(stepId, stepVersion)`. A duplicate `complete` is a
-  no-op.
+- A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
+  is a no-op.
+- A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
+  `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
+  no assets. Retries and usage-limit pauses work as for steps (§6).
 - On `complete`, the Studio HEADs every asset in `assetIds`. A missing object
   or a size mismatch rejects the completion.
 - The worker never holds R2 credentials.
@@ -177,15 +180,17 @@ Every scene exports:
 
 ## 5. Data model (Drizzle; key fields only)
 
-| Table          | Key fields                                                                                                                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`     | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                      |
-| `channel`      | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `archived_at` |
-| `library_item` | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                          |
-| `video`        | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `created_at`                                                                                                               |
-| `step`         | `id`, `video_id`, `kind`, `version`, `status`, `mode_override null`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                |
-| `asset`        | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                     |
-| pg-boss schema | Managed by pg-boss; job payload = `{stepId, stepVersion}`                                                                                                                                                      |
+| Table          | Key fields                                                                                                                                                                                                                                                |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`     | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                 |
+| `channel`      | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
+| `library_item` | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                     |
+| `video`        | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `created_at`                                                                                                                                                          |
+| `step`         | `id`, `video_id`, `kind`, `version`, `status`, `mode_override null`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                           |
+| `asset`        | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                |
+| `trend_scan`   | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                               |
+| `trend_topic`  | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                    |
+| pg-boss schema | Managed by pg-boss; job payload = `{stepId, stepVersion}`, or `{scanId}` for a trend scan                                                                                                                                                                 |
 
 ## 6. Step state machine (`apps/studio/src/domain`)
 
@@ -246,6 +251,15 @@ dropped first. An agent with **no tools** then scores what is left (fit with
 the channel first, then momentum, then whether it fits 90 s and can be
 checked) and answers with candidate indexes only, so every topic is a
 fetched item and its link is never written by the agent. At most 10 topics.
+
+The Studio starts one scan per live channel with topic sources every day
+(`TREND_SCAN_CRON`, UTC, default `30 5 * * *`, `off` to disable) and when the
+owner asks. A channel has at most one unfinished scan. The exclude list is the
+keys of all the channel's videos and of its suggestions of the last 30 days;
+when the result comes back, topics seen since the scan started are dropped
+again. The owner's list is the newest finished scan's topics, best first. A
+topic becomes a video as a URL topic (FR-TP-1), or is dismissed; either way
+it is never offered again.
 
 STYLE.md (PRD FR-CH-3) is not a job: the owner runs
 `node apps/worker/dist/main.js style --out <file> <3–5 videos>` on the native

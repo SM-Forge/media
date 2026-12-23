@@ -13,6 +13,8 @@ import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
 import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
+import { registerTrendRoutes } from "./trends.js";
+import type { TrendService } from "../trends/service.js";
 import { registerVideoRoutes } from "./videos.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerAuth, type AuthHook } from "./auth.js";
@@ -28,6 +30,8 @@ export interface ServerDeps {
   workerToken?: string | undefined;
   /** The job queue; unset answers 503 on the worker routes. */
   jobs?: JobService | undefined;
+  /** Trend scans (FR-TP-2); unset answers 503 on the topic routes. */
+  trends?: TrendService | undefined;
   /** Object storage; unset answers 503 on the asset routes. */
   assets?: AssetService | undefined;
   /** The object store itself, for channel export and import (streamed through the Studio). */
@@ -120,6 +124,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && pipeline ? new VideoService(deps.db, pipeline) : undefined;
   registerVideoRoutes(app, { videos });
   registerStepRoutes(app, { pipeline, videos });
+  registerTrendRoutes(app, { trends: deps.trends, videos });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;
 }

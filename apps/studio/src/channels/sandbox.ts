@@ -53,6 +53,7 @@ export const SANDBOX_CHANNEL: ChannelInput = {
   agentOrder: ["claude-cli", "codex-cli"],
   defaultModes: {},
   topicSources: [{ type: "hacker_news" }],
+  topicBrief: "Pipeline test channel: developer tools and the command line.",
 };
 
 /** Creates the sandbox channel if it is missing; returns its id. Safe to run again. */

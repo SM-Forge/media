@@ -32,4 +32,4 @@ The worker never gets the storage keys (TC-3). It reads only this folder:
 
 ## Not secrets, set per host
 
-`STUDIO_URL`, `WORKER_RUNTIME` (`macos-gpu` or `linux-cpu`), `WHISPER_MODEL` (path of `ggml-small.bin`), `WORKDIR_ROOT`, `WORKER_HANDLERS`, `HEARTBEAT_MS`, `LOG_LEVEL`, `PORT`, `HOST`.
+`STUDIO_URL`, `WORKER_RUNTIME` (`macos-gpu` or `linux-cpu`), `WHISPER_MODEL` (path of `ggml-small.bin`), `WORKDIR_ROOT`, `WORKER_HANDLERS`, `HEARTBEAT_MS`, `LOG_LEVEL`, `PORT`, `HOST`, `TREND_SCAN_CRON` (Studio: daily trend scans, UTC cron, `off` to disable).

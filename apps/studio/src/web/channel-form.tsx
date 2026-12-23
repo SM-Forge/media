@@ -65,6 +65,7 @@ export const NEW_CHANNEL: ChannelInput = {
   agentOrder: ["claude-cli", "codex-cli"],
   defaultModes: {},
   topicSources: [],
+  topicBrief: "",
 };
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

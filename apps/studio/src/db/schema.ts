@@ -9,6 +9,8 @@ import {
   Mode,
   StepKind,
   StepStatus,
+  TopicStatus,
+  TrendScanStatus,
   TtlClass,
   VideoStatus,
   type AgentId,
@@ -19,6 +21,8 @@ import {
   type StepKind as StepKindT,
   type TopicInput,
   type TopicSource,
+  type TrendScanInput,
+  type TrendSourceReport,
   type VoiceConfig,
 } from "@media/schema";
 import { sql } from "drizzle-orm";
@@ -26,6 +30,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -54,6 +59,11 @@ export const libraryItemKindEnum = pgEnum(
 );
 export const assetKindEnum = pgEnum("asset_kind", values(AssetKind));
 export const ttlClassEnum = pgEnum("ttl_class", values(TtlClass));
+export const trendScanStatusEnum = pgEnum(
+  "trend_scan_status",
+  values(TrendScanStatus),
+);
+export const topicStatusEnum = pgEnum("topic_status", values(TopicStatus));
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () =>
@@ -100,6 +110,7 @@ export const channel = pgTable("channel", {
     .$type<TopicSource[]>()
     .notNull()
     .default([]),
+  topicBrief: text("topic_brief").notNull().default(""),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -208,5 +219,62 @@ export const step = pgTable(
   (t) => [
     unique("step_identity").on(t.videoId, t.kind, t.version),
     check("step_version_positive", sql`${t.version} >= 1`),
+  ],
+);
+
+/** One trend scan of a channel (PRD FR-TP-2, TRD §7 `trend_scan`); the daily one and on-demand ones. */
+export const trendScan = pgTable(
+  "trend_scan",
+  {
+    id: id(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    /** The day the list is for (UTC). */
+    date: date("date", { mode: "string" }).notNull(),
+    status: trendScanStatusEnum("status").notNull().default("queued"),
+    input: jsonb("input").$type<TrendScanInput>().notNull(),
+    candidates: integer("candidates"),
+    sources: jsonb("sources").$type<TrendSourceReport[]>(),
+    failure: jsonb("failure").$type<StepFailure>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [index("trend_scan_channel_idx").on(t.channelId, t.createdAt)],
+);
+
+/** A scored topic of a finished scan; the owner makes a video from it or dismisses it. */
+export const trendTopic = pgTable(
+  "trend_topic",
+  {
+    id: id(),
+    scanId: uuid("scan_id")
+      .notNull()
+      .references(() => trendScan.id, { onDelete: "cascade" }),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    rank: integer("rank").notNull(),
+    title: text("title").notNull(),
+    url: text("url").notNull(),
+    source: jsonb("source").$type<TopicSource>().notNull(),
+    signal: text("signal").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    score: smallint("score").notNull(),
+    why: text("why").notNull(),
+    angle: text("angle").notNull(),
+    /** `topicKeys` of the item: later scans of the channel skip it. */
+    keys: text("keys").array().notNull(),
+    status: topicStatusEnum("status").notNull().default("new"),
+    videoId: uuid("video_id").references(() => video.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("trend_topic_rank").on(t.scanId, t.rank),
+    index("trend_topic_channel_idx").on(t.channelId, t.createdAt),
+    check("trend_topic_score_range", sql`${t.score} BETWEEN 0 AND 100`),
   ],
 );

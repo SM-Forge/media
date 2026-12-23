@@ -292,6 +292,24 @@ describe("channel CRUD (FR-CH-1)", () => {
     expect(bad.json().error).toBe("invalid channel");
   });
 
+  test("the topic brief (FR-TP-2): stored, empty when left out, at most 1,000 characters", async () => {
+    const withBrief = await create(
+      a,
+      input("brief-one", { topicBrief: "Terminal tips for developers." }),
+    );
+    expect(withBrief.topicBrief).toBe("Terminal tips for developers.");
+    const older: Partial<ChannelInput> = input("brief-two");
+    delete older.topicBrief; // a client, or an archive, from before V11-01
+    const without = await create(a, older as ChannelInput);
+    expect(without.topicBrief).toBe("");
+    const tooLong = await a.app.inject({
+      method: "POST",
+      url: "/api/channels",
+      payload: input("brief-three", { topicBrief: "x".repeat(1001) }),
+    });
+    expect(tooLong.statusCode).toBe(422);
+  });
+
   test("unknown and malformed ids answer 404", async () => {
     for (const url of [
       "/api/channels/00000000-0000-4000-8000-000000000000",

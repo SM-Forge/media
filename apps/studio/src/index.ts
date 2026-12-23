@@ -30,3 +30,4 @@ export {
   type InputBuilder,
   type InputContext,
 } from "./pipeline/inputs.js";
+export { TrendService, type ScanResult } from "./trends/service.js";
