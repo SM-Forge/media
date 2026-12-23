@@ -360,3 +360,64 @@ describe("poses and expressions (V11-02f)", () => {
     expect(hand(a)).not.toBe(hand(b));
   });
 });
+
+describe("the rich style (V11-02f)", () => {
+  const flat = { ...generateLook("mock", brand), glasses: true, beard: true };
+  const rich: AvatarLook = { ...flat, style: "rich" };
+  const beats: PresenterBeat[] = [
+    { startMs: 0, pose: "point-up", expression: "excited" },
+  ];
+
+  test("a look is flat or rich; looks stored before have no style", () => {
+    expect(AvatarLook.parse(flat).style).toBeUndefined();
+    expect(AvatarLook.safeParse(rich).success).toBe(true);
+    expect(AvatarLook.safeParse({ ...flat, style: "3d" }).success).toBe(false);
+    // The generator is unchanged: published looks stay as they were (ADR-M3).
+    expect(generateLook("mock", brand).style).toBeUndefined();
+  });
+
+  test("flat draws none of it; rich adds outlines, halftone, a collar and glints", async () => {
+    const plain = await draw(flat, [], 15, 0, beats);
+    for (const part of ["ink", "halo", "collar", "glint"])
+      expect(plain.querySelector(`[data-${part}]`)).toBeNull();
+    expect(plain.querySelector("pattern")).toBeNull();
+    const svg = await draw(rich, [], 15, 0, beats);
+    expect(svg.dataset.style).toBe("rich");
+    for (const part of ["ink", "halo", "collar", "glint"])
+      expect(svg.querySelector(`[data-${part}]`)).not.toBeNull();
+    // The outlines are in the look's ink; the dots fill from the pattern.
+    for (const g of svg.querySelectorAll("[data-ink]"))
+      expect(g.getAttribute("stroke")).toBe(rich.ink);
+    const id = svg.querySelector("pattern")!.id;
+    expect(id).toMatch(/^halftone-[a-zA-Z0-9]+$/);
+    expect(svg.querySelector("[data-halo]")!.getAttribute("fill")).toBe(
+      `url(#${id})`,
+    );
+    // Arms are outlined too: each hand drawn twice, ink first.
+    for (const arm of svg.querySelectorAll("[data-arm]"))
+      expect(arm.querySelector("[data-ink]")).not.toBeNull();
+  });
+
+  test("head only: no collar; no glints without glasses", async () => {
+    const head = await draw({ ...rich, framing: "head" }, [], 15);
+    expect(head.querySelector("[data-collar]")).toBeNull();
+    expect(head.querySelector("[data-halo]")).not.toBeNull();
+    const bare = await draw({ ...rich, glasses: false }, [], 15);
+    expect(bare.querySelector("[data-glint]")).toBeNull();
+  });
+
+  test("the mouth is on the cue's frame, as in the flat style (T3: within 1 frame)", async () => {
+    const cues: Cue[] = [
+      { startMs: 100, endMs: 300, shape: "D" },
+      { startMs: 300, endMs: 340, shape: "F" },
+      { startMs: 340, endMs: 600, shape: "B" },
+    ];
+    for (let frame = 0; frame < 24; frame++) {
+      const shape = (await draw(rich, cues, frame, 0, beats)).dataset.mouth;
+      expect(shape).toBe(mouthAt(cues, (frame / FPS) * 1000));
+      expect(shape).toBe(
+        (await draw(flat, cues, frame, 0, beats)).dataset.mouth,
+      );
+    }
+  });
+});

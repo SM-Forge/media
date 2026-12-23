@@ -5,7 +5,7 @@ import {
   type MouthShape,
   type PresenterBeat,
 } from "@media/schema";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import { useBrand } from "../brand.js";
 import { mouthAt } from "./mouth.js";
@@ -271,6 +271,39 @@ function Hair({ look, back }: { look: AvatarLook; back: boolean }) {
   }
 }
 
+/** The rich style's ink line, in px against a head 212 wide (V11-02f). */
+const INK = 5;
+
+/**
+ * The rich style's outline: `children` drawn once with a wide ink stroke,
+ * then again on top, so only the silhouette's edge stays inked.
+ */
+function Inked({
+  on,
+  ink,
+  children,
+}: {
+  on: boolean;
+  ink: string;
+  children: ReactNode;
+}) {
+  if (!on) return <>{children}</>;
+  return (
+    <>
+      <g
+        data-ink=""
+        stroke={ink}
+        strokeWidth={INK * 2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      >
+        {children}
+      </g>
+      {children}
+    </>
+  );
+}
+
 /** A hand at (0, 0), fingers up; the forearm comes in from below. */
 function Hand({ shape, look }: { shape: HandShape; look: AvatarLook }) {
   const shade = mix(look.skin, look.ink, 82);
@@ -338,8 +371,27 @@ function Arm({
     y: hand.y + (elbow.y - hand.y) * 0.2,
   };
   const swing = arm.wave ? Math.sin(seconds * 9) * arm.wave : 0;
+  const rich = look.style === "rich";
   return (
     <g data-arm="">
+      {rich && (
+        <path
+          d={`M${shoulder.x} ${shoulder.y} L${elbow.x} ${elbow.y} L${cuffAt.x} ${cuffAt.y}`}
+          fill="none"
+          stroke={look.ink}
+          strokeWidth={SLEEVE + INK * 2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {rich && (
+        <path
+          d={`M${cuffAt.x} ${cuffAt.y} L${hand.x} ${hand.y}`}
+          stroke={look.ink}
+          strokeWidth={34 + INK * 2}
+          strokeLinecap="round"
+        />
+      )}
       <path
         d={`M${shoulder.x} ${shoulder.y} L${elbow.x} ${elbow.y} L${cuffAt.x} ${cuffAt.y}`}
         fill="none"
@@ -363,7 +415,9 @@ function Arm({
       <g
         transform={`translate(${hand.x} ${hand.y}) rotate(${arm.turn + swing}) scale(${HAND_SCALE})`}
       >
-        <Hand shape={arm.shape} look={look} />
+        <Inked on={rich} ink={look.ink}>
+          <Hand shape={arm.shape} look={look} />
+        </Inked>
       </g>
     </g>
   );
@@ -380,6 +434,48 @@ function Sweat({ look, opacity }: { look: AvatarLook; opacity: number }) {
       strokeWidth={3}
       opacity={opacity}
     />
+  );
+}
+
+/** The rich style's halftone: ink dots on a 10 px grid, under `id`. */
+function Halftone({ id, look }: { id: string; look: AvatarLook }) {
+  return (
+    <defs>
+      <pattern id={id} width={10} height={10} patternUnits="userSpaceOnUse">
+        <circle cx={5} cy={5} r={2.2} fill={look.ink} />
+      </pattern>
+    </defs>
+  );
+}
+
+/** The rich style's shirt collar, around the neck at (200, 360), and two buttons. */
+function Collar({ look }: { look: AvatarLook }) {
+  const collar = mix(look.shirt, look.light, 72);
+  return (
+    <g data-collar="">
+      <Inked on ink={look.ink}>
+        <path d="M200 404 L150 352 L132 384 L176 430 Z" fill={collar} />
+        <path d="M200 404 L250 352 L268 384 L224 430 Z" fill={collar} />
+      </Inked>
+      <circle cx={200} cy={446} r={6} fill={look.ink} />
+      <circle cx={200} cy={490} r={6} fill={look.ink} />
+    </g>
+  );
+}
+
+/** The rich style's glints: two white strokes across each lens. */
+function Glints({ look }: { look: AvatarLook }) {
+  return (
+    <g
+      data-glint=""
+      stroke={look.light}
+      strokeWidth={5}
+      strokeLinecap="round"
+      opacity={0.85}
+    >
+      <path d="M140 204 L162 172 M152 210 L168 188" />
+      <path d="M220 204 L242 172 M232 210 L248 188" />
+    </g>
   );
 }
 
@@ -400,6 +496,10 @@ export function Avatar({ height }: { height: number }) {
   const shade = mix(look.skin, look.ink, 82);
   const brow = shape === "D" || shape === "C" ? -4 : 0;
   const bust = look.framing === "bust";
+  const rich = look.style === "rich";
+  // url(#…) needs a plain id: React's has colons.
+  const dots = `halftone-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const dotted = `url(#${dots})`;
   // Arms only for head and shoulders, and only with beats (V11-02f).
   const arms = bust && now ? now.pose : undefined;
   const arm = (side: "left" | "right") =>
@@ -424,31 +524,70 @@ export function Avatar({ height }: { height: number }) {
       data-mouth={shape}
       {...(arms ? { "data-pose": "" } : {})}
       style={{ overflow: "visible" }}
+      {...(rich ? { "data-style": "rich" } : {})}
     >
+      {rich && <Halftone id={dots} look={look} />}
+      {rich && (
+        // A dotted halo behind the presenter, as in the owner's reference.
+        <ellipse
+          data-halo=""
+          cx={bust ? 176 : 186}
+          cy={bust ? 250 : 176}
+          rx={bust ? 190 : 140}
+          ry={bust ? 230 : 160}
+          fill={dotted}
+          opacity={0.3}
+        />
+      )}
       {bust && (
         <g transform={`translate(0 ${bob * 0.4})`}>
-          <path
-            d="M30 520 Q36 392 140 360 L260 360 Q364 392 370 520 Z"
-            fill={look.shirt}
-          />
+          <Inked on={rich} ink={look.ink}>
+            <path
+              d="M30 520 Q36 392 140 360 L260 360 Q364 392 370 520 Z"
+              fill={look.shirt}
+            />
+          </Inked>
+          {rich && (
+            <path
+              d="M262 362 Q362 394 368 518 L300 518 Q300 430 262 362 Z"
+              fill={dotted}
+              opacity={0.3}
+            />
+          )}
           <path d="M166 360 L200 404 L234 360 Z" fill={shade} />
+          {rich && <Collar look={look} />}
           {behind("left")}
           {behind("right")}
         </g>
       )}
       <g transform={`translate(0 ${bob}) rotate(${tilt} 200 330)`}>
-        <rect x={166} y={296} width={68} height={72} rx={24} fill={shade} />
-        <Hair look={look} back />
-        <ellipse cx={96} cy={206} rx={18} ry={26} fill={shade} />
-        <ellipse cx={304} cy={206} rx={18} ry={26} fill={shade} />
-        <ellipse cx={200} cy={196} rx={106} ry={128} fill={look.skin} />
-        {look.beard && (
-          <path
-            d="M104 214 Q110 318 200 330 Q290 318 296 214 Q280 288 200 292 Q120 288 104 214 Z"
-            fill={look.hair}
+        <Inked on={rich} ink={look.ink}>
+          <rect x={166} y={296} width={68} height={72} rx={24} fill={shade} />
+          <Hair look={look} back />
+          <ellipse cx={96} cy={206} rx={18} ry={26} fill={shade} />
+          <ellipse cx={304} cy={206} rx={18} ry={26} fill={shade} />
+          <ellipse cx={200} cy={196} rx={106} ry={128} fill={look.skin} />
+        </Inked>
+        {rich && (
+          // The shade under the chin, in halftone.
+          <ellipse
+            cx={200}
+            cy={326}
+            rx={40}
+            ry={18}
+            fill={dotted}
+            opacity={0.35}
           />
         )}
-        <Hair look={look} back={false} />
+        <Inked on={rich} ink={look.ink}>
+          {look.beard && (
+            <path
+              d="M104 214 Q110 318 200 330 Q290 318 296 214 Q280 288 200 292 Q120 288 104 214 Z"
+              fill={look.hair}
+            />
+          )}
+          <Hair look={look} back={false} />
+        </Inked>
         <g fill={look.hair}>
           <g transform={`translate(0 ${brow - face.browLeft})`}>
             <rect
@@ -503,6 +642,7 @@ export function Avatar({ height }: { height: number }) {
             <path d="M196 184 Q200 178 204 184" />
           </g>
         )}
+        {look.glasses && rich && <Glints look={look} />}
         <path
           d="M200 206 Q192 230 200 236 Q206 238 210 234"
           fill="none"

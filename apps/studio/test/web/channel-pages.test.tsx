@@ -190,14 +190,17 @@ describe("existing channel", () => {
     expect(text()).toContain(
       describeLook(avatarFromSeed("with-face", c.brandKit).look),
     );
+    // New looks are drawn rich (V11-02f).
+    expect(field<HTMLSelectElement>("avatarStyle").value).toBe("rich");
     await type(field<HTMLSelectElement>("avatarFraming"), "head");
     await type(field<HTMLSelectElement>("avatarPresence"), "always");
+    await type(field<HTMLSelectElement>("avatarStyle"), "flat");
     await type(field("avatarSeed"), "presenter");
     await click(button("Save"));
     await until(() => expect(text()).toContain("Saved."));
     await until(async () =>
       expect((await api.channel(c.id)).avatar).toEqual(
-        avatarFromSeed("presenter", c.brandKit, "head", "always"),
+        avatarFromSeed("presenter", c.brandKit, "head", "always", "flat"),
       ),
     );
 
@@ -207,11 +210,31 @@ describe("existing channel", () => {
     await until(() => expect(field("avatarSeed").value).not.toBe("presenter"));
     expect(field<HTMLSelectElement>("avatarFraming").value).toBe("head");
     expect(field<HTMLSelectElement>("avatarPresence").value).toBe("always");
+    expect(field<HTMLSelectElement>("avatarStyle").value).toBe("flat");
     await click(field("avatar"));
     await until(() => expect(button("Save")).toBeTruthy());
     await click(button("Save"));
     await until(async () =>
       expect((await api.channel(c.id)).avatar).toBeNull(),
+    );
+  });
+
+  test("a look stored before the rich style shows as flat, and stays flat when redrawn", async () => {
+    const c = await api.createChannel(settings("old-look"));
+    const old = avatarFromSeed("old-look", c.brandKit);
+    const look = { ...old.look };
+    delete look.style;
+    await api.updateChannel(
+      c.id,
+      settings("old-look", { avatar: { ...old, look } }),
+    );
+    await render(api, `/channels/${c.id}`);
+    await until(() => expect(field("avatarStyle")).toBeTruthy());
+    expect(field<HTMLSelectElement>("avatarStyle").value).toBe("flat");
+    await type(field("avatarSeed"), "again");
+    await click(button("Save"));
+    await until(async () =>
+      expect((await api.channel(c.id)).avatar?.look.style).toBe("flat"),
     );
   });
 

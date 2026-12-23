@@ -126,18 +126,22 @@ const HAIR_LABELS: Record<AvatarLook["hairStyle"], string> = {
   bald: "no hair",
 };
 
-/** The avatar drawn from a seed in the brand's colours, keeping the framing (FR-AV-1). */
+/**
+ * The avatar drawn from a seed in the brand's colours, keeping the framing,
+ * the presence and the drawing (FR-AV-1). New looks are rich (V11-02f).
+ */
 export function avatarFromSeed(
   seed: string,
   brand: BrandKit,
   framing: AvatarLook["framing"] = "bust",
   presence: ChannelAvatar["presence"] = "scenes",
+  style: NonNullable<AvatarLook["style"]> = "rich",
 ): ChannelAvatar {
   const look = generateLook(seed, {
     accent: brand.palette.accent,
     fg: brand.palette.fg,
   });
-  return { seed, look: { ...look, framing }, presence };
+  return { seed, look: { ...look, framing, style }, presence };
 }
 
 /** A short description of the look, as the form shows it. */
@@ -482,6 +486,28 @@ export function ChannelForm({
                 <option value="head">Head only</option>
               </select>
             </Field>
+            <Field label="Drawing">
+              <select
+                name="avatarStyle"
+                value={value.avatar.look.style ?? "flat"}
+                onChange={(e) =>
+                  set({
+                    avatar: {
+                      ...value.avatar!,
+                      look: {
+                        ...value.avatar!.look,
+                        style: e.target.value as NonNullable<
+                          AvatarLook["style"]
+                        >,
+                      },
+                    },
+                  })
+                }
+              >
+                <option value="rich">Rich: outlines and shading</option>
+                <option value="flat">Flat</option>
+              </select>
+            </Field>
             <Field label="Look seed">
               <input
                 name="avatarSeed"
@@ -494,6 +520,7 @@ export function ChannelForm({
                       value.brandKit,
                       value.avatar!.look.framing,
                       value.avatar!.presence,
+                      value.avatar!.look.style ?? "flat",
                     ),
                   })
                 }
@@ -518,6 +545,7 @@ export function ChannelForm({
                       value.brandKit,
                       value.avatar!.look.framing,
                       value.avatar!.presence,
+                      value.avatar!.look.style ?? "flat",
                     ),
                   })
                 }

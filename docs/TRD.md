@@ -240,6 +240,14 @@ Every scene exports:
   screen. `composeStoryboard` turns them into the Storyboard's
   `presenterBeats`, one at each scene's start, and only the presenter acts
   them out. Avatar scenes keep a still avatar.
+- **The rich style (V11-02f):** `AvatarLook.style` is `flat` (or absent, as
+  in looks stored before) or `rich`. Rich adds, all in the look's colours:
+  ink outlines on the silhouette (each part drawn once with a wide ink
+  stroke, then again on top), a halftone dot pattern (a halo behind the
+  presenter, one side of the shirt, the shade under the chin), a shirt collar
+  with buttons, and glints on the glasses. The mouth is unchanged, so lip
+  sync stays on the cue's frame (T3). The channel form draws new looks rich
+  and offers both; `generateLook` is unchanged, so its looks stay flat.
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
   `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
   look from the seed in the brand's colours, and stores it, so a later brand
