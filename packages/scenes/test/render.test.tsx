@@ -126,14 +126,15 @@ describe("prop variants", () => {
     );
     // Mid-command: the prompt, part of the command, no output yet.
     const typing = await render(s, timeline[0]!.start + 5, DEFAULT_BRAND_KIT);
-    expect(typing.textContent).toContain("➜  my-app git:(main) git conf");
+    expect(typing.querySelectorAll("[data-prompt-arrow]")).toHaveLength(1);
+    expect(typing.textContent).toContain("  my-app git:(main) git conf");
     expect(typing.textContent).not.toContain("git config");
     expect(typing.textContent).not.toContain("On branch main");
     // At the end: every line, and a fresh prompt.
     const done = await render(s, 200, DEFAULT_BRAND_KIT);
     expect(done.textContent).toContain("git st");
     expect(done.textContent).toContain("nothing to commit, working tree clean");
-    expect(done.textContent?.match(/➜/g)).toHaveLength(3);
+    expect(done.querySelectorAll("[data-prompt-arrow]")).toHaveLength(3);
     // Real terminal colours, from data: the window and its three buttons.
     const css = styles(done);
     for (const c of [

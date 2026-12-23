@@ -35,6 +35,24 @@ const TYPING_SPEED = 1.6;
 const RUN_FRAMES = 8;
 const BLINK_FRAMES = 16;
 
+/**
+ * The zsh prompt's ➜, drawn rather than typed: monospace fonts rarely have
+ * the glyph, and the fallback font differs from one machine to the next.
+ * One character wide, so the prompt keeps its columns.
+ */
+function PromptArrow({ colour }: { colour: string }) {
+  return (
+    <svg
+      data-prompt-arrow=""
+      aria-hidden="true"
+      viewBox="0 0 10 10"
+      style={{ width: "1ch", height: "1ch", verticalAlign: "-0.04em" }}
+    >
+      <path d="M0 3.5h5V0.6L10 5 5 9.4V6.5H0z" fill={colour} />
+    </svg>
+  );
+}
+
 /** When each line starts and is complete, in frames from the scene's start. */
 export function terminalTimeline(lines: Props["lines"]) {
   let at = 10;
@@ -64,7 +82,7 @@ function Terminal({ folder, branch, lines, caption }: Props) {
   const cursorOn = Math.floor(frame / BLINK_FRAMES) % 2 === 0 || typing >= 0;
   const prompt = (
     <>
-      <span style={{ color: t.arrow }}>➜ </span>
+      <PromptArrow colour={t.arrow} />{" "}
       <span style={{ color: t.folder, fontWeight: 700 }}> {folder}</span>
       {branch && (
         <>
@@ -168,7 +186,7 @@ function Terminal({ folder, branch, lines, caption }: Props) {
         >
           {shown}
           {idle && (
-            <div>
+            <div style={{ whiteSpace: "pre-wrap" }}>
               {prompt}
               {cursor}
             </div>
