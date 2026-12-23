@@ -1,6 +1,7 @@
 import type { SceneBounds, SceneResolver } from "@media/schema";
 import { z } from "zod";
 import type { SceneDefinition } from "./scene.js";
+import { avatarTalk } from "./scenes/avatar-talk.js";
 import { bigNumber } from "./scenes/big-number.js";
 import { bulletList } from "./scenes/bullet-list.js";
 import { codeSnippet } from "./scenes/code-snippet.js";
@@ -24,6 +25,7 @@ export const SCENES: readonly SceneDefinition[] = [
   compareSplit,
   iconCallout,
   ctaEnd,
+  avatarTalk,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>
@@ -50,17 +52,24 @@ export interface CatalogueEntry {
   props: unknown;
 }
 
+/**
+ * The scenes an agent may use. Avatar scenes only when the channel has an
+ * avatar (FR-AV-2): without one they are left out.
+ */
 export function catalogueForAgent(
   scenes: readonly SceneDefinition[] = SCENES,
+  { avatar = false }: { avatar?: boolean } = {},
 ): CatalogueEntry[] {
-  return scenes.map((s) => ({
-    scene: refOf(s),
-    description: s.description,
-    minMs: s.minMs,
-    maxMs: s.maxMs,
-    props: z.toJSONSchema(s.propsSchema, {
-      io: "input",
-      unrepresentable: "any",
-    }),
-  }));
+  return scenes
+    .filter((s) => s.requires !== "avatar" || avatar)
+    .map((s) => ({
+      scene: refOf(s),
+      description: s.description,
+      minMs: s.minMs,
+      maxMs: s.maxMs,
+      props: z.toJSONSchema(s.propsSchema, {
+        io: "input",
+        unrepresentable: "any",
+      }),
+    }));
 }

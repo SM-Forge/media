@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { safeZoneFor, type CaptionWord, type Storyboard } from "@media/schema";
+import {
+  generateLook,
+  safeZoneFor,
+  type AvatarLook,
+  type CaptionWord,
+  type Storyboard,
+} from "@media/schema";
 import { Thumbnail } from "@remotion/player";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -70,7 +76,11 @@ const storyboard = (style = "pop"): Storyboard => ({
 let container: HTMLDivElement | undefined;
 afterEach(() => container?.remove());
 
-async function frame(sb: Storyboard, at: number): Promise<HTMLElement> {
+async function frame(
+  sb: Storyboard,
+  at: number,
+  avatar?: AvatarLook,
+): Promise<HTMLElement> {
   container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -88,6 +98,7 @@ async function frame(sb: Storyboard, at: number): Promise<HTMLElement> {
           brandKit: DEFAULT_BRAND_KIT,
           audioSrc: null,
           zone: safeZoneFor(["instagram", "tiktok"]),
+          avatar,
         }}
       />,
     );
@@ -118,6 +129,51 @@ describe("the storyboard video", () => {
     const zone = el.querySelector<HTMLElement>("[data-caption-zone]")!;
     expect(zone.style.padding).toBe("260px 150px 420px 90px");
     expect(el.textContent).toContain("Threealiases,oneminute,less");
+  });
+});
+
+describe("the avatar in a storyboard (V11-02a)", () => {
+  const look = generateLook("mock-shell-shortcuts", {
+    accent: "#3d5afe",
+    fg: "#16181d",
+  });
+  const withAvatar = (): Storyboard => ({
+    ...storyboard(),
+    scenes: [
+      {
+        id: "s1",
+        scene: "title-card@1",
+        startMs: 0,
+        endMs: 1000,
+        props: { title: "Git aliases", subtitle: null },
+      },
+      {
+        id: "s2",
+        scene: "avatar-talk@1",
+        startMs: 1000,
+        endMs: 4000,
+        props: { headline: null },
+      },
+    ],
+  });
+  const svg = (el: HTMLElement) =>
+    el.querySelector<SVGSVGElement>("svg[aria-label=avatar]")!;
+
+  test("the channel's look, and the mouth moving with the words on the take's clock", async () => {
+    // 1200 ms: "minute," is spoken (1100–1500), 200 ms into the avatar scene.
+    const talking = svg(await frame(withAvatar(), 36, look));
+    expect(talking.dataset.mouth).not.toBe("X");
+    expect(
+      [...talking.querySelectorAll("[fill]")].map((e) =>
+        e.getAttribute("fill"),
+      ),
+    ).toContain(look.skin);
+    // 3000 ms: after the last word, the mouth rests.
+    expect(svg(await frame(withAvatar(), 90, look)).dataset.mouth).toBe("X");
+  });
+
+  test("without the channel's avatar the scene still draws one, with a resting mouth", async () => {
+    expect(svg(await frame(withAvatar(), 36)).dataset.mouth).toBe("X");
   });
 });
 

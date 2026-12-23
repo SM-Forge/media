@@ -45,7 +45,14 @@ test("scene references are unique and resolve", () => {
 
 test("the catalogue gives agents refs, bounds and JSON Schema, never code", () => {
   const catalogue = catalogueForAgent();
-  expect(catalogue.map((c) => c.scene)).toEqual(SCENES.map(refOf));
+  // Avatar scenes only for a channel with an avatar (FR-AV-2).
+  expect(catalogue.map((c) => c.scene)).toEqual(
+    SCENES.filter((s) => s.requires !== "avatar").map(refOf),
+  );
+  expect(catalogue.map((c) => c.scene)).not.toContain("avatar-talk@1");
+  expect(
+    catalogueForAgent(undefined, { avatar: true }).map((c) => c.scene),
+  ).toEqual(SCENES.map(refOf));
   for (const entry of catalogue) {
     expect(Object.keys(entry).sort()).toEqual([
       "description",
@@ -117,6 +124,8 @@ test("scenes read colours from the brand kit, never from literals (TRD §4.4)", 
   const files = [
     "brand.tsx",
     ...readdirSync(join(SRC, "scenes")).map((f) => `scenes/${f}`),
+    // The avatar's colours are its look's (data), never literals either.
+    ...readdirSync(join(SRC, "avatar")).map((f) => `avatar/${f}`),
   ].filter((f) => f.endsWith(".tsx"));
   const literal = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/;
   for (const file of files) {

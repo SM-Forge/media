@@ -1,6 +1,8 @@
-import type { BrandKit, SafeZone, Storyboard } from "@media/schema";
+import type { AvatarLook, BrandKit, SafeZone, Storyboard } from "@media/schema";
 import type { FC } from "react";
 import { AbsoluteFill, Html5Audio, Sequence } from "remotion";
+import { AvatarProvider, SceneStart } from "./avatar/avatar.js";
+import { cuesFromWords } from "./avatar/mouth.js";
 import { BrandProvider } from "./brand.js";
 import { Captions } from "./captions.js";
 import { sceneByRef } from "./catalogue.js";
@@ -12,6 +14,8 @@ export interface StoryboardVideoProps extends Record<string, unknown> {
   audioSrc: string | null;
   /** The intersection of the channel's platform safe zones (TRD §8). */
   zone: SafeZone;
+  /** The channel's avatar (FR-AV-1), for avatar scenes; none draws one from the brand. */
+  avatar?: AvatarLook | null;
 }
 
 const frameAt = (ms: number, fps: number) => Math.round((ms / 1000) * fps);
@@ -32,27 +36,45 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
   brandKit,
   audioSrc,
   zone,
+  avatar,
 }) => {
   const { fps } = storyboard;
+  const scenes = (
+    <>
+      {storyboard.scenes.map((s) => {
+        const scene = sceneByRef(s.scene);
+        if (!scene) return null; // refused before it gets here (storyboardIssues)
+        const Scene = scene.component as FC<unknown>;
+        const from = frameAt(s.startMs, fps);
+        return (
+          <Sequence
+            key={s.id}
+            name={`${s.id} ${s.scene}`}
+            from={from}
+            durationInFrames={Math.max(1, frameAt(s.endMs, fps) - from)}
+          >
+            <SceneStart ms={(from / fps) * 1000}>
+              <Scene {...(s.props as object)} />
+            </SceneStart>
+          </Sequence>
+        );
+      })}
+    </>
+  );
   return (
     <BrandProvider kit={brandKit}>
       <AbsoluteFill style={{ background: brandKit.palette.bg }}>
-        {storyboard.scenes.map((s) => {
-          const scene = sceneByRef(s.scene);
-          if (!scene) return null; // refused before it gets here (storyboardIssues)
-          const Scene = scene.component as FC<unknown>;
-          const from = frameAt(s.startMs, fps);
-          return (
-            <Sequence
-              key={s.id}
-              name={`${s.id} ${s.scene}`}
-              from={from}
-              durationInFrames={Math.max(1, frameAt(s.endMs, fps) - from)}
-            >
-              <Scene {...(s.props as object)} />
-            </Sequence>
-          );
-        })}
+        {avatar ? (
+          // Until lip-sync data (V11-02b), the mouth follows the words.
+          <AvatarProvider
+            look={avatar}
+            cues={cuesFromWords(storyboard.captions.words)}
+          >
+            {scenes}
+          </AvatarProvider>
+        ) : (
+          scenes
+        )}
         <Captions
           words={storyboard.captions.words}
           style={storyboard.captions.style}

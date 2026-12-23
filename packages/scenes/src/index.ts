@@ -15,6 +15,15 @@ export {
   SCENES,
   type CatalogueEntry,
 } from "./catalogue.js";
+export {
+  Avatar,
+  AvatarProvider,
+  eyeOpenness,
+  SceneStart,
+  useAvatar,
+  type AvatarState,
+} from "./avatar/avatar.js";
+export { cuesFromWords, mouthAt } from "./avatar/mouth.js";
 export { parseSceneRef, sceneRef, type SceneRef } from "./ref.js";
 export { defineScene, type SceneDefinition } from "./scene.js";
 export { ICON_PATHS } from "./scenes/icon-callout.js";
