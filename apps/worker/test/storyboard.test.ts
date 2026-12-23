@@ -43,6 +43,7 @@ const input = (over: Partial<StoryboardInput> = {}): StoryboardInput => ({
   styleMd: "",
   captionStyle: "pop",
   agentOrder: ["claude-cli"],
+  avatar: false,
   comment: null,
   ...over,
 });
@@ -87,6 +88,18 @@ describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
     // The catalogue, never the code (TRD §4.4).
     expect(call.stdin).toContain('"scene": "code-snippet@1"');
     expect(call.stdin).not.toContain("useCurrentFrame");
+    // No avatar: its scenes are not offered (FR-AV-2).
+    expect(call.stdin).not.toContain("avatar-talk@1");
+  });
+
+  test("a channel with an avatar is offered its scenes (FR-AV-2, V11-02c)", async () => {
+    const { exec } = await run(
+      await fixture("storyboard/plan"),
+      job(input({ avatar: true })),
+    );
+    const prompt = exec.calls[0]!.stdin;
+    expect(prompt).toContain('"scene": "avatar-talk@1"');
+    expect(prompt).toContain("The channel has an avatar, its presenter");
   });
 
   for (const [name, message] of [

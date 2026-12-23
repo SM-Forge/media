@@ -8,6 +8,7 @@ import {
   Channel,
   CHANNEL_EXPORT_FORMAT,
   ChannelExport,
+  generateLook,
   type ChannelInput,
 } from "@media/schema";
 import { eq, inArray } from "drizzle-orm";
@@ -563,6 +564,66 @@ describe("export → delete → import (FR-CH-2)", () => {
       });
       expect(back.statusCode, back.body).toBe(201);
       expect(back.json()).toEqual(c);
+    } finally {
+      await bare.close();
+      await fresh.drop();
+    }
+  });
+
+  test("the avatar (FR-AV-1, V11-02c): set from the settings, kept by export and import", async () => {
+    const fresh = await freshDatabase();
+    await runMigrations(fresh.database);
+    const bare = buildServer({ db: fresh.database.db });
+    const avatar = {
+      seed: "presenter",
+      look: generateLook("presenter", { accent: "#7ee787", fg: "#f5f7fa" }),
+    };
+    try {
+      const made = await bare.inject({
+        method: "POST",
+        url: "/api/channels",
+        payload: input("with-avatar", { avatar }),
+      });
+      expect(made.statusCode, made.body).toBe(201);
+      const c = Channel.parse(made.json());
+      expect(c.avatar).toEqual(avatar);
+      const head = {
+        ...avatar,
+        look: { ...avatar.look, framing: "head" as const },
+      };
+      const put = await bare.inject({
+        method: "PUT",
+        url: `/api/channels/${c.id}`,
+        payload: input("with-avatar", { avatar: head }),
+      });
+      expect(put.json()).toMatchObject({ avatar: head });
+      const bad = await bare.inject({
+        method: "PUT",
+        url: `/api/channels/${c.id}`,
+        payload: input("with-avatar", {
+          avatar: { seed: "", look: avatar.look },
+        }),
+      });
+      expect(bad.statusCode).toBe(422);
+      const archive = (
+        await bare.inject({
+          method: "GET",
+          url: `/api/channels/${c.id}/export`,
+        })
+      ).rawPayload;
+      await bare.inject({
+        method: "POST",
+        url: `/api/channels/${c.id}/archive`,
+      });
+      await bare.inject({ method: "DELETE", url: `/api/channels/${c.id}` });
+      const back = await bare.inject({
+        method: "POST",
+        url: "/api/channels/import",
+        headers: { "content-type": "application/gzip" },
+        payload: archive,
+      });
+      expect(back.statusCode, back.body).toBe(201);
+      expect(back.json()).toMatchObject({ id: c.id, avatar: head });
     } finally {
       await bare.close();
       await fresh.drop();

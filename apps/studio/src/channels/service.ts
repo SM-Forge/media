@@ -36,7 +36,7 @@ function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
     styleMd: row.styleMd,
     ctaKeyword: row.ctaKeyword,
     voice: row.voice,
-    avatar: null,
+    avatar: row.avatar ?? null,
     agentOrder: row.agentOrder,
     defaultModes: row.defaultModes,
     topicSources: row.topicSources,

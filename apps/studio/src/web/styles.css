@@ -79,6 +79,14 @@ fieldset {
   align-items: center;
   margin-right: 1rem;
 }
+.swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  vertical-align: -0.1rem;
+}
 .palette,
 .modes {
   display: grid;

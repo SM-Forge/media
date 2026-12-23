@@ -56,6 +56,17 @@ export const AvatarLook = z.strictObject({
 });
 export type AvatarLook = z.infer<typeof AvatarLook>;
 
+/**
+ * A channel's avatar setting (FR-AV-1, V11-02c): the seed its look was drawn
+ * from, and the look itself, stored so it stays the same when the brand's
+ * colours change. A channel without an avatar stores null.
+ */
+export const ChannelAvatar = z.strictObject({
+  seed: z.string().min(1).max(60),
+  look: AvatarLook,
+});
+export type ChannelAvatar = z.infer<typeof ChannelAvatar>;
+
 /** Skin tones from light to deep; the generator picks one. */
 export const SKIN_TONES = [
   "#f6d7bf",

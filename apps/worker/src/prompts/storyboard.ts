@@ -32,6 +32,10 @@ export function storyboardPrompt(
     "- When no scene fits a moment, use the closest one in that section and add a `sceneRequests` entry: a description of the scene that is missing (what it shows and how it moves), the `closestScene` you used and its `section`. Otherwise `sceneRequests` is empty.",
     "- `rationale`: why these scenes tell this script well.",
   ];
+  if (input.avatar)
+    lines.push(
+      "- The channel has an avatar, its presenter: the catalogue's avatar scenes show it talking. Use them where a presenter speaking to the viewer helps, such as the hook or the call to action, not for every section.",
+    );
   if (input.styleMd.trim())
     lines.push(
       "",

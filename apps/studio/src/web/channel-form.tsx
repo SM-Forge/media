@@ -1,9 +1,12 @@
 import {
+  generateLook,
   LANGUAGES,
   STEP_KINDS,
   TopicSource,
   type AgentId,
+  type AvatarLook,
   type BrandKit,
+  type ChannelAvatar,
   type ChannelInput,
   type Mode,
   type Platform,
@@ -105,6 +108,39 @@ export function Problems({ error }: { error: Error | null }) {
       )}
     </div>
   );
+}
+
+const HAIR_LABELS: Record<AvatarLook["hairStyle"], string> = {
+  short: "short hair",
+  curly: "curly hair",
+  long: "long hair",
+  bun: "a bun",
+  bald: "no hair",
+};
+
+/** The avatar drawn from a seed in the brand's colours, keeping the framing (FR-AV-1). */
+export function avatarFromSeed(
+  seed: string,
+  brand: BrandKit,
+  framing: AvatarLook["framing"] = "bust",
+): ChannelAvatar {
+  const look = generateLook(seed, {
+    accent: brand.palette.accent,
+    fg: brand.palette.fg,
+  });
+  return { seed, look: { ...look, framing } };
+}
+
+/** A short description of the look, as the form shows it. */
+export function describeLook(look: AvatarLook): string {
+  const extras = [look.glasses && "glasses", look.beard && "a beard"].filter(
+    Boolean,
+  );
+  return [
+    look.framing === "head" ? "Head only" : "Head and shoulders",
+    HAIR_LABELS[look.hairStyle],
+    ...extras,
+  ].join(", ");
 }
 
 /**
@@ -362,6 +398,95 @@ export function ChannelForm({
             ))}
           </select>
         </Field>
+      </fieldset>
+
+      <fieldset>
+        <legend>Avatar</legend>
+        <label className="inline">
+          <input
+            type="checkbox"
+            name="avatar"
+            checked={value.avatar !== null}
+            onChange={(e) =>
+              set({
+                avatar: e.target.checked
+                  ? avatarFromSeed(value.slug || "avatar", value.brandKit)
+                  : null,
+              })
+            }
+          />
+          This channel has an avatar, a presenter in some scenes
+        </label>
+        {value.avatar && (
+          <>
+            <Field label="Framing">
+              <select
+                name="avatarFraming"
+                value={value.avatar.look.framing}
+                onChange={(e) =>
+                  set({
+                    avatar: {
+                      ...value.avatar!,
+                      look: {
+                        ...value.avatar!.look,
+                        framing: e.target.value as AvatarLook["framing"],
+                      },
+                    },
+                  })
+                }
+              >
+                <option value="bust">Head and shoulders</option>
+                <option value="head">Head only</option>
+              </select>
+            </Field>
+            <Field label="Look seed">
+              <input
+                name="avatarSeed"
+                value={value.avatar.seed}
+                maxLength={60}
+                onChange={(e) =>
+                  set({
+                    avatar: avatarFromSeed(
+                      e.target.value,
+                      value.brandKit,
+                      value.avatar!.look.framing,
+                    ),
+                  })
+                }
+              />
+            </Field>
+            <div className="field">
+              <span>Look</span>
+              <span>
+                <span
+                  className="swatch"
+                  aria-hidden="true"
+                  style={{ background: value.avatar.look.skin }}
+                />{" "}
+                {describeLook(value.avatar.look)}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  set({
+                    avatar: avatarFromSeed(
+                      crypto.randomUUID().slice(0, 8),
+                      value.brandKit,
+                      value.avatar!.look.framing,
+                    ),
+                  })
+                }
+              >
+                New look
+              </button>
+            </div>
+            <p className="muted">
+              The look is drawn from the seed in the brand&apos;s colours and
+              kept as it is, so the channel&apos;s videos all show the same
+              presenter. A change applies to videos rendered after it.
+            </p>
+          </>
+        )}
       </fieldset>
 
       <fieldset>

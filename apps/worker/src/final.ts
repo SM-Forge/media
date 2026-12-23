@@ -56,7 +56,7 @@ export function finalHandler(tools: FinalTools) {
         "error",
         `invalid final input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
-    const { plan, script, voice, brandKit, zone } = parsed.data;
+    const { plan, script, voice, brandKit, avatar, zone } = parsed.data;
     const { storyboard, issues } = composeStoryboard(
       plan,
       script,
@@ -74,6 +74,7 @@ export function finalHandler(tools: FinalTools) {
       inputProps: {
         storyboard,
         brandKit,
+        avatar,
         zone,
         audioSrc: await ctx.studio.assetUrl(voice.audioAssetId),
       },

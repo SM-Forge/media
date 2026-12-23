@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ChannelAvatar } from "./avatar.js";
 import {
   AgentId,
   AssetKind,
@@ -88,7 +89,8 @@ export const ChannelInput = z.strictObject({
   styleMd: z.string(),
   ctaKeyword: CtaKeyword,
   voice: VoiceConfig,
-  avatar: z.null(), // v1.1 (PRD FR-AV-1)
+  /** The channel's avatar (PRD FR-AV-1, V11-02c); null: none. */
+  avatar: ChannelAvatar.nullable(),
   agentOrder: z
     .array(AgentId)
     .min(1)

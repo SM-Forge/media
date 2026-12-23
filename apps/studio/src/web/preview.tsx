@@ -97,6 +97,7 @@ export function Preview({ video, step }: { video: VideoDetail; step: Step }) {
               inputProps={{
                 storyboard: sb,
                 brandKit: channel.data.brandKit,
+                avatar: channel.data.avatar?.look ?? null,
                 audioSrc: audio.data,
                 zone: safeZoneFor(channel.data.platforms),
               }}

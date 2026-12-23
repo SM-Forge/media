@@ -7,7 +7,11 @@ import { runMigrations } from "../../src/db/migrate.js";
 import { AssetService } from "../../src/storage/assets.js";
 import type { ObjectStore } from "../../src/storage/object-store.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
-import { NEW_CHANNEL } from "../../src/web/channel-form.js";
+import {
+  avatarFromSeed,
+  describeLook,
+  NEW_CHANNEL,
+} from "../../src/web/channel-form.js";
 import { freshDatabase } from "../helpers/db.js";
 import { freshStore } from "../helpers/storage.js";
 import {
@@ -172,6 +176,57 @@ describe("existing channel", () => {
       expect(after.defaultModes).toEqual({});
     });
     await until(() => expect(text()).toContain("Saved."));
+  });
+
+  test("the avatar: turned on, framed, drawn again, then off (V11-02c)", async () => {
+    const c = await api.createChannel(settings("with-face"));
+    await render(api, `/channels/${c.id}`);
+    await until(() => expect(heading()).toBe("Channel with-face"));
+    expect(document.querySelector('[name="avatarSeed"]')).toBeNull();
+    await click(field("avatar"));
+    await until(() => expect(field("avatarSeed").value).toBe("with-face"));
+    expect(text()).toContain(
+      describeLook(avatarFromSeed("with-face", c.brandKit).look),
+    );
+    await type(field<HTMLSelectElement>("avatarFraming"), "head");
+    await type(field("avatarSeed"), "presenter");
+    await click(button("Save"));
+    await until(async () =>
+      expect((await api.channel(c.id)).avatar).toEqual(
+        avatarFromSeed("presenter", c.brandKit, "head"),
+      ),
+    );
+
+    await click(button("New look"));
+    await until(() => expect(field("avatarSeed").value).not.toBe("presenter"));
+    expect(field<HTMLSelectElement>("avatarFraming").value).toBe("head");
+    await click(field("avatar"));
+    await click(button("Save"));
+    await until(async () =>
+      expect((await api.channel(c.id)).avatar).toBeNull(),
+    );
+  });
+
+  test("describeLook names the framing, the hair and the extras", () => {
+    const look = avatarFromSeed("x", NEW_CHANNEL.brandKit).look;
+    expect(
+      describeLook({
+        ...look,
+        framing: "head",
+        hairStyle: "bun",
+        glasses: true,
+        beard: true,
+      }),
+    ).toBe("Head only, a bun, glasses, a beard");
+    expect(
+      describeLook({
+        ...look,
+        framing: "bust",
+        hairStyle: "bald",
+        glasses: false,
+        beard: false,
+      }),
+    ).toBe("Head and shoulders, no hair");
   });
 
   test("a cloned voice is shown, not edited", async () => {

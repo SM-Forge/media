@@ -49,6 +49,8 @@ export const StoryboardInput = z.strictObject({
   captionStyle: z.string().min(1),
   agentOrder: z.array(AgentId).min(1),
   comment: z.string().min(1).nullable(),
+  /** The channel has an avatar: avatar scenes are offered (FR-AV-2, V11-02c). */
+  avatar: z.boolean().default(false),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 
@@ -70,7 +72,7 @@ export function planIssues(
   input: Pick<
     StoryboardInput,
     "channelId" | "language" | "script" | "captionStyle"
-  >,
+  > & { avatar?: boolean },
   resolve?: SceneResolver,
 ): PlanIssue[] {
   const { plan, sceneRequests } = output;
@@ -124,6 +126,11 @@ export function planIssues(
       });
       return;
     }
+    if (def.requires === "avatar" && !input.avatar)
+      issues.push({
+        path: [...at, "scene"],
+        message: `scene ${s.id} uses ${s.scene}, an avatar scene; the channel has no avatar`,
+      });
     if (s.durationMs < def.minMs || s.durationMs > def.maxMs)
       issues.push({
         path: [...at, "durationMs"],
