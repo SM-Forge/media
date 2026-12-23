@@ -1,5 +1,10 @@
 import type { CatalogueEntry } from "@media/scenes";
-import { WORDS_PER_SECOND, type StoryboardInput } from "@media/schema";
+import {
+  EXPRESSIONS,
+  PRESENTER_POSES,
+  WORDS_PER_SECOND,
+  type StoryboardInput,
+} from "@media/schema";
 
 /**
  * The storyboard prompt (PRD FR-SB-1, FR-SB-2; ADR-M10). The agent sees the
@@ -35,6 +40,7 @@ export function storyboardPrompt(
   if (input.presenter)
     lines.push(
       "- The channel's presenter is on screen for the whole video, at the bottom, below your scenes. Plan the scenes for the area above it; there are no avatar scenes.",
+      `- Give every scene \`presenter: {pose, expression}\`: what the presenter does while it shows. Poses: ${PRESENTER_POSES.join(", ")}. Expressions: ${EXPRESSIONS.join(", ")}. Match the words: point-content when the scene shows the thing being said, point-up to call attention, present to introduce or compare, hands-up for a win, shrug or worried for a problem, chin or thinking for a question, thumbs-up for the result, wave for a greeting or the call to action. Vary them: the same pose twice in a row only when the moment calls for it.`,
     );
   else if (input.avatar)
     lines.push(

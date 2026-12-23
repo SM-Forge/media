@@ -114,6 +114,20 @@ describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
     expect(prompt).not.toContain("avatar-talk@");
     expect(prompt).toContain("presenter is on screen for the whole video");
     expect(prompt).not.toContain("The channel has an avatar, its presenter");
+    // V11-02f: a pose and an expression for every scene, from the lists.
+    expect(prompt).toContain(
+      "Give every scene `presenter: {pose, expression}`",
+    );
+    expect(prompt).toContain("point-content, present, hands-up");
+    expect(prompt).toContain("neutral, smile, excited, thinking");
+  });
+
+  test("without a presenter on screen, the prompt asks for no pose (V11-02f)", async () => {
+    const { exec } = await run(
+      await fixture("storyboard/plan"),
+      job(input({ avatar: true })),
+    );
+    expect(exec.calls[0]!.stdin).not.toContain("presenter: {pose");
   });
 
   for (const [name, message] of [

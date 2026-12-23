@@ -234,6 +234,12 @@ Every scene exports:
   two beats everything eases over 300 ms. Arms are drawn only with beats and
   only in head-and-shoulders framing. Without beats the avatar draws exactly
   as before, so published scenes and their snapshots do not change (ADR-M3).
+  With a presenter on screen for the whole video, the storyboard plan gives
+  every scene `presenter: {pose, expression}`; the Studio and the worker
+  refuse a plan that leaves one out, or that gives one with no presenter on
+  screen. `composeStoryboard` turns them into the Storyboard's
+  `presenterBeats`, one at each scene's start, and only the presenter acts
+  them out. Avatar scenes keep a still avatar.
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
   `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
   look from the seed in the brand's colours, and stores it, so a later brand

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Expression, PresenterPose } from "./avatar.js";
 import { AgentId, Id, Language, SceneRef } from "./common.js";
 import { ScriptOutput } from "./steps.js";
 import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
@@ -17,6 +18,13 @@ export const PlannedScene = z.strictObject({
   /** Estimated duration; the voice timings set the real one. */
   durationMs: z.number().int().positive(),
   props: z.unknown(),
+  /**
+   * V11-02f: what the presenter does during the scene, when it is on screen
+   * for the whole video; left out otherwise.
+   */
+  presenter: z
+    .strictObject({ pose: PresenterPose, expression: Expression })
+    .optional(),
 });
 export type PlannedScene = z.infer<typeof PlannedScene>;
 
@@ -119,6 +127,16 @@ export function planIssues(
       });
     previous = Math.max(previous, s.section);
     covered.add(s.section);
+    if (input.presenter && !s.presenter)
+      issues.push({
+        path: [...at, "presenter"],
+        message: `scene ${s.id} needs the presenter's pose and expression: the presenter is on screen for the whole video`,
+      });
+    else if (!input.presenter && s.presenter)
+      issues.push({
+        path: [...at, "presenter"],
+        message: `scene ${s.id} has a presenter pose, but no presenter is on screen: leave out presenter`,
+      });
     if (!resolve) return;
     const def = resolve(s.scene);
     if (!def) {

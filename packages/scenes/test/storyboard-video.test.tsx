@@ -211,6 +211,20 @@ describe("the avatar in a storyboard (V11-02a)", () => {
     expect(none.querySelector("[data-content-box]")).toBeNull();
   });
 
+  test("the presenter acts out the storyboard's beats; avatar scenes keep standing still (V11-02f)", async () => {
+    const posed: Storyboard = {
+      ...withAvatar(),
+      presenterBeats: [{ startMs: 0, pose: "point-up", expression: "excited" }],
+    };
+    const el = await frame(posed, 15, look, true);
+    const svg = el.querySelector("[data-presenter] svg[aria-label=avatar]")!;
+    expect(svg.hasAttribute("data-pose")).toBe(true);
+    expect(svg.querySelectorAll("[data-arm]")).toHaveLength(2);
+    // Without a presenter on screen, the beats are not used.
+    const plain = await frame(posed, 15, look, false);
+    expect(plain.querySelector("[data-pose]")).toBeNull();
+  });
+
   test("the take's mouth cues win over the words (V11-02b)", async () => {
     const sb: Storyboard = {
       ...withAvatar(),

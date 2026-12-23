@@ -89,6 +89,10 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
             cues={
               storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
             }
+            // V11-02f: poses and expressions, for the presenter only.
+            {...(withPresenter && storyboard.presenterBeats
+              ? { beats: storyboard.presenterBeats }
+              : {})}
           >
             {scenes}
             {withPresenter && (
