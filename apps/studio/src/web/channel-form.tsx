@@ -398,7 +398,16 @@ export function ChannelForm({
             onChange={(e) => set({ styleMd: e.target.value })}
           />
         </Field>
-        <Field label="Trend sources (JSON, used from v1.1)">
+        <Field label="What the channel covers (for trend scoring)">
+          <textarea
+            name="topicBrief"
+            rows={2}
+            maxLength={1000}
+            value={value.topicBrief}
+            onChange={(e) => set({ topicBrief: e.target.value })}
+          />
+        </Field>
+        <Field label="Trend sources (JSON)">
           <textarea
             name="topicSources"
             rows={4}
@@ -406,6 +415,17 @@ export function ChannelForm({
             onChange={(e) => setSources(e.target.value)}
           />
         </Field>
+        <p className="muted">
+          A list of sources, for example{" "}
+          <code>
+            {
+              '[{"type":"hacker_news"},{"type":"github_trending","language":null},{"type":"product_hunt"},{"type":"rss","url":"https://example.org/feed.xml"}]'
+            }
+          </code>
+          . Also <code>subreddit</code> (<code>name</code>) and{" "}
+          <code>youtube_search</code> (<code>query</code>, needs a YouTube API
+          key on the worker).
+        </p>
       </fieldset>
 
       <Problems error={localError ?? error} />

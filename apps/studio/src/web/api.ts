@@ -1,6 +1,9 @@
 import {
   Channel,
   ChannelList,
+  ChannelTopic,
+  ChannelTopics,
+  TrendScanSummary,
   LibraryItem,
   LibraryList,
   Settings,
@@ -75,6 +78,13 @@ export interface StudioApi {
   libraryResolved(query: LibraryQuery): Promise<LibraryItem[]>;
   createLibraryItem(input: LibraryItemInput): Promise<LibraryItem>;
   deleteLibraryItem(id: string): Promise<void>;
+  /** The channel's latest scan and the topics of its newest finished one (FR-TP-2). */
+  topics(channelId: string): Promise<ChannelTopics>;
+  /** Starts a trend scan now. */
+  scanTopics(channelId: string): Promise<TrendScanSummary>;
+  dismissTopic(topicId: string): Promise<ChannelTopic>;
+  /** Starts a video on the topic's page (a URL topic); the topic is marked used. */
+  videoFromTopic(topicId: string): Promise<Video>;
 }
 
 interface Schema<T> {
@@ -245,6 +255,29 @@ export function createApi(
         `/api/steps/${encodeURIComponent(stepId)}/mode`,
         VideoDetail,
         send("PUT", { mode }),
+      ),
+    topics: (channelId) =>
+      json(
+        `/api/channels/${encodeURIComponent(channelId)}/topics`,
+        ChannelTopics,
+      ),
+    scanTopics: (channelId) =>
+      json(
+        `/api/channels/${encodeURIComponent(channelId)}/topics/scan`,
+        TrendScanSummary,
+        send("POST", {}),
+      ),
+    dismissTopic: (topicId) =>
+      json(
+        `/api/topics/${encodeURIComponent(topicId)}/dismiss`,
+        ChannelTopic,
+        send("POST", {}),
+      ),
+    videoFromTopic: (topicId) =>
+      json(
+        `/api/topics/${encodeURIComponent(topicId)}/video`,
+        Video,
+        send("POST", {}),
       ),
     settings: () => json("/api/settings", Settings),
     updateSettings: (update) =>
