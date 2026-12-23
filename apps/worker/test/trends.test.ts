@@ -380,6 +380,13 @@ describe("sources (FR-TP-2: free APIs and feeds only)", () => {
     ).resolves.toEqual([]);
   });
 
+  test("subreddit: other errors are reported as they are", async () => {
+    const source: TopicSource = { type: "subreddit", name: "commandline" };
+    await expect(
+      fetchSource(source, deps(replay({ "https://www.reddit.com/": 500 }))),
+    ).rejects.toThrow(/^HTTP 500$/);
+  });
+
   test("odd shapes give no candidates instead of crashing", async () => {
     const odd = replay({
       "https://hn.algolia.com/": JSON.stringify({
@@ -601,7 +608,10 @@ describe("trend_scan job", () => {
     );
     expect(scan.sources.map((s) => [s.status, s.detail])).toEqual([
       ["ok", "0 already seen"],
-      ["failed", "HTTP 429"],
+      [
+        "failed",
+        "HTTP 429: Reddit refuses requests without an API login (#103)",
+      ],
     ]);
     expect(scan.topics).toHaveLength(1);
   });

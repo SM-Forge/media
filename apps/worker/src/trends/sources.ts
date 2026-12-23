@@ -185,7 +185,11 @@ async function github(
   );
 }
 
-/** A subreddit's top posts of the day (public JSON listing); NSFW and pinned posts are left out. */
+/**
+ * A subreddit's top posts of the day (public JSON listing); NSFW and pinned
+ * posts are left out. Reddit often refuses anonymous requests: the source is
+ * then reported as failed, never worked around (#103).
+ */
 async function reddit(
   source: Extract<TopicSource, { type: "subreddit" }>,
   deps: SourceDeps,
@@ -195,7 +199,14 @@ async function reddit(
     `https://www.reddit.com/r/${source.name}/top.json?t=day&limit=${PER_SOURCE}&raw_json=1`,
     {},
     deps.signal,
-  )) as { data?: { children?: unknown } };
+  ).catch((error: unknown) => {
+    // Reddit refuses most requests without an API login (V11-01d, #103).
+    if (error instanceof SourceError && /^HTTP (403|429)$/.test(error.message))
+      throw new SourceError(
+        `${error.message}: Reddit refuses requests without an API login (#103)`,
+      );
+    throw error;
+  })) as { data?: { children?: unknown } };
   return keep(
     list(body.data?.children)
       .map((c) => (c.data ?? {}) as Record<string, unknown>)

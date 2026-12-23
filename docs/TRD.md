@@ -234,7 +234,9 @@ Every job runs in its own temporary working directory, deleted afterwards.
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:
 repositories created in the last 7 days, by stars, since GitHub has no
 trending API), Product Hunt (its public feed), subreddits (the public JSON
-listing of the day's top posts, NSFW and pinned posts left out), YouTube
+listing of the day's top posts, NSFW and pinned posts left out; Reddit
+refuses most requests without an API login, so this source is often reported
+as failed until the owner decides V11-01d), YouTube
 search (the Data API, only when the worker has the optional
 `YOUTUBE_API_KEY`) and RSS/Atom feeds. Each request is https only, with a
 15 s timeout, at most 2 MiB, a generic user agent and no credentials; one
