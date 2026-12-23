@@ -29,13 +29,13 @@ owner.
 - **Dependencies (TC-7):** only the TRD §2 stack. A new direct dependency needs
   a justification in its PR, and an ADR if it matters at runtime.
 - **Licences (TC-8):** voice/TTS/lip-sync models must allow commercial use.
-- **Until V1-26b** (the `media-worker` user, at the end of v1): the worker
-  runs in the owner's account. Live web access is only what the owner accepted
-  as AR-2 (TRD §10.2): research agents may fetch and search the web, with no
-  shell or write tool; worker code may fetch a channel's public trend sources
-  (V11-01), and the agent that scores them gets no tools. Everything else
-  processes trusted inputs only. Until CP-1, use the stand-ins: MinIO, dev
-  defaults, stock voices, the sandbox channel, recorded fixtures.
+- **The native worker runs only as `media-worker`** under launchd (V1-26b,
+  T6; AR-2 closed, TRD §10.2). Never run a worker in the owner's account. Live
+  web access stays this narrow: research agents may fetch and search the web,
+  with no shell or write tool; worker code may fetch a channel's public trend
+  sources (V11-01), and the agent that scores them gets no tools. Everything
+  else processes trusted inputs only. Until CP-1, use the stand-ins: MinIO,
+  dev defaults, stock voices, the sandbox channel, recorded fixtures.
 
 ## How work flows
 
