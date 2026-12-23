@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import {
@@ -10,6 +10,14 @@ import {
 } from "@media/schema";
 import { checkVoice, kokoro } from "./audio/kokoro.js";
 import { measureTake } from "./audio/measure.js";
+import {
+  BEAT_ADD_MS,
+  beatPoints,
+  fitSpeed,
+  insertBeats,
+  shiftWords,
+  wordsPerMinute,
+} from "./audio/pace.js";
 import { polish } from "./audio/polish.js";
 import { lipSync, restInPauses } from "./audio/rhubarb.js";
 import { alignToScript, transcribe } from "./audio/words.js";
@@ -25,8 +33,9 @@ export interface VoiceTools {
 
 /**
  * The `voice` job (TRD §7, PRD FR-VO-1, FR-VO-2, FR-VO-5): a stock Kokoro
- * voice reads the approved script; the polish chain cuts the gaps and
- * normalises the loudness; whisper.cpp gives the word timings, spelled as in
+ * voice reads the approved script, again at a fitted speed when the take
+ * misses the channel's pace; the polish chain cuts the gaps and normalises
+ * the loudness; section changes get a longer beat; whisper.cpp gives the word timings, spelled as in
  * the script; for a channel with an avatar, Rhubarb gives the mouth shapes.
  * A take that misses the targets fails as invalid output before anything is
  * uploaded.
@@ -46,18 +55,49 @@ export function voiceHandler(tools: VoiceTools) {
 
     const cwd = ctx.workdir;
     await writeFile(join(cwd, "narration.txt"), input.text, "utf8");
-    await kokoro(tools.exec, cwd, {
-      textFile: join(cwd, "narration.txt"),
-      voice,
-      output: join(cwd, "raw.wav"),
-      project: tools.voiceProject,
-    });
-    await polish(tools.exec, cwd, "raw.wav", "take.wav");
-    const measure = await measureTake(tools.exec, cwd, "take.wav");
+    const speak = async (speed: number) => {
+      await kokoro(tools.exec, cwd, {
+        textFile: join(cwd, "narration.txt"),
+        voice,
+        output: join(cwd, "raw.wav"),
+        speed,
+        project: tools.voiceProject,
+      });
+      await polish(tools.exec, cwd, "raw.wav", "take.wav");
+      return measureTake(tools.exec, cwd, "take.wav");
+    };
+    // V1-29a: the take keeps the channel's pace; one more try at a fitted speed.
+    const wordCount = input.text.split(/\s+/).filter(Boolean).length;
+    let measure = await speak(1);
+    const speed = input.pace
+      ? fitSpeed(
+          1,
+          {
+            words: wordCount,
+            durationMs: measure.durationMs,
+            pauseMs: measure.silences.reduce(
+              (sum, x) => sum + x.endMs - x.startMs,
+              0,
+            ),
+            beatMs: (input.beats?.length ?? 0) * BEAT_ADD_MS,
+          },
+          input.pace,
+        )
+      : undefined;
+    if (speed !== undefined) measure = await speak(speed);
     const heard = await transcribe(tools.exec, cwd, "take.wav", {
       model: tools.whisperModel,
       language: input.language,
     });
+    let words = alignToScript(heard, input.text, measure.durationMs);
+    // V1-29a: a beat before each section, where the take pauses already.
+    const beats = beatPoints(words, input.beats ?? [], measure.silences);
+    if (beats.length > 0) {
+      await insertBeats(tools.exec, cwd, "take.wav", "beats.wav", beats);
+      await rename(join(cwd, "beats.wav"), join(cwd, "take.wav"));
+      words = shiftWords(words, beats);
+      measure = await measureTake(tools.exec, cwd, "take.wav");
+    }
     // FR-AV-1 (V11-02b): the avatar's mouth shapes, only for a channel with one.
     const mouthCues = input.lipSync
       ? restInPauses(
@@ -73,7 +113,8 @@ export function voiceHandler(tools: VoiceTools) {
       durationMs: measure.durationMs,
       integratedLufs: Math.round(measure.integratedLufs * 10) / 10,
       longestGapMs: measure.longestGapMs,
-      words: alignToScript(heard, input.text, measure.durationMs),
+      wordsPerMinute: Math.round(wordsPerMinute(wordCount, measure.durationMs)),
+      words,
       ...(mouthCues ? { mouthCues } : {}),
     };
     const checked = VoiceOutput.safeParse({

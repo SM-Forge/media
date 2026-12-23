@@ -26,7 +26,7 @@ export function kokoroLanguage(voice: string): Language | undefined {
     : undefined;
 }
 
-/** Speaks `textFile` with a stock Kokoro voice into `output` (24 kHz WAV). */
+/** Speaks `textFile` with a stock Kokoro voice into `output` (24 kHz WAV), at `speed` (1: Kokoro's own). */
 export async function kokoro(
   exec: Exec,
   cwd: string,
@@ -34,8 +34,15 @@ export async function kokoro(
     textFile,
     voice,
     output,
+    speed = 1,
     project = VOICE_PROJECT,
-  }: { textFile: string; voice: string; output: string; project?: string },
+  }: {
+    textFile: string;
+    voice: string;
+    output: string;
+    speed?: number;
+    project?: string;
+  },
 ): Promise<void> {
   await runTool(
     exec,
@@ -52,6 +59,7 @@ export async function kokoro(
       textFile,
       voice,
       output,
+      speed.toFixed(2),
     ],
     { cwd, timeoutMs: TTS_TIMEOUT_MS },
   );

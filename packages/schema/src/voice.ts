@@ -16,6 +16,36 @@ export const VOICE_TARGETS = {
   maxGapMs: 400,
 } as const;
 
+/** The speaking rate a take must land in, in words per minute (V1-29a). */
+export const Pace = z
+  .strictObject({
+    minWpm: z.number().int().min(100).max(300),
+    maxWpm: z.number().int().min(100).max(300),
+  })
+  .refine((p) => p.minWpm < p.maxWpm, "minWpm must be below maxWpm");
+export type Pace = z.infer<typeof Pace>;
+
+/**
+ * Without a pace rule in STYLE.md: the range of short-form narration. The
+ * owner's references measured 170–227 words per minute (V1-24); the first
+ * mock takes, at 145–178, were found "too boring" (#42).
+ */
+export const DEFAULT_PACE: Pace = { minWpm: 180, maxWpm: 220 };
+
+/**
+ * The pace rule of a STYLE.md ("Speak at 195–230 words per minute"), or
+ * `undefined` when it has none.
+ */
+export function paceFromStyle(styleMd: string): Pace | undefined {
+  const m =
+    /(\d{3})\s*(?:–|—|-|to)\s*(\d{3})\s*(?:words per minute|words a minute|wpm|mots par minute)/i.exec(
+      styleMd,
+    );
+  if (!m) return undefined;
+  const pace = Pace.safeParse({ minWpm: Number(m[1]), maxWpm: Number(m[2]) });
+  return pace.success ? pace.data : undefined;
+}
+
 /** TRD §7: the voice job reads the approved script with the channel's voice. */
 export const VoiceInput = z.strictObject({
   language: Language,
@@ -25,12 +55,27 @@ export const VoiceInput = z.strictObject({
   comment: z.string().nullable(),
   /** The channel has an avatar: lip-sync the take too (FR-AV-1, V11-02b). */
   lipSync: z.boolean().optional(),
+  /** The speaking rate to fit the take to (V1-29a); none: Kokoro's own. */
+  pace: Pace.optional(),
+  /** Word indexes (in `text`) where a script section starts: a beat goes before each (V1-29a). */
+  beats: z.array(z.number().int().positive()).optional(),
 });
 export type VoiceInput = z.infer<typeof VoiceInput>;
 
 /** The narration of a script: its sections in order (the hook section holds the chosen hook). */
 export function narration(script: ScriptOutput): string {
   return script.sections.map((s) => s.text.trim()).join(" ");
+}
+
+/** The word indexes in {@link narration} where the second and later sections start. */
+export function narrationBeats(script: ScriptOutput): number[] {
+  const beats: number[] = [];
+  let words = 0;
+  for (const section of script.sections) {
+    if (words > 0) beats.push(words);
+    words += section.text.split(/\s+/).filter(Boolean).length;
+  }
+  return [...new Set(beats)];
 }
 
 /** PRD FR-VO-2, FR-VO-5: the polished take, its measurements, and word-level timestamps for captions. */
@@ -43,6 +88,8 @@ export const VoiceOutput = z
     /** The longest silence left between words. */
     longestGapMs: z.number().int().min(0),
     words: z.array(CaptionWord).min(1),
+    /** The take's speaking rate: its words over its length (V1-29a). */
+    wordsPerMinute: z.number().int().positive().optional(),
     /** Rhubarb's mouth shapes over the take, when the input asked for lip sync (V11-02b). */
     mouthCues: z.array(MouthCue).optional(),
   })

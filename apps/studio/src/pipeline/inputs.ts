@@ -1,5 +1,8 @@
 import {
+  DEFAULT_PACE,
   narration,
+  narrationBeats,
+  paceFromStyle,
   safeZoneFor,
   StoryboardOutput,
   VoiceOutput,
@@ -73,11 +76,15 @@ export function storyboardInput({
 
 /** TRD §7: the voice job reads the approved script (with its chosen hook) in the channel's voice. */
 export function voiceInput({ channel, approved }: InputContext): VoiceInput {
+  const script = ScriptOutput.parse(approved.script?.output);
   return {
     language: channel.language,
-    text: narration(ScriptOutput.parse(approved.script?.output)),
+    text: narration(script),
     voice: channel.voice,
     comment: null,
+    // V1-29a: the STYLE.md pace, and a beat at each section change.
+    pace: paceFromStyle(channel.styleMd) ?? DEFAULT_PACE,
+    beats: narrationBeats(script),
   };
 }
 
