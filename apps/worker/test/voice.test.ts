@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { execProcess, type Exec, type ProcessRequest } from "@media/agents";
 import {
   narration,
+  narrationBeats,
   VOICE_TARGETS,
   VoiceOutput,
   type ClaimedJob,
@@ -26,6 +27,15 @@ import {
   measureTake,
   parseLoudnorm,
   parseMeasure,
+  BEAT_MS,
+  beatFilter,
+  beatPoints,
+  fitSpeed,
+  insertBeats,
+  MAX_SPEED,
+  MIN_SPEED,
+  shiftWords,
+  wordsPerMinute,
   LIP_LEAD_MS,
   leadCues,
   parseRhubarb,
@@ -368,6 +378,8 @@ function replay(
     }
     if (command === "ffmpeg" && args.at(-1) === "take.wav")
       await writeFile(join(cwd, "take.wav"), TAKE);
+    if (command === "ffmpeg" && args.at(-1) === "beats.wav")
+      await writeFile(join(cwd, "beats.wav"), TAKE);
     if (command === "rhubarb") {
       await writeFile(
         join(cwd, "cues.json"),
@@ -560,6 +572,157 @@ describe("lip sync (V11-02b, FR-AV-1)", () => {
   });
 });
 
+describe("pace and beats (V1-29a)", () => {
+  const pace = { minWpm: 195, maxWpm: 230 };
+  test("the speaking rate; a take off the pace gets a speed toward its middle", () => {
+    expect(wordsPerMinute(150, 60_000)).toBe(150);
+    const take = (words: number, pauseMs = 0, beatMs = 0) => ({
+      words,
+      durationMs: 60_000,
+      pauseMs,
+      beatMs,
+    });
+    expect(fitSpeed(1, take(200), pace)).toBeUndefined();
+    // 160 words a minute: to 212.5, the middle.
+    expect(fitSpeed(1, take(160), pace)).toBe(1.33);
+    expect(fitSpeed(1.2, take(250), pace)).toBe(1.02);
+    // Only the speech scales: with 10 s of pauses it must speed up more.
+    expect(fitSpeed(1, take(160, 10_000), pace)).toBe(1.42);
+    // The beats to come count: 200 words in 62 s are below the pace.
+    expect(fitSpeed(1, take(200, 0, 2000), pace)).toBe(1.1);
+    expect(fitSpeed(1, take(60), pace)).toBe(MAX_SPEED);
+    expect(fitSpeed(1, take(600), pace)).toBe(MIN_SPEED);
+    // Pauses longer than the whole target: as fast as it goes.
+    expect(
+      fitSpeed(
+        1,
+        { words: 400, durationMs: 200_000, pauseMs: 190_000, beatMs: 0 },
+        pace,
+      ),
+    ).toBe(MAX_SPEED);
+  });
+
+  const w = (text: string, startMs: number, endMs: number) => ({
+    text,
+    startMs,
+    endMs,
+    highlight: false,
+  });
+  const words = [
+    w("One.", 0, 400),
+    w("Two.", 600, 1000),
+    w("Three,", 1200, 1600),
+    w("four.", 1600, 2000),
+  ];
+
+  test("a beat draws out the longest pause near a section change", () => {
+    const silences = [
+      { startMs: 380, endMs: 450 },
+      { startMs: 420, endMs: 620 },
+      { startMs: 1010, endMs: 1210 },
+    ];
+    expect(beatPoints(words, [1, 2], silences)).toEqual([
+      { atMs: 520, addMs: BEAT_MS - 200 },
+      { atMs: 1110, addMs: BEAT_MS - 200 },
+    ]);
+  });
+  test("no beat where the words run on, the pause is long enough, or the index is outside", () => {
+    expect(beatPoints(words, [3], [{ startMs: 100, endMs: 300 }])).toEqual([]);
+    expect(beatPoints(words, [1], [{ startMs: 410, endMs: 790 }])).toEqual([]);
+    expect(beatPoints(words, [0, 4, 9], [{ startMs: 0, endMs: 3000 }])).toEqual(
+      [],
+    );
+    // Two changes near the same pause share one beat.
+    expect(beatPoints(words, [2, 3], [{ startMs: 1000, endMs: 1200 }])).toEqual(
+      [{ atMs: 1100, addMs: BEAT_MS - 200 }],
+    );
+  });
+  test("the words after a beat move by it; the FFmpeg graph cuts and fills", () => {
+    const points = [
+      { atMs: 500, addMs: 100 },
+      { atMs: 1100, addMs: 50 },
+    ];
+    expect(shiftWords(words, points).map((x) => x.startMs)).toEqual([
+      0, 700, 1350, 1750,
+    ]);
+    expect(beatFilter(points)).toBe(
+      [
+        "[0:a]atrim=start=0:end=0.5,asetpts=PTS-STARTPTS[a0]",
+        "aevalsrc=0:channel_layout=mono:sample_rate=48000:duration=0.1[s0]",
+        "[0:a]atrim=start=0.5:end=1.1,asetpts=PTS-STARTPTS[a1]",
+        "aevalsrc=0:channel_layout=mono:sample_rate=48000:duration=0.05[s1]",
+        "[0:a]atrim=start=1.1,asetpts=PTS-STARTPTS[a2]",
+        "[a0][s0][a1][s1][a2]concat=n=5:v=0:a=1[out]",
+      ].join(";"),
+    );
+  });
+
+  test("a take off the channel's pace is spoken again, at the fitted speed", async () => {
+    const exec = replay();
+    const { client } = studio();
+    // The recorded take: 42.1 s for the script's words.
+    const wpm = wordsPerMinute(narration(script).split(/\s+/).length, 42_106);
+    const fast = { minWpm: 230, maxWpm: 260 };
+    const result = await voiceHandler({
+      exec,
+      whisperModel: "/models/ggml-small.bin",
+    })(job(voiceInput({ pace: fast })), ctx(client));
+    const speeds = exec.calls
+      .filter((c) => c.command === "uv")
+      .map((c) => c.args.at(-1));
+    const pauseMs = parseMeasure(measured).silences.reduce(
+      (sum, x) => sum + x.endMs - x.startMs,
+      0,
+    );
+    const words = narration(script).split(/\s+/).length;
+    expect(speeds).toEqual([
+      "1.00",
+      fitSpeed(
+        1,
+        { words, durationMs: 42_106, pauseMs, beatMs: 0 },
+        fast,
+      )!.toFixed(2),
+    ]);
+    expect(VoiceOutput.parse(result.output).wordsPerMinute).toBe(
+      Math.round(wpm),
+    );
+    // Inside the pace: spoken once.
+    const once = replay();
+    await voiceHandler({ exec: once, whisperModel: "/models/ggml-small.bin" })(
+      job(voiceInput({ pace: { minWpm: 180, maxWpm: 220 } })),
+      ctx(client),
+    );
+    expect(once.calls.filter((c) => c.command === "uv")).toHaveLength(1);
+  });
+
+  test("a beat before each section: silence goes in where the take pauses, and the words move", async () => {
+    const { client } = studio();
+    const run = async (beats?: number[]) => {
+      const exec = replay();
+      const result = await voiceHandler({
+        exec,
+        whisperModel: "/models/ggml-small.bin",
+      })(job(voiceInput(beats ? { beats } : {})), ctx(client));
+      return { exec, words: VoiceOutput.parse(result.output).words };
+    };
+    const plain = await run();
+    const beats = narrationBeats(script);
+    const drawn = await run(beats);
+    const graph = drawn.exec.calls.find((c) =>
+      c.args.includes("-filter_complex"),
+    );
+    expect(graph?.args.at(-1)).toBe("beats.wav");
+    expect(
+      plain.exec.calls.some((c) => c.args.includes("-filter_complex")),
+    ).toBe(false);
+    // The last word comes later by every beat put in before it.
+    expect(drawn.words.at(-1)!.startMs).toBeGreaterThan(
+      plain.words.at(-1)!.startMs,
+    );
+    expect(drawn.words[0]).toEqual(plain.words[0]);
+  });
+});
+
 describe("the voice job", () => {
   test("speaks, polishes, measures, times the words, then uploads the take", async () => {
     const exec = replay();
@@ -591,6 +754,7 @@ describe("the voice job", () => {
       join(workdir, "narration.txt"),
       "af_heart",
       join(workdir, "raw.wav"),
+      "1.00",
     ]);
     expect(await readFile(join(workdir, "narration.txt"), "utf8")).toBe(
       narration(script),
@@ -709,6 +873,49 @@ const KOKORO =
   existsSync(process.env.WHISPER_MODEL ?? "");
 
 describe.runIf(FFMPEG)("the polish chain on real audio", () => {
+  test("insertBeats draws a pause out to the beat on real audio (V1-29a)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "voice-beat-"));
+    try {
+      const tone = "sine=f=300:d=1:sample_rate=48000";
+      execFileSync(
+        "ffmpeg",
+        [
+          ...["-loglevel", "error", "-y"],
+          ...["-f", "lavfi", "-i", tone],
+          ...["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=0.2"],
+          ...["-f", "lavfi", "-i", tone],
+          ...["-filter_complex", "[0][1][2]concat=n=3:v=0:a=1"],
+          ...["-ac", "1", "take.wav"],
+        ],
+        { cwd: dir },
+      );
+      const before = await measureTake(execProcess, dir, "take.wav");
+      const [pause] = before.silences;
+      const points = beatPoints(
+        [
+          { text: "One.", startMs: 0, endMs: pause!.startMs, highlight: false },
+          {
+            text: "Two.",
+            startMs: pause!.endMs,
+            endMs: 2200,
+            highlight: false,
+          },
+        ],
+        [1],
+        before.silences,
+      );
+      await insertBeats(execProcess, dir, "take.wav", "beats.wav", points);
+      const after = await measureTake(execProcess, dir, "beats.wav");
+      expect(after.durationMs - before.durationMs).toBeCloseTo(
+        points[0]!.addMs,
+        -1,
+      );
+      expect(after.longestGapMs).toBeGreaterThan(BEAT_MS - 20);
+      expect(after.longestGapMs).toBeLessThanOrEqual(BEAT_MS + 20);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
   test("a quiet take with long pauses comes out at −14 LUFS ±1 with gaps ≤ 0.4 s", async () => {
     const dir = await mkdtemp(join(tmpdir(), "voice-ffmpeg-"));
     try {
@@ -743,12 +950,14 @@ describe.runIf(FFMPEG)("the polish chain on real audio", () => {
         Math.abs(take.integratedLufs - VOICE_TARGETS.integratedLufs),
       ).toBeLessThanOrEqual(VOICE_TARGETS.lufsTolerance);
       expect(take.longestGapMs).toBeLessThanOrEqual(VOICE_TARGETS.maxGapMs);
-      expect(take.longestGapMs).toBeGreaterThan(250); // the 0.3 s pause stays
+      // Every pause, even the 0.3 s one, is cut to ≈ 0.2 s (V1-29a).
+      expect(take.longestGapMs).toBeGreaterThan(150);
+      expect(take.longestGapMs).toBeLessThan(250);
       expect(take.truePeakDb).toBeLessThanOrEqual(-1);
-      // 4 × 1.5 s of sound, the 0.3 s pause, two pauses cut to ≈ 0.35 s;
-      // the leading silence is trimmed.
-      expect(take.durationMs).toBeGreaterThan(6500);
-      expect(take.durationMs).toBeLessThan(7300);
+      // 4 × 1.5 s of sound and three pauses of ≈ 0.2 s; the leading silence
+      // is trimmed.
+      expect(take.durationMs).toBeGreaterThan(6100);
+      expect(take.durationMs).toBeLessThan(6800);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -760,20 +969,26 @@ describe.runIf(KOKORO)("the voice job with Kokoro and whisper.cpp", () => {
     { language: "en", voice: "af_heart", name: "en-script" },
     { language: "fr", voice: "ff_siwis", name: "fr-script" },
   ] as const)(
-    "$language: $voice reads the script within the targets, with every word timed",
+    "$language: $voice reads the script within the targets and the STYLE.md pace, with every word timed",
     async ({ language, voice, name }) => {
       const dir = await mkdtemp(join(tmpdir(), "voice-kokoro-"));
       try {
-        const words = narration(
-          (await fixture(`script/${name}`)) as ScriptOutput,
-        );
+        const source = (await fixture(`script/${name}`)) as ScriptOutput;
+        const words = narration(source);
+        const pace = { minWpm: 195, maxWpm: 230 }; // the owner's STYLE.md
         const { client } = studio();
         const result = await voiceHandler({
           exec: execProcess,
           whisperModel: process.env.WHISPER_MODEL,
         })(
           job(
-            voiceInput({ language, text: words, voice: { ...VOICE, voice } }),
+            voiceInput({
+              language,
+              text: words,
+              voice: { ...VOICE, voice },
+              pace,
+              beats: narrationBeats(source),
+            }),
           ),
           {
             ...ctx(client),
@@ -782,6 +997,14 @@ describe.runIf(KOKORO)("the voice job with Kokoro and whisper.cpp", () => {
         );
         const output = VoiceOutput.parse(result.output);
         expect(output.words.map((w) => w.text).join(" ")).toBe(words);
+        // V1-29a: the take lands in the pace (#42: EN ran at 145–178).
+        expect(output.wordsPerMinute).toBeGreaterThanOrEqual(pace.minWpm);
+        expect(output.wordsPerMinute).toBeLessThanOrEqual(pace.maxWpm);
+        if (process.env.T3_REPORT)
+          await appendFile(
+            process.env.T3_REPORT,
+            `${JSON.stringify({ pace: language, wpm: output.wordsPerMinute, durationMs: output.durationMs, longestGapMs: output.longestGapMs })}\n`,
+          );
         // Almost every word is heard where it is spoken.
         const timed = output.words.filter((w) => w.endMs - w.startMs >= 60);
         expect(timed.length / output.words.length).toBeGreaterThan(0.95);
@@ -815,9 +1038,7 @@ describe.runIf(KOKORO && has("rhubarb"))("T3: lip sync on a real take", () => {
     async ({ language, voice, name }) => {
       const dir = await mkdtemp(join(tmpdir(), "voice-t3-"));
       try {
-        const words = narration(
-          (await fixture(`script/${name}`)) as ScriptOutput,
-        );
+        const source = (await fixture(`script/${name}`)) as ScriptOutput;
         const { client } = studio();
         const result = await voiceHandler({
           exec: execProcess,
@@ -826,9 +1047,12 @@ describe.runIf(KOKORO && has("rhubarb"))("T3: lip sync on a real take", () => {
           job(
             voiceInput({
               language,
-              text: words,
+              text: narration(source),
               voice: { ...VOICE, voice },
               lipSync: true,
+              // As the Studio sends it (V1-29a): the clear pauses are the beats.
+              pace: { minWpm: 195, maxWpm: 230 },
+              beats: narrationBeats(source),
             }),
           ),
           { ...ctx(client), workdir: dir },
@@ -877,7 +1101,7 @@ describe.runIf(KOKORO && has("rhubarb"))("T3: lip sync on a real take", () => {
         if (process.env.T3_REPORT)
           await appendFile(
             process.env.T3_REPORT,
-            `${JSON.stringify({ language, durationMs: output.durationMs, rows })}\n`,
+            `${JSON.stringify({ language, durationMs: output.durationMs, wpm: output.wordsPerMinute, rows })}\n`,
           );
         for (const row of rows) {
           expect(row, row.pause).toMatchObject({ rests: true });

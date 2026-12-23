@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import {
   ClaimedJob,
   type StepClaimedJob,
+  DEFAULT_PACE,
   narration,
+  narrationBeats,
   VideoDetail,
   type ScriptOutput,
   type StepKind,
@@ -180,7 +182,11 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       text: narration(worker("script/en-script") as ScriptOutput),
       voice: { source: "library", engine: "kokoro", voice: "af_heart" },
       comment: null,
+      // V1-29a: no pace rule in this channel's STYLE.md; a beat per section change.
+      pace: DEFAULT_PACE,
+      beats: narrationBeats(worker("script/en-script") as ScriptOutput),
     });
+    expect((voice.input as { beats: number[] }).beats).toHaveLength(6);
 
     const job = await claimFor(voice.id);
     const assetId = await upload(job);

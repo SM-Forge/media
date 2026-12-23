@@ -51,6 +51,20 @@ export { storyboardPrompt } from "./prompts/storyboard.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export { voiceHandler, type VoiceTools } from "./voice.js";
+export {
+  BEAT_ADD_MS,
+  BEAT_MS,
+  beatFilter,
+  beatPoints,
+  fitSpeed,
+  insertBeats,
+  MAX_SPEED,
+  MIN_SPEED,
+  shiftWords,
+  wordsPerMinute,
+  type BeatPoint,
+  type SpokenTake,
+} from "./audio/pace.js";
 export { gpuCheck, type GpuReport } from "./audio/gpu.js";
 export {
   LIP_LEAD_MS,

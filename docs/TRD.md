@@ -234,17 +234,26 @@ Every scene exports:
 
 ## 7. Worker pipeline per job kind
 
-| Job kind            | Does                                                                                                                                    | Output                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `research`          | AgentRunner; read-only web and repo access                                                                                              | Brief, with source URLs                                                                      |
-| `script`            | AgentRunner                                                                                                                             | Script plus 2–3 hooks                                                                        |
-| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                      | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
-| `voice`             | TTS / clone, then the FFmpeg polish chain (PRD FR-VO-2), then whisper.cpp; Rhubarb for a channel with an avatar (V11-02b)               | Audio asset plus word timings; mouth cues with an avatar                                     |
-| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                         | MP4 asset                                                                                    |
-| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice) | Zip asset                                                                                    |
-| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                             | Topic list                                                                                   |
+| Job kind            | Does                                                                                                                                                                                                                                                        | Output                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                  | Brief, with source URLs                                                                      |
+| `script`            | AgentRunner                                                                                                                                                                                                                                                 | Script plus 2–3 hooks                                                                        |
+| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                                                                                                                                          | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
+| `voice`             | TTS / clone, again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b) | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
+| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                             | MP4 asset                                                                                    |
+| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice)                                                                                                                     | Zip asset                                                                                    |
+| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                 | Topic list                                                                                   |
 
 Every job runs in its own temporary working directory, deleted afterwards.
+
+The voice's pace (V1-29a, from the owner's review on #42): the Studio sends
+the STYLE.md pace rule ("195–230 words per minute"; 180–220 when STYLE.md has
+none) and the word where each script section starts. The worker speaks once;
+if the take's rate, counting the beats to come, is outside the range, it
+speaks again at a speed that scales only the speech (the cut pauses do not
+scale), clamped to Kokoro's natural 0.8–1.5. Sentence ends keep ≈ 0.2 s; the
+pause nearest each section change is drawn out to 360 ms with digital
+silence, under FR-VO-2's 0.4 s.
 
 `trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:

@@ -3,8 +3,13 @@ import { VOICE_TARGETS } from "@media/schema";
 import { JobFailure } from "../handlers.js";
 import { runTool } from "./tools.js";
 
-/** Silences longer than this are cut down to it; the detection window adds ≈ 20 ms, so the result stays ≤ 400 ms. */
-export const GAP_CUT_S = 0.35;
+/**
+ * Silences longer than this are cut down to it; the detection window adds
+ * ≈ 20 ms. A sentence end keeps a short breath; section changes get a longer
+ * beat afterwards (`BEAT_MS`, V1-29a). It was 0.35 s: every sentence ended
+ * on the same long gap (#42).
+ */
+export const GAP_CUT_S = 0.2;
 const SILENCE_DB = -50;
 
 /**

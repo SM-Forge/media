@@ -34,6 +34,10 @@ def inside_cwd(path: str) -> str:
 
 def main() -> None:
     text_file, voice, out = sys.argv[1:4]
+    # The speaking rate (V1-29a): 1.0 is Kokoro's own.
+    speed = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
+    if not 0.5 <= speed <= 2.0:
+        sys.exit(f"speed {speed} is outside 0.5-2.0")
     text_file, out = inside_cwd(text_file), inside_cwd(out)
     if not re.fullmatch(r"[a-z][fm]_[a-z0-9]+", voice):
         sys.exit(f"{voice} is not a Kokoro voice name")
@@ -43,7 +47,7 @@ def main() -> None:
     t0 = time.perf_counter()
     pipe = KPipeline(lang_code=voice[0], device=device, repo_id=REPO)
     t1 = time.perf_counter()
-    chunks = [np.asarray(a) for _, _, a in pipe(text, voice=voice, speed=1.0)]
+    chunks = [np.asarray(a) for _, _, a in pipe(text, voice=voice, speed=speed)]
     if not chunks:
         sys.exit("kokoro produced no audio")
     audio = np.concatenate(chunks)
@@ -53,6 +57,7 @@ def main() -> None:
         json.dumps(
             {
                 "audioSec": round(len(audio) / SAMPLE_RATE, 2),
+                "speed": speed,
                 "device": device,
                 "loadSec": round(t1 - t0, 2),
                 "genSec": round(t2 - t1, 2),

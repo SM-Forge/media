@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  DEFAULT_PACE,
   narration,
+  narrationBeats,
+  Pace,
+  paceFromStyle,
   ScriptOutput,
   VOICE_TARGETS,
   VoiceInput,
@@ -85,5 +89,61 @@ describe("voice", () => {
       'the word "aliases," (340–940 ms) is out of order or outside the take',
     ]);
     expect(VoiceOutput.safeParse({ ...take, words: [] }).success).toBe(false);
+  });
+});
+
+describe("pace and beats (V1-29a)", () => {
+  test("the pace rule of a STYLE.md, in its usual wordings", () => {
+    expect(
+      paceFromStyle(
+        "8. **Voice:** Speak at 195–230 words per minute in one continuous delivery.",
+      ),
+    ).toEqual({ minWpm: 195, maxWpm: 230 });
+    expect(paceFromStyle("Keep 170 to 200 wpm.")).toEqual({
+      minWpm: 170,
+      maxWpm: 200,
+    });
+    expect(paceFromStyle("Parler à 180-210 mots par minute.")).toEqual({
+      minWpm: 180,
+      maxWpm: 210,
+    });
+  });
+  test("no rule, or a rule out of bounds, gives no pace", () => {
+    expect(paceFromStyle("Speak clearly.")).toBeUndefined();
+    expect(paceFromStyle("230–195 words per minute")).toBeUndefined();
+    expect(paceFromStyle("400–500 words per minute")).toBeUndefined();
+    expect(Pace.safeParse(DEFAULT_PACE).success).toBe(true);
+  });
+  test("a beat before each section after the first, by word index", () => {
+    const beats = narrationBeats(script);
+    expect(beats).toHaveLength(script.sections.length - 1);
+    const words = narration(script).split(/\s+/);
+    // Each beat is the first word of its section.
+    beats.forEach((b, i) =>
+      expect(words[b]).toBe(
+        script.sections[i + 1]!.text.trim().split(/\s+/)[0],
+      ),
+    );
+    // An empty section adds no second beat at the same word.
+    const withEmpty = {
+      ...script,
+      sections: [
+        script.sections[0]!,
+        { ...script.sections[1]!, text: " " },
+        ...script.sections.slice(1),
+      ],
+    };
+    expect(narrationBeats(withEmpty)).toEqual(beats);
+  });
+  test("the voice input refuses a pace whose minimum is above its maximum", () => {
+    expect(
+      VoiceInput.safeParse({
+        language: "en",
+        text: "Hi there.",
+        voice: { source: "library", engine: "kokoro", voice: "af_heart" },
+        comment: null,
+        pace: { minWpm: 230, maxWpm: 195 },
+      }).success,
+    ).toBe(false);
   });
 });
