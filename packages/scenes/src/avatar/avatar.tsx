@@ -3,11 +3,21 @@ import {
   type AvatarLook,
   type MouthCue,
   type MouthShape,
+  type PresenterBeat,
 } from "@media/schema";
 import { createContext, useContext, type ReactNode } from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import { useBrand } from "../brand.js";
 import { mouthAt } from "./mouth.js";
+import {
+  FACES,
+  presenterAt,
+  SHOULDERS,
+  type ArmPose,
+  type Face,
+  type HandShape,
+  type Point,
+} from "./pose.js";
 
 // The channel's avatar (PRD FR-AV-1, V11-02a): a 2D vector character in SVG.
 // Every colour comes from its look (data, `@media/schema`); the mouth follows
@@ -17,6 +27,11 @@ export interface AvatarState {
   look: AvatarLook;
   /** Mouth cues over the whole take, sorted. */
   cues: readonly MouthCue[];
+  /**
+   * V11-02f: the presenter's poses and expressions over the take, sorted.
+   * Without them the avatar has no arms and a neutral face, as before.
+   */
+  beats?: readonly PresenterBeat[];
 }
 
 const AvatarContext = createContext<AvatarState | null>(null);
@@ -26,10 +41,11 @@ const SceneStartContext = createContext(0);
 export function AvatarProvider({
   look,
   cues,
+  beats,
   children,
 }: AvatarState & { children: ReactNode }) {
   return (
-    <AvatarContext.Provider value={{ look, cues }}>
+    <AvatarContext.Provider value={{ look, cues, ...(beats ? { beats } : {}) }}>
       {children}
     </AvatarContext.Provider>
   );
@@ -89,8 +105,16 @@ export function eyeOpenness(ms: number): number {
 const mix = (a: string, b: string, aPercent: number) =>
   `color-mix(in srgb, ${a} ${aPercent}%, ${b})`;
 
-/** The mouth, centred on (200, 262). */
-function Mouth({ shape, look }: { shape: MouthShape; look: AvatarLook }) {
+/** The mouth, centred on (200, 262); at rest (X) it follows the face's smile. */
+function Mouth({
+  shape,
+  look,
+  smile = 0,
+}: {
+  shape: MouthShape;
+  look: AvatarLook;
+  smile?: number;
+}) {
   const lip = mix(look.skin, look.ink, 55);
   const tongue = mix(look.skin, look.ink, 62);
   const line = {
@@ -177,6 +201,27 @@ function Mouth({ shape, look }: { shape: MouthShape; look: AvatarLook }) {
     case "H":
       return open(60, 32, 0.32);
     case "X":
+      if (smile < -0.5)
+        return (
+          <ellipse
+            cx={200}
+            cy={266}
+            rx={10}
+            ry={12 * -smile}
+            fill={look.ink}
+            stroke={lip}
+            strokeWidth={5}
+          />
+        );
+      if (smile > 0) {
+        const k = Math.min(1, smile);
+        return (
+          <path
+            d={`M${174 - 6 * k} ${260 - 5 * k} Q200 ${272 + 14 * k} ${226 + 6 * k} ${260 - 5 * k}`}
+            {...line}
+          />
+        );
+      }
       return <path d="M174 260 Q200 272 226 260" {...line} />;
   }
 }
@@ -226,21 +271,150 @@ function Hair({ look, back }: { look: AvatarLook; back: boolean }) {
   }
 }
 
+/** A hand at (0, 0), fingers up; the forearm comes in from below. */
+function Hand({ shape, look }: { shape: HandShape; look: AvatarLook }) {
+  const shade = mix(look.skin, look.ink, 82);
+  const finger = (x: number, top: number, w = 12) => (
+    <rect x={x - w / 2} y={top} width={w} height={-top + 6} rx={w / 2} />
+  );
+  return (
+    <g fill={look.skin}>
+      {shape === "open" && (
+        <g>
+          {finger(-18, -52, 11)}
+          {finger(-6, -60, 11)}
+          {finger(6, -58, 11)}
+          {finger(18, -48, 11)}
+          <rect
+            x={18}
+            y={-20}
+            width={12}
+            height={34}
+            rx={6}
+            transform="rotate(42 24 0)"
+          />
+        </g>
+      )}
+      {shape === "point" && finger(-8, -66, 13)}
+      {shape === "thumb" && finger(-16, -60, 14)}
+      <rect
+        x={-25}
+        y={-26}
+        width={50}
+        height={shape === "open" ? 46 : 52}
+        rx={20}
+      />
+      {shape !== "open" && (
+        <path
+          d="M-14 -10 H14 M-14 2 H14"
+          stroke={shade}
+          strokeWidth={4}
+          strokeLinecap="round"
+        />
+      )}
+    </g>
+  );
+}
+
+/** The sleeve's width and the hand's size, against a head 212 wide. */
+const SLEEVE = 66;
+const HAND_SCALE = 1.35;
+
+/** One arm: a sleeve from the shoulder through the elbow, a cuff, then the hand. */
+function Arm({
+  arm,
+  shoulder,
+  look,
+  seconds,
+}: {
+  arm: ArmPose;
+  shoulder: Point;
+  look: AvatarLook;
+  seconds: number;
+}) {
+  const { elbow, hand } = arm;
+  const cuffAt = {
+    x: hand.x + (elbow.x - hand.x) * 0.2,
+    y: hand.y + (elbow.y - hand.y) * 0.2,
+  };
+  const swing = arm.wave ? Math.sin(seconds * 9) * arm.wave : 0;
+  return (
+    <g data-arm="">
+      <path
+        d={`M${shoulder.x} ${shoulder.y} L${elbow.x} ${elbow.y} L${cuffAt.x} ${cuffAt.y}`}
+        fill="none"
+        stroke={look.shirt}
+        strokeWidth={SLEEVE}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d={`M${cuffAt.x} ${cuffAt.y} L${hand.x} ${hand.y}`}
+        stroke={mix(look.skin, look.ink, 82)}
+        strokeWidth={34}
+        strokeLinecap="round"
+      />
+      <path
+        d={`M${cuffAt.x} ${cuffAt.y} L${cuffAt.x + (elbow.x - hand.x) * 0.08} ${cuffAt.y + (elbow.y - hand.y) * 0.08}`}
+        stroke={mix(look.shirt, look.ink, 84)}
+        strokeWidth={SLEEVE + 4}
+        strokeLinecap="butt"
+      />
+      <g
+        transform={`translate(${hand.x} ${hand.y}) rotate(${arm.turn + swing}) scale(${HAND_SCALE})`}
+      >
+        <Hand shape={arm.shape} look={look} />
+      </g>
+    </g>
+  );
+}
+
+/** A sweat drop by the temple, `opacity` 0–1. */
+function Sweat({ look, opacity }: { look: AvatarLook; opacity: number }) {
+  return (
+    <path
+      data-sweat=""
+      d="M300 118 Q314 142 314 152 A14 14 0 0 1 286 152 Q286 142 300 118 Z"
+      fill={mix(look.light, look.ink, 86)}
+      stroke={mix(look.light, look.ink, 50)}
+      strokeWidth={3}
+      opacity={opacity}
+    />
+  );
+}
+
 /**
  * The avatar at the current frame. `height` is its height in px; the look
  * decides the framing (head only, or head and shoulders).
  */
 export function Avatar({ height }: { height: number }) {
-  const { look, cues } = useAvatar();
+  const { look, cues, beats } = useAvatar();
   const ms = useTakeMs();
   const shape = mouthAt(cues, ms);
-  const eyes = eyeOpenness(ms);
+  const now = beats ? presenterAt(beats, ms) : undefined;
+  const face: Face = now?.face ?? FACES.neutral;
+  const eyes = eyeOpenness(ms) * face.eye;
   const s = ms / 1000;
   const tilt = Math.sin(s * 1.3) * 2;
   const bob = Math.sin(s * 2.1) * 4;
   const shade = mix(look.skin, look.ink, 82);
   const brow = shape === "D" || shape === "C" ? -4 : 0;
   const bust = look.framing === "bust";
+  // Arms only for head and shoulders, and only with beats (V11-02f).
+  const arms = bust && now ? now.pose : undefined;
+  const arm = (side: "left" | "right") =>
+    arms && (
+      <Arm
+        arm={arms[side]}
+        shoulder={SHOULDERS[side]}
+        look={look}
+        seconds={s}
+      />
+    );
+  const behind = (side: "left" | "right") =>
+    arms && !arms[side].front ? arm(side) : null;
+  const inFront = (side: "left" | "right") =>
+    arms?.[side].front ? arm(side) : null;
   return (
     <svg
       viewBox={bust ? "0 0 400 520" : "60 20 280 330"}
@@ -248,6 +422,7 @@ export function Avatar({ height }: { height: number }) {
       role="img"
       aria-label="avatar"
       data-mouth={shape}
+      {...(arms ? { "data-pose": "" } : {})}
       style={{ overflow: "visible" }}
     >
       {bust && (
@@ -257,6 +432,8 @@ export function Avatar({ height }: { height: number }) {
             fill={look.shirt}
           />
           <path d="M166 360 L200 404 L234 360 Z" fill={shade} />
+          {behind("left")}
+          {behind("right")}
         </g>
       )}
       <g transform={`translate(0 ${bob}) rotate(${tilt} 200 330)`}>
@@ -272,20 +449,53 @@ export function Avatar({ height }: { height: number }) {
           />
         )}
         <Hair look={look} back={false} />
-        <g fill={look.hair} transform={`translate(0 ${brow})`}>
-          <rect x={136} y={150} width={46} height={10} rx={5} />
-          <rect x={218} y={150} width={46} height={10} rx={5} />
+        <g fill={look.hair}>
+          <g transform={`translate(0 ${brow - face.browLeft})`}>
+            <rect
+              x={136}
+              y={150}
+              width={46}
+              height={10}
+              rx={5}
+              {...(face.browTilt
+                ? { transform: `rotate(${-face.browTilt} 136 155)` }
+                : {})}
+            />
+          </g>
+          <g transform={`translate(0 ${brow - face.browRight})`}>
+            <rect
+              x={218}
+              y={150}
+              width={46}
+              height={10}
+              rx={5}
+              {...(face.browTilt
+                ? { transform: `rotate(${face.browTilt} 264 155)` }
+                : {})}
+            />
+          </g>
         </g>
         <g fill={look.ink}>
-          <ellipse cx={160} cy={190} rx={11} ry={Math.max(1.5, 13 * eyes)} />
-          <ellipse cx={240} cy={190} rx={11} ry={Math.max(1.5, 13 * eyes)} />
+          <ellipse
+            cx={160 + face.look.x}
+            cy={190 + face.look.y}
+            rx={11}
+            ry={Math.max(1.5, 13 * eyes)}
+          />
+          <ellipse
+            cx={240 + face.look.x}
+            cy={190 + face.look.y}
+            rx={11}
+            ry={Math.max(1.5, 13 * eyes)}
+          />
         </g>
         {eyes > 0.6 && (
           <g fill={look.light}>
-            <circle cx={164} cy={185} r={3.5} />
-            <circle cx={244} cy={185} r={3.5} />
+            <circle cx={164 + face.look.x} cy={185 + face.look.y} r={3.5} />
+            <circle cx={244 + face.look.x} cy={185 + face.look.y} r={3.5} />
           </g>
         )}
+        {face.sweat > 0 && <Sweat look={look} opacity={face.sweat} />}
         {look.glasses && (
           <g fill="none" stroke={look.ink} strokeWidth={6}>
             <rect x={124} y={160} width={72} height={58} rx={18} />
@@ -300,8 +510,14 @@ export function Avatar({ height }: { height: number }) {
           strokeWidth={5}
           strokeLinecap="round"
         />
-        <Mouth shape={shape} look={look} />
+        <Mouth shape={shape} look={look} smile={face.smile} />
       </g>
+      {bust && arms && (
+        <g transform={`translate(0 ${bob * 0.4})`}>
+          {inFront("left")}
+          {inFront("right")}
+        </g>
+      )}
     </svg>
   );
 }

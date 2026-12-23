@@ -34,6 +34,46 @@ export const MouthCue = z
   .refine((c) => c.endMs > c.startMs, "a cue ends after it starts");
 export type MouthCue = z.infer<typeof MouthCue>;
 
+/**
+ * What the presenter does with its arms and hands (V11-02f, from the owner's
+ * reference on #44): at rest, pointing up for attention, pointing at the
+ * content above it, presenting with an open palm, both hands up, a shrug,
+ * a thumbs up, a hand on the chin, a wave.
+ */
+export const PRESENTER_POSES = [
+  "idle",
+  "point-up",
+  "point-content",
+  "present",
+  "hands-up",
+  "shrug",
+  "thumbs-up",
+  "chin",
+  "wave",
+] as const;
+export const PresenterPose = z.enum(PRESENTER_POSES);
+export type PresenterPose = z.infer<typeof PresenterPose>;
+
+/** The presenter's face (V11-02f): brows, eyes and the mouth at rest; the sweat drop when worried. */
+export const EXPRESSIONS = [
+  "neutral",
+  "smile",
+  "excited",
+  "thinking",
+  "surprised",
+  "worried",
+] as const;
+export const Expression = z.enum(EXPRESSIONS);
+export type Expression = z.infer<typeof Expression>;
+
+/** From `startMs` on the take's clock, until the next beat: a pose and an expression. */
+export const PresenterBeat = z.strictObject({
+  startMs: z.number().int().min(0),
+  pose: PresenterPose,
+  expression: Expression,
+});
+export type PresenterBeat = z.infer<typeof PresenterBeat>;
+
 const Hex = z.string().regex(/^#[0-9a-f]{6}$/, "a colour as #rrggbb");
 
 export const HAIR_STYLES = ["short", "curly", "long", "bun", "bald"] as const;
