@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MouthCue } from "./avatar.js";
 import { VoiceConfig } from "./channel.js";
 import { Id, Language } from "./common.js";
 import type { ScriptOutput } from "./steps.js";
@@ -22,6 +23,8 @@ export const VoiceInput = z.strictObject({
   text: z.string().min(1).max(10_000),
   voice: VoiceConfig,
   comment: z.string().nullable(),
+  /** The channel has an avatar: lip-sync the take too (FR-AV-1, V11-02b). */
+  lipSync: z.boolean().optional(),
 });
 export type VoiceInput = z.infer<typeof VoiceInput>;
 
@@ -40,6 +43,8 @@ export const VoiceOutput = z
     /** The longest silence left between words. */
     longestGapMs: z.number().int().min(0),
     words: z.array(CaptionWord).min(1),
+    /** Rhubarb's mouth shapes over the take, when the input asked for lip sync (V11-02b). */
+    mouthCues: z.array(MouthCue).optional(),
   })
   .superRefine((v, ctx) => {
     const { integratedLufs, lufsTolerance, maxGapMs } = VOICE_TARGETS;
@@ -68,6 +73,16 @@ export const VoiceOutput = z
           message: `the word "${w.text}" (${w.startMs}–${w.endMs} ms) is out of order or outside the take`,
         });
       previousEnd = Math.max(previousEnd, w.endMs);
+    });
+    let cueEnd = 0;
+    v.mouthCues?.forEach((c, i) => {
+      if (c.startMs < cueEnd || c.endMs > v.durationMs)
+        ctx.addIssue({
+          code: "custom",
+          path: ["mouthCues", i],
+          message: `the mouth cue ${c.startMs}–${c.endMs} ms overlaps the one before or is outside the take`,
+        });
+      cueEnd = Math.max(cueEnd, c.endMs);
     });
   });
 export type VoiceOutput = z.infer<typeof VoiceOutput>;

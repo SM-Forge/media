@@ -65,10 +65,12 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
     <BrandProvider kit={brandKit}>
       <AbsoluteFill style={{ background: brandKit.palette.bg }}>
         {avatar ? (
-          // Until lip-sync data (V11-02b), the mouth follows the words.
+          // Rhubarb's cues when the take has them (V11-02b); else the words.
           <AvatarProvider
             look={avatar}
-            cues={cuesFromWords(storyboard.captions.words)}
+            cues={
+              storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
+            }
           >
             {scenes}
           </AvatarProvider>

@@ -45,7 +45,7 @@ Pin exact versions in the lockfile. Renovate bumps them.
 | Object storage | Cloudflare R2 (free tier: 10 GB) through its S3-compatible API: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`                                                      | Only the Studio holds R2 credentials. Clients get presigned URLs (§9)                                                   |
 | Video          | Remotion (`remotion`, `@remotion/player`, `@remotion/renderer`), FFmpeg                                                                                                     | Remotion licence: free for individuals and companies of up to 3 people. Re-check before selling                         |
 | Transcription  | whisper.cpp (Metal on `macos-gpu`, CPU on `linux-cpu`)                                                                                                                      | Word timestamps, on the worker                                                                                          |
-| Lip-sync       | Rhubarb Lip Sync                                                                                                                                                            | v1.1                                                                                                                    |
+| Lip-sync       | Rhubarb Lip Sync 1.14.0 (MIT), built from pinned source (`apps/worker/rhubarb/build.sh`; the release binaries are x86_64 only)                                              | v1.1 (V11-02b); [T3](phase0/T3.md)                                                                                      |
 | Voice          | Kokoro-82M (Apache-2.0) for library voices on every runtime; Chatterbox (MIT) as the candidate for the owner's clone, `macos-gpu` only. OpenVoice v2 dropped (Phase 0, T1a) | Draft [ADR-M7](adr/0007-voice-stack.md); final after T1/T2 (V1-27)                                                      |
 | Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)                                                             |                                                                                                                         |
 | Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                                                                          | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
@@ -182,8 +182,12 @@ Every scene exports:
   is data (`AvatarLook` in `@media/schema`, every colour included), drawn once
   from a seed and the brand by `generateLook`. Its mouth uses Rhubarb's nine
   shapes (A–H, X) on the take's clock: `StoryboardVideo` gives each scene its
-  start time. Until lip-sync data exists (V11-02b), the mouth cues come from
-  the caption words.
+  start time. The cues come from the take (V11-02b): the voice job runs
+  Rhubarb (`-r phonetic`, so French works too), moves every cue one frame
+  earlier, and rests the mouth in each measured pause of 250 ms or more until
+  2 frames before speech ([T3](phase0/T3.md)). The voice output carries them
+  (`mouthCues`), and so does the Storyboard. Without them (an older take), the
+  cues come from the caption words.
 
 ## 5. Data model (Drizzle; key fields only)
 
@@ -235,7 +239,7 @@ Every scene exports:
 | `research`          | AgentRunner; read-only web and repo access                                                                                              | Brief, with source URLs                                                                      |
 | `script`            | AgentRunner                                                                                                                             | Script plus 2–3 hooks                                                                        |
 | `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                      | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
-| `voice`             | TTS / clone, then the FFmpeg polish chain (PRD FR-VO-2), then whisper.cpp                                                               | Audio asset plus word timings                                                                |
+| `voice`             | TTS / clone, then the FFmpeg polish chain (PRD FR-VO-2), then whisper.cpp; Rhubarb for a channel with an avatar (V11-02b)               | Audio asset plus word timings; mouth cues with an avatar                                     |
 | `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                         | MP4 asset                                                                                    |
 | `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice) | Zip asset                                                                                    |
 | `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                             | Topic list                                                                                   |
@@ -480,7 +484,7 @@ database `true`, memory `256Mi / 384Mi`.
 | T1a     | Voice engines with **stock voices**, EN and FR                            | Phase 0 (P0-04)    | ≤ 5 min of generation per 60 s of audio on `macos-gpu`; recorded on `linux-cpu`; samples kept outside Git          |
 | T6      | Worker as the `media-worker` user under launchd, with the GPU (§10.2)     | End of v1 (V1-26b) | Voice generation runs on the GPU from that context                                                                 |
 | T1 / T2 | The owner's clone: EN approaches (FR-VO-4) and FR polished (FR-VO-3)      | After CP-1 (V1-27) | The owner says "would post" in a blind listening test                                                              |
-| T3      | Avatar: 2D SVG character + Rhubarb + Remotion                             | v1.1 (V11-02)      | Mouth sync within 1 frame; the owner approves the look                                                             |
+| T3      | Avatar: 2D SVG character + Rhubarb + Remotion                             | v1.1 (V11-02)      | Mouth sync within 1 frame; the owner approves the look. Sync **PASS** ([T3](phase0/T3.md)); look pending (#44)     |
 
 **Exit of Phase 0 (P0-05):**
 

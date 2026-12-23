@@ -11,6 +11,7 @@ import {
 import { checkVoice, kokoro } from "./audio/kokoro.js";
 import { measureTake } from "./audio/measure.js";
 import { polish } from "./audio/polish.js";
+import { lipSync, restInPauses } from "./audio/rhubarb.js";
 import { alignToScript, transcribe } from "./audio/words.js";
 import { JobFailure, type JobContext } from "./handlers.js";
 
@@ -26,8 +27,9 @@ export interface VoiceTools {
  * The `voice` job (TRD §7, PRD FR-VO-1, FR-VO-2, FR-VO-5): a stock Kokoro
  * voice reads the approved script; the polish chain cuts the gaps and
  * normalises the loudness; whisper.cpp gives the word timings, spelled as in
- * the script. A take that misses the targets fails as invalid output before
- * anything is uploaded.
+ * the script; for a channel with an avatar, Rhubarb gives the mouth shapes.
+ * A take that misses the targets fails as invalid output before anything is
+ * uploaded.
  */
 export function voiceHandler(tools: VoiceTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
@@ -56,11 +58,23 @@ export function voiceHandler(tools: VoiceTools) {
       model: tools.whisperModel,
       language: input.language,
     });
+    // FR-AV-1 (V11-02b): the avatar's mouth shapes, only for a channel with one.
+    const mouthCues = input.lipSync
+      ? restInPauses(
+          (await lipSync(tools.exec, cwd, "take.wav")).flatMap((c) =>
+            c.startMs < measure.durationMs
+              ? [{ ...c, endMs: Math.min(c.endMs, measure.durationMs) }]
+              : [],
+          ),
+          measure.silences,
+        )
+      : undefined;
     const candidate = {
       durationMs: measure.durationMs,
       integratedLufs: Math.round(measure.integratedLufs * 10) / 10,
       longestGapMs: measure.longestGapMs,
       words: alignToScript(heard, input.text, measure.durationMs),
+      ...(mouthCues ? { mouthCues } : {}),
     };
     const checked = VoiceOutput.safeParse({
       ...candidate,

@@ -172,6 +172,21 @@ describe("the avatar in a storyboard (V11-02a)", () => {
     expect(svg(await frame(withAvatar(), 90, look)).dataset.mouth).toBe("X");
   });
 
+  test("the take's mouth cues win over the words (V11-02b)", async () => {
+    const sb: Storyboard = {
+      ...withAvatar(),
+      mouthCues: [
+        { startMs: 0, endMs: 1150, shape: "X" },
+        { startMs: 1150, endMs: 1300, shape: "F" },
+        { startMs: 1300, endMs: 4000, shape: "X" },
+      ],
+    };
+    // 1200 ms: "minute," is spoken, but the cues say F.
+    expect(svg(await frame(sb, 36, look)).dataset.mouth).toBe("F");
+    // 1500 ms: the words would still move the mouth; the cues rest it.
+    expect(svg(await frame(sb, 45, look)).dataset.mouth).toBe("X");
+  });
+
   test("without the channel's avatar the scene still draws one, with a resting mouth", async () => {
     expect(svg(await frame(withAvatar(), 36)).dataset.mouth).toBe("X");
   });

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execProcess, type Exec, type ProcessRequest } from "@media/agents";
@@ -26,6 +26,11 @@ import {
   measureTake,
   parseLoudnorm,
   parseMeasure,
+  LIP_LEAD_MS,
+  leadCues,
+  parseRhubarb,
+  REST_OPEN_LEAD_MS,
+  restInPauses,
   polish,
   POLISH_FILTERS,
   runTool,
@@ -102,10 +107,36 @@ describe("the polish chain (FR-VO-2)", () => {
 
 describe("measuring the take", () => {
   test("reads the integrated loudness, the true peak and the longest gap", () => {
-    expect(parseMeasure(measured)).toEqual({
+    const take = parseMeasure(measured);
+    expect(take).toMatchObject({
       integratedLufs: -14.3,
       truePeakDb: -1.5,
       longestGapMs: 357,
+    });
+    expect(take.silences).toHaveLength(29);
+    expect(take.silences[0]).toEqual({ startMs: 2097, endMs: 2454 });
+    expect(take.silences.at(-1)).toEqual({ startMs: 41_753, endMs: 42_106 });
+  });
+  test("a silence still open at the end lasts until the take ends; a stray end is ignored", async () => {
+    const summary = measured.slice(measured.indexOf("[Parsed_ebur128"));
+    expect(
+      parseMeasure(
+        `silence_end: 0.2 | silence_duration: 0.2\nsilence_start: 1.5\n${summary}`,
+      ).silences,
+    ).toEqual([{ startMs: 1500, endMs: Infinity }]);
+    const open = (at: string) =>
+      measureTake(
+        replay(`${measured}\nsilence_start: ${at}\n`),
+        workdir,
+        "take.wav",
+      );
+    expect((await open("42.05")).silences.at(-1)).toEqual({
+      startMs: 42_050,
+      endMs: 42_106,
+    });
+    expect((await open("42.2")).silences.at(-1)).toEqual({
+      startMs: 41_753,
+      endMs: 42_106,
     });
   });
   test("a take with no pause has no gap; a silent or unmeasured take fails", () => {
@@ -317,7 +348,10 @@ function studio() {
 }
 
 /** Replays the recorded tool run: each tool writes what the next one reads. */
-function replay(measure = measured): Exec & { calls: ProcessRequest[] } {
+function replay(
+  measure = measured,
+  rhubarb?: unknown,
+): Exec & { calls: ProcessRequest[] } {
   const calls: ProcessRequest[] = [];
   const exec: Exec = async (request) => {
     calls.push(request);
@@ -334,6 +368,13 @@ function replay(measure = measured): Exec & { calls: ProcessRequest[] } {
     }
     if (command === "ffmpeg" && args.at(-1) === "take.wav")
       await writeFile(join(cwd, "take.wav"), TAKE);
+    if (command === "rhubarb") {
+      await writeFile(
+        join(cwd, "cues.json"),
+        JSON.stringify(rhubarb ?? (await fixture("voice/rhubarb-en"))),
+      );
+      return { ...out, durationMs: 400 };
+    }
     if (command === "ffmpeg" && args.join(" ").includes("print_format=json"))
       return { ...out, stderr: pass1, durationMs: 600 };
     if (command === "ffmpeg" && args.join(" ").includes("ebur128"))
@@ -348,6 +389,175 @@ const ctx = (client: StudioClient): JobContext => ({
   runtime: "macos-gpu",
   signal: new AbortController().signal,
   studio: client,
+});
+
+describe("lip sync (V11-02b, FR-AV-1)", () => {
+  test("a channel with an avatar: Rhubarb reads the polished take, phonetically", async () => {
+    const exec = replay();
+    const { client } = studio();
+    const result = await voiceHandler({
+      exec,
+      whisperModel: "/models/ggml-small.bin",
+    })(job(voiceInput({ lipSync: true })), ctx(client));
+    const call = exec.calls.at(-1)!;
+    expect(call.command).toBe("rhubarb");
+    expect(call.args).toEqual([
+      "-r",
+      "phonetic",
+      "-f",
+      "json",
+      "-q",
+      "-o",
+      "cues.json",
+      "take.wav",
+    ]);
+    expect(call.env).not.toHaveProperty("WORKER_TOKEN");
+    const output = VoiceOutput.parse(result.output);
+    // The recorded answer (28 cues over 5.09 s), in ms, one frame early (T3),
+    // and at rest in the measured pauses of 250 ms or more.
+    expect(output.mouthCues![0]).toEqual({
+      startMs: 0,
+      endMs: 200 - LIP_LEAD_MS,
+      shape: "B",
+    });
+    expect(output.mouthCues).toContainEqual({
+      startMs: 2097,
+      endMs: 2454 - REST_OPEN_LEAD_MS,
+      shape: "X",
+    });
+    expect(output.mouthCues!.at(-1)).toEqual({
+      startMs: 41_753,
+      endMs: 42_106 - REST_OPEN_LEAD_MS,
+      shape: "X",
+    });
+  });
+
+  test("cues past the end of the take are cut to it, or dropped", async () => {
+    const exec = replay(measured, {
+      mouthCues: [
+        { start: 0, end: 1, value: "B" },
+        { start: 41.9, end: 43, value: "X" },
+        { start: 42.2, end: 43, value: "X" },
+      ],
+    });
+    const { client } = studio();
+    const result = await voiceHandler({
+      exec,
+      whisperModel: "/models/ggml-small.bin",
+    })(job(voiceInput({ lipSync: true })), ctx(client));
+    const cues = VoiceOutput.parse(result.output).mouthCues!;
+    expect(cues[0]).toEqual({ startMs: 0, endMs: 967, shape: "B" });
+    // The last pause rests until 66 ms before its end; Rhubarb's own X goes on.
+    expect(cues.at(-1)).toEqual({ startMs: 41_753, endMs: 42_106, shape: "X" });
+  });
+
+  test("restInPauses: the mouth rests in long pauses and opens shortly before speech", () => {
+    const cues = [
+      { startMs: 0, endMs: 300, shape: "B" },
+      { startMs: 300, endMs: 900, shape: "C" },
+      { startMs: 900, endMs: 1000, shape: "X" },
+      { startMs: 1000, endMs: 1500, shape: "D" },
+    ] as const;
+    expect(
+      restInPauses(cues, [
+        { startMs: 400, endMs: 800 },
+        { startMs: 950, endMs: 1150 },
+      ]),
+    ).toEqual([
+      { startMs: 0, endMs: 300, shape: "B" },
+      { startMs: 300, endMs: 400, shape: "C" },
+      { startMs: 400, endMs: 734, shape: "X" },
+      { startMs: 734, endMs: 900, shape: "C" },
+      { startMs: 900, endMs: 1000, shape: "X" },
+      { startMs: 1000, endMs: 1500, shape: "D" },
+    ]);
+    // A rest that touches an X cue joins it; one rest can cover several cues.
+    expect(
+      restInPauses(cues, [{ startMs: 250, endMs: 1100 }], { openLeadMs: 50 }),
+    ).toEqual([
+      { startMs: 0, endMs: 250, shape: "B" },
+      { startMs: 250, endMs: 1050, shape: "X" },
+      { startMs: 1050, endMs: 1500, shape: "D" },
+    ]);
+    // Too short to rest, or shorter than the opening lead: nothing changes.
+    expect(
+      restInPauses(cues, [{ startMs: 100, endMs: 300 }], {
+        minMs: 50,
+        openLeadMs: 250,
+      }),
+    ).toEqual(cues);
+  });
+
+  test("leadCues: one frame earlier; the first cue still starts at 0; none left empty", () => {
+    expect(
+      leadCues(
+        [
+          { startMs: 0, endMs: 100, shape: "X" },
+          { startMs: 100, endMs: 120, shape: "B" },
+          { startMs: 120, endMs: 400, shape: "D" },
+        ],
+        33,
+      ),
+    ).toEqual([
+      { startMs: 0, endMs: 67, shape: "X" },
+      { startMs: 67, endMs: 87, shape: "B" },
+      { startMs: 87, endMs: 367, shape: "D" },
+    ]);
+    expect(leadCues([{ startMs: 0, endMs: 20, shape: "X" }], 33)).toEqual([]);
+  });
+
+  test("Rhubarb's answer: seconds become ms; a broken answer fails the job", async () => {
+    expect(
+      parseRhubarb(
+        JSON.stringify({
+          mouthCues: [
+            { start: 0, end: 0.0004, value: "X" },
+            { start: 0.0004, end: 0.25, value: "D" },
+          ],
+        }),
+      ),
+    ).toEqual([{ startMs: 0, endMs: 250, shape: "D" }]);
+    expect(() => parseRhubarb("not json")).toThrow("rhubarb wrote no JSON");
+    expect(() => parseRhubarb("{}")).toThrow(
+      "rhubarb's answer has no mouthCues",
+    );
+    expect(() =>
+      parseRhubarb(
+        JSON.stringify({ mouthCues: [{ start: 0, end: 1, value: "Z" }] }),
+      ),
+    ).toThrow("rhubarb gave an unexpected cue");
+  });
+
+  test("the voice output refuses overlapping cues, or cues outside the take", () => {
+    const base = {
+      audioAssetId: ASSET,
+      durationMs: 1000,
+      integratedLufs: -14,
+      longestGapMs: 100,
+      words: [{ text: "Hi", startMs: 0, endMs: 300, highlight: false }],
+    };
+    expect(
+      VoiceOutput.safeParse({
+        ...base,
+        mouthCues: [
+          { startMs: 0, endMs: 300, shape: "B" },
+          { startMs: 200, endMs: 400, shape: "C" },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      VoiceOutput.safeParse({
+        ...base,
+        mouthCues: [{ startMs: 900, endMs: 1200, shape: "X" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      VoiceOutput.safeParse({
+        ...base,
+        mouthCues: [{ startMs: 0, endMs: 1000, shape: "X" }],
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe("the voice job", () => {
@@ -591,3 +801,95 @@ describe.runIf(KOKORO && process.platform === "darwin")(
     }, 120_000);
   },
 );
+
+// T3 (V11-02b): on a real take, the mouth rests in every clear pause. It
+// closes within 1 frame of the sound stopping, and opens again before the
+// sound starts, by no more than the 125 ms viewers tolerate (ITU-R BT.1359).
+// Short pauses inside a phrase keep it open, as in speech.
+describe.runIf(KOKORO && has("rhubarb"))("T3: lip sync on a real take", () => {
+  test.each([
+    { language: "en", voice: "af_heart", name: "en-script" },
+    { language: "fr", voice: "ff_siwis", name: "fr-script" },
+  ] as const)(
+    "$language: the mouth rests in every pause of 250 ms or more, closing within 1 frame",
+    async ({ language, voice, name }) => {
+      const dir = await mkdtemp(join(tmpdir(), "voice-t3-"));
+      try {
+        const words = narration(
+          (await fixture(`script/${name}`)) as ScriptOutput,
+        );
+        const { client } = studio();
+        const result = await voiceHandler({
+          exec: execProcess,
+          whisperModel: process.env.WHISPER_MODEL,
+        })(
+          job(
+            voiceInput({
+              language,
+              text: words,
+              voice: { ...VOICE, voice },
+              lipSync: true,
+            }),
+          ),
+          { ...ctx(client), workdir: dir },
+        );
+        const output = VoiceOutput.parse(result.output);
+        const cues = output.mouthCues!;
+        const err = execFileSync(
+          "sh",
+          [
+            "-c",
+            `ffmpeg -hide_banner -i "${join(dir, "take.wav")}" -af silencedetect=noise=-40dB:d=0.25 -f null - 2>&1`,
+          ],
+          { encoding: "utf8" },
+        );
+        const starts = [...err.matchAll(/silence_start: ([\d.]+)/g)].map((m) =>
+          Math.round(Number(m[1]) * 1000),
+        );
+        const ends = [...err.matchAll(/silence_end: ([\d.]+)/g)].map((m) =>
+          Math.round(Number(m[1]) * 1000),
+        );
+        // Pauses inside the take (not the lead-in, not the tail).
+        const pauses = starts
+          .map((s, i) => [s, ends[i]] as const)
+          .filter(
+            (p): p is readonly [number, number] =>
+              p[1] !== undefined && p[0] > 0 && p[1] < output.durationMs - 50,
+          );
+        expect(pauses.length).toBeGreaterThan(0);
+        const frameMs = 1000 / 30;
+        const speaking = (shape: string) => shape !== "X" && shape !== "A";
+        const rows = pauses.map(([s, e]) => {
+          const mid = (s + e) / 2;
+          const at = cues.find((c) => c.startMs <= mid && mid < c.endMs);
+          const rests = at !== undefined && !speaking(at.shape);
+          const opens = cues.find((c) => c.startMs >= mid && speaking(c.shape));
+          return {
+            pause: `${s}–${e}`,
+            rests,
+            // > 0: the mouth closes after the sound stops.
+            closeLagMs: rests ? at.startMs - s : null,
+            // > 0: the mouth opens before the sound starts.
+            openLeadMs: rests && opens ? e - opens.startMs : null,
+          };
+        });
+        // `T3_REPORT=<file>` keeps the measures (docs/phase0/T3.md).
+        if (process.env.T3_REPORT)
+          await appendFile(
+            process.env.T3_REPORT,
+            `${JSON.stringify({ language, durationMs: output.durationMs, rows })}\n`,
+          );
+        for (const row of rows) {
+          expect(row, row.pause).toMatchObject({ rests: true });
+          expect(row.closeLagMs!, row.pause).toBeLessThanOrEqual(frameMs);
+          expect(row.closeLagMs!, row.pause).toBeGreaterThanOrEqual(-125);
+          expect(row.openLeadMs!, row.pause).toBeGreaterThanOrEqual(-frameMs);
+          expect(row.openLeadMs!, row.pause).toBeLessThanOrEqual(125);
+        }
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    300_000,
+  );
+});

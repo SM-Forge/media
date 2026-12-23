@@ -186,6 +186,7 @@ export function composeStoryboard(
     audio: { assetId: voice.audioAssetId, durationMs: voice.durationMs },
     captions: { style: plan.captions.style, words: voice.words },
     scenes,
+    ...(voice.mouthCues ? { mouthCues: voice.mouthCues } : {}),
     ...(plan.music ? { music: plan.music } : {}),
   };
   return { storyboard, issues: storyboardIssues(storyboard, resolve) };

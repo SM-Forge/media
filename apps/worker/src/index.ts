@@ -52,6 +52,15 @@ export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export { voiceHandler, type VoiceTools } from "./voice.js";
 export { gpuCheck, type GpuReport } from "./audio/gpu.js";
+export {
+  LIP_LEAD_MS,
+  REST_MIN_MS,
+  REST_OPEN_LEAD_MS,
+  leadCues,
+  lipSync,
+  parseRhubarb,
+  restInPauses,
+} from "./audio/rhubarb.js";
 export { finalHandler, type FinalTools } from "./final.js";
 export {
   chromeModeFor,

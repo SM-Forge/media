@@ -75,4 +75,10 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   `node apps/worker/dist/main.js gpu-check` prints whether the voice engine
   computes on the GPU (`mps`) or falls back to the CPU.
 
+- **Lip sync** (a channel with an avatar): the worker needs `rhubarb` on its `PATH`. Build it once from its pinned source (`brew install cmake boost` first), then add `~/.local/opt/rhubarb` to `PATH`. The worker image builds it the same way:
+
+  ```sh
+  sh apps/worker/rhubarb/build.sh "$HOME/.local/opt/rhubarb"
+  ```
+
 - **STYLE.md from references:** `node apps/worker/dist/main.js style --out <file> <3–5 videos>` (needs `ffmpeg`, `whisper-cli` and `WHISPER_MODEL`).
