@@ -1,0 +1,6 @@
+# Guardrail files: changes are merged only after the owner's review
+# (CP-0 merge policy, AGENTS.md). Everything else follows the normal flow.
+/.github/          @Mustapha-Smail
+/.claude/          @Mustapha-Smail
+AGENTS.md          @Mustapha-Smail
+/CLAUDE.md         @Mustapha-Smail
