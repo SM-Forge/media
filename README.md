@@ -59,4 +59,20 @@ Root only: `npm run format:check`, `npm run test:coverage`.
     WHISPER_MODEL="$HOME/models/ggml-small.bin" node apps/worker/dist/main.js
   ```
 
+- **Native worker as a launchd daemon** (V1-26b, ADR-M11): it runs as
+  `media-worker` at boot, from `~media-worker/media`. It signs in to Infisical
+  as a machine identity that reads only the project `media-worker`; the
+  identity sits in `~media-worker/.config/media-worker/identity` (mode 600).
+  The owner installs it once from their own checkout, and can remove it:
+
+  ```sh
+  sudo sh apps/worker/launchd/install.sh <project id of media-worker>
+  sudo sh apps/worker/launchd/install.sh --remove
+  tail -f /Library/Logs/media-worker/worker.log     # look for "msg":"gpu"
+  sudo launchctl kickstart -k system/com.sm-forge.media-worker   # restart after an update
+  ```
+
+  `node apps/worker/dist/main.js gpu-check` prints whether the voice engine
+  computes on the GPU (`mps`) or falls back to the CPU.
+
 - **STYLE.md from references:** `node apps/worker/dist/main.js style --out <file> <3–5 videos>` (needs `ffmpeg`, `whisper-cli` and `WHISPER_MODEL`).

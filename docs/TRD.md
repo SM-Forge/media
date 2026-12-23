@@ -362,6 +362,13 @@ owner's machine and never enter Git or object storage.
   Trend scans (V11-01, §7) are inside AR-2 too: worker code fetches public
   sources, and the agent that scores them has no tools at all.
   The move to `media-worker` closes AR-2 at the end of v1 (V1-26b).
+- **The daemon (V1-26b, ADR-M11):** `apps/worker/launchd/` holds the plist,
+  `start.sh` and `install.sh`. launchd runs the worker as `media-worker` at
+  boot (`com.sm-forge.media-worker`). With no Keychain, it signs in to
+  Infisical as a machine identity that can read only the project
+  `media-worker`; the `claude` CLI gets `CLAUDE_CODE_OAUTH_TOKEN`. On
+  `macos-gpu` the worker logs once whether the voice engine reaches the GPU
+  (`node dist/main.js gpu-check` does the same on demand).
 - ⏳ T6 (V1-26b) verifies that the GPU is usable from a launchd service running
   as `media-worker`.
 

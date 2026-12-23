@@ -51,6 +51,7 @@ export { storyboardPrompt } from "./prompts/storyboard.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export { voiceHandler, type VoiceTools } from "./voice.js";
+export { gpuCheck, type GpuReport } from "./audio/gpu.js";
 export { finalHandler, type FinalTools } from "./final.js";
 export {
   chromeModeFor,

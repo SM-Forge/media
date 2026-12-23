@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The native worker as a launchd daemon running as `media-worker` (V1-26b,
+  TRD §10.2). install.sh fills @PROJECT_ID@ (the Infisical project that holds
+  only the worker's secrets) and copies this file to /Library/LaunchDaemons.
+  No secret here: start.sh fetches them at start time.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.sm-forge.media-worker</string>
+  <key>UserName</key>
+  <string>media-worker</string>
+  <key>GroupName</key>
+  <string>staff</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/Users/media-worker/media/apps/worker/launchd/start.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/media-worker/media</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/media-worker</string>
+    <key>USER</key>
+    <string>media-worker</string>
+    <key>PATH</key>
+    <string>/Users/media-worker/.local/bin:/Users/media-worker/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>WORKER_PROJECT_ID</key>
+    <string>@PROJECT_ID@</string>
+    <key>STUDIO_URL</key>
+    <string>http://127.0.0.1:8080</string>
+    <key>WORKER_RUNTIME</key>
+    <string>macos-gpu</string>
+    <key>WHISPER_MODEL</key>
+    <string>/Users/media-worker/models/ggml-small.bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- A crash loop (for example the Studio down) retries every 30 s, not every 10. -->
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>ProcessType</key>
+  <string>Standard</string>
+  <key>StandardOutPath</key>
+  <string>/Library/Logs/media-worker/worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Library/Logs/media-worker/worker.log</string>
+</dict>
+</plist>
