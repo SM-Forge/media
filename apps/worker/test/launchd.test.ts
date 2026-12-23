@@ -122,6 +122,8 @@ describe("launchd start.sh (V1-26b)", () => {
     expect(plist).toContain("<string>media-worker</string>");
     expect(plist).toContain("/apps/worker/launchd/start.sh");
     expect(plist).toContain("<string>@PROJECT_ID@</string>");
+    // The worker's tools, Rhubarb included (V11-02b), are on its PATH.
+    expect(plist).toContain("/Users/media-worker/.local/opt/rhubarb:");
     expect(plist).not.toMatch(/TOKEN|SECRET|KEY<\/key>/);
   });
 });

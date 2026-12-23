@@ -10,11 +10,19 @@ import { runTool } from "./tools.js";
 export const GAP_DB = -40;
 const MEASURE_TIMEOUT_MS = 2 * 60 * 1000;
 
+/** A stretch of the take below {@link GAP_DB}, in ms. */
+export interface Silence {
+  startMs: number;
+  endMs: number;
+}
+
 export interface TakeMeasure {
   durationMs: number;
   integratedLufs: number;
   truePeakDb: number;
   longestGapMs: number;
+  /** In order; the lip sync rests the mouth in them (V11-02b). */
+  silences: Silence[];
 }
 
 /** Reads the `ebur128` summary and the `silencedetect` lines from one FFmpeg run. */
@@ -35,7 +43,28 @@ export function parseMeasure(stderr: string): Omit<TakeMeasure, "durationMs"> {
     integratedLufs: Number(integrated),
     truePeakDb: Number(peak),
     longestGapMs: Math.round(Math.max(0, ...gaps) * 1000),
+    silences: parseSilences(stderr),
   };
+}
+
+/**
+ * Pairs `silence_start` with the next `silence_end`. A silence still open
+ * when the take ends has no end line: it ends with the take (`Infinity`
+ * here, clamped by {@link measureTake}).
+ */
+function parseSilences(stderr: string): Silence[] {
+  const silences: Silence[] = [];
+  let open: number | null = null;
+  for (const m of stderr.matchAll(/silence_(start|end): (-?[\d.]+)/g)) {
+    const ms = Math.max(0, Math.round(Number(m[2]) * 1000));
+    if (m[1] === "start") open = ms;
+    else if (open !== null) {
+      silences.push({ startMs: open, endMs: ms });
+      open = null;
+    }
+  }
+  if (open !== null) silences.push({ startMs: open, endMs: Infinity });
+  return silences;
 }
 
 /** Measures a take: its length (ffprobe), integrated loudness and true peak (EBU R128), and its longest gap. */
@@ -70,8 +99,14 @@ export async function measureTake(
     ],
     opts,
   );
+  const durationMs = Math.round(seconds * 1000);
+  const measured = parseMeasure(run.stderr);
   return {
-    durationMs: Math.round(seconds * 1000),
-    ...parseMeasure(run.stderr),
+    durationMs,
+    ...measured,
+    silences: measured.silences.flatMap((s) => {
+      const endMs = Math.min(s.endMs, durationMs);
+      return endMs > s.startMs ? [{ startMs: s.startMs, endMs }] : [];
+    }),
   };
 }

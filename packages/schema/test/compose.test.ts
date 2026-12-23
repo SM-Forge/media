@@ -169,6 +169,20 @@ describe("composition", () => {
       "music" in composeStoryboard(plan([[0, 1000]]), script, voice).storyboard,
     ).toBe(false);
   });
+  test("the take's mouth cues go to the storyboard, only when it has them (V11-02b)", () => {
+    const mouthCues = [
+      { startMs: 0, endMs: 300, shape: "B" },
+      { startMs: 300, endMs: 4200, shape: "X" },
+    ] as const;
+    const p = plan([[0, 1000]]);
+    expect(
+      composeStoryboard(p, script, { ...voice, mouthCues: [...mouthCues] })
+        .storyboard.mouthCues,
+    ).toEqual(mouthCues);
+    expect("mouthCues" in composeStoryboard(p, script, voice).storyboard).toBe(
+      false,
+    );
+  });
 });
 
 describe("captions and safe zones (FR-RD-3, TRD §8)", () => {

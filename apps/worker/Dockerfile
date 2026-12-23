@@ -2,8 +2,8 @@
 # Built from the repo root because the worker uses the workspace packages.
 # The pipeline tasks add their tools here: FFmpeg, whisper.cpp and Kokoro
 # for the voice job (V1-17); Chrome's headless shell and the prebuilt
-# Remotion bundle for the final render (V1-20); the claude and codex CLIs
-# come with their task.
+# Remotion bundle for the final render (V1-20); Rhubarb for the avatar's lip
+# sync (V11-02b); the claude and codex CLIs come with their task.
 # Multi-arch bases pinned by digest (Renovate bumps them).
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 WORKDIR /app
@@ -23,6 +23,14 @@ RUN git clone --depth 1 --branch ${WHISPER_CPP_VERSION} https://github.com/ggml-
  && cmake --build /opt/whisper.cpp/build -j 4 --config Release --target whisper-cli \
  && cp /opt/whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli
 
+# Rhubarb Lip Sync from its pinned, checked source (V11-02b): the released
+# Linux build is x86_64 only, and this image is also arm64.
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS rhubarb
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git cmake g++ make libboost-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY apps/worker/rhubarb/build.sh /tmp/build-rhubarb.sh
+RUN sh /tmp/build-rhubarb.sh /opt/rhubarb
+
 # The voice engines (ADR-M7): the pinned uv project, its Python, and the
 # models, fetched and checked here so a job never downloads anything.
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS voice
@@ -38,7 +46,7 @@ COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock ./
 RUN uv sync --frozen --no-build --no-install-project
 COPY apps/worker/voice/*.py ./
 RUN uv run --frozen --no-build python fetch_models.py ${KOKORO_REVISION}
-RUN curl --proto '=https' --tlsv1.2 -fsSL -o /opt/models/ggml-small.bin \
+RUN curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 10 -o /opt/models/ggml-small.bin \
       https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
  && echo "${WHISPER_MODEL_SHA256}  /opt/models/ggml-small.bin" | sha256sum -c -
 
@@ -66,6 +74,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /usr/local/bin/
 COPY --from=whisper /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=rhubarb /opt/rhubarb /opt/rhubarb
+ENV PATH=/opt/rhubarb:$PATH
 COPY --from=voice /opt/uv-python /opt/uv-python
 COPY --from=voice /opt/voice-venv /opt/voice-venv
 COPY --from=voice /opt/models /opt/models

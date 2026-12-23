@@ -10,7 +10,8 @@ Phase 0 checked, before the build, that the three risky parts of the
 pipeline work on the owner's hardware with free tools: agents writing valid
 storyboards (T5), rendering a reel (T4), and generating speech (T1a). Each
 test has its own record in this folder. Tests that need the owner (T1/T2,
-the clone; T6, the `media-worker` user) come after CP-1.
+the clone; T6, the `media-worker` user) come after CP-1. T3, the avatar's
+lip sync, came with v1.1: [T3](T3.md) (sync PASS, look pending).
 
 ## Objective gates
 
