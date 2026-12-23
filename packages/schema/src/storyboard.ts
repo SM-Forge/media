@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MouthCue } from "./avatar.js";
+import { MouthCue, PresenterBeat } from "./avatar.js";
 import { Language, SceneRef } from "./common.js";
 import { SECTION_KINDS } from "./steps.js";
 
@@ -51,6 +51,8 @@ export const StoryboardShape = z.strictObject({
   scenes: z.array(SceneUse).min(1),
   /** The take's lip-sync cues, for avatar scenes (V11-02b); without them the mouth follows the words. */
   mouthCues: z.array(MouthCue).optional(),
+  /** V11-02f: the presenter's pose and expression from each scene's start; without them it stands still. */
+  presenterBeats: z.array(PresenterBeat).optional(),
   music: z
     .strictObject({ item: z.string().min(1), gainDb: z.number().max(0) })
     .optional(),

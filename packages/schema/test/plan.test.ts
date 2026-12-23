@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import {
+  PlannedScene,
   planIssues,
   ScriptOutput,
   STEP_OUTPUTS,
@@ -109,15 +110,56 @@ describe("storyboard plan rules", () => {
     ]);
     expect(planIssues(p, { ...input, avatar: true }, withAvatar)).toEqual([]);
     // A presenter on screen for the whole video replaces them (V11-02e).
+    const posed = structuredClone(p);
+    for (const s of posed.plan.scenes)
+      s.presenter = { pose: "idle", expression: "neutral" };
     expect(
       planIssues(
-        p,
+        posed,
         { ...input, avatar: true, presenter: true },
         withAvatar,
       ).map((i) => i.message),
     ).toEqual([
       "scene s3 uses avatar-talk@1, an avatar scene; the presenter is already on screen for the whole video",
     ]);
+  });
+
+  test("with a presenter, every scene gives its pose and expression; without one, none does (V11-02f)", () => {
+    const p = plan();
+    const posed = structuredClone(p);
+    posed.plan.scenes.forEach((s, i) => {
+      s.presenter = {
+        pose: i === 0 ? "wave" : "point-content",
+        expression: "smile",
+      };
+    });
+    const presenter = { ...input, avatar: true, presenter: true };
+    expect(planIssues(posed, presenter, library)).toEqual([]);
+    expect(planIssues(p, input, library)).toEqual([]);
+    // One scene without: the agent is told which.
+    delete posed.plan.scenes[1]!.presenter;
+    expect(
+      planIssues(posed, presenter, library).map((i) => [i.path, i.message]),
+    ).toEqual([
+      [
+        ["plan", "scenes", 1, "presenter"],
+        "scene s2 needs the presenter's pose and expression: the presenter is on screen for the whole video",
+      ],
+    ]);
+    // A pose without a presenter on screen.
+    const stray = structuredClone(p);
+    stray.plan.scenes[0]!.presenter = { pose: "shrug", expression: "worried" };
+    expect(planIssues(stray, input, library).map((i) => i.message)).toEqual([
+      "scene s1 has a presenter pose, but no presenter is on screen: leave out presenter",
+    ]);
+    // Unknown poses and expressions are refused by the schema.
+    for (const bad of [
+      { pose: "dab", expression: "smile" },
+      { pose: "wave", expression: "angry" },
+    ])
+      expect(
+        PlannedScene.safeParse({ ...p.plan.scenes[0], presenter: bad }).success,
+      ).toBe(false);
   });
 
   test("a scene request's closest scene is used in its section", () => {

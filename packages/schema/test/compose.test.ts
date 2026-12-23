@@ -194,6 +194,32 @@ describe("composition", () => {
 });
 
 describe("captions and safe zones (FR-RD-3, TRD §8)", () => {
+  test("the presenter's poses become beats at each scene's start, only when the plan has them (V11-02f)", () => {
+    const p = plan([
+      [0, 1000],
+      [1, 1000],
+      [2, 1000],
+    ]);
+    expect(
+      "presenterBeats" in composeStoryboard(p, script, voice).storyboard,
+    ).toBe(false);
+    p.scenes[0]!.presenter = { pose: "wave", expression: "smile" };
+    p.scenes[2]!.presenter = { pose: "thumbs-up", expression: "excited" };
+    const { storyboard } = composeStoryboard(p, script, voice);
+    expect(storyboard.presenterBeats).toEqual([
+      {
+        startMs: storyboard.scenes[0]!.startMs,
+        pose: "wave",
+        expression: "smile",
+      },
+      {
+        startMs: storyboard.scenes[2]!.startMs,
+        pose: "thumbs-up",
+        expression: "excited",
+      },
+    ]);
+  });
+
   test("caption styles; an unknown one falls back to pop", () => {
     expect(captionStyle("calm")).toBe(CAPTION_STYLES.calm);
     expect(captionStyle("neon")).toBe(CAPTION_STYLES.pop);

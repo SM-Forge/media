@@ -190,6 +190,10 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
       p.plan.channelId = input.channelId;
       p.plan.language = input.language;
       p.plan.captions.style = input.captionStyle;
+      // V11-02f: with a presenter on screen, each scene gives its pose.
+      if (input.presenter)
+        for (const s of p.plan.scenes)
+          s.presenter = { pose: "point-content", expression: "smile" };
       return { output: p, assetIds: [] };
     }
     case "voice": {

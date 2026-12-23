@@ -168,7 +168,7 @@ export function composeStoryboard(
     plan.scenes.map((s) => resolve?.(s.scene)),
     voice.durationMs,
   );
-  const scenes = [];
+  const scenes: Storyboard["scenes"] = [];
   let at = 0;
   let exact = 0;
   for (const [i, s] of plan.scenes.entries()) {
@@ -202,6 +202,15 @@ export function composeStoryboard(
     },
     scenes,
     ...(voice.mouthCues ? { mouthCues: voice.mouthCues } : {}),
+    ...(plan.scenes.some((s) => s.presenter)
+      ? {
+          presenterBeats: plan.scenes.flatMap((s, i) =>
+            s.presenter
+              ? [{ startMs: scenes[i]!.startMs, ...s.presenter }]
+              : [],
+          ),
+        }
+      : {}),
     ...(plan.music ? { music: plan.music } : {}),
   };
   return { storyboard, issues: storyboardIssues(storyboard, resolve) };
