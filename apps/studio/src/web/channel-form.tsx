@@ -1,4 +1,5 @@
 import {
+  CAPTION_STYLES,
   generateLook,
   LANGUAGES,
   STEP_KINDS,
@@ -15,6 +16,13 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, useApi, type Issue } from "./api.js";
+
+/** PRD FR-RD-3: the caption styles a channel picks from. */
+export const CAPTION_STYLE_LABELS: Record<string, string> = {
+  pop: "Pop: a few words at a time, on a pill, at the bottom",
+  calm: "Calm: short lines in colour, at the bottom",
+  headline: "Headline: a section label and the phrase, at the top",
+};
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
   instagram: "Instagram",
@@ -323,11 +331,24 @@ export function ChannelForm({
           />
         </Field>
         <Field label="Caption style">
-          <input
+          <select
             name="captionStyle"
             value={value.brandKit.captionStyle}
             onChange={(e) => setBrand({ captionStyle: e.target.value })}
-          />
+          >
+            {Object.keys(CAPTION_STYLES).includes(
+              value.brandKit.captionStyle,
+            ) ? null : (
+              <option value={value.brandKit.captionStyle}>
+                {value.brandKit.captionStyle} (shown as Pop)
+              </option>
+            )}
+            {Object.keys(CAPTION_STYLES).map((style) => (
+              <option key={style} value={style}>
+                {CAPTION_STYLE_LABELS[style] ?? style}
+              </option>
+            ))}
+          </select>
         </Field>
         <div className="field">
           <span>Logo</span>

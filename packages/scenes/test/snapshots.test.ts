@@ -22,21 +22,36 @@ const UPDATE = process.env.UPDATE_SNAPSHOTS === "1";
 /** Share of pixels allowed to differ; rendering on the reference platform is deterministic. */
 const MAX_DIFF_RATIO = 0.001;
 
-const cases = SCENES.flatMap((s) => {
-  const settled = Math.round((s.minMs / 1000) * 30) - 1;
-  return [
-    ...[8, settled].map((frame) => ({
-      ref: refOf(s),
-      scene: s,
-      frame,
-      presenter: false,
-    })),
-    // V11-02e: settled, in the area above a presenter (not for avatar scenes).
-    ...(s.requires === "avatar"
-      ? []
-      : [{ ref: refOf(s), scene: s, frame: settled, presenter: true }]),
-  ];
-});
+const cases = [
+  ...SCENES.flatMap((s) => {
+    const settled = Math.round((s.minMs / 1000) * 30) - 1;
+    const id = `${s.key}-v${s.version}`;
+    const file = refOf(s).replace("@", "-v");
+    return [
+      ...[8, settled].map((frame) => ({
+        id,
+        file: `${file}-f${frame}`,
+        frame,
+      })),
+      // V11-02e: settled, in the area above a presenter (not for avatar scenes).
+      ...(s.requires === "avatar"
+        ? []
+        : [
+            {
+              id: `${id}-presenter`,
+              file: `${file}-presenter-f${settled}`,
+              frame: settled,
+            },
+          ]),
+    ];
+  }),
+  // V11-02g: whole frames with headline captions, mid-phrase.
+  ...["headline-v1", "headline-v1-presenter"].map((id) => ({
+    id,
+    file: `${id}-f30`,
+    frame: 30,
+  })),
+];
 
 describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {
   let serveUrl: string;
@@ -59,9 +74,8 @@ describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {
   }, 240_000);
 
   test.each(cases)(
-    "$ref at frame $frame (presenter: $presenter) matches its snapshot",
-    async ({ ref, scene, frame, presenter }) => {
-      const id = `${scene.key}-v${scene.version}${presenter ? "-presenter" : ""}`;
+    "$file matches its snapshot",
+    async ({ id, file: name, frame }) => {
       const composition = await selectComposition({
         serveUrl,
         id,
@@ -76,10 +90,7 @@ describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {
         logLevel: "error",
         timeoutInMilliseconds: 60_000,
       });
-      const file = join(
-        SNAPSHOTS,
-        `${ref.replace("@", "-v")}${presenter ? "-presenter" : ""}-f${frame}.png`,
-      );
+      const file = join(SNAPSHOTS, `${name}.png`);
       if (UPDATE) {
         mkdirSync(SNAPSHOTS, { recursive: true });
         writeFileSync(file, buffer!);
@@ -92,10 +103,9 @@ describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {
       );
       if (ratio > MAX_DIFF_RATIO)
         writeFileSync(file.replace(/\.png$/, ".actual.png"), buffer!);
-      expect(
-        ratio,
-        `${ref} frame ${frame}: share of changed pixels`,
-      ).toBeLessThanOrEqual(MAX_DIFF_RATIO);
+      expect(ratio, `${name}: share of changed pixels`).toBeLessThanOrEqual(
+        MAX_DIFF_RATIO,
+      );
     },
     120_000,
   );

@@ -1,4 +1,10 @@
-import type { AvatarLook, BrandKit, SafeZone, Storyboard } from "@media/schema";
+import {
+  captionStyle,
+  type AvatarLook,
+  type BrandKit,
+  type SafeZone,
+  type Storyboard,
+} from "@media/schema";
 import type { FC } from "react";
 import { AbsoluteFill, Html5Audio, Sequence } from "remotion";
 import { Avatar, AvatarProvider, SceneStart } from "./avatar/avatar.js";
@@ -48,9 +54,11 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
 }) => {
   // A presenter needs the channel's look; without one there is none to draw.
   const withPresenter = presenter && !!avatar;
+  // Headline captions take the top band (V11-02g).
+  const headline = captionStyle(storyboard.captions.style).position === "top";
   const { fps } = storyboard;
   const scenes = (
-    <>
+    <LayoutProvider presenter={withPresenter} headline={headline}>
       {storyboard.scenes.map((s) => {
         const scene = sceneByRef(s.scene);
         if (!scene) return null; // refused before it gets here (storyboardIssues)
@@ -69,7 +77,7 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
           </Sequence>
         );
       })}
-    </>
+    </LayoutProvider>
   );
   return (
     <BrandProvider kit={brandKit}>
@@ -82,7 +90,7 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
               storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
             }
           >
-            <LayoutProvider presenter={withPresenter}>{scenes}</LayoutProvider>
+            {scenes}
             {withPresenter && (
               <AbsoluteFill
                 data-presenter=""
@@ -98,8 +106,10 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
         <Captions
           words={storyboard.captions.words}
           style={storyboard.captions.style}
+          sections={storyboard.captions.sections}
+          language={storyboard.language}
           zone={
-            withPresenter
+            withPresenter && !headline
               ? {
                   ...zone,
                   bottom: Math.max(zone.bottom, PRESENTER_CAPTION_BOTTOM),

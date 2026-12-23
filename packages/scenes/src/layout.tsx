@@ -24,27 +24,54 @@ export interface Layout {
 
 export const FULL_LAYOUT: Layout = { scale: 1, top: 260, bottom: 520 };
 
-/** With a presenter: the same box, wider, scaled into the area above the captions. */
-export const PRESENTER_LAYOUT: Layout = (() => {
-  const bottom = PRESENTER_CAPTION_BOTTOM + CAPTION_BAND;
+/** The headline captions' band at the top (V11-02g): label and up to three lines. */
+const HEADLINE_TOP = 260 + 300;
+
+/**
+ * Where the scenes go. A presenter (V11-02e) takes the bottom, with the
+ * bottom captions just above it; headline captions (V11-02g) take the top
+ * band instead. The scene's usual content box is scaled into what is left.
+ */
+export function layoutFor({
+  presenter,
+  headline,
+}: {
+  presenter: boolean;
+  headline: boolean;
+}): Layout {
+  if (!presenter && !headline) return FULL_LAYOUT;
+  const top = headline ? HEADLINE_TOP : TOP;
+  const bottom = presenter
+    ? headline
+      ? PRESENTER_HEIGHT + 20
+      : PRESENTER_CAPTION_BOTTOM + CAPTION_BAND
+    : 420;
   return {
-    scale: (1920 - TOP - bottom) / FULL_BOX.height,
-    top: TOP,
+    scale: Math.min(1, (1920 - top - bottom) / FULL_BOX.height),
+    top,
     bottom,
   };
-})();
+}
+
+/** With a presenter and bottom captions. */
+export const PRESENTER_LAYOUT: Layout = layoutFor({
+  presenter: true,
+  headline: false,
+});
 
 const LayoutContext = createContext<Layout>(FULL_LAYOUT);
 
 export function LayoutProvider({
   presenter,
+  headline = false,
   children,
 }: {
   presenter: boolean;
+  headline?: boolean;
   children: ReactNode;
 }) {
   return (
-    <LayoutContext.Provider value={presenter ? PRESENTER_LAYOUT : FULL_LAYOUT}>
+    <LayoutContext.Provider value={layoutFor({ presenter, headline })}>
       {children}
     </LayoutContext.Provider>
   );

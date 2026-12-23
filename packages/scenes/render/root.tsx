@@ -1,5 +1,6 @@
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import monoUrl from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2";
+import serifItalicUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2";
 import { useState } from "react";
 import {
   cancelRender,
@@ -9,6 +10,7 @@ import {
   registerRoot,
 } from "remotion";
 import {
+  ACCENT_SERIF,
   DEFAULT_BRAND_KIT,
   STORYBOARD_COMPOSITION_ID,
   StoryboardVideo,
@@ -30,6 +32,10 @@ function useFonts(): void {
       }),
       new FontFace(DEFAULT_BRAND_KIT.mono, `url(${monoUrl})`, {
         weight: "100 800",
+      }),
+      new FontFace(ACCENT_SERIF, `url(${serifItalicUrl})`, {
+        style: "italic",
+        weight: "400",
       }),
     ];
     Promise.all(faces.map((f) => f.load()))
