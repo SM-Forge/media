@@ -28,7 +28,7 @@
     <key>USER</key>
     <string>media-worker</string>
     <key>PATH</key>
-    <string>/Users/media-worker/.local/bin:/Users/media-worker/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>/Users/media-worker/.local/bin:/Users/media-worker/.local/opt/rhubarb:/Users/media-worker/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>WORKER_PROJECT_ID</key>
     <string>@PROJECT_ID@</string>
     <key>STUDIO_URL</key>
