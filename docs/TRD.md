@@ -364,8 +364,10 @@ owner's machine and never enter Git or object storage.
 
   Verify the sandbox and permission flags against the installed CLI versions.
 
-- **Until the end of v1 the `media-worker` user does not exist.** The worker
-  runs in the owner's account. **Owner decision (2026-12-22), temporary,
+- **AR-2, closed on 2026-12-23 by T6 ([T6](phase0/T6.md)):** the
+  worker now runs only as `media-worker`. The record below stays for history.
+  Until the end of v1 the `media-worker` user did not exist, and the worker
+  ran in the owner's account. **Owner decision (2026-12-22), temporary,
   accepted risk AR-2:** live web research is enabled there already (V1-26a).
   A web page could carry instructions aimed at the agent (prompt injection),
   and the agent can read what the owner's account reads. Mitigations that
@@ -382,8 +384,11 @@ owner's machine and never enter Git or object storage.
   `media-worker`; the `claude` CLI gets `CLAUDE_CODE_OAUTH_TOKEN`. On
   `macos-gpu` the worker logs once whether the voice engine reaches the GPU
   (`node dist/main.js gpu-check` does the same on demand).
-- ⏳ T6 (V1-26b) verifies that the GPU is usable from a launchd service running
-  as `media-worker`.
+- **T6 PASS (V1-26b, [T6](phase0/T6.md)):** from the daemon, Kokoro computes
+  on the GPU (a voice job in 14.4 s). An agent job and research on live
+  sources also ran as `media-worker`, and that user cannot enter the owner's
+  home. A merged change reaches the daemon after a pull and build as
+  `media-worker`, then a `launchctl kickstart`.
 
 ### 10.3 Production worker (homelab K3s)
 
@@ -491,7 +496,7 @@ database `true`, memory `256Mi / 384Mi`.
 | T5      | Agents: 10 script→storyboard runs per CLI                                 | Phase 0 (P0-02)    | ≥ 9/10 validate on the first or second try; the measured usage projects to 2 videos/day within Pro and Plus limits |
 | T4      | Render: a 60 s motion-graphics storyboard built from 6–8 prototype scenes | Phase 0 (P0-03)    | ≤ 10 min on `linux-cpu`, recorded on both runtimes; no out-of-memory                                               |
 | T1a     | Voice engines with **stock voices**, EN and FR                            | Phase 0 (P0-04)    | ≤ 5 min of generation per 60 s of audio on `macos-gpu`; recorded on `linux-cpu`; samples kept outside Git          |
-| T6      | Worker as the `media-worker` user under launchd, with the GPU (§10.2)     | End of v1 (V1-26b) | Voice generation runs on the GPU from that context                                                                 |
+| T6      | Worker as the `media-worker` user under launchd, with the GPU (§10.2)     | End of v1 (V1-26b) | Voice generation runs on the GPU from that context. **PASS** ([T6](phase0/T6.md))                                  |
 | T1 / T2 | The owner's clone: EN approaches (FR-VO-4) and FR polished (FR-VO-3)      | After CP-1 (V1-27) | The owner says "would post" in a blind listening test                                                              |
 | T3      | Avatar: 2D SVG character + Rhubarb + Remotion                             | v1.1 (V11-02)      | Mouth sync within 1 frame; the owner approves the look. Sync **PASS** ([T3](phase0/T3.md)); look pending (#44)     |
 
