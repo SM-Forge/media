@@ -49,10 +49,17 @@ test("the catalogue gives agents refs, bounds and JSON Schema, never code", () =
   expect(catalogue.map((c) => c.scene)).toEqual(
     SCENES.filter((s) => s.requires !== "avatar").map(refOf),
   );
-  expect(catalogue.map((c) => c.scene)).not.toContain("avatar-talk@1");
-  expect(
-    catalogueForAgent(undefined, { avatar: true }).map((c) => c.scene),
-  ).toEqual(SCENES.map(refOf));
+  expect(catalogue.map((c) => c.scene)).not.toContain("avatar-talk@2");
+  // With an avatar: the latest version of each scene. avatar-talk@1 stays
+  // in the library, so the videos that use it still render, but is not offered.
+  const withAvatar = catalogueForAgent(undefined, { avatar: true }).map(
+    (c) => c.scene,
+  );
+  expect(withAvatar).toEqual(
+    SCENES.map(refOf).filter((r) => r !== "avatar-talk@1"),
+  );
+  expect(withAvatar).toContain("avatar-talk@2");
+  expect(sceneByRef("avatar-talk@1")).toBeDefined();
   for (const entry of catalogue) {
     expect(Object.keys(entry).sort()).toEqual([
       "description",
