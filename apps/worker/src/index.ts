@@ -18,6 +18,32 @@ export { runAgent, withLastFailure, type Runners } from "./agent.js";
 export { jsonLog, silentLog, type Log } from "./log.js";
 export { researchPrompt } from "./prompts/research.js";
 export { createHandlers } from "./registry.js";
+export { trendPrompt } from "./prompts/trends.js";
+export {
+  MAX_CANDIDATES,
+  TREND_SCAN_TIMEOUT_MS,
+  interleave,
+  trendScanHandler,
+  type TrendDeps,
+} from "./trends/scan.js";
+export {
+  GITHUB_WINDOW_DAYS,
+  PER_SOURCE,
+  RECENT_DAYS,
+  SourceSkipped,
+  fetchSource,
+  type SourceDeps,
+} from "./trends/sources.js";
+export { decode, parseFeed, type FeedItem } from "./trends/feed.js";
+export {
+  MAX_SOURCE_BYTES,
+  SOURCE_TIMEOUT_MS,
+  SourceError,
+  USER_AGENT,
+  getJson,
+  getText,
+  type Fetch,
+} from "./trends/http.js";
 export { RESEARCH_TIMEOUT_MS, researchHandler } from "./research.js";
 export { scriptPrompt } from "./prompts/script.js";
 export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";

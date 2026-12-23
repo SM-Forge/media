@@ -230,6 +230,21 @@ Every scene exports:
 
 Every job runs in its own temporary working directory, deleted afterwards.
 
+`trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
+agent: Hacker News (the free Algolia HN API), GitHub (the search API:
+repositories created in the last 7 days, by stars, since GitHub has no
+trending API), Product Hunt (its public feed), subreddits (the public JSON
+listing of the day's top posts, NSFW and pinned posts left out), YouTube
+search (the Data API, only when the worker has the optional
+`YOUTUBE_API_KEY`) and RSS/Atom feeds. Each request is https only, with a
+15 s timeout, at most 2 MiB, a generic user agent and no credentials; one
+failing source is reported and the scan goes on. Candidates whose keys
+(normalised URL, normalised title) the channel already used or was shown are
+dropped first. An agent with **no tools** then scores what is left (fit with
+the channel first, then momentum, then whether it fits 90 s and can be
+checked) and answers with candidate indexes only, so every topic is a
+fetched item and its link is never written by the agent. At most 10 topics.
+
 STYLE.md (PRD FR-CH-3) is not a job: the owner runs
 `node apps/worker/dist/main.js style --out <file> <3–5 videos>` on the native
 worker host (needs `ffmpeg`, `ffprobe`, `whisper-cli` and `WHISPER_MODEL`).
@@ -317,6 +332,8 @@ owner's machine and never enter Git or object storage.
   stay in place: research agents get read-only tools plus web fetch and
   search, never a shell or write access; each run has its own temporary
   folder; the worker holds no storage or database credentials (§4.2).
+  Trend scans (V11-01, §7) are inside AR-2 too: worker code fetches public
+  sources, and the agent that scores them has no tools at all.
   The move to `media-worker` closes AR-2 at the end of v1 (V1-26b).
 - ⏳ T6 (V1-26b) verifies that the GPU is usable from a launchd service running
   as `media-worker`.

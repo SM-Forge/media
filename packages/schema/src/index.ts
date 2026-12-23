@@ -13,3 +13,4 @@ export * from "./compose.js";
 export * from "./final.js";
 export * from "./publish.js";
 export * from "./style.js";
+export * from "./trends.js";

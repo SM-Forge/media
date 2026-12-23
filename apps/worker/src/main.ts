@@ -41,6 +41,7 @@ const worker = new Worker(
         { exec: execProcess, whisperModel: config.whisperModel },
         { exec: execProcess, render: remotionRender },
         remotionStill,
+        { fetch: globalThis.fetch, youtubeApiKey: config.youtubeApiKey },
       ),
   jsonLog,
 );

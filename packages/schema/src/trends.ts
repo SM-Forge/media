@@ -1,0 +1,155 @@
+import { z } from "zod";
+import { TopicSource } from "./channel.js";
+import { AgentId, Language } from "./common.js";
+
+// Trend discovery (PRD FR-TP-2, TRD §7 `trend_scan`): the worker fetches a
+// channel's topic sources, drops what was already used or suggested, and an
+// agent scores the rest.
+
+/** Most topics one scan returns: the daily list the owner reads. */
+export const MAX_TREND_TOPICS = 10;
+
+const HttpUrl = z.url({ protocol: /^https?$/ });
+
+/** What the `trend_scan` job gets. */
+export const TrendScanInput = z.strictObject({
+  channel: z.strictObject({
+    name: z.string().min(1).max(60),
+    language: Language,
+    /** What the channel covers, in the owner's words; may be empty. */
+    brief: z.string().max(1000),
+  }),
+  sources: z.array(TopicSource).min(1),
+  /**
+   * Keys (`topicKeys`) of the channel's past videos and earlier suggestions:
+   * a candidate with any of these keys is dropped before scoring.
+   */
+  exclude: z.array(z.string().min(1).max(600)).max(20_000),
+  /** The channel's recent video titles, so the agent skips the same subjects. */
+  pastTitles: z.array(z.string().min(1).max(120)).max(200),
+  agentOrder: z.array(AgentId).min(1),
+  /** The day the list is for (YYYY-MM-DD). */
+  date: z.iso.date(),
+});
+export type TrendScanInput = z.infer<typeof TrendScanInput>;
+
+/** One item fetched from a source, before scoring. */
+export const TrendCandidate = z.strictObject({
+  source: TopicSource,
+  title: z.string().min(1).max(300),
+  url: HttpUrl,
+  summary: z.string().max(500),
+  /** How much attention it gets, in words, e.g. "412 points, 230 comments on Hacker News". */
+  signal: z.string().max(120),
+  publishedAt: z.iso.datetime().nullable(),
+});
+export type TrendCandidate = z.infer<typeof TrendCandidate>;
+
+export const TrendTopic = TrendCandidate.omit({ summary: true }).extend({
+  score: z.number().int().min(0).max(100),
+  /** Why it suits the channel (for the owner). */
+  why: z.string().min(1).max(300),
+  /** The video's idea, in the channel's language. */
+  angle: z.string().min(1).max(300),
+  keys: z.array(z.string().min(1)).min(1),
+});
+export type TrendTopic = z.infer<typeof TrendTopic>;
+
+export const TrendSourceReport = z.strictObject({
+  source: TopicSource,
+  status: z.enum(["ok", "failed", "skipped"]),
+  /** Candidates it gave, after duplicates were dropped. */
+  items: z.number().int().min(0),
+  detail: z.string().max(300),
+});
+export type TrendSourceReport = z.infer<typeof TrendSourceReport>;
+
+/** The `trend_scan` output: the day's topics, best first, and how each source went. */
+export const TrendScanOutput = z.strictObject({
+  topics: z
+    .array(TrendTopic)
+    .max(MAX_TREND_TOPICS)
+    .refine(
+      (ts) => ts.every((t, i) => i === 0 || ts[i - 1]!.score >= t.score),
+      "topics must be sorted by score, best first",
+    ),
+  candidates: z.number().int().min(0),
+  sources: z.array(TrendSourceReport),
+});
+export type TrendScanOutput = z.infer<typeof TrendScanOutput>;
+
+/** Query parameters that only track where a click came from. */
+const TRACKING = /^(utm_.*|ref|ref_src|source|fbclid|gclid|mc_cid|mc_eid)$/i;
+
+/**
+ * The key of a URL: host without `www.`, path without a trailing slash, the
+ * query without tracking parameters (sorted), no scheme and no fragment. Two
+ * links to the same page get the same key.
+ */
+export function urlKey(raw: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const path = url.pathname.replace(/\/+$/, "");
+  const params = [...url.searchParams]
+    .filter(([name]) => !TRACKING.test(name))
+    .sort(([a], [b]) => a.localeCompare(b));
+  const query = new URLSearchParams(params).toString();
+  return `url:${host}${path}${query ? `?${query}` : ""}`;
+}
+
+/**
+ * The key of a title: lower case, accents removed, only letters and digits,
+ * single spaces. Undefined when fewer than 3 words are left, since a short
+ * title says too little to call two items the same.
+ */
+export function titleKey(title: string): string | undefined {
+  const words = title
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  return words.length >= 3 ? `title:${words.join(" ")}` : undefined;
+}
+
+/** Every key an item is known by; it is a duplicate when any key was seen. */
+export function topicKeys(item: { title: string; url?: string }): string[] {
+  return [
+    item.url === undefined ? undefined : urlKey(item.url),
+    titleKey(item.title),
+  ].filter((k): k is string => k !== undefined);
+}
+
+/**
+ * What the scoring agent answers: indexes into the candidate list it was
+ * given, never new items, so a topic is always something that was fetched.
+ */
+export function trendPicksFor(count: number) {
+  return z.strictObject({
+    picks: z
+      .array(
+        z.strictObject({
+          candidate: z
+            .number()
+            .int()
+            .min(0)
+            .max(Math.max(count - 1, 0)),
+          score: z.number().int().min(0).max(100),
+          why: z.string().min(1).max(300),
+          angle: z.string().min(1).max(300),
+        }),
+      )
+      .max(MAX_TREND_TOPICS)
+      .refine(
+        (ps) => new Set(ps.map((p) => p.candidate)).size === ps.length,
+        "each candidate may be picked once",
+      ),
+  });
+}
+export type TrendPicks = z.infer<ReturnType<typeof trendPicksFor>>;

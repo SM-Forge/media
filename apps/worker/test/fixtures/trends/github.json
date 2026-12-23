@@ -1,0 +1,21 @@
+{
+  "total_count": 2,
+  "items": [
+    {
+      "full_name": "example/fastgrep",
+      "html_url": "https://github.com/example/fastgrep",
+      "description": "A grep that reads your .gitignore",
+      "stargazers_count": 1820,
+      "language": "Rust",
+      "created_at": "2026-12-19T10:00:00Z"
+    },
+    {
+      "full_name": "example/nodesc",
+      "html_url": "https://github.com/example/nodesc",
+      "description": null,
+      "stargazers_count": 300,
+      "language": null,
+      "created_at": "2026-12-20T10:00:00Z"
+    }
+  ]
+}
