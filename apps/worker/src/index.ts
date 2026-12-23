@@ -50,7 +50,7 @@ export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
 export { storyboardPrompt } from "./prompts/storyboard.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
-export { voiceHandler, type VoiceTools } from "./voice.js";
+export { sentenceLines, voiceHandler, type VoiceTools } from "./voice.js";
 export {
   BEAT_ADD_MS,
   BEAT_MS,
@@ -124,7 +124,19 @@ export {
   kokoro,
   kokoroLanguage,
   VOICE_PROJECT,
+  type Speaker,
 } from "./audio/kokoro.js";
+export {
+  atempo,
+  CLONE_PROJECT,
+  cloneConvert,
+  cloneReference,
+  cloneSpeak,
+  FRENCH_RESPELLINGS,
+  NATIVE_BASE_VOICE,
+  respell,
+  toWav,
+} from "./audio/chatterbox.js";
 export { GAP_DB, measureTake, parseMeasure } from "./audio/measure.js";
 export {
   GAP_CUT_S,

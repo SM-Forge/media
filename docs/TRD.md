@@ -276,15 +276,15 @@ Every scene exports:
 
 ## 7. Worker pipeline per job kind
 
-| Job kind            | Does                                                                                                                                                                                                                                                        | Output                                                                                       |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                  | Brief, with source URLs                                                                      |
-| `script`            | AgentRunner                                                                                                                                                                                                                                                 | Script plus 2–3 hooks                                                                        |
-| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                                                                                                                                          | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
-| `voice`             | TTS / clone, again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b) | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
-| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                             | MP4 asset                                                                                    |
-| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice)                                                                                                                     | Zip asset                                                                                    |
-| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                 | Topic list                                                                                   |
+| Job kind            | Does                                                                                                                                                                                                                                                                 | Output                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                           | Brief, with source URLs                                                                      |
+| `script`            | AgentRunner                                                                                                                                                                                                                                                          | Script plus 2–3 hooks                                                                        |
+| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                                                                                                                                                   | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
+| `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b) | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
+| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                                      | MP4 asset                                                                                    |
+| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice)                                                                                                                              | Zip asset                                                                                    |
+| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                          | Topic list                                                                                   |
 
 Every job runs in its own temporary working directory, deleted afterwards.
 
@@ -305,6 +305,21 @@ puts in the word's phonemes itself (_git_ /ɡit/, not "jee"). A key with two
 or more capitals (`JSON`, `ES`) matches only as written; any other key
 matches in any case. Captions keep the script's spelling: only the speech
 changes. `voice/phonemes.py <lang> <text>` shows what Kokoro will say.
+
+The owner's clone (V1-27b, ADR-M7, from T1/T2): the voice job downloads
+the channel's `voice_sample` assets, converts them to 24 kHz mono WAV, and
+picks a 10 s reference clip (the window with the most speech that starts and
+ends in a pause). In English, by default (`delivery: native`, FR-VO-4),
+Kokoro's `am_michael` speaks the script one sentence per line, fitted to the
+pace as above; Chatterbox voice conversion then gives each sentence the
+owner's timbre. With `delivery: clone`, and always in French (FR-VO-3),
+Chatterbox speaks the script directly, sentence by sentence. In French the
+engine reads the tech words respelled (`FRENCH_RESPELLINGS`: _git_ →
+"guite", _commit_ → "comite"); captions keep the script's words. Chatterbox
+has no speed setting: when the take misses the pace, FFmpeg `atempo` changes
+its tempo once, by the same fitted factor, and the polish chain runs again.
+The clone runs in its own uv project (`apps/worker/clone`), on `macos-gpu`
+only; a `linux-cpu` worker fails such a job with a clear message.
 
 `trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:

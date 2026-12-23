@@ -123,6 +123,22 @@ describe("StudioClient", () => {
       ),
     ).rejects.toThrow(/upload: HTTP 403/);
   });
+  test("download reads the bytes behind a signed URL (V1-27b)", async () => {
+    const f = fakeFetch(200, "RIFF");
+    expect(
+      new TextDecoder().decode(
+        await new StudioClient("http://s", "t", f.impl).download(
+          "http://store/get",
+        ),
+      ),
+    ).toBe('"RIFF"');
+    expect(f.requests[0]!.url).toBe("http://store/get");
+    await expect(
+      new StudioClient("http://s", "t", fakeFetch(403).impl).download(
+        "http://store/get",
+      ),
+    ).rejects.toThrow(/download: HTTP 403/);
+  });
   test("assetUrl reads a signed download URL for an asset", async () => {
     const f = fakeFetch(200, {
       url: "http://store/get",

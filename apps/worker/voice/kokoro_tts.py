@@ -1,7 +1,10 @@
 """Kokoro-82M with a stock voice (TRD §7 voice job, ADR-M7).
 
-usage: kokoro_tts.py <text-file> <voice> <out.wav>
-Both files must be inside the current directory (the job's private folder).
+usage: kokoro_tts.py <text-file> <voice> <out.wav> [speed] [parts-dir]
+Every path must be inside the current directory (the job's private folder).
+With a parts folder, each of Kokoro's chunks is also written there as
+`NN.wav`: one per line of the text, so one per sentence when the text has one
+sentence per line (the input of the clone's voice conversion, ADR-M7).
 The voice's first letter is Kokoro's language code (a, b: English; f: French).
 Prints one JSON line: the audio length, the device and the timings.
 """
@@ -41,6 +44,7 @@ def main() -> None:
     speed = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
     if not 0.5 <= speed <= 2.0:
         sys.exit(f"speed {speed} is outside 0.5-2.0")
+    parts = inside_cwd(sys.argv[5]) if len(sys.argv) > 5 else None
     text_file, out = inside_cwd(text_file), inside_cwd(out)
     if not re.fullmatch(r"[a-z][fm]_[a-z0-9]+", voice):
         sys.exit(f"{voice} is not a Kokoro voice name")
@@ -58,11 +62,16 @@ def main() -> None:
     audio = np.concatenate(chunks)
     t2 = time.perf_counter()
     sf.write(out, audio, SAMPLE_RATE)
+    if parts is not None:
+        os.makedirs(parts, exist_ok=True)
+        for i, chunk in enumerate(chunks):
+            sf.write(os.path.join(parts, f"{i:02d}.wav"), chunk, SAMPLE_RATE)
     print(
         json.dumps(
             {
                 "audioSec": round(len(audio) / SAMPLE_RATE, 2),
                 "speed": speed,
+                "parts": len(chunks) if parts is not None else 0,
                 "device": device,
                 "loadSec": round(t1 - t0, 2),
                 "genSec": round(t2 - t1, 2),

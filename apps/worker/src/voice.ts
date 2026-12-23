@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import {
@@ -8,8 +15,17 @@ import {
   type ClaimedJob,
   type CompleteRequest,
 } from "@media/schema";
-import { checkVoice, kokoro } from "./audio/kokoro.js";
-import { measureTake } from "./audio/measure.js";
+import {
+  atempo,
+  cloneConvert,
+  cloneReference,
+  cloneSpeak,
+  NATIVE_BASE_VOICE,
+  respell,
+  toWav,
+} from "./audio/chatterbox.js";
+import { checkVoice, kokoro, type Speaker } from "./audio/kokoro.js";
+import { measureTake, type TakeMeasure } from "./audio/measure.js";
 import {
   BEAT_ADD_MS,
   beatPoints,
@@ -29,12 +45,27 @@ export interface VoiceTools {
   whisperModel: string | undefined;
   /** The uv project of the TTS engines; the worker's own by default. */
   voiceProject?: string;
+  /** The uv project of the owner's clone (Chatterbox); the worker's own by default. */
+  cloneProject?: string;
+}
+
+/** One sentence per line: Kokoro then writes one part per sentence for the voice conversion. */
+export function sentenceLines(text: string): string {
+  return text
+    .trim()
+    .split(/(?<=[.!?:])\s+/)
+    .filter(Boolean)
+    .join("\n");
 }
 
 /**
  * The `voice` job (TRD §7, PRD FR-VO-1, FR-VO-2, FR-VO-5): a stock Kokoro
  * voice reads the approved script, again at a fitted speed when the take
- * misses the channel's pace; the polish chain cuts the gaps and normalises
+ * misses the channel's pace. The owner's clone (ADR-M7, V1-27b) reads it
+ * with Chatterbox instead: in English by default a native Kokoro voice
+ * given the owner's timbre (FR-VO-4), otherwise a direct clone, with French
+ * tech words respelled (FR-VO-3); its tempo is then fitted to the pace.
+ * The polish chain cuts the gaps and normalises
  * the loudness; section changes get a longer beat; whisper.cpp gives the word timings, spelled as in
  * the script; for a channel with an avatar, Rhubarb gives the mouth shapes.
  * A take that misses the targets fails as invalid output before anything is
@@ -49,42 +80,125 @@ export function voiceHandler(tools: VoiceTools) {
         `invalid voice input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
     const input = parsed.data;
-    const voice = checkVoice(input.voice, input.language);
+    const speaker = checkVoice(input.voice, input.language, ctx.runtime);
     if (!tools.whisperModel)
       throw new JobFailure("error", "WHISPER_MODEL is not set on this worker");
 
     const cwd = ctx.workdir;
     await writeFile(join(cwd, "narration.txt"), input.text, "utf8");
-    const speak = async (speed: number) => {
-      await kokoro(tools.exec, cwd, {
-        textFile: join(cwd, "narration.txt"),
-        voice,
-        output: join(cwd, "raw.wav"),
-        speed,
-        project: tools.voiceProject,
-      });
-      await polish(tools.exec, cwd, "raw.wav", "take.wav");
+    const wordCount = input.text.split(/\s+/).filter(Boolean).length;
+    // V1-29a: the speed that brings a take to the channel's pace, if it misses it.
+    const fit = (m: TakeMeasure, speed: number) =>
+      input.pace
+        ? fitSpeed(
+            speed,
+            {
+              words: wordCount,
+              durationMs: m.durationMs,
+              pauseMs: m.silences.reduce(
+                (sum, x) => sum + x.endMs - x.startMs,
+                0,
+              ),
+              beatMs: (input.beats?.length ?? 0) * BEAT_ADD_MS,
+            },
+            input.pace,
+          )
+        : undefined;
+    const polished = async (raw: string) => {
+      await polish(tools.exec, cwd, raw, "take.wav");
       return measureTake(tools.exec, cwd, "take.wav");
     };
-    // V1-29a: the take keeps the channel's pace; one more try at a fitted speed.
-    const wordCount = input.text.split(/\s+/).filter(Boolean).length;
-    let measure = await speak(1);
-    const speed = input.pace
-      ? fitSpeed(
-          1,
-          {
-            words: wordCount,
-            durationMs: measure.durationMs,
-            pauseMs: measure.silences.reduce(
-              (sum, x) => sum + x.endMs - x.startMs,
-              0,
-            ),
-            beatMs: (input.beats?.length ?? 0) * BEAT_ADD_MS,
-          },
-          input.pace,
-        )
-      : undefined;
-    if (speed !== undefined) measure = await speak(speed);
+
+    /** A stock voice, spoken again at a fitted speed when it misses the pace. */
+    const library = async (voice: string, parts?: string) => {
+      if (parts) {
+        await writeFile(
+          join(cwd, "sentences.txt"),
+          sentenceLines(input.text),
+          "utf8",
+        );
+      }
+      const speak = async (speed: number) => {
+        if (parts) {
+          await rm(parts, { recursive: true, force: true });
+          await mkdir(parts);
+        }
+        await kokoro(tools.exec, cwd, {
+          textFile: join(cwd, parts ? "sentences.txt" : "narration.txt"),
+          voice,
+          output: join(cwd, "raw.wav"),
+          speed,
+          ...(parts ? { parts } : {}),
+          project: tools.voiceProject,
+        });
+        return polished("raw.wav");
+      };
+      const first = await speak(1);
+      const speed = fit(first, 1);
+      return speed === undefined ? first : speak(speed);
+    };
+
+    /** The owner's clone, from a reference clip of their samples, then its tempo fitted. */
+    const cloned = async (speaker: Extract<Speaker, { kind: "clone" }>) => {
+      const samples: string[] = [];
+      for (const [k, assetId] of speaker.sampleAssetIds.entries()) {
+        const bytes = await ctx.studio.download(
+          await ctx.studio.assetUrl(assetId),
+        );
+        await writeFile(join(cwd, `sample-${k}`), bytes);
+        await toWav(tools.exec, cwd, `sample-${k}`, `sample-${k}.wav`);
+        samples.push(join(cwd, `sample-${k}.wav`));
+      }
+      const reference = join(cwd, "ref.wav");
+      const project = tools.cloneProject;
+      await cloneReference(tools.exec, cwd, {
+        samples,
+        output: reference,
+        project,
+      });
+      if (speaker.delivery === "native") {
+        const parts = join(cwd, "parts");
+        await library(NATIVE_BASE_VOICE, parts);
+        const inputs = (await readdir(parts))
+          .filter((f) => /^\d+\.wav$/.test(f))
+          .sort()
+          .map((f) => join(parts, f));
+        if (inputs.length === 0)
+          throw new JobFailure(
+            "error",
+            "kokoro wrote no sentence for the voice conversion",
+          );
+        await cloneConvert(tools.exec, cwd, {
+          reference,
+          inputs,
+          output: join(cwd, "raw.wav"),
+          project,
+        });
+      } else {
+        await writeFile(
+          join(cwd, "clone.txt"),
+          respell(input.text, input.language),
+          "utf8",
+        );
+        await cloneSpeak(tools.exec, cwd, {
+          language: input.language,
+          textFile: join(cwd, "clone.txt"),
+          reference,
+          output: join(cwd, "raw.wav"),
+          project,
+        });
+      }
+      const first = await polished("raw.wav");
+      const factor = fit(first, 1);
+      if (factor === undefined) return first;
+      await atempo(tools.exec, cwd, "raw.wav", "paced.wav", factor);
+      return polished("paced.wav");
+    };
+
+    let measure =
+      speaker.kind === "library"
+        ? await library(speaker.voice)
+        : await cloned(speaker);
     const heard = await transcribe(tools.exec, cwd, "take.wav", {
       model: tools.whisperModel,
       language: input.language,
