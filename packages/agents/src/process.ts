@@ -70,10 +70,12 @@ export const execProcess: Exec = (request) =>
 
 /**
  * The environment a CLI gets: only what it needs to find itself and its own
- * login (HOME). Never the Studio's or the worker's secrets (TRD §4.1).
+ * login (HOME), plus `extra` names a caller adds for its own CLI. Never the
+ * Studio's or the worker's secrets (TRD §4.1).
  */
 export function cliEnv(
   source: NodeJS.ProcessEnv = process.env,
+  extra: readonly string[] = [],
 ): Record<string, string> {
   const keep = [
     "PATH",
@@ -86,6 +88,7 @@ export function cliEnv(
     "CODEX_HOME",
   ];
   const env: Record<string, string> = { GIT_CONFIG_COUNT: "0", NO_COLOR: "1" };
-  for (const key of keep) if (source[key]) env[key] = source[key];
+  for (const key of [...keep, ...extra])
+    if (source[key]) env[key] = source[key];
   return env;
 }

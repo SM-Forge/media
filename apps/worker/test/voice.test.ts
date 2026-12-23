@@ -19,6 +19,7 @@ import {
   checkVoice,
   createHandlers,
   GAP_CUT_S,
+  gpuCheck,
   JobFailure,
   kokoroLanguage,
   LOUDNORM,
@@ -205,6 +206,29 @@ describe("voices (FR-VO-1, ADR-M7)", () => {
 });
 
 describe("running tools", () => {
+  test("gpu-check (T6): reads the device from the probe's last line", async () => {
+    const answer =
+      (stdout: string): Exec =>
+      async () => ({
+        code: 0,
+        stdout,
+        stderr: "",
+        timedOut: false,
+        durationMs: 1,
+      });
+    await expect(
+      gpuCheck(answer('noise\n{"device":"mps","torch":"2.7.0"}\n'), workdir),
+    ).resolves.toEqual({ device: "mps", torch: "2.7.0" });
+    await expect(
+      gpuCheck(answer('{"device":"cpu","torch":"2.7.0"}'), workdir),
+    ).resolves.toMatchObject({ device: "cpu" });
+    await expect(gpuCheck(answer("Traceback"), workdir)).rejects.toThrow(
+      "gpu_check.py printed no JSON: Traceback",
+    );
+    await expect(
+      gpuCheck(answer('{"device":"cuda","torch":"2"}'), workdir),
+    ).rejects.toThrow("gpu_check.py printed an unexpected answer");
+  });
   test("the tools get no Studio or worker secret", () => {
     const env = toolEnv({
       PATH: "/bin",
@@ -558,3 +582,12 @@ describe.runIf(KOKORO)("the voice job with Kokoro and whisper.cpp", () => {
     300_000,
   );
 });
+
+describe.runIf(KOKORO && process.platform === "darwin")(
+  "gpu-check on this Mac (T6)",
+  () => {
+    test("the voice environment computes on the GPU", async () => {
+      expect((await gpuCheck(execProcess, workdir)).device).toBe("mps");
+    }, 120_000);
+  },
+);

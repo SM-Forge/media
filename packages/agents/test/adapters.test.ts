@@ -125,6 +125,28 @@ describe.each(["claude", "codex"] as const)(
   },
 );
 
+describe("the CLI's environment", () => {
+  test("only Claude gets CLAUDE_CODE_OAUTH_TOKEN (its login under launchd, V1-26b); no other secret passes", async () => {
+    const before = { ...process.env };
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "claude-login";
+    process.env.WORKER_TOKEN = "worker-secret";
+    try {
+      const envs: Record<string, Record<string, string>> = {};
+      for (const agent of ["claude", "codex"] as const) {
+        const exec = replay(`${agent}/success.json`);
+        await runners[agent](exec).run(task());
+        envs[agent] = exec.calls[0]!.env;
+      }
+      expect(envs.claude!.CLAUDE_CODE_OAUTH_TOKEN).toBe("claude-login");
+      expect(envs.codex).not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
+      for (const env of Object.values(envs))
+        expect(env).not.toHaveProperty("WORKER_TOKEN");
+    } finally {
+      process.env = before;
+    }
+  });
+});
+
 describe("usage limits (recorded formats, reconstructed)", () => {
   test("claude: epoch reset time", async () => {
     const result = await new ClaudeCliRunner(

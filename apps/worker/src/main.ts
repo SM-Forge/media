@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
+import { gpuCheck } from "./audio/gpu.js";
 import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
@@ -29,6 +30,13 @@ if (process.argv[2] === "style") {
   process.exit(0);
 }
 
+// `gpu-check`: can this process compute on the Mac's GPU (T6, V1-26b)?
+if (process.argv[2] === "gpu-check") {
+  const report = await gpuCheck(execProcess, tmpdir());
+  process.stdout.write(`${JSON.stringify(report)}\n`);
+  process.exit(report.device === "mps" ? 0 : 1);
+}
+
 const config = loadConfig(process.env, tmpdir());
 const studio = new StudioClient(config.studioUrl, config.workerToken);
 const worker = new Worker(
@@ -45,6 +53,16 @@ const worker = new Worker(
       ),
   jsonLog,
 );
+
+// On the Mac, say once whether the voice engine reaches the GPU: under
+// launchd this is the T6 proof (V1-26b). A CPU fallback still works, slower.
+if (config.runtime === "macos-gpu" && config.handlers !== "noop")
+  gpuCheck(execProcess, tmpdir()).then(
+    (report) =>
+      jsonLog(report.device === "mps" ? "info" : "warn", "gpu", { ...report }),
+    (error: unknown) =>
+      jsonLog("warn", "gpu check failed", { error: (error as Error).message }),
+  );
 
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const)
