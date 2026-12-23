@@ -321,6 +321,11 @@ owner's machine and never enter Git or object storage.
   folder that holds only `WORKER_TOKEN` (the same value), so the worker never
   sees the storage keys (TC-3). `node dist/main.js storage-check` checks the
   bucket: the presigned round trip, CORS from the Studio and the TTL rules.
+  **Done (V1-28b, 2026-12-23):** the Studio runs on R2 `media-dev`; the
+  project id is in `.infisical.yaml` (not a secret). The R2 token is scoped
+  to objects, so it may not read the bucket's lifecycle rules: `storage-check`
+  reports them `unreadable`, and they are checked in the dashboard.
+  `node dist/main.js notify-test` sends one Telegram test message.
 - **When to move to production:** the owner decides; the usual trigger is
   wanting 24/7 auto mode. The local stage is **not** production-identical, on
   purpose.

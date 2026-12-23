@@ -7,6 +7,7 @@ export { JobQueue, type QueueTiming } from "./jobs/queue.js";
 export { JobService } from "./jobs/service.js";
 export {
   messageFor,
+  testMessage,
   Notifications,
   telegramSender,
   type PipelineEvent,

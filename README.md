@@ -27,14 +27,28 @@ Root only: `npm run format:check`, `npm run test:coverage`.
 ## Running locally
 
 - **Development stack, no secrets:** `docker compose up -d --wait` starts Postgres, MinIO and the Studio on <http://127.0.0.1:8080>. Every credential in `compose.yaml` is a local, non-secret default.
-- **On R2 and Infisical** (V1-28, once `media-dev` and the Infisical project exist):
+- **On R2 and Infisical** (V1-28b; `.infisical.yaml` names the project, run `infisical login` once):
 
   ```sh
   # Studio secrets: Infisical env dev, folder /media-studio
   infisical run --env=dev --path=/media-studio -- \
     docker compose -f compose.yaml -f compose.r2.yaml up -d --wait
   # check the bucket: round trip, CORS from the Studio, TTL rules
+  # (the scoped token cannot read the TTL rules: "unreadable", check the dashboard)
   infisical run --env=dev --path=/media-studio -- node apps/studio/dist/main.js storage-check
+  # one Telegram test message to the owner's chat
+  infisical run --env=dev --path=/media-studio -- node apps/studio/dist/main.js notify-test
+  ```
+
+  Objects already in MinIO are copied once with the MinIO container's `mc`; the
+  keys pass as environment variables, never on a command line (R2 refuses
+  `mc mirror`'s listing, so `cp --recursive`):
+
+  ```sh
+  infisical run --env=dev --path=/media-studio -- sh -c \
+    'export MC_HOST_r2="https://${R2_ACCESS_KEY_ID}:${R2_SECRET_ACCESS_KEY}@${R2_ENDPOINT#https://}";
+     docker compose exec -T -e MC_HOST_r2 -e MC_HOST_src=http://media-local:local-dev-only@localhost:9000 \
+       minio mc cp --recursive --quiet src/media-local/ r2/media-dev/'
   ```
 
 - **Native worker** (`macos-gpu`): it gets only `WORKER_TOKEN`, from its own folder `/media-worker`, never the storage keys:

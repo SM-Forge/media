@@ -59,6 +59,11 @@ export function messageFor(
   }
 }
 
+/** The `notify-test` message (V1-28b): proves the bot reaches the owner's chat. */
+export function testMessage(studioUrl: string): string {
+  return `🔔 Media Studio test message: notifications reach this chat.\n${studioUrl.replace(/\/+$/, "")}/`;
+}
+
 export interface TelegramConfig {
   botToken: string;
   chatId: string;
