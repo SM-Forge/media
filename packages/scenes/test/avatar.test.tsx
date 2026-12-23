@@ -3,7 +3,10 @@ import {
   AvatarLook,
   generateLook,
   HAIR_STYLES,
+  EXPRESSIONS,
   MouthCue,
+  PRESENTER_POSES,
+  PresenterBeat,
   type MouthCue as Cue,
 } from "@media/schema";
 import { Thumbnail } from "@remotion/player";
@@ -20,6 +23,7 @@ import {
   mouthAt,
   SceneStart,
 } from "../src/index.js";
+import { FACES, MOVE_MS, poseOf, presenterAt } from "../src/avatar/pose.js";
 
 // V11-02a (PRD FR-AV-1): the avatar's look is data drawn once from a seed;
 // its mouth follows cues on the take's clock; it blinks and sways.
@@ -147,12 +151,13 @@ async function draw(
   cues: Cue[],
   frame: number,
   startMs = 0,
+  beats?: PresenterBeat[],
 ): Promise<SVGSVGElement> {
   container = document.createElement("div");
   document.body.append(container);
   const Scene: FC = () => (
     <BrandProvider kit={DEFAULT_BRAND_KIT}>
-      <AvatarProvider look={look} cues={cues}>
+      <AvatarProvider look={look} cues={cues} {...(beats ? { beats } : {})}>
         <SceneStart ms={startMs}>
           <Avatar height={800} />
         </SceneStart>
@@ -250,5 +255,108 @@ describe("the Avatar component", () => {
     expect(
       [...svg.querySelectorAll("[fill]")].map((e) => e.getAttribute("fill")),
     ).toContain(fallback.skin);
+  });
+});
+
+describe("poses and expressions (V11-02f)", () => {
+  const look = generateLook("mock", brand);
+  const beats: PresenterBeat[] = [
+    { startMs: 1000, pose: "point-up", expression: "excited" },
+    { startMs: 3000, pose: "present", expression: "smile" },
+  ];
+
+  test("a beat is a pose and an expression from a time on", () => {
+    expect(PresenterBeat.safeParse(beats[0]).success).toBe(true);
+    for (const bad of [
+      { ...beats[0], pose: "dab" },
+      { ...beats[0], expression: "angry" },
+      { ...beats[0], startMs: -1 },
+    ])
+      expect(PresenterBeat.safeParse(bad).success).toBe(false);
+    // Every pose and expression has its data.
+    for (const pose of PRESENTER_POSES) expect(poseOf(pose).left).toBeDefined();
+    for (const e of EXPRESSIONS) expect(FACES[e]).toBeDefined();
+  });
+
+  test("presenterAt: at rest before the first beat, then eased into each pose", () => {
+    const rest = presenterAt(beats, 500);
+    expect(rest.pose).toEqual(presenterAt([], 0).pose);
+    expect(rest.face).toEqual(FACES.neutral);
+    // Settled once the move is over.
+    const up = presenterAt(beats, 1000 + MOVE_MS);
+    expect(up.pose.right.hand).toEqual(poseOf("point-up").right.hand);
+    expect(up.pose.right.shape).toBe("point");
+    expect(up.face).toEqual(FACES.excited);
+    // Halfway: between the two, and the hand changes shape there.
+    const mid = presenterAt(beats, 3000 + MOVE_MS / 2);
+    const from = poseOf("point-up").left.hand;
+    const to = poseOf("present").left.hand;
+    expect(mid.pose.left.hand.x).toBeCloseTo((from.x + to.x) / 2, 5);
+    expect(presenterAt(beats, 3000 + MOVE_MS / 2 - 1).pose.right.shape).toBe(
+      "point",
+    );
+    expect(mid.face.smile).toBe(1);
+  });
+
+  test("one-armed poses raise the right arm; both arms mirror each other", () => {
+    const up = poseOf("point-up");
+    expect(up.left).toEqual(poseOf("idle").left);
+    const both = poseOf("hands-up");
+    expect(both.left.hand.x).toBe(400 - both.right.hand.x);
+    expect(both.left.turn).toBe(-both.right.turn);
+    // Presenting is done toward the viewer's left.
+    expect(poseOf("present").right).toEqual(poseOf("idle").right);
+    expect(poseOf("chin").right.front).toBe(true);
+  });
+
+  test("the Avatar draws arms only with beats, and only head and shoulders", async () => {
+    const plain = await draw(look, [], 45);
+    expect(plain.hasAttribute("data-pose")).toBe(false);
+    expect(plain.querySelectorAll("[data-arm]")).toHaveLength(0);
+    const posed = await draw(look, [], 45, 0, beats);
+    expect(posed.hasAttribute("data-pose")).toBe(true);
+    expect(posed.querySelectorAll("[data-arm]")).toHaveLength(2);
+    const head = await draw({ ...look, framing: "head" }, [], 45, 0, beats);
+    expect(head.querySelectorAll("[data-arm]")).toHaveLength(0);
+    // The hand on the chin is drawn after the head: over the face.
+    const chin = await draw(look, [], 15, 0, [
+      { startMs: 0, pose: "chin", expression: "thinking" },
+    ]);
+    const parts = [...chin.children];
+    expect(parts.at(-1)!.querySelector("[data-arm]")).not.toBeNull();
+  });
+
+  test("the face: a sweat drop when worried; the smile only at rest", async () => {
+    const worried = await draw(look, [], 15, 0, [
+      { startMs: 0, pose: "idle", expression: "worried" },
+    ]);
+    expect(worried.querySelector("[data-sweat]")).not.toBeNull();
+    expect((await draw(look, [], 15)).querySelector("[data-sweat]")).toBeNull();
+    const smiling = [
+      { startMs: 0, pose: "idle", expression: "smile" },
+    ] as const;
+    const atRest = await draw(look, [], 15, 0, [...smiling]);
+    const plain = await draw(look, [], 15);
+    expect(atRest.innerHTML).not.toBe(plain.innerHTML);
+    // Speaking, the lip-sync shape wins over the smile.
+    const talking: Cue[] = [{ startMs: 0, endMs: 10_000, shape: "D" }];
+    expect((await draw(look, talking, 15, 0, [...smiling])).dataset.mouth).toBe(
+      "D",
+    );
+    const surprised = await draw(look, [], 15, 0, [
+      { startMs: 0, pose: "idle", expression: "surprised" },
+    ]);
+    expect(surprised.innerHTML).not.toBe(plain.innerHTML);
+  });
+
+  test("a wave swings the hand over time", async () => {
+    const wave: PresenterBeat[] = [
+      { startMs: 0, pose: "wave", expression: "smile" },
+    ];
+    const a = await draw(look, [], 15, 0, wave);
+    const b = await draw(look, [], 18, 0, wave);
+    const hand = (svg: SVGSVGElement) =>
+      svg.querySelectorAll("[data-arm] > g")[1]!.getAttribute("transform");
+    expect(hand(a)).not.toBe(hand(b));
   });
 });

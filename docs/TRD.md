@@ -223,6 +223,17 @@ Every scene exports:
   serif. `layoutFor({presenter, headline})` gives the scenes' content box:
   under the headline band (top 560 px), and above the presenter when there is
   one; `Stage` scales the box to fit, as for V11-02e.
+- **Poses and expressions (V11-02f, from the owner's reference on #44):**
+  `PresenterBeat` `{startMs, pose, expression}` on the take's clock. The
+  poses are `PRESENTER_POSES` (idle, point up, point at the content, present,
+  both hands up, shrug, thumbs up, hand on chin, wave), and the expressions
+  are `EXPRESSIONS` (neutral, smile, excited, thinking, surprised, worried).
+  Each one is data in `packages/scenes/src/avatar/pose.ts`: an arm is
+  shoulder → elbow → hand, with the hand's shape and turn, and a face is a
+  few numbers (brows, eyes, gaze, the smile at rest, a sweat drop). Between
+  two beats everything eases over 300 ms. Arms are drawn only with beats and
+  only in head-and-shoulders framing. Without beats the avatar draws exactly
+  as before, so published scenes and their snapshots do not change (ADR-M3).
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
   `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
   look from the seed in the brand's colours, and stores it, so a later brand

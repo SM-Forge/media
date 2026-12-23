@@ -10,6 +10,7 @@ import {
   registerRoot,
 } from "remotion";
 import { generateLook, type Storyboard } from "@media/schema";
+import { beatsOf, POSE_IDS } from "./poses.js";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
@@ -113,6 +114,7 @@ function Root() {
         ];
       })}
       <Headlines />
+      <Poses />
     </>
   );
 }
@@ -183,6 +185,37 @@ function Headlines() {
       }}
     />
   ));
+}
+
+function Poses() {
+  return POSE_IDS.map((id) => {
+    const Posed: FC = () => (
+      <BrandProvider kit={DEFAULT_BRAND_KIT}>
+        <AbsoluteFill
+          style={{
+            background: DEFAULT_BRAND_KIT.palette.bg,
+            justifyContent: "flex-end",
+            alignItems: "center",
+          }}
+        >
+          <AvatarProvider look={LOOK} cues={[]} beats={beatsOf(id)}>
+            <Avatar height={760} />
+          </AvatarProvider>
+        </AbsoluteFill>
+      </BrandProvider>
+    );
+    return (
+      <Composition
+        key={id}
+        id={id}
+        component={Posed}
+        width={1080}
+        height={1080}
+        fps={30}
+        durationInFrames={30}
+      />
+    );
+  });
 }
 
 registerRoot(Root);
