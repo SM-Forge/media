@@ -61,8 +61,6 @@ function fetchItems(
         "on Product Hunt",
         deps,
       );
-    case "subreddit":
-      return reddit(source, deps);
     case "youtube_search":
       return youtube(source, deps);
     case "rss":
@@ -182,46 +180,6 @@ async function github(
         publishedAt: repo.created_at,
       }),
     ),
-  );
-}
-
-/**
- * A subreddit's top posts of the day (public JSON listing); NSFW and pinned
- * posts are left out. Reddit often refuses anonymous requests: the source is
- * then reported as failed, never worked around (#103).
- */
-async function reddit(
-  source: Extract<TopicSource, { type: "subreddit" }>,
-  deps: SourceDeps,
-): Promise<TrendCandidate[]> {
-  const body = (await getJson(
-    deps.fetch,
-    `https://www.reddit.com/r/${source.name}/top.json?t=day&limit=${PER_SOURCE}&raw_json=1`,
-    {},
-    deps.signal,
-  ).catch((error: unknown) => {
-    // Reddit refuses most requests without an API login (V11-01d, #103).
-    if (error instanceof SourceError && /^HTTP (403|429)$/.test(error.message))
-      throw new SourceError(
-        `${error.message}: Reddit refuses requests without an API login (#103)`,
-      );
-    throw error;
-  })) as { data?: { children?: unknown } };
-  return keep(
-    list(body.data?.children)
-      .map((c) => (c.data ?? {}) as Record<string, unknown>)
-      .filter((p) => p.over_18 !== true && p.stickied !== true)
-      .map((post) => {
-        const permalink = `https://www.reddit.com${typeof post.permalink === "string" ? post.permalink : ""}`;
-        return candidate(source, {
-          title: typeof post.title === "string" ? decode(post.title) : "",
-          url: post.is_self === true ? permalink : post.url,
-          summary: typeof post.selftext === "string" ? post.selftext : "",
-          signal: `${n(post.score)} upvotes, ${n(post.num_comments)} comments on r/${source.name}`,
-          publishedAt:
-            n(post.created_utc) > 0 ? n(post.created_utc) * 1000 : undefined,
-        });
-      }),
   );
 }
 

@@ -15,7 +15,6 @@ export const SOURCE_LABELS: Record<TopicSource["type"], string> = {
   hacker_news: "Hacker News",
   github_trending: "GitHub",
   product_hunt: "Product Hunt",
-  subreddit: "Reddit",
   youtube_search: "YouTube",
   rss: "Feed",
 };
@@ -33,7 +32,6 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 const when = (iso: string) => dateFormat.format(new Date(iso));
 
 function sourceName(source: TopicSource): string {
-  if (source.type === "subreddit") return `r/${source.name}`;
   if (source.type === "youtube_search") return `YouTube "${source.query}"`;
   if (source.type === "rss") return new URL(source.url).hostname;
   return SOURCE_LABELS[source.type];

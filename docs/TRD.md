@@ -238,12 +238,11 @@ Every job runs in its own temporary working directory, deleted afterwards.
 `trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:
 repositories created in the last 7 days, by stars, since GitHub has no
-trending API), Product Hunt (its public feed), subreddits (the public JSON
-listing of the day's top posts, NSFW and pinned posts left out; Reddit
-refuses most requests without an API login, so this source is often reported
-as failed until the owner decides V11-01d), YouTube
+trending API), Product Hunt (its public feed), YouTube
 search (the Data API, only when the worker has the optional
-`YOUTUBE_API_KEY`) and RSS/Atom feeds. Each request is https only, with a
+`YOUTUBE_API_KEY`) and RSS/Atom feeds. Subreddits were dropped (V11-01d):
+Reddit refuses requests without an API login; migration 0005 removed them
+from saved channels and scans. Each request is https only, with a
 15 s timeout, at most 2 MiB, a generic user agent and no credentials; one
 failing source is reported and the scan goes on. Candidates whose keys
 (normalised URL, normalised title) the channel already used or was shown are
