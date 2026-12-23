@@ -19,6 +19,9 @@ import soundfile as sf  # noqa: E402
 import torch  # noqa: E402
 from kokoro import KPipeline  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lexicon  # noqa: E402
+
 SAMPLE_RATE = 24000
 REPO = "hexgrad/Kokoro-82M"
 
@@ -46,6 +49,8 @@ def main() -> None:
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     t0 = time.perf_counter()
     pipe = KPipeline(lang_code=voice[0], device=device, repo_id=REPO)
+    # Tech words as developers say them (V1-29b).
+    text = lexicon.apply(pipe, voice[0], text)
     t1 = time.perf_counter()
     chunks = [np.asarray(a) for _, _, a in pipe(text, voice=voice, speed=speed)]
     if not chunks:

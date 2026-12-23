@@ -44,7 +44,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app/apps/worker/voice
 COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock ./
 RUN uv sync --frozen --no-build --no-install-project
-COPY apps/worker/voice/*.py ./
+COPY apps/worker/voice/*.py apps/worker/voice/lexicon.json ./
 RUN uv run --frozen --no-build python fetch_models.py ${KOKORO_REVISION}
 RUN curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 10 -o /opt/models/ggml-small.bin \
       https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
@@ -93,7 +93,7 @@ COPY --from=build /app/apps/worker/package.json apps/worker/
 COPY --from=build /app/apps/worker/dist apps/worker/dist
 # The headless shell, fetched at build time so a render never downloads.
 RUN cd apps/worker && node -e "import('@remotion/renderer').then((r) => r.ensureBrowser({ chromeMode: 'headless-shell' }))"
-COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock apps/worker/voice/kokoro_tts.py apps/worker/voice/
+COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock apps/worker/voice/kokoro_tts.py apps/worker/voice/lexicon.py apps/worker/voice/lexicon.json apps/worker/voice/
 WORKDIR /app/apps/worker
 USER 65532:65532
 CMD ["node", "dist/main.js"]

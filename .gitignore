@@ -26,3 +26,6 @@ renders/
 .venv/
 spikes/out/
 spikes/.cache/
+
+# Python bytecode (the voice scripts)
+__pycache__/

@@ -255,6 +255,15 @@ scale), clamped to Kokoro's natural 0.8–1.5. Sentence ends keep ≈ 0.2 s; the
 pause nearest each section change is drawn out to 360 ms with digital
 silence, under FR-VO-2's 0.4 s.
 
+Tech words (V1-29b, from the same review): `apps/worker/voice/lexicon.json`
+maps words to Kokoro phonemes per language. English uses misaki's inline
+pronunciations (`[word](/phonemes/)`). French goes through espeak, which has
+none, so the voice script phonemizes the text around each listed word and
+puts in the word's phonemes itself (_git_ /ɡit/, not "jee"). A key with two
+or more capitals (`JSON`, `ES`) matches only as written; any other key
+matches in any case. Captions keep the script's spelling: only the speech
+changes. `voice/phonemes.py <lang> <text>` shows what Kokoro will say.
+
 `trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:
 repositories created in the last 7 days, by stars, since GitHub has no
