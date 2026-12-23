@@ -1,7 +1,7 @@
 import type { SceneBounds, SceneResolver } from "@media/schema";
 import { z } from "zod";
 import type { SceneDefinition } from "./scene.js";
-import { avatarTalk } from "./scenes/avatar-talk.js";
+import { avatarTalk, avatarTalk2 } from "./scenes/avatar-talk.js";
 import { bigNumber } from "./scenes/big-number.js";
 import { bulletList } from "./scenes/bullet-list.js";
 import { codeSnippet } from "./scenes/code-snippet.js";
@@ -30,6 +30,7 @@ export const SCENES: readonly SceneDefinition[] = [
   avatarTalk,
   terminal,
   logoCallout,
+  avatarTalk2,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>
@@ -57,14 +58,19 @@ export interface CatalogueEntry {
 }
 
 /**
- * The scenes an agent may use. Avatar scenes only when the channel has an
- * avatar (FR-AV-2): without one they are left out.
+ * The scenes an agent may use: the latest version of each. Avatar scenes
+ * only when the channel has an avatar (FR-AV-2): without one they are left out.
  */
 export function catalogueForAgent(
   scenes: readonly SceneDefinition[] = SCENES,
   { avatar = false }: { avatar?: boolean } = {},
 ): CatalogueEntry[] {
+  // Older versions stay for the videos that use them; agents get the latest.
+  const latest = new Map<string, number>();
+  for (const s of scenes)
+    latest.set(s.key, Math.max(s.version, latest.get(s.key) ?? 0));
   return scenes
+    .filter((s) => s.version === latest.get(s.key))
     .filter((s) => s.requires !== "avatar" || avatar)
     .map((s) => ({
       scene: refOf(s),

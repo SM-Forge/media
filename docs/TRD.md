@@ -185,7 +185,9 @@ Every scene exports:
   `logo-callout@1` shows a tool's real logo (ADR-M12). `code-snippet@1` stays
   for source code, and `icon-callout@1` for generic icons.
 - An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
-  never the source code.
+  never the source code, and only the latest version of each scene. Older
+  versions stay in the library so the videos that use them still render
+  (ADR-M3).
 - **Avatar scenes (V11-02a, FR-AV-2)** declare `requires: "avatar"`. The
   catalogue lists them only for a channel with an avatar. The avatar's look
   is data (`AvatarLook` in `@media/schema`, every colour included), drawn once
@@ -197,6 +199,11 @@ Every scene exports:
   2 frames before speech ([T3](phase0/T3.md)). The voice output carries them
   (`mouthCues`), and so does the Storyboard. Without them (an older take), the
   cues come from the caption words.
+- **Captions never cover the presenter's face (V11-02d).** `avatar-talk@2`
+  draws the presenter in a portrait window that ends at least 780 px above
+  the bottom: the largest safe-zone bottom (420 px) plus two caption lines.
+  In `@1` the bust stood on the bottom edge and the captions ran over its
+  mouth.
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
   `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
   look from the seed in the brand's colours, and stores it, so a later brand

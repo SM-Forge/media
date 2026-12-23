@@ -10,6 +10,7 @@ import { Thumbnail } from "@remotion/player";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test } from "vitest";
+import { CAPTION_CLEARANCE } from "../src/scenes/avatar-talk.js";
 import {
   CAPTION_MAX_PX,
   CAPTION_MIN_PX,
@@ -170,6 +171,23 @@ describe("the avatar in a storyboard (V11-02a)", () => {
     ).toContain(look.skin);
     // 3000 ms: after the last word, the mouth rests.
     expect(svg(await frame(withAvatar(), 90, look)).dataset.mouth).toBe("X");
+  });
+
+  test("avatar-talk@2 keeps the face above the captions (issue 111)", async () => {
+    for (const headline of [null, "Here is the trick"]) {
+      const sb = withAvatar();
+      sb.scenes[1] = {
+        ...sb.scenes[1]!,
+        scene: "avatar-talk@2",
+        props: { headline },
+      };
+      const el = await frame(sb, 36, look);
+      const window = el.querySelector<HTMLElement>("[data-avatar-window]")!;
+      const bottom =
+        240 + (headline ? 220 : 0) + parseFloat(window.style.height);
+      expect(bottom).toBeLessThanOrEqual(1920 - CAPTION_CLEARANCE);
+      expect(svg(el).dataset.mouth).not.toBe("X");
+    }
   });
 
   test("the take's mouth cues win over the words (V11-02b)", async () => {
