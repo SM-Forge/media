@@ -12,6 +12,8 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   maxMs: number;
   /** For the agent's catalogue: what the scene shows and when to use it. */
   description: string;
+  /** Only for channels that have it: `avatar` scenes need the channel's avatar (FR-AV-2). */
+  requires?: "avatar";
   /** Valid props used by previews, contract and snapshot tests (TS-2, TS-3). */
   defaultProps: z.infer<S>;
 }

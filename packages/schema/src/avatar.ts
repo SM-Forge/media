@@ -1,0 +1,119 @@
+import { z } from "zod";
+
+// The channel's avatar (PRD FR-AV-1, V11-02): a 2D vector character whose
+// look is data, so it stays identical across the channel's videos, and whose
+// mouth follows lip-sync cues.
+
+/**
+ * Rhubarb Lip Sync's mouth shapes (TRD §2): A closed (M, B, P), B slightly
+ * open (most consonants), C open (E), D wide open (A), E rounded (O),
+ * F puckered (U, W), G upper teeth on the lip (F, V), H tongue up (L),
+ * X at rest.
+ */
+export const MOUTH_SHAPES = [
+  "A",
+  "B",
+  "C",
+  "D",
+  "E",
+  "F",
+  "G",
+  "H",
+  "X",
+] as const;
+export const MouthShape = z.enum(MOUTH_SHAPES);
+export type MouthShape = z.infer<typeof MouthShape>;
+
+/** One mouth shape over a span of the take, in ms from its start. */
+export const MouthCue = z
+  .strictObject({
+    startMs: z.number().int().min(0),
+    endMs: z.number().int().min(1),
+    shape: MouthShape,
+  })
+  .refine((c) => c.endMs > c.startMs, "a cue ends after it starts");
+export type MouthCue = z.infer<typeof MouthCue>;
+
+const Hex = z.string().regex(/^#[0-9a-f]{6}$/, "a colour as #rrggbb");
+
+export const HAIR_STYLES = ["short", "curly", "long", "bun", "bald"] as const;
+
+/** How the avatar looks. Every colour is here: scenes never invent one (TRD §4.4). */
+export const AvatarLook = z.strictObject({
+  /** ❓ OWNER (FR-AV-1) head only, or head and shoulders. */
+  framing: z.enum(["head", "bust"]),
+  skin: Hex,
+  hair: Hex,
+  hairStyle: z.enum(HAIR_STYLES),
+  glasses: z.boolean(),
+  beard: z.boolean(),
+  /** The shirt; the channel's accent colour by default. */
+  shirt: Hex,
+  /** Lines, pupils and the inside of the mouth; the brand's text colour by default. */
+  ink: Hex,
+  /** Teeth and eye highlights. */
+  light: Hex,
+});
+export type AvatarLook = z.infer<typeof AvatarLook>;
+
+/** Skin tones from light to deep; the generator picks one. */
+export const SKIN_TONES = [
+  "#f6d7bf",
+  "#eac4a3",
+  "#d9a77c",
+  "#b97f55",
+  "#8d5a3b",
+  "#5f3a26",
+] as const;
+
+export const HAIR_COLOURS = [
+  "#1f1a17",
+  "#3b2a20",
+  "#6a4529",
+  "#a8743f",
+  "#d8b16a",
+  "#8b8f96",
+] as const;
+
+/** FNV-1a, then mulberry32: the same seed always gives the same draws. */
+function draws(seed: string): () => number {
+  let h = 0x811c9dc5;
+  for (const c of seed) {
+    h ^= c.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193);
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const pick = <T>(next: () => number, options: readonly T[]): T =>
+  options[Math.floor(next() * options.length)]!;
+
+/**
+ * A look drawn from a seed (the channel's slug, say) and the brand's
+ * colours: the owner asked for a random look first, refined later (#44).
+ * The same seed and colours always give the same look.
+ */
+export function generateLook(
+  seed: string,
+  colours: { accent: string; fg: string },
+): AvatarLook {
+  const next = draws(seed);
+  return AvatarLook.parse({
+    framing: "bust",
+    skin: pick(next, SKIN_TONES),
+    hair: pick(next, HAIR_COLOURS),
+    hairStyle: pick(next, HAIR_STYLES),
+    glasses: next() < 0.4,
+    beard: next() < 0.3,
+    shirt: colours.accent.toLowerCase(),
+    ink: colours.fg.toLowerCase(),
+    light: "#ffffff",
+  });
+}

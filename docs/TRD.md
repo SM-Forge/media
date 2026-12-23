@@ -177,6 +177,13 @@ Every scene exports:
   hardcode them.
 - An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
   never the source code.
+- **Avatar scenes (V11-02a, FR-AV-2)** declare `requires: "avatar"`. The
+  catalogue lists them only for a channel with an avatar. The avatar's look
+  is data (`AvatarLook` in `@media/schema`, every colour included), drawn once
+  from a seed and the brand by `generateLook`. Its mouth uses Rhubarb's nine
+  shapes (A–H, X) on the take's clock: `StoryboardVideo` gives each scene its
+  start time. Until lip-sync data exists (V11-02b), the mouth cues come from
+  the caption words.
 
 ## 5. Data model (Drizzle; key fields only)
 
