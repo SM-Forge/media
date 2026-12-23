@@ -15,6 +15,7 @@ import {
   VideoStatus,
   type AgentId,
   type BrandKit,
+  type ChannelAvatar,
   type Mode as ModeT,
   type Platform,
   type StepFailure,
@@ -100,7 +101,7 @@ export const channel = pgTable("channel", {
   styleMd: text("style_md").notNull().default(""),
   ctaKeyword: text("cta_keyword").notNull(),
   voice: jsonb("voice").$type<VoiceConfig>().notNull(),
-  avatar: jsonb("avatar").$type<null>(),
+  avatar: jsonb("avatar").$type<ChannelAvatar | null>(),
   agentOrder: text("agent_order").array().$type<AgentId[]>().notNull(),
   defaultModes: jsonb("default_modes")
     .$type<Partial<Record<StepKindT, ModeT>>>()

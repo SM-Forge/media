@@ -30,7 +30,10 @@ export function storyboardHandler(runners: Runners) {
     const { output } = await runAgent(runners, input.agentOrder, {
       kind: "storyboard",
       prompt: withLastFailure(
-        storyboardPrompt(input, catalogueForAgent()),
+        storyboardPrompt(
+          input,
+          catalogueForAgent(undefined, { avatar: input.avatar }),
+        ),
         job,
       ),
       cwd: ctx.workdir,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AvatarLook } from "./avatar.js";
 import { BrandKit } from "./channel.js";
 import { Id } from "./common.js";
 import { StoryboardPlan } from "./plan.js";
@@ -32,6 +33,8 @@ export const FinalInput = z.strictObject({
   script: ScriptOutput,
   voice: VoiceOutput,
   brandKit: BrandKit,
+  /** The channel's avatar, for avatar scenes (FR-AV-1, V11-02c). */
+  avatar: AvatarLook.nullable().default(null),
   zone: z.strictObject({
     top: z.number().int().min(0),
     bottom: z.number().int().min(0),

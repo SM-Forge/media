@@ -52,6 +52,8 @@ export interface SceneBounds {
   minMs: number;
   maxMs: number;
   propsSchema: z.ZodType;
+  /** "avatar": the scene draws the channel's avatar (FR-AV-2). */
+  requires?: "avatar";
 }
 export type SceneResolver = (ref: string) => SceneBounds | undefined;
 

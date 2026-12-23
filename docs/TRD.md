@@ -197,6 +197,13 @@ Every scene exports:
   2 frames before speech ([T3](phase0/T3.md)). The voice output carries them
   (`mouthCues`), and so does the Storyboard. Without them (an older take), the
   cues come from the caption words.
+- **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
+  `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
+  look from the seed in the brand's colours, and stores it, so a later brand
+  change does not change the presenter. With an avatar, the storyboard input
+  has `avatar: true` (the avatar scenes are offered, and a plan that uses one
+  without an avatar is refused), the voice input `lipSync: true`, and the final
+  input and the preview the look. Channel export and import keep it.
 
 ## 5. Data model (Drizzle; key fields only)
 

@@ -71,6 +71,7 @@ export function storyboardInput({
     captionStyle: channel.brandKit.captionStyle,
     agentOrder: channel.agentOrder,
     comment: null,
+    avatar: channel.avatar !== null,
   };
 }
 
@@ -85,6 +86,8 @@ export function voiceInput({ channel, approved }: InputContext): VoiceInput {
     // V1-29a: the STYLE.md pace, and a beat at each section change.
     pace: paceFromStyle(channel.styleMd) ?? DEFAULT_PACE,
     beats: narrationBeats(script),
+    // V11-02c: mouth shapes for the avatar scenes, only when there is an avatar.
+    ...(channel.avatar ? { lipSync: true } : {}),
   };
 }
 
@@ -110,6 +113,7 @@ export function finalInput({ channel, approved }: InputContext): FinalInput {
     script: ScriptOutput.parse(approved.script?.output),
     voice: VoiceOutput.parse(approved.voice?.output),
     brandKit: channel.brandKit,
+    avatar: channel.avatar?.look ?? null,
     zone: safeZoneFor(channel.platforms),
   };
 }

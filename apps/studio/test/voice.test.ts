@@ -251,6 +251,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       script: worker("script/en-script"),
       voice: take(assetId),
       brandKit: expect.objectContaining({ captionStyle: "pop" }),
+      avatar: null,
       zone: { top: 260, bottom: 420, left: 90, right: 150 },
     });
 

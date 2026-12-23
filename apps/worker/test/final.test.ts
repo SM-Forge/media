@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Exec, ProcessRequest } from "@media/agents";
 import { DEFAULT_BRAND_KIT } from "@media/scenes";
 import {
+  generateLook,
   narration,
   StoryboardOutput,
   type ClaimedJob,
@@ -209,6 +210,7 @@ describe("the final job", () => {
     expect(props.storyboard.scenes).toHaveLength(12);
     expect(props.storyboard.scenes.at(-1)!.endMs).toBe(42_106);
     expect(props.zone).toEqual(input.zone);
+    expect(props.avatar).toBeNull();
     expect(requests[0]!.output).toBe(join(workdir, "render.mp4"));
     expect(exec.calls[0]!.args).toEqual(
       expect.arrayContaining([
@@ -241,6 +243,21 @@ describe("the final job", () => {
     expect(calls.upload).toEqual([
       ["http://storage/put", MP4.byteLength, "video/mp4"],
     ]);
+  });
+
+  test("the channel's avatar reaches the render (FR-AV-1, V11-02c)", async () => {
+    const requests: RenderRequest[] = [];
+    const look = generateLook("presenter", {
+      accent: "#3d5afe",
+      fg: "#16181d",
+    });
+    await finalHandler({
+      exec: tools(),
+      render: async (r) => {
+        requests.push(r);
+      },
+    })(job({ ...input, avatar: look }), ctx(studio().client));
+    expect(requests[0]!.inputProps.avatar).toEqual(look);
   });
 
   test("a failed render is tried once more; two failures fail the job", async () => {

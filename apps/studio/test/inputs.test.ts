@@ -1,0 +1,83 @@
+import { readFileSync } from "node:fs";
+import { generateLook, type ChannelAvatar } from "@media/schema";
+import { describe, expect, test } from "vitest";
+import type { channel } from "../src/db/schema.js";
+import {
+  finalInput,
+  storyboardInput,
+  voiceInput,
+  type InputContext,
+} from "../src/pipeline/inputs.js";
+import { channelInput } from "./helpers/fixtures.js";
+
+// V11-02c (FR-AV-1, FR-AV-2): a channel's avatar reaches the storyboard (its
+// scenes are offered), the voice (mouth shapes) and the final render (the look).
+
+const worker = (path: string): unknown =>
+  JSON.parse(
+    readFileSync(
+      new URL(`../../worker/test/fixtures/${path}.json`, import.meta.url),
+      "utf8",
+    ),
+  );
+
+const CHANNEL = "6f1c1b7e-0000-4000-8000-0000000000c1";
+const AVATAR: ChannelAvatar = {
+  seed: "presenter",
+  look: generateLook("presenter", { accent: "#7ee787", fg: "#f5f7fa" }),
+};
+
+function context(avatar: ChannelAvatar | null): InputContext {
+  const row = {
+    ...channelInput(),
+    id: CHANNEL,
+    topicSources: [],
+    avatar,
+    archivedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as typeof channel.$inferSelect;
+  const plan = worker("storyboard/plan") as { plan: object };
+  return {
+    video: {
+      id: "6f1c1b7e-0000-4000-8000-0000000000f1",
+      channelId: CHANNEL,
+      title: "Git aliases",
+      topic: { type: "text", text: "git aliases" },
+    },
+    channel: row,
+    approved: {
+      script: { version: 1, output: worker("script/en-script") },
+      storyboard: {
+        version: 1,
+        output: { ...plan, plan: { ...plan.plan, channelId: CHANNEL } },
+      },
+      voice: {
+        version: 1,
+        output: {
+          audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
+          durationMs: 42_106,
+          integratedLufs: -14.3,
+          longestGapMs: 357,
+          words: [{ text: "Three", startMs: 10, endMs: 340, highlight: false }],
+        },
+      },
+    },
+  };
+}
+
+describe("step inputs and the channel's avatar (V11-02c)", () => {
+  test("with an avatar: avatar scenes offered, a lip-synced take, the look rendered", () => {
+    const ctx = context(AVATAR);
+    expect(storyboardInput(ctx).avatar).toBe(true);
+    expect(voiceInput(ctx).lipSync).toBe(true);
+    expect(finalInput(ctx).avatar).toEqual(AVATAR.look);
+  });
+
+  test("without one: none of it", () => {
+    const ctx = context(null);
+    expect(storyboardInput(ctx).avatar).toBe(false);
+    expect(voiceInput(ctx)).not.toHaveProperty("lipSync");
+    expect(finalInput(ctx).avatar).toBeNull();
+  });
+});

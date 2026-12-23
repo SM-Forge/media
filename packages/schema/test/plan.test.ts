@@ -92,6 +92,24 @@ describe("storyboard plan rules", () => {
     ]);
   });
 
+  test("avatar scenes only for a channel with an avatar (FR-AV-2, V11-02c)", () => {
+    const withAvatar: SceneResolver = (ref) =>
+      ref === "avatar-talk@1"
+        ? {
+            minMs: 1500,
+            maxMs: 6000,
+            propsSchema: z.unknown(),
+            requires: "avatar",
+          }
+        : library(ref);
+    const p = plan();
+    p.plan.scenes[2]!.scene = "avatar-talk@1";
+    expect(planIssues(p, input, withAvatar).map((i) => i.message)).toEqual([
+      "scene s3 uses avatar-talk@1, an avatar scene; the channel has no avatar",
+    ]);
+    expect(planIssues(p, { ...input, avatar: true }, withAvatar)).toEqual([]);
+  });
+
   test("a scene request's closest scene is used in its section", () => {
     const p = plan();
     p.sceneRequests[0]!.section = 5;

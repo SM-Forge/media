@@ -142,6 +142,7 @@ describe("storyboard step (FR-SB-1, FR-SB-2)", () => {
       captionStyle: "pop",
       agentOrder: ["claude-cli", "codex-cli"],
       comment: null,
+      avatar: false,
     });
 
     // The Studio holds the plan to the script: a section with no scene is refused.
