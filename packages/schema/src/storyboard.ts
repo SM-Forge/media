@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MouthCue } from "./avatar.js";
 import { Language, SceneRef } from "./common.js";
+import { SECTION_KINDS } from "./steps.js";
 
 /** Bumped on breaking changes; old storyboards keep validating (packages/schema AGENTS.md). */
 export const STORYBOARD_SCHEMA_VERSION = 1 as const;
@@ -37,6 +38,15 @@ export const StoryboardShape = z.strictObject({
   captions: z.strictObject({
     style: z.string().min(1),
     words: z.array(CaptionWord),
+    /** When each script section starts, for the headline style's labels (V11-02g). */
+    sections: z
+      .array(
+        z.strictObject({
+          kind: z.enum(SECTION_KINDS),
+          startMs: z.number().int().min(0),
+        }),
+      )
+      .optional(),
   }),
   scenes: z.array(SceneUse).min(1),
   /** The take's lip-sync cues, for avatar scenes (V11-02b); without them the mouth follows the words. */

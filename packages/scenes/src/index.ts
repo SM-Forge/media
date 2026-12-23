@@ -1,5 +1,7 @@
 // The Remotion scene library (TRD §4.4): global scope, code, versioned.
 export {
+  ACCENT_SERIF,
+  ACCENT_SERIF_CSS,
   BrandProvider,
   DEFAULT_BRAND_KIT,
   fade,
@@ -32,6 +34,7 @@ export { contrast, logoColour } from "./scenes/logo-callout.js";
 export { terminalTimeline } from "./scenes/terminal.js";
 export {
   FULL_LAYOUT,
+  layoutFor,
   LayoutProvider,
   PRESENTER_CAPTION_BOTTOM,
   PRESENTER_HEIGHT,
@@ -43,6 +46,11 @@ export {
   Captions,
   captionAt,
   captionFontSize,
+  HEADLINE_BAND,
+  headlineAt,
+  headlineFontSize,
+  headlinePhrases,
+  sectionLabel,
 } from "./captions.js";
 export {
   StoryboardVideo,

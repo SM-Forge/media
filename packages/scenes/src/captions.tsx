@@ -1,6 +1,12 @@
-import { captionStyle, type CaptionWord, type SafeZone } from "@media/schema";
+import {
+  captionStyle,
+  type CaptionWord,
+  type Language,
+  type SafeZone,
+  type Storyboard,
+} from "@media/schema";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import { useBrand } from "./brand.js";
+import { ACCENT_SERIF_CSS, useBrand } from "./brand.js";
 
 /** What is on screen at `ms`: the group of `maxWords` holding the word being spoken, and which one it is. */
 export function captionAt(
@@ -50,6 +56,31 @@ export function captionFontSize(
  * the caption style's number of words, inside the safe zone (TRD §8).
  */
 export function Captions({
+  words,
+  style,
+  zone,
+  sections,
+  language = "en",
+}: {
+  words: readonly CaptionWord[];
+  style: string;
+  zone: SafeZone;
+  sections?: Storyboard["captions"]["sections"];
+  language?: Language;
+}) {
+  if (captionStyle(style).position === "top")
+    return (
+      <HeadlineCaptions
+        words={words}
+        zone={zone}
+        sections={sections ?? []}
+        language={language}
+      />
+    );
+  return <BottomCaptions words={words} style={style} zone={zone} />;
+}
+
+function BottomCaptions({
   words,
   style,
   zone,
@@ -118,6 +149,168 @@ export function Captions({
             </span>
           );
         })}
+      </div>
+    </AbsoluteFill>
+  );
+}
+
+/** The headline band's height under the safe zone's top: label and three lines (V11-02g). */
+export const HEADLINE_BAND = 300;
+export const HEADLINE_MAX_PX = 68;
+export const HEADLINE_MIN_PX = 44;
+
+/** The words in phrases: a phrase ends on . ! ? or :, or after `maxWords`. */
+export function headlinePhrases(
+  words: readonly CaptionWord[],
+  maxWords: number,
+): [number, number][] {
+  const phrases: [number, number][] = [];
+  let start = 0;
+  words.forEach((w, i) => {
+    if (/[.!?:]["»”)]*$/.test(w.text) || i - start + 1 >= maxWords) {
+      phrases.push([start, i + 1]);
+      start = i + 1;
+    }
+  });
+  if (start < words.length) phrases.push([start, words.length]);
+  return phrases;
+}
+
+/** What the headline shows at `ms`: the phrase being spoken and how many of its words are said. */
+export function headlineAt(
+  words: readonly CaptionWord[],
+  ms: number,
+  maxWords: number,
+): { from: number; to: number; said: number } | undefined {
+  const spoken = words.findIndex((w) => ms >= w.startMs && ms < w.endMs);
+  const index =
+    spoken >= 0 ? spoken : words.findLastIndex((w) => w.endMs <= ms);
+  if (index < 0) return undefined;
+  const [from, to] = headlinePhrases(words, maxWords).find(
+    ([a, b]) => index >= a && index < b,
+  )!;
+  return { from, to, said: index - from + 1 };
+}
+
+const SECTION_LABELS: Record<Language, Record<string, string>> = {
+  en: {
+    hook: "hook",
+    context: "context",
+    point: "point",
+    outcome: "result",
+    cta: "your turn",
+  },
+  fr: {
+    hook: "accroche",
+    context: "contexte",
+    point: "point",
+    outcome: "résultat",
+    cta: "à vous",
+  },
+};
+
+/** The section label at `ms`, such as `// 01 — hook`. */
+export function sectionLabel(
+  sections: NonNullable<Storyboard["captions"]["sections"]>,
+  ms: number,
+  language: Language,
+): string | undefined {
+  const k = sections.findLastIndex((s) => s.startMs <= ms);
+  if (k < 0) return undefined;
+  const kind = sections[k]!.kind;
+  const name = SECTION_LABELS[language]?.[kind] ?? kind;
+  return `// ${String(k + 1).padStart(2, "0")} — ${name}`;
+}
+
+/** Shrinks the headline until the phrase fits three lines of `width` px. */
+export function headlineFontSize(
+  words: readonly string[],
+  width: number,
+): number {
+  const chars = Math.max(1, words.join(" ").length);
+  const size = (2.7 * width) / (chars * 0.55);
+  return Math.max(HEADLINE_MIN_PX, Math.min(HEADLINE_MAX_PX, Math.floor(size)));
+}
+
+function HeadlineCaptions({
+  words,
+  zone,
+  sections,
+  language,
+}: {
+  words: readonly CaptionWord[];
+  zone: SafeZone;
+  sections: NonNullable<Storyboard["captions"]["sections"]>;
+  language: Language;
+}) {
+  const b = useBrand();
+  const frame = useCurrentFrame();
+  const { fps, width } = useVideoConfig();
+  const ms = (frame / fps) * 1000;
+  const shown = headlineAt(words, ms, captionStyle("headline").maxWords);
+  if (!shown) return null;
+  const phrase = words.slice(shown.from, shown.to);
+  const inner = width - zone.left - zone.right;
+  const fontSize = headlineFontSize(
+    phrase.map((w) => w.text),
+    inner,
+  );
+  const label = sectionLabel(sections, ms, language);
+  return (
+    <AbsoluteFill
+      data-caption-zone=""
+      data-caption-style="headline"
+      style={{
+        justifyContent: "flex-start",
+        alignItems: "flex-start",
+        padding: `${zone.top}px ${zone.right}px 0 ${zone.left}px`,
+      }}
+    >
+      {label && (
+        <div
+          data-section-label=""
+          style={{
+            fontFamily: b.mono,
+            fontSize: 30,
+            color: b.palette.muted,
+            marginBottom: 18,
+          }}
+        >
+          {label}
+        </div>
+      )}
+      <div
+        style={{
+          maxWidth: inner,
+          fontFamily: b.font,
+          fontSize,
+          fontWeight: 600,
+          lineHeight: 1.15,
+          color: b.palette.fg,
+        }}
+      >
+        {phrase.map((w, i) => (
+          <span
+            key={`${w.startMs}-${i}`}
+            data-said={i < shown.said ? "true" : "false"}
+            style={{
+              color: i < shown.said ? b.palette.fg : b.palette.muted,
+              opacity: i < shown.said ? 1 : 0.45,
+              ...(w.highlight
+                ? {
+                    fontFamily: ACCENT_SERIF_CSS,
+                    fontStyle: "italic",
+                    fontWeight: 400,
+                    fontSize: "1.12em",
+                    color: i < shown.said ? b.palette.accent : b.palette.muted,
+                  }
+                : {}),
+            }}
+          >
+            {w.text}
+            {i < phrase.length - 1 ? " " : ""}
+          </span>
+        ))}
       </div>
     </AbsoluteFill>
   );

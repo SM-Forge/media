@@ -1,5 +1,6 @@
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import monoUrl from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2";
+import serifItalicUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2";
 import { useState, type FC } from "react";
 import {
   cancelRender,
@@ -8,15 +9,19 @@ import {
   delayRender,
   registerRoot,
 } from "remotion";
-import { generateLook } from "@media/schema";
+import { generateLook, type Storyboard } from "@media/schema";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
   BrandProvider,
+  ACCENT_SERIF,
   DEFAULT_BRAND_KIT,
   LayoutProvider,
   PRESENTER_HEIGHT,
   SCENES,
+  sceneByRef,
+  StoryboardVideo,
+  type StoryboardVideoProps,
 } from "../../src/index.js";
 
 // Test-only Remotion root for the snapshot tests (TRD TS-3): one composition
@@ -42,6 +47,10 @@ function useFonts(): void {
       }),
       new FontFace(DEFAULT_BRAND_KIT.mono, `url(${monoUrl})`, {
         weight: "100 800",
+      }),
+      new FontFace(ACCENT_SERIF, `url(${serifItalicUrl})`, {
+        style: "italic",
+        weight: "400",
       }),
     ];
     Promise.all(faces.map((f) => f.load()))
@@ -103,8 +112,77 @@ function Root() {
           ),
         ];
       })}
+      <Headlines />
     </>
   );
+}
+
+/** V11-02g: a whole frame with headline captions, with and without a presenter. */
+export const HEADLINE_IDS = ["headline-v1", "headline-v1-presenter"] as const;
+const w = (
+  text: string,
+  startMs: number,
+  endMs: number,
+  highlight = false,
+) => ({
+  text,
+  startMs,
+  endMs,
+  highlight,
+});
+const HEADLINE_STORYBOARD: Storyboard = {
+  schemaVersion: 1,
+  channelId: "6f1c1b7e-0000-4000-8000-0000000000c1",
+  language: "en",
+  width: 1080,
+  height: 1920,
+  fps: 30,
+  audio: { assetId: "6f1c1b7e-0000-4000-8000-0000000000a1", durationMs: 6000 },
+  captions: {
+    style: "headline",
+    words: [
+      w("Two", 0, 300),
+      w("letters", 300, 700),
+      w("instead", 700, 1100),
+      w("of", 1100, 1250),
+      w("six:", 1250, 1700, true),
+      w("make", 1900, 2200),
+      w("an", 2200, 2300),
+      w("alias.", 2300, 2900, true),
+    ],
+    sections: [{ kind: "hook", startMs: 0 }],
+  },
+  scenes: [
+    {
+      id: "s1",
+      scene: "terminal@1",
+      startMs: 0,
+      endMs: 6000,
+      props: sceneByRef("terminal@1")!.defaultProps,
+    },
+  ],
+};
+
+function Headlines() {
+  return HEADLINE_IDS.map((id) => (
+    <Composition
+      key={id}
+      id={id}
+      component={StoryboardVideo as FC<StoryboardVideoProps>}
+      width={1080}
+      height={1920}
+      fps={30}
+      durationInFrames={180}
+      defaultProps={{
+        storyboard: HEADLINE_STORYBOARD,
+        brandKit: DEFAULT_BRAND_KIT,
+        audioSrc: null,
+        zone: { top: 260, bottom: 420, left: 90, right: 150 },
+        avatar: LOOK,
+        presenter: id.endsWith("-presenter"),
+      }}
+    />
+  ));
 }
 
 registerRoot(Root);

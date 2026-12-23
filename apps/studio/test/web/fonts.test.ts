@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { loadSceneFonts } from "../../src/web/fonts.js";
 
 // V1-19: the preview draws with the scenes' bundled fonts, under the brand kit's names.
-test("registers Inter and JetBrains Mono from the bundled files", () => {
+test("registers Inter, JetBrains Mono and the accent serif from the bundled files", () => {
   const added: { family: string; source: string }[] = [];
   globalThis.FontFace = class {
     constructor(
@@ -16,6 +16,10 @@ test("registers Inter and JetBrains Mono from the bundled files", () => {
     configurable: true,
   });
   loadSceneFonts();
-  expect(added.map((f) => f.family)).toEqual(["Inter", "JetBrains Mono"]);
+  expect(added.map((f) => f.family)).toEqual([
+    "Inter",
+    "JetBrains Mono",
+    "Instrument Serif", // headline captions' accent words (V11-02g)
+  ]);
   expect(added.every((f) => /^url\(.+\.woff2\)$/.test(f.source))).toBe(true);
 });

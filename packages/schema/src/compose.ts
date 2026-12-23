@@ -12,15 +12,23 @@ import type { VoiceOutput } from "./voice.js";
 
 /**
  * PRD FR-RD-3: how captions look, by the channel's `captionStyle`. `pop`
- * puts the current word in an accent pill; `calm` colours it. An unknown
- * name falls back to `pop`.
+ * puts the current word in an accent pill; `calm` colours it; both run at
+ * the bottom. `headline` (V11-02g, the owner's reference on #44) shows the
+ * phrase at the top, word by word, the words still to come greyed out and
+ * the script's highlighted words in an italic serif, under a section label.
+ * An unknown name falls back to `pop`.
  */
 export const CAPTION_STYLES = {
-  pop: { maxWords: 3, highlight: "pill" },
-  calm: { maxWords: 5, highlight: "colour" },
+  pop: { maxWords: 3, highlight: "pill", position: "bottom" },
+  calm: { maxWords: 5, highlight: "colour", position: "bottom" },
+  headline: { maxWords: 12, highlight: "accent", position: "top" },
 } as const satisfies Record<
   string,
-  { maxWords: number; highlight: "pill" | "colour" }
+  {
+    maxWords: number;
+    highlight: "pill" | "colour" | "accent";
+    position: "bottom" | "top";
+  }
 >;
 export type CaptionStyleName = keyof typeof CAPTION_STYLES;
 export type CaptionStyle = (typeof CAPTION_STYLES)[CaptionStyleName];
@@ -184,7 +192,14 @@ export function composeStoryboard(
     height: 1920,
     fps: 30,
     audio: { assetId: voice.audioAssetId, durationMs: voice.durationMs },
-    captions: { style: plan.captions.style, words: voice.words },
+    captions: {
+      style: plan.captions.style,
+      words: voice.words,
+      sections: script.sections.map((s, k) => ({
+        kind: s.kind,
+        startMs: starts[k]!,
+      })),
+    },
     scenes,
     ...(voice.mouthCues ? { mouthCues: voice.mouthCues } : {}),
     ...(plan.music ? { music: plan.music } : {}),

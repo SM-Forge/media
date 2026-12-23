@@ -47,6 +47,13 @@ export function toBrand(kit: BrandKit): Brand {
 
 const BrandContext = createContext<Brand>(toBrand(DEFAULT_BRAND_KIT));
 
+/**
+ * The italic serif of the headline captions' accent words (V11-02g): bundled
+ * from npm (OFL) wherever scenes are drawn, so every machine draws the same.
+ */
+export const ACCENT_SERIF = "Instrument Serif";
+export const ACCENT_SERIF_CSS = `"${ACCENT_SERIF}", Georgia, serif`;
+
 /** Every scene reads colours and fonts from here, never from literals (TRD §4.4). */
 export function BrandProvider({
   kit,

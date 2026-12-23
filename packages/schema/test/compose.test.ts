@@ -160,7 +160,15 @@ describe("composition", () => {
     const p = { ...plan([[0, 1000]]), music: { item: "lofi@1", gainDb: -18 } };
     const { storyboard } = composeStoryboard(p, script, voice);
     expect(storyboard.music).toEqual({ item: "lofi@1", gainDb: -18 });
-    expect(storyboard.captions).toEqual({ style: "pop", words });
+    // With each section's start, for the headline labels (V11-02g).
+    expect(storyboard.captions).toEqual({
+      style: "pop",
+      words,
+      sections: script.sections.map((sec, k) => ({
+        kind: sec.kind,
+        startMs: sectionStarts(script, words)[k],
+      })),
+    });
     expect(storyboard.audio).toEqual({
       assetId: voice.audioAssetId,
       durationMs: 4200,

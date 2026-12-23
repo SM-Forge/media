@@ -84,7 +84,7 @@ describe("new channel", () => {
     await type(field("palette-accent"), "#ff5500");
     await type(field("font"), "Space Grotesk");
     await type(field("radius"), "24");
-    await type(field("captionStyle"), "box");
+    await type(field<HTMLSelectElement>("captionStyle"), "headline");
     await type(field("voice"), "ff_siwis");
     await type(field<HTMLSelectElement>("agentOrder"), "Codex only");
     await type(field<HTMLSelectElement>("mode-script"), "auto");
@@ -111,7 +111,7 @@ describe("new channel", () => {
     expect(created.brandKit).toMatchObject({
       font: "Space Grotesk",
       radius: 24,
-      captionStyle: "box",
+      captionStyle: "headline",
       palette: { accent: "#ff5500" },
     });
     expect(field("slug").readOnly).toBe(true);
@@ -259,6 +259,25 @@ describe("existing channel", () => {
       expect(text()).toContain("Cloned voice (chatterbox, 1 samples)"),
     );
     expect(document.querySelector('[name="voice"]')).toBeNull();
+  });
+
+  test("the caption styles are offered, and an unknown one is kept (V11-02g)", async () => {
+    const c = await api.createChannel(
+      settings("old-style", {
+        brandKit: { ...NEW_CHANNEL.brandKit, captionStyle: "box" },
+      }),
+    );
+    await render(api, `/channels/${c.id}`);
+    await until(() => expect(field("captionStyle")).toBeTruthy());
+    const select = field<HTMLSelectElement>("captionStyle");
+    expect(select.value).toBe("box");
+    expect([...select.options].map((o) => o.value)).toEqual([
+      "box",
+      "pop",
+      "calm",
+      "headline",
+    ]);
+    expect(select.options[0]!.text).toBe("box (shown as Pop)");
   });
 
   test("archive, restore, then delete after a confirmation", async () => {
