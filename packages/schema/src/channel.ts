@@ -37,6 +37,9 @@ export const BrandKit = z.strictObject({
 });
 export type BrandKit = z.infer<typeof BrandKit>;
 
+export const CLONE_DELIVERIES = ["native", "clone"] as const;
+export type CloneDelivery = (typeof CLONE_DELIVERIES)[number];
+
 /** PRD FR-VO-1: a library AI voice or the owner's clone (always polished, FR-VO-2). */
 export const VoiceConfig = z.discriminatedUnion("source", [
   z.strictObject({
@@ -48,6 +51,12 @@ export const VoiceConfig = z.discriminatedUnion("source", [
     source: z.literal("clone"),
     engine: z.string().min(1),
     sampleAssetIds: z.array(Id).min(1),
+    /**
+     * FR-VO-4, `en` channels only: `native` (the default, the owner's pick
+     * after T1/T2) speaks with a native English voice, then gives it the
+     * owner's timbre; `clone` speaks with the owner's clone directly.
+     */
+    delivery: z.enum(CLONE_DELIVERIES).optional(),
   }),
 ]);
 export type VoiceConfig = z.infer<typeof VoiceConfig>;

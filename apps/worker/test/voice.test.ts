@@ -19,6 +19,9 @@ import {
   alignToScript,
   checkVoice,
   createHandlers,
+  FRENCH_RESPELLINGS,
+  respell,
+  sentenceLines,
   GAP_CUT_S,
   gpuCheck,
   JobFailure,
@@ -229,11 +232,33 @@ describe("voices (FR-VO-1, ADR-M7)", () => {
       engine,
       voice,
     });
-    expect(checkVoice(lib("af_heart"), "en")).toBe("af_heart");
-    expect(checkVoice(lib("ff_siwis"), "fr")).toBe("ff_siwis");
-    expect(() =>
-      checkVoice({ source: "clone", engine: "chatterbox" }, "fr"),
-    ).toThrow("cloned voices come with V1-27");
+    expect(checkVoice(lib("af_heart"), "en")).toEqual({
+      kind: "library",
+      voice: "af_heart",
+    });
+    expect(checkVoice(lib("ff_siwis"), "fr")).toMatchObject({
+      voice: "ff_siwis",
+    });
+    // V1-27b: the owner's clone, on macos-gpu only (ADR-M7).
+    const clone = { ...CLONE, sampleAssetIds: [SAMPLE] };
+    expect(checkVoice(clone, "en")).toEqual({
+      kind: "clone",
+      delivery: "native",
+      sampleAssetIds: [SAMPLE],
+    });
+    expect(checkVoice({ ...clone, delivery: "clone" }, "en")).toMatchObject({
+      delivery: "clone",
+    });
+    // French is always the direct clone (FR-VO-3).
+    expect(checkVoice({ ...clone, delivery: "native" }, "fr")).toMatchObject({
+      delivery: "clone",
+    });
+    expect(() => checkVoice({ ...clone, engine: "xtts" }, "fr")).toThrow(
+      "the clone engine xtts is not available; cloned voices use chatterbox (ADR-M7)",
+    );
+    expect(() => checkVoice(clone, "fr", "linux-cpu")).toThrow(
+      "cloned voices run on macos-gpu only (ADR-M7); this worker is linux-cpu",
+    );
     expect(() => checkVoice(lib("x", "piper"), "en")).toThrow(
       "the voice engine piper is not available",
     );
@@ -316,6 +341,12 @@ describe("running tools", () => {
   });
 });
 
+const SAMPLE = "6f1c1b7e-0000-4000-8000-0000000000b1";
+const CLONE = {
+  source: "clone" as const,
+  engine: "chatterbox",
+  sampleAssetIds: [SAMPLE],
+};
 const VOICE = {
   source: "library",
   engine: "kokoro",
@@ -341,9 +372,10 @@ const TAKE = new TextEncoder().encode("RIFF a polished take");
 
 /** The Studio side of an upload, recorded. */
 function studio() {
-  const calls: { create: unknown[]; upload: unknown[] } = {
+  const calls: { create: unknown[]; upload: unknown[]; download: string[] } = {
     create: [],
     upload: [],
+    download: [],
   };
   const client = {
     createAsset: async (request: unknown) => {
@@ -352,6 +384,11 @@ function studio() {
     },
     upload: async (url: string, body: Uint8Array, mime: string) => {
       calls.upload.push([url, body.byteLength, mime]);
+    },
+    assetUrl: async (assetId: string) => `http://storage/get/${assetId}`,
+    download: async (url: string) => {
+      calls.download.push(url);
+      return new TextEncoder().encode("a sample");
     },
   } as unknown as StudioClient;
   return { client, calls };
@@ -378,6 +415,14 @@ function replay(
     }
     if (command === "ffmpeg" && args.at(-1) === "take.wav")
       await writeFile(join(cwd, "take.wav"), TAKE);
+    // Kokoro with a parts folder (V1-27b): one WAV per sentence line.
+    if (
+      command === "uv" &&
+      args.some((a) => a.endsWith("kokoro_tts.py")) &&
+      args.length > 12
+    )
+      for (const n of ["00", "01", "02"])
+        await writeFile(join(cwd, args.at(-1)!, `${n}.wav`), TAKE);
     if (command === "ffmpeg" && args.at(-1) === "beats.wav")
       await writeFile(join(cwd, "beats.wav"), TAKE);
     if (command === "rhubarb") {
@@ -851,6 +896,192 @@ describe("the voice job", () => {
     expect(
       createHandlers({}, { exec: replay(), whisperModel: undefined }),
     ).toHaveProperty("voice");
+  });
+});
+
+describe("the owner's clone (V1-27b, ADR-M7)", () => {
+  const clone = (language: "en" | "fr", over: Partial<VoiceInput> = {}) =>
+    voiceInput({
+      language,
+      voice: { ...CLONE, sampleAssetIds: [SAMPLE, ASSET] },
+      ...over,
+    });
+  const run = async (input: unknown, exec = replay()) => {
+    const { client, calls } = studio();
+    const result = await voiceHandler({
+      exec,
+      whisperModel: "/models/ggml-small.bin",
+      voiceProject: "/app/voice",
+      cloneProject: "/app/clone",
+    })(job(input), ctx(client));
+    const steps = exec.calls.map((c) =>
+      c.command === "uv"
+        ? `uv ${c.args.at(7)!.split("/").at(-1)} ${c.args[8]}`
+        : `${c.command} ${c.args.at(-1)}`,
+    );
+    return { exec, calls, steps, output: VoiceOutput.parse(result.output) };
+  };
+
+  test("French: the samples, the reference, then the respelled text in the clone", async () => {
+    const text = "Git garde ton commit. Puis HEAD bouge, et les Commits aussi.";
+    const { exec, calls, steps, output } = await run(clone("fr", { text }));
+    expect(calls.download).toEqual([
+      `http://storage/get/${SAMPLE}`,
+      `http://storage/get/${ASSET}`,
+    ]);
+    expect(steps.slice(0, 5)).toEqual([
+      "ffmpeg sample-0.wav",
+      "ffmpeg sample-1.wav",
+      `uv chatterbox_clone.py ref`,
+      `uv chatterbox_clone.py tts`,
+      "ffmpeg -",
+    ]);
+    // Bare names in the job folder: the script refuses any folder part.
+    expect(exec.calls[2]!.args.slice(9)).toEqual([
+      "ref.wav",
+      "sample-0.wav",
+      "sample-1.wav",
+    ]);
+    expect(exec.calls[3]!.args.slice(9)).toEqual([
+      "fr",
+      "clone.txt",
+      "ref.wav",
+      "raw.wav",
+    ]);
+    expect(exec.calls[3]!.cwd).toBe(workdir);
+    expect(await readFile(join(workdir, "clone.txt"), "utf8")).toBe(
+      "Guite garde ton comite. Puis hède bouge, et les Comites aussi.",
+    );
+    // No Kokoro, and the captions keep the script's words.
+    expect(steps.some((x) => x.includes("kokoro"))).toBe(false);
+    expect(output.words.length).toBeGreaterThan(0);
+    expect(
+      exec.calls.every((c) => !c.args.some((a) => a.includes("atempo"))),
+    ).toBe(true);
+  });
+
+  test("English by default: Kokoro's native voice, sentence by sentence, then the owner's timbre", async () => {
+    const { exec, steps } = await run(clone("en"));
+    const kokoroCall = exec.calls.find((c) =>
+      c.args.some((a) => a.endsWith("kokoro_tts.py")),
+    )!;
+    expect(kokoroCall.args.slice(8)).toEqual([
+      join(workdir, "sentences.txt"),
+      "am_michael",
+      join(workdir, "raw.wav"),
+      "1.00",
+      "parts",
+    ]);
+    expect(await readFile(join(workdir, "sentences.txt"), "utf8")).toBe(
+      sentenceLines(narration(script)),
+    );
+    const vc = exec.calls.find((c) => c.args[8] === "vc")!;
+    expect(vc.args.slice(9)).toEqual(["ref.wav", "raw.wav", "parts"]);
+    expect(steps.indexOf("uv chatterbox_clone.py vc")).toBeGreaterThan(
+      steps.findIndex((x) => x.includes("kokoro_tts.py")),
+    );
+    expect(steps.some((x) => x === "uv chatterbox_clone.py tts")).toBe(false);
+  });
+
+  test("English with delivery clone: the English model, no respelling", async () => {
+    const text = "Git keeps your commit.";
+    const { exec } = await run(
+      clone("en", {
+        text,
+        voice: { ...CLONE, delivery: "clone" },
+      }),
+    );
+    expect(exec.calls.find((c) => c.args[8] === "tts")!.args[9]).toBe("en");
+    expect(await readFile(join(workdir, "clone.txt"), "utf8")).toBe(text);
+  });
+
+  test("off the pace: the clone's tempo is fitted once, then polished again", async () => {
+    const fast = { minWpm: 230, maxWpm: 260 };
+    const { exec } = await run(clone("fr", { pace: fast }));
+    const tempo = exec.calls.find((c) =>
+      c.args.some((a) => a.startsWith("atempo=")),
+    )!;
+    const pauseMs = parseMeasure(measured).silences.reduce(
+      (sum, x) => sum + x.endMs - x.startMs,
+      0,
+    );
+    const factor = fitSpeed(
+      1,
+      {
+        words: narration(script).split(/\s+/).length,
+        durationMs: 42_106,
+        pauseMs,
+        beatMs: 0,
+      },
+      fast,
+    )!;
+    expect(tempo.args.slice(-4)).toEqual([
+      "raw.wav",
+      "-af",
+      `atempo=${factor.toFixed(3)}`,
+      "paced.wav",
+    ]);
+    expect(
+      exec.calls.some(
+        (c) =>
+          c.command === "ffmpeg" &&
+          c.args.includes("paced.wav") &&
+          c.args.at(-1) === "take.wav",
+      ),
+    ).toBe(true);
+    // The clone is generated only once.
+    expect(exec.calls.filter((c) => c.args[8] === "tts")).toHaveLength(1);
+  });
+
+  test("respell: French only, whole words, case and plurals kept", () => {
+    expect(respell("git status, then git reset HEAD", "en")).toBe(
+      "git status, then git reset HEAD",
+    );
+    expect(respell("Tape git status puis Git unstage.", "fr")).toBe(
+      "Tape guite stateusse puis Guite eune-stèdje.",
+    );
+    expect(respell("GitHub, digit, commits, HEAD", "fr")).toBe(
+      "GitHub, digit, comites, hède",
+    );
+    expect(Object.keys(FRENCH_RESPELLINGS)).toEqual(
+      Object.keys(FRENCH_RESPELLINGS).map((k) => k.toLowerCase()),
+    );
+  });
+
+  test("sentenceLines: one sentence per line", () => {
+    expect(sentenceLines(" One. Two? Three: four!  ")).toBe(
+      "One.\nTwo?\nThree:\nfour!",
+    );
+  });
+
+  test("on linux-cpu, or without a sample from Kokoro, the job fails clearly", async () => {
+    const exec = replay();
+    const error = await failure(
+      voiceHandler({ exec, whisperModel: "/m.bin" })(job(clone("fr")), {
+        ...ctx(studio().client),
+        runtime: "linux-cpu",
+      }),
+    );
+    expect([error.reason, error.message]).toEqual([
+      "error",
+      "cloned voices run on macos-gpu only (ADR-M7); this worker is linux-cpu",
+    ]);
+    expect(exec.calls).toEqual([]);
+    // Kokoro wrote no part: nothing to convert.
+    const recorded = replay();
+    const empty: Exec = async (request) =>
+      request.args.some((a) => a.endsWith("kokoro_tts.py"))
+        ? { code: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1 }
+        : recorded(request);
+    const none = await failure(
+      voiceHandler({ exec: empty, whisperModel: "/m.bin" })(
+        job(clone("en")),
+        ctx(studio().client),
+      ),
+    );
+    expect(none.message).toBe(
+      "kokoro wrote no sentence for the voice conversion",
+    );
   });
 });
 

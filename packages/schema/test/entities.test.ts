@@ -100,6 +100,24 @@ describe("Channel (PRD FR-CH-1)", () => {
         sampleAssetIds: [],
       }).success,
     ).toBe(false);
+    // FR-VO-4 (V1-27b): how an English clone is delivered.
+    for (const delivery of ["native", "clone"])
+      expect(
+        VoiceConfig.safeParse({
+          source: "clone",
+          engine: "chatterbox",
+          sampleAssetIds: [uuid(3)],
+          delivery,
+        }).success,
+      ).toBe(true);
+    expect(
+      VoiceConfig.safeParse({
+        source: "clone",
+        engine: "chatterbox",
+        sampleAssetIds: [uuid(3)],
+        delivery: "accent",
+      }).success,
+    ).toBe(false);
   });
   test("topic sources are typed (FR-TP-2); subreddits are gone (V11-01d)", () => {
     expect(

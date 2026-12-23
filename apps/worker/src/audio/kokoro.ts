@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
-import type { Language } from "@media/schema";
+import type { CloneDelivery, Language, VoiceConfig } from "@media/schema";
 import { JobFailure } from "../handlers.js";
 import { runTool } from "./tools.js";
 
@@ -26,7 +26,11 @@ export function kokoroLanguage(voice: string): Language | undefined {
     : undefined;
 }
 
-/** Speaks `textFile` with a stock Kokoro voice into `output` (24 kHz WAV), at `speed` (1: Kokoro's own). */
+/**
+ * Speaks `textFile` with a stock Kokoro voice into `output` (24 kHz WAV), at
+ * `speed` (1: Kokoro's own). With `parts`, each line of the text is also
+ * written to that folder as `NN.wav` (the clone's voice conversion reads them).
+ */
 export async function kokoro(
   exec: Exec,
   cwd: string,
@@ -35,12 +39,14 @@ export async function kokoro(
     voice,
     output,
     speed = 1,
+    parts,
     project = VOICE_PROJECT,
   }: {
     textFile: string;
     voice: string;
     output: string;
     speed?: number;
+    parts?: string;
     project?: string;
   },
 ): Promise<void> {
@@ -60,23 +66,44 @@ export async function kokoro(
       voice,
       output,
       speed.toFixed(2),
+      ...(parts ? [parts] : []),
     ],
     { cwd, timeoutMs: TTS_TIMEOUT_MS },
   );
 }
 
-/** Refuses a voice this worker cannot speak, before any work (FR-VO-1; the clone comes with V1-27). */
+/** Who speaks the take: a stock Kokoro voice, or the owner's clone (ADR-M7). */
+export type Speaker =
+  | { kind: "library"; voice: string }
+  | { kind: "clone"; delivery: CloneDelivery; sampleAssetIds: string[] };
+
+/**
+ * Refuses a voice this worker cannot speak, before any work (FR-VO-1). The
+ * clone runs on `macos-gpu` only (ADR-M7); `delivery` matters in English
+ * only (FR-VO-4), French is always the direct clone (FR-VO-3).
+ */
 export function checkVoice(
-  voice:
-    | { source: "library"; engine: string; voice: string }
-    | { source: "clone"; engine: string },
+  voice: VoiceConfig,
   language: Language,
-): string {
-  if (voice.source === "clone")
-    throw new JobFailure(
-      "error",
-      "cloned voices come with V1-27: set a library voice on the channel",
-    );
+  runtime = "macos-gpu",
+): Speaker {
+  if (voice.source === "clone") {
+    if (voice.engine !== "chatterbox")
+      throw new JobFailure(
+        "error",
+        `the clone engine ${voice.engine} is not available; cloned voices use chatterbox (ADR-M7)`,
+      );
+    if (runtime !== "macos-gpu")
+      throw new JobFailure(
+        "error",
+        `cloned voices run on macos-gpu only (ADR-M7); this worker is ${runtime}`,
+      );
+    return {
+      kind: "clone",
+      delivery: language === "en" ? (voice.delivery ?? "native") : "clone",
+      sampleAssetIds: voice.sampleAssetIds,
+    };
+  }
   if (voice.engine !== "kokoro")
     throw new JobFailure(
       "error",
@@ -93,5 +120,5 @@ export function checkVoice(
       "error",
       `the voice ${voice.voice} speaks ${speaks}; the channel writes ${language}`,
     );
-  return voice.voice;
+  return { kind: "library", voice: voice.voice };
 }

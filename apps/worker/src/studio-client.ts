@@ -117,4 +117,15 @@ export class StudioClient {
     if (!response.ok)
       throw new StudioError(response.status, `upload: HTTP ${response.status}`);
   }
+
+  /** The bytes behind a short-lived download URL (the owner's voice samples, V1-27b). */
+  async download(url: string): Promise<Uint8Array<ArrayBuffer>> {
+    const response = await this.fetchImpl(url);
+    if (!response.ok)
+      throw new StudioError(
+        response.status,
+        `download: HTTP ${response.status}`,
+      );
+    return new Uint8Array(await response.arrayBuffer());
+  }
 }

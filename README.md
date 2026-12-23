@@ -87,6 +87,13 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   `node apps/worker/dist/main.js gpu-check` prints whether the voice engine
   computes on the GPU (`mps`) or falls back to the CPU.
 
+- **Cloned voice** (a channel with `voice.source: "clone"`, ADR-M7): only on `macos-gpu`. The clone has its own pinned uv project, `apps/worker/clone` (Chatterbox, with torch pins apart from Kokoro's). As the user the worker runs as (`media-worker` for the daemon), sync it once and fetch its models (a few GB, once), so no voice job downloads them:
+
+  ```sh
+  uv sync --frozen --no-build --project apps/worker/clone
+  uv run --frozen --no-build --project apps/worker/clone python apps/worker/clone/fetch_models.py   # prints ok three times
+  ```
+
 - **Lip sync** (a channel with an avatar): the worker needs `rhubarb` on its `PATH`. Build it once from its pinned source (`brew install cmake boost` first), then add `~/.local/opt/rhubarb` to `PATH`. The launchd daemon already has `~media-worker/.local/opt/rhubarb` on its `PATH`: build it there, as `media-worker`. The worker image builds it the same way:
 
   ```sh
