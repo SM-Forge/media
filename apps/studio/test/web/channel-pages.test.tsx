@@ -182,6 +182,8 @@ describe("existing channel", () => {
     const c = await api.createChannel(settings("with-face"));
     await render(api, `/channels/${c.id}`);
     await until(() => expect(heading()).toBe("Channel with-face"));
+    // The form renders once the channel is loaded.
+    await until(() => expect(field("avatar")).toBeTruthy());
     expect(document.querySelector('[name="avatarSeed"]')).toBeNull();
     await click(field("avatar"));
     await until(() => expect(field("avatarSeed").value).toBe("with-face"));
@@ -191,16 +193,20 @@ describe("existing channel", () => {
     await type(field<HTMLSelectElement>("avatarFraming"), "head");
     await type(field("avatarSeed"), "presenter");
     await click(button("Save"));
+    await until(() => expect(text()).toContain("Saved."));
     await until(async () =>
       expect((await api.channel(c.id)).avatar).toEqual(
         avatarFromSeed("presenter", c.brandKit, "head"),
       ),
     );
 
+    // The button reads "Saving…" until the answer is in: wait for each one.
+    await until(() => expect(button("New look")).toBeTruthy());
     await click(button("New look"));
     await until(() => expect(field("avatarSeed").value).not.toBe("presenter"));
     expect(field<HTMLSelectElement>("avatarFraming").value).toBe("head");
     await click(field("avatar"));
+    await until(() => expect(button("Save")).toBeTruthy());
     await click(button("Save"));
     await until(async () =>
       expect((await api.channel(c.id)).avatar).toBeNull(),
