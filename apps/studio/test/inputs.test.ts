@@ -25,6 +25,7 @@ const CHANNEL = "6f1c1b7e-0000-4000-8000-0000000000c1";
 const AVATAR: ChannelAvatar = {
   seed: "presenter",
   look: generateLook("presenter", { accent: "#7ee787", fg: "#f5f7fa" }),
+  presence: "scenes",
 };
 
 function context(avatar: ChannelAvatar | null): InputContext {
@@ -74,10 +75,25 @@ describe("step inputs and the channel's avatar (V11-02c)", () => {
     expect(finalInput(ctx).avatar).toEqual(AVATAR.look);
   });
 
+  test("a presenter for the whole video (V11-02e): no avatar scenes, the presenter rendered", () => {
+    const ctx = context({ ...AVATAR, presence: "always" });
+    expect(storyboardInput(ctx)).toMatchObject({
+      avatar: true,
+      presenter: true,
+    });
+    expect(finalInput(ctx)).toMatchObject({
+      avatar: AVATAR.look,
+      presenter: true,
+    });
+    expect(storyboardInput(context(AVATAR)).presenter).toBe(false);
+  });
+
   test("without one: none of it", () => {
     const ctx = context(null);
     expect(storyboardInput(ctx).avatar).toBe(false);
     expect(voiceInput(ctx)).not.toHaveProperty("lipSync");
     expect(finalInput(ctx).avatar).toBeNull();
+    expect(storyboardInput(ctx).presenter).toBe(false);
+    expect(finalInput(ctx).presenter).toBe(false);
   });
 });

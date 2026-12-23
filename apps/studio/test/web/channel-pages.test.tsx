@@ -191,12 +191,13 @@ describe("existing channel", () => {
       describeLook(avatarFromSeed("with-face", c.brandKit).look),
     );
     await type(field<HTMLSelectElement>("avatarFraming"), "head");
+    await type(field<HTMLSelectElement>("avatarPresence"), "always");
     await type(field("avatarSeed"), "presenter");
     await click(button("Save"));
     await until(() => expect(text()).toContain("Saved."));
     await until(async () =>
       expect((await api.channel(c.id)).avatar).toEqual(
-        avatarFromSeed("presenter", c.brandKit, "head"),
+        avatarFromSeed("presenter", c.brandKit, "head", "always"),
       ),
     );
 
@@ -205,6 +206,7 @@ describe("existing channel", () => {
     await click(button("New look"));
     await until(() => expect(field("avatarSeed").value).not.toBe("presenter"));
     expect(field<HTMLSelectElement>("avatarFraming").value).toBe("head");
+    expect(field<HTMLSelectElement>("avatarPresence").value).toBe("always");
     await click(field("avatar"));
     await until(() => expect(button("Save")).toBeTruthy());
     await click(button("Save"));

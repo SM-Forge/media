@@ -51,6 +51,8 @@ export const StoryboardInput = z.strictObject({
   comment: z.string().min(1).nullable(),
   /** The channel has an avatar: avatar scenes are offered (FR-AV-2, V11-02c). */
   avatar: z.boolean().default(false),
+  /** The avatar is on screen for the whole video (V11-02e): no avatar scenes then. */
+  presenter: z.boolean().default(false),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 
@@ -72,7 +74,7 @@ export function planIssues(
   input: Pick<
     StoryboardInput,
     "channelId" | "language" | "script" | "captionStyle"
-  > & { avatar?: boolean },
+  > & { avatar?: boolean; presenter?: boolean },
   resolve?: SceneResolver,
 ): PlanIssue[] {
   const { plan, sceneRequests } = output;
@@ -130,6 +132,11 @@ export function planIssues(
       issues.push({
         path: [...at, "scene"],
         message: `scene ${s.id} uses ${s.scene}, an avatar scene; the channel has no avatar`,
+      });
+    else if (def.requires === "avatar" && input.presenter)
+      issues.push({
+        path: [...at, "scene"],
+        message: `scene ${s.id} uses ${s.scene}, an avatar scene; the presenter is already on screen for the whole video`,
       });
     if (s.durationMs < def.minMs || s.durationMs > def.maxMs)
       issues.push({

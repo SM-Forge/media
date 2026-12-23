@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Readable, pipeline } from "node:stream";
 import { createGunzip, createGzip } from "node:zlib";
 import {
+  ChannelAvatar,
   ASSET_TTL,
   CHANNEL_EXPORT_FORMAT,
   ChannelExport,
@@ -36,7 +37,8 @@ function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
     styleMd: row.styleMd,
     ctaKeyword: row.ctaKeyword,
     voice: row.voice,
-    avatar: row.avatar ?? null,
+    // Rows stored before V11-02e have no presence: parse fills the default.
+    avatar: row.avatar ? ChannelAvatar.parse(row.avatar) : null,
     agentOrder: row.agentOrder,
     defaultModes: row.defaultModes,
     topicSources: row.topicSources,

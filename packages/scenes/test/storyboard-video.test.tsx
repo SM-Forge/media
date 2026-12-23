@@ -10,6 +10,7 @@ import { Thumbnail } from "@remotion/player";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test } from "vitest";
+import { PRESENTER_CAPTION_BOTTOM, PRESENTER_LAYOUT } from "../src/layout.js";
 import { CAPTION_CLEARANCE } from "../src/scenes/avatar-talk.js";
 import {
   CAPTION_MAX_PX,
@@ -81,6 +82,7 @@ async function frame(
   sb: Storyboard,
   at: number,
   avatar?: AvatarLook,
+  presenter = false,
 ): Promise<HTMLElement> {
   container = document.createElement("div");
   document.body.append(container);
@@ -100,6 +102,7 @@ async function frame(
           audioSrc: null,
           zone: safeZoneFor(["instagram", "tiktok"]),
           avatar,
+          presenter,
         }}
       />,
     );
@@ -188,6 +191,24 @@ describe("the avatar in a storyboard (V11-02a)", () => {
       expect(bottom).toBeLessThanOrEqual(1920 - CAPTION_CLEARANCE);
       expect(svg(el).dataset.mouth).not.toBe("X");
     }
+  });
+
+  test("a presenter for the whole video: the scenes above it, the captions between (V11-02e)", async () => {
+    // The first scene is not an avatar scene: the presenter is still there.
+    const el = await frame(withAvatar(), 10, look, true);
+    const presenter = el.querySelector("[data-presenter]")!;
+    expect(presenter.querySelector("svg[aria-label=avatar]")).not.toBeNull();
+    const box = el.querySelector<HTMLElement>("[data-content-box]")!;
+    expect(
+      Number(/scale\(([\d.]+)\)/.exec(box.style.transform)![1]),
+    ).toBeCloseTo(PRESENTER_LAYOUT.scale, 5);
+    const zone = el.querySelector<HTMLElement>("[data-caption-zone]");
+    if (zone)
+      expect(zone.style.padding).toContain(`${PRESENTER_CAPTION_BOTTOM}px`);
+    // Without the channel's look there is no presenter, and no scaling.
+    const none = await frame(withAvatar(), 10, undefined, true);
+    expect(none.querySelector("[data-presenter]")).toBeNull();
+    expect(none.querySelector("[data-content-box]")).toBeNull();
   });
 
   test("the take's mouth cues win over the words (V11-02b)", async () => {

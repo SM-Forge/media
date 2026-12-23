@@ -8,7 +8,16 @@ import {
   delayRender,
   registerRoot,
 } from "remotion";
-import { BrandProvider, DEFAULT_BRAND_KIT, SCENES } from "../../src/index.js";
+import { generateLook } from "@media/schema";
+import { AbsoluteFill } from "remotion";
+import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
+import {
+  BrandProvider,
+  DEFAULT_BRAND_KIT,
+  LayoutProvider,
+  PRESENTER_HEIGHT,
+  SCENES,
+} from "../../src/index.js";
 
 // Test-only Remotion root for the snapshot tests (TRD TS-3): one composition
 // per scene, rendered with the placeholder kit and fonts bundled from npm
@@ -16,6 +25,13 @@ import { BrandProvider, DEFAULT_BRAND_KIT, SCENES } from "../../src/index.js";
 
 export const compositionId = (key: string, version: number) =>
   `${key}-v${version}`;
+/** The same scene with a presenter on screen for the whole video (V11-02e). */
+export const presenterId = (key: string, version: number) =>
+  `${compositionId(key, version)}-presenter`;
+const LOOK = generateLook("snapshot", {
+  accent: DEFAULT_BRAND_KIT.palette.accent,
+  fg: DEFAULT_BRAND_KIT.palette.fg,
+});
 
 function useFonts(): void {
   const [handle] = useState(() => delayRender("fonts"));
@@ -49,18 +65,43 @@ function Root() {
             <Scene {...p} />
           </BrandProvider>
         );
-        return (
+        const WithPresenter: FC<Record<string, unknown>> = (p) => (
+          <BrandProvider kit={DEFAULT_BRAND_KIT}>
+            <AvatarProvider look={LOOK} cues={[]}>
+              <LayoutProvider presenter>
+                <Scene {...p} />
+              </LayoutProvider>
+              <AbsoluteFill
+                style={{ justifyContent: "flex-end", alignItems: "center" }}
+              >
+                <Avatar height={PRESENTER_HEIGHT} />
+              </AbsoluteFill>
+            </AvatarProvider>
+          </BrandProvider>
+        );
+        const common = {
+          width: 1080,
+          height: 1920,
+          fps: 30,
+          durationInFrames: Math.round((s.maxMs / 1000) * 30),
+          defaultProps: s.defaultProps as Record<string, unknown>,
+        };
+        return [
           <Composition
             key={compositionId(s.key, s.version)}
             id={compositionId(s.key, s.version)}
             component={Branded}
-            width={1080}
-            height={1920}
-            fps={30}
-            durationInFrames={Math.round((s.maxMs / 1000) * 30)}
-            defaultProps={s.defaultProps as Record<string, unknown>}
-          />
-        );
+            {...common}
+          />,
+          s.requires === "avatar" ? null : (
+            <Composition
+              key={presenterId(s.key, s.version)}
+              id={presenterId(s.key, s.version)}
+              component={WithPresenter}
+              {...common}
+            />
+          ),
+        ];
       })}
     </>
   );

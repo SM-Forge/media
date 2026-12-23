@@ -31,6 +31,13 @@ export { LOGO_SLUGS, LOGOS, type LogoSlug } from "./logos.js";
 export { contrast, logoColour } from "./scenes/logo-callout.js";
 export { terminalTimeline } from "./scenes/terminal.js";
 export {
+  FULL_LAYOUT,
+  LayoutProvider,
+  PRESENTER_CAPTION_BOTTOM,
+  PRESENTER_HEIGHT,
+  PRESENTER_LAYOUT,
+} from "./layout.js";
+export {
   CAPTION_MAX_PX,
   CAPTION_MIN_PX,
   Captions,

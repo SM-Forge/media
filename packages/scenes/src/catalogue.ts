@@ -63,23 +63,29 @@ export interface CatalogueEntry {
  */
 export function catalogueForAgent(
   scenes: readonly SceneDefinition[] = SCENES,
-  { avatar = false }: { avatar?: boolean } = {},
+  {
+    avatar = false,
+    presenter = false,
+  }: { avatar?: boolean; presenter?: boolean } = {},
 ): CatalogueEntry[] {
   // Older versions stay for the videos that use them; agents get the latest.
   const latest = new Map<string, number>();
   for (const s of scenes)
     latest.set(s.key, Math.max(s.version, latest.get(s.key) ?? 0));
-  return scenes
-    .filter((s) => s.version === latest.get(s.key))
-    .filter((s) => s.requires !== "avatar" || avatar)
-    .map((s) => ({
-      scene: refOf(s),
-      description: s.description,
-      minMs: s.minMs,
-      maxMs: s.maxMs,
-      props: z.toJSONSchema(s.propsSchema, {
-        io: "input",
-        unrepresentable: "any",
-      }),
-    }));
+  return (
+    scenes
+      .filter((s) => s.version === latest.get(s.key))
+      // A presenter on screen for the whole video (V11-02e) replaces the avatar scenes.
+      .filter((s) => s.requires !== "avatar" || (avatar && !presenter))
+      .map((s) => ({
+        scene: refOf(s),
+        description: s.description,
+        minMs: s.minMs,
+        maxMs: s.maxMs,
+        props: z.toJSONSchema(s.propsSchema, {
+          io: "input",
+          unrepresentable: "any",
+        }),
+      }))
+  );
 }

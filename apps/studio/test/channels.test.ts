@@ -577,6 +577,7 @@ describe("export → delete → import (FR-CH-2)", () => {
     const avatar = {
       seed: "presenter",
       look: generateLook("presenter", { accent: "#7ee787", fg: "#f5f7fa" }),
+      presence: "scenes" as const,
     };
     try {
       const made = await bare.inject({
@@ -601,7 +602,7 @@ describe("export → delete → import (FR-CH-2)", () => {
         method: "PUT",
         url: `/api/channels/${c.id}`,
         payload: input("with-avatar", {
-          avatar: { seed: "", look: avatar.look },
+          avatar: { ...avatar, seed: "" },
         }),
       });
       expect(bad.statusCode).toBe(422);

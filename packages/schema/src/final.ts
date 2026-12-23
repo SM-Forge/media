@@ -35,6 +35,8 @@ export const FinalInput = z.strictObject({
   brandKit: BrandKit,
   /** The channel's avatar, for avatar scenes (FR-AV-1, V11-02c). */
   avatar: AvatarLook.nullable().default(null),
+  /** The avatar is on screen for the whole video (V11-02e). */
+  presenter: z.boolean().default(false),
   zone: z.strictObject({
     top: z.number().int().min(0),
     bottom: z.number().int().min(0),

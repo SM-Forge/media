@@ -108,6 +108,16 @@ describe("storyboard plan rules", () => {
       "scene s3 uses avatar-talk@1, an avatar scene; the channel has no avatar",
     ]);
     expect(planIssues(p, { ...input, avatar: true }, withAvatar)).toEqual([]);
+    // A presenter on screen for the whole video replaces them (V11-02e).
+    expect(
+      planIssues(
+        p,
+        { ...input, avatar: true, presenter: true },
+        withAvatar,
+      ).map((i) => i.message),
+    ).toEqual([
+      "scene s3 uses avatar-talk@1, an avatar scene; the presenter is already on screen for the whole video",
+    ]);
   });
 
   test("a scene request's closest scene is used in its section", () => {

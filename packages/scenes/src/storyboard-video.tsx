@@ -1,11 +1,16 @@
 import type { AvatarLook, BrandKit, SafeZone, Storyboard } from "@media/schema";
 import type { FC } from "react";
 import { AbsoluteFill, Html5Audio, Sequence } from "remotion";
-import { AvatarProvider, SceneStart } from "./avatar/avatar.js";
+import { Avatar, AvatarProvider, SceneStart } from "./avatar/avatar.js";
 import { cuesFromWords } from "./avatar/mouth.js";
 import { BrandProvider } from "./brand.js";
 import { Captions } from "./captions.js";
 import { sceneByRef } from "./catalogue.js";
+import {
+  LayoutProvider,
+  PRESENTER_CAPTION_BOTTOM,
+  PRESENTER_HEIGHT,
+} from "./layout.js";
 
 export interface StoryboardVideoProps extends Record<string, unknown> {
   storyboard: Storyboard;
@@ -16,6 +21,8 @@ export interface StoryboardVideoProps extends Record<string, unknown> {
   zone: SafeZone;
   /** The channel's avatar (FR-AV-1), for avatar scenes; none draws one from the brand. */
   avatar?: AvatarLook | null;
+  /** V11-02e: the avatar on screen for the whole video, the scenes above it. */
+  presenter?: boolean;
 }
 
 const frameAt = (ms: number, fps: number) => Math.round((ms / 1000) * fps);
@@ -37,7 +44,10 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
   audioSrc,
   zone,
   avatar,
+  presenter = false,
 }) => {
+  // A presenter needs the channel's look; without one there is none to draw.
+  const withPresenter = presenter && !!avatar;
   const { fps } = storyboard;
   const scenes = (
     <>
@@ -72,7 +82,15 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
               storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
             }
           >
-            {scenes}
+            <LayoutProvider presenter={withPresenter}>{scenes}</LayoutProvider>
+            {withPresenter && (
+              <AbsoluteFill
+                data-presenter=""
+                style={{ justifyContent: "flex-end", alignItems: "center" }}
+              >
+                <Avatar height={PRESENTER_HEIGHT} />
+              </AbsoluteFill>
+            )}
           </AvatarProvider>
         ) : (
           scenes
@@ -80,7 +98,14 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
         <Captions
           words={storyboard.captions.words}
           style={storyboard.captions.style}
-          zone={zone}
+          zone={
+            withPresenter
+              ? {
+                  ...zone,
+                  bottom: Math.max(zone.bottom, PRESENTER_CAPTION_BOTTOM),
+                }
+              : zone
+          }
         />
         {audioSrc && <Html5Audio src={audioSrc} />}
       </AbsoluteFill>

@@ -32,7 +32,10 @@ export function storyboardHandler(runners: Runners) {
       prompt: withLastFailure(
         storyboardPrompt(
           input,
-          catalogueForAgent(undefined, { avatar: input.avatar }),
+          catalogueForAgent(undefined, {
+            avatar: input.avatar,
+            presenter: input.presenter,
+          }),
         ),
         job,
       ),

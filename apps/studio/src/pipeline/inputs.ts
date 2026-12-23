@@ -72,6 +72,7 @@ export function storyboardInput({
     agentOrder: channel.agentOrder,
     comment: null,
     avatar: channel.avatar !== null,
+    presenter: channel.avatar?.presence === "always",
   };
 }
 
@@ -114,6 +115,7 @@ export function finalInput({ channel, approved }: InputContext): FinalInput {
     voice: VoiceOutput.parse(approved.voice?.output),
     brandKit: channel.brandKit,
     avatar: channel.avatar?.look ?? null,
+    presenter: channel.avatar?.presence === "always",
     zone: safeZoneFor(channel.platforms),
   };
 }
