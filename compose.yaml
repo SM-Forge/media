@@ -48,7 +48,9 @@ services:
 
   # One-shot: applies the SQL migrations, like the chart's migration job.
   migrate:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/studio/Dockerfile
     image: media-studio:local
     command: ["dist/main.js", "migrate"]
     environment:
@@ -59,7 +61,9 @@ services:
   # One-shot, local only: the development sandbox channel (placeholder brand,
   # stock voice), so the pipeline runs before the owner's real channel (CP-1).
   sandbox:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/studio/Dockerfile
     image: media-studio:local
     command: ["dist/main.js", "sandbox"]
     environment:
@@ -69,7 +73,9 @@ services:
 
   # One-shot: creates the bucket and its TTL lifecycle rules.
   storage-setup:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/studio/Dockerfile
     image: media-studio:local
     command: ["dist/main.js", "storage-setup"]
     environment: *storage
@@ -77,7 +83,9 @@ services:
       minio: { condition: service_healthy }
 
   studio:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/studio/Dockerfile
     image: media-studio:local
     environment:
       <<: *storage
