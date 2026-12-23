@@ -18,7 +18,7 @@ prefix="${1:?usage: build.sh <prefix>}"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-curl --proto '=https' --tlsv1.2 -fsSL -o "$work/src.tar.gz" \
+curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 10 -o "$work/src.tar.gz" \
   "https://github.com/DanielSWolf/rhubarb-lip-sync/archive/refs/tags/v$version.tar.gz"
 if command -v sha256sum >/dev/null; then
   echo "$sha256  $work/src.tar.gz" | sha256sum -c - >/dev/null
