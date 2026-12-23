@@ -46,6 +46,7 @@ Pin exact versions in the lockfile. Renovate bumps them.
 | Video          | Remotion (`remotion`, `@remotion/player`, `@remotion/renderer`), FFmpeg                                                                                                     | Remotion licence: free for individuals and companies of up to 3 people. Re-check before selling                         |
 | Transcription  | whisper.cpp (Metal on `macos-gpu`, CPU on `linux-cpu`)                                                                                                                      | Word timestamps, on the worker                                                                                          |
 | Lip-sync       | Rhubarb Lip Sync 1.14.0 (MIT), built from pinned source (`apps/worker/rhubarb/build.sh`; the release binaries are x86_64 only)                                              | v1.1 (V11-02b); [T3](phase0/T3.md)                                                                                      |
+| Logos          | `simple-icons` (CC0-1.0): real project logos as SVG data, a curated list in `packages/scenes`                                                                               | V1-29c; [ADR-M12](adr/0012-real-logos-simple-icons.md)                                                                  |
 | Voice          | Kokoro-82M (Apache-2.0) for library voices on every runtime; Chatterbox (MIT) as the candidate for the owner's clone, `macos-gpu` only. OpenVoice v2 dropped (Phase 0, T1a) | Draft [ADR-M7](adr/0007-voice-stack.md); final after T1/T2 (V1-27)                                                      |
 | Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)                                                             |                                                                                                                         |
 | Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                                                                          | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
@@ -175,6 +176,14 @@ Every scene exports:
 
 - Scenes MUST read colours and fonts from the brand-kit context. MUST NOT
   hardcode them.
+  Colours that are not the brand's are data, never literals in a scene: the
+  avatar's look, the terminal's theme (`MAC_TERMINAL` in `@media/schema`,
+  V1-29c), and the logos' brand colours (Simple Icons).
+- **Real-world scenes (V1-29c, from the owner's review on #42):**
+  `terminal@1` is a macOS terminal window with a zsh prompt (folder and git
+  branch). Commands are typed one by one, each followed by its output.
+  `logo-callout@1` shows a tool's real logo (ADR-M12). `code-snippet@1` stays
+  for source code, and `icon-callout@1` for generic icons.
 - An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
   never the source code.
 - **Avatar scenes (V11-02a, FR-AV-2)** declare `requires: "avatar"`. The
