@@ -4,11 +4,17 @@ import { Thumbnail } from "@remotion/player";
 import { act, type FC } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test } from "vitest";
+import { MAC_TERMINAL } from "@media/schema";
 import {
   BrandProvider,
+  contrast,
   DEFAULT_BRAND_KIT,
+  LOGO_SLUGS,
+  LOGOS,
+  logoColour,
   refOf,
   SCENES,
+  terminalTimeline,
   type SceneDefinition,
 } from "../src/index.js";
 
@@ -109,6 +115,110 @@ describe.each(SCENES.map((s) => [refOf(s), s] as const))("%s", (_ref, s) => {
 
 describe("prop variants", () => {
   const scene = (key: string) => SCENES.find((s) => s.key === key)!;
+
+  test("the terminal types each command after its prompt, then shows the output (V1-29c)", async () => {
+    const s = scene("terminal");
+    const lines = (
+      s.defaultProps as { lines: { kind: string; text: string }[] }
+    ).lines;
+    const timeline = terminalTimeline(
+      lines as { kind: "command" | "output"; text: string }[],
+    );
+    // Mid-command: the prompt, part of the command, no output yet.
+    const typing = await render(s, timeline[0]!.start + 5, DEFAULT_BRAND_KIT);
+    expect(typing.textContent).toContain("➜  my-app git:(main) git conf");
+    expect(typing.textContent).not.toContain("git config");
+    expect(typing.textContent).not.toContain("On branch main");
+    // At the end: every line, and a fresh prompt.
+    const done = await render(s, 200, DEFAULT_BRAND_KIT);
+    expect(done.textContent).toContain("git st");
+    expect(done.textContent).toContain("nothing to commit, working tree clean");
+    expect(done.textContent?.match(/➜/g)).toHaveLength(3);
+    // Real terminal colours, from data: the window and its three buttons.
+    const css = styles(done);
+    for (const c of [
+      MAC_TERMINAL.window,
+      MAC_TERMINAL.close,
+      MAC_TERMINAL.minimise,
+      MAC_TERMINAL.zoom,
+    ])
+      expect(css).toContain(rgb(c));
+    // Outside a repository: no git label.
+    const bare = await render(s, 200, DEFAULT_BRAND_KIT, {
+      folder: "tmp",
+      branch: null,
+      lines: [{ kind: "command", text: "ls" }],
+      caption: null,
+    });
+    expect(bare.textContent).not.toContain("git:(");
+    expect(bare.textContent).toContain("tmp — zsh");
+  });
+
+  test("terminal lines: a beat after each command and after its output; the first line is a command", () => {
+    expect(
+      terminalTimeline([
+        { kind: "command", text: "ab" },
+        { kind: "output", text: "x" },
+        { kind: "output", text: "y" },
+        { kind: "command", text: "cd" },
+      ]),
+    ).toEqual([
+      { start: 10, done: 12 },
+      { start: 20, done: 20 },
+      { start: 20, done: 20 },
+      { start: 28, done: 30 },
+    ]);
+    const props = scene("terminal").propsSchema;
+    expect(
+      props.safeParse({
+        folder: "a",
+        branch: null,
+        lines: [{ kind: "output", text: "x" }],
+        caption: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      props.safeParse({
+        folder: "a",
+        branch: null,
+        lines: Array.from({ length: 6 }, () => ({
+          kind: "command",
+          text: "x".repeat(80),
+        })),
+        caption: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  test("a real logo in its own colour, or the text colour where it would not show (V1-29c)", async () => {
+    const s = scene("logo-callout");
+    const git = await render(s, 40, DEFAULT_BRAND_KIT);
+    expect(git.querySelector("svg")?.getAttribute("aria-label")).toBe("Git");
+    expect(git.querySelector("path")?.getAttribute("fill")).toBe(
+      `#${LOGOS.git.hex.toLowerCase()}`,
+    );
+    // GitHub is black: on a dark card it takes the kit's text colour.
+    const dark = await render(s, 40, OTHER_KIT, {
+      logo: "github",
+      text: "Open a PR",
+    });
+    expect(dark.querySelector("path")?.getAttribute("fill")).toBe(
+      OTHER_KIT.palette.fg,
+    );
+    expect(logoColour("000000", "#ffffff", "#16181d")).toBe("#000000");
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
+    expect(contrast("#ffffff", "#ffffff")).toBe(1);
+  });
+
+  test("every logo has a title, a 24 × 24 path and a brand colour", () => {
+    expect(LOGO_SLUGS.length).toBeGreaterThanOrEqual(50);
+    for (const slug of LOGO_SLUGS) {
+      const logo = LOGOS[slug];
+      expect(logo.title.length, slug).toBeGreaterThan(0);
+      expect(logo.path, slug).toMatch(/^[Mm]/);
+      expect(logo.hex, slug).toMatch(/^[0-9A-F]{6}$/i);
+    }
+  });
 
   test("a title without a subtitle", async () => {
     const el = await render(scene("title-card"), 20, DEFAULT_BRAND_KIT, {

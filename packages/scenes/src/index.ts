@@ -27,6 +27,9 @@ export { cuesFromWords, mouthAt } from "./avatar/mouth.js";
 export { parseSceneRef, sceneRef, type SceneRef } from "./ref.js";
 export { defineScene, type SceneDefinition } from "./scene.js";
 export { ICON_PATHS } from "./scenes/icon-callout.js";
+export { LOGO_SLUGS, LOGOS, type LogoSlug } from "./logos.js";
+export { contrast, logoColour } from "./scenes/logo-callout.js";
+export { terminalTimeline } from "./scenes/terminal.js";
 export {
   CAPTION_MAX_PX,
   CAPTION_MIN_PX,

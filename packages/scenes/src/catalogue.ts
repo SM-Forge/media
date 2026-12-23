@@ -9,6 +9,8 @@ import { compareSplit } from "./scenes/compare-split.js";
 import { ctaEnd } from "./scenes/cta-end.js";
 import { iconCallout } from "./scenes/icon-callout.js";
 import { kineticText } from "./scenes/kinetic-text.js";
+import { logoCallout } from "./scenes/logo-callout.js";
+import { terminal } from "./scenes/terminal.js";
 import { titleCard } from "./scenes/title-card.js";
 import { sceneRef, type SceneRef } from "./ref.js";
 
@@ -26,6 +28,8 @@ export const SCENES: readonly SceneDefinition[] = [
   iconCallout,
   ctaEnd,
   avatarTalk,
+  terminal,
+  logoCallout,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>

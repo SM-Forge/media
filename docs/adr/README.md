@@ -17,3 +17,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M9  | [0009](0009-local-first-stage.md)                    | Local-first stage on the owner's Mac                                            | Accepted                           |
 | ADR-M10 | [0010](0010-storyboard-plan-before-voice.md)         | The storyboard step plans against the script; the voice sets the times          | Proposed (V1-16)                   |
 | ADR-M11 | [0011](0011-launchd-worker-secrets.md)               | The launchd worker signs in as an Infisical machine identity on its own project | Proposed (V1-26b)                  |
+| ADR-M12 | [0012](0012-real-logos-simple-icons.md)              | Real project logos from Simple Icons (CC0), a curated list                      | Accepted (V1-29c)                  |
