@@ -169,9 +169,10 @@ for it where §6 says so; do not build for it.
   4. loudness normalisation to −14 LUFS integrated
 - **FR-VO-3** MUST: on `fr` channels, use the owner's clone, polished, with the
   owner's accent preserved.
-- **FR-VO-4** ⏳ PHASE0 ❓ OWNER: on `en` channels, choose between the owner's
-  clone (polished) and the owner's timbre with native English delivery. Make
-  this configurable per channel.
+- **FR-VO-4** MUST: on `en` channels, choose between the owner's clone
+  (polished) and the owner's timbre with native English delivery. Make this
+  configurable per channel. Owner decision after T1/T2 (2026-12-23, #39):
+  the default is the owner's timbre with native English delivery.
 - **FR-VO-5** MUST: produce word-level timestamps for captions.
 
 ### 3.8 Preview, final and captions — Release v1
@@ -272,8 +273,8 @@ for it where §6 says so; do not build for it.
 
 ## 9. Open questions — ❓ OWNER (do not decide)
 
-| ID   | Question                                                        |
-| ---- | --------------------------------------------------------------- |
-| OQ-1 | First channel's name and handle (project name decided: `media`) |
-| OQ-2 | English voice approach (FR-VO-4), after Phase 0                 |
-| OQ-3 | Avatar look and framing (FR-AV-1)                               |
+| ID   | Question                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------------- |
+| OQ-1 | First channel's name and handle (project name decided: `media`)                                             |
+| OQ-2 | English voice approach (FR-VO-4): decided 2026-12-23, native English delivery with the owner's timbre (#39) |
+| OQ-3 | Avatar look and framing (FR-AV-1)                                                                           |

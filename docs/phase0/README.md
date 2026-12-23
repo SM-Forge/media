@@ -9,8 +9,9 @@ verdict: every objective gate PASSES; no change to the architecture
 Phase 0 checked, before the build, that the three risky parts of the
 pipeline work on the owner's hardware with free tools: agents writing valid
 storyboards (T5), rendering a reel (T4), and generating speech (T1a). Each
-test has its own record in this folder. Tests that need the owner (T1/T2,
-the clone; T6, the `media-worker` user) come after CP-1. T3, the avatar's
+test has its own record in this folder. Tests that need the owner came after
+CP-1: [T1/T2](T1-T2.md), the clone (accepted by the owner for now, ADR-M7
+final). T3, the avatar's
 lip sync, came with v1.1: [T3](T3.md) (sync PASS, look pending). [T6](T6.md),
 the worker as `media-worker` under launchd with the GPU: PASS.
 
@@ -31,7 +32,8 @@ the worker as `media-worker` under launchd with the GPU: PASS.
 - **OpenVoice v2** is dropped: it does not run on macOS 27, and it pulls in
   the `openai` SDK.
 
-The final decision comes after T1/T2 with the owner's own voice (V1-27).
+The final decision came after T1/T2 with the owner's own voice (V1-27,
+[T1/T2](T1-T2.md)): approach B for English, the respelled clone for French.
 
 ## NFR-2 and NFR-3, measured values
 
