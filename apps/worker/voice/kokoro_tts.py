@@ -2,7 +2,8 @@
 
 usage: kokoro_tts.py <text-file> <voice> <out.wav> [speed] [parts-dir]
 Every path must be inside the current directory (the job's private folder).
-With a parts folder, each of Kokoro's chunks is also written there as
+With a parts folder (a bare name in the current directory), each of Kokoro's
+chunks is also written there as
 `NN.wav`: one per line of the text, so one per sentence when the text has one
 sentence per line (the input of the clone's voice conversion, ADR-M7).
 The voice's first letter is Kokoro's language code (a, b: English; f: French).
@@ -44,7 +45,12 @@ def main() -> None:
     speed = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
     if not 0.5 <= speed <= 2.0:
         sys.exit(f"speed {speed} is outside 0.5-2.0")
-    parts = inside_cwd(sys.argv[5]) if len(sys.argv) > 5 else None
+    parts = None
+    if len(sys.argv) > 5:
+        name = os.path.basename(sys.argv[5])
+        if name != sys.argv[5] or name in ("", ".", ".."):
+            sys.exit(f"{sys.argv[5]} is not a name in the working directory")
+        parts = os.path.join(os.getcwd(), name)
     text_file, out = inside_cwd(text_file), inside_cwd(out)
     if not re.fullmatch(r"[a-z][fm]_[a-z0-9]+", voice):
         sys.exit(f"{voice} is not a Kokoro voice name")

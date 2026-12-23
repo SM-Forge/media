@@ -45,7 +45,11 @@ async function clone(
   );
 }
 
-/** The 10 s reference clip, picked from the owner's samples (WAV files in `cwd`). */
+/**
+ * The 10 s reference clip, picked from the owner's samples (WAV files in
+ * `cwd`). Every file is passed by its bare name in `cwd`: the script refuses
+ * a path with a folder part.
+ */
 export async function cloneReference(
   exec: Exec,
   cwd: string,
@@ -85,18 +89,18 @@ export async function cloneSpeak(
   );
 }
 
-/** Voice conversion: each stock sentence gets the reference's timbre (FR-VO-4 `native`). */
+/** Voice conversion: each `NN.wav` stock sentence in `parts` gets the reference's timbre, in order (FR-VO-4 `native`). */
 export async function cloneConvert(
   exec: Exec,
   cwd: string,
   {
     reference,
-    inputs,
+    parts,
     output,
     project = CLONE_PROJECT,
   }: {
     reference: string;
-    inputs: string[];
+    parts: string;
     output: string;
     project?: string;
   },
@@ -105,7 +109,7 @@ export async function cloneConvert(
     exec,
     cwd,
     project,
-    ["vc", reference, output, ...inputs],
+    ["vc", reference, output, parts],
     STEP_TIMEOUT_MS,
   );
 }

@@ -422,7 +422,7 @@ function replay(
       args.length > 12
     )
       for (const n of ["00", "01", "02"])
-        await writeFile(join(args.at(-1)!, `${n}.wav`), TAKE);
+        await writeFile(join(cwd, args.at(-1)!, `${n}.wav`), TAKE);
     if (command === "ffmpeg" && args.at(-1) === "beats.wav")
       await writeFile(join(cwd, "beats.wav"), TAKE);
     if (command === "rhubarb") {
@@ -936,17 +936,19 @@ describe("the owner's clone (V1-27b, ADR-M7)", () => {
       `uv chatterbox_clone.py tts`,
       "ffmpeg -",
     ]);
+    // Bare names in the job folder: the script refuses any folder part.
     expect(exec.calls[2]!.args.slice(9)).toEqual([
-      join(workdir, "ref.wav"),
-      join(workdir, "sample-0.wav"),
-      join(workdir, "sample-1.wav"),
+      "ref.wav",
+      "sample-0.wav",
+      "sample-1.wav",
     ]);
     expect(exec.calls[3]!.args.slice(9)).toEqual([
       "fr",
-      join(workdir, "clone.txt"),
-      join(workdir, "ref.wav"),
-      join(workdir, "raw.wav"),
+      "clone.txt",
+      "ref.wav",
+      "raw.wav",
     ]);
+    expect(exec.calls[3]!.cwd).toBe(workdir);
     expect(await readFile(join(workdir, "clone.txt"), "utf8")).toBe(
       "Guite garde ton comite. Puis hède bouge, et les Comites aussi.",
     );
@@ -968,17 +970,13 @@ describe("the owner's clone (V1-27b, ADR-M7)", () => {
       "am_michael",
       join(workdir, "raw.wav"),
       "1.00",
-      join(workdir, "parts"),
+      "parts",
     ]);
     expect(await readFile(join(workdir, "sentences.txt"), "utf8")).toBe(
       sentenceLines(narration(script)),
     );
     const vc = exec.calls.find((c) => c.args[8] === "vc")!;
-    expect(vc.args.slice(9)).toEqual([
-      join(workdir, "ref.wav"),
-      join(workdir, "raw.wav"),
-      ...["00", "01", "02"].map((n) => join(workdir, "parts", `${n}.wav`)),
-    ]);
+    expect(vc.args.slice(9)).toEqual(["ref.wav", "raw.wav", "parts"]);
     expect(steps.indexOf("uv chatterbox_clone.py vc")).toBeGreaterThan(
       steps.findIndex((x) => x.includes("kokoro_tts.py")),
     );

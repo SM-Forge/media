@@ -120,8 +120,8 @@ export function voiceHandler(tools: VoiceTools) {
       }
       const speak = async (speed: number) => {
         if (parts) {
-          await rm(parts, { recursive: true, force: true });
-          await mkdir(parts);
+          await rm(join(cwd, parts), { recursive: true, force: true });
+          await mkdir(join(cwd, parts));
         }
         await kokoro(tools.exec, cwd, {
           textFile: join(cwd, parts ? "sentences.txt" : "narration.txt"),
@@ -147,31 +147,29 @@ export function voiceHandler(tools: VoiceTools) {
         );
         await writeFile(join(cwd, `sample-${k}`), bytes);
         await toWav(tools.exec, cwd, `sample-${k}`, `sample-${k}.wav`);
-        samples.push(join(cwd, `sample-${k}.wav`));
+        samples.push(`sample-${k}.wav`);
       }
-      const reference = join(cwd, "ref.wav");
+      // The clone's script takes bare names in the job folder.
       const project = tools.cloneProject;
       await cloneReference(tools.exec, cwd, {
         samples,
-        output: reference,
+        output: "ref.wav",
         project,
       });
       if (speaker.delivery === "native") {
-        const parts = join(cwd, "parts");
-        await library(NATIVE_BASE_VOICE, parts);
-        const inputs = (await readdir(parts))
-          .filter((f) => /^\d+\.wav$/.test(f))
-          .sort()
-          .map((f) => join(parts, f));
-        if (inputs.length === 0)
+        await library(NATIVE_BASE_VOICE, "parts");
+        const parts = (await readdir(join(cwd, "parts"))).filter((f) =>
+          /^\d+\.wav$/.test(f),
+        );
+        if (parts.length === 0)
           throw new JobFailure(
             "error",
             "kokoro wrote no sentence for the voice conversion",
           );
         await cloneConvert(tools.exec, cwd, {
-          reference,
-          inputs,
-          output: join(cwd, "raw.wav"),
+          reference: "ref.wav",
+          parts: "parts",
+          output: "raw.wav",
           project,
         });
       } else {
@@ -182,9 +180,9 @@ export function voiceHandler(tools: VoiceTools) {
         );
         await cloneSpeak(tools.exec, cwd, {
           language: input.language,
-          textFile: join(cwd, "clone.txt"),
-          reference,
-          output: join(cwd, "raw.wav"),
+          textFile: "clone.txt",
+          reference: "ref.wav",
+          output: "raw.wav",
           project,
         });
       }

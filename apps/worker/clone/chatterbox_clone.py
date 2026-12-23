@@ -6,11 +6,13 @@ usage:
       ends in a pause, across the owner's samples.
   chatterbox_clone.py tts <en|fr> <text-file> <ref.wav> <out.wav>
       A direct clone: the English model for en, the Multilingual model for fr.
-  chatterbox_clone.py vc <ref.wav> <out.wav> <in.wav>...
-      Voice conversion: each input (one stock sentence) gets the reference
-      speaker's timbre (FR-VO-4, native English delivery).
+  chatterbox_clone.py vc <ref.wav> <out.wav> <parts-dir>
+      Voice conversion: each `NN.wav` in the parts folder (one stock sentence)
+      gets the reference speaker's timbre, in order (FR-VO-4, native English
+      delivery).
 
-Every file must be inside the current directory (the job's private folder).
+Every argument is a bare name in the current directory (the job's private
+folder): a path with a folder part is refused.
 Text goes in sentence by sentence (T1a finding 7), with a short gap between
 sentences that the polish chain shapes later. Seeded, so a rerun gives the
 same take. Prints one JSON line: the audio length, the device and the timings.
@@ -34,13 +36,12 @@ GAP_SEC = 0.25
 SENTENCE_END = re.compile(r"(?<=[.!?:])\s+")
 
 
-def inside_cwd(path: str) -> str:
-    """The resolved path, if it is inside the current directory; exits otherwise."""
-    here = os.path.realpath(os.getcwd())
-    resolved = os.path.realpath(os.path.join(here, path))
-    if os.path.commonpath([here, resolved]) != here:
-        sys.exit(f"{path} is outside the working directory")
-    return resolved
+def in_job(name: str) -> str:
+    """A file of the job's folder, by its bare name; exits on anything else."""
+    base = os.path.basename(name)
+    if base != name or base in ("", ".", ".."):
+        sys.exit(f"{name} is not a name in the working directory")
+    return os.path.join(os.getcwd(), base)
 
 
 def device() -> str:
@@ -119,8 +120,12 @@ def tts(lang: str, text_file: str, ref: str, out: str) -> dict:
     return {"audioSec": round(len(audio) / model.sr, 2), "device": dev, "loadSec": round(t1 - t0, 2), "genSec": round(time.perf_counter() - t1, 2)}
 
 
-def vc(ref: str, out: str, inputs: list[str]) -> dict:
+def vc(ref: str, out: str, parts: str) -> dict:
     from chatterbox.vc import ChatterboxVC
+
+    inputs = [os.path.join(parts, f) for f in sorted(os.listdir(parts)) if re.fullmatch(r"\d+\.wav", f)]
+    if not inputs:
+        sys.exit("no sentence to convert in the parts folder")
 
     dev = device()
     t0 = time.perf_counter()
@@ -137,11 +142,11 @@ def main() -> None:
     args = sys.argv[1:]
     mode = args[0] if args else ""
     if mode == "ref" and len(args) >= 3:
-        result = reference(inside_cwd(args[1]), [inside_cwd(a) for a in args[2:]])
+        result = reference(in_job(args[1]), [in_job(a) for a in args[2:]])
     elif mode == "tts" and len(args) == 5:
-        result = tts(args[1], inside_cwd(args[2]), inside_cwd(args[3]), inside_cwd(args[4]))
-    elif mode == "vc" and len(args) >= 4:
-        result = vc(inside_cwd(args[1]), inside_cwd(args[2]), [inside_cwd(a) for a in args[3:]])
+        result = tts(args[1], in_job(args[2]), in_job(args[3]), in_job(args[4]))
+    elif mode == "vc" and len(args) == 4:
+        result = vc(in_job(args[1]), in_job(args[2]), in_job(args[3]))
     else:
         sys.exit(__doc__)
     print(json.dumps(result))
