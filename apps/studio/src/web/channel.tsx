@@ -89,6 +89,9 @@ export function ChannelPage() {
         <Link to="/videos" search={{ channel: id }}>
           Videos
         </Link>
+        <Link to="/topics" search={{ channel: id }}>
+          Topics
+        </Link>
         <a href={api.exportUrl(id)} download>
           Export
         </a>

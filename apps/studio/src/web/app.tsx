@@ -14,6 +14,7 @@ import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
 import { LibraryPage } from "./library.js";
 import { SettingsPage } from "./settings.js";
+import { TopicsPage } from "./topics.js";
 import { VideoPage } from "./video.js";
 import { VideosPage } from "./videos.js";
 
@@ -37,6 +38,13 @@ function Layout() {
             activeProps={{ "aria-current": "page" }}
           >
             Videos
+          </Link>
+          <Link
+            to="/topics"
+            search={{ channel: undefined }}
+            activeProps={{ "aria-current": "page" }}
+          >
+            Topics
           </Link>
           <Link
             to="/library"
@@ -123,6 +131,16 @@ const libraryRoute = createRoute({
   component: LibraryPage,
 });
 
+const topicsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/topics",
+  validateSearch: (search: Record<string, unknown>): { channel?: string } =>
+    typeof search.channel === "string" && search.channel
+      ? { channel: search.channel }
+      : {},
+  component: TopicsPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -137,6 +155,7 @@ const routeTree = rootRoute.addChildren([
   videosRoute,
   videoRoute,
   libraryRoute,
+  topicsRoute,
   settingsRoute,
 ]);
 

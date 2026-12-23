@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+import { topicKeys, type TrendScanInput } from "@media/schema";
+import { eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import { buildServer } from "../../src/index.js";
+import { runMigrations } from "../../src/db/migrate.js";
+import { trendScan, trendTopic } from "../../src/db/schema.js";
+import { JobQueue } from "../../src/jobs/queue.js";
+import { JobService } from "../../src/jobs/service.js";
+import { TrendService } from "../../src/trends/service.js";
+import { createApi, type StudioApi } from "../../src/web/api.js";
+import { NEW_CHANNEL } from "../../src/web/channel-form.js";
+import { freshDatabase } from "../helpers/db.js";
+import {
+  alert,
+  button,
+  cleanup,
+  click,
+  field,
+  link,
+  location,
+  render,
+  text,
+  type,
+  until,
+} from "./harness.js";
+
+// V11-01c Done when (PRD FR-TP-2): the Topics page lists the day's topics by
+// score with why and angle; scan now, make a video, dismiss; the channel form
+// edits the topic sources and the brief.
+
+let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+let queue: JobQueue;
+let app: FastifyInstance;
+let api: StudioApi;
+
+beforeAll(async () => {
+  fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  queue = new JobQueue(fresh.url);
+  const trends = new TrendService(fresh.database.db, queue);
+  const jobs = new JobService(fresh.database.db, queue, undefined, trends);
+  await jobs.start();
+  app = buildServer({ db: fresh.database.db, jobs, trends });
+  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+}, 60_000);
+afterEach(cleanup);
+afterAll(async () => {
+  await app?.close();
+  await queue?.stop();
+  await fresh?.drop();
+});
+
+const db = () => fresh.database.db;
+
+async function newChannel(slug: string, withSources = true) {
+  return (
+    await api.createChannel({
+      ...NEW_CHANNEL,
+      slug,
+      name: `Channel ${slug}`,
+      ctaKeyword: "TOP",
+      topicBrief: "Terminal tips.",
+      topicSources: withSources
+        ? [
+            { type: "hacker_news" },
+            { type: "youtube_search", query: "terminal tips" },
+          ]
+        : [],
+    })
+  ).id;
+}
+
+const topic = (title: string, url: string, score: number, rank: number) => ({
+  rank,
+  title,
+  url,
+  source: { type: "hacker_news" as const },
+  signal: `${score * 3} points, 12 comments on Hacker News`,
+  publishedAt: new Date("2026-12-22T20:00:00Z"),
+  score,
+  why: `Why ${title}.`,
+  angle: `Angle ${title}.`,
+  keys: topicKeys({ title, url }),
+});
+
+/** A finished scan with two topics, as the worker would leave it. */
+async function finishedScan(channelId: string) {
+  const [scan] = await db()
+    .insert(trendScan)
+    .values({
+      channelId,
+      date: "2026-12-23",
+      status: "done",
+      input: {} as TrendScanInput,
+      candidates: 61,
+      sources: [
+        {
+          source: { type: "hacker_news" },
+          status: "ok",
+          items: 25,
+          detail: "0 already seen",
+        },
+        {
+          source: { type: "youtube_search", query: "terminal tips" },
+          status: "skipped",
+          items: 0,
+          detail: "YOUTUBE_API_KEY is not set on this worker",
+        },
+      ],
+      completedAt: new Date("2026-12-23T05:31:00Z"),
+    })
+    .returning();
+  await db()
+    .insert(trendTopic)
+    .values([
+      {
+        ...topic(
+          "Zellij layouts in a minute",
+          "https://example.org/zellij",
+          88,
+          1,
+        ),
+        scanId: scan!.id,
+        channelId,
+      },
+      {
+        ...topic(
+          "The new git switch flags",
+          "https://example.org/git-switch",
+          64,
+          2,
+        ),
+        scanId: scan!.id,
+        channelId,
+      },
+    ]);
+  return scan!.id;
+}
+
+describe("Topics page", () => {
+  test("lists the topics best first with why and angle, and the sources that did not answer", async () => {
+    const channelId = await newChannel("list");
+    await finishedScan(channelId);
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(text()).toContain("Zellij layouts in a minute"));
+    const items = [...document.querySelectorAll(".topic")];
+    expect(items.map((li) => li.querySelector("a")!.textContent)).toEqual([
+      "Zellij layouts in a minute",
+      "The new git switch flags",
+    ]);
+    const first = items[0]!;
+    expect(first.querySelector(".score")!.textContent).toBe("88");
+    expect(first.textContent).toContain("Why: Why Zellij layouts in a minute.");
+    expect(first.textContent).toContain(
+      "Angle: Angle Zellij layouts in a minute.",
+    );
+    expect(first.textContent).toContain(
+      "Hacker News · 264 points, 12 comments",
+    );
+    const external = first.querySelector("a")!;
+    expect(external.getAttribute("href")).toBe("https://example.org/zellij");
+    expect(external.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(external.getAttribute("target")).toBe("_blank");
+    expect(text()).toContain("61 new items scored from Hacker News (25)");
+    expect(text()).toContain(
+      'YouTube "terminal tips" skipped: YOUTUBE_API_KEY is not set on this worker',
+    );
+  });
+
+  test("dismiss keeps the topic, marked; make a video opens the new video", async () => {
+    const channelId = await newChannel("actions");
+    await finishedScan(channelId);
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(button("Dismiss")).toBeTruthy());
+    await click(button("Dismiss"));
+    await until(() => expect(text()).toContain("Dismissed"));
+    expect(document.querySelector(".topic-dismissed")!.textContent).toContain(
+      "Zellij layouts in a minute",
+    );
+    await click(button("Make a video"));
+    await until(() => expect(location()).toMatch(/^\/videos\/[0-9a-f-]{36}$/));
+    const videoId = location().split("/").pop()!;
+    const video = await api.video(videoId);
+    expect([video.title, video.topic]).toEqual([
+      "Zellij layouts in a minute",
+      { type: "url", url: "https://example.org/zellij" },
+    ]);
+    // Back on the list, the topic links to its video.
+    await cleanup();
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(link("Open its video")).toBeTruthy());
+    expect(link("Open its video")!.getAttribute("href")).toBe(
+      `/videos/${videoId}`,
+    );
+  });
+
+  test("scan now: the scan is queued and the button waits for it", async () => {
+    const channelId = await newChannel("scan-now");
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(text()).toContain("No scan yet"));
+    await click(button("Scan now"));
+    await until(() => expect(text()).toContain("Scan queued"));
+    expect(button("Scanning…")!.disabled).toBe(true);
+    const [row] = await db()
+      .select()
+      .from(trendScan)
+      .where(eq(trendScan.channelId, channelId));
+    expect(row!.status).toBe("queued");
+  });
+
+  test("a channel with no sources: the Studio's reason is shown", async () => {
+    const channelId = await newChannel("no-sources", false);
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(button("Scan now")).toBeTruthy());
+    await click(button("Scan now"));
+    await until(() => expect(alert()).toMatch(/no topic sources/));
+    expect(link("Sources and brief")!.getAttribute("href")).toBe(
+      `/channels/${channelId}`,
+    );
+  });
+
+  test("a failed scan says why; a finished scan with nothing says so", async () => {
+    const failed = await newChannel("failed");
+    await db()
+      .insert(trendScan)
+      .values({
+        channelId: failed,
+        date: "2026-12-23",
+        status: "failed",
+        input: {} as TrendScanInput,
+        failure: { reason: "error", detail: "no source answered" },
+      });
+    await render(api, `/topics?channel=${failed}`);
+    await until(() =>
+      expect(alert()).toBe("The last scan failed (error): no source answered"),
+    );
+    await cleanup();
+    const empty = await newChannel("empty");
+    await db()
+      .insert(trendScan)
+      .values({
+        channelId: empty,
+        date: "2026-12-23",
+        status: "done",
+        input: {} as TrendScanInput,
+        candidates: 0,
+        sources: [],
+        completedAt: new Date(),
+      });
+    await render(api, `/topics?channel=${empty}`);
+    await until(() =>
+      expect(text()).toContain("Nothing new worth a video in the last scan."),
+    );
+  });
+
+  test("the menu opens the first channel; the select switches channel", async () => {
+    const other = await newChannel("switch");
+    await render(api, "/channels");
+    await until(() => expect(link("Topics")).toBeTruthy());
+    await click(link("Topics"));
+    await until(() => expect(location()).toBe("/topics"));
+    await until(() =>
+      expect(
+        document.querySelector(`select option[value="${other}"]`),
+      ).toBeTruthy(),
+    );
+    await type(document.querySelector("select")!, other);
+    await until(() => expect(location()).toBe(`/topics?channel=${other}`));
+  });
+});
+
+describe("channel form", () => {
+  test("edits the topic brief", async () => {
+    const channelId = await newChannel("brief-form");
+    await render(api, `/channels/${channelId}`);
+    await until(() =>
+      expect(field<HTMLTextAreaElement>("topicBrief").value).toBe(
+        "Terminal tips.",
+      ),
+    );
+    expect(
+      document
+        .querySelector("main .actions a[href^='/topics']")!
+        .getAttribute("href"),
+    ).toBe(`/topics?channel=${channelId}`);
+    await type(
+      field<HTMLTextAreaElement>("topicBrief"),
+      "Git and shell, for beginners.",
+    );
+    await click(button("Save"));
+    await until(() => expect(text()).toContain("Saved."));
+    expect((await api.channel(channelId)).topicBrief).toBe(
+      "Git and shell, for beginners.",
+    );
+  });
+});
