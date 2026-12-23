@@ -288,6 +288,15 @@ Every scene exports:
 
 Every job runs in its own temporary working directory, deleted afterwards.
 
+Several channels (V11-03, PRD §7 v1.1): videos of different channels run at
+the same time. Each step's input is built from its own channel when the step
+is created (language, voice, pace, caption style, avatar and presenter,
+brand kit, platforms, CTA keyword, agent order), and every asset a job
+uploads belongs to its video and channel. One worker takes the jobs one at a
+time, in the queue's order, so the videos interleave; a long job (a French
+clone take, ≈ 9 min per 60 s) delays the other channel's next job, not its
+result.
+
 The voice's pace (V1-29a, from the owner's review on #42): the Studio sends
 the STYLE.md pace rule ("195–230 words per minute"; 180–220 when STYLE.md has
 none) and the word where each script section starts. The worker speaks once;

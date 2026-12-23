@@ -1,0 +1,374 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import {
+  ClaimedJob,
+  FinalInput,
+  generateLook,
+  PublishPackInput,
+  ScriptInput,
+  StoryboardInput,
+  VideoDetail,
+  VoiceInput,
+  type ChannelInput,
+  type StepClaimedJob,
+  type StepKind,
+  type StoryboardOutput,
+} from "@media/schema";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { buildServer } from "../src/index.js";
+import { runMigrations } from "../src/db/migrate.js";
+import { asset, channel } from "../src/db/schema.js";
+import { JobQueue } from "../src/jobs/queue.js";
+import { JobService } from "../src/jobs/service.js";
+import { AssetService } from "../src/storage/assets.js";
+import type { ObjectStore } from "../src/storage/object-store.js";
+import { freshDatabase } from "./helpers/db.js";
+import { channelInput } from "./helpers/fixtures.js";
+import { freshStore } from "./helpers/storage.js";
+
+// V11-03 (PRD §7, v1.1: several channels in use): two channels that differ
+// in every setting the pipeline reads make videos at the same time, in
+// global auto. The worker takes their jobs in the order the queue gives
+// them, interleaved; each job carries its own channel's settings, and each
+// upload lands on its own video.
+
+const TOKEN = "parallel-token";
+const auth = { authorization: `Bearer ${TOKEN}` };
+const worker = (path: string): unknown =>
+  JSON.parse(
+    readFileSync(
+      new URL(`../../worker/test/fixtures/${path}.json`, import.meta.url),
+      "utf8",
+    ),
+  );
+
+let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+let store: ObjectStore;
+let queue: JobQueue;
+let app: FastifyInstance;
+
+/** An English channel: a stock voice, bottom captions, no avatar. */
+const EN: Partial<ChannelInput> = {
+  slug: "shell-en",
+  name: "Shell EN",
+  language: "en",
+  platforms: ["instagram", "tiktok"],
+  ctaKeyword: "SHELL",
+  styleMd: "Pace: 195–230 words per minute.\n",
+};
+/** A French channel: the owner's clone, headline captions, a presenter on screen. */
+const FR_SAMPLE = "6f1c1b7e-0000-4000-8000-0000000000f1";
+const frBrand = () => {
+  const brand = channelInput().brandKit!;
+  return {
+    ...brand,
+    captionStyle: "headline",
+    palette: { ...brand.palette, accent: "#ff7a59" },
+  };
+};
+const FR: Partial<ChannelInput> = {
+  slug: "code-fr",
+  name: "Code FR",
+  language: "fr",
+  platforms: ["youtube_shorts"],
+  ctaKeyword: "CODE",
+  voice: {
+    source: "clone",
+    engine: "chatterbox",
+    sampleAssetIds: [FR_SAMPLE],
+  },
+  agentOrder: ["codex-cli"],
+};
+
+const ids: Record<"en" | "fr", string> = { en: "", fr: "" };
+
+beforeAll(async () => {
+  fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  store = await freshStore();
+  const assets = new AssetService(fresh.database.db, store);
+  queue = new JobQueue(fresh.url, {
+    heartbeatSeconds: 10,
+    monitorIntervalSeconds: 1,
+    expireInSeconds: 60,
+    retryDelaySeconds: 1,
+  });
+  const jobs = new JobService(fresh.database.db, queue, assets);
+  await jobs.start();
+  app = buildServer({
+    db: fresh.database.db,
+    jobs,
+    assets,
+    workerToken: TOKEN,
+    claimWaitMs: 1_500,
+    claimPollMs: 100,
+  });
+  const brand = frBrand();
+  for (const [key, over] of [
+    ["en", EN],
+    ["fr", FR],
+  ] as const) {
+    const [c] = await fresh.database.db
+      .insert(channel)
+      .values({
+        ...channelInput(),
+        ...over,
+        ...(key === "fr"
+          ? {
+              brandKit: brand,
+              avatar: {
+                seed: "code-fr",
+                look: generateLook("code-fr", brand.palette),
+                presence: "always",
+              },
+            }
+          : {}),
+      })
+      .returning({ id: channel.id });
+    ids[key] = c!.id;
+  }
+  await app.inject({
+    method: "PUT",
+    url: "/api/settings",
+    payload: { globalAuto: true },
+  });
+}, 60_000);
+afterAll(async () => {
+  await app?.close();
+  await queue?.stop();
+  store?.destroy();
+  await fresh?.drop();
+});
+
+async function detail(id: string): Promise<VideoDetail> {
+  return VideoDetail.parse(
+    (await app.inject({ method: "GET", url: `/api/videos/${id}` })).json(),
+  );
+}
+
+async function upload(job: ClaimedJob, kind: string, mime: string) {
+  const bytes = Buffer.from(`${kind} ${mime} ${job.id}`);
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/worker/assets",
+    headers: auth,
+    payload: {
+      kind,
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      mime,
+      jobId: job.id,
+    },
+  });
+  const { assetId, uploadUrl } = created.json();
+  await fetch(uploadUrl, { method: "PUT", body: new Uint8Array(bytes) });
+  return assetId as string;
+}
+
+/** The recorded outputs; the storyboard follows its own channel's input, as the agent must. */
+async function resultFor(kind: StepKind, job: StepClaimedJob) {
+  switch (kind) {
+    case "research":
+      return { output: worker("research/text-brief"), assetIds: [] };
+    case "script": {
+      // In the channel's language, the CTA naming its keyword (the Studio checks both).
+      const { ctaKeyword, language } = ScriptInput.parse(job.input);
+      return {
+        output: JSON.parse(
+          JSON.stringify(worker(`script/${language}-script`)).replaceAll(
+            "GIT",
+            ctaKeyword,
+          ),
+        ),
+        assetIds: [],
+      };
+    }
+    case "storyboard": {
+      const input = StoryboardInput.parse(job.input);
+      const p = structuredClone(worker("storyboard/plan")) as StoryboardOutput;
+      p.plan.channelId = input.channelId;
+      p.plan.language = input.language;
+      p.plan.captions.style = input.captionStyle;
+      return { output: p, assetIds: [] };
+    }
+    case "voice": {
+      const a = await upload(job, "voice_take", "audio/wav");
+      return {
+        output: {
+          audioAssetId: a,
+          durationMs: 42_106,
+          integratedLufs: -14.3,
+          longestGapMs: 357,
+          words: [{ text: "Trois", startMs: 10, endMs: 340, highlight: false }],
+        },
+        assetIds: [a],
+      };
+    }
+    case "final": {
+      const a = await upload(job, "final", "video/mp4");
+      return {
+        output: {
+          videoAssetId: a,
+          durationMs: 42_176,
+          integratedLufs: -14,
+          truePeakDb: -1.4,
+        },
+        assetIds: [a],
+      };
+    }
+    default: {
+      const input = PublishPackInput.parse(job.input);
+      const cover = await upload(job, "publish_pack", "image/png");
+      const zip = await upload(job, "publish_pack", "application/zip");
+      return {
+        output: {
+          coverTitle: "Deux lettres",
+          posts: {
+            instagram: input.platforms.includes("instagram")
+              ? { caption: `Comment ${input.ctaKeyword}.` }
+              : null,
+            tiktok: input.platforms.includes("tiktok")
+              ? { caption: `Comment ${input.ctaKeyword}` }
+              : null,
+            youtube_shorts: input.platforms.includes("youtube_shorts")
+              ? {
+                  title: "Deux lettres au lieu de six",
+                  description: `Commente ${input.ctaKeyword}`,
+                }
+              : null,
+          },
+          hashtags: ["#git", "#devtips", "#terminal"],
+          ctaKeyword: input.ctaKeyword,
+          coverAssetId: cover,
+          zipAssetId: zip,
+        },
+        assetIds: [cover, zip],
+      };
+    }
+  }
+}
+
+describe("several channels at once (V11-03)", () => {
+  test("two channels' videos run interleaved, each with its own settings", async () => {
+    const video: Record<"en" | "fr", string> = { en: "", fr: "" };
+    for (const key of ["en", "fr"] as const) {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/videos",
+        payload: {
+          channelId: ids[key],
+          title: `Video ${key}`,
+          topic: { type: "text", text: "git aliases that save typing" },
+        },
+      });
+      expect(r.statusCode).toBe(201);
+      video[key] = r.json().id as string;
+    }
+
+    /** Which video a claimed job belongs to, from its step. */
+    const owner = async (stepId: string) => {
+      for (const key of ["en", "fr"] as const)
+        if ((await detail(video[key])).steps.some((s) => s.id === stepId))
+          return key;
+      throw new Error(`step ${stepId} belongs to neither video`);
+    };
+    const order: string[] = [];
+    const inputs: Record<string, Record<string, unknown>> = {};
+    for (let i = 0; i < 40 && order.length < 12; i += 1) {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/worker/jobs/claim",
+        headers: auth,
+      });
+      if (r.statusCode !== 200) continue;
+      const job = ClaimedJob.parse(r.json().job);
+      if (!("stepId" in job)) continue;
+      const key = await owner(job.stepId);
+      const kind = (await detail(video[key])).steps.find(
+        (s) => s.id === job.stepId,
+      )!.kind;
+      order.push(`${key}:${kind}`);
+      inputs[`${key}:${kind}`] = job.input as Record<string, unknown>;
+      const done = await app.inject({
+        method: "POST",
+        url: `/api/worker/jobs/${job.id}/complete`,
+        headers: auth,
+        payload: await resultFor(kind, job),
+      });
+      expect(done.statusCode, `${key}:${kind} ${done.body}`).toBe(200);
+    }
+
+    // Both videos are done; neither waited for the other to finish.
+    for (const key of ["en", "fr"] as const)
+      expect((await detail(video[key])).status).toBe("done");
+    expect(order).toHaveLength(12);
+    const firstFr = order.findIndex((x) => x.startsWith("fr:"));
+    const lastEn = order.findLastIndex((x) => x.startsWith("en:"));
+    expect(firstFr).toBeLessThan(lastEn);
+
+    // Each job carries its own channel's settings.
+    for (const key of ["en", "fr"] as const)
+      expect(inputs[`${key}:research`]).toMatchObject({
+        language: key,
+      });
+    expect(ScriptInput.parse(inputs["en:script"]).ctaKeyword).toBe("SHELL");
+    expect(ScriptInput.parse(inputs["fr:script"]).ctaKeyword).toBe("CODE");
+    const sbEn = StoryboardInput.parse(inputs["en:storyboard"]);
+    const sbFr = StoryboardInput.parse(inputs["fr:storyboard"]);
+    expect(sbEn).toMatchObject({
+      channelId: ids.en,
+      language: "en",
+      captionStyle: "pop",
+      avatar: false,
+      presenter: false,
+      agentOrder: ["claude-cli", "codex-cli"],
+    });
+    expect(sbFr).toMatchObject({
+      channelId: ids.fr,
+      language: "fr",
+      captionStyle: "headline",
+      avatar: true,
+      presenter: true,
+      agentOrder: ["codex-cli"],
+    });
+    const voiceEn = VoiceInput.parse(inputs["en:voice"]);
+    const voiceFr = VoiceInput.parse(inputs["fr:voice"]);
+    expect(voiceEn.voice).toEqual(channelInput().voice);
+    expect(voiceEn.pace).toEqual({ minWpm: 195, maxWpm: 230 });
+    expect(voiceEn.lipSync).toBeUndefined();
+    expect(voiceFr).toMatchObject({
+      language: "fr",
+      voice: FR.voice,
+      lipSync: true,
+    });
+    const finalEn = FinalInput.parse(inputs["en:final"]);
+    const finalFr = FinalInput.parse(inputs["fr:final"]);
+    expect(finalEn).toMatchObject({ avatar: null, presenter: false });
+    expect(finalEn.plan.channelId).toBe(ids.en);
+    expect(finalFr.presenter).toBe(true);
+    expect(finalFr.avatar).not.toBeNull();
+    expect(finalFr.brandKit.palette.accent).toBe("#ff7a59");
+    expect(finalEn.brandKit.palette.accent).toBe(
+      channelInput().brandKit!.palette.accent,
+    );
+    expect(PublishPackInput.parse(inputs["fr:publish_pack"])).toMatchObject({
+      language: "fr",
+      ctaKeyword: "CODE",
+      platforms: ["youtube_shorts"],
+    });
+
+    // Each upload belongs to its own video and channel.
+    const rows = await fresh.database.db.select().from(asset);
+    for (const key of ["en", "fr"] as const) {
+      const mine = rows.filter((a) => a.videoId === video[key]);
+      expect(mine.map((a) => a.kind).sort()).toEqual([
+        "final",
+        "publish_pack",
+        "publish_pack",
+        "voice_take",
+      ]);
+      expect(mine.every((a) => a.channelId === ids[key])).toBe(true);
+    }
+  });
+});
