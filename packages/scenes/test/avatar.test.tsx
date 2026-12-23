@@ -112,6 +112,14 @@ describe("the mouth", () => {
     for (const c of got) expect(MouthCue.safeParse(c).success).toBe(true);
   });
 
+  test("every letter group has its shape", () => {
+    expect(
+      cuesFromWords([{ text: "a e o u m f l t", startMs: 0, endMs: 2000 }]).map(
+        (c) => c.shape,
+      ),
+    ).toEqual(["D", "C", "E", "F", "A", "G", "H", "B"]);
+  });
+
   test("accents are read as their letter (French)", () => {
     expect(
       cuesFromWords([{ text: "été", startMs: 0, endMs: 300 }]).map(

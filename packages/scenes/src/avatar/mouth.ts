@@ -58,7 +58,8 @@ export function cuesFromWords(
       const startMs = w.startMs + Math.round((duration * i) / n);
       const endMs = w.startMs + Math.round((duration * (i + 1)) / n);
       const shape = shapes[Math.floor((i * shapes.length) / n)]!;
-      if (endMs > startMs) cues.push({ startMs, endMs, shape });
+      // n ≤ duration / MIN_SHAPE_MS (or 1), so every cue lasts at least 1 ms.
+      cues.push({ startMs, endMs, shape });
     }
   }
   return cues.sort((a, b) => a.startMs - b.startMs);
