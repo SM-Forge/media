@@ -3,6 +3,7 @@ import {
   messageFor,
   Notifications,
   telegramSender,
+  testMessage,
   type PipelineEvent,
 } from "../src/index.js";
 import { runMigrations } from "../src/db/migrate.js";
@@ -72,6 +73,12 @@ describe("messages (FR-NT-1)", () => {
         URL_,
       ),
     ).toContain("paused until soon.");
+  });
+
+  test("the notify-test message links to the Studio (V1-28b)", () => {
+    expect(testMessage(`${URL_}/`)).toBe(
+      `🔔 Media Studio test message: notifications reach this chat.\n${URL_}/`,
+    );
   });
 });
 

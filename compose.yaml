@@ -97,6 +97,8 @@ services:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
       storage-setup: { condition: service_completed_successfully }
+      # A one-shot that is a dependency lets `up --wait` succeed when it exits.
+      sandbox: { condition: service_completed_successfully }
     healthcheck:
       test:
         [

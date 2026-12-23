@@ -22,10 +22,11 @@ Not in Infisical:
 
 ## `/media-worker` (the native worker, `dev` only)
 
-| Key               | What it is                                                                                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `WORKER_TOKEN`    | The same value as `/media-studio/WORKER_TOKEN`                                                                                                                                                                                 |
-| `YOUTUBE_API_KEY` | Optional: the `youtube_search` trend source (V11-01, YouTube Data API v3, free quota). Without it that source is reported as skipped. Google Cloud console → APIs & Services → Credentials, restricted to the YouTube Data API |
+| Key                       | What it is                                                                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WORKER_TOKEN`            | The same value as `/media-studio/WORKER_TOKEN`                                                                                                                                                                                 |
+| `CLAUDE_CODE_OAUTH_TOKEN` | From `claude setup-token`, run as `media-worker`: the `claude` login for the launchd service, which may not read the Keychain (V1-26b)                                                                                         |
+| `YOUTUBE_API_KEY`         | Optional: the `youtube_search` trend source (V11-01, YouTube Data API v3, free quota). Without it that source is reported as skipped. Google Cloud console → APIs & Services → Credentials, restricted to the YouTube Data API |
 
 The worker never gets the storage keys (TC-3). It reads only this folder:
 `infisical run --env=dev --path=/media-worker -- …`. At the production stage the worker's token comes from the other org's secret manager (TRD §10.3).

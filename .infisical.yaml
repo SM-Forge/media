@@ -1,0 +1,5 @@
+# The Infisical project `media` (TRD §10.1): `infisical run` reads the project
+# from here. An id, not a secret; the secrets themselves live only in Infisical.
+version: 1
+secrets-management:
+  project-id: e0286def-b05c-4c2b-88e6-660f7717a6df

@@ -7,7 +7,11 @@ import { runMigrations } from "./db/migrate.js";
 import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
 import { TrendService } from "./trends/service.js";
-import { Notifications, telegramSender } from "./notify/notifications.js";
+import {
+  Notifications,
+  telegramSender,
+  testMessage,
+} from "./notify/notifications.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
@@ -52,6 +56,20 @@ if (process.argv[2] === "storage-setup") {
   } finally {
     store.destroy();
   }
+} else if (process.argv[2] === "notify-test") {
+  // V1-28b: one test message to the owner's chat (FR-NT-1), never the token.
+  //   infisical run --env=dev --path=/media-studio -- node dist/main.js notify-test
+  if (!config.telegram)
+    throw new Error(
+      "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are required for notify-test",
+    );
+  const sent = await telegramSender(config.telegram)(
+    testMessage(config.publicUrl),
+  );
+  console.log(
+    JSON.stringify({ level: sent ? 30 : 50, msg: "telegram test", sent }),
+  );
+  process.exitCode = sent ? 0 : 1;
 } else if (process.argv[2] === "smoke") {
   // Queues one script job and waits for a worker (run the worker with WORKER_HANDLERS=noop).
   if (!config.databaseUrl)
