@@ -123,12 +123,13 @@ export function avatarFromSeed(
   seed: string,
   brand: BrandKit,
   framing: AvatarLook["framing"] = "bust",
+  presence: ChannelAvatar["presence"] = "scenes",
 ): ChannelAvatar {
   const look = generateLook(seed, {
     accent: brand.palette.accent,
     fg: brand.palette.fg,
   });
-  return { seed, look: { ...look, framing } };
+  return { seed, look: { ...look, framing }, presence };
 }
 
 /** A short description of the look, as the form shows it. */
@@ -419,6 +420,27 @@ export function ChannelForm({
         </label>
         {value.avatar && (
           <>
+            <Field label="On screen">
+              <select
+                name="avatarPresence"
+                value={value.avatar.presence}
+                onChange={(e) =>
+                  set({
+                    avatar: {
+                      ...value.avatar!,
+                      presence: e.target.value as ChannelAvatar["presence"],
+                    },
+                  })
+                }
+              >
+                <option value="scenes">
+                  In some scenes, as the storyboard picks
+                </option>
+                <option value="always">
+                  The whole video, below the scenes
+                </option>
+              </select>
+            </Field>
             <Field label="Framing">
               <select
                 name="avatarFraming"
@@ -450,6 +472,7 @@ export function ChannelForm({
                       e.target.value,
                       value.brandKit,
                       value.avatar!.look.framing,
+                      value.avatar!.presence,
                     ),
                   })
                 }
@@ -473,6 +496,7 @@ export function ChannelForm({
                       crypto.randomUUID().slice(0, 8),
                       value.brandKit,
                       value.avatar!.look.framing,
+                      value.avatar!.presence,
                     ),
                   })
                 }

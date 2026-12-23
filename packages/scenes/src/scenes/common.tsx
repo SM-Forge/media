@@ -7,6 +7,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { fade, useBrand } from "../brand.js";
+import { FULL_BOX, useLayout } from "../layout.js";
 
 /** 0 → 1 spring, starting `delay` frames into the scene. */
 export function useEnter(delay = 0): number {
@@ -35,6 +36,7 @@ export function Stage({ children }: { children: ReactNode }) {
   const b = useBrand();
   const frame = useCurrentFrame();
   const shift = (frame * 0.4) % 60;
+  const layout = useLayout();
   return (
     <AbsoluteFill
       style={{
@@ -50,15 +52,43 @@ export function Stage({ children }: { children: ReactNode }) {
           backgroundPosition: `${shift}px ${shift}px`,
         }}
       />
-      <AbsoluteFill
-        style={{
-          padding: "260px 90px 520px",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        {children}
-      </AbsoluteFill>
+      {layout.scale === 1 ? (
+        <AbsoluteFill
+          style={{
+            padding: `${layout.top}px 90px ${layout.bottom}px`,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          {children}
+        </AbsoluteFill>
+      ) : (
+        // With a presenter (V11-02e): the same content box, as wide as the
+        // frame allows once scaled, scaled into the area above the captions.
+        <AbsoluteFill
+          style={{
+            padding: `${layout.top}px 0 ${layout.bottom}px`,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          <div
+            data-content-box=""
+            style={{
+              flexShrink: 0,
+              width: FULL_BOX.width / layout.scale,
+              height: FULL_BOX.height,
+              transform: `scale(${layout.scale})`,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
+            {children}
+          </div>
+        </AbsoluteFill>
+      )}
     </AbsoluteFill>
   );
 }

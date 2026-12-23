@@ -204,6 +204,14 @@ Every scene exports:
   the bottom: the largest safe-zone bottom (420 px) plus two caption lines.
   In `@1` the bust stood on the bottom edge and the captions ran over its
   mouth.
+- **A presenter for the whole video (V11-02e, owner decision on #44):**
+  `ChannelAvatar.presence` is `scenes` (the default: only the avatar scenes
+  the storyboard picks) or `always`. With `always`, StoryboardVideo draws the
+  presenter at the bottom (`PRESENTER_HEIGHT` 660 px) for the whole video, the
+  captions sit just above it (bottom edge at `PRESENTER_CAPTION_BOTTOM` 640
+  px), and `Stage` scales each scene's usual content box into the area above
+  them (`PRESENTER_LAYOUT`), so every scene that fits the full frame fits
+  there too. Avatar scenes are then neither offered nor accepted.
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
   `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
   look from the seed in the brand's colours, and stores it, so a later brand

@@ -60,6 +60,12 @@ test("the catalogue gives agents refs, bounds and JSON Schema, never code", () =
   );
   expect(withAvatar).toContain("avatar-talk@2");
   expect(sceneByRef("avatar-talk@1")).toBeDefined();
+  // A presenter on screen for the whole video replaces the avatar scenes (V11-02e).
+  expect(
+    catalogueForAgent(undefined, { avatar: true, presenter: true }).map(
+      (c) => c.scene,
+    ),
+  ).toEqual(catalogue.map((c) => c.scene));
   for (const entry of catalogue) {
     expect(Object.keys(entry).sort()).toEqual([
       "description",

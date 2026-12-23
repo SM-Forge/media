@@ -64,6 +64,11 @@ export type AvatarLook = z.infer<typeof AvatarLook>;
 export const ChannelAvatar = z.strictObject({
   seed: z.string().min(1).max(60),
   look: AvatarLook,
+  /**
+   * V11-02e (owner decision on #44): `always`, a presenter on screen for the
+   * whole video; `scenes`, only in the avatar scenes the storyboard picks.
+   */
+  presence: z.enum(["always", "scenes"]).default("scenes"),
 });
 export type ChannelAvatar = z.infer<typeof ChannelAvatar>;
 

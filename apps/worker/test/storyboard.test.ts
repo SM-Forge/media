@@ -44,6 +44,7 @@ const input = (over: Partial<StoryboardInput> = {}): StoryboardInput => ({
   captionStyle: "pop",
   agentOrder: ["claude-cli"],
   avatar: false,
+  presenter: false,
   comment: null,
   ...over,
 });
@@ -102,6 +103,17 @@ describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
     expect(prompt).toContain('"scene": "avatar-talk@2"');
     expect(prompt).not.toContain("avatar-talk@1");
     expect(prompt).toContain("The channel has an avatar, its presenter");
+  });
+
+  test("with a presenter for the whole video, no avatar scenes (V11-02e)", async () => {
+    const { exec } = await run(
+      await fixture("storyboard/plan"),
+      job(input({ avatar: true, presenter: true })),
+    );
+    const prompt = exec.calls[0]!.stdin;
+    expect(prompt).not.toContain("avatar-talk@");
+    expect(prompt).toContain("presenter is on screen for the whole video");
+    expect(prompt).not.toContain("The channel has an avatar, its presenter");
   });
 
   for (const [name, message] of [

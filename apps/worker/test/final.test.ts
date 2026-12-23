@@ -258,6 +258,14 @@ describe("the final job", () => {
       },
     })(job({ ...input, avatar: look }), ctx(studio().client));
     expect(requests[0]!.inputProps.avatar).toEqual(look);
+    expect(requests[0]!.inputProps.presenter).toBe(false);
+    await finalHandler({
+      exec: tools(),
+      render: async (r) => {
+        requests.push(r);
+      },
+    })(job({ ...input, avatar: look, presenter: true }), ctx(studio().client));
+    expect(requests[1]!.inputProps.presenter).toBe(true);
   });
 
   test("a failed render is tried once more; two failures fail the job", async () => {
