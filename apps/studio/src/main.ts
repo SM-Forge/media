@@ -6,6 +6,7 @@ import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
+import { TrendService } from "./trends/service.js";
 import { Notifications, telegramSender } from "./notify/notifications.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
@@ -109,8 +110,12 @@ if (process.argv[2] === "storage-setup") {
   const store = config.storage ? new ObjectStore(config.storage) : undefined;
   const assets =
     database && store ? new AssetService(database.db, store) : undefined;
+  const trends =
+    database && queue ? new TrendService(database.db, queue) : undefined;
   const jobs =
-    database && queue ? new JobService(database.db, queue, assets) : undefined;
+    database && queue
+      ? new JobService(database.db, queue, assets, trends)
+      : undefined;
   // FR-NT-1: off until the owner creates the Telegram bot (the token comes from Infisical).
   const log = {
     warn: (fields: Record<string, unknown>, msg: string) =>
@@ -148,6 +153,19 @@ if (process.argv[2] === "storage-setup") {
       );
     });
   }
+  if (queue && trends && config.trendScanCron) {
+    await queue.schedule("trend-daily", config.trendScanCron, async () => {
+      const { started, skipped } = await trends.daily();
+      console.log(
+        JSON.stringify({
+          level: 30,
+          msg: "daily trend scans",
+          started,
+          skipped,
+        }),
+      );
+    });
+  }
   // `npm run build` puts the Vite output in dist/web, next to this file.
   const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
   const app = buildServer({
@@ -156,6 +174,7 @@ if (process.argv[2] === "storage-setup") {
       (existsSync(`${builtWeb}/index.html`) ? builtWeb : undefined),
     ping: database?.ping,
     jobs,
+    trends,
     assets,
     store,
     db: database?.db,

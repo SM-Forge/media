@@ -9,6 +9,7 @@ describe("loadConfig", () => {
       databaseUrl: undefined,
       logLevel: "info",
       publicUrl: "http://localhost:8080",
+      trendScanCron: "30 5 * * *",
     });
   });
   test("reads the environment", () => {
@@ -20,6 +21,7 @@ describe("loadConfig", () => {
         LOG_LEVEL: "debug",
         WORKER_TOKEN: "t",
         WEB_DIR: "/srv/web",
+        TREND_SCAN_CRON: "0 6 * * 1-5",
       }),
     ).toEqual({
       port: 3000,
@@ -30,7 +32,19 @@ describe("loadConfig", () => {
       storage: undefined,
       webDir: "/srv/web",
       publicUrl: "http://localhost:3000",
+      trendScanCron: "0 6 * * 1-5",
     });
+  });
+  test("daily trend scans (FR-TP-2): a 5-field cron, or off", () => {
+    expect(
+      loadConfig({ TREND_SCAN_CRON: "off" }).trendScanCron,
+    ).toBeUndefined();
+    expect(loadConfig({ TREND_SCAN_CRON: " " }).trendScanCron).toBe(
+      "30 5 * * *",
+    );
+    expect(() => loadConfig({ TREND_SCAN_CRON: "every day" })).toThrow(
+      /5-field cron/,
+    );
   });
   test("Telegram (FR-NT-1): both values or none; a numeric chat id; the public link", () => {
     expect(loadConfig({}).telegram).toBeUndefined();

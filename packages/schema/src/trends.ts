@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TopicSource } from "./channel.js";
-import { AgentId, Language } from "./common.js";
+import { AgentId, Id, Language } from "./common.js";
+import { StepFailure } from "./steps.js";
 
 // Trend discovery (PRD FR-TP-2, TRD §7 `trend_scan`): the worker fetches a
 // channel's topic sources, drops what was already used or suggested, and an
@@ -153,3 +154,51 @@ export function trendPicksFor(count: number) {
   });
 }
 export type TrendPicks = z.infer<ReturnType<typeof trendPicksFor>>;
+
+/** A scan's life: queued → running → done | failed; a usage limit pauses it. */
+export const TrendScanStatus = z.enum([
+  "queued",
+  "running",
+  "paused_usage_limit",
+  "done",
+  "failed",
+]);
+export type TrendScanStatus = z.infer<typeof TrendScanStatus>;
+
+/** A topic the owner has not acted on, made a video from, or dismissed. */
+export const TopicStatus = z.enum(["new", "used", "dismissed"]);
+export type TopicStatus = z.infer<typeof TopicStatus>;
+
+export const TrendScanSummary = z.strictObject({
+  id: Id,
+  channelId: Id,
+  date: z.iso.date(),
+  status: TrendScanStatus,
+  /** Set once done. */
+  candidates: z.number().int().min(0).nullable(),
+  sources: z.array(TrendSourceReport).nullable(),
+  failure: StepFailure.nullable(),
+  createdAt: z.iso.datetime(),
+  completedAt: z.iso.datetime().nullable(),
+});
+export type TrendScanSummary = z.infer<typeof TrendScanSummary>;
+
+/** A stored topic, as the Studio lists it. */
+export const ChannelTopic = TrendTopic.omit({ keys: true }).extend({
+  id: Id,
+  scanId: Id,
+  rank: z.number().int().min(1),
+  status: TopicStatus,
+  videoId: Id.nullable(),
+});
+export type ChannelTopic = z.infer<typeof ChannelTopic>;
+
+/**
+ * `GET /api/channels/:id/topics`: the latest scan (it may still run) and the
+ * topics of the latest finished one, best first.
+ */
+export const ChannelTopics = z.strictObject({
+  latest: TrendScanSummary.nullable(),
+  topics: z.array(ChannelTopic),
+});
+export type ChannelTopics = z.infer<typeof ChannelTopics>;

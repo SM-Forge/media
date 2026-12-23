@@ -85,5 +85,6 @@ export function channelInput(): ChannelInput {
     agentOrder: ["claude-cli", "codex-cli"],
     defaultModes: { script: "manual" },
     topicSources: [],
+    topicBrief: "",
   };
 }

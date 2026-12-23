@@ -97,6 +97,8 @@ export const ChannelInput = z.strictObject({
     .refine(unique, "agentOrder must be unique"),
   defaultModes: z.partialRecord(StepKind, Mode),
   topicSources: z.array(TopicSource),
+  /** What the channel covers, for trend scoring (FR-TP-2); archives from before V11-01 have none. */
+  topicBrief: z.string().max(1000).default(""),
 });
 export type ChannelInput = z.infer<typeof ChannelInput>;
 

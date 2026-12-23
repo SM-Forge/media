@@ -1,10 +1,12 @@
 import {
   CompleteRequest,
   FailRequest,
-  JobKind,
+  StepJobKind,
   type ClaimedJob,
   type JobPayload,
   type StepFailure,
+  type StepJobPayload,
+  type TrendScanStatus,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
@@ -28,15 +30,19 @@ import type {
   PipelineEvent,
   PipelineListener,
 } from "../notify/notifications.js";
-import type { JobQueue } from "./queue.js";
+import type { TrendService } from "../trends/service.js";
+import type { JobQueue, QueuedJob } from "./queue.js";
 
 export type CompleteResult =
   | { status: "completed"; stepStatus: StepRow["status"] }
+  | { status: "completed"; scanStatus: TrendScanStatus }
   /** The step already moved on (a duplicate complete, or a newer version): nothing changed. */
   | { status: "ignored" };
 
 export type FailResult =
-  { status: "recorded"; stepStatus: StepRow["status"] } | { status: "ignored" };
+  | { status: "recorded"; stepStatus: StepRow["status"] }
+  | { status: "recorded"; scanStatus: TrendScanStatus }
+  | { status: "ignored" };
 
 type Applied =
   | {
@@ -78,6 +84,8 @@ export class JobService {
     private readonly db: Db,
     private readonly queue: JobQueue,
     private readonly assets?: AssetService,
+    /** Trend scans (FR-TP-2) share the queue; their state lives in TrendService. */
+    private readonly trends?: TrendService,
   ) {}
 
   /** Called after a job's result is approved with no gate (auto mode), to move the video on. */
@@ -129,11 +137,11 @@ export class JobService {
     for (;;) {
       const job = await this.queue.fetch();
       if (job) {
-        const claimed = await this.prepare(
-          job.id,
-          job.data,
-          job.retryCount + 1,
-        );
+        const attempt = job.retryCount + 1;
+        const claimed =
+          "scanId" in job.data
+            ? await this.trends?.prepare(job.id, job.data.scanId, attempt)
+            : await this.prepare(job.id, job.data, attempt);
         if (claimed) return claimed;
         await this.queue.complete(job.id); // outdated: drop it
         continue;
@@ -151,7 +159,10 @@ export class JobService {
     const request = CompleteRequest.safeParse(body);
     if (!request.success)
       throw new RejectedError("invalid completion", request.error.issues);
-    const { stepId, stepVersion } = await this.payload(jobId);
+    const payload = await this.payload(jobId);
+    if ("scanId" in payload)
+      return this.completeScan(jobId, payload.scanId, request.data);
+    const { stepId, stepVersion } = payload;
     if (!this.assets && request.data.assetIds.length > 0)
       throw new RejectedError("object storage is not configured");
     await this.assets?.verify(request.data.assetIds);
@@ -203,6 +214,7 @@ export class JobService {
     const { reason, detail, retryAt } = request.data;
     const job = await this.queue.getJob(jobId);
     if (!job) throw new NotFoundError(`unknown job ${jobId}`);
+    if ("scanId" in job.data) return this.failScan(job, request.data);
     const { stepId, stepVersion } = job.data;
 
     if (reason === "usage_limit") {
@@ -239,15 +251,17 @@ export class JobService {
   }
 
   /** A job used up its retries without a worker reporting it (missed heartbeats). */
-  async retriesExhausted({ stepId, stepVersion }: JobPayload): Promise<void> {
+  async retriesExhausted(payload: JobPayload): Promise<void> {
+    if ("scanId" in payload) {
+      await this.trends?.failed(payload.scanId, EXPIRED, false);
+      return;
+    }
+    const { stepId, stepVersion } = payload;
     const result = await this.apply(
       stepId,
       stepVersion,
       { type: "failed", retry: false },
-      {
-        reason: "timeout",
-        detail: "no worker reported a result: the job expired",
-      },
+      EXPIRED,
     );
     this.failedForGood(result, "timeout");
   }
@@ -287,11 +301,59 @@ export class JobService {
     });
   }
 
+  /** A trend scan's result (FR-TP-2): stored by TrendService; a scan uploads nothing. */
+  private async completeScan(
+    jobId: string,
+    scanId: string,
+    request: CompleteRequest,
+  ): Promise<CompleteResult> {
+    if (request.assetIds.length > 0)
+      throw new RejectedError("a trend scan uploads no assets");
+    const result = await this.scans().complete(scanId, request.output);
+    await this.queue.complete(jobId);
+    return result.status === "recorded"
+      ? { status: "completed", scanStatus: result.scanStatus }
+      : result;
+  }
+
+  /** As for steps: a usage limit pauses the scan until the reset; other failures use the retries. */
+  private async failScan(
+    job: QueuedJob,
+    request: FailRequest,
+  ): Promise<FailResult> {
+    const { reason, detail, retryAt } = request;
+    const scanId = (job.data as { scanId: string }).scanId;
+    if (reason === "usage_limit") {
+      const result = await this.scans().paused(scanId, { reason, detail });
+      await this.queue.complete(job.id);
+      if (result.status === "recorded")
+        await this.queue.send({ scanId }, new Date(retryAt!));
+      return result;
+    }
+    const decision = retryDecision(job.retryCount + 1);
+    const result = await this.scans().failed(
+      scanId,
+      { reason, detail },
+      decision.retry,
+    );
+    await this.queue.fail(job.id, { reason, detail });
+    return result;
+  }
+
+  private scans(): TrendService {
+    if (!this.trends)
+      throw new RejectedError("trend scans are not enabled on this Studio");
+    return this.trends;
+  }
+
   /** The video and channel of a job, for the assets its worker uploads. */
   async owner(
     jobId: string,
   ): Promise<{ videoId: string; channelId: string; channelSlug: string }> {
-    const { stepId } = await this.payload(jobId);
+    const payload = await this.payload(jobId);
+    if ("scanId" in payload)
+      throw new RejectedError("a trend scan uploads no assets");
+    const { stepId } = payload;
     const [row] = await this.db
       .select({
         videoId: video.id,
@@ -315,7 +377,7 @@ export class JobService {
   /** Checks the job's step is current, resuming a usage-limit pause; undefined means drop the job. */
   private async prepare(
     jobId: string,
-    payload: JobPayload,
+    payload: StepJobPayload,
     attempt: number,
   ): Promise<ClaimedJob | undefined> {
     return this.db.transaction(async (tx) => {
@@ -334,7 +396,7 @@ export class JobService {
       } else if (row.status !== "running") return undefined;
       return {
         id: jobId,
-        kind: JobKind.parse(row.kind),
+        kind: StepJobKind.parse(row.kind),
         stepId: row.id,
         stepVersion: row.version,
         attempt,
@@ -344,6 +406,12 @@ export class JobService {
     });
   }
 }
+
+/** What a job that expired without any report records. */
+const EXPIRED: StepFailure = {
+  reason: "timeout",
+  detail: "no worker reported a result: the job expired",
+};
 
 /** The public shape of a recorded failure. */
 function recorded(result: Applied): FailResult {

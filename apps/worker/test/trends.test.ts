@@ -451,8 +451,7 @@ const input = (over: Partial<TrendScanInput> = {}): TrendScanInput => ({
 const job = (payload: unknown, lastFailure?: string): ClaimedJob => ({
   id: "6f1c1b7e-0000-4000-8000-000000000001",
   kind: "trend_scan",
-  stepId: "6f1c1b7e-0000-4000-8000-000000000002",
-  stepVersion: 1,
+  scanId: "6f1c1b7e-0000-4000-8000-000000000002",
   attempt: 1,
   input: payload,
   ...(lastFailure ? { lastFailure } : {}),

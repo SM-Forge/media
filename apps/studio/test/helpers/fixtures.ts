@@ -30,6 +30,7 @@ export function channelInput(slug = "dev-shorts"): typeof channel.$inferInsert {
     avatar: null,
     agentOrder: ["claude-cli", "codex-cli"],
     defaultModes: {},
+    topicBrief: "",
   };
   return input;
 }

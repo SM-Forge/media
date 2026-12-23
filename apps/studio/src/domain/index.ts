@@ -26,3 +26,11 @@ export {
   type ResolvableItem,
 } from "./library.js";
 export { lineDiff, MAX_DIFF_LINES, outputText } from "./diff.js";
+export {
+  MAX_EXCLUDE_KEYS,
+  PAST_TITLES,
+  SUGGESTION_MEMORY_DAYS,
+  freshTopics,
+  videoKeys,
+  videoTitle,
+} from "./trends.js";

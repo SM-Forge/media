@@ -1,0 +1,39 @@
+import type { FastifyInstance } from "fastify";
+import type { TrendService } from "../trends/service.js";
+import type { VideoService } from "../videos/service.js";
+import { need } from "./errors.js";
+import { uuidParam } from "./worker.js";
+
+/** Trend discovery (PRD FR-TP-2): a channel's topics, scan now, dismiss, make a video. */
+export function registerTrendRoutes(
+  app: FastifyInstance,
+  deps: { trends: TrendService | undefined; videos: VideoService | undefined },
+): void {
+  const trends = (): TrendService =>
+    need(deps.trends, "the database and the job queue");
+  type ById = { Params: { id: string } };
+  const opts = { preHandler: uuidParam };
+
+  app.get<ById>("/api/channels/:id/topics", opts, async (request) =>
+    trends().topics(request.params.id),
+  );
+  app.post<ById>(
+    "/api/channels/:id/topics/scan",
+    opts,
+    async (request, reply) =>
+      reply.code(202).send(await trends().scan(request.params.id)),
+  );
+  app.post<ById>("/api/topics/:id/dismiss", opts, async (request) =>
+    trends().dismiss(request.params.id),
+  );
+  app.post<ById>("/api/topics/:id/video", opts, async (request, reply) =>
+    reply
+      .code(201)
+      .send(
+        await trends().makeVideo(
+          request.params.id,
+          need(deps.videos, "the database and the job queue"),
+        ),
+      ),
+  );
+}

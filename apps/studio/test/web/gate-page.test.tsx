@@ -115,7 +115,7 @@ async function work(
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
-    if (job.stepId !== stepId) continue;
+    if (!("stepId" in job) || job.stepId !== stepId) continue;
     const done = await app.inject({
       method: "POST",
       url: `/api/worker/jobs/${job.id}/complete`,

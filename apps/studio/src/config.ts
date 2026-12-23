@@ -19,6 +19,8 @@ export interface Config {
   telegram: TelegramConfig | undefined;
   /** The Studio address the owner opens; links in notifications point here. */
   publicUrl: string;
+  /** Daily trend scans (FR-TP-2), a UTC cron; undefined when off. */
+  trendScanCron: string | undefined;
 }
 
 function telegramConfig(
@@ -72,7 +74,17 @@ export function loadConfig(
     webDir: env.WEB_DIR || undefined,
     telegram: telegramConfig(env),
     publicUrl: publicUrl(env.STUDIO_PUBLIC_URL, port),
+    trendScanCron: trendScanCron(env.TREND_SCAN_CRON),
   };
+}
+
+/** TREND_SCAN_CRON (UTC): when the daily trend scans start; `off` disables them. Default 05:30. */
+function trendScanCron(value: string | undefined): string | undefined {
+  if (value === "off") return undefined;
+  const cron = value?.trim() || "30 5 * * *";
+  if (cron.split(/\s+/).length !== 5)
+    throw new Error("TREND_SCAN_CRON must be a 5-field cron expression or off");
+  return cron;
 }
 
 function publicUrl(value: string | undefined, port: number): string {

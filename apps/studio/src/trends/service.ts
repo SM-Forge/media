@@ -1,0 +1,397 @@
+import {
+  TrendScanInput,
+  TrendScanOutput,
+  type ChannelTopic,
+  type ClaimedJob,
+  type StepFailure,
+  type TrendScanStatus,
+  type TrendScanSummary,
+  type Video,
+} from "@media/schema";
+import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { channel, trendScan, trendTopic, video } from "../db/schema.js";
+import {
+  MAX_EXCLUDE_KEYS,
+  PAST_TITLES,
+  SUGGESTION_MEMORY_DAYS,
+  freshTopics,
+  videoKeys,
+  videoTitle,
+} from "../domain/index.js";
+import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import type { Tx } from "../pipeline/steps.js";
+import type { VideoService } from "../videos/service.js";
+
+type ScanRow = typeof trendScan.$inferSelect;
+type TopicRow = typeof trendTopic.$inferSelect;
+
+/** A scan that has not finished: a channel has at most one. */
+const ACTIVE: TrendScanStatus[] = ["queued", "running", "paused_usage_limit"];
+
+export type ScanResult =
+  | { status: "recorded"; scanStatus: TrendScanStatus }
+  /** The scan already moved on (a duplicate report, or a finished scan): nothing changed. */
+  | { status: "ignored" };
+
+export interface ScanQueue {
+  send(payload: { scanId: string }, startAfter?: Date): Promise<string>;
+}
+
+const toSummary = (row: ScanRow): TrendScanSummary => ({
+  id: row.id,
+  channelId: row.channelId,
+  date: row.date,
+  status: row.status,
+  candidates: row.candidates,
+  sources: row.sources,
+  failure: row.failure ?? null,
+  createdAt: row.createdAt.toISOString(),
+  completedAt: row.completedAt?.toISOString() ?? null,
+});
+
+const toTopic = (row: TopicRow): ChannelTopic => ({
+  id: row.id,
+  scanId: row.scanId,
+  rank: row.rank,
+  source: row.source,
+  title: row.title,
+  url: row.url,
+  signal: row.signal,
+  publishedAt: row.publishedAt?.toISOString() ?? null,
+  score: row.score,
+  why: row.why,
+  angle: row.angle,
+  status: row.status,
+  videoId: row.videoId,
+});
+
+/**
+ * Trend discovery in the Studio (PRD FR-TP-2): it starts scans (daily and on
+ * demand), hands them to the worker through the job queue, and keeps the
+ * scored topics. A topic is never offered twice: each scan excludes the
+ * channel's past videos and its suggestions of the last 30 days, and the
+ * result is checked again when it comes back.
+ */
+export class TrendService {
+  constructor(
+    private readonly db: Db,
+    private readonly queue: ScanQueue,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  /** The day a scan started now is for (UTC). */
+  today(): string {
+    return this.now().toISOString().slice(0, 10);
+  }
+
+  /** Starts a scan of the channel; refused while another one is unfinished. */
+  async scan(channelId: string): Promise<TrendScanSummary> {
+    const row = await this.db.transaction(async (tx) => {
+      const [c] = await tx
+        .select()
+        .from(channel)
+        .where(eq(channel.id, channelId))
+        .for("update");
+      if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
+      if (c.archivedAt)
+        throw new ConflictError("the channel is archived: restore it first");
+      if (c.topicSources.length === 0)
+        throw new ConflictError(
+          "the channel has no topic sources: add one in its settings",
+        );
+      const [active] = await tx
+        .select({ id: trendScan.id })
+        .from(trendScan)
+        .where(
+          and(
+            eq(trendScan.channelId, channelId),
+            inArray(trendScan.status, ACTIVE),
+          ),
+        );
+      if (active)
+        throw new ConflictError("a scan of this channel is already running");
+      const input = TrendScanInput.parse({
+        channel: { name: c.name, language: c.language, brief: c.topicBrief },
+        sources: c.topicSources,
+        exclude: (await this.seenKeys(tx, channelId)).slice(
+          0,
+          MAX_EXCLUDE_KEYS,
+        ),
+        pastTitles: await this.pastTitles(tx, channelId),
+        agentOrder: c.agentOrder,
+        date: this.today(),
+      });
+      const [scan] = await tx
+        .insert(trendScan)
+        .values({ channelId, date: input.date, input })
+        .returning();
+      return scan!;
+    });
+    try {
+      await this.queue.send({ scanId: row.id });
+    } catch (error) {
+      await this.db
+        .update(trendScan)
+        .set({
+          status: "failed",
+          failure: {
+            reason: "error",
+            detail: "the job queue refused the scan",
+          },
+        })
+        .where(eq(trendScan.id, row.id));
+      throw error;
+    }
+    return toSummary(row);
+  }
+
+  /**
+   * The daily run: one scan per live channel with topic sources and no scan
+   * for today yet. A channel that cannot be scanned is skipped, never fatal.
+   */
+  async daily(): Promise<{ started: number; skipped: number }> {
+    const date = this.today();
+    const channels = await this.db
+      .select({ id: channel.id, sources: channel.topicSources })
+      .from(channel)
+      .where(isNull(channel.archivedAt));
+    const done = new Set(
+      (
+        await this.db
+          .select({ channelId: trendScan.channelId })
+          .from(trendScan)
+          .where(eq(trendScan.date, date))
+      ).map((r) => r.channelId),
+    );
+    let started = 0;
+    let skipped = 0;
+    for (const c of channels) {
+      if (c.sources.length === 0 || done.has(c.id)) continue;
+      try {
+        await this.scan(c.id);
+        started += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    return { started, skipped };
+  }
+
+  /** queued | running | paused → running; undefined means the job is outdated (drop it). */
+  async prepare(
+    jobId: string,
+    scanId: string,
+    attempt: number,
+  ): Promise<ClaimedJob | undefined> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.lock(tx, scanId);
+      if (!row || !ACTIVE.includes(row.status)) return undefined;
+      await tx
+        .update(trendScan)
+        .set({ status: "running" })
+        .where(eq(trendScan.id, scanId));
+      return {
+        id: jobId,
+        kind: "trend_scan",
+        scanId,
+        attempt,
+        input: row.input,
+        ...(row.failure ? { lastFailure: row.failure.detail } : {}),
+      };
+    });
+  }
+
+  /** The worker's result: stored topics, minus anything seen since the scan started. */
+  async complete(scanId: string, body: unknown): Promise<ScanResult> {
+    const output = TrendScanOutput.safeParse(body);
+    if (!output.success)
+      throw new RejectedError(
+        "output does not match the trend_scan schema",
+        output.error.issues,
+      );
+    return this.db.transaction(async (tx) => {
+      const row = await this.lock(tx, scanId);
+      if (!row || row.status !== "running") return { status: "ignored" };
+      const seen = new Set(await this.seenKeys(tx, row.channelId));
+      const topics = freshTopics(output.data.topics, seen);
+      if (topics.length > 0)
+        await tx.insert(trendTopic).values(
+          topics.map((t) => ({
+            scanId,
+            channelId: row.channelId,
+            rank: t.rank,
+            title: t.title,
+            url: t.url,
+            source: t.source,
+            signal: t.signal,
+            publishedAt: t.publishedAt ? new Date(t.publishedAt) : null,
+            score: t.score,
+            why: t.why,
+            angle: t.angle,
+            keys: t.keys,
+          })),
+        );
+      await tx
+        .update(trendScan)
+        .set({
+          status: "done",
+          candidates: output.data.candidates,
+          sources: output.data.sources,
+          failure: null,
+          completedAt: this.now(),
+        })
+        .where(eq(trendScan.id, scanId));
+      return { status: "recorded", scanStatus: "done" };
+    });
+  }
+
+  /** A failed attempt: queued again while retries remain, otherwise failed. */
+  failed(
+    scanId: string,
+    failure: StepFailure,
+    retry: boolean,
+  ): Promise<ScanResult> {
+    return this.settle(scanId, retry ? "queued" : "failed", failure);
+  }
+
+  /** Every agent hit its usage limit: the scan waits, the queue brings it back at the reset. */
+  paused(scanId: string, failure: StepFailure): Promise<ScanResult> {
+    return this.settle(scanId, "paused_usage_limit", failure);
+  }
+
+  /** The latest scan of the channel and the topics of its latest finished one. */
+  async topics(
+    channelId: string,
+  ): Promise<{ latest: TrendScanSummary | null; topics: ChannelTopic[] }> {
+    const [c] = await this.db
+      .select({ id: channel.id })
+      .from(channel)
+      .where(eq(channel.id, channelId));
+    if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
+    const [latest] = await this.db
+      .select()
+      .from(trendScan)
+      .where(eq(trendScan.channelId, channelId))
+      .orderBy(desc(trendScan.createdAt))
+      .limit(1);
+    const [lastDone] = await this.db
+      .select({ id: trendScan.id })
+      .from(trendScan)
+      .where(
+        and(eq(trendScan.channelId, channelId), eq(trendScan.status, "done")),
+      )
+      .orderBy(desc(trendScan.createdAt))
+      .limit(1);
+    const topics = lastDone
+      ? await this.db
+          .select()
+          .from(trendTopic)
+          .where(eq(trendTopic.scanId, lastDone.id))
+          .orderBy(asc(trendTopic.rank))
+      : [];
+    return {
+      latest: latest ? toSummary(latest) : null,
+      topics: topics.map(toTopic),
+    };
+  }
+
+  async dismiss(topicId: string): Promise<ChannelTopic> {
+    const [row] = await this.db
+      .select()
+      .from(trendTopic)
+      .where(eq(trendTopic.id, topicId));
+    if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
+    if (row.status === "used")
+      throw new ConflictError("a video was already made from this topic");
+    const [updated] = await this.db
+      .update(trendTopic)
+      .set({ status: "dismissed" })
+      .where(eq(trendTopic.id, topicId))
+      .returning();
+    return toTopic(updated!);
+  }
+
+  /** Starts a video on the topic's page (a URL topic, FR-TP-1) and marks the topic used. */
+  async makeVideo(topicId: string, videos: VideoService): Promise<Video> {
+    const [row] = await this.db
+      .select()
+      .from(trendTopic)
+      .where(eq(trendTopic.id, topicId));
+    if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
+    if (row.status === "used")
+      throw new ConflictError("a video was already made from this topic");
+    const created = await videos.create({
+      channelId: row.channelId,
+      title: videoTitle(row.title),
+      topic: { type: "url", url: row.url },
+    });
+    await this.db
+      .update(trendTopic)
+      .set({ status: "used", videoId: created.id })
+      .where(eq(trendTopic.id, topicId));
+    return created;
+  }
+
+  private async settle(
+    scanId: string,
+    status: TrendScanStatus,
+    failure: StepFailure,
+  ): Promise<ScanResult> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.lock(tx, scanId);
+      if (!row || row.status !== "running") return { status: "ignored" };
+      await tx
+        .update(trendScan)
+        .set({ status, failure })
+        .where(eq(trendScan.id, scanId));
+      return { status: "recorded", scanStatus: status };
+    });
+  }
+
+  private async lock(tx: Tx, scanId: string): Promise<ScanRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(trendScan)
+      .where(eq(trendScan.id, scanId))
+      .for("update");
+    return row;
+  }
+
+  /** Keys of the channel's videos and of its suggestions of the last 30 days. */
+  private async seenKeys(tx: Tx, channelId: string): Promise<string[]> {
+    const videos = await tx
+      .select({ title: video.title, topic: video.topic })
+      .from(video)
+      .where(eq(video.channelId, channelId))
+      .orderBy(desc(video.createdAt));
+    const since = new Date(
+      this.now().getTime() - SUGGESTION_MEMORY_DAYS * 86_400_000,
+    );
+    const suggested = await tx
+      .select({ keys: trendTopic.keys })
+      .from(trendTopic)
+      .where(
+        and(
+          eq(trendTopic.channelId, channelId),
+          gte(trendTopic.createdAt, since),
+        ),
+      );
+    return [
+      ...new Set([
+        ...videos.flatMap(videoKeys),
+        ...suggested.flatMap((s) => s.keys),
+      ]),
+    ];
+  }
+
+  private async pastTitles(tx: Tx, channelId: string): Promise<string[]> {
+    const rows = await tx
+      .select({ title: video.title })
+      .from(video)
+      .where(eq(video.channelId, channelId))
+      .orderBy(desc(video.createdAt))
+      .limit(PAST_TITLES);
+    return rows.map((r) => r.title.slice(0, 120));
+  }
+}

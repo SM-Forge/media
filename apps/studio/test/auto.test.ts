@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   ClaimedJob,
+  type StepClaimedJob,
   narration,
   VideoDetail,
   type ScriptOutput,
@@ -89,7 +90,7 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
-async function claimFor(stepId: string): Promise<ClaimedJob> {
+async function claimFor(stepId: string): Promise<StepClaimedJob> {
   for (let i = 0; i < 40; i += 1) {
     const r = await app.inject({
       method: "POST",
@@ -98,7 +99,7 @@ async function claimFor(stepId: string): Promise<ClaimedJob> {
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
-    if (job.stepId === stepId) return job;
+    if ("stepId" in job && job.stepId === stepId) return job;
   }
   throw new Error(`no job for step ${stepId}`);
 }

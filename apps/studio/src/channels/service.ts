@@ -40,6 +40,7 @@ function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
     agentOrder: row.agentOrder,
     defaultModes: row.defaultModes,
     topicSources: row.topicSources,
+    topicBrief: row.topicBrief,
   };
 }
 

@@ -1,6 +1,11 @@
 import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import type { ClaimedJob, CompleteRequest, FailRequest } from "@media/schema";
+import type {
+  ClaimedJob,
+  CompleteRequest,
+  FailRequest,
+  StepJobKind,
+} from "@media/schema";
 import { describe, expect, test, vi } from "vitest";
 import {
   JobFailure,
@@ -16,7 +21,7 @@ const config = {
   ...loadConfig({ STUDIO_URL: "http://studio", WORKER_TOKEN: "t" }, tmpdir()),
   heartbeatMs: 20,
 };
-const job = (kind: ClaimedJob["kind"] = "script"): ClaimedJob => ({
+const job = (kind: StepJobKind = "script"): ClaimedJob => ({
   id: "6f1c1b7e-0000-4000-8000-000000000001",
   kind,
   stepId: "6f1c1b7e-0000-4000-8000-000000000002",

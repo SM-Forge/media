@@ -29,6 +29,8 @@ const TABLES = [
   "library_item",
   "settings",
   "step",
+  "trend_scan",
+  "trend_topic",
   "video",
 ];
 

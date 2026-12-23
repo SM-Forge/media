@@ -15,23 +15,45 @@ export const JobKind = z.enum([
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
-/** Queue payload; a job is idempotent on (stepId, stepVersion). */
-export const JobPayload = z.strictObject({
+/** The job kinds that run a pipeline step; `trend_scan` belongs to no video. */
+export const StepJobKind = JobKind.exclude(["trend_scan"]);
+export type StepJobKind = z.infer<typeof StepJobKind>;
+
+/** Queue payload of a step job; it is idempotent on (stepId, stepVersion). */
+export const StepJobPayload = z.strictObject({
   stepId: Id,
   stepVersion: z.number().int().min(1),
 });
+export type StepJobPayload = z.infer<typeof StepJobPayload>;
+
+/** Queue payload of a trend scan (PRD FR-TP-2): the scan row holds its input. */
+export const ScanJobPayload = z.strictObject({ scanId: Id });
+export type ScanJobPayload = z.infer<typeof ScanJobPayload>;
+
+export const JobPayload = z.union([StepJobPayload, ScanJobPayload]);
 export type JobPayload = z.infer<typeof JobPayload>;
 
-export const ClaimedJob = z.strictObject({
+const claimed = {
   id: z.string().min(1),
-  kind: JobKind,
-  stepId: Id,
-  stepVersion: z.number().int().min(1),
   attempt: z.number().int().min(1),
   input: z.unknown(),
   /** On a retry, why the previous attempt failed, so the agent can do better (FR-SB-1). */
   lastFailure: z.string().max(4000).optional(),
-});
+};
+
+export const ClaimedJob = z.union([
+  z.strictObject({
+    ...claimed,
+    kind: StepJobKind,
+    stepId: Id,
+    stepVersion: z.number().int().min(1),
+  }),
+  z.strictObject({
+    ...claimed,
+    kind: z.literal("trend_scan"),
+    scanId: Id,
+  }),
+]);
 export type ClaimedJob = z.infer<typeof ClaimedJob>;
 
 export const CompleteRequest = z.strictObject({
@@ -86,3 +108,6 @@ export const AssetUrlResponse = z.strictObject({
   expiresAt: z.iso.datetime(),
 });
 export type AssetUrlResponse = z.infer<typeof AssetUrlResponse>;
+
+/** A claimed job that runs a pipeline step. */
+export type StepClaimedJob = Extract<ClaimedJob, { stepId: string }>;

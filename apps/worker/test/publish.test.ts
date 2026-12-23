@@ -7,7 +7,7 @@ import { ClaudeCliRunner } from "@media/agents";
 import { DEFAULT_BRAND_KIT } from "@media/scenes";
 import {
   PublishPackOutput,
-  type ClaimedJob,
+  type StepClaimedJob,
   type PublishPackInput,
   type PublishTexts,
   type ScriptOutput,
@@ -91,7 +91,10 @@ const texts = (over: Partial<PublishTexts> = {}): PublishTexts => ({
   hashtags: ["#git", "#devtips", "#terminal"],
   ...over,
 });
-const job = (payload: unknown, over: Partial<ClaimedJob> = {}): ClaimedJob => ({
+const job = (
+  payload: unknown,
+  over: Partial<StepClaimedJob> = {},
+): StepClaimedJob => ({
   id: "6f1c1b7e-0000-4000-8000-000000000051",
   kind: "publish_pack",
   stepId: "6f1c1b7e-0000-4000-8000-000000000052",
@@ -143,7 +146,10 @@ const ctx = (client: StudioClient): JobContext => ({
 async function run(
   answer: unknown,
   payload: unknown,
-  over: { still?: ReturnType<typeof still>; job?: Partial<ClaimedJob> } = {},
+  over: {
+    still?: ReturnType<typeof still>;
+    job?: Partial<StepClaimedJob>;
+  } = {},
 ) {
   const exec = claudeReplay(answer);
   const s = over.still ?? still();
