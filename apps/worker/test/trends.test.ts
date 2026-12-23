@@ -67,7 +67,7 @@ beforeAll(async () => {
   routes = {
     "https://hn.algolia.com/": await recorded("hacker-news.json"),
     "https://api.github.com/search/repositories": await recorded("github.json"),
-    "https://www.reddit.com/r/commandline/": await recorded("reddit.json"),
+    "https://example.org/community/feed.xml": await recorded("community.xml"),
     "https://www.googleapis.com/youtube/v3/search":
       await recorded("youtube.json"),
     "https://www.producthunt.com/feed": await recorded("product-hunt.xml"),
@@ -284,30 +284,6 @@ describe("sources (FR-TP-2: free APIs and feeds only)", () => {
     );
   });
 
-  test("subreddit: the day's top posts; NSFW and pinned posts left out; a text post links to itself", async () => {
-    const fetch = replay(routes);
-    const items = await fetchSource(
-      { type: "subreddit", name: "commandline" },
-      deps(fetch),
-    );
-    expect(fetch.calls[0]!.url).toBe(
-      `https://www.reddit.com/r/commandline/top.json?t=day&limit=${PER_SOURCE}&raw_json=1`,
-    );
-    expect(items.map((i) => [i.title, i.url])).toEqual([
-      ["Bash 6 & the new completion engine", "https://example.org/bash-6"],
-      [
-        "What alias do you use the most every day?",
-        "https://www.reddit.com/r/commandline/comments/def/what_alias/",
-      ],
-      [
-        "Duplicate of the multiplexer post",
-        "https://www.example.org/tiny-mux/",
-      ],
-    ]);
-    expect(items[1]!.summary).toBe("Mine is gs for git status.");
-    expect(items[0]!.publishedAt).toBe("2026-12-22T22:00:00.000Z");
-  });
-
   test("YouTube search: needs YOUTUBE_API_KEY, otherwise skipped", async () => {
     const fetch = replay(routes);
     const source: TopicSource = {
@@ -380,25 +356,14 @@ describe("sources (FR-TP-2: free APIs and feeds only)", () => {
     ).resolves.toEqual([]);
   });
 
-  test("subreddit: other errors are reported as they are", async () => {
-    const source: TopicSource = { type: "subreddit", name: "commandline" };
-    await expect(
-      fetchSource(source, deps(replay({ "https://www.reddit.com/": 500 }))),
-    ).rejects.toThrow(/^HTTP 500$/);
-  });
-
   test("odd shapes give no candidates instead of crashing", async () => {
     const odd = replay({
       "https://hn.algolia.com/": JSON.stringify({
         hits: [null, 3, { title: 5 }],
       }),
-      "https://www.reddit.com/": JSON.stringify({ data: {} }),
       "https://api.github.com/": JSON.stringify({ items: "no" }),
     });
     expect(await fetchSource({ type: "hacker_news" }, deps(odd))).toEqual([]);
-    expect(
-      await fetchSource({ type: "subreddit", name: "x_y" }, deps(odd)),
-    ).toEqual([]);
     expect(
       await fetchSource({ type: "github_trending", language: null }, deps(odd)),
     ).toEqual([]);
@@ -426,7 +391,7 @@ describe("sources (FR-TP-2: free APIs and feeds only)", () => {
 
 const SOURCES: TopicSource[] = [
   { type: "hacker_news" },
-  { type: "subreddit", name: "commandline" },
+  { type: "rss", url: "https://example.org/community/feed.xml" },
   { type: "youtube_search", query: "terminal tips" },
   { type: "rss", url: "https://example.org/blog/feed.xml" },
 ];
@@ -498,13 +463,13 @@ describe("trend_scan job", () => {
     expect(assetIds).toEqual([]);
     const scan = TrendScanOutput.parse(output);
 
-    // HN 2 + Reddit 3 (one is the HN multiplexer link again) + RSS 3 (zsh-6 was used before).
+    // HN 2 + community 3 (one is the HN multiplexer link again) + blog 3 (zsh-6 was used before).
     expect(scan.candidates).toBe(6);
     expect(
       scan.sources.map((s) => [s.source.type, s.status, s.items, s.detail]),
     ).toEqual([
       ["hacker_news", "ok", 2, "0 already seen"],
-      ["subreddit", "ok", 2, "1 already seen"],
+      ["rss", "ok", 2, "1 already seen"],
       [
         "youtube_search",
         "skipped",
@@ -514,7 +479,7 @@ describe("trend_scan job", () => {
       ["rss", "ok", 2, "1 already seen"],
     ]);
 
-    // Candidates go in turn from each source: HN, Reddit, RSS, HN, …
+    // Candidates go in turn from each source: HN, community, blog, HN, …
     expect(scan.topics.map((t) => [t.title, t.score, t.why, t.angle])).toEqual([
       [
         "Show HN: A terminal multiplexer written in 400 lines",
@@ -589,7 +554,7 @@ describe("trend_scan job", () => {
     const handler = trendScanHandler(
       { "claude-cli": new ClaudeCliRunner(exec) },
       {
-        fetch: replay({ ...routes, "https://www.reddit.com/": 429 } as never),
+        fetch: replay({ ...routes, "https://example.org/down/": 429 } as never),
         now: () => NOW,
       },
     );
@@ -598,7 +563,10 @@ describe("trend_scan job", () => {
         await handler(
           job(
             input({
-              sources: [SOURCES[0]!, { type: "subreddit", name: "other" }],
+              sources: [
+                SOURCES[0]!,
+                { type: "rss", url: "https://example.org/down/feed.xml" },
+              ],
             }),
           ),
           ctx(),
@@ -607,10 +575,7 @@ describe("trend_scan job", () => {
     );
     expect(scan.sources.map((s) => [s.status, s.detail])).toEqual([
       ["ok", "0 already seen"],
-      [
-        "failed",
-        "HTTP 429: Reddit refuses requests without an API login (#103)",
-      ],
+      ["failed", "HTTP 429"],
     ]);
     expect(scan.topics).toHaveLength(1);
   });

@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -18,6 +19,8 @@ import {
   libraryItem,
   settings,
   step,
+  trendScan,
+  trendTopic,
   video,
 } from "../src/db/schema.js";
 import { freshDatabase } from "./helpers/db.js";
@@ -154,6 +157,116 @@ describe("V1-04 migrations", () => {
     // Deleting a video removes its steps (they have no meaning without it).
     await db.delete(video).where(sql`${video.id} = ${v!.id}`);
     expect(await db.select().from(step)).toEqual([]);
+  });
+});
+
+describe("V11-01d migration 0005: subreddits dropped (#103)", () => {
+  let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+  let tmp: string;
+  beforeAll(async () => {
+    fresh = await freshDatabase();
+    // The migrations up to 0004, as a database from before V11-01d has them.
+    tmp = mkdtempSync(join(tmpdir(), "drizzle-0004-"));
+    cpSync(MIGRATIONS_FOLDER, tmp, { recursive: true });
+    rmSync(join(tmp, "0005_drop_subreddits.sql"));
+    const journal = join(tmp, "meta/_journal.json");
+    const parsed = JSON.parse(readFileSync(journal, "utf8")) as {
+      entries: { idx: number }[];
+    };
+    parsed.entries = parsed.entries.filter((e) => e.idx <= 4);
+    writeFileSync(journal, JSON.stringify(parsed));
+  });
+  afterAll(async () => {
+    rmSync(tmp, { recursive: true, force: true });
+    await fresh.drop();
+  });
+
+  test("channels, scans and suggestions lose their Reddit entries; a scan left with no source fails", async () => {
+    const { db } = fresh.database;
+    await runMigrations(fresh.database, tmp);
+
+    const hn = { type: "hacker_news" };
+    const reddit = { type: "subreddit", name: "commandline" };
+    const [mixed] = await db
+      .insert(channel)
+      .values({ ...channelInput(), topicSources: [hn, reddit] as never })
+      .returning();
+    const [only] = await db
+      .insert(channel)
+      .values({
+        ...channelInput("reddit-only"),
+        topicSources: [reddit] as never,
+      })
+      .returning();
+    const [done] = await db
+      .insert(trendScan)
+      .values({
+        channelId: mixed!.id,
+        date: "2026-12-22",
+        status: "done",
+        input: { sources: [hn, reddit] } as never,
+        candidates: 2,
+        sources: [
+          { source: hn, status: "ok", candidates: 1 },
+          { source: reddit, status: "failed", candidates: 0 },
+        ] as never,
+      })
+      .returning();
+    const [queued] = await db
+      .insert(trendScan)
+      .values({
+        channelId: only!.id,
+        date: "2026-12-23",
+        input: { sources: [reddit] } as never,
+      })
+      .returning();
+    const topic = (rank: number, source: object) => ({
+      scanId: done!.id,
+      channelId: mixed!.id,
+      rank,
+      title: `Topic ${rank}`,
+      url: `https://example.org/${rank}`,
+      source: source as never,
+      signal: "1 point",
+      score: 50,
+      why: "fits",
+      angle: "angle",
+      keys: [`u:example.org/${rank}`],
+    });
+    await db.insert(trendTopic).values([topic(1, hn), topic(2, reddit)]);
+
+    await runMigrations(fresh.database);
+
+    const channels = await db
+      .select({ slug: channel.slug, sources: channel.topicSources })
+      .from(channel)
+      .orderBy(channel.slug);
+    expect(channels).toEqual([
+      { slug: "dev-shorts", sources: [hn] },
+      { slug: "reddit-only", sources: [] },
+    ]);
+    const [d] = await db
+      .select()
+      .from(trendScan)
+      .where(eq(trendScan.id, done!.id));
+    expect(d).toMatchObject({
+      status: "done",
+      input: { sources: [hn] },
+      sources: [{ source: hn, status: "ok", candidates: 1 }],
+    });
+    const [q] = await db
+      .select()
+      .from(trendScan)
+      .where(eq(trendScan.id, queued!.id));
+    expect(q!.status).toBe("failed");
+    expect(q!.failure).toEqual({
+      reason: "error",
+      detail:
+        "its only sources were subreddits, which are no longer supported (V11-01d)",
+    });
+    expect(q!.completedAt).toBeInstanceOf(Date);
+    const topics = await db.select().from(trendTopic);
+    expect(topics.map((t) => t.rank)).toEqual([1]);
   });
 });
 

@@ -101,10 +101,13 @@ describe("Channel (PRD FR-CH-1)", () => {
       }).success,
     ).toBe(false);
   });
-  test("topic sources are typed (FR-TP-2)", () => {
+  test("topic sources are typed (FR-TP-2); subreddits are gone (V11-01d)", () => {
+    expect(
+      TopicSource.safeParse({ type: "youtube_search", query: "rust" }).success,
+    ).toBe(true);
     expect(
       TopicSource.safeParse({ type: "subreddit", name: "programming" }).success,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       TopicSource.safeParse({ type: "rss", url: "not a url" }).success,
     ).toBe(false);

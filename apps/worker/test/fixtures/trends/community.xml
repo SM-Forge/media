@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Example community</title>
+  <link>https://example.org/community</link>
+  <item>
+    <title>Bash 6 &amp; the new completion engine</title>
+    <link>https://example.org/bash-6</link>
+    <pubDate>Tue, 22 Dec 2026 22:00:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>What alias do you use the most every day?</title>
+    <link>https://example.org/community/what-alias</link>
+    <description>Mine is gs for git status.</description>
+    <pubDate>Tue, 22 Dec 2026 19:00:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>Duplicate of the multiplexer post</title>
+    <link>https://www.example.org/tiny-mux/</link>
+    <pubDate>Tue, 22 Dec 2026 18:00:00 +0000</pubDate>
+  </item>
+</channel>
+</rss>

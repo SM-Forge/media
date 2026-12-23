@@ -422,9 +422,8 @@ export function ChannelForm({
               '[{"type":"hacker_news"},{"type":"github_trending","language":null},{"type":"product_hunt"},{"type":"rss","url":"https://example.org/feed.xml"}]'
             }
           </code>
-          . Also <code>subreddit</code> (<code>name</code>) and{" "}
-          <code>youtube_search</code> (<code>query</code>, needs a YouTube API
-          key on the worker).
+          . Also <code>youtube_search</code> (<code>query</code>, needs a
+          YouTube API key on the worker).
         </p>
       </fieldset>
 

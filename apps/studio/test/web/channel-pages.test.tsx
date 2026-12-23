@@ -87,7 +87,7 @@ describe("new channel", () => {
     await type(field<HTMLTextAreaElement>("styleMd"), "# STYLE.md\n");
     await type(
       field<HTMLTextAreaElement>("topicSources"),
-      '[{"type":"subreddit","name":"rust"}]',
+      '[{"type":"youtube_search","query":"rust"}]',
     );
     await click(button("Create the channel"));
     await until(() => expect(heading()).toBe("Rust Bites"));
@@ -101,7 +101,7 @@ describe("new channel", () => {
       voice: { source: "library", engine: "kokoro", voice: "ff_siwis" },
       agentOrder: ["codex-cli"],
       defaultModes: { script: "auto" },
-      topicSources: [{ type: "subreddit", name: "rust" }],
+      topicSources: [{ type: "youtube_search", query: "rust" }],
       archivedAt: null,
     });
     expect(created.brandKit).toMatchObject({

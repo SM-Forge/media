@@ -59,10 +59,8 @@ export const TopicSource = z.discriminatedUnion("type", [
     language: z.string().min(1).nullable(),
   }),
   z.strictObject({ type: z.literal("product_hunt") }),
-  z.strictObject({
-    type: z.literal("subreddit"),
-    name: z.string().regex(/^[A-Za-z0-9_]{2,21}$/),
-  }),
+  // No subreddits: Reddit refuses requests without an API login, and the
+  // owner chose to drop it (V11-01d, #103).
   z.strictObject({
     type: z.literal("youtube_search"),
     query: z.string().min(1),

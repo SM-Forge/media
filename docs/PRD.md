@@ -118,8 +118,9 @@ for it where §6 says so; do not build for it.
 - **FR-TP-1** MUST: accept a manual topic as free text, a URL, or an app
   reference (a repo path or URL).
 - **FR-TP-2** MUST (v1.1): run trend discovery from these sources: Hacker News,
-  GitHub Trending, Product Hunt, configured subreddits, YouTube search, and
-  RSS feeds.
+  GitHub Trending, Product Hunt, YouTube search, and RSS feeds. Subreddits
+  were dropped by the owner (2026-12-23, V11-01d): Reddit refuses requests
+  without an API login, and its Data API terms restrict commercial use.
   - Produce a daily scored list per channel.
   - Remove duplicates against the channel's past videos.
   - Use only free APIs or feeds.
