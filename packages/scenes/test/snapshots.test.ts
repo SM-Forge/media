@@ -6,7 +6,7 @@ import { renderStill, selectComposition } from "@remotion/renderer";
 import { beforeAll, describe, expect, test } from "vitest";
 import { refOf, SCENES } from "../src/index.js";
 import { decodePng, diffRatio } from "./png.js";
-import { POSE_IDS } from "./snapshot/poses.js";
+import { POSE_IDS, RICH_IDS } from "./snapshot/poses.js";
 
 // TRD TS-3: each scene rendered with renderStill at fixed frames, compared
 // with the stored PNG in test/__snapshots__ within a pixel-diff tolerance.
@@ -53,7 +53,11 @@ const cases = [
     frame: 30,
   })),
   // V11-02f: the presenter's poses and expressions, settled (500 ms in).
-  ...POSE_IDS.map((id) => ({ id, file: `${id}-f15`, frame: 15 })),
+  ...[...POSE_IDS, ...RICH_IDS].map((id) => ({
+    id,
+    file: `${id}-f15`,
+    frame: 15,
+  })),
 ];
 
 describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {

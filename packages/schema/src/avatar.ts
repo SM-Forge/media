@@ -93,6 +93,12 @@ export const AvatarLook = z.strictObject({
   ink: Hex,
   /** Teeth and eye highlights. */
   light: Hex,
+  /**
+   * V11-02f: `rich` adds ink outlines, halftone shading, a collar and
+   * glasses highlights, as in the owner's reference (#44). Looks stored
+   * before have none, and stay `flat`.
+   */
+  style: z.enum(["flat", "rich"]).optional(),
 });
 export type AvatarLook = z.infer<typeof AvatarLook>;
 

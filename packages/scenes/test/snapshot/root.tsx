@@ -9,8 +9,8 @@ import {
   delayRender,
   registerRoot,
 } from "remotion";
-import { generateLook, type Storyboard } from "@media/schema";
-import { beatsOf, POSE_IDS } from "./poses.js";
+import { generateLook, type AvatarLook, type Storyboard } from "@media/schema";
+import { beatsOf, POSE_IDS, RICH_IDS } from "./poses.js";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
@@ -187,8 +187,14 @@ function Headlines() {
   ));
 }
 
+/** V11-02f: the rich style, with glasses and a beard so every part shows. */
+const RICH: AvatarLook = { ...LOOK, style: "rich", glasses: true, beard: true };
+
 function Poses() {
-  return POSE_IDS.map((id) => {
+  return [...POSE_IDS, ...RICH_IDS].map((id) => {
+    const look: AvatarLook = id.startsWith("rich-")
+      ? { ...RICH, framing: id === "rich-head" ? "head" : "bust" }
+      : LOOK;
     const Posed: FC = () => (
       <BrandProvider kit={DEFAULT_BRAND_KIT}>
         <AbsoluteFill
@@ -198,7 +204,7 @@ function Poses() {
             alignItems: "center",
           }}
         >
-          <AvatarProvider look={LOOK} cues={[]} beats={beatsOf(id)}>
+          <AvatarProvider look={look} cues={[]} beats={beatsOf(id)}>
             <Avatar height={760} />
           </AvatarProvider>
         </AbsoluteFill>

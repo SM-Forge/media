@@ -26,7 +26,20 @@ export const POSE_IDS = [
   ...EXPRESSIONS.map((e) => `face-${e}`),
   "pose-move",
 ] as const;
+/**
+ * V11-02f: the rich style, on a few poses and a face, and head only.
+ * Each is the same composition as the one without `rich-`.
+ */
+export const RICH_IDS = [
+  "rich-pose-point-up",
+  "rich-pose-present",
+  "rich-pose-chin",
+  "rich-face-worried",
+  "rich-head",
+] as const;
 export function beatsOf(id: string): PresenterBeat[] {
+  if (id === "rich-head") return beatsOf("pose-idle");
+  if (id.startsWith("rich-")) return beatsOf(id.slice(5));
   if (id === "pose-move")
     // Caught mid-move at 500 ms: from pointing up to presenting.
     return [
