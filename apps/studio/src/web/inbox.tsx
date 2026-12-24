@@ -24,7 +24,7 @@ import {
   useNow,
   useStatus,
 } from "./live.js";
-import { FAILED, JobFace } from "./making.js";
+import { explain, JobFace } from "./making.js";
 import { MakingScene } from "./making-scenes.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
@@ -145,18 +145,22 @@ function Next({
         <h2>{video.title}</h2>
         <p>
           <b>{news(video)}</b>
-          {step.failure ? FAILED[step.failure] : over ? "Try it again." : todo}
+          {step.failure
+            ? explain(step.failure, step.cause)
+            : over
+              ? "Try it again."
+              : todo}
         </p>
         <div className="actions">
           {over && (
             <RetryStep
               step={step}
               title={video.title}
-              className="btn primary"
+              className={step.cause ? "btn" : "btn primary"}
             />
           )}
           <Link
-            className={over ? "btn" : "btn primary"}
+            className={over && !step.cause ? "btn" : "btn primary"}
             to="/videos/$videoId"
             params={{ videoId: video.id }}
           >

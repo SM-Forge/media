@@ -20,7 +20,12 @@ import {
 } from "./audio/pace.js";
 import { lipSync, restInPauses } from "./audio/rhubarb.js";
 import { alignToScript, transcribe } from "./audio/words.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import {
+  JobFailure,
+  LastingFailure,
+  validInput,
+  type JobContext,
+} from "./handlers.js";
 import {
   SPEECH_FILE,
   speakTake,
@@ -39,10 +44,13 @@ import {
 export function voiceHandler(shared: VoiceTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
     const tools = { ...shared, exec: withSignal(shared.exec, ctx.signal) };
-    const input = valid(VoiceInput.safeParse(job.input), "voice");
+    const input = validInput(VoiceInput.safeParse(job.input), "voice");
     const speaker = checkVoice(input.voice, input.language, ctx.runtime);
     if (!tools.whisperModel)
-      throw new JobFailure("error", "WHISPER_MODEL is not set on this worker");
+      throw new LastingFailure(
+        "worker_setup",
+        "WHISPER_MODEL is not set on this worker",
+      );
 
     const cwd = ctx.workdir;
     let measure = await speakTake(tools, ctx, speaker, {
@@ -108,7 +116,7 @@ export function voiceHandler(shared: VoiceTools) {
 export function voiceTestHandler(shared: VoiceTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
     const tools = { ...shared, exec: withSignal(shared.exec, ctx.signal) };
-    const input = valid(VoiceTestInput.safeParse(job.input), "voice test");
+    const input = validInput(VoiceTestInput.safeParse(job.input), "voice test");
     const speaker = checkVoice(input.voice, input.language, ctx.runtime);
     const kept = input.speechAssetId;
     if (kept)
@@ -137,20 +145,6 @@ export function voiceTestHandler(shared: VoiceTools) {
       assetIds: [...new Set([audioAssetId, ...(kept ? [] : [speechAssetId])])],
     };
   };
-}
-
-type Parsed<T> =
-  | { success: true; data: T }
-  | { success: false; error: { issues: { message: string }[] } };
-
-/** The job's input, or a failure that says what is wrong with it. */
-function valid<T>(parsed: Parsed<T>, name: string): T {
-  if (!parsed.success)
-    throw new JobFailure(
-      "error",
-      `invalid ${name} input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-    );
-  return parsed.data;
 }
 
 function refuse(issues: readonly { message: string }[]): void {

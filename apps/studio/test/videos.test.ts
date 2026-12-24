@@ -175,6 +175,21 @@ describe("POST /api/videos (FR-TP-1)", () => {
     expect((await detail(video.id)).steps[1]!.status).toBe("running");
   });
 
+  test("an app promo from a folder in a home is refused, with the reason", async () => {
+    const res = await create({
+      channelId: ids.en,
+      title: "My app",
+      topic: { type: "app", repo: "/Users/someone/code/app" },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().issues).toEqual([
+      expect.objectContaining({
+        path: ["topic", "repo"],
+        message: expect.stringContaining("cannot read your home folder"),
+      }),
+    ]);
+  });
+
   test("an app promo keeps its repo reference for the worker", async () => {
     const topic = { type: "app", repo: "/srv/repos/tasklet" };
     const res = await create({ channelId: ids.en, title: "Tasklet", topic });

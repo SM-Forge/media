@@ -109,7 +109,8 @@ for it where §6 says so; do not build for it.
   - `edit`: the owner edits the output inline; the edit is saved as a new version
   - `regenerate`: takes a comment, which is passed to the agent; it is required
     unless timecoded comments are open (FR-PL-9)
-  - `reject`: ends the video with status `rejected`
+  - `reject`: ends the video with status `rejected`; also offered, as
+    "Discard the video", when a step failed or was stopped
 - **FR-PL-4** MUST: resolve a step's effective mode as follows:
   `globalAuto ? auto : (step override ?? channel default ?? manual)`.
 - **FR-PL-5** MUST: in global auto, run every step through `publish_pack` with
@@ -134,7 +135,9 @@ for it where §6 says so; do not build for it.
 ### 3.4 Topic and research — Release v1 (FR-TP-2 is v1.1)
 
 - **FR-TP-1** MUST: accept a manual topic as free text, a URL, or an app
-  reference (a repo path or URL).
+  reference (a repo URL, or the path of a folder the worker can read). The form
+  asks for the URL. A folder in someone's home is refused with the reason: the
+  worker cannot read one, on purpose.
 - **FR-TP-2** MUST (v1.1): run trend discovery from these sources: Hacker News,
   GitHub Trending, Product Hunt, YouTube search, and RSS feeds. Subreddits
   were dropped by the owner (2026-12-23, V11-01d): Reddit refuses requests
@@ -241,7 +244,7 @@ for it where §6 says so; do not build for it.
 - **FR-NT-1** MUST: send a Telegram message when:
   - a gate is waiting
   - a video is done
-  - a job has failed (after retries)
+  - a job has failed (after retries, or at once when trying again cannot help)
   - the worker is paused on a usage limit, with the reset time
 - Messages MUST contain no secrets. Include the video title and a link to the
   Studio.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AssetKind, Id, Sha256 } from "./common.js";
+import { FailCause } from "./steps.js";
 
 // Worker ↔ Studio API payloads (TRD §4.2). The worker pulls; it never holds
 // database or storage credentials.
@@ -102,6 +103,8 @@ export const FailRequest = z
     reason: FailReason,
     detail: z.string().max(4000),
     retryAt: z.iso.datetime().optional(),
+    /** Only when trying again cannot help. One this Studio does not know is dropped, not refused. */
+    cause: FailCause.optional().catch(undefined),
   })
   .refine((f) => f.reason !== "usage_limit" || f.retryAt !== undefined, {
     message: "a usage-limit failure needs retryAt",

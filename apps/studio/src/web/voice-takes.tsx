@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useApi } from "./api.js";
 import { Icon } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
-import { FAILURE_LABELS } from "./labels.js";
+import { whyFailed } from "./labels.js";
 import { moment } from "./live.js";
 import { player, usePlaying } from "./take-player.js";
 import { useUi } from "./ui.js";
@@ -273,7 +273,9 @@ function Take({
         {take.status === "failed" && (
           <small className="error">
             It did not work
-            {take.failure && `: ${FAILURE_LABELS[take.failure.reason]}`}.
+            {take.failure &&
+              `: ${whyFailed(take.failure.reason, take.failure.cause)}`}
+            .
           </small>
         )}
       </div>

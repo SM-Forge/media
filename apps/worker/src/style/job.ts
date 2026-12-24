@@ -9,7 +9,7 @@ import {
   type StyleJobOutput,
 } from "@media/schema";
 import type { Runners } from "../agent.js";
-import { JobFailure, type JobContext } from "../handlers.js";
+import { LastingFailure, validInput, type JobContext } from "../handlers.js";
 import type { ReferenceAnalysis } from "./analyse.js";
 import { generateStyle } from "./generate.js";
 
@@ -24,15 +24,15 @@ export function styleHandler(
   shared: { exec: Exec; whisperModel?: string | undefined },
 ) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = StyleJobInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid style input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
+    const { referenceAssetIds, agentOrder } = validInput(
+      StyleJobInput.safeParse(job.input),
+      "style",
+    );
     if (!shared.whisperModel)
-      throw new JobFailure("error", "WHISPER_MODEL is not set on this worker");
-    const { referenceAssetIds, agentOrder } = parsed.data;
+      throw new LastingFailure(
+        "worker_setup",
+        "WHISPER_MODEL is not set on this worker",
+      );
     ctx.report({ phase: "measuring" });
     await mkdir(join(ctx.workdir, "references"));
     const files: string[] = [];

@@ -4,6 +4,7 @@ import {
   StepJobKind,
   type AgentId,
   type ClaimedJob,
+  type FailCause,
   type JobPayload,
   type JobProgress,
   type StepFailure,
@@ -268,7 +269,8 @@ export class JobService {
     const request = FailRequest.safeParse(body);
     if (!request.success)
       throw new RejectedError("invalid failure", request.error.issues);
-    const { reason, detail, retryAt } = request.data;
+    const { reason, retryAt } = request.data;
+    const failure = failureOf(request.data);
     const job = await this.queue.getJob(jobId);
     if (!job) throw new NotFoundError(`unknown job ${jobId}`);
     if ("scanId" in job.data)
@@ -286,7 +288,7 @@ export class JobService {
         request.data,
       );
     if ("takeId" in job.data)
-      return this.failTake(job, job.data.takeId, { reason, detail });
+      return this.failTake(job, job.data.takeId, failure);
     const { stepId, stepVersion } = job.data;
 
     if (reason === "usage_limit") {
@@ -295,7 +297,7 @@ export class JobService {
         stepId,
         stepVersion,
         { type: "usage_limited" },
-        { reason, detail },
+        failure,
         () => ({ type: "usage_limit", actor: "worker", data: { retryAt } }),
       );
       await this.queue.complete(jobId);
@@ -311,23 +313,29 @@ export class JobService {
       return recorded(result);
     }
     const attempt = job.retryCount + 1;
-    const decision = retryDecision(attempt);
+    const { cause } = failure;
+    const decision = retryDecision(attempt, cause !== undefined);
     const result = await this.apply(
       stepId,
       stepVersion,
       { type: "failed", retry: decision.retry },
-      { reason, detail },
+      failure,
       (agent) => ({
         type: decision.retry ? "attempt_failed" : "step_failed",
         actor: agent ? "agent" : "worker",
         agent,
-        data: { reason, attempt },
+        data: { reason, attempt, cause },
       }),
     );
-    // pg-boss re-queues with backoff while retries remain (same limit as the domain).
-    await this.queue.fail(jobId, { reason, detail });
-    this.failedForGood(result, reason);
+    await this.failJob(jobId, failure);
+    this.failedForGood(result, reason, cause);
     return recorded(result);
+  }
+
+  /** pg-boss re-queues with backoff while retries remain (same limit as the domain); a lasting failure ends the job. */
+  private async failJob(jobId: string, failure: StepFailure): Promise<void> {
+    if (failure.cause) await this.queue.complete(jobId);
+    else await this.queue.fail(jobId, failure);
   }
 
   /** A job used up its retries without a worker reporting it (missed heartbeats). */
@@ -360,13 +368,18 @@ export class JobService {
   }
 
   /** FR-NT-1: a step that failed with no retry left. */
-  private failedForGood(result: Applied, reason: string): void {
+  private failedForGood(
+    result: Applied,
+    reason: string,
+    cause?: FailCause,
+  ): void {
     if (result.status === "recorded" && result.stepStatus === "failed")
       this.emit({
         type: "failed",
         videoId: result.videoId,
         kind: result.kind,
         reason,
+        ...(cause && { cause }),
       });
   }
 
@@ -437,17 +450,17 @@ export class JobService {
     id: string,
     request: FailRequest,
   ): Promise<FailResult> {
-    const { reason, detail, retryAt } = request;
-    if (reason === "usage_limit") {
-      const result = await service.paused(id, { reason, detail });
+    const failure = failureOf(request);
+    if (request.reason === "usage_limit") {
+      const result = await service.paused(id, failure);
       await this.queue.complete(job.id);
       if (result.status === "recorded")
-        await this.queue.send(job.data, new Date(retryAt!));
+        await this.queue.send(job.data, new Date(request.retryAt!));
       return result;
     }
-    const decision = retryDecision(job.retryCount + 1);
-    const result = await service.failed(id, { reason, detail }, decision.retry);
-    await this.queue.fail(job.id, { reason, detail });
+    const { retry } = retryDecision(job.retryCount + 1, !!failure.cause);
+    const result = await service.failed(id, failure, retry);
+    await this.failJob(job.id, failure);
     return result;
   }
 
@@ -470,9 +483,9 @@ export class JobService {
     takeId: string,
     failure: StepFailure,
   ): Promise<FailResult> {
-    const { retry } = retryDecision(job.retryCount + 1);
+    const { retry } = retryDecision(job.retryCount + 1, !!failure.cause);
     const result = await this.lab().failed(takeId, failure, retry);
-    await this.queue.fail(job.id, failure);
+    await this.failJob(job.id, failure);
     return result;
   }
 
@@ -575,6 +588,13 @@ export class JobService {
 const of = (row: StepRow) => ({
   videoId: row.videoId,
   step: { kind: row.kind, version: row.version },
+});
+
+/** What a step, a scan, a take or a style run keeps of a report. */
+const failureOf = ({ reason, detail, cause }: FailRequest): StepFailure => ({
+  reason,
+  detail,
+  ...(cause && { cause }),
 });
 
 /** What a job that expired without any report records. */

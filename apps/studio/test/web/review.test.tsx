@@ -542,6 +542,31 @@ test("a failed step says why, and is retried", async () => {
   await work((await research(id)).id, brief);
 });
 
+test("a video whose step failed can be discarded", async () => {
+  const id = await atGate("Discard");
+  await fresh.database.db
+    .update(step)
+    .set({
+      status: "failed",
+      output: null,
+      failure: { reason: "error", detail: "no folder", cause: "app_folder" },
+    })
+    .where(eq(step.id, (await research(id)).id));
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Discard the video")).toBeTruthy());
+  await click(button("Discard the video"));
+  expect(dialog()!.textContent).toContain("Discard this video?");
+  await type(field("reason"), "Wrong address.");
+  await click(button("Yes, discard it"));
+  await until(() =>
+    expect(bar()).toContain("You rejected this video: Wrong address."),
+  );
+  expect(text()).toContain("Video discarded");
+  expect(button("Retry")).toBeFalsy();
+  expect(details()).not.toContain("You asked for this version");
+  expect((await api.video(id)).status).toBe("rejected");
+});
+
 test("each step's mode is changed here, also before it starts (FR-PL-4)", async () => {
   const id = await atGate("Modes");
   await render(api, `/videos/${id}?step=script`);

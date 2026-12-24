@@ -164,6 +164,7 @@ describe("research job (FR-RS-1)", () => {
     );
     expect(error.reason).toBe("error");
     expect(error.message).toMatch(/^invalid research input/);
+    expect(error).toMatchObject({ lasting: "bad_input" });
     expect(exec.calls).toHaveLength(0);
   });
 });
@@ -235,6 +236,7 @@ describe("app promo (FR-TP-3)", () => {
       ),
     );
     expect(error.message).toContain("is not a folder");
+    expect(error).toMatchObject({ reason: "error", lasting: "app_folder" });
   });
 });
 

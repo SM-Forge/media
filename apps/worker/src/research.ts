@@ -7,7 +7,7 @@ import {
   type CompleteRequest,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import { LastingFailure, validInput, type JobContext } from "./handlers.js";
 import { researchPrompt } from "./prompts/research.js";
 
 /** A research run reads and thinks; it never needs long. */
@@ -21,13 +21,7 @@ export const RESEARCH_TIMEOUT_MS = 10 * 60 * 1000;
  */
 export function researchHandler(runners: Runners) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = ResearchInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid research input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
-    const input = parsed.data;
+    const input = validInput(ResearchInput.safeParse(job.input), "research");
     const repo =
       input.topic.type === "app" && isAbsolute(input.topic.repo)
         ? await localRepo(input.topic.repo)
@@ -49,8 +43,8 @@ export function researchHandler(runners: Runners) {
 async function localRepo(repo: string): Promise<string> {
   const info = await stat(repo).catch(() => undefined);
   if (!info?.isDirectory())
-    throw new JobFailure(
-      "error",
+    throw new LastingFailure(
+      "app_folder",
       `the app repository ${repo} is not a folder this worker can read`,
     );
   return repo;

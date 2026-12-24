@@ -136,7 +136,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 | `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                                                                      |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
-| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?}`                                                                                                                                                                                                                                                                                                 |
+| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?}`                                                                                                                                                                                                                                                                                         |
 | `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min                                                                                                                                                                                                                                     |
 | `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                                                                                                                                                                                                                                                                |
 
@@ -424,6 +424,7 @@ Every scene exports:
 | `waiting_owner`                 | regenerate (comment)                         | `pending` (new version)      |
 | `waiting_owner`                 | reject                                       | video becomes `rejected`     |
 | `failed`                        | owner retries                                | `pending`                    |
+| `failed`                        | reject (the owner discards the video)        | video becomes `rejected`     |
 | `approved`                      | an upstream step gets a new approved version | `stale`, then `pending`      |
 | `approved`                      | owner revises: edit (video in progress)      | `approved` (new version)     |
 | `approved`                      | owner revises: regenerate (comment)          | `pending` (new version)      |
@@ -445,6 +446,12 @@ Every scene exports:
   exhaustively.
 - Retries: 2 automatic retries with exponential backoff, then `failed`. A
   cancelled job is not retried; the owner's retry starts a new version.
+- A failure that cannot fix itself has a `cause` and is not retried:
+  `app_folder` (the worker cannot read the app's folder), `bad_input` (the input
+  does not fit its schema), `worker_setup` (the worker misses a handler or a
+  model). It is a fixed list (`FailCause`), so events and Telegram may say it in
+  plain words (NFR-5); the error text stays on the step's page. The Studio drops
+  a cause it does not know and counts an ordinary failure.
 - `preview` is a gate with no job. The output is the approved storyboard plus
   the voice, and it renders in the browser.
 

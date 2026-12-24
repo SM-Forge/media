@@ -294,6 +294,17 @@ describe("nobody at work", () => {
     expect(making().className).toContain("claude");
     expect(face()!.dataset.mood).toBe("puzzled");
     await next(
+      {
+        status: "failed",
+        failure: { reason: "error", detail: "no folder", cause: "app_folder" },
+      },
+      null,
+    );
+    expect(meta()).toContain("your home folder is closed to it, on purpose");
+    expect(document.body.textContent).toContain(
+      "It was not tried again: that would not help.",
+    );
+    await next(
       { status: "failed", failure: { reason: "cancelled", detail: "" } },
       null,
     );

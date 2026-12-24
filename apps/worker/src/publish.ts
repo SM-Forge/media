@@ -18,7 +18,7 @@ import {
   type CompleteRequest,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import { publishPrompt } from "./prompts/publish.js";
 import type { Still } from "./render.js";
 import { zip } from "./zip.js";
@@ -101,13 +101,10 @@ async function upload(
  */
 export function publishPackHandler(runners: Runners, still: Still) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = PublishPackInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid publish_pack input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
-    const input = parsed.data;
+    const input = validInput(
+      PublishPackInput.safeParse(job.input),
+      "publish_pack",
+    );
     const { output: texts } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "publish_pack",
       prompt: withLastFailure(publishPrompt(input), job),

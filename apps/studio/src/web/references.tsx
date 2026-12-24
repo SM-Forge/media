@@ -15,7 +15,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
-import { FAILURE_LABELS } from "./labels.js";
+import { whyFailed } from "./labels.js";
 import { dayLabel, duration } from "./live.js";
 import { QueryState } from "./status.js";
 import { useUi } from "./ui.js";
@@ -292,12 +292,12 @@ function Writing({ run }: { run: StyleRun }) {
 }
 
 function Failed({ run }: { run: StyleRun }) {
-  const { reason = "error", detail = "" } = run.failure ?? {};
+  const { reason = "error", detail = "", cause } = run.failure ?? {};
   if (reason === "cancelled")
     return <p className="hint">You stopped the last STYLE.md.</p>;
   return (
     <p role="alert" className="error">
-      The last STYLE.md was not written: {FAILURE_LABELS[reason]}. {detail}
+      The last STYLE.md was not written: {whyFailed(reason, cause)}. {detail}
     </p>
   );
 }

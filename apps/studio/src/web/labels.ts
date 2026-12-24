@@ -1,4 +1,12 @@
-import type { AgentId, Step, StepKind, TopicSource } from "@media/schema";
+import {
+  CAUSE_LABELS,
+  type AgentId,
+  type FailCause,
+  type Step,
+  type StepFailure,
+  type StepKind,
+  type TopicSource,
+} from "@media/schema";
 import type { IconName } from "./icons.js";
 
 // The words every page uses for the same thing.
@@ -13,16 +21,18 @@ export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
   stale: "Stale",
 };
 
-export const FAILURE_LABELS: Record<
-  NonNullable<Step["failure"]>["reason"],
-  string
-> = {
+export const FAILURE_LABELS: Record<StepFailure["reason"], string> = {
   usage_limit: "every agent reached its usage limit",
   invalid_output: "the output did not meet the rules",
   timeout: "it took too long",
   error: "an error",
   cancelled: "you stopped it",
 };
+/** Why it failed, for the end of a sentence. */
+export const whyFailed = (
+  reason: StepFailure["reason"],
+  cause: FailCause | undefined,
+) => (cause ? CAUSE_LABELS[cause] : FAILURE_LABELS[reason]);
 
 export const AGENT_LABELS: Record<AgentId, string> = {
   "claude-cli": "Claude",

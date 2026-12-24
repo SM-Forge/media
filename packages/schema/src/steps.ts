@@ -21,6 +21,22 @@ export const TopicInput = z.discriminatedUnion("type", [
 ]);
 export type TopicInput = z.infer<typeof TopicInput>;
 
+/** A folder in someone's home. macOS keeps `/Users/Shared` for everyone. */
+const IN_A_HOME = /^(~|\/Users\/(?!Shared(\/|$))|\/home\/|\/root(\/|$))/;
+
+/**
+ * Why a new video cannot take this app reference, in words for the owner, or
+ * null. The worker runs as its own user and cannot read a home, on purpose
+ * (TRD §10.2). `TopicInput` still accepts such a folder: older videos have one.
+ */
+export function appRepoProblem(repo: string): string | null {
+  if (IN_A_HOME.test(repo))
+    return "The worker cannot read your home folder, on purpose. Give the web address of the repository instead, such as https://github.com/you/your-app.";
+  if (!/^(\/|https:\/\/)\S/.test(repo))
+    return "Give the web address of the repository. It starts with https://.";
+  return null;
+}
+
 export const TopicOutput = z.strictObject({
   title: z.string().min(1).max(120),
   topic: TopicInput,
@@ -183,6 +199,20 @@ export const PreviewOutput = z.strictObject({
 });
 export type PreviewOutput = z.infer<typeof PreviewOutput>;
 
+/**
+ * Why a failure cannot fix itself (TRD §6): such a job is not tried again. A
+ * fixed list and never free text, so events and messages may carry it (NFR-5).
+ */
+export const FailCause = z.enum(["app_folder", "bad_input", "worker_setup"]);
+export type FailCause = z.infer<typeof FailCause>;
+
+/** The end of a sentence: "The research failed: …". */
+export const CAUSE_LABELS: Record<FailCause, string> = {
+  app_folder: "the worker cannot read the folder of the app",
+  bad_input: "the worker cannot use what the step was given",
+  worker_setup: "the worker is missing a part it needs",
+};
+
 /** Why the last attempt of a step failed (TRD §4.2 fail reasons), or that the owner cancelled it (FR-PL-10); shown at the gate. */
 export const StepFailure = z.strictObject({
   reason: z.enum([
@@ -193,6 +223,7 @@ export const StepFailure = z.strictObject({
     "cancelled",
   ]),
   detail: z.string().max(4000),
+  cause: FailCause.optional(),
 });
 export type StepFailure = z.infer<typeof StepFailure>;
 

@@ -87,7 +87,7 @@ test("a text topic starts a video and queues its research", async () => {
   });
 });
 
-test("an app promo needs an absolute repository path: the Studio's reason is shown", async () => {
+test("an app promo asks for a web address, and says why it refuses a folder of the owner's home", async () => {
   await render(api, `/videos?channel=${channelId}`);
   await click(button("New video"));
   // The page's own filter is called "channel" too: wait for the dialog's.
@@ -99,19 +99,29 @@ test("an app promo needs an absolute repository path: the Studio's reason is sho
   });
   await type(field<HTMLSelectElement>("topicType"), "app");
   await until(() =>
-    expect(text()).toContain(
-      "App repository (https:// URL, or absolute path of a local clone)",
-    ),
+    expect(text()).toContain("Web address of the app's repository"),
   );
   await type(field("topic"), "../tasklet");
   await type(field("title"), "Tasklet");
   await click(button("Start video"));
   await until(() =>
-    expect(alert()).toContain(
-      "topic.repo: an absolute repo path or an https:// repo URL",
+    expect(alert()).toBe(
+      "Give the web address of the repository. It starts with https://.",
     ),
   );
+  await type(field("topic"), "/Users/someone/code/tasklet");
+  expect(alert()).toBeFalsy();
+  await click(button("Start video"));
+  await until(() => expect(alert()).toContain("cannot read your home folder"));
   expect(await api.videos(channelId)).toHaveLength(1);
+
+  await type(field("topic"), "https://github.com/example/tasklet");
+  await click(button("Start video"));
+  await until(() => expect(text()).toContain("Started: research is queued."));
+  expect((await api.videos(channelId))[0]!.topic).toEqual({
+    type: "app",
+    repo: "https://github.com/example/tasklet",
+  });
 });
 
 test("a URL topic is sent as a URL", async () => {

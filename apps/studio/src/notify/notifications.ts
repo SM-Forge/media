@@ -1,7 +1,9 @@
 import {
+  CAUSE_LABELS,
   PLATFORM_LABELS,
   PRODUCT_NAME,
   STEP_LABELS,
+  type FailCause,
   type Platform,
   type StepKind,
 } from "@media/schema";
@@ -13,7 +15,13 @@ import { video } from "../db/schema.js";
 export type PipelineEvent =
   | { type: "gate"; videoId: string; kind: StepKind }
   | { type: "done"; videoId: string }
-  | { type: "failed"; videoId: string; kind: StepKind; reason: string }
+  | {
+      type: "failed";
+      videoId: string;
+      kind: StepKind;
+      reason: string;
+      cause?: FailCause;
+    }
   | { type: "usage_limit"; videoId: string; kind: StepKind; retryAt: string }
   | { type: "storage"; bytes: number };
 
@@ -59,6 +67,8 @@ export function messageFor(
     case "done":
       return `✅ Video done: ${name}. The MP4 and the publish pack are ready.\n${link}`;
     case "failed":
+      if (event.cause)
+        return `❌ ${STEP_LABELS[event.kind]} failed (${CAUSE_LABELS[event.cause]}): ${name}\n${link}`;
       return `❌ ${STEP_LABELS[event.kind]} failed after its retries (${REASONS[event.reason] ?? "it failed"}): ${name}\n${link}`;
     case "usage_limit":
       return `⏳ Usage limit: ${STEP_LABELS[event.kind]} of ${name} is paused until ${when(event.retryAt)}.\n${link}`;

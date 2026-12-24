@@ -359,7 +359,11 @@ export class StyleService {
         tx,
         row,
         { status, failure },
-        { type, actor: "worker", data: { reason: failure.reason } },
+        {
+          type,
+          actor: "worker",
+          data: { reason: failure.reason, cause: failure.cause },
+        },
       );
       return { status: "recorded", styleStatus: status };
     });

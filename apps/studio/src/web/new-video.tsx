@@ -1,4 +1,4 @@
-import type { TopicInput } from "@media/schema";
+import { appRepoProblem, type TopicInput } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
@@ -12,7 +12,7 @@ type TopicType = TopicInput["type"];
 const TOPIC_LABELS: Record<TopicType, string> = {
   text: "Topic",
   url: "Page URL",
-  app: "App repository (https:// URL, or absolute path of a local clone)",
+  app: "Web address of the app's repository",
 };
 
 function topicOf(type: TopicType, value: string): TopicInput {
@@ -23,8 +23,8 @@ function topicOf(type: TopicType, value: string): TopicInput {
 
 /**
  * PRD FR-TP-1: a manual topic, as free text, a URL or an app repository
- * (an https:// URL read on the web, or a local clone read-only). The dialog
- * opens from every page.
+ * read on the web. A folder the worker can read still works, but no folder of
+ * the owner's home is one (TRD §10.2). The dialog opens from every page.
  */
 export function NewVideo({
   channelId,
@@ -48,6 +48,8 @@ export function NewVideo({
   const [type, setType] = useState<TopicType>("text");
   const [value, setValue] = useState("");
   const [title, setTitle] = useState("");
+  /** Why the app's address was refused, until it changes. */
+  const [refused, setRefused] = useState<string | null>(null);
   const start = useMutation({
     mutationFn: () =>
       api.createVideo({
@@ -77,7 +79,9 @@ export function NewVideo({
     <form
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        start.mutate();
+        const problem = type === "app" ? appRepoProblem(value.trim()) : null;
+        setRefused(problem);
+        if (!problem) start.mutate();
       }}
       noValidate
     >
@@ -122,7 +126,10 @@ export function NewVideo({
           <select
             name="topicType"
             value={type}
-            onChange={(e) => setType(e.target.value as TopicType)}
+            onChange={(e) => {
+              setType(e.target.value as TopicType);
+              setRefused(null);
+            }}
           >
             <option value="text">Free text</option>
             <option value="url">URL</option>
@@ -143,8 +150,20 @@ export function NewVideo({
             <input
               name="topic"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              placeholder={
+                type === "app" ? "https://github.com/you/your-app" : undefined
+              }
+              aria-invalid={refused !== null}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setRefused(null);
+              }}
             />
+          )}
+          {type === "app" && (
+            <small>
+              The research reads it on the web, so it has to be public.
+            </small>
           )}
         </label>
         <label className="field">
@@ -156,6 +175,11 @@ export function NewVideo({
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
+        {refused && (
+          <p role="alert" className="error">
+            {refused}
+          </p>
+        )}
         <Problems error={start.error} />
       </div>
       <div className="modal-foot">

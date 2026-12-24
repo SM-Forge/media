@@ -101,6 +101,9 @@ describe("retries (TRD §6): 2 automatic retries with exponential backoff", () =
     expect(retryDecision(2)).toEqual({ retry: true, delayMs: 60_000 });
     expect(retryDecision(3)).toEqual({ retry: false });
   });
+  test("a failure that cannot fix itself is never retried", () => {
+    expect(retryDecision(1, true)).toEqual({ retry: false });
+  });
   test("rejects a nonsense count", () => {
     expect(() => retryDecision(0)).toThrow(RangeError);
     expect(() => retryDecision(1.5)).toThrow(RangeError);
@@ -165,6 +168,7 @@ describe("step state machine (TRD §6), every status × event", () => {
     },
     failed: {
       retry: { to: "pending", newVersion: true },
+      reject: { to: "failed", rejectVideo: true },
       upstream_approved: { to: "stale" },
     },
     approved: {

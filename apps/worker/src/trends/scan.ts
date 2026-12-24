@@ -11,7 +11,7 @@ import {
   type TrendTopic,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "../agent.js";
-import { JobFailure, type JobContext } from "../handlers.js";
+import { JobFailure, validInput, type JobContext } from "../handlers.js";
 import { trendPrompt } from "../prompts/trends.js";
 import type { Fetch } from "./http.js";
 import { SourceSkipped, fetchSource } from "./sources.js";
@@ -37,13 +37,7 @@ export interface TrendDeps {
 export function trendScanHandler(runners: Runners, deps: TrendDeps) {
   const now = deps.now ?? (() => new Date());
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = TrendScanInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid trend scan input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
-    const input = parsed.data;
+    const input = validInput(TrendScanInput.safeParse(job.input), "trend scan");
     ctx.report({ phase: "sources" });
     const fetched = await Promise.all(
       input.sources.map((source) =>

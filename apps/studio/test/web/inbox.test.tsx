@@ -352,6 +352,22 @@ describe("the Inbox (FR-UI-3)", () => {
     expect(next()).toContain("It took too long, each time it tried.");
     expect(link("See what happened")).toBeTruthy();
     expect(card("Recent")).not.toContain("Has its script");
+    expect(link("See what happened")!.className).toBe("btn");
+    const { step: at } = (await api.videos(ops)).find(
+      (v) => v.title === "Failed one",
+    )!;
+    await db()
+      .update(step)
+      .set({
+        failure: { reason: "error", detail: "/secret", cause: "app_folder" },
+      })
+      .where(eq(step.id, at!.id));
+    cleanup();
+    await render(api, `/inbox?channel=${ops}`);
+    // Trying again would not help: what happened comes first.
+    await until(() => expect(next()).toContain("with the web address"));
+    expect(next()).not.toContain("/secret");
+    expect(link("See what happened")!.className).toBe("btn primary");
     await click(labelled("Try again: the research of Failed one"));
     await until(() => expect(heading()).toBe("Nothing needs you"));
     expect(text()).toContain("The research starts again");
@@ -605,6 +621,13 @@ describe("the words", () => {
         data: { reason: "timeout" },
       }),
     ).toBe("The script failed: it took too long");
+    expect(
+      say({
+        type: "step_failed",
+        stepKind: "research",
+        data: { reason: "error", cause: "app_folder" },
+      }),
+    ).toBe("The research failed: the worker cannot read the folder of the app");
     expect(say({ type: "channel_deleted", data: { name: "Old one" } })).toBe(
       "You deleted the channel Old one",
     );

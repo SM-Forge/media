@@ -4,8 +4,10 @@ import {
   type ActiveJob,
   type AgentId,
   type Channel,
+  type FailCause,
   type JobPhase,
   type Step,
+  type StepFailure,
   type StepKind,
 } from "@media/schema";
 import { useEffect, useState, type ReactNode } from "react";
@@ -58,13 +60,27 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
     ],
   };
 
-export const FAILED: Record<NonNullable<Step["failure"]>["reason"], string> = {
+const FAILED: Record<StepFailure["reason"], string> = {
   usage_limit: "Every agent reached its usage limit.",
   invalid_output: "The answer did not follow the rules, each time it tried.",
   timeout: "It took too long, each time it tried.",
   error: "It ran into an error, each time it tried.",
   cancelled: "It starts again when you want.",
 };
+/** Trying again does not help these: what does. */
+const LASTING: Record<FailCause, string> = {
+  app_folder:
+    "The worker cannot read the folder of this app: your home folder is closed to it, on purpose, or the folder is not there. Start a new video with the web address of the repository.",
+  bad_input:
+    "The worker cannot use what this step was given. This is a fault in the Studio, not something you did.",
+  worker_setup:
+    "The worker is missing a part it needs for this step. Once it is there, try again.",
+};
+/** What went wrong, or what helps, in a sentence or two. */
+export const explain = (
+  reason: StepFailure["reason"],
+  cause: FailCause | undefined,
+) => (cause ? LASTING[cause] : FAILED[reason]);
 
 const name = (kind: StepKind) => STEP_LABELS[kind].toLowerCase();
 
@@ -160,7 +176,7 @@ export function Making({
       break;
     case "failed":
       now = `The ${name(kind)} did not work`;
-      meta = step.failure && FAILED[step.failure.reason];
+      meta = step.failure && explain(step.failure.reason, step.failure.cause);
       break;
     case "stopped":
       now = `You stopped the ${name(kind)}`;

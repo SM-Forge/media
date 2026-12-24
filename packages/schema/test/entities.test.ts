@@ -22,6 +22,7 @@ import {
   TopicInput,
   TopicSource,
   VideoCreate,
+  appRepoProblem,
   VoiceConfig,
 } from "../src/index.js";
 import { channelInput, uuid } from "./fixtures.js";
@@ -137,6 +138,22 @@ describe("Channel (PRD FR-CH-1)", () => {
 });
 
 describe("steps", () => {
+  test("a new app promo takes a web address, and no folder in a home", () => {
+    for (const ok of [
+      "https://github.com/example/app",
+      "/srv/repos/app",
+      "/Users/Shared/app",
+    ])
+      expect(appRepoProblem(ok)).toBeNull();
+    for (const home of ["/Users/me/app", "/home/me/app", "/root/app", "~/app"])
+      expect(appRepoProblem(home)).toContain("cannot read your home folder");
+    for (const bad of ["", "../app", "github.com/example/app", "https://"])
+      expect(appRepoProblem(bad)).toContain("It starts with https://");
+    // Videos from before keep theirs.
+    const topic = { type: "app", repo: "/Users/me/app" };
+    expect(TopicInput.safeParse(topic).success).toBe(true);
+  });
+
   test("a topic is text, a URL or an app reference (FR-TP-1)", () => {
     expect(
       TopicInput.safeParse({ type: "app", repo: "/srv/repos/my-app" }).success,

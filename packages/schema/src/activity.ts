@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AgentId, Id, Mode, Platform, StepKind, StepStatus } from "./common.js";
 import { Video } from "./api.js";
 import { JobKind } from "./jobs.js";
-import { StepFailure } from "./steps.js";
+import { FailCause, StepFailure } from "./steps.js";
 
 // What is happening and what happened (PRD FR-PL-10, FR-UI-3, FR-UI-4,
 // FR-NT-2; TRD §4.2, §5): the running jobs, the workers and the events.
@@ -139,6 +139,7 @@ export const CurrentStep = z.strictObject({
   version: z.number().int().min(1),
   status: StepStatus,
   failure: StepFailure.shape.reason.nullable(),
+  cause: FailCause.optional(),
   /** When it last changed: at a gate, since when the owner is waited for. */
   since: z.iso.datetime(),
 });
@@ -241,6 +242,7 @@ export const NOTIFICATION_TYPES = [
  */
 export const EventData = z.strictObject({
   reason: StepFailure.shape.reason.optional(),
+  cause: FailCause.optional(),
   attempt: z.number().int().min(1).optional(),
   retryAt: z.iso.datetime().optional(),
   mode: Mode.nullable().optional(),

@@ -25,6 +25,11 @@ export const MODE_LABELS: Record<Mode, string> = {
   auto: "Passes on its own",
 };
 
+/** The video was rejected at this step: at its gate, or because it failed. */
+export const rejectedAt = (video: VideoDetail, latest: Step) =>
+  video.status === "rejected" &&
+  (latest.status === "waiting_owner" || latest.status === "failed");
+
 /** FR-PL-4: the mode a step runs in, and who decided it. */
 export function modeOf(
   video: VideoDetail,
@@ -128,9 +133,9 @@ export function Details({
   mode: { mode: Mode; from: string } | null;
 }) {
   const rationale = rationaleOf(step);
-  // On a rejected video the open gate's comment is the reason it was rejected.
+  // There the comment is the reason it was rejected.
   const asked =
-    video.status === "rejected" && step.status === "waiting_owner"
+    step.id === versions[0]?.id && rejectedAt(video, step)
       ? null
       : step.comment;
   return (

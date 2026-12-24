@@ -103,6 +103,8 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
       break;
     case "failed":
       if (event.type === "retry") return { to: "pending", newVersion: true };
+      // The owner discards a video whose step cannot be made.
+      if (event.type === "reject") return { to: "failed", rejectVideo: true };
       if (event.type === "upstream_approved") return { to: "stale" };
       break;
     case "approved":

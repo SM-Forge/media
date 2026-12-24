@@ -6,7 +6,7 @@ import {
   type CompleteRequest,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import { validInput, type JobContext } from "./handlers.js";
 import { storyboardPrompt } from "./prompts/storyboard.js";
 
 export const STORYBOARD_TIMEOUT_MS = 10 * 60 * 1000;
@@ -20,13 +20,10 @@ export const STORYBOARD_TIMEOUT_MS = 10 * 60 * 1000;
  */
 export function storyboardHandler(runners: Runners) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = StoryboardInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid storyboard input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
-    const input = parsed.data;
+    const input = validInput(
+      StoryboardInput.safeParse(job.input),
+      "storyboard",
+    );
     const catalogue = catalogueForAgent(undefined, {
       avatar: input.avatar,
       presenter: input.presenter,
