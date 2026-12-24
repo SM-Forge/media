@@ -60,7 +60,11 @@ export const ChannelSummary = Channel.pick({
   ctaKeyword: true,
   archivedAt: true,
   voiceVersionId: true,
-}).extend({ palette: BrandKit.shape.palette });
+}).extend({
+  palette: BrandKit.shape.palette,
+  /** A STYLE.md written from its references waits for the owner (FR-CH-5). */
+  styleToReview: z.boolean(),
+});
 export type ChannelSummary = z.infer<typeof ChannelSummary>;
 export const ChannelList = z.array(ChannelSummary);
 

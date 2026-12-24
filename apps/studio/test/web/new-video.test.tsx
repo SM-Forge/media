@@ -13,6 +13,7 @@ import {
   button,
   cleanup,
   click,
+  dialog,
   field,
   render,
   text,
@@ -89,9 +90,13 @@ test("a text topic starts a video and queues its research", async () => {
 test("an app promo needs an absolute repository path: the Studio's reason is shown", async () => {
   await render(api, `/videos?channel=${channelId}`);
   await click(button("New video"));
-  await until(() =>
-    expect(field<HTMLSelectElement>("channel").value).toBe(channelId),
-  );
+  // The page's own filter is called "channel" too: wait for the dialog's.
+  await until(() => {
+    expect(button("Start video")!.disabled).toBe(false);
+    expect(
+      dialog()!.querySelector<HTMLSelectElement>('[name="channel"]')!.value,
+    ).toBe(channelId);
+  });
   await type(field<HTMLSelectElement>("topicType"), "app");
   await until(() =>
     expect(text()).toContain(
@@ -112,9 +117,13 @@ test("an app promo needs an absolute repository path: the Studio's reason is sho
 test("a URL topic is sent as a URL", async () => {
   await render(api, `/videos?channel=${channelId}`);
   await click(button("New video"));
-  await until(() =>
-    expect(field<HTMLSelectElement>("channel").value).toBe(channelId),
-  );
+  // The page's own filter is called "channel" too: wait for the dialog's.
+  await until(() => {
+    expect(button("Start video")!.disabled).toBe(false);
+    expect(
+      dialog()!.querySelector<HTMLSelectElement>('[name="channel"]')!.value,
+    ).toBe(channelId);
+  });
   await type(field<HTMLSelectElement>("topicType"), "url");
   await type(field("topic"), " https://example.org/git-aliases ");
   await type(field("title"), "Aliases article");

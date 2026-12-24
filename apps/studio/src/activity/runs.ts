@@ -3,6 +3,7 @@ import type {
   JobKind,
   JobProgress,
   StudioStatus,
+  StyleRunStatus,
   TrendScanStatus,
   VoiceTakeStatus,
   WorkerInfo,
@@ -15,6 +16,7 @@ import {
   event,
   jobRun,
   step,
+  styleRun,
   trendScan,
   video,
   voiceTake,
@@ -34,13 +36,19 @@ const UNKNOWN_WORKER = "unknown";
 export const workerId = (info: WorkerInfo | undefined): string =>
   info?.runtime ?? UNKNOWN_WORKER;
 
-type Subject = { stepId: string } | { scanId: string } | { takeId: string };
+type Subject =
+  | { stepId: string }
+  | { scanId: string }
+  | { takeId: string }
+  | { styleRunId: string };
 const about = (s: Subject) =>
   "stepId" in s
     ? eq(jobRun.stepId, s.stepId)
     : "scanId" in s
       ? eq(jobRun.scanId, s.scanId)
-      : eq(jobRun.takeId, s.takeId);
+      : "takeId" in s
+        ? eq(jobRun.takeId, s.takeId)
+        : eq(jobRun.styleRunId, s.styleRunId);
 
 export async function workerSeen(
   db: Db,
@@ -115,6 +123,12 @@ export const ACTIVE_SCAN: TrendScanStatus[] = [
   "running",
   "paused_usage_limit",
 ];
+/** Nor has a finished STYLE.md. */
+export const ACTIVE_STYLE: StyleRunStatus[] = [
+  "queued",
+  "running",
+  "paused_usage_limit",
+];
 /** A finished test take has none of these. */
 export const ACTIVE_TAKE: VoiceTakeStatus[] = ["queued", "running"];
 
@@ -140,6 +154,20 @@ function live(run: RunRow | null, paused: boolean, now: number) {
     agent: running?.agent ?? null,
   };
 }
+
+/** What a job is about: each kind fills in its own. */
+const NO_SUBJECT = {
+  channelId: null,
+  channelName: null,
+  videoId: null,
+  videoTitle: null,
+  stepId: null,
+  stepVersion: null,
+  scanId: null,
+  takeId: null,
+  styleRunId: null,
+  retryAt: null,
+};
 
 /** `GET /api/status`: the workers, and every job that has not finished (FR-UI-3, FR-PL-10). */
 export async function studioStatus(
@@ -186,10 +214,22 @@ export async function studioStatus(
     .leftJoin(jobRun, eq(jobRun.takeId, voiceTake.id))
     .where(inArray(voiceTake.status, ACTIVE_TAKE))
     .orderBy(asc(voiceTake.createdAt));
+  const styles = await db
+    .select({
+      style: { id: styleRun.id, status: styleRun.status },
+      channel: { id: channel.id, name: channel.name },
+      run: jobRun,
+    })
+    .from(styleRun)
+    .innerJoin(channel, eq(channel.id, styleRun.channelId))
+    .leftJoin(jobRun, eq(jobRun.styleRunId, styleRun.id))
+    .where(inArray(styleRun.status, ACTIVE_STYLE))
+    .orderBy(asc(styleRun.createdAt));
   const jobs: ActiveJob[] = [];
   for (const { step: s, video: v, channel: c, run } of steps) {
     const paused = s.status === "paused_usage_limit";
     jobs.push({
+      ...NO_SUBJECT,
       kind: s.kind as JobKind,
       channelId: c.id,
       channelName: c.name,
@@ -197,39 +237,34 @@ export async function studioStatus(
       videoTitle: v.title,
       stepId: s.id,
       stepVersion: s.version,
-      scanId: null,
-      takeId: null,
       ...live(run, paused, now),
       retryAt: paused ? await resumesAt(db, v.id, s) : null,
     });
   }
   for (const { scan, channel: c, run } of scans)
     jobs.push({
+      ...NO_SUBJECT,
       kind: "trend_scan",
       channelId: c.id,
       channelName: c.name,
-      videoId: null,
-      videoTitle: null,
-      stepId: null,
-      stepVersion: null,
       scanId: scan.id,
-      takeId: null,
       ...live(run, scan.status === "paused_usage_limit", now),
-      retryAt: null,
     });
   for (const { id, run } of takes)
     jobs.push({
+      ...NO_SUBJECT,
       kind: "voice_test",
-      channelId: null,
-      channelName: null,
-      videoId: null,
-      videoTitle: null,
-      stepId: null,
-      stepVersion: null,
-      scanId: null,
       takeId: id,
       ...live(run, false, now),
-      retryAt: null,
+    });
+  for (const { style, channel: c, run } of styles)
+    jobs.push({
+      ...NO_SUBJECT,
+      kind: "style",
+      channelId: c.id,
+      channelName: c.name,
+      styleRunId: style.id,
+      ...live(run, style.status === "paused_usage_limit", now),
     });
   return { workers: await workers(db, now), jobs };
 }

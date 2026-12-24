@@ -3,7 +3,7 @@ import {
   type AgentRunner,
   type AgentTask,
 } from "@media/agents";
-import type { AgentId, ClaimedJob } from "@media/schema";
+import type { AgentId } from "@media/schema";
 import { JobFailure, type JobContext } from "./handlers.js";
 
 export type Runners = Partial<Record<AgentId, AgentRunner>>;
@@ -42,7 +42,7 @@ export async function runAgent<T>(
  */
 export function withLastFailure(
   prompt: string,
-  job: Pick<ClaimedJob, "lastFailure">,
+  job: { lastFailure?: string | undefined },
 ): string {
   if (!job.lastFailure) return prompt;
   return `${prompt}\n\nYour previous answer was refused for this reason; fix it:\n${job.lastFailure}`;

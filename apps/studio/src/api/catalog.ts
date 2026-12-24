@@ -5,10 +5,10 @@ import {
   type StepKind,
   type VideoSummary,
 } from "@media/schema";
-import { asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client.js";
-import { asset, channel, step, video } from "../db/schema.js";
+import { asset, channel, step, styleRun, video } from "../db/schema.js";
 import { currentStep, latestSteps } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
 import { need } from "./errors.js";
@@ -44,7 +44,14 @@ export function registerCatalogRoutes(
         .where(all ? undefined : isNull(channel.archivedAt))
         .orderBy(asc(channel.name), asc(channel.slug))
         .limit(LIST_LIMIT);
+      const waiting = await db()
+        .selectDistinct({ id: styleRun.channelId })
+        .from(styleRun)
+        .where(and(eq(styleRun.status, "done"), isNull(styleRun.decision)));
+      const toReview = new Set(waiting.map((w) => w.id));
       return rows.map(({ brandKit, ...r }) => ({
+        // An archived channel asks for nothing.
+        styleToReview: r.archivedAt === null && toReview.has(r.id),
         ...r,
         archivedAt: r.archivedAt?.toISOString() ?? null,
         palette: brandKit.palette,

@@ -1,6 +1,7 @@
 import {
   Channel,
   ChannelList,
+  ChannelReferences,
   ChannelTopic,
   ChannelTopics,
   EventPage,
@@ -12,6 +13,7 @@ import {
   LibraryItem,
   LibraryList,
   Settings,
+  StyleRun,
   StepDiff,
   Video,
   Voice,
@@ -34,6 +36,7 @@ import {
   type GateAction,
   type Mode,
   type NotificationsRead,
+  type ReferenceCreate,
   type SettingsUpdate,
   type StepKind,
   BlindTest,
@@ -93,6 +96,19 @@ export interface StudioApi {
   /** Stops a step's job (FR-PL-10); `retryStep` starts it again. */
   cancelStep(stepId: string): Promise<VideoDetail>;
   cancelScan(scanId: string): Promise<TrendScanSummary>;
+  /** The channel's reference videos and its latest STYLE.md made from them (FR-CH-5). */
+  references(channelId: string): Promise<ChannelReferences>;
+  addReference(
+    channelId: string,
+    reference: ReferenceCreate,
+  ): Promise<ChannelReferences>;
+  deleteReference(id: string): Promise<void>;
+  /** Asks the worker for a STYLE.md from the references. */
+  writeStyle(channelId: string): Promise<StyleRun>;
+  cancelStyle(runId: string): Promise<StyleRun>;
+  /** The channel's STYLE.md is this one from now on. */
+  useStyle(runId: string): Promise<Channel>;
+  dismissStyle(runId: string): Promise<StyleRun>;
   /** The saved voices (FR-VO-8), by name. */
   voices(): Promise<Voice[]>;
   createVoice(input: VoiceCreate): Promise<Voice>;
@@ -231,6 +247,7 @@ export function createApi(
   };
   const blindPath = (id: string) =>
     `/api/blind-tests/${encodeURIComponent(id)}`;
+  const stylePath = (id: string) => `/api/style-runs/${encodeURIComponent(id)}`;
   const voicePath = (id: string) => `/api/voices/${encodeURIComponent(id)}`;
   const channelPath = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
 
@@ -334,6 +351,24 @@ export function createApi(
         TrendScanSummary,
         send("POST", {}),
       ),
+    references: (channelId) =>
+      json(`${channelPath(channelId)}/references`, ChannelReferences),
+    addReference: (channelId, reference) =>
+      json(
+        `${channelPath(channelId)}/references`,
+        ChannelReferences,
+        send("POST", reference),
+      ),
+    deleteReference: async (id) => {
+      await call(`/api/references/${encodeURIComponent(id)}`, send("DELETE"));
+    },
+    writeStyle: (channelId) =>
+      json(`${channelPath(channelId)}/style-runs`, StyleRun, send("POST", {})),
+    cancelStyle: (id) =>
+      json(`${stylePath(id)}/cancel`, StyleRun, send("POST", {})),
+    useStyle: (id) => json(`${stylePath(id)}/use`, Channel, send("POST", {})),
+    dismissStyle: (id) =>
+      json(`${stylePath(id)}/dismiss`, StyleRun, send("POST", {})),
     voices: () => json("/api/voices", VoiceList),
     createVoice: (input) => json("/api/voices", Voice, send("POST", input)),
     addVoiceVersion: (id, voice) =>

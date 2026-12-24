@@ -18,6 +18,7 @@ import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
 import { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
 import { smoke } from "./smoke.js";
+import { StyleService } from "./styles/service.js";
 import { VoiceService } from "./voices/service.js";
 
 const config = loadConfig();
@@ -136,9 +137,13 @@ if (process.argv[2] === "storage-setup") {
     database && queue
       ? new VoiceService(database.db, queue, assets)
       : undefined;
+  const styles =
+    database && queue
+      ? new StyleService(database.db, queue, { assets, store })
+      : undefined;
   const jobs =
     database && queue
-      ? new JobService(database.db, queue, assets, trends, voices)
+      ? new JobService(database.db, queue, assets, trends, voices, styles)
       : undefined;
   // FR-NT-1: off until the owner creates the Telegram bot (the token comes from Infisical).
   const log = {
@@ -207,6 +212,7 @@ if (process.argv[2] === "storage-setup") {
     jobs,
     trends,
     voices,
+    styles,
     assets,
     store,
     db: database?.db,

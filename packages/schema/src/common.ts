@@ -111,7 +111,8 @@ export type LibraryItemKind = z.infer<typeof LibraryItemKind>;
 
 /** Asset kinds and their TTL class (TRD §9). */
 export const ASSET_TTL = {
-  reference: "keep",
+  /** Third-party videos (FR-CH-5): they never stay. */
+  reference: "14d",
   voice_sample: "keep",
   brand: "keep",
   channel_export: "keep",

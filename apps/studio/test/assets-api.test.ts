@@ -184,7 +184,7 @@ describe("worker assets (TRD §4.2)", () => {
 
 describe("owner assets (browser)", () => {
   const meta = {
-    kind: "reference",
+    kind: "brand",
     bytes: 4,
     sha256: "e".repeat(64),
     mime: "video/mp4",

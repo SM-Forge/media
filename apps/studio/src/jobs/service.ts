@@ -8,6 +8,7 @@ import {
   type JobProgress,
   type StepFailure,
   type StepJobPayload,
+  type StyleRunStatus,
   type TrendScanStatus,
   type VoiceTakeStatus,
   type WorkerInfo,
@@ -42,6 +43,7 @@ import type {
   PipelineEvent,
   PipelineListener,
 } from "../notify/notifications.js";
+import type { StyleService } from "../styles/service.js";
 import type { TrendService } from "../trends/service.js";
 import type { VoiceService } from "../voices/service.js";
 import type { JobQueue, QueuedJob } from "./queue.js";
@@ -50,6 +52,7 @@ export type CompleteResult =
   | { status: "completed"; stepStatus: StepRow["status"] }
   | { status: "completed"; scanStatus: TrendScanStatus }
   | { status: "completed"; takeStatus: VoiceTakeStatus }
+  | { status: "completed"; styleStatus: StyleRunStatus }
   /** The step already moved on (a duplicate complete, or a newer version): nothing changed. */
   | { status: "ignored" };
 
@@ -57,6 +60,7 @@ export type FailResult =
   | { status: "recorded"; stepStatus: StepRow["status"] }
   | { status: "recorded"; scanStatus: TrendScanStatus }
   | { status: "recorded"; takeStatus: VoiceTakeStatus }
+  | { status: "recorded"; styleStatus: StyleRunStatus }
   | { status: "ignored" };
 
 type Applied =
@@ -105,6 +109,8 @@ export class JobService {
     private readonly trends?: TrendService,
     /** And so do the test takes of the Voice Lab (FR-VO-7), in VoiceService. */
     private readonly voices?: VoiceService,
+    /** And the STYLE.md written from reference videos (FR-CH-5), in StyleService. */
+    private readonly styles?: StyleService,
   ) {}
 
   /** Called after a job's result is approved with no gate (auto mode), to move the video on. */
@@ -176,6 +182,8 @@ export class JobService {
       return this.trends?.prepare(id, data.scanId, attempt, by);
     if ("takeId" in data)
       return this.voices?.prepare(id, data.takeId, attempt, by);
+    if ("styleRunId" in data)
+      return this.styles?.prepare(id, data.styleRunId, attempt, by);
     return this.prepare(id, data, attempt, by);
   }
 
@@ -198,6 +206,8 @@ export class JobService {
     const payload = await this.payload(jobId);
     if ("scanId" in payload)
       return this.completeScan(jobId, payload.scanId, request.data);
+    if ("styleRunId" in payload)
+      return this.completeStyle(jobId, payload.styleRunId, request.data);
     if (!this.assets && request.data.assetIds.length > 0)
       throw new RejectedError("object storage is not configured");
     await this.assets?.verify(request.data.assetIds);
@@ -262,7 +272,19 @@ export class JobService {
     const job = await this.queue.getJob(jobId);
     if (!job) throw new NotFoundError(`unknown job ${jobId}`);
     if ("scanId" in job.data)
-      return this.failScan(job, job.data.scanId, request.data);
+      return this.failAgentJob(
+        job,
+        this.scans(),
+        job.data.scanId,
+        request.data,
+      );
+    if ("styleRunId" in job.data)
+      return this.failAgentJob(
+        job,
+        this.guides(),
+        job.data.styleRunId,
+        request.data,
+      );
     if ("takeId" in job.data)
       return this.failTake(job, job.data.takeId, { reason, detail });
     const { stepId, stepVersion } = job.data;
@@ -316,6 +338,10 @@ export class JobService {
     }
     if ("takeId" in payload) {
       await this.voices?.failed(payload.takeId, EXPIRED, false);
+      return;
+    }
+    if ("styleRunId" in payload) {
+      await this.styles?.failed(payload.styleRunId, EXPIRED, false);
       return;
     }
     const { stepId, stepVersion } = payload;
@@ -386,26 +412,41 @@ export class JobService {
       : result;
   }
 
-  /** As for steps: a usage limit pauses the scan until the reset; other failures use the retries. */
-  private async failScan(
+  /** A STYLE.md for the owner to review (FR-CH-5): stored by StyleService. */
+  private async completeStyle(
+    jobId: string,
+    styleRunId: string,
+    request: CompleteRequest,
+  ): Promise<CompleteResult> {
+    if (request.assetIds.length > 0)
+      throw new RejectedError("a style job uploads no assets");
+    const result = await this.guides().complete(styleRunId, request.output);
+    await this.queue.complete(jobId);
+    return result.status === "recorded"
+      ? { status: "completed", styleStatus: result.styleStatus }
+      : result;
+  }
+
+  /**
+   * An agent's job that is no step: as for steps, a usage limit pauses it
+   * until the reset, and other failures use the retries.
+   */
+  private async failAgentJob(
     job: QueuedJob,
-    scanId: string,
+    service: Pick<TrendService | StyleService, "paused" | "failed">,
+    id: string,
     request: FailRequest,
   ): Promise<FailResult> {
     const { reason, detail, retryAt } = request;
     if (reason === "usage_limit") {
-      const result = await this.scans().paused(scanId, { reason, detail });
+      const result = await service.paused(id, { reason, detail });
       await this.queue.complete(job.id);
       if (result.status === "recorded")
-        await this.queue.send({ scanId }, new Date(retryAt!));
+        await this.queue.send(job.data, new Date(retryAt!));
       return result;
     }
     const decision = retryDecision(job.retryCount + 1);
-    const result = await this.scans().failed(
-      scanId,
-      { reason, detail },
-      decision.retry,
-    );
+    const result = await service.failed(id, { reason, detail }, decision.retry);
     await this.queue.fail(job.id, { reason, detail });
     return result;
   }
@@ -441,6 +482,12 @@ export class JobService {
     return this.voices;
   }
 
+  private guides(): StyleService {
+    if (!this.styles)
+      throw new RejectedError("style jobs are not enabled on this Studio");
+    return this.styles;
+  }
+
   private scans(): TrendService {
     if (!this.trends)
       throw new RejectedError("trend scans are not enabled on this Studio");
@@ -452,6 +499,8 @@ export class JobService {
     const payload = await this.payload(jobId);
     if ("scanId" in payload)
       throw new RejectedError("a trend scan uploads no assets");
+    if ("styleRunId" in payload)
+      throw new RejectedError("a style job uploads no assets");
     if ("takeId" in payload) return {};
     const { stepId } = payload;
     const [row] = await this.db

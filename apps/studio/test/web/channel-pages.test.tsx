@@ -137,12 +137,17 @@ describe("the wizard (FR-CH-4)", () => {
     await click(field("platform-youtube_shorts"));
     await next();
 
-    expect(at()).toBe("2Brand kit");
+    // The reference videos can wait (references.test.tsx).
+    expect(at()).toBe("2References");
+    expect(text()).toContain("You can skip this");
+    await next();
+
+    expect(at()).toBe("3Brand kit");
     await click(option("Start from", "Ember"));
     await type(field("palette-accent"), "#ff5500");
     await next();
 
-    expect(at()).toBe("3Voice and avatar");
+    expect(at()).toBe("4Voice and avatar");
     // The English voice made way for one that speaks French.
     await until(() => expect(button("Play Siwis")).toBeTruthy());
     expect(
@@ -152,7 +157,7 @@ describe("the wizard (FR-CH-4)", () => {
     await click(button("New look"));
     await next();
 
-    expect(at()).toBe("4Sources");
+    expect(at()).toBe("5Sources");
     await click(button("Remove Hacker News"));
     await type(field("source-0"), "rust");
     await click(button("Feed"));
@@ -211,7 +216,7 @@ describe("the wizard (FR-CH-4)", () => {
     expect(text()).toContain("A letter first");
     await type(field("slug"), "free-name");
     await next();
-    expect(at()).toBe("2Brand kit");
+    expect(at()).toBe("2References");
     await click(button("Back"));
     expect(field("slug").value).toBe("free-name");
   });
@@ -219,6 +224,7 @@ describe("the wizard (FR-CH-4)", () => {
   test("a slug taken meanwhile brings the first step back", async () => {
     await wizard();
     await type(field("name"), "Race");
+    await next();
     await next();
     await next();
     await next();
@@ -240,6 +246,7 @@ describe("the wizard (FR-CH-4)", () => {
     });
     await wizard();
     await type(field("name"), "Speaks bright");
+    await next();
     await next();
     await next();
     await until(() => expect(text()).toContain("Bright v1"));

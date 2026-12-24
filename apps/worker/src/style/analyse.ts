@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import type { Exec } from "@media/agents";
+import { STYLE_LIMITS } from "@media/schema";
 import { JobFailure } from "../handlers.js";
 import { parseMeasure } from "../audio/measure.js";
 import { runTool } from "../audio/tools.js";
@@ -171,6 +172,11 @@ export async function analyseReference(
   const durationS = Number(probe.format?.duration ?? 0);
   if (!video || !(durationS > 0))
     throw new JobFailure("error", `${name} is not a video ffprobe can read`);
+  if (durationS * 1000 > STYLE_LIMITS.referenceMs)
+    throw new JobFailure(
+      "error",
+      `${name} lasts ${Math.round(durationS)} s: a reference is a short video, of ${STYLE_LIMITS.referenceMs / 1000} s at most`,
+    );
 
   const scenes = await runTool(
     exec,
