@@ -239,7 +239,10 @@ Every scene exports:
   refuse a plan that leaves one out, or that gives one with no presenter on
   screen. `composeStoryboard` turns them into the Storyboard's
   `presenterBeats`, one at each scene's start, and only the presenter acts
-  them out. Avatar scenes keep a still avatar.
+  them out. Avatar scenes keep a still avatar. The agent's own schema
+  (`storyboardAgentOutputFor`) has `presenter` on every scene only with a
+  presenter, and no `music`: the CLIs' strict structured output requires
+  every property it is given, so an optional field would always be filled.
 - **The rich style (V11-02f):** `AvatarLook.style` is `flat` (or absent, as
   in looks stored before) or `rich`. Rich adds, all in the look's colours:
   ink outlines on the silhouette (each part drawn once with a wide ink

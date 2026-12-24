@@ -130,6 +130,39 @@ describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
     expect(exec.calls[0]!.stdin).not.toContain("presenter: {pose");
   });
 
+  test("the CLI's schema asks for a pose only with a presenter, and never for music (V11-02f fix)", async () => {
+    // Strict structured output requires every property it is given.
+    type Schema = {
+      properties: {
+        plan: {
+          properties: Record<string, unknown> & {
+            scenes: { items: { properties: object; required: string[] } };
+          };
+          required: string[];
+        };
+      };
+    };
+    const schemaFor = async (over: Partial<StoryboardInput>) => {
+      const posed = (await fixture("storyboard/plan")) as StoryboardOutput;
+      if (over.presenter)
+        for (const s of posed.plan.scenes)
+          s.presenter = { pose: "present", expression: "smile" };
+      const { result, exec } = await run(posed, job(input(over)));
+      expect(result.ok).toBe(true);
+      const args = exec.calls[0]!.args;
+      return JSON.parse(args[args.indexOf("--json-schema") + 1]!) as Schema;
+    };
+    const none = (await schemaFor({ avatar: true })).properties.plan;
+    expect(Object.keys(none.properties.scenes.items.properties)).not.toContain(
+      "presenter",
+    );
+    expect(none.required).not.toContain("music");
+    const posed = (await schemaFor({ avatar: true, presenter: true }))
+      .properties.plan;
+    expect(posed.properties.scenes.items.required).toContain("presenter");
+    expect(Object.keys(posed.properties)).not.toContain("music");
+  });
+
   for (const [name, message] of [
     ["unknown-scene", "uses terminal-graph@1, which is not in the library"],
     ["out-of-bounds", "lasts 1000 ms, allowed 3000–6000 ms"],

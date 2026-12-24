@@ -1,7 +1,7 @@
 import { catalogueForAgent, resolveScene } from "@media/scenes";
 import {
   StoryboardInput,
-  storyboardOutputFor,
+  storyboardAgentOutputFor,
   type ClaimedJob,
   type CompleteRequest,
 } from "@media/schema";
@@ -40,7 +40,7 @@ export function storyboardHandler(runners: Runners) {
         job,
       ),
       cwd: ctx.workdir,
-      outputSchema: storyboardOutputFor(input, resolveScene),
+      outputSchema: storyboardAgentOutputFor(input, resolveScene),
       timeoutMs: STORYBOARD_TIMEOUT_MS,
     });
     return { output, assetIds: [] };
