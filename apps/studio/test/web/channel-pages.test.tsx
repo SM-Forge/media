@@ -3,15 +3,19 @@ import { Channel, type ChannelInput } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
+import { video } from "../../src/db/schema.js";
 import { runMigrations } from "../../src/db/migrate.js";
+import { JobQueue } from "../../src/jobs/queue.js";
 import { AssetService } from "../../src/storage/assets.js";
 import type { ObjectStore } from "../../src/storage/object-store.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
+import { PALETTES } from "../../src/web/channel-draft.js";
 import {
   avatarFromSeed,
   describeLook,
   NEW_CHANNEL,
 } from "../../src/web/channel-form.js";
+import { VoiceService } from "../../src/voices/service.js";
 import { freshDatabase } from "../helpers/db.js";
 import { freshStore } from "../helpers/storage.js";
 import {
@@ -25,6 +29,7 @@ import {
   heading,
   link,
   location,
+  press,
   render,
   text,
   type,
@@ -37,6 +42,7 @@ import {
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
 let store: ObjectStore;
 let app: FastifyInstance;
+let queue: JobQueue;
 let api: StudioApi;
 let base: string;
 
@@ -44,10 +50,15 @@ beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
   store = await freshStore();
+  // The saved voices need the job queue.
+  queue = new JobQueue(fresh.url);
+  await queue.start();
+  const assets = new AssetService(fresh.database.db, store);
   app = buildServer({
     db: fresh.database.db,
+    voices: new VoiceService(fresh.database.db, queue, assets),
     store,
-    assets: new AssetService(fresh.database.db, store),
+    assets,
   });
   base = await app.listen({ port: 0, host: "127.0.0.1" });
   api = createApi(base);
@@ -55,6 +66,7 @@ beforeAll(async () => {
 afterEach(cleanup);
 afterAll(async () => {
   await app?.close();
+  await queue?.stop();
   store?.destroy();
   await fresh?.drop();
 });
@@ -69,86 +81,342 @@ const settings = (
   ctaKeyword: "CODE",
   ...over,
 });
-const channelIdIn = (path: string) => path.split("/").at(-1)!;
+const addVideo = (channelId: string, title: string) =>
+  fresh.database.db
+    .insert(video)
+    .values({ channelId, title, topic: { type: "text", text: "git" } });
+const channelIdIn = (path: string) => path.split(/[/?]/)[2]!;
 
-describe("new channel", () => {
-  test("is created from the form, every setting included", async () => {
+/** The buttons of a choice, by its label: `Mode of Script`. */
+const option = (group: string, label: string) =>
+  [
+    ...document.querySelectorAll(
+      `[role="group"][aria-label="${group}"] button`,
+    ),
+  ].find((b) => b.textContent === label);
+const answer = (label: string) =>
+  [...document.querySelectorAll('[role="alertdialog"] button')].find(
+    (b) => b.textContent === label,
+  );
+const at = () => document.querySelector('[aria-current="step"]')?.textContent;
+const next = () => click(button("Continue"));
+const wizard = async (path = "/channels/new") => {
+  await render(api, path);
+  await until(() => expect(dialog()?.textContent).toContain("New channel"));
+};
+/** A tab of the channel's page: the draft goes along. */
+const tab = async (label: string) => {
+  await click(
+    [...document.querySelectorAll(".tabs a")].find(
+      (a) => a.textContent === label,
+    ),
+  );
+};
+const saveIt = async () => {
+  await click(button("Save"));
+  await until(() => expect(button("Save")).toBeUndefined());
+};
+
+describe("the wizard (FR-CH-4)", () => {
+  test("creates a working channel, step by step", async () => {
     await render(api, "/channels");
     await click(link("New channel"));
-    await until(() => expect(heading()).toBe("New channel"));
-    await type(field("name"), "Rust Bites");
-    await type(field("slug"), "rust-bites");
-    await type(field<HTMLSelectElement>("language"), "fr");
+    await until(() => expect(at()).toBe("1Basics"));
+    expect(location()).toBe("/channels/new");
+    expect(document.activeElement).toBe(field("name"));
+    await type(field("name"), "Brèves de Rust");
+    // The name gives the slug and the keyword, until they are typed.
+    expect(field("slug").value).toBe("breves-de-rust");
+    expect(field("ctaKeyword").value).toBe("BREVES");
+    await type(field("ctaKeyword"), "rust");
+    await type(field("name"), "Brèves Rust");
+    expect(field("slug").value).toBe("breves-rust");
+    expect(field("ctaKeyword").value).toBe("RUST");
+    await click(option("Language", "French"));
     await click(field("platform-tiktok"));
     await click(field("platform-youtube_shorts"));
-    await type(field("ctaKeyword"), "RUST");
+    await next();
+
+    expect(at()).toBe("2Brand kit");
+    await click(option("Start from", "Ember"));
     await type(field("palette-accent"), "#ff5500");
-    await type(field("font"), "Space Grotesk");
-    await type(field("radius"), "24");
-    await type(field<HTMLSelectElement>("captionStyle"), "headline");
+    await next();
+
+    expect(at()).toBe("3Voice and avatar");
     // The English voice made way for one that speaks French.
-    expect(field("voice").value).toBe("ff_siwis");
-    await type(field<HTMLSelectElement>("agentOrder"), "Codex only");
-    await type(field<HTMLSelectElement>("mode-script"), "auto");
-    await type(field<HTMLTextAreaElement>("styleMd"), "# STYLE.md\n");
+    await until(() => expect(button("Play Siwis")).toBeTruthy());
+    expect(
+      document.querySelector('.voice-cards [aria-pressed="true"]')?.textContent,
+    ).toContain("Siwis");
+    await click(field("avatar"));
+    await click(button("New look"));
+    await next();
+
+    expect(at()).toBe("4Sources");
+    await click(button("Remove Hacker News"));
+    await type(field("source-0"), "rust");
+    await click(button("Feed"));
+    await click(button("Create the channel"));
+    expect(text()).toContain("The full address of the feed");
+    await type(field("source-1"), "https://example.org/feed.xml");
     await type(
-      field<HTMLTextAreaElement>("topicSources"),
-      '[{"type":"youtube_search","query":"rust"}]',
+      field<HTMLTextAreaElement>("topicBrief"),
+      "Rust, for beginners.",
     );
     await click(button("Create the channel"));
-    await until(() => expect(heading()).toBe("Rust Bites"));
+    await until(() => expect(heading()).toBe("Brèves Rust"));
     const created = await api.channel(channelIdIn(location()));
     expect(created).toMatchObject({
-      slug: "rust-bites",
+      slug: "breves-rust",
       language: "fr",
       platforms: ["instagram", "youtube_shorts"],
       ctaKeyword: "RUST",
-      styleMd: "# STYLE.md\n",
       voice: { source: "library", engine: "kokoro", voice: "ff_siwis" },
-      agentOrder: ["codex-cli"],
-      defaultModes: { script: "auto" },
-      topicSources: [{ type: "youtube_search", query: "rust" }],
+      brandKit: { palette: { ...PALETTES.Ember, accent: "#ff5500" } },
+      defaultModes: {},
+      topicSources: [
+        { type: "github_trending", language: "rust" },
+        { type: "rss", url: "https://example.org/feed.xml" },
+      ],
+      topicBrief: "Rust, for beginners.",
       archivedAt: null,
     });
-    expect(created.brandKit).toMatchObject({
-      font: "Space Grotesk",
-      radius: 24,
-      captionStyle: "headline",
-      palette: { accent: "#ff5500" },
-    });
-    expect(field("slug").readOnly).toBe(true);
+    // Drawn in the colours that were chosen.
+    expect(created.avatar!.look.shirt).toBe("#ff5500");
+    expect(dialog()).toBeNull();
+
+    // It works: a video starts from its message.
+    await click(button("New video"));
+    await until(() =>
+      expect(field<HTMLSelectElement>("channel").value).toBe(created.id),
+    );
   });
 
-  test("shows what the Studio rejects, field by field", async () => {
-    await render(api, "/channels/new");
-    await type(field("name"), "Bad");
+  test("a step says what to fix before the next one; Back keeps the answers", async () => {
+    await api.createChannel(settings("taken-name"));
+    await wizard();
+    await next();
+    expect(at()).toBe("1Basics");
+    expect(text()).toContain("Give the channel a name");
+    expect(text()).toContain("2 to 20 capital letters or digits");
+    await click(field("platform-instagram"));
+    await click(field("platform-tiktok"));
+    expect(text()).toContain("Choose at least one");
+    await click(field("platform-tiktok"));
+    await type(field("name"), "Taken name");
+    await until(() =>
+      expect(text()).toContain("Channel taken-name already uses it"),
+    );
     await type(field("slug"), "Bad Slug");
-    await type(field("ctaKeyword"), "lower");
+    expect(text()).toContain("A letter first");
+    await type(field("slug"), "free-name");
+    await next();
+    expect(at()).toBe("2Brand kit");
+    await click(button("Back"));
+    expect(field("slug").value).toBe("free-name");
+  });
+
+  test("a slug taken meanwhile brings the first step back", async () => {
+    await wizard();
+    await type(field("name"), "Race");
+    await next();
+    await next();
+    await next();
+    await api.createChannel(settings("race"));
     await click(button("Create the channel"));
-    await until(() => expect(alert()).toContain("invalid channel"));
-    expect(alert()).toContain("ctaKeyword: 2–20 uppercase letters or digits");
-    expect(alert()).toMatch(/slug: /);
+    await until(() =>
+      expect(alert()).toBe("a channel with the slug race exists"),
+    );
+    expect(at()).toBe("1Basics");
     expect(location()).toBe("/channels/new");
   });
 
-  test("checks the trend sources before sending", async () => {
-    await render(api, "/channels/new");
-    await type(field<HTMLTextAreaElement>("topicSources"), "[{oops");
+  test("a saved voice is offered in its language", async () => {
+    const voice = await api.createVoice({
+      name: "Bright",
+      language: "en",
+      voice: { ...NEW_CHANNEL.voice, settings: { clarity: 2 } },
+      takeIds: [],
+    });
+    await wizard();
+    await type(field("name"), "Speaks bright");
+    await next();
+    await next();
+    await until(() => expect(text()).toContain("Bright v1"));
+    await click(
+      [...document.querySelectorAll(".choices button")].find((b) =>
+        b.textContent.startsWith("Bright"),
+      ),
+    );
+    await next();
     await click(button("Create the channel"));
-    expect(alert()).toBe("Trend sources must be a JSON list of sources.");
+    await until(() => expect(heading()).toBe("Speaks bright"));
+    expect(await api.channel(channelIdIn(location()))).toMatchObject({
+      voiceVersionId: voice.versions[0]!.id,
+      voice: { settings: { clarity: 2 } },
+    });
+  });
+
+  test("leaving half-way asks first; untouched, it closes at once", async () => {
+    await wizard();
+    await press("Escape");
+    await until(() => expect(location()).toBe("/channels"));
+    expect(dialog()).toBeNull();
+
+    await click(link("New channel"));
+    await until(() => expect(at()).toBe("1Basics"));
+    await type(field("name"), "Half");
+    await press("Escape");
+    await until(() =>
+      expect(text()).toContain("Leave without creating the channel?"),
+    );
+    // Escape answers the question, not the wizard behind it.
+    await press("Escape");
+    await until(() =>
+      expect(document.querySelector('[role="alertdialog"]')).toBeNull(),
+    );
+    expect(field("name").value).toBe("Half");
+    expect(location()).toBe("/channels/new");
+
+    await click(button("Close"));
+    await until(() => expect(answer("Leave")).toBeTruthy());
+    await click(answer("Leave"));
+    await until(() => expect(location()).toBe("/channels"));
+    expect((await api.channels()).map((c) => c.name)).not.toContain("Half");
   });
 });
 
-describe("existing channel", () => {
-  test("edits, uploads a logo, and removes it", async () => {
+describe("the page of a channel (FR-CH-1)", () => {
+  test("every setting is edited in its tab, and saved as a whole", async () => {
     const c = await api.createChannel(settings("edit-me"));
     await render(api, `/channels/${c.id}`);
     await until(() => expect(heading()).toBe("Channel edit-me"));
     expect(link("Export")?.getAttribute("href")).toBe(
       `${base}/api/channels/${c.id}/export`,
     );
+    expect(button("Save")).toBeUndefined();
+    expect(field("slug").readOnly).toBe(true);
     await type(field("name"), "Edited");
-    await type(field<HTMLSelectElement>("mode-voice"), "manual");
+    await click(option("Language", "French"));
+    await click(field("platform-tiktok"));
+    await click(field("platform-youtube_shorts"));
+    await type(field("ctaKeyword"), "edit");
+
+    await tab("Brand kit");
+    expect(location()).toBe(`/channels/${c.id}?tab=brand`);
+    await type(field("palette-accent"), "#ff5500");
+    await type(field("font"), "Space Grotesk");
+    await type(field("mono"), "Fira Code");
+    await type(field("radius"), "24");
+    await type(field<HTMLSelectElement>("captionStyle"), "headline");
+
+    await tab("STYLE.md");
+    await type(field<HTMLTextAreaElement>("styleMd"), "# STYLE.md\n");
+
+    await tab("Pipeline");
+    await click(option("Mode of Script", "Auto"));
+    await click(option("Mode of Voice", "Auto"));
+    await click(option("Mode of Voice", "Manual"));
+    await type(field<HTMLSelectElement>("agentOrder"), "Codex only");
+
+    await tab("Topic sources");
+    await click(button("YouTube"));
+    await type(field("source-0"), "rust");
+    await click(button("GitHub"));
+    await click(button("Product Hunt"));
+    // One Product Hunt is enough.
+    expect(button("Product Hunt")).toBeUndefined();
+    await type(field<HTMLTextAreaElement>("topicBrief"), "Rust.");
+    expect(text()).toContain(
+      "Not saved yet: Basics, Brand kit, Voice, STYLE.md, Pipeline, Topic sources",
+    );
+    // Nothing is stored before the owner saves.
+    expect(await api.channel(c.id)).toEqual(c);
+
+    await press("s", { metaKey: true });
+    await until(() => expect(text()).toContain("Saved."));
+    await until(() => expect(heading()).toBe("Edited"));
+    expect(button("Save")).toBeUndefined();
+    expect(await api.channel(c.id)).toEqual({
+      ...c,
+      name: "Edited",
+      language: "fr",
+      platforms: ["instagram", "youtube_shorts"],
+      ctaKeyword: "EDIT",
+      brandKit: {
+        ...c.brandKit,
+        palette: { ...c.brandKit.palette, accent: "#ff5500" },
+        font: "Space Grotesk",
+        mono: "Fira Code",
+        radius: 24,
+        captionStyle: "headline",
+      },
+      voice: { source: "library", engine: "kokoro", voice: "ff_siwis" },
+      styleMd: "# STYLE.md\n",
+      defaultModes: { script: "auto" },
+      agentOrder: ["codex-cli"],
+      topicSources: [
+        { type: "youtube_search", query: "rust" },
+        { type: "github_trending", language: null },
+        { type: "product_hunt" },
+      ],
+      topicBrief: "Rust.",
+    });
+  });
+
+  test("a mistake opens its tab and says what to do; Discard forgets it", async () => {
+    const c = await api.createChannel(settings("mistaken"));
+    await render(api, `/channels/${c.id}?tab=sources`);
+    await until(() => expect(button("Feed")).toBeTruthy());
+    await click(button("Feed"));
+    await tab("Basics");
+    await click(button("Save"));
+    await until(() => expect(location()).toBe(`/channels/${c.id}?tab=sources`));
+    expect(text()).toContain("The full address of the feed");
+    expect(text()).toContain("Something needs a fix first");
+    await click(button("Discard"));
+    expect(text()).toContain("No sources");
+    expect(button("Save")).toBeUndefined();
+    expect(await api.channel(c.id)).toEqual(c);
+  });
+
+  test("what the Studio refuses is shown, and nothing is lost", async () => {
+    const c = await api.createChannel(settings("refused"));
+    await render(
+      {
+        ...api,
+        updateChannel: () => Promise.reject(new Error("no answer")),
+      },
+      `/channels/${c.id}`,
+    );
+    await until(() => expect(heading()).toBe("Channel refused"));
+    await type(field("name"), "Kept");
+    await click(button("Save"));
+    await until(() => expect(alert()).toBe("no answer"));
+    expect(field("name").value).toBe("Kept");
+  });
+
+  test("leaving with changes asks first; another tab does not", async () => {
+    const c = await api.createChannel(settings("leave-me"));
+    await render(api, `/channels/${c.id}`);
+    await until(() => expect(heading()).toBe("Channel leave-me"));
+    await type(field("name"), "Half");
+    await tab("Voice");
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    await click(link("Topics"));
+    await until(() => expect(text()).toContain("Leave without saving?"));
+    await click(answer("Cancel"));
+    expect(location()).toBe(`/channels/${c.id}?tab=voice`);
+    await click(link("Topics"));
+    await until(() => expect(answer("Leave")).toBeTruthy());
+    await click(answer("Leave"));
+    await until(() => expect(location()).toBe("/topics"));
+  });
+
+  test("a logo is uploaded, and removed", async () => {
+    const c = await api.createChannel(settings("with-logo"));
+    await render(api, `/channels/${c.id}?tab=brand`);
+    await until(() => expect(field("logo")).toBeTruthy());
     await choose(
       field("logo"),
       new File([new Uint8Array([137, 80, 78, 71])], "logo.png", {
@@ -160,37 +428,40 @@ describe("existing channel", () => {
         /^http/,
       ),
     );
-    await click(button("Save"));
-    await until(() => expect(text()).toContain("Saved."));
-    const saved = await api.channel(c.id);
-    expect(saved.name).toBe("Edited");
-    expect(saved.defaultModes).toEqual({ voice: "manual" });
-    expect(saved.brandKit.logoAssetId).toEqual(expect.any(String));
-    await until(() => expect(heading()).toBe("Edited"));
-
+    await saveIt();
+    expect((await api.channel(c.id)).brandKit.logoAssetId).toEqual(
+      expect.any(String),
+    );
     await click(button("Remove logo"));
-    await type(field<HTMLSelectElement>("mode-voice"), "");
-    await click(button("Save"));
-    // "Saved." is still on screen from the first save: wait for the data instead.
-    await until(async () => {
-      const after = await api.channel(c.id);
-      expect(after.brandKit.logoAssetId).toBeNull();
-      expect(after.defaultModes).toEqual({});
-    });
-    await until(() => expect(text()).toContain("Saved."));
+    await saveIt();
+    expect((await api.channel(c.id)).brandKit.logoAssetId).toBeNull();
+  });
+
+  test("its videos are a tab", async () => {
+    const c = await api.createChannel(settings("few-videos"));
+    await render(api, `/channels/${c.id}?tab=videos`);
+    await until(() => expect(button("Make the first one")).toBeTruthy());
+    await click(button("Make the first one"));
+    expect(field<HTMLSelectElement>("channel").value).toBe(c.id);
+    await click(button("Cancel"));
+    await cleanup();
+    await addVideo(c.id, "Git worktree");
+    await render(api, `/channels/${c.id}?tab=videos`);
+    await until(() => expect(link("Git worktree")).toBeTruthy());
+    expect(link("Open in Videos")!.getAttribute("href")).toBe(
+      `/videos?channel=${c.id}`,
+    );
   });
 
   test("the avatar: turned on, framed, drawn again, then off (V11-02c)", async () => {
     const c = await api.createChannel(settings("with-face"));
-    await render(api, `/channels/${c.id}`);
-    await until(() => expect(heading()).toBe("Channel with-face"));
-    // The form renders once the channel is loaded.
+    await render(api, `/channels/${c.id}?tab=avatar`);
     await until(() => expect(field("avatar")).toBeTruthy());
     expect(document.querySelector('[name="avatarSeed"]')).toBeNull();
     await click(field("avatar"));
-    await until(() => expect(field("avatarSeed").value).toBe("with-face"));
+    expect(field("avatarSeed").value).toBe("with-face");
     expect(text()).toContain(
-      describeLook(avatarFromSeed("with-face", c.brandKit).look),
+      describeLook(avatarFromSeed("with-face", c.brandKit).look).toLowerCase(),
     );
     // New looks are drawn rich (V11-02f).
     expect(field<HTMLSelectElement>("avatarStyle").value).toBe("rich");
@@ -198,27 +469,19 @@ describe("existing channel", () => {
     await type(field<HTMLSelectElement>("avatarPresence"), "always");
     await type(field<HTMLSelectElement>("avatarStyle"), "flat");
     await type(field("avatarSeed"), "presenter");
-    await click(button("Save"));
-    await until(() => expect(text()).toContain("Saved."));
-    await until(async () =>
-      expect((await api.channel(c.id)).avatar).toEqual(
-        avatarFromSeed("presenter", c.brandKit, "head", "always", "flat"),
-      ),
+    await saveIt();
+    expect((await api.channel(c.id)).avatar).toEqual(
+      avatarFromSeed("presenter", c.brandKit, "head", "always", "flat"),
     );
 
-    // The button reads "Saving…" until the answer is in: wait for each one.
-    await until(() => expect(button("New look")).toBeTruthy());
     await click(button("New look"));
-    await until(() => expect(field("avatarSeed").value).not.toBe("presenter"));
+    expect(field("avatarSeed").value).not.toBe("presenter");
     expect(field<HTMLSelectElement>("avatarFraming").value).toBe("head");
     expect(field<HTMLSelectElement>("avatarPresence").value).toBe("always");
     expect(field<HTMLSelectElement>("avatarStyle").value).toBe("flat");
     await click(field("avatar"));
-    await until(() => expect(button("Save")).toBeTruthy());
-    await click(button("Save"));
-    await until(async () =>
-      expect((await api.channel(c.id)).avatar).toBeNull(),
-    );
+    await saveIt();
+    expect((await api.channel(c.id)).avatar).toBeNull();
   });
 
   test("a look stored before the rich style shows as flat, and stays flat when redrawn", async () => {
@@ -230,7 +493,7 @@ describe("existing channel", () => {
       c.id,
       settings("old-look", { avatar: { ...old, look } }),
     );
-    await render(api, `/channels/${c.id}`);
+    await render(api, `/channels/${c.id}?tab=avatar`);
     await until(() => expect(field("avatarStyle")).toBeTruthy());
     expect(field<HTMLSelectElement>("avatarStyle").value).toBe("flat");
     await type(field("avatarSeed"), "again");
@@ -262,28 +525,73 @@ describe("existing channel", () => {
     ).toBe("Head and shoulders, no hair");
   });
 
-  test("a cloned voice is shown, not edited", async () => {
-    const c = await api.createChannel(settings("clone-voice"));
+  test("the voice: its own clone, a saved one, or an AI voice", async () => {
+    const c = await api.createChannel(settings("three-voices"));
     const sample = await api.uploadAsset(
       "voice_sample",
       new File([new Uint8Array(64)], "a.wav", { type: "audio/wav" }),
       c.id,
     );
-    await api.updateChannel(
-      c.id,
-      settings("clone-voice", {
-        voice: {
-          source: "clone",
-          engine: "chatterbox",
-          sampleAssetIds: [sample],
-        },
-      }),
-    );
-    await render(api, `/channels/${c.id}`);
-    await until(() =>
-      expect(text()).toContain("Cloned voice (chatterbox, 1 samples)"),
-    );
-    expect(document.querySelector('[name="voice"]')).toBeNull();
+    const clone = {
+      source: "clone" as const,
+      engine: "chatterbox",
+      sampleAssetIds: [sample],
+    };
+    await api.updateChannel(c.id, settings("three-voices", { voice: clone }));
+    const deep = await api.createVoice({
+      name: "Deep",
+      language: "en",
+      voice: { ...NEW_CHANNEL.voice, settings: { warmth: 2 } },
+      takeIds: [],
+    });
+    const now = () => api.channel(c.id);
+    const pressed = () =>
+      [
+        ...document.querySelectorAll(
+          ':is(.choices, .voice-cards) [aria-pressed="true"]',
+        ),
+      ].map((b) => b.querySelector("b")!.textContent);
+    const choice = (name: string) =>
+      [
+        ...document.querySelectorAll(
+          ":is(.choices, .voice-cards) [aria-pressed]",
+        ),
+      ].find((b) => b.querySelector("b")!.textContent === name);
+
+    await render(api, `/channels/${c.id}?tab=voice`);
+    await until(() => expect(choice("Deep v1")).toBeTruthy());
+    expect(pressed()).toEqual(["This channel's own voice"]);
+    await click(choice("Michael"));
+    expect(pressed()).toEqual(["Michael"]);
+    await click(choice("This channel's own voice"));
+    expect(button("Save")).toBeUndefined();
+    await click(choice("Deep v1"));
+    await saveIt();
+    expect(await now()).toMatchObject({
+      voiceVersionId: deep.versions[0]!.id,
+      voice: { settings: { warmth: 2 } },
+    });
+    expect(pressed()).toEqual(["Deep v1"]);
+    await until(() => expect(link("Tune Deep in Voices")).toBeTruthy());
+
+    // A newer version is used once the owner picks it.
+    const { versions } = await api.addVoiceVersion(deep.id, {
+      ...NEW_CHANNEL.voice,
+      settings: { warmth: 3 },
+    });
+    await cleanup();
+    await render(api, `/channels/${c.id}?tab=voice`);
+    await until(() => expect(text()).toContain("v2 is newer"));
+    await click(choice("Deep v1"));
+    await saveIt();
+    expect((await now()).voiceVersionId).toBe(versions[0]!.id);
+
+    await click(choice("Michael"));
+    await saveIt();
+    expect(await now()).toMatchObject({
+      voiceVersionId: null,
+      voice: { source: "library", engine: "kokoro", voice: "am_michael" },
+    });
   });
 
   test("the caption styles are offered, and an unknown one is kept (V11-02g)", async () => {
@@ -292,7 +600,7 @@ describe("existing channel", () => {
         brandKit: { ...NEW_CHANNEL.brandKit, captionStyle: "box" },
       }),
     );
-    await render(api, `/channels/${c.id}`);
+    await render(api, `/channels/${c.id}?tab=brand`);
     await until(() => expect(field("captionStyle")).toBeTruthy());
     const select = field<HTMLSelectElement>("captionStyle");
     expect(select.value).toBe("box");
@@ -344,12 +652,7 @@ describe("existing channel", () => {
     const c = await api.createChannel(settings("has-videos"));
     await api.setArchived(c.id, true);
     await app.inject({ method: "GET", url: "/health" });
-    const { video } = await import("../../src/db/schema.js");
-    await fresh.database.db.insert(video).values({
-      channelId: c.id,
-      title: "v",
-      topic: { type: "text", text: "git" },
-    });
+    await addVideo(c.id, "v");
     await render(api, `/channels/${c.id}`);
     await until(() => expect(button("Delete")).toBeTruthy());
     await click(button("Delete"));
@@ -366,6 +669,18 @@ describe("existing channel", () => {
 });
 
 describe("channel list", () => {
+  test("a card shows the channel's videos and where they go", async () => {
+    const c = await api.createChannel(settings("on-a-card"));
+    await addVideo(c.id, "Shown on the card");
+    await render(api, "/channels");
+    const card = () => link("Channel on-a-card")?.closest("li")?.textContent;
+    await until(() => expect(card()).toContain("1 video"));
+    expect(card()).toContain("CODE");
+    expect(card()).toContain("on-a-card · English");
+    expect(card()).toContain("0 done");
+    expect(card()).toContain("Instagram · TikTok");
+  });
+
   test("imports an exported channel and opens it", async () => {
     const c = await api.createChannel(settings("round-trip"));
     const archive = await (await fetch(api.exportUrl(c.id))).arrayBuffer();
@@ -403,7 +718,7 @@ describe("channel list", () => {
     await click(field("archived"));
     await until(() => expect(link("Channel in-the-attic")).toBeTruthy());
     expect(location()).toBe("/channels?archived=true");
-    expect(text()).toContain("in-the-attic (archived)");
+    expect(text()).toContain("Channel in-the-atticArchived");
     await click(link("Channel in-the-attic"));
     await until(() =>
       expect(heading()).toBe("Channel in-the-attic (archived)"),

@@ -115,6 +115,15 @@ export const ChannelInput = z.strictObject({
 });
 export type ChannelInput = z.infer<typeof ChannelInput>;
 
+/**
+ * `POST /api/channels` and `PUT /api/channels/:id`. With `voiceVersionId`, the
+ * channel speaks with that saved version (FR-VO-8), whatever `voice` says.
+ */
+export const ChannelSave = ChannelInput.extend({
+  voiceVersionId: Id.optional(),
+});
+export type ChannelSave = z.infer<typeof ChannelSave>;
+
 export const Channel = ChannelInput.extend({
   id: Id,
   archivedAt: z.iso.datetime().nullable(),

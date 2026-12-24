@@ -101,7 +101,7 @@ const FEATURED = [
 const KIND = ({ gender, accent }: LibraryVoice) =>
   `${gender === "woman" ? "Woman" : "Man"} · ${accent}`;
 
-function LibraryPicker({
+export function LibraryPicker({
   draft,
   change,
   takes,

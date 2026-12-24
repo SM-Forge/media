@@ -302,6 +302,37 @@ describe("samples of the owner's voice (FR-VO-6)", () => {
 });
 
 describe("the voice of a channel (FR-VO-8)", () => {
+  test("a new channel can speak with a saved version from the start", async () => {
+    const [version] = (await saveVoice("First words")).versions;
+    const body = {
+      ...channelInput("from-the-start"),
+      topicSources: [],
+      voiceVersionId: version!.id,
+    };
+    const made = await ok("POST", "/api/channels", body);
+    expect(made).toMatchObject({ voiceVersionId: version!.id, voice: HEART });
+
+    const french = await call("POST", "/api/channels", {
+      ...body,
+      slug: "other-language",
+      language: "fr",
+    });
+    expect([french.statusCode, french.json().error]).toEqual([
+      422,
+      "First words speaks en; the channel is in fr",
+    ]);
+    const unknown = randomUUID();
+    const missing = await call("POST", "/api/channels", {
+      ...body,
+      slug: "no-such-voice",
+      voiceVersionId: unknown,
+    });
+    expect([missing.statusCode, missing.json().error]).toEqual([
+      422,
+      `unknown voice version ${unknown}`,
+    ]);
+  });
+
   test("it speaks with one version; its other settings keep the link, another voice ends it", async () => {
     const v = await saveVoice("Narrator");
     const c = await newChannel("narrated");
@@ -341,6 +372,12 @@ describe("the voice of a channel (FR-VO-8)", () => {
 
     expect(await ok("PUT", url, { ...kept, voice: HEART })).toMatchObject({
       voiceVersionId: null,
+    });
+    // The channel's settings can name the saved voice themselves (FR-CH-4).
+    const named = { ...kept, voice: HEART, voiceVersionId: versions[0].id };
+    expect(await ok("PUT", url, named)).toMatchObject({
+      voiceVersionId: versions[0].id,
+      voice: bright,
     });
     // A clone speaks both languages, but a saved voice is for one.
     const both = clone([await upload("voice_sample", "both", c.id)]);

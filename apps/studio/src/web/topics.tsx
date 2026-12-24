@@ -1,7 +1,6 @@
 import type {
   ChannelSummary,
   ChannelTopic,
-  TopicSource,
   TrendScanSummary,
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +10,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
+import { SOURCE_LABELS, sourceName } from "./labels.js";
 import { moment } from "./live.js";
 import { useRemembered } from "./player.js";
 import { QueryState } from "./status.js";
@@ -19,25 +19,11 @@ import { ChannelTag } from "./video-parts.js";
 
 const route = getRouteApi("/topics");
 
-export const SOURCE_LABELS: Record<TopicSource["type"], string> = {
-  hacker_news: "Hacker News",
-  github_trending: "GitHub",
-  product_hunt: "Product Hunt",
-  youtube_search: "YouTube",
-  rss: "Feed",
-};
-
 const ACTIVE = new Set<TrendScanSummary["status"]>([
   "queued",
   "running",
   "paused_usage_limit",
 ]);
-
-function sourceName(source: TopicSource): string {
-  if (source.type === "youtube_search") return `YouTube "${source.query}"`;
-  if (source.type === "rss") return new URL(source.url).hostname;
-  return SOURCE_LABELS[source.type];
-}
 
 const SCAN_STATES: Record<
   TrendScanSummary["status"],
@@ -319,6 +305,7 @@ export function TopicsPage() {
                 className="btn ghost"
                 to="/channels/$channelId"
                 params={{ channelId }}
+                search={{ tab: "sources" }}
               >
                 Sources and brief
               </Link>

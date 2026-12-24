@@ -106,6 +106,11 @@ const rows = () =>
   [...container.querySelectorAll("tbody tr")].map((tr) =>
     [...tr.querySelectorAll("td")].map((td) => td.textContent),
   );
+/** Name, address and numbers of each channel. */
+const cards = () =>
+  [...container.querySelectorAll(".channel-text")].map((c) =>
+    [...c.children].map((e) => e.textContent),
+  );
 /** Title, channel and status of each video. */
 const videoRows = () =>
   [...container.querySelectorAll("tbody tr")].map((tr) => [
@@ -138,26 +143,38 @@ const link = (label: string) =>
 describe("channels page", () => {
   test("lists the channels, without the archived ones", async () => {
     await render(seeded, "/channels");
-    await until(() => expect(rows()).toHaveLength(2));
+    await until(() => expect(cards()).toHaveLength(2));
     expect(location()).toBe("/channels");
     expect(heading()).toBe("Channels");
-    expect(rows()).toEqual([
-      ["Chaîne FR chaine-fr", "FR", "YouTube Shorts", "Videos of Chaîne FR"],
-      [
-        "Dev Shorts dev-shorts",
-        "EN",
-        "Instagram, TikTok",
-        "Videos of Dev Shorts",
-      ],
+    await until(() => expect(cards()[0]![2]).toContain("done"));
+    const [chaine, dev] = cards();
+    expect(chaine!.slice(0, 2)).toEqual(["Chaîne FR", "chaine-fr · French"]);
+    expect(chaine![2]).toMatch(/YouTube Shorts$/);
+    expect(dev).toEqual([
+      "Dev Shorts",
+      "dev-shorts · English",
+      "2 videos0 doneInstagram · TikTok",
     ]);
     expect(text()).not.toContain("Smoke test");
     expect(link("Channels")?.getAttribute("aria-current")).toBe("page");
   });
 
-  test("a channel's link opens its videos", async () => {
+  test("a channel's Videos tab leads to all of them", async () => {
     await render(seeded, "/channels");
-    await until(() => expect(link("Videos of Dev Shorts")).toBeTruthy());
-    await click(link("Videos of Dev Shorts"));
+    await until(() => expect(cards()).toHaveLength(2));
+    await click(
+      [...container.querySelectorAll(".channel-card a")].find(
+        (a) => a.textContent === "Dev Shorts",
+      ),
+    );
+    await until(() => expect(heading()).toBe("Dev Shorts"));
+    await click(
+      [...container.querySelectorAll(".tabs a")].find(
+        (a) => a.textContent === "Videos",
+      ),
+    );
+    await until(() => expect(link("Open in Videos")).toBeTruthy());
+    await click(link("Open in Videos"));
     // The channel names load after the rows: wait for both.
     await until(() =>
       expect(videoRows()).toEqual([

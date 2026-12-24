@@ -5,7 +5,7 @@ import {
   StoryboardVideo,
   type SceneDefinition,
 } from "@media/scenes";
-import type { Channel } from "@media/schema";
+import { safeZoneFor, type AvatarLook, type BrandKit } from "@media/schema";
 import { Thumbnail } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -26,10 +26,15 @@ const LATEST = SCENES.filter(
 /** A scene with its example text, once its entrance is over. */
 function Still({
   scene,
-  channel,
+  brandKit = DEFAULT_BRAND_KIT,
+  look = null,
+  caption = "",
 }: {
   scene: SceneDefinition;
-  channel: Channel | undefined;
+  brandKit?: BrandKit | undefined;
+  look?: AvatarLook | null | undefined;
+  /** Words shown as a video's captions. */
+  caption?: string;
 }) {
   const frames = Math.round((scene.minMs / 1_000) * FPS);
   return (
@@ -44,7 +49,18 @@ function Still({
           height: 1920,
           fps: FPS,
           audio: { assetId: "library", durationMs: scene.minMs },
-          captions: { style: "pop", words: [] },
+          captions: {
+            style: brandKit.captionStyle,
+            words: caption
+              .split(" ")
+              .filter(Boolean)
+              .map((text, i) => ({
+                text,
+                startMs: 0,
+                endMs: scene.minMs,
+                highlight: i === 0,
+              })),
+          },
           scenes: [
             {
               id: "s1",
@@ -55,10 +71,13 @@ function Still({
             },
           ],
         },
-        brandKit: channel?.brandKit ?? DEFAULT_BRAND_KIT,
-        avatar: channel?.avatar?.look ?? null,
+        brandKit,
+        avatar: look,
         audioSrc: null,
-        zone: { top: 0, bottom: 0, left: 0, right: 0 },
+        // The captions, as high as the apps leave room for them.
+        zone: caption
+          ? safeZoneFor([])
+          : { top: 0, bottom: 0, left: 0, right: 0 },
       }}
       frameToDisplay={frames - 1}
       durationInFrames={frames}
@@ -66,6 +85,27 @@ function Still({
       compositionHeight={1920}
       fps={FPS}
       style={{ width: "100%" }}
+    />
+  );
+}
+
+const latest = (key: string) => LATEST.find((s) => s.key === key)!;
+
+/** How a video of the channel looks: with its presenter if it has one. */
+export function BrandStill({
+  brandKit,
+  look,
+}: {
+  brandKit: BrandKit;
+  look: AvatarLook | null;
+}) {
+  useEffect(loadSceneFonts, []);
+  return (
+    <Still
+      scene={latest(look ? "avatar-talk" : "title-card")}
+      brandKit={brandKit}
+      look={look}
+      caption="Your words here"
     />
   );
 }
@@ -102,7 +142,11 @@ export function SceneCatalogue({
                 {missing ? (
                   <p className="muted">Shown for a channel with an avatar</p>
                 ) : (
-                  <Still scene={s} channel={channel.data} />
+                  <Still
+                    scene={s}
+                    brandKit={channel.data?.brandKit}
+                    look={channel.data?.avatar?.look}
+                  />
                 )}
               </div>
               <div className="scene-text">

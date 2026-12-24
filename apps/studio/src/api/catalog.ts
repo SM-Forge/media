@@ -35,6 +35,7 @@ export function registerCatalogRoutes(
           name: channel.name,
           language: channel.language,
           platforms: channel.platforms,
+          ctaKeyword: channel.ctaKeyword,
           archivedAt: channel.archivedAt,
           voiceVersionId: channel.voiceVersionId,
           brandKit: channel.brandKit,

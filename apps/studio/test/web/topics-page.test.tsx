@@ -250,7 +250,7 @@ describe("Topics page", () => {
     await click(button("Scan now"));
     await until(() => expect(alert()).toMatch(/no topic sources/));
     expect(link("Sources and brief")!.getAttribute("href")).toBe(
-      `/channels/${channelId}`,
+      `/channels/${channelId}?tab=sources`,
     );
   });
 
@@ -307,7 +307,7 @@ describe("Topics page", () => {
 describe("channel form", () => {
   test("edits the topic brief", async () => {
     const channelId = await newChannel("brief-form");
-    await render(api, `/channels/${channelId}`);
+    await render(api, `/channels/${channelId}?tab=sources`);
     await until(() =>
       expect(field<HTMLTextAreaElement>("topicBrief").value).toBe(
         "Terminal tips.",
