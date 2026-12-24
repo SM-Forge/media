@@ -282,6 +282,11 @@ test("a test that cannot go on says so, and can be stopped", async () => {
     .set({ status: "failed" })
     .where(eq(voiceTake.blindTestId, made.id));
   await render(api, `/voices/blind-test/${made.id}`);
+  expect(
+    [...document.querySelectorAll(".crumbs a")].map((a) =>
+      a.getAttribute("href"),
+    ),
+  ).toEqual(["/inbox", "/voices", "/voices/blind-test"]);
   await until(() =>
     expect(text()).toContain("A sound of this test is missing"),
   );

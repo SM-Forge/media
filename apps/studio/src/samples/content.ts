@@ -4,7 +4,7 @@ import type {
   ScriptOutput,
   StoryboardOutput,
 } from "@media/schema";
-import { generateLook } from "@media/schema";
+import { generateLook, NEW_INK } from "@media/schema";
 
 // The sample workspace (PRD FR-UI-7): made up for the Studio, about commands
 // anyone can check in the public documentation. No personal data.
@@ -43,7 +43,7 @@ function sampleChannel(
     voice: { source: "library", engine: "kokoro", voice },
     avatar: {
       seed: c.slug,
-      look: generateLook(c.slug, { accent: palette.accent, fg: palette.fg }),
+      look: generateLook(c.slug, { accent: palette.accent, fg: NEW_INK }),
       presence: "scenes",
     },
     agentOrder: ["claude-cli", "codex-cli"],

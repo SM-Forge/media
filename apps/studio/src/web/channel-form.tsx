@@ -1,5 +1,6 @@
 import {
   generateLook,
+  NEW_INK,
   type AvatarLook,
   type BrandKit,
   type ChannelAvatar,
@@ -71,13 +72,17 @@ const HAIR_LABELS: Record<AvatarLook["hairStyle"], string> = {
 
 export const newSeed = () => crypto.randomUUID().slice(0, 8);
 
-/** The avatar drawn from a seed in the brand's colours (FR-AV-1). New looks are rich (V11-02f). */
+/** The avatar drawn from a seed in the brand's colours (FR-AV-1). New looks are rich (V11-02f), with black lines. */
 export function avatarFromSeed(
   seed: string,
-  { accent, fg }: Pick<BrandKit["palette"], "accent" | "fg">,
+  { accent }: Pick<BrandKit["palette"], "accent">,
 ): ChannelAvatar {
-  const look = generateLook(seed, { accent, fg });
-  return { seed, look: { ...look, style: "rich" }, presence: "scenes" };
+  const look = generateLook(seed, { accent, fg: NEW_INK });
+  return {
+    seed,
+    look: { ...look, style: "rich" },
+    presence: "scenes",
+  };
 }
 
 /** A short description of the look, as the Avatar tab shows it. */

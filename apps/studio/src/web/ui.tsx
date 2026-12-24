@@ -1,4 +1,3 @@
-import { PRODUCT_NAME } from "@media/schema";
 import {
   createContext,
   useCallback,
@@ -297,13 +296,10 @@ function ConfirmDialog({
   );
 }
 
-/** The page's title, for the browser and the top bar. */
+/** The page's title: the top bar shows it, and names the browser's tab with it. */
 export function usePageHead(title: string) {
   const { setPageTitle } = useUi();
-  useEffect(() => {
-    document.title = `${title} · ${PRODUCT_NAME}`;
-    setPageTitle(title);
-  }, [title, setPageTitle]);
+  useEffect(() => setPageTitle(title), [title, setPageTitle]);
 }
 
 /** The title, one or two sentences on what the page is for, and its actions. */

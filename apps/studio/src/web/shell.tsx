@@ -151,14 +151,19 @@ function Sidebar({
   const hint = (name: string) => (collapsed ? { title: name } : {});
   return (
     <div className="sidebar">
-      <div className="workspace">
+      <Link
+        to="/inbox"
+        className="workspace"
+        aria-label={`${PRODUCT_NAME}, home`}
+        title="Home"
+      >
         <span className="mark" aria-hidden="true">
           <svg viewBox="0 0 24 24">
             <path d="M8 5v14l11-7z" />
           </svg>
         </span>
         <b>{PRODUCT_NAME}</b>
-      </div>
+      </Link>
       <button
         type="button"
         className="search-trigger"
@@ -242,11 +247,78 @@ function Sidebar({
   );
 }
 
+/** The channel of the video on the page: it leads to that channel's videos. */
+function VideoChannel({ videoId }: { videoId: string }) {
+  const api = useApi();
+  // The page asks for the video itself; this only reads its answer.
+  const video = useQuery({
+    queryKey: ["video", videoId],
+    queryFn: () => api.video(videoId),
+    enabled: false,
+  }).data;
+  const channels = useQuery({
+    queryKey: ["channels", "all"],
+    queryFn: () => api.channels({ archived: true }),
+  });
+  const channel = channels.data?.find((c) => c.id === video?.channelId);
+  return channel ? (
+    <li>
+      <Link to="/videos" search={{ channel: channel.id }}>
+        {channel.name}
+      </Link>
+    </li>
+  ) : null;
+}
+
+/** Where the page is, from the start page down; each part above it is a link. */
+function Breadcrumbs({ title }: { title: string }) {
+  const { pathname } = useLocation();
+  const { videoId }: { videoId?: string } = useParams({ strict: false });
+  const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
+  useEffect(() => {
+    // An avatar has its channel's name: the section tells their tabs apart.
+    document.title = [title, section?.label, PRODUCT_NAME]
+      .filter(Boolean)
+      .join(" · ");
+  }, [title, section]);
+  return (
+    <nav className="crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li>
+          <Link to="/inbox" aria-label="Home" title="Home">
+            <Icon name="home" size={13} />
+          </Link>
+        </li>
+        {section && (
+          <li>
+            <Link
+              to={section.to}
+              search={{}}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              {section.label}
+            </Link>
+          </li>
+        )}
+        {videoId && <VideoChannel videoId={videoId} />}
+        {pathname.startsWith("/voices/blind-test/") && (
+          <li>
+            <Link to="/voices/blind-test" activeOptions={{ exact: true }}>
+              Blind test
+            </Link>
+          </li>
+        )}
+        <li>
+          <span aria-current="page">{title}</span>
+        </li>
+      </ol>
+    </nav>
+  );
+}
+
 function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
   const { sidebar, toggleSidebar } = useShell();
-  const { pathname } = useLocation();
   const title = usePageTitle();
-  const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
   return (
     <div className="topbar">
       <button
@@ -259,21 +331,7 @@ function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
       >
         <Icon name="panelLeft" />
       </button>
-      <nav className="crumbs" aria-label="Where you are">
-        {section && (
-          <>
-            <Link
-              to={section.to}
-              search={{}}
-              activeOptions={{ exact: true, includeSearch: false }}
-            >
-              {section.label}
-            </Link>
-            <Icon name="chevron" size={12} />
-          </>
-        )}
-        <span aria-current="page">{title}</span>
-      </nav>
+      <Breadcrumbs title={title} />
       <div className="actions">
         <NotificationBell />
         <button type="button" className="btn sm" onClick={onNewVideo}>

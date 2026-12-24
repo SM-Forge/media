@@ -243,6 +243,9 @@ code {
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
 }
+.workspace:hover {
+  background: var(--bg-2);
+}
 .workspace b {
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -498,13 +501,46 @@ code {
   border-bottom: 1px solid var(--line);
 }
 .crumbs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   min-width: 0;
   margin-right: auto;
   color: var(--fg-3);
   font-weight: 500;
+}
+.crumbs ol {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.crumbs li {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.crumbs li:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.crumbs li + li::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 9px 0 6px;
+  border: solid var(--fg-3);
+  border-width: 1.2px 1.2px 0 0;
+  transform: rotate(45deg);
+}
+.crumbs a {
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumbs svg {
+  display: block;
 }
 .crumbs a:hover {
   color: var(--fg-2);
@@ -4165,6 +4201,54 @@ input[type="range"] {
 }
 
 /* ── Avatars ── */
+/* The usual sign for "transparent": the presenter has no background of its own. */
+[data-backdrop="checks"] {
+  --backdrop: repeating-conic-gradient(#dfdfe3 0 25%, #fff 0 50%) 0 0 / 20px
+    20px;
+}
+[data-backdrop="channel"] {
+  --backdrop: var(--channel-bg);
+}
+[data-backdrop="white"] {
+  --backdrop: #fff;
+}
+[data-backdrop="black"] {
+  --backdrop: #000;
+}
+.avatar-screen,
+.avatar-pick,
+.avatar-face,
+.backdrop {
+  background: var(--backdrop);
+}
+.avatar-pick,
+.avatar-face,
+.backdrop {
+  background-size: 10px 10px;
+}
+/* In the list, each face has the colour of its own channel. */
+[data-backdrop="channel"] .avatar-face {
+  background: var(--channel-bg);
+}
+.backdrops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.backdrop {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px var(--line-3);
+}
+.backdrop[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent);
+}
 .avatar-face {
   display: grid;
   flex: none;
@@ -4204,11 +4288,6 @@ input[type="range"] {
 .avatar-controls {
   align-items: center;
   margin-top: 12px;
-}
-.avatar-controls .hint {
-  margin: 0;
-  color: var(--fg-3);
-  font-size: 12px;
 }
 .avatar-picks {
   display: grid;

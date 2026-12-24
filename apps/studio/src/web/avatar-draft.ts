@@ -1,6 +1,7 @@
 import {
   generateLook,
   HAIR_COLOURS,
+  NEW_INK,
   OUTFITS,
   sameAvatar,
   SKIN_TONES,
@@ -77,9 +78,21 @@ export const CLOTHES: readonly Swatch[] = [
   ["#8b8f96", "Grey"],
 ];
 export const INKS: readonly Swatch[] = [
-  ["#14161c", "Dark"],
+  [NEW_INK, "Black"],
+  ["#14161c", "Soft black"],
   ["#ededef", "Light"],
 ];
+
+/** What the presenter stands on here; a video always has the channel's own. */
+export const BACKDROPS = [
+  ["checks", "Checkerboard"],
+  ["channel", "The channel's colour"],
+  ["white", "White"],
+  ["black", "Black"],
+] as const;
+export type Backdrop = (typeof BACKDROPS)[number][0];
+export const backdropOf = (kept: string | null): Backdrop =>
+  BACKDROPS.find(([b]) => b === kept)?.[0] ?? "checks";
 
 /** Another person, drawn as before: same framing, drawing, colours, motion. */
 export function surprise(from: ChannelAvatar, seed: string): ChannelAvatar {

@@ -25,13 +25,17 @@ import {
   lazy,
   Suspense,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useApi } from "./api.js";
 import {
+  backdropOf,
+  BACKDROPS,
   CLOTHES,
   EXPRESSION_NAMES,
   HAIR_NAMES,
@@ -44,6 +48,7 @@ import {
   versionLike,
   versionState,
   type Act,
+  type Backdrop,
   type Swatch,
 } from "./avatar-draft.js";
 import { avatarFromSeed, newSeed } from "./channel-form.js";
@@ -170,6 +175,22 @@ const stillWanted = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** The channel's colour is only known here; the style sheet has the other backdrops. */
+const channelColour = (colour: string) =>
+  ({ "--channel-bg": colour }) as CSSProperties;
+
+/** The last choice, kept by the browser for every channel. */
+function useBackdrop() {
+  const [backdrop, setBackdrop] = useState(() =>
+    backdropOf(localStorage.getItem("avatar-backdrop")),
+  );
+  useEffect(
+    () => localStorage.setItem("avatar-backdrop", backdrop),
+    [backdrop],
+  );
+  return [backdrop, setBackdrop] as const;
+}
+
 function Designer({
   channel,
   history,
@@ -188,6 +209,7 @@ function Designer({
   );
   const [draft, setDraft] = useState(latest?.avatar ?? first);
   const [compared, setCompared] = useState<number | null>(null);
+  const [backdrop, setBackdrop] = useBackdrop();
   usePageHead(channel.name);
 
   const current = versionLike(history, draft);
@@ -261,7 +283,11 @@ function Designer({
   });
 
   return (
-    <div className="review lab avatar-lab">
+    <div
+      className="review lab avatar-lab"
+      data-backdrop={backdrop}
+      style={channelColour(channel.brandKit.palette.bg)}
+    >
       <AvatarRail channelId={channel.id} />
       <section className="stage" aria-labelledby="stage-title">
         <header className="stage-head">
@@ -335,7 +361,8 @@ function Designer({
           look={draft.look}
           label={current ? `v${current.version}` : "Your changes"}
           beside={beside}
-          background={channel.brandKit.palette.bg}
+          backdrop={backdrop}
+          onBackdrop={setBackdrop}
           onSurprise={() => setDraft(surprise(draft, newSeed()))}
         />
       </section>
@@ -424,7 +451,7 @@ function AvatarRail({ channelId }: { channelId: string }) {
                 {shown ? (
                   <span
                     className="avatar-face"
-                    style={{ background: c.palette.bg }}
+                    style={channelColour(c.palette.bg)}
                     aria-hidden="true"
                   >
                     <Face look={shown.avatar.look} />
@@ -472,13 +499,15 @@ function AvatarStage({
   look,
   label,
   beside,
-  background,
+  backdrop,
+  onBackdrop,
   onSurprise,
 }: {
   look: AvatarLook;
   label: string;
   beside: AvatarVersion | undefined;
-  background: string;
+  backdrop: Backdrop;
+  onBackdrop: (backdrop: Backdrop) => void;
   onSurprise: () => void;
 }) {
   const player = useRef<PlayerRef>(null);
@@ -515,7 +544,7 @@ function AvatarStage({
   const small = useDeferredValue(look);
   return (
     <div className="stage-body">
-      <div className="avatar-screen" style={{ background }}>
+      <div className="avatar-screen">
         <Suspense fallback={<i className="sk sk-fill" />}>
           <LiveAvatar
             ref={player}
@@ -552,7 +581,21 @@ function AvatarStage({
           <Icon name="refresh" size={12} />
           Surprise me
         </button>
-        <span className="hint">The lips move without sound here.</span>
+        <div className="backdrops" role="group" aria-label="Background">
+          <span aria-hidden="true">Background</span>
+          {BACKDROPS.map(([key, name]) => (
+            <button
+              key={key}
+              type="button"
+              className="backdrop"
+              data-backdrop={key}
+              title={name}
+              aria-label={`Background: ${name}`}
+              aria-pressed={key === backdrop}
+              onClick={() => onBackdrop(key)}
+            />
+          ))}
+        </div>
       </div>
       <h3 className="lab-step">Try a pose</h3>
       {look.framing === "bust" ? (
@@ -562,7 +605,6 @@ function AvatarStage({
               key={pose}
               on={act.pose === pose}
               name={POSE_NAMES[pose]}
-              background={background}
               onPick={() => play({ pose })}
             >
               <Still look={small} pose={pose} />
@@ -581,7 +623,6 @@ function AvatarStage({
             key={expression}
             on={act.expression === expression}
             name={EXPRESSION_NAMES[expression]}
-            background={background}
             onPick={() => play({ expression })}
           >
             <Face look={small} expression={expression} />
@@ -589,8 +630,9 @@ function AvatarStage({
         ))}
       </div>
       <p className="hint">
-        These are to try the look. In a presented video, the storyboard picks a
-        pose and an expression for each scene.
+        These are to try the look; the lips move without sound here. In a
+        presented video, the storyboard picks a pose and an expression for each
+        scene.
       </p>
     </div>
   );
@@ -599,19 +641,17 @@ function AvatarStage({
 function Pick({
   on,
   name,
-  background,
   onPick,
   children,
 }: {
   on: boolean;
   name: string;
-  background: string;
   onPick: () => void;
   children: ReactNode;
 }) {
   return (
     <button type="button" aria-pressed={on} onClick={onPick}>
-      <span className="avatar-pick" style={{ background }} aria-hidden="true">
+      <span className="avatar-pick" aria-hidden="true">
         {children}
       </span>
       {name}
@@ -685,7 +725,6 @@ function LookSettings({
                   key={outfit}
                   look={small}
                   outfit={outfit}
-                  background={palette.bg}
                   on={full.outfit === outfit}
                   onPick={() => set({ outfit })}
                 />
@@ -764,24 +803,17 @@ function LookSettings({
 function OutfitPick({
   look,
   outfit,
-  background,
   on,
   onPick,
 }: {
   look: AvatarLook;
   outfit: (typeof OUTFITS)[number];
-  background: string;
   on: boolean;
   onPick: () => void;
 }) {
   const worn = useMemo(() => ({ ...look, outfit }), [look, outfit]);
   return (
-    <Pick
-      on={on}
-      name={OUTFIT_NAMES[outfit]}
-      background={background}
-      onPick={onPick}
-    >
+    <Pick on={on} name={OUTFIT_NAMES[outfit]} onPick={onPick}>
       <Still look={worn} />
     </Pick>
   );

@@ -265,6 +265,9 @@ for it where §6 says so; do not build for it.
   - Looks are versioned. A channel uses a version only once the owner approves
     it; existing finals never change.
   - Two versions can be compared side by side.
+  - A new look has black lines. The stage is a checkerboard, as for a
+    transparent image; the owner can choose another background, for the stage
+    only.
 
 ### 3.12 Studio UI — Release v1.2
 
@@ -293,6 +296,9 @@ closely, except where this file says otherwise.
   not exist yet (§6).
 - **FR-UI-10** MUST: keep the product name in one place, and hard-code nothing
   about the owner.
+- **FR-UI-11** MUST: behave as a well-made site: icons, a manifest, a title and
+  breadcrumbs for every page, one `h1` per page, and a 404 for a missing file.
+  It is private, so every answer tells search engines not to index it.
 
 ### 3.13 Calendar — Release v1.2
 

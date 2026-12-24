@@ -13,6 +13,7 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
 interface WebFile {
@@ -47,7 +48,8 @@ export function loadWebFiles(dir: string): Map<string, WebFile> {
 /**
  * Serves the web app (TRD §2: one container for the API and the web assets).
  * Any other GET that is not an API or probe path gets index.html, so the
- * router can handle deep links such as /videos?channel=….
+ * router can handle deep links such as /videos?channel=…. A path that names a
+ * file (/favicon.png) is no page: without that file it is a 404.
  */
 export function registerWebRoutes(app: FastifyInstance, dir: string): void {
   if (!existsSync(join(dir, "index.html")))
@@ -59,8 +61,8 @@ export function registerWebRoutes(app: FastifyInstance, dir: string): void {
     const path = request.url.split("?")[0] as string;
     if (path === "/api" || path.startsWith("/api/"))
       return reply.code(404).send({ error: "not found" });
-    const file =
-      files.get(path) ?? (path.startsWith("/assets/") ? undefined : index);
+    const page = !path.startsWith("/assets/") && !/\.\w+$/.test(path);
+    const file = files.get(path) ?? (page ? index : undefined);
     if (!file) return reply.code(404).send({ error: "not found" });
     return reply
       .header("content-type", file.type)

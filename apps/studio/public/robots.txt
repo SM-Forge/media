@@ -1,0 +1,4 @@
+# This Studio is private: every answer says "noindex" (the X-Robots-Tag header).
+# Nothing is disallowed here, because a robot has to open a page to read that.
+User-agent: *
+Disallow:

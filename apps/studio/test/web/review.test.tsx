@@ -2,7 +2,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ClaimedJob, narration, type ScriptOutput } from "@media/schema";
+import {
+  ClaimedJob,
+  narration,
+  PRODUCT_NAME,
+  type ScriptOutput,
+} from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
@@ -367,6 +372,24 @@ test("the steps, the output and the details are side by side, from the videos li
   await click(button("Details"));
   await click(button("Steps"));
   expect(document.querySelector(".review")!.className).toBe("review");
+});
+
+test("the breadcrumbs lead back up, through the channel of the video", async () => {
+  const id = await atGate("Crumbs");
+  await render(api, `/videos/${id}`);
+  const { channelId } = await api.video(id);
+  const crumbs = () =>
+    [...document.querySelectorAll('[aria-label="Breadcrumb"] li')].map(
+      (li) => li.querySelector("a")?.getAttribute("href") ?? li.textContent,
+    );
+  const up = `/videos?channel=${channelId}`;
+  await until(() =>
+    expect(crumbs()).toEqual(["/inbox", "/videos", up, "Crumbs"]),
+  );
+  expect(document.title).toBe(`Crumbs · Videos · ${PRODUCT_NAME}`);
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
+  await click(document.querySelector(`.crumbs a[href="${up}"]`));
+  await until(() => expect(crumbs()).toEqual(["/inbox", "Videos"]));
 });
 
 test("⌘↵ approves, and the page follows the video to its next step", async () => {

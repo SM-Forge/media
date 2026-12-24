@@ -3,10 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
     <title>%PRODUCT_NAME%</title>
+    <meta name="description" content="%DESCRIPTION%" />
+    <!-- Private: the server says it too, for every answer (X-Robots-Tag). -->
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- src/web/theme.ts sets it to the theme in use. -->
+    <meta name="theme-color" content="#09090a" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <!-- What a chat shows for a link to the Studio. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="%PRODUCT_NAME%" />
+    <meta property="og:title" content="%PRODUCT_NAME%" />
+    <meta property="og:description" content="%DESCRIPTION%" />
   </head>
   <body>
+    <noscript
+      >%PRODUCT_NAME% needs JavaScript. Turn it on, then reload.</noscript
+    >
     <div id="root"></div>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>

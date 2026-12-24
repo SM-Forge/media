@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .tile { fill: #17171c }
+    .play { fill: #fbfbfa }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #ededef }
+      .play { fill: #09090a }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="8" />
+  <path class="play" d="M11.5 9v14l11-7z" />
+  <circle cx="25.5" cy="6.5" r="3" fill="#e9a23b" />
+</svg>

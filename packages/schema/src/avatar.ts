@@ -198,6 +198,9 @@ export const SKIN_TONES = [
   "#5f3a26",
 ] as const;
 
+/** The lines of a new avatar: black, the owner's choice (#187). A saved look keeps its own. */
+export const NEW_INK = "#000000";
+
 export const HAIR_COLOURS = [
   "#1f1a17",
   "#3b2a20",
