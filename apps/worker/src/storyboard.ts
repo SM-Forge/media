@@ -27,20 +27,19 @@ export function storyboardHandler(runners: Runners) {
         `invalid storyboard input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
     const input = parsed.data;
+    const catalogue = catalogueForAgent(undefined, {
+      avatar: input.avatar,
+      presenter: input.presenter,
+    });
     const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "storyboard",
-      prompt: withLastFailure(
-        storyboardPrompt(
-          input,
-          catalogueForAgent(undefined, {
-            avatar: input.avatar,
-            presenter: input.presenter,
-          }),
-        ),
-        job,
-      ),
+      prompt: withLastFailure(storyboardPrompt(input, catalogue), job),
       cwd: ctx.workdir,
-      outputSchema: storyboardAgentOutputFor(input, resolveScene),
+      outputSchema: storyboardAgentOutputFor(
+        input,
+        resolveScene,
+        catalogue.map((c) => c.props),
+      ),
       timeoutMs: STORYBOARD_TIMEOUT_MS,
     });
     return { output, assetIds: [] };

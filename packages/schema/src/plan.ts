@@ -205,19 +205,28 @@ export type StoryboardOutput = z.infer<typeof StoryboardOutput>;
  * the presenter's pose and expression on every scene when the presenter is on
  * screen, and none otherwise; no music, which the prompt leaves out. The
  * answer is a StoryboardOutput, and passes `storyboardOutputFor` too.
+ *
+ * `sceneProps`: the props JSON Schema of each scene the agent may use. Codex
+ * refuses a schema with a field of no type, which `props` is without them. A
+ * scene with another scene's props is caught by the plan rules, which say so.
  */
 export function storyboardAgentOutputFor(
   input: StoryboardInput,
   resolve?: SceneResolver,
+  sceneProps: readonly unknown[] = [],
 ) {
+  const planned =
+    sceneProps.length === 0
+      ? PlannedScene
+      : PlannedScene.extend({ props: z.unknown().meta({ anyOf: sceneProps }) });
   const scene = input.presenter
-    ? PlannedScene.extend({
+    ? planned.extend({
         presenter: z.strictObject({
           pose: PresenterPose,
           expression: Expression,
         }),
       })
-    : PlannedScene.omit({ presenter: true });
+    : planned.omit({ presenter: true });
   return StoryboardOutput.extend({
     plan: StoryboardPlan.omit({ music: true }).extend({
       scenes: z.array(scene).min(1),

@@ -302,6 +302,9 @@ Every scene exports:
   (`storyboardAgentOutputFor`) has `presenter` on every scene only with a
   presenter, and no `music`: the CLIs' strict structured output requires
   every property it is given, so an optional field would always be filled.
+  It also names the props of every scene offered: Codex refuses a schema with
+  a field of no type. A test holds every agent job's schema to these rules
+  (`answer-formats.test.ts`), because recorded answers never meet them.
 - **The rich style (V11-02f):** `AvatarLook.style` is `flat` (or absent, as
   in looks stored before) or `rich`. Rich adds, all in the look's colours:
   ink outlines on the silhouette (each part drawn once with a wide ink

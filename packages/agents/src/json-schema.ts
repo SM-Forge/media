@@ -23,10 +23,10 @@ const UNSUPPORTED = [
  * The full Zod schema validates the output afterwards (finding of T5).
  */
 export function cliJsonSchema(schema: z.ZodType): Record<string, unknown> {
-  const json = z.toJSONSchema(schema, {
-    io: "output",
-    unrepresentable: "any",
-  }) as Record<string, unknown>;
+  // A copy: what a schema carries as metadata is still used by its owner.
+  const json = structuredClone(
+    z.toJSONSchema(schema, { io: "output", unrepresentable: "any" }),
+  ) as Record<string, unknown>;
   strip(json);
   return json;
 }

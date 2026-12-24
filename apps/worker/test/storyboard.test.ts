@@ -94,6 +94,15 @@ describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
     expect(call.stdin).not.toContain("avatar-talk@");
   });
 
+  test("the answer's format names the props of every scene offered, so Codex takes it", async () => {
+    const { exec } = await run(await fixture("storyboard/plan"), job(input()));
+    const { args } = exec.calls[0]!;
+    const format = JSON.parse(args[args.indexOf("--json-schema") + 1]!);
+    expect(
+      format.properties.plan.properties.scenes.items.properties.props.anyOf,
+    ).toHaveLength(catalogueForAgent().length);
+  });
+
   test("a channel with an avatar is offered its scenes (FR-AV-2, V11-02c)", async () => {
     const { exec } = await run(
       await fixture("storyboard/plan"),
