@@ -46,10 +46,12 @@ describe("licences", () => {
     ["cc-zero", "CC0"],
     ["CC BY 4.0", "CC BY 4.0"],
     ["by 2.0", "CC BY 2.0"],
-    ["cc-by-sa-3.0", "CC BY-SA 3.0"],
-    ["cc-by-sa-3.0-de", "CC BY-SA 3.0 DE"],
+    ["cc-by-3.0-de", "CC BY 3.0 DE"],
   ])("%s is free", (code, name) => expect(freeLicence(code)?.name).toBe(name));
   test.each([
+    "cc-by-sa-4.0",
+    "by-sa 2.0",
+    "cc-by-sa-3.0-de",
     "by-nc 2.0",
     "cc-by-nd-4.0",
     "cc-by-nc-sa-4.0",

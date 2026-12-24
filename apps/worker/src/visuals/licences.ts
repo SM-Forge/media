@@ -14,9 +14,9 @@ const PUBLIC_DOMAIN: Licence = { name: "Public domain" };
 
 /**
  * A Creative Commons code (`cc-by-sa-3.0`, `by 2.0`, `cc0`, `pd-usgov`) as a
- * licence the owner allows (2026-12-24): public domain, CC0, CC BY and CC
- * BY-SA. Undefined for the rest: non-commercial, no-derivatives, GFDL alone,
- * unknown.
+ * licence the owner allows (2026-12-24): public domain, CC0 and CC BY.
+ * Undefined for the rest: share-alike (it could bind the whole video),
+ * non-commercial, no-derivatives, GFDL, unknown.
  */
 export function freeLicence(code: string): Licence | undefined {
   const c = code
@@ -25,11 +25,11 @@ export function freeLicence(code: string): Licence | undefined {
     .replaceAll(/[\s_]+/g, "-");
   if (/^(cc-?)?(cc0|zero)(-1\.0)?$/.test(c)) return CC0;
   if (/^(cc-)?(pd|pdm|public-domain)(-|$)/.test(c)) return PUBLIC_DOMAIN;
-  const [, kind, version = "4.0", place] =
-    /^(?:cc-)?(by|by-sa)(?:-(\d\.\d))?(?:-([a-z]{2,3}))?$/.exec(c) ?? [];
-  if (!kind) return undefined;
+  const by = /^(?:cc-)?by(?:-(\d\.\d)(?:-([a-z]{2,3}))?)?$/.exec(c);
+  if (!by) return undefined;
+  const [, version = "4.0", place] = by;
   return {
-    name: `CC ${kind.toUpperCase()} ${version}${place ? ` ${place.toUpperCase()}` : ""}`,
-    url: `https://creativecommons.org/licenses/${kind}/${version}/${place ? `${place}/` : ""}`,
+    name: `CC BY ${version}${place ? ` ${place.toUpperCase()}` : ""}`,
+    url: `https://creativecommons.org/licenses/by/${version}/${place ? `${place}/` : ""}`,
   };
 }
