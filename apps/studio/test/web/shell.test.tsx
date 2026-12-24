@@ -95,11 +95,18 @@ describe("menu", () => {
     for (const page of PAGES) {
       await click(link(page.label));
       await until(() => expect(heading()).toBe(page.label));
-      expect(location()).toBe(page.to);
+      // Avatars opens the one of the first channel, its name on top.
+      const [first] = await api.channels();
+      const [at, name] =
+        page.to === "/avatars"
+          ? [`/avatars/${first!.id}`, first!.name]
+          : [page.to, page.label];
+      expect(location()).toBe(at);
       expect(link(page.label)?.getAttribute("aria-current")).toBe("page");
-      expect(document.title).toBe(`${page.label} · ${PRODUCT_NAME}`);
+      expect(document.title).toBe(`${name} · ${PRODUCT_NAME}`);
       expect(
-        document.querySelector(".page-head p")!.textContent!.length,
+        document.querySelector(":is(.page-head, .rail-head) p")!.textContent!
+          .length,
       ).toBeGreaterThan(40);
     }
   });

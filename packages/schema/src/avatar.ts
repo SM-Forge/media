@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Id } from "./common.js";
 
 // The channel's avatar (PRD FR-AV-1, V11-02): a 2D vector character whose
 // look is data, so it stays identical across the channel's videos, and whose
@@ -77,6 +78,16 @@ export type PresenterBeat = z.infer<typeof PresenterBeat>;
 const Hex = z.string().regex(/^#[0-9a-f]{6}$/, "a colour as #rrggbb");
 
 export const HAIR_STYLES = ["short", "curly", "long", "bun", "bald"] as const;
+export const OUTFITS = ["shirt", "hoodie", "blazer"] as const;
+export type Outfit = (typeof OUTFITS)[number];
+
+/** What the designer's sliders allow (FR-AV-3), and what a look without them has. */
+export const AVATAR_MOTION = {
+  blinkMs: { min: 2_000, max: 6_000, as: 3_300 },
+  movement: { min: 0, max: 160, as: 100 },
+} as const;
+const motion = ({ min, max }: { min: number; max: number }) =>
+  z.number().int().min(min).max(max).optional();
 
 /** How the avatar looks. Every colour is here: scenes never invent one (TRD §4.4). */
 export const AvatarLook = z.strictObject({
@@ -87,7 +98,7 @@ export const AvatarLook = z.strictObject({
   hairStyle: z.enum(HAIR_STYLES),
   glasses: z.boolean(),
   beard: z.boolean(),
-  /** The shirt; the channel's accent colour by default. */
+  /** The outfit; the channel's accent colour by default. */
   shirt: Hex,
   /** Lines, pupils and the inside of the mouth; the brand's text colour by default. */
   ink: Hex,
@@ -99,6 +110,15 @@ export const AvatarLook = z.strictObject({
    * before have none, and stay `flat`.
    */
   style: z.enum(["flat", "rich"]).optional(),
+  /*
+   * V12-09 (FR-AV-3). Looks stored before have none of these, and are drawn
+   * as they always were: in a shirt, with the usual blinks and movement.
+   */
+  outfit: z.enum(OUTFITS).optional(),
+  /** The time between two blinks, on average. */
+  blinkMs: motion(AVATAR_MOTION.blinkMs),
+  /** How much the head sways and the body breathes, in % of the usual. */
+  movement: motion(AVATAR_MOTION.movement),
 });
 export type AvatarLook = z.infer<typeof AvatarLook>;
 
@@ -117,6 +137,56 @@ export const ChannelAvatar = z.strictObject({
   presence: z.enum(["always", "scenes"]).default("scenes"),
 });
 export type ChannelAvatar = z.infer<typeof ChannelAvatar>;
+
+/** A look with every choice filled in, as it is drawn. */
+export const fullLook = (look: AvatarLook): Required<AvatarLook> => ({
+  ...look,
+  style: look.style ?? "flat",
+  outfit: look.outfit ?? "shirt",
+  blinkMs: look.blinkMs ?? AVATAR_MOTION.blinkMs.as,
+  movement: look.movement ?? AVATAR_MOTION.movement.as,
+});
+
+/** Whether two settings draw the same presenter, on screen as often. */
+export function sameAvatar(a: ChannelAvatar, b: ChannelAvatar): boolean {
+  const [one, two] = [fullLook(a.look), fullLook(b.look)];
+  return (
+    a.presence === b.presence &&
+    (Object.keys(AvatarLook.shape) as (keyof AvatarLook)[]).every(
+      (k) => one[k] === two[k],
+    )
+  );
+}
+
+/** A saved version of a channel's avatar (FR-AV-3); it never changes. */
+export const AvatarVersion = z.strictObject({
+  version: z.number().int().min(1),
+  avatar: ChannelAvatar,
+  createdAt: z.iso.datetime(),
+  /** When the owner approved it last; null: never, so no video can use it. */
+  approvedAt: z.iso.datetime().nullable(),
+});
+export type AvatarVersion = z.infer<typeof AvatarVersion>;
+
+/** `PUT /api/channels/:id/avatar`: the version its new videos show. */
+export const AvatarApproval = z.strictObject({
+  version: z
+    .number()
+    .int()
+    .min(1)
+    .max(2 ** 31 - 1),
+});
+export type AvatarApproval = z.infer<typeof AvatarApproval>;
+
+/** A row of `GET /api/avatars`: a channel and its avatar's versions, newest first. */
+export const AvatarHistory = z.strictObject({
+  channelId: Id,
+  /** The version its new videos show; null: no presenter. */
+  inUse: z.number().int().min(1).nullable(),
+  versions: z.array(AvatarVersion),
+});
+export type AvatarHistory = z.infer<typeof AvatarHistory>;
+export const AvatarHistoryList = z.array(AvatarHistory);
 
 /** Skin tones from light to deep; the generator picks one. */
 export const SKIN_TONES = [

@@ -6,6 +6,7 @@ export const PAGES = [
   { to: "/videos", label: "Videos", icon: "film" },
   { to: "/topics", label: "Topics", icon: "radar" },
   { to: "/voices", label: "Voices", icon: "mic" },
+  { to: "/avatars", label: "Avatars", icon: "smile" },
   { to: "/library", label: "Library", icon: "layers" },
   { to: "/channels", label: "Channels", icon: "broadcast" },
   { to: "/activity", label: "Activity", icon: "history" },

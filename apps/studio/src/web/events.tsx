@@ -36,6 +36,8 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   style_cancelled: "stop",
   style_used: "check",
   style_dismissed: "x",
+  avatar_saved: "smile",
+  avatar_approved: "check",
   voice_created: "mic",
   voice_version_saved: "mic",
   voice_deleted: "mic",
@@ -141,6 +143,10 @@ export function sentence(e: StudioEvent): string {
       return "You gave the channel its new STYLE.md";
     case "style_dismissed":
       return "You discarded the new STYLE.md";
+    case "avatar_saved":
+      return `You saved version ${data.version ?? 1} of the avatar`;
+    case "avatar_approved":
+      return `You approved version ${data.version ?? 1} of the avatar`;
     case "voice_created":
       return `You saved the voice ${name}`;
     case "voice_version_saved":
@@ -202,6 +208,14 @@ function EventLink({
         to="/channels/$channelId"
         params={{ channelId: e.channelId }}
         search={{ tab: "references" }}
+      />
+    );
+  if (e.channelId && e.type.startsWith("avatar_"))
+    return (
+      <Link
+        {...props}
+        to="/avatars/$channelId"
+        params={{ channelId: e.channelId }}
       />
     );
   if (e.type.startsWith("voice_") && !e.channelId)

@@ -18,6 +18,7 @@ import { registerStyleRoutes } from "./styles.js";
 import { registerTrendRoutes } from "./trends.js";
 import type { StyleService } from "../styles/service.js";
 import type { TrendService } from "../trends/service.js";
+import { AvatarService } from "../channels/avatars.js";
 import { BlindTestService } from "../voices/blind-tests.js";
 import { SampleService } from "../voices/samples.js";
 import type { VoiceService } from "../voices/service.js";
@@ -132,6 +133,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     channels: deps.db
       ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })
       : undefined,
+    avatars: deps.db && new AvatarService(deps.db),
   });
   registerLibraryRoutes(app, {
     library: deps.db

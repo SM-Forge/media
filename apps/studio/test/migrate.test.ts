@@ -2,7 +2,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -26,9 +25,11 @@ import {
 import type { Database } from "../src/db/client.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { migrationsUpTo } from "./helpers/migrations.js";
 
 const TABLES = [
   "asset",
+  "avatar_version",
   "blind_test",
   "channel",
   "channel_reference",
@@ -171,19 +172,6 @@ describe("V1-04 migrations", () => {
     expect(await db.select().from(step)).toEqual([]);
   });
 });
-
-/** A copy of the migrations folder that stops at `last`. */
-function migrationsUpTo(last: number): string {
-  const tmp = mkdtempSync(join(tmpdir(), "drizzle-upto-"));
-  cpSync(MIGRATIONS_FOLDER, tmp, { recursive: true });
-  const journal = join(tmp, "meta/_journal.json");
-  const parsed = JSON.parse(readFileSync(journal, "utf8")) as {
-    entries: { idx: number }[];
-  };
-  parsed.entries = parsed.entries.filter((e) => e.idx <= last);
-  writeFileSync(journal, JSON.stringify(parsed));
-  return tmp;
-}
 
 /** Channels in a database from before migration 0009, which has no column for a saved voice. */
 async function oldChannels(

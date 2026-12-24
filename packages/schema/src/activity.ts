@@ -169,6 +169,8 @@ export const EventType = z.enum([
   "style_cancelled",
   "style_used",
   "style_dismissed",
+  "avatar_saved",
+  "avatar_approved",
   "voice_created",
   "voice_version_saved",
   "voice_deleted",
@@ -211,7 +213,7 @@ export const EventData = z.strictObject({
   on: z.boolean().optional(),
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
-  /** The version of a named voice. */
+  /** The version of a named voice or of an avatar. */
   version: z.number().int().min(1).optional(),
   /** The name of a channel, a voice or a library item, which may be deleted since. */
   name: z.string().max(200).optional(),

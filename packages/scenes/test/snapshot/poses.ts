@@ -1,7 +1,9 @@
 import {
   EXPRESSIONS,
+  OUTFITS,
   PRESENTER_POSES,
   type Expression,
+  type Outfit,
   type PresenterBeat,
   type PresenterPose,
 } from "@media/schema";
@@ -37,7 +39,17 @@ export const RICH_IDS = [
   "rich-face-worried",
   "rich-head",
 ] as const;
+/** V12-09: the outfits a look can opt in to, flat and rich, arms raised. */
+export const OUTFIT_IDS = [
+  "outfit-hoodie",
+  "outfit-blazer",
+  "rich-outfit-hoodie",
+  "rich-outfit-blazer",
+] as const;
+export const outfitOf = (id: string): Outfit | undefined =>
+  OUTFITS.find((o) => id.endsWith(`outfit-${o}`));
 export function beatsOf(id: string): PresenterBeat[] {
+  if (outfitOf(id)) return beatsOf("pose-hands-up");
   if (id === "rich-head") return beatsOf("pose-idle");
   if (id.startsWith("rich-")) return beatsOf(id.slice(5));
   if (id === "pose-move")

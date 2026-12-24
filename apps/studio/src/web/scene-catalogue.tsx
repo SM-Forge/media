@@ -5,7 +5,12 @@ import {
   StoryboardVideo,
   type SceneDefinition,
 } from "@media/scenes";
-import { safeZoneFor, type AvatarLook, type BrandKit } from "@media/schema";
+import {
+  safeZoneFor,
+  type AvatarLook,
+  type BrandKit,
+  type ChannelAvatar,
+} from "@media/schema";
 import { Thumbnail } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -28,11 +33,14 @@ function Still({
   scene,
   brandKit = DEFAULT_BRAND_KIT,
   look = null,
+  presenter = false,
   caption = "",
 }: {
   scene: SceneDefinition;
   brandKit?: BrandKit | undefined;
   look?: AvatarLook | null | undefined;
+  /** On screen for the whole video, below the scene. */
+  presenter?: boolean;
   /** Words shown as a video's captions. */
   caption?: string;
 }) {
@@ -73,6 +81,7 @@ function Still({
         },
         brandKit,
         avatar: look,
+        presenter,
         audioSrc: null,
         // The captions, as high as the apps leave room for them.
         zone: caption
@@ -94,17 +103,19 @@ const latest = (key: string) => LATEST.find((s) => s.key === key)!;
 /** How a video of the channel looks: with its presenter if it has one. */
 export function BrandStill({
   brandKit,
-  look,
+  avatar,
 }: {
   brandKit: BrandKit;
-  look: AvatarLook | null;
+  avatar: ChannelAvatar | null;
 }) {
+  const presenter = avatar?.presence === "always";
   useEffect(loadSceneFonts, []);
   return (
     <Still
-      scene={latest(look ? "avatar-talk" : "title-card")}
+      scene={latest(avatar && !presenter ? "avatar-talk" : "title-card")}
       brandKit={brandKit}
-      look={look}
+      look={avatar?.look}
+      presenter={presenter}
       caption="Your words here"
     />
   );

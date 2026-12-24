@@ -4,7 +4,6 @@ import {
   STEP_KINDS,
   STEP_LABELS,
   type AgentId,
-  type AvatarLook,
   type BrandKit,
   type ChannelAvatar,
   type Platform,
@@ -23,7 +22,7 @@ import {
 import {
   avatarFromSeed,
   CAPTION_STYLE_LABELS,
-  describeLook,
+  newSeed,
   PLATFORM_LABELS,
 } from "./channel-form.js";
 import { Icon } from "./icons.js";
@@ -360,7 +359,7 @@ export function BrandPreview({
   draft,
   avatar = false,
 }: {
-  draft: ChannelDraft;
+  draft: Pick<ChannelDraft, "brandKit" | "avatar">;
   /** Show the presenter. */
   avatar?: boolean;
 }) {
@@ -369,16 +368,21 @@ export function BrandPreview({
       <Suspense fallback={null}>
         <Still
           brandKit={draft.brandKit}
-          look={(avatar && draft.avatar?.look) || null}
+          avatar={avatar ? draft.avatar : null}
         />
       </Suspense>
     </div>
   );
 }
 
-const newSeed = () => crypto.randomUUID().slice(0, 8);
-
-export function AvatarSwitch({ draft, set }: Pick<PartProps, "draft" | "set">) {
+export function AvatarSwitch({
+  draft,
+  set,
+  last,
+}: Pick<PartProps, "draft" | "set"> & {
+  /** The one it had: turned on again, it is the same person. */
+  last?: ChannelAvatar | undefined;
+}) {
   const on = draft.avatar !== null;
   return (
     <div className="setting">
@@ -401,100 +405,15 @@ export function AvatarSwitch({ draft, set }: Pick<PartProps, "draft" | "set">) {
           set({
             avatar: on
               ? null
-              : avatarFromSeed(draft.slug || newSeed(), draft.brandKit),
+              : (last ??
+                avatarFromSeed(
+                  draft.slug || newSeed(),
+                  draft.brandKit.palette,
+                )),
           })
         }
       />
     </div>
-  );
-}
-
-export function AvatarFields({ draft, set }: PartProps) {
-  const { avatar, brandKit } = draft;
-  if (!avatar) return null;
-  const setLook = (part: Partial<AvatarLook>) =>
-    set({ avatar: { ...avatar, look: { ...avatar.look, ...part } } });
-  const redraw = (seed: string) =>
-    set({
-      avatar: avatarFromSeed(
-        seed,
-        brandKit,
-        avatar.look.framing,
-        avatar.presence,
-        avatar.look.style ?? "flat",
-      ),
-    });
-  return (
-    <>
-      <Field label="On screen">
-        <select
-          name="avatarPresence"
-          value={avatar.presence}
-          onChange={(e) =>
-            set({
-              avatar: {
-                ...avatar,
-                presence: e.target.value as ChannelAvatar["presence"],
-              },
-            })
-          }
-        >
-          <option value="scenes">
-            In some scenes, as the storyboard picks
-          </option>
-          <option value="always">The whole video, below the scenes</option>
-        </select>
-      </Field>
-      <div className="field-pair">
-        <Field label="Framing">
-          <select
-            name="avatarFraming"
-            value={avatar.look.framing}
-            onChange={(e) =>
-              setLook({ framing: e.target.value as AvatarLook["framing"] })
-            }
-          >
-            <option value="bust">Head and shoulders</option>
-            <option value="head">Head only</option>
-          </select>
-        </Field>
-        <Field label="Drawing">
-          <select
-            name="avatarStyle"
-            value={avatar.look.style ?? "flat"}
-            onChange={(e) =>
-              setLook({
-                style: e.target.value as NonNullable<AvatarLook["style"]>,
-              })
-            }
-          >
-            <option value="rich">Rich: outlines and shading</option>
-            <option value="flat">Flat</option>
-          </select>
-        </Field>
-      </div>
-      <Field
-        label="Look seed"
-        hint={`The same seed always draws the same person: ${describeLook(avatar.look).toLowerCase()}.`}
-      >
-        <input
-          name="avatarSeed"
-          value={avatar.seed}
-          maxLength={60}
-          onChange={(e) => redraw(e.target.value)}
-        />
-      </Field>
-      <div>
-        <button type="button" className="btn" onClick={() => redraw(newSeed())}>
-          <Icon name="refresh" size={13} />
-          New look
-        </button>
-      </div>
-      <p className="hint">
-        The look is kept as it is, so every video shows the same presenter. A
-        change applies to videos rendered after it.
-      </p>
-    </>
   );
 }
 
