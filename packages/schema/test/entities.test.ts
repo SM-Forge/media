@@ -56,8 +56,12 @@ describe("Channel (PRD FR-CH-1)", () => {
   test("a valid channel passes; an id and archivedAt complete it", () => {
     expect(ChannelInput.safeParse(channelInput()).success).toBe(true);
     expect(
-      Channel.safeParse({ ...channelInput(), id: uuid(2), archivedAt: null })
-        .success,
+      Channel.safeParse({
+        ...channelInput(),
+        id: uuid(2),
+        archivedAt: null,
+        voiceVersionId: null,
+      }).success,
     ).toBe(true);
   });
   test.each([

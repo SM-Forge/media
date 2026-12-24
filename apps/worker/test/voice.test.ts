@@ -10,15 +10,19 @@ import {
   narrationBeats,
   VOICE_TARGETS,
   VoiceOutput,
+  VoiceTestOutput,
   type ClaimedJob,
   type JobPhase,
   type ScriptOutput,
+  type VoiceConfig,
   type VoiceInput,
+  type VoiceSettings,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   alignToScript,
   checkVoice,
+  cloneDelivery,
   createHandlers,
   FRENCH_RESPELLINGS,
   respell,
@@ -47,10 +51,14 @@ import {
   restInPauses,
   polish,
   POLISH_FILTERS,
+  polishFilters,
+  raise,
   runTool,
+  sayWords,
   secondPassFilter,
   toolEnv,
   voiceHandler,
+  voiceTestHandler,
   whisperWords,
   type JobContext,
   type StudioClient,
@@ -369,6 +377,7 @@ const voiceInput = (over: Partial<VoiceInput> = {}) => ({
   ...over,
 });
 const ASSET = "6f1c1b7e-0000-4000-8000-0000000000a1";
+const SPEECH = "6f1c1b7e-0000-4000-8000-0000000000a2";
 const TAKE = new TextEncoder().encode("RIFF a polished take");
 
 /** The Studio side of an upload, recorded. */
@@ -381,7 +390,10 @@ function studio() {
   const client = {
     createAsset: async (request: unknown) => {
       calls.create.push(request);
-      return { assetId: ASSET, uploadUrl: "http://storage/put" };
+      return {
+        assetId: calls.create.length === 1 ? ASSET : SPEECH,
+        uploadUrl: "http://storage/put",
+      };
     },
     upload: async (url: string, body: Uint8Array, mime: string) => {
       calls.upload.push([url, body.byteLength, mime]);
@@ -414,8 +426,10 @@ function replay(
       );
       return { ...out, durationMs: 1900 };
     }
-    if (command === "ffmpeg" && args.at(-1) === "take.wav")
-      await writeFile(join(cwd, "take.wav"), TAKE);
+    if (command === "ffmpeg" && /^(take|raised)\.wav$/.test(args.at(-1)!))
+      await writeFile(join(cwd, args.at(-1)!), TAKE);
+    if (command === "uv" && args.some((a) => a.endsWith("kokoro_tts.py")))
+      await writeFile(args[10]!, TAKE);
     // Kokoro with a parts folder (V1-27b): one WAV per sentence line.
     if (
       command === "uv" &&
@@ -957,6 +971,8 @@ describe("the owner's clone (V1-27b, ADR-M7)", () => {
       "clone.txt",
       "ref.wav",
       "raw.wav",
+      // Chatterbox's own exaggeration and temperature, and the first take.
+      ...["0.5", "0.8", "0"],
     ]);
     expect(exec.calls[3]!.cwd).toBe(workdir);
     expect(await readFile(join(workdir, "clone.txt"), "utf8")).toBe(
@@ -1095,6 +1111,194 @@ describe("the owner's clone (V1-27b, ADR-M7)", () => {
   });
 });
 
+describe("the Voice Lab's settings and test takes (V12-07a, FR-VO-7)", () => {
+  const TEXT = "Run kubectl first. Then git status.";
+  const PACE = { minWpm: 140, maxWpm: 190 };
+  const run = async (
+    voice: VoiceConfig,
+    over: Record<string, unknown> = {},
+    exec = replay(),
+  ) => {
+    const { client, calls } = studio();
+    if (over.speechAssetId)
+      await writeFile(join(workdir, "raw.wav"), "of another job");
+    const result = await voiceTestHandler({ exec, whisperModel: undefined })(
+      {
+        ...job({
+          language: "en",
+          text: TEXT,
+          voice,
+          pace: PACE,
+          speechAssetId: null,
+          ...over,
+        }),
+        kind: "voice_test",
+        takeId: "6f1c1b7e-0000-4000-8000-000000000033",
+      } as ClaimedJob,
+      ctx(client),
+    );
+    return { result, calls, exec };
+  };
+  const line = (exec: { calls: ProcessRequest[] }) =>
+    exec.calls.map((c) => `${c.command} ${c.args.join(" ")}`);
+  const library = (settings?: VoiceSettings): VoiceConfig => ({
+    ...VOICE,
+    ...(settings ? { settings } : {}),
+  });
+
+  test("a voice without settings gets the chain it always had", () => {
+    expect(polishFilters()).toBe(POLISH_FILTERS);
+    expect(polishFilters({})).toBe(
+      "afftdn=nr=12:nf=-50,highpass=f=80,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3500:t=q:w=1.2:g=2,silenceremove=start_periods=1:start_threshold=-50dB:stop_periods=-1:stop_duration=0.2:stop_threshold=-50dB:stop_silence=0,acompressor=threshold=-24dB:ratio=3:attack=5:release=80:makeup=2",
+    );
+    expect(cloneDelivery()).toEqual({
+      exaggeration: 0.5,
+      temperature: 0.8,
+      seed: 0,
+    });
+  });
+
+  test("each setting moves its own part of the chain", () => {
+    const filters = polishFilters({
+      noiseReduction: 20,
+      warmth: 2,
+      clarity: -4,
+      pauseMs: 320,
+    });
+    expect(filters).toContain("afftdn=nr=20:");
+    expect(filters).toContain("equalizer=f=250:t=q:w=1:g=1,");
+    expect(filters).toContain("equalizer=f=3500:t=q:w=1.2:g=-3,");
+    expect(filters).toContain("stop_duration=0.32:");
+    // The ends of the clone's scales stay inside what its script accepts.
+    expect(cloneDelivery({ expressiveness: 0, stability: 0 })).toEqual({
+      exaggeration: 0.2,
+      temperature: 1.1,
+      seed: 0,
+    });
+    expect(
+      cloneDelivery({ expressiveness: 100, stability: 100, seed: 7 }),
+    ).toEqual({ exaggeration: 0.8, temperature: 0.5, seed: 7 });
+  });
+
+  test("the owner's spellings: whole words, any case, the longest first, never respelled again", () => {
+    const words = [
+      { word: "git", say: "guitte" },
+      { word: "git status", say: "guitte statousse" },
+      { word: "C++", say: "C plus plus" },
+    ];
+    expect(sayWords("Git status, digit, git. C++ !", words)).toBe(
+      "guitte statousse, digit, guitte. C plus plus !",
+    );
+    expect(
+      sayWords("git puis commit", words, (part) => respell(part, "fr")),
+    ).toBe("guitte puis comite");
+    expect(sayWords("git", [])).toBe("git");
+  });
+
+  test("a test take: the short text, no word timings, the take and its speech uploaded", async () => {
+    phases = [];
+    const { result, calls, exec } = await run(library({ speed: 1 }));
+    expect(phases).toEqual(["speaking", "polishing", "uploading"]);
+    expect(line(exec).some((c) => c.startsWith("whisper-cli"))).toBe(false);
+    expect(VoiceTestOutput.parse(result.output)).toMatchObject({
+      audioAssetId: ASSET,
+      speechAssetId: SPEECH,
+      durationMs: 42_106,
+    });
+    expect(result.assetIds).toEqual([ASSET, SPEECH]);
+    expect(calls.create).toHaveLength(2);
+    expect(calls.create[0]).toMatchObject({ kind: "voice_take" });
+  });
+
+  test("changing only the tone reuses the speech: nothing is spoken again", async () => {
+    const { result, calls, exec } = await run(
+      library({ speed: 1, warmth: 3 }),
+      {
+        speechAssetId: SPEECH,
+      },
+    );
+    expect(calls.download).toEqual([`http://storage/get/${SPEECH}`]);
+    expect(line(exec).some((c) => c.startsWith("uv "))).toBe(false);
+    expect(line(exec).some((c) => c.includes("w=1:g=2.5,"))).toBe(true);
+    expect(await readFile(join(workdir, "raw.wav"), "utf8")).toBe("a sample");
+    expect(result.output).toMatchObject({
+      audioAssetId: ASSET,
+      speechAssetId: SPEECH,
+    });
+    // Only the new take belongs to this job.
+    expect(result.assetIds).toEqual([ASSET]);
+  });
+
+  test("a library voice at its own speed: spoken once, whatever the pace, words as spelled", async () => {
+    const { exec } = await run(
+      library({
+        speed: 1.2,
+        words: [{ word: "kubectl", say: "cube control" }],
+      }),
+      { pace: { minWpm: 280, maxWpm: 300 } },
+    );
+    const spoken = exec.calls.filter((c) => c.command === "uv");
+    expect(spoken).toHaveLength(1);
+    expect(spoken[0]!.args).toContain("1.20");
+    expect(await readFile(join(workdir, "narration.txt"), "utf8")).toBe(
+      "Run cube control first. Then git status.",
+    );
+  });
+
+  test("a direct clone: its delivery, one reference sample, its own tempo", async () => {
+    const { exec, calls } = await run({
+      ...CLONE,
+      sampleAssetIds: [SAMPLE, ASSET],
+      delivery: "clone",
+      settings: {
+        reference: ASSET,
+        expressiveness: 80,
+        stability: 25,
+        seed: 12,
+        speed: 1.1,
+      },
+    });
+    expect(calls.download).toEqual([`http://storage/get/${ASSET}`]);
+    const tts = exec.calls.find((c) => c.args[8] === "tts")!;
+    expect(tts.args.slice(-3)).toEqual(["0.68", "0.95", "12"]);
+    expect(line(exec).filter((c) => c.includes("atempo=1.100"))).toHaveLength(
+      1,
+    );
+    // Polished once, at that tempo.
+    expect(
+      exec.calls.filter(
+        (c) => c.command === "ffmpeg" && c.args.at(-1) === "take.wav",
+      ),
+    ).toHaveLength(1);
+  });
+
+  test("the native delivery: the chosen voice under the owner's timbre", async () => {
+    const { exec } = await run({
+      ...CLONE,
+      settings: { baseVoice: "bm_george", speed: 1 },
+    });
+    expect(
+      exec.calls.find((c) => c.args.some((a) => a.endsWith("kokoro_tts.py")))!
+        .args,
+    ).toContain("bm_george");
+    expect(exec.calls.some((c) => c.args[8] === "vc")).toBe(true);
+  });
+
+  test("a setting the voice does not have, or an unknown one, is refused before any work", async () => {
+    const exec = replay();
+    const refused = async (voice: unknown) =>
+      (await failure(run(voice as VoiceConfig, {}, exec))).message;
+    expect(await refused(library({ seed: 3 }))).toBe(
+      "invalid voice test input: a library voice has no seed setting",
+    );
+    expect(await refused({ ...VOICE, settings: { echo: 1 } })).toMatch(
+      /^invalid voice test input: Unrecognized key/,
+    );
+    expect(await refused(library({ speed: 3 }))).toMatch(/^invalid voice test/);
+    expect(exec.calls).toEqual([]);
+  });
+});
+
 // Real tools, where they exist (FFmpeg is not on the CI runner): the same
 // chain on generated audio, and the whole job with Kokoro and whisper.cpp
 // when WHISPER_MODEL points to a model (npm run test:voice -w @media/worker).
@@ -1153,6 +1357,34 @@ describe.runIf(FFMPEG)("the polish chain on real audio", () => {
       );
       expect(after.longestGapMs).toBeGreaterThan(BEAT_MS - 20);
       expect(after.longestGapMs).toBeLessThanOrEqual(BEAT_MS + 20);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  test("a very short take whose peaks hold loudnorm back is raised to the target (V12-07a)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "voice-short-"));
+    try {
+      // About a second of quiet speech-like sound with one sharp peak.
+      execFileSync(
+        "ffmpeg",
+        [
+          ...["-loglevel", "error", "-y"],
+          ...["-f", "lavfi", "-i", "sine=f=300:d=1.2:sample_rate=48000"],
+          "-af",
+          "volume='if(between(t,0.5,0.51),4,0.6)':eval=frame",
+          ...["-ac", "1", "take.wav"],
+        ],
+        { cwd: dir },
+      );
+      const before = await measureTake(execProcess, dir, "take.wav");
+      expect(before.integratedLufs).toBeLessThan(-16);
+      await raise(execProcess, dir, "take.wav", before.integratedLufs);
+      const after = await measureTake(execProcess, dir, "take.wav");
+      expect(
+        Math.abs(after.integratedLufs - VOICE_TARGETS.integratedLufs),
+      ).toBeLessThanOrEqual(VOICE_TARGETS.lufsTolerance);
+      expect(after.truePeakDb).toBeLessThanOrEqual(-0.5);
+      expect(after.durationMs).toBe(before.durationMs);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

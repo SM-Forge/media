@@ -96,7 +96,7 @@ export function ChannelPage() {
         />
       </section>
     );
-  const { id, archivedAt, ...settings } = channel.data;
+  const { id, archivedAt, voiceVersionId, ...settings } = channel.data;
   const askToDelete = async () => {
     const yes = await confirm({
       title: `Delete ${settings.name}?`,
@@ -152,6 +152,7 @@ export function ChannelPage() {
         key={id}
         initial={settings}
         channelId={id}
+        savedVoice={voiceVersionId !== null}
         submitLabel="Save"
         pending={save.isPending}
         error={save.error}

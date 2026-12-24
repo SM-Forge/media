@@ -32,3 +32,12 @@ export const CANCELLED: StepFailure = {
   reason: "cancelled",
   detail: "cancelled by the owner",
 };
+
+/** The `code` of an error or of one of its causes (Postgres SQLSTATE, zlib). */
+export function errorCode(error: unknown): string | undefined {
+  for (let e = error; e && typeof e === "object"; e = (e as Error).cause) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return undefined;
+}

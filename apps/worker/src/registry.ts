@@ -7,7 +7,8 @@ import { finalHandler, type FinalTools } from "./final.js";
 import { publishPackHandler } from "./publish.js";
 import type { Still } from "./render.js";
 import { trendScanHandler, type TrendDeps } from "./trends/scan.js";
-import { voiceHandler, type VoiceTools } from "./voice.js";
+import type { VoiceTools } from "./speak.js";
+import { voiceHandler, voiceTestHandler } from "./voice.js";
 
 /** The production handlers; each pipeline task adds its job kind here (V1-14 onwards). */
 export function createHandlers(
@@ -21,7 +22,9 @@ export function createHandlers(
     research: researchHandler(runners),
     script: scriptHandler(runners),
     storyboard: storyboardHandler(runners),
-    ...(voice ? { voice: voiceHandler(voice) } : {}),
+    ...(voice
+      ? { voice: voiceHandler(voice), voice_test: voiceTestHandler(voice) }
+      : {}),
     ...(final ? { final: finalHandler(final) } : {}),
     ...(still ? { publish_pack: publishPackHandler(runners, still) } : {}),
     ...(trends ? { trend_scan: trendScanHandler(runners, trends) } : {}),

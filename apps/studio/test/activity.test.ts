@@ -128,7 +128,7 @@ async function claimFor(
     const r = await post("/api/worker/jobs/claim", worker && { worker });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
-    if (("stepId" in job ? job.stepId : job.scanId) === id) return job;
+    if (Object.values(job).includes(id)) return job;
   }
   throw new Error(`no job for ${id}`);
 }

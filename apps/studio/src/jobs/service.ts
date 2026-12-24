@@ -9,6 +9,7 @@ import {
   type StepFailure,
   type StepJobPayload,
   type TrendScanStatus,
+  type VoiceTakeStatus,
   type WorkerInfo,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
@@ -22,7 +23,7 @@ import {
 } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import { NotFoundError, RejectedError } from "../errors.js";
-import type { AssetService } from "../storage/assets.js";
+import type { AssetOwner, AssetService } from "../storage/assets.js";
 import { channel, step, video } from "../db/schema.js";
 import {
   hasJob,
@@ -42,17 +43,20 @@ import type {
   PipelineListener,
 } from "../notify/notifications.js";
 import type { TrendService } from "../trends/service.js";
+import type { VoiceService } from "../voices/service.js";
 import type { JobQueue, QueuedJob } from "./queue.js";
 
 export type CompleteResult =
   | { status: "completed"; stepStatus: StepRow["status"] }
   | { status: "completed"; scanStatus: TrendScanStatus }
+  | { status: "completed"; takeStatus: VoiceTakeStatus }
   /** The step already moved on (a duplicate complete, or a newer version): nothing changed. */
   | { status: "ignored" };
 
 export type FailResult =
   | { status: "recorded"; stepStatus: StepRow["status"] }
   | { status: "recorded"; scanStatus: TrendScanStatus }
+  | { status: "recorded"; takeStatus: VoiceTakeStatus }
   | { status: "ignored" };
 
 type Applied =
@@ -99,6 +103,8 @@ export class JobService {
     private readonly assets?: AssetService,
     /** Trend scans (FR-TP-2) share the queue; their state lives in TrendService. */
     private readonly trends?: TrendService,
+    /** And so do the test takes of the Voice Lab (FR-VO-7), in VoiceService. */
+    private readonly voices?: VoiceService,
   ) {}
 
   /** Called after a job's result is approved with no gate (auto mode), to move the video on. */
@@ -154,10 +160,7 @@ export class JobService {
       const job = await this.queue.fetch();
       if (job) {
         const attempt = job.retryCount + 1;
-        const claimed =
-          "scanId" in job.data
-            ? await this.trends?.prepare(job.id, job.data.scanId, attempt, by)
-            : await this.prepare(job.id, job.data, attempt, by);
+        const claimed = await this.take(job, attempt, by);
         if (claimed) return claimed;
         await this.queue.complete(job.id); // outdated: drop it
         continue;
@@ -165,6 +168,15 @@ export class JobService {
       if (signal?.aborted || Date.now() + pollMs > deadline) return undefined;
       await sleep(pollMs, signal);
     }
+  }
+
+  /** Marks what the job is about as running; undefined when it is outdated. */
+  private async take({ id, data }: QueuedJob, attempt: number, by: string) {
+    if ("scanId" in data)
+      return this.trends?.prepare(id, data.scanId, attempt, by);
+    if ("takeId" in data)
+      return this.voices?.prepare(id, data.takeId, attempt, by);
+    return this.prepare(id, data, attempt, by);
   }
 
   /** False when the job is no longer the worker's: taken back, or cancelled by the owner. */
@@ -186,10 +198,12 @@ export class JobService {
     const payload = await this.payload(jobId);
     if ("scanId" in payload)
       return this.completeScan(jobId, payload.scanId, request.data);
-    const { stepId, stepVersion } = payload;
     if (!this.assets && request.data.assetIds.length > 0)
       throw new RejectedError("object storage is not configured");
     await this.assets?.verify(request.data.assetIds);
+    if ("takeId" in payload)
+      return this.completeTake(jobId, payload.takeId, request.data);
+    const { stepId, stepVersion } = payload;
     const result = await this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       const run = await endRun(tx, { stepId });
@@ -247,7 +261,10 @@ export class JobService {
     const { reason, detail, retryAt } = request.data;
     const job = await this.queue.getJob(jobId);
     if (!job) throw new NotFoundError(`unknown job ${jobId}`);
-    if ("scanId" in job.data) return this.failScan(job, request.data);
+    if ("scanId" in job.data)
+      return this.failScan(job, job.data.scanId, request.data);
+    if ("takeId" in job.data)
+      return this.failTake(job, job.data.takeId, { reason, detail });
     const { stepId, stepVersion } = job.data;
 
     if (reason === "usage_limit") {
@@ -295,6 +312,10 @@ export class JobService {
   async retriesExhausted(payload: JobPayload): Promise<void> {
     if ("scanId" in payload) {
       await this.trends?.failed(payload.scanId, EXPIRED, false);
+      return;
+    }
+    if ("takeId" in payload) {
+      await this.voices?.failed(payload.takeId, EXPIRED, false);
       return;
     }
     const { stepId, stepVersion } = payload;
@@ -368,10 +389,10 @@ export class JobService {
   /** As for steps: a usage limit pauses the scan until the reset; other failures use the retries. */
   private async failScan(
     job: QueuedJob,
+    scanId: string,
     request: FailRequest,
   ): Promise<FailResult> {
     const { reason, detail, retryAt } = request;
-    const scanId = (job.data as { scanId: string }).scanId;
     if (reason === "usage_limit") {
       const result = await this.scans().paused(scanId, { reason, detail });
       await this.queue.complete(job.id);
@@ -389,19 +410,49 @@ export class JobService {
     return result;
   }
 
+  /** A test take's audio (FR-VO-7), kept by VoiceService. */
+  private async completeTake(
+    jobId: string,
+    takeId: string,
+    { output, assetIds }: CompleteRequest,
+  ): Promise<CompleteResult> {
+    const result = await this.lab().complete(takeId, output, assetIds);
+    await this.queue.complete(jobId);
+    return result.status === "recorded"
+      ? { status: "completed", takeStatus: result.takeStatus }
+      : result;
+  }
+
+  /** No agent speaks a take, so every failure uses the retries. */
+  private async failTake(
+    job: QueuedJob,
+    takeId: string,
+    failure: StepFailure,
+  ): Promise<FailResult> {
+    const { retry } = retryDecision(job.retryCount + 1);
+    const result = await this.lab().failed(takeId, failure, retry);
+    await this.queue.fail(job.id, failure);
+    return result;
+  }
+
+  private lab(): VoiceService {
+    if (!this.voices)
+      throw new RejectedError("the Voice Lab is not enabled on this Studio");
+    return this.voices;
+  }
+
   private scans(): TrendService {
     if (!this.trends)
       throw new RejectedError("trend scans are not enabled on this Studio");
     return this.trends;
   }
 
-  /** The video and channel of a job, for the assets its worker uploads. */
-  async owner(
-    jobId: string,
-  ): Promise<{ videoId: string; channelId: string; channelSlug: string }> {
+  /** The video and channel of a job, for the assets its worker uploads; a test take has none. */
+  async owner(jobId: string): Promise<AssetOwner> {
     const payload = await this.payload(jobId);
     if ("scanId" in payload)
       throw new RejectedError("a trend scan uploads no assets");
+    if ("takeId" in payload) return {};
     const { stepId } = payload;
     const [row] = await this.db
       .select({

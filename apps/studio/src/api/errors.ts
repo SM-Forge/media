@@ -34,3 +34,20 @@ export function need<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw unavailable(what);
   return value;
 }
+
+/** The value, checked; one that does not fit answers 422 with what is wrong. */
+export function parse<T>(
+  schema: {
+    safeParse(
+      v: unknown,
+    ):
+      | { success: true; data: T }
+      | { success: false; error: { issues: unknown } };
+  },
+  value: unknown,
+  what: string,
+): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new RejectedError(what, parsed.error.issues);
+  return parsed.data;
+}

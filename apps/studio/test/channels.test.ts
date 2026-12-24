@@ -257,7 +257,11 @@ describe("channel CRUD (FR-CH-1)", () => {
     const res = await a.app.inject({
       method: "PUT",
       url: `/api/channels/${c.id}`,
-      payload: input("crud-one", { name: "Renamed", language: "fr" }),
+      payload: input("crud-one", {
+        name: "Renamed",
+        language: "fr",
+        voice: { source: "library", engine: "kokoro", voice: "ff_siwis" },
+      }),
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
@@ -877,7 +881,12 @@ describe("without object storage", () => {
       const put = await bare.inject({
         method: "PUT",
         url: `/api/channels/${c.id}`,
-        payload: { ...c, id: undefined, archivedAt: undefined },
+        payload: {
+          ...c,
+          id: undefined,
+          archivedAt: undefined,
+          voiceVersionId: undefined,
+        },
       });
       expect(put.statusCode).toBe(503);
       const exp = await bare.inject({

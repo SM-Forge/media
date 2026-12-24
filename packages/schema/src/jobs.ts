@@ -12,11 +12,12 @@ export const JobKind = z.enum([
   "final",
   "publish_pack",
   "trend_scan",
+  "voice_test",
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
-/** The job kinds that run a pipeline step; `trend_scan` belongs to no video. */
-export const StepJobKind = JobKind.exclude(["trend_scan"]);
+/** The job kinds that run a pipeline step; a trend scan and a voice test belong to no video. */
+export const StepJobKind = JobKind.exclude(["trend_scan", "voice_test"]);
 export type StepJobKind = z.infer<typeof StepJobKind>;
 
 /** Queue payload of a step job; it is idempotent on (stepId, stepVersion). */
@@ -30,7 +31,15 @@ export type StepJobPayload = z.infer<typeof StepJobPayload>;
 export const ScanJobPayload = z.strictObject({ scanId: Id });
 export type ScanJobPayload = z.infer<typeof ScanJobPayload>;
 
-export const JobPayload = z.union([StepJobPayload, ScanJobPayload]);
+/** Queue payload of a test take of the Voice Lab (PRD FR-VO-7). */
+export const TakeJobPayload = z.strictObject({ takeId: Id });
+export type TakeJobPayload = z.infer<typeof TakeJobPayload>;
+
+export const JobPayload = z.union([
+  StepJobPayload,
+  ScanJobPayload,
+  TakeJobPayload,
+]);
 export type JobPayload = z.infer<typeof JobPayload>;
 
 const claimed = {
@@ -52,6 +61,11 @@ export const ClaimedJob = z.union([
     ...claimed,
     kind: z.literal("trend_scan"),
     scanId: Id,
+  }),
+  z.strictObject({
+    ...claimed,
+    kind: z.literal("voice_test"),
+    takeId: Id,
   }),
 ]);
 export type ClaimedJob = z.infer<typeof ClaimedJob>;

@@ -32,3 +32,4 @@ export {
   type InputContext,
 } from "./pipeline/inputs.js";
 export { TrendService, type ScanResult } from "./trends/service.js";
+export { VoiceService, type TakeResult } from "./voices/service.js";

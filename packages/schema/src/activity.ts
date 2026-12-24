@@ -77,16 +77,18 @@ export const WorkerStatus = z.strictObject({
 });
 export type WorkerStatus = z.infer<typeof WorkerStatus>;
 
-/** A job that has not finished: a step's, or a trend scan's. */
+/** A job that has not finished: a step's, a trend scan's, or a voice test's. */
 export const ActiveJob = z.strictObject({
   kind: JobKind,
-  channelId: Id,
-  channelName: z.string(),
+  /** Null for a voice test: a voice belongs to no channel. */
+  channelId: Id.nullable(),
+  channelName: z.string().nullable(),
   videoId: Id.nullable(),
   videoTitle: z.string().nullable(),
   stepId: Id.nullable(),
   stepVersion: z.number().int().min(1).nullable(),
   scanId: Id.nullable(),
+  takeId: Id.nullable(),
   /** `queued`: no worker has it yet; `paused`: a usage limit, until `retryAt`. */
   state: z.enum(["queued", "running", "paused"]),
   attempt: z.number().int().min(1).nullable(),
@@ -148,6 +150,10 @@ export const EventType = z.enum([
   "channel_archived",
   "channel_restored",
   "channel_deleted",
+  "voice_created",
+  "voice_version_saved",
+  "voice_deleted",
+  "voice_assigned",
   "library_item_added",
   "library_item_deleted",
   "global_auto_changed",
@@ -180,7 +186,9 @@ export const EventData = z.strictObject({
   on: z.boolean().optional(),
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
-  /** The name of a channel or a library item, which may be deleted since. */
+  /** The version of a named voice. */
+  version: z.number().int().min(1).optional(),
+  /** The name of a channel, a voice or a library item, which may be deleted since. */
   name: z.string().max(200).optional(),
 });
 export type EventData = z.infer<typeof EventData>;

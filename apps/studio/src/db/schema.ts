@@ -22,6 +22,7 @@ import {
   type JobKind,
   type JobPhase,
   type Mode as ModeT,
+  type Pace,
   type Platform,
   type StepFailure,
   type StepKind as StepKindT,
@@ -30,6 +31,8 @@ import {
   type TrendScanInput,
   type TrendSourceReport,
   type VoiceConfig,
+  type VoiceTakeStatus,
+  type VoiceTestOutput,
 } from "@media/schema";
 import { sql } from "drizzle-orm";
 import {
@@ -96,6 +99,33 @@ export const settings = pgTable(
   (t) => [check("settings_single_row", sql`${t.id} = 1`)],
 );
 
+/** A voice the owner saved (PRD FR-VO-8). */
+export const voice = pgTable("voice", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  language: languageEnum("language").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** One version of a voice; a version never changes, a better take is a new one. */
+export const voiceVersion = pgTable(
+  "voice_version",
+  {
+    id: id(),
+    voiceId: uuid("voice_id")
+      .notNull()
+      .references(() => voice.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    config: jsonb("config").$type<VoiceConfig>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("voice_version_identity").on(t.voiceId, t.version),
+    check("voice_version_positive", sql`${t.version} >= 1`),
+  ],
+);
+
 export const channel = pgTable("channel", {
   id: id(),
   slug: text("slug").notNull().unique(),
@@ -106,6 +136,10 @@ export const channel = pgTable("channel", {
   styleMd: text("style_md").notNull().default(""),
   ctaKeyword: text("cta_keyword").notNull(),
   voice: jsonb("voice").$type<VoiceConfig>().notNull(),
+  /** The saved version `voice` is a copy of; null for a voice of its own. */
+  voiceVersionId: uuid("voice_version_id").references(() => voiceVersion.id, {
+    onDelete: "restrict",
+  }),
   avatar: jsonb("avatar").$type<ChannelAvatar | null>(),
   agentOrder: text("agent_order").array().$type<AgentId[]>().notNull(),
   defaultModes: jsonb("default_modes")
@@ -315,6 +349,41 @@ export const trendTopic = pgTable(
   ],
 );
 
+/**
+ * A test take of the Voice Lab (PRD FR-VO-7, TRD §7 `voice_test`). It goes
+ * with its audio, whose TTL is 14 days.
+ */
+export const voiceTake = pgTable(
+  "voice_take",
+  {
+    id: id(),
+    voiceId: uuid("voice_id").references(() => voice.id, {
+      onDelete: "set null",
+    }),
+    language: languageEnum("language").notNull(),
+    text: text("text").notNull(),
+    config: jsonb("config").$type<VoiceConfig>().notNull(),
+    pace: jsonb("pace").$type<Pace>().notNull(),
+    status: text("status").$type<VoiceTakeStatus>().notNull().default("queued"),
+    output: jsonb("output").$type<VoiceTestOutput>(),
+    failure: jsonb("failure").$type<StepFailure>(),
+    /** SHA-256 of `speechKey`: takes that share it share their speech. */
+    speechKey: text("speech_key").notNull(),
+    audioAssetId: uuid("audio_asset_id").references(() => asset.id, {
+      onDelete: "cascade",
+    }),
+    speechAssetId: uuid("speech_asset_id").references(() => asset.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("voice_take_created_idx").on(t.createdAt),
+    index("voice_take_speech_idx").on(t.speechKey),
+  ],
+);
+
 /** A worker the Studio has heard from (FR-UI-3): one row per runtime. */
 export const worker = pgTable("worker", {
   id: text("id").primaryKey(),
@@ -336,6 +405,9 @@ export const jobRun = pgTable(
     scanId: uuid("scan_id")
       .unique()
       .references(() => trendScan.id, { onDelete: "cascade" }),
+    takeId: uuid("take_id")
+      .unique()
+      .references(() => voiceTake.id, { onDelete: "cascade" }),
     workerId: text("worker_id")
       .notNull()
       .references(() => worker.id, { onDelete: "cascade" }),
@@ -349,7 +421,7 @@ export const jobRun = pgTable(
   (t) => [
     check(
       "job_run_one_subject",
-      sql`(${t.stepId} IS NULL) <> (${t.scanId} IS NULL)`,
+      sql`num_nonnulls(${t.stepId}, ${t.scanId}, ${t.takeId}) = 1`,
     ),
   ],
 );

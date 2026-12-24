@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ChannelAvatar } from "./avatar.js";
+import { VoiceSettings } from "./voice-settings.js";
 import {
   AgentId,
   AssetKind,
@@ -46,6 +47,8 @@ export const VoiceConfig = z.discriminatedUnion("source", [
     source: z.literal("library"),
     engine: z.string().min(1),
     voice: z.string().min(1),
+    /** FR-VO-7; without them, the voice as it was before v1.2. */
+    settings: VoiceSettings.optional(),
   }),
   z.strictObject({
     source: z.literal("clone"),
@@ -57,6 +60,7 @@ export const VoiceConfig = z.discriminatedUnion("source", [
      * owner's timbre; `clone` speaks with the owner's clone directly.
      */
     delivery: z.enum(CLONE_DELIVERIES).optional(),
+    settings: VoiceSettings.optional(),
   }),
 ]);
 export type VoiceConfig = z.infer<typeof VoiceConfig>;
@@ -114,6 +118,8 @@ export type ChannelInput = z.infer<typeof ChannelInput>;
 export const Channel = ChannelInput.extend({
   id: Id,
   archivedAt: z.iso.datetime().nullable(),
+  /** The saved version `voice` comes from (FR-VO-8); null: a voice set on the channel only. */
+  voiceVersionId: Id.nullable(),
 });
 export type Channel = z.infer<typeof Channel>;
 
@@ -153,6 +159,14 @@ export const ChannelExport = z.strictObject({
   version: z.literal(1),
   exportedAt: z.iso.datetime(),
   channel: ChannelInput.extend({ id: Id }),
+  /** The named voice the channel uses (FR-VO-8); its settings are in `channel.voice`. */
+  namedVoice: z
+    .strictObject({
+      name: z.string().min(1).max(60),
+      version: z.number().int().min(1),
+    })
+    .nullable()
+    .default(null),
   libraryItems: z.array(ExportedLibraryItem),
   assets: z.array(ExportedAsset),
 });

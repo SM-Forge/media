@@ -138,6 +138,9 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
   no assets. Retries and usage-limit pauses work as for steps (§6).
+- A `voice_test` job (PRD FR-VO-7) belongs to no channel either: its claim
+  carries `takeId`. It is queued before the jobs that wait. Every failure uses
+  the retries, because no agent takes part.
 - On `complete`, the Studio HEADs every asset in `assetIds`. A missing object
   or a size mismatch rejects the completion.
 - The worker never holds R2 credentials.
@@ -164,6 +167,15 @@ The owner's side of the same facts:
 | `DELETE /api/comments/:id`        | Deletes it                                                                                                                                                                            |
 | `POST /api/steps/:id/cancel`      | Stops the step's job (§6)                                                                                                                                                             |
 | `POST /api/scans/:id/cancel`      | Stops a trend scan; a new one can start at once                                                                                                                                       |
+| `GET /api/voices`                 | The named voices (FR-VO-8): their versions, and the channels that use each one                                                                                                        |
+| `POST /api/voices`                | Saves a voice: `{name, language, voice}`; its settings are version 1                                                                                                                  |
+| `POST /api/voices/:id/versions`   | `{voice}`: the next version; `409` when nothing changed. A version never changes, and no channel changes by itself                                                                    |
+| `PATCH /api/voices/:id`           | `{name}`                                                                                                                                                                              |
+| `DELETE /api/voices/:id`          | `409` while a channel uses it                                                                                                                                                         |
+| `PUT /api/channels/:id/voice`     | `{versionId}`: the channel speaks with this version, which must be in its language                                                                                                    |
+| `GET /api/voice-takes`            | The latest 50 test takes of the Voice Lab (FR-VO-7)                                                                                                                                   |
+| `POST /api/voice-takes`           | `{language, text, voice, voiceId?}`, up to 400 characters: a test take, spoken without a video                                                                                        |
+| `DELETE /api/voice-takes/:id`     | Deletes a take and its audio; one that is not finished is stopped                                                                                                                     |
 
 The browser uses the same pattern: `GET /api/assets/:id/url` for playback
 (Remotion Player, downloads) and `POST /api/assets` for owner uploads
@@ -284,21 +296,24 @@ Every scene exports:
 
 ## 5. Data model (Drizzle; key fields only)
 
-| Table           | Key fields                                                                                                                                                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`      | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                 |
-| `channel`       | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
-| `library_item`  | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                     |
-| `video`         | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                          |
-| `video_comment` | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                       |
-| `step`          | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                 |
-| `asset`         | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                |
-| `trend_scan`    | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                               |
-| `trend_topic`   | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                    |
-| `worker`        | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                   |
-| `job_run`       | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                   |
-| `event`         | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                    |
-| pg-boss schema  | Managed by pg-boss; job payload = `{stepId, stepVersion}`, or `{scanId}` for a trend scan                                                                                                                                                                 |
+| Table           | Key fields                                                                                                                                                                                                                                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`      | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                                                                                   |
+| `channel`       | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
+| `library_item`  | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                       |
+| `video`         | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                                                                                            |
+| `video_comment` | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                         |
+| `step`          | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                                                                                   |
+| `asset`         | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                  |
+| `voice`         | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                             |
+| `voice_version` | `id`, `voice_id`, `version`, `config jsonb` (a `VoiceConfig`; never changed). Unique on `(voice_id, version)`                                                                                                                                                                                                               |
+| `voice_take`    | A test take: `id`, `voice_id null`, `language`, `text`, `config jsonb`, `pace jsonb`, `status (queued\|running\|done\|failed)`, `output jsonb`, `failure jsonb`, `speech_key`, `audio_asset_id null`, `speech_asset_id null`                                                                                                |
+| `trend_scan`    | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                                                                                                 |
+| `trend_topic`   | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                                                                                      |
+| `worker`        | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                                                                                     |
+| `job_run`       | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null`, `take_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                                                                     |
+| `event`         | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                                                                                      |
+| pg-boss schema  | Managed by pg-boss; job payload = `{stepId, stepVersion}`, `{scanId}` for a trend scan, or `{takeId}` for a voice test                                                                                                                                                                                                      |
 
 - An event is written in the transaction of the change it is about. `data`
   has a fixed list of fields (a reason code, an attempt, a time, a count, a
@@ -407,6 +422,36 @@ runs with `HF_HUB_OFFLINE=1`, so it never downloads or changes a model
 (SEC-1). The project overrides Chatterbox's exact pins that carry known
 advisories (torch, torchaudio, Pillow, transformers, diffusers, safetensors)
 and excludes Gradio, which only Chatterbox's demo apps use.
+
+Voice settings (V12-07a, FR-VO-7): `VoiceConfig.settings` in
+`packages/schema/src/voice-settings.ts`, all optional. A voice without one
+sounds as it did before. The Studio and the worker refuse a setting the voice
+does not have (`SETTINGS_OF`) and a value outside `VOICE_RANGES`.
+
+| Setting             | Voices          | What it changes                                                                                               |
+| ------------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `speed`             | all             | Kokoro's speed; `atempo` for a direct clone. It replaces the fit to the channel's pace                        |
+| `pauseMs`           | all             | The gap the polish chain cuts to (default 200 ms)                                                             |
+| `warmth`, `clarity` | all             | 1.5 dB per step around 250 Hz, 1.25 dB per step around 3.5 kHz, on top of the chain's own EQ                  |
+| `noiseReduction`    | all             | `afftdn` strength in dB (default 12, never 0)                                                                 |
+| `words`             | all             | Whole words, in any case, spoken as the owner spells them; they win over the lexicons. Captions do not change |
+| `reference`         | clones          | The one sample the reference clip comes from                                                                  |
+| `baseVoice`         | native delivery | The Kokoro voice under the owner's timbre (default `am_michael`)                                              |
+| `expressiveness`    | direct clone    | Chatterbox `exaggeration`, 0.2–0.8 (50 is its default, 0.5)                                                   |
+| `stability`         | direct clone    | Chatterbox `temperature`, 1.1–0.5 (50 is its default, 0.8)                                                    |
+| `seed`              | direct clone    | Another take with the same settings (default 0)                                                               |
+
+`voice_test` (V12-07a) speaks a text of at most 400 characters through the
+same code as the `voice` job (`speakTake`), without word timings or lip sync.
+It uploads two `voice_take` assets: the polished take, and the speech before
+the polish. `speechKey` names everything the speech depends on; a new take
+with the key of an earlier one gets that speech in its input and only runs
+the polish again, so a change of tone takes seconds with a clone too. A take
+is fitted to the pace of the channel that uses the voice, or to the default
+one. `loudnorm` cannot raise a take of a second or two whose peaks are at the
+ceiling, so a take that misses the target gets gain and a limiter afterwards.
+Test takes expire with their audio, after 14 days; a failed take, which
+has none, is deleted at the same age by the daily job.
 
 `trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:

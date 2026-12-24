@@ -4,6 +4,7 @@ import { VoiceConfig } from "./channel.js";
 import { Id, Language } from "./common.js";
 import type { ScriptOutput } from "./steps.js";
 import { CaptionWord } from "./storyboard.js";
+import { settingsIssues } from "./voice-settings.js";
 
 /**
  * PRD FR-VO-2: what the polish chain must reach. Gaps are silences between
@@ -47,19 +48,24 @@ export function paceFromStyle(styleMd: string): Pace | undefined {
 }
 
 /** TRD §7: the voice job reads the approved script with the channel's voice. */
-export const VoiceInput = z.strictObject({
-  language: Language,
-  /** The narration: the script's sections in order, the chosen hook first. */
-  text: z.string().min(1).max(10_000),
-  voice: VoiceConfig,
-  comment: z.string().nullable(),
-  /** The channel has an avatar: lip-sync the take too (FR-AV-1, V11-02b). */
-  lipSync: z.boolean().optional(),
-  /** The speaking rate to fit the take to (V1-29a); none: Kokoro's own. */
-  pace: Pace.optional(),
-  /** Word indexes (in `text`) where a script section starts: a beat goes before each (V1-29a). */
-  beats: z.array(z.number().int().positive()).optional(),
-});
+export const VoiceInput = z
+  .strictObject({
+    language: Language,
+    /** The narration: the script's sections in order, the chosen hook first. */
+    text: z.string().min(1).max(10_000),
+    voice: VoiceConfig,
+    comment: z.string().nullable(),
+    /** The channel has an avatar: lip-sync the take too (FR-AV-1, V11-02b). */
+    lipSync: z.boolean().optional(),
+    /** The speaking rate to fit the take to (V1-29a); none: Kokoro's own. */
+    pace: Pace.optional(),
+    /** Word indexes (in `text`) where a script section starts: a beat goes before each (V1-29a). */
+    beats: z.array(z.number().int().positive()).optional(),
+  })
+  .superRefine((input, ctx) => {
+    for (const { path, message } of settingsIssues(input.voice, input.language))
+      ctx.addIssue({ code: "custom", path: ["voice", ...path], message });
+  });
 export type VoiceInput = z.infer<typeof VoiceInput>;
 
 /** The narration of a script: its sections in order (the hook section holds the chosen hook). */
@@ -78,6 +84,26 @@ export function narrationBeats(script: ScriptOutput): number[] {
   return [...new Set(beats)];
 }
 
+/** How a polished take misses {@link VOICE_TARGETS}. */
+export function takeIssues(take: {
+  integratedLufs: number;
+  longestGapMs: number;
+}): { path: string[]; message: string }[] {
+  const { integratedLufs, lufsTolerance, maxGapMs } = VOICE_TARGETS;
+  const issues = [];
+  if (Math.abs(take.integratedLufs - integratedLufs) > lufsTolerance)
+    issues.push({
+      path: ["integratedLufs"],
+      message: `the take is at ${take.integratedLufs} LUFS; the target is ${integratedLufs} ±${lufsTolerance}`,
+    });
+  if (take.longestGapMs > maxGapMs)
+    issues.push({
+      path: ["longestGapMs"],
+      message: `a gap of ${take.longestGapMs} ms is left; gaps must be ≤ ${maxGapMs} ms`,
+    });
+  return issues;
+}
+
 /** PRD FR-VO-2, FR-VO-5: the polished take, its measurements, and word-level timestamps for captions. */
 export const VoiceOutput = z
   .strictObject({
@@ -94,19 +120,8 @@ export const VoiceOutput = z
     mouthCues: z.array(MouthCue).optional(),
   })
   .superRefine((v, ctx) => {
-    const { integratedLufs, lufsTolerance, maxGapMs } = VOICE_TARGETS;
-    if (Math.abs(v.integratedLufs - integratedLufs) > lufsTolerance)
-      ctx.addIssue({
-        code: "custom",
-        path: ["integratedLufs"],
-        message: `the take is at ${v.integratedLufs} LUFS; the target is ${integratedLufs} ±${lufsTolerance}`,
-      });
-    if (v.longestGapMs > maxGapMs)
-      ctx.addIssue({
-        code: "custom",
-        path: ["longestGapMs"],
-        message: `a gap of ${v.longestGapMs} ms is left; gaps must be ≤ ${maxGapMs} ms`,
-      });
+    for (const issue of takeIssues(v))
+      ctx.addIssue({ code: "custom", ...issue });
     let previousEnd = 0;
     v.words.forEach((w, i) => {
       if (

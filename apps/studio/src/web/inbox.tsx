@@ -258,7 +258,10 @@ export function InboxPage() {
                 ) : (
                   <ul className="rows">
                     {jobs.map((j) => (
-                      <li key={j.stepId ?? j.scanId} className="row row-job">
+                      <li
+                        key={j.stepId ?? j.scanId ?? j.takeId}
+                        className="row row-job"
+                      >
                         <span className="row-text">
                           <b>
                             {j.videoId ? (
@@ -268,17 +271,20 @@ export function InboxPage() {
                               >
                                 {j.videoTitle}
                               </Link>
-                            ) : (
+                            ) : j.channelId ? (
                               <Link
                                 to="/topics"
                                 search={{ channel: j.channelId }}
                               >
                                 Topics for {j.channelName}
                               </Link>
+                            ) : (
+                              "Voice Lab"
                             )}
                           </b>
                           <small>
-                            {j.channelName} · {jobName(j)}
+                            {j.channelName && `${j.channelName} · `}
+                            {jobName(j)}
                             {(j.stepVersion ?? 1) > 1 && ` v${j.stepVersion}`}
                           </small>
                         </span>
