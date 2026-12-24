@@ -198,6 +198,36 @@ export const StoryboardOutput = z.strictObject({
 });
 export type StoryboardOutput = z.infer<typeof StoryboardOutput>;
 
+/**
+ * What the storyboard agent answers. The CLIs' strict structured-output mode
+ * makes every property required (`cliJsonSchema`), so an optional field there
+ * is one the agent must fill. This schema keeps only the fields it should:
+ * the presenter's pose and expression on every scene when the presenter is on
+ * screen, and none otherwise; no music, which the prompt leaves out. The
+ * answer is a StoryboardOutput, and passes `storyboardOutputFor` too.
+ */
+export function storyboardAgentOutputFor(
+  input: StoryboardInput,
+  resolve?: SceneResolver,
+) {
+  const scene = input.presenter
+    ? PlannedScene.extend({
+        presenter: z.strictObject({
+          pose: PresenterPose,
+          expression: Expression,
+        }),
+      })
+    : PlannedScene.omit({ presenter: true });
+  return StoryboardOutput.extend({
+    plan: StoryboardPlan.omit({ music: true }).extend({
+      scenes: z.array(scene).min(1),
+    }),
+  }).superRefine((output, ctx) => {
+    for (const issue of planIssues(output, input, resolve))
+      ctx.addIssue({ code: "custom", ...issue });
+  });
+}
+
 /** The storyboard schema for this input: the shape plus every plan rule (scene checks need the resolver). */
 export function storyboardOutputFor(
   input: StoryboardInput,
