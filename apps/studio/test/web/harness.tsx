@@ -130,6 +130,11 @@ export async function type(
   element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   value: string,
 ): Promise<void> {
+  // Like a user, pick an option only once it is there: lists load on their own.
+  if (element instanceof HTMLSelectElement)
+    await until(() =>
+      expect([...element.options].map((o) => o.value)).toContain(value),
+    );
   const proto = Object.getPrototypeOf(element) as object;
   const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
   await act(async () => {

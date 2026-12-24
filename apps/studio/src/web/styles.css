@@ -450,12 +450,12 @@ main {
 .page-head .actions {
   flex: none;
 }
-.page :is(p, li, td) a:not(.btn) {
+.page :is(p, li, td) a:not(.btn, .row, .event) {
   text-decoration: underline;
   text-decoration-color: var(--line-3);
   text-underline-offset: 2px;
 }
-.page :is(p, li, td) a:not(.btn):hover {
+.page :is(p, li, td) a:not(.btn, .row, .event):hover {
   text-decoration-color: currentColor;
 }
 
@@ -949,6 +949,292 @@ td:last-child:has(.btn) {
 .toast-text small {
   overflow-wrap: anywhere;
 }
+/* ── Cards, rows and jobs (Inbox) ── */
+.columns {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.columns > div {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+  overflow: hidden;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.card-head h2 {
+  margin: 0;
+  font-size: 13px;
+}
+.card-head .actions {
+  margin-left: auto;
+}
+.card-note {
+  margin: 0;
+  padding: 16px;
+  color: var(--fg-3);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 0 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+.metric {
+  padding: 14px 18px 16px;
+}
+.metric + .metric {
+  border-left: 1px solid var(--line);
+}
+.metric dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.metric dd {
+  margin: 6px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.metric small {
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows > li + li {
+  border-top: 1px solid var(--line);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+a.row:hover {
+  background: rgb(var(--ink) / 0.03);
+}
+.row-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.row-text b {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-text b a:hover {
+  text-decoration: underline;
+}
+.row-text small {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.row-job {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.job {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+}
+.job-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+}
+.job + table,
+.job + .job {
+  margin-top: 12px;
+}
+progress {
+  flex-basis: 100%;
+  height: 3px;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(var(--ink) / 0.08);
+  appearance: none;
+}
+progress::-webkit-progress-bar {
+  border-radius: 3px;
+  background: rgb(var(--ink) / 0.08);
+}
+progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.3s var(--ease);
+}
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fg-3);
+}
+.dot-idle {
+  background: var(--green);
+}
+.dot-busy {
+  background: var(--blue);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.dot-offline {
+  background: var(--red);
+}
+.worker-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 10px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.worker-state:hover {
+  color: var(--fg);
+}
+.mono {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 16px;
+  text-align: center;
+}
+.nav .count {
+  margin-left: auto;
+}
+
+/* ── Events (activity log and notification centre) ── */
+.events ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.events h4 {
+  margin: 0;
+  padding: 14px 16px 6px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+.event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 16px;
+  color: var(--fg-2);
+}
+.event:hover {
+  background: rgb(var(--ink) / 0.04);
+}
+.event-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: rgb(var(--ink) / 0.05);
+}
+.event-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  color: var(--fg);
+}
+.event-text small,
+.event time {
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.event-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event.unread .event-text > span {
+  font-weight: 600;
+}
+.event.unread::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.bell {
+  position: relative;
+}
+.bell .count {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+}
+.overlay.popover {
+  justify-content: flex-end;
+  padding: 50px 14px 20px;
+  background: none;
+}
+.notifications {
+  width: 400px;
+  max-height: min(620px, 100%);
+}
+.notifications .card-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-pop);
+}
+
 @keyframes fade {
   from {
     opacity: 0;

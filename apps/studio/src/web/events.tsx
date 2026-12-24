@@ -1,0 +1,226 @@
+import {
+  STEP_LABELS,
+  type EventType,
+  type StepKind,
+  type StudioEvent,
+} from "@media/schema";
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { Icon, type IconName } from "./icons.js";
+import { AGENT_LABELS, FAILURE_LABELS } from "./labels.js";
+import { clock, dayLabel, moment } from "./live.js";
+
+const ICONS: Partial<Record<EventType, IconName>> = {
+  video_created: "film",
+  video_done: "check",
+  video_rejected: "x",
+  job_started: "bolt",
+  attempt_failed: "warning",
+  gate_opened: "eye",
+  step_auto_approved: "check",
+  step_approved: "check",
+  step_cancelled: "stop",
+  step_failed: "alert",
+  usage_limit: "clock",
+  scan_started: "radar",
+  scan_done: "radar",
+  scan_paused: "clock",
+  scan_failed: "alert",
+  scan_cancelled: "stop",
+  topic_dismissed: "x",
+  library_item_added: "layers",
+  library_item_deleted: "layers",
+  global_auto_changed: "bolt",
+  storage_high: "warning",
+};
+const iconOf = (type: EventType): IconName =>
+  ICONS[type] ?? (type.startsWith("channel_") ? "broadcast" : "sliders");
+
+const inSentence = (kind: StepKind) => STEP_LABELS[kind].toLowerCase();
+const gigabytes = (bytes: number) => (bytes / 1e9).toFixed(1);
+
+/** Who did it (FR-UI-4). */
+export function actorOf(e: StudioEvent): string {
+  switch (e.actor) {
+    case "owner":
+      return "You";
+    case "agent":
+      return e.agent ? AGENT_LABELS[e.agent] : "An agent";
+    case "worker":
+      return "The worker";
+    case "system":
+      return "The Studio";
+  }
+}
+
+/** What happened, in one plain sentence. */
+export function sentence(e: StudioEvent): string {
+  const { data } = e;
+  const step = e.stepKind ? inSentence(e.stepKind) : "topic scan";
+  const who = actorOf(e);
+  const why = data.reason ? `: ${FAILURE_LABELS[data.reason]}` : "";
+  const name = data.name ?? e.channelName ?? "";
+  switch (e.type) {
+    case "video_created":
+      return "You started the video";
+    case "video_done":
+      return "The video is finished";
+    case "video_rejected":
+      return `You rejected the video at its ${step}`;
+    case "job_started":
+      return `The worker started the ${step}${(data.attempt ?? 1) > 1 ? `, attempt ${data.attempt}` : ""}`;
+    case "attempt_failed":
+      return `The ${step} did not work${why}. It is tried again`;
+    case "gate_opened":
+      return `The ${step} is waiting for you`;
+    case "step_auto_approved":
+      return `The ${step} passed its gate by itself`;
+    case "step_approved":
+      return `You approved the ${step}`;
+    case "step_edited":
+      return `You edited the ${step}`;
+    case "step_regenerated":
+      return `You asked for a new ${step}`;
+    case "step_retried":
+      return `You started the ${step} again`;
+    case "step_cancelled":
+    case "scan_cancelled":
+      return `You stopped the ${step}`;
+    case "step_failed":
+    case "scan_failed":
+      return `The ${step} failed${why}`;
+    case "step_mode_changed":
+      return `You set the ${step} to ${data.mode ?? "the channel's own mode"}`;
+    case "usage_limit":
+    case "scan_paused":
+      return `The ${step} is paused${data.retryAt ? ` until ${moment(data.retryAt)}` : ""}: ${FAILURE_LABELS.usage_limit}`;
+    case "scan_started":
+      return `${who} started a topic scan`;
+    case "scan_done":
+      return `The topic scan found ${data.topics === 1 ? "1 topic" : `${data.topics ?? 0} topics`}`;
+    case "topic_dismissed":
+      return "You dismissed a topic";
+    case "channel_created":
+      return `You created the channel ${name}`;
+    case "channel_imported":
+      return `You imported the channel ${name}`;
+    case "channel_updated":
+      return `You changed the channel ${name}`;
+    case "channel_archived":
+      return `You archived the channel ${name}`;
+    case "channel_restored":
+      return `You restored the channel ${name}`;
+    case "channel_deleted":
+      return `You deleted the channel ${name}`;
+    case "library_item_added":
+      return `You added ${name} to the library`;
+    case "library_item_deleted":
+      return `You deleted ${name} from the library`;
+    case "global_auto_changed":
+      return `You turned global auto ${data.on ? "on" : "off"}`;
+    case "storage_high":
+      return `The storage is almost full: ${gigabytes(data.bytes ?? 0)} GB used`;
+  }
+}
+
+/** Who did it, unless the sentence starts with it. */
+const by = (e: StudioEvent) =>
+  sentence(e).startsWith(`${actorOf(e)} `) ? undefined : actorOf(e);
+
+/** The page that shows what the event is about. */
+function EventLink({
+  event: e,
+  className,
+  onClick,
+  children,
+}: {
+  event: StudioEvent;
+  className: string;
+  onClick?: (() => void) | undefined;
+  children: ReactNode;
+}) {
+  const props = { className, onClick, children };
+  if (e.videoId)
+    return (
+      <Link {...props} to="/videos/$videoId" params={{ videoId: e.videoId }} />
+    );
+  if (e.type.startsWith("library_"))
+    return (
+      <Link
+        {...props}
+        to="/library"
+        search={e.channelId ? { channel: e.channelId } : {}}
+      />
+    );
+  if (e.channelId && /^(scan|topic)_/.test(e.type))
+    return <Link {...props} to="/topics" search={{ channel: e.channelId }} />;
+  if (e.channelId)
+    return (
+      <Link
+        {...props}
+        to="/channels/$channelId"
+        params={{ channelId: e.channelId }}
+      />
+    );
+  if (e.type === "global_auto_changed")
+    return <Link {...props} to="/settings" />;
+  return <Link {...props} to="/activity" search={{}} />;
+}
+
+/** Events by day, newest first; each one opens what it is about. */
+export function EventList({
+  events,
+  unread = false,
+  onOpen,
+}: {
+  events: readonly StudioEvent[];
+  /** Marks the ones not read yet: for the notification centre. */
+  unread?: boolean;
+  onOpen?: (event: StudioEvent) => void;
+}) {
+  const now = new Date();
+  const days = new Map<string, StudioEvent[]>();
+  for (const e of events) {
+    const day = dayLabel(e.at, now);
+    days.set(day, [...(days.get(day) ?? []), e]);
+  }
+  return (
+    <div className="events">
+      {[...days].map(([day, list]) => (
+        <section key={day} aria-label={day}>
+          <h4>{day}</h4>
+          <ul>
+            {list.map((e) => (
+              <li key={e.id}>
+                <EventLink
+                  event={e}
+                  className={unread && !e.read ? "event unread" : "event"}
+                  onClick={onOpen && (() => onOpen(e))}
+                >
+                  <span className="event-icon">
+                    <Icon name={iconOf(e.type)} size={13} />
+                  </span>
+                  <span className="event-text">
+                    <span>
+                      {sentence(e)}
+                      {(e.stepVersion ?? 1) > 1 && (
+                        <span className="muted"> (v{e.stepVersion})</span>
+                      )}
+                    </span>
+                    <small>
+                      {[by(e), e.videoTitle, e.channelName]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                  {unread && !e.read && <span className="sr-only">Unread</span>}
+                  <time dateTime={e.at}>{clock(e.at)}</time>
+                </EventLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

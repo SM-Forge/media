@@ -1,0 +1,160 @@
+import {
+  PHASE_LABELS,
+  STEP_LABELS,
+  type ActiveJob,
+  type StudioStatus,
+  type WorkerStatus,
+} from "@media/schema";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useApi } from "./api.js";
+import { Icon } from "./icons.js";
+import { AGENT_LABELS } from "./labels.js";
+import { duration, moment, useNow, useStatus } from "./live.js";
+import { useUi } from "./ui.js";
+
+/** The unfinished jobs that match, as the Studio last said. */
+export function useJobs(match: (job: ActiveJob) => boolean): ActiveJob[] {
+  return useStatus().data?.jobs.filter(match) ?? [];
+}
+
+export const jobName = (job: ActiveJob) =>
+  job.kind === "trend_scan" ? "Topic scan" : STEP_LABELS[job.kind];
+
+const RUNTIMES: Record<string, string> = {
+  "macos-gpu": "Mac",
+  "linux-cpu": "Linux",
+};
+export const workerName = (w: WorkerStatus) =>
+  (w.runtime && RUNTIMES[w.runtime]) ?? "Worker";
+
+/** The workers in one word, for the sidebar and a job that waits. */
+export function workersState(
+  status: StudioStatus | undefined,
+): "busy" | "idle" | "offline" | "none" | undefined {
+  if (!status) return undefined;
+  const states = new Set(status.workers.map((w) => w.state));
+  return (
+    (["busy", "idle", "offline"] as const).find((s) => states.has(s)) ?? "none"
+  );
+}
+
+/** What a job is doing, for how long, and how to stop it (FR-PL-10). */
+export function JobLine({ job }: { job: ActiveJob }) {
+  const workers = workersState(useStatus().data);
+  return (
+    <div className="job">
+      <div className="job-text">
+        {job.state === "running" ? (
+          <Running job={job} />
+        ) : job.state === "paused" ? (
+          <span>
+            Paused{job.retryAt && ` until ${moment(job.retryAt)}`}: every agent
+            reached its usage limit. It resumes by itself.
+          </span>
+        ) : (
+          <span>
+            {workers === "offline" || workers === "none"
+              ? "Waiting: no worker is connected"
+              : "Waiting for the worker"}
+          </span>
+        )}
+      </div>
+      <StopJob job={job} />
+    </div>
+  );
+}
+
+function Running({ job }: { job: ActiveJob }) {
+  const now = useNow();
+  return (
+    <>
+      <span>
+        {job.phase ? PHASE_LABELS[job.phase] : "Started"}
+        {job.phase === "working" && job.agent && (
+          <> ({AGENT_LABELS[job.agent]})</>
+        )}
+        {job.percent !== null && <>, {job.percent} %</>}
+      </span>
+      {job.startedAt && (
+        <span className="muted">
+          {duration(now - Date.parse(job.startedAt))}
+        </span>
+      )}
+      {(job.attempt ?? 1) > 1 && (
+        <span className="muted">attempt {job.attempt}</span>
+      )}
+      {job.percent !== null && (
+        <progress
+          max={100}
+          value={job.percent}
+          aria-label={`${jobName(job)} progress`}
+        />
+      )}
+    </>
+  );
+}
+
+function StopJob({ job }: { job: ActiveJob }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { confirm, toast } = useUi();
+  const name = jobName(job).toLowerCase();
+  const refresh = () =>
+    Promise.all(
+      ["status", "video", "videos", "topics", "notifications", "events"].map(
+        (key) => queryClient.invalidateQueries({ queryKey: [key] }),
+      ),
+    );
+  const again = useMutation({
+    mutationFn: async () => {
+      if (job.stepId) await api.retryStep(job.stepId);
+      else await api.scanTopics(job.channelId);
+    },
+    onSettled: refresh,
+    onError: (error) =>
+      toast({
+        kind: "error",
+        text: `The ${name} did not start again`,
+        detail: error.message,
+      }),
+  });
+  const stop = useMutation({
+    mutationFn: async () => {
+      if (job.stepId) await api.cancelStep(job.stepId);
+      else await api.cancelScan(job.scanId!);
+    },
+    onSettled: refresh,
+    onSuccess: () =>
+      toast({
+        text: `The ${name} is stopped`,
+        detail: job.videoTitle ?? job.channelName,
+        action: { label: "Start again", run: () => again.mutate() },
+      }),
+    onError: (error) =>
+      toast({
+        kind: "error",
+        text: `The ${name} did not stop`,
+        detail: error.message,
+      }),
+  });
+  const ask = async () => {
+    const yes = await confirm({
+      title: `Stop the ${name}?`,
+      body: "What it made so far is lost. You can start it again when you want.",
+      confirm: "Yes, stop it",
+    });
+    if (yes) stop.mutate();
+  };
+  return (
+    <button
+      type="button"
+      className="btn sm"
+      disabled={stop.isPending}
+      aria-label={`Stop the ${name}${job.videoTitle ? ` of ${job.videoTitle}` : ""}`}
+      onClick={() => void ask()}
+    >
+      <Icon name="stop" size={11} />
+      Stop
+    </button>
+  );
+}
