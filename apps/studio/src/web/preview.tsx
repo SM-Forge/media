@@ -45,6 +45,7 @@ import {
   type Playback,
 } from "./playback.js";
 import { downloadName } from "./publish-pack.js";
+import { Skeleton } from "./skeleton.js";
 import { Facts, sceneName, sceneText } from "./step-views.js";
 import { useAssetUrl } from "./assets.js";
 
@@ -129,7 +130,7 @@ function Monitor({
   const [zones, toggleZones] = useRemembered("safe-zones", false);
   return (
     <div className="player-wrap">
-      <div className="monitor">
+      <div className="monitor still">
         <div className="screen">
           {screen}
           {zones && <SafeZones zone={zone} />}
@@ -155,7 +156,7 @@ function Monitor({
           </button>
         </Transport>
       </div>
-      <div className="player-side">{children}</div>
+      <div>{children}</div>
     </div>
   );
 }
@@ -189,12 +190,16 @@ function Scenes({
 }) {
   return (
     <>
-      <h3>Now playing</h3>
-      <NowPlaying playback={playback} storyboard={storyboard} />
-      <h3>
-        Scenes <span className="muted">{storyboard.scenes.length}</span>
-      </h3>
-      <SegmentList playback={playback} segments={sceneSegments(storyboard)} />
+      <section className="sub">
+        <h3>Now playing</h3>
+        <NowPlaying playback={playback} storyboard={storyboard} />
+      </section>
+      <section className="sub">
+        <h3>
+          Scenes <span className="muted">{storyboard.scenes.length}</span>
+        </h3>
+        <SegmentList playback={playback} segments={sceneSegments(storyboard)} />
+      </section>
     </>
   );
 }
@@ -292,7 +297,7 @@ export function Preview({
         <Problems error={audio.error} />
       </div>
     );
-  if (!audio.data || !inputProps) return null;
+  if (!audio.data || !inputProps) return <Skeleton shape="player" />;
   const { storyboard } = composed;
   return (
     <Monitor
@@ -397,27 +402,29 @@ export function FinalVideo({
         playback={playback}
         storyboard={storyboard}
       />
-      <h3>The file</h3>
-      <Facts
-        rows={[
-          ["Length", `${(final.durationMs / 1000).toFixed(1)} s`],
-          ["Format", "1080×1920, 30 fps, MP4 (H.264)"],
-          [
-            "Loudness",
-            `${final.integratedLufs} LUFS (target ${FINAL_SPEC.integratedLufs} ±${FINAL_SPEC.lufsTolerance})`,
-          ],
-          [
-            "Highest peak",
-            `${final.truePeakDb} dBTP (at most ${FINAL_SPEC.maxTruePeakDb})`,
-          ],
-        ]}
-      />
-      {download.data && (
-        <a className="btn" href={download.data}>
-          <Icon name="download" size={13} />
-          Download the MP4
-        </a>
-      )}
+      <section className="sub">
+        <h3>The file</h3>
+        <Facts
+          rows={[
+            ["Length", `${(final.durationMs / 1000).toFixed(1)} s`],
+            ["Format", "1080×1920, 30 fps, MP4 (H.264)"],
+            [
+              "Loudness",
+              `${final.integratedLufs} LUFS (target ${FINAL_SPEC.integratedLufs} ±${FINAL_SPEC.lufsTolerance})`,
+            ],
+            [
+              "Highest peak",
+              `${final.truePeakDb} dBTP (at most ${FINAL_SPEC.maxTruePeakDb})`,
+            ],
+          ]}
+        />
+        {download.data && (
+          <a className="btn" href={download.data}>
+            <Icon name="download" size={13} />
+            Download the MP4
+          </a>
+        )}
+      </section>
       {storyboard && <Scenes playback={playback} storyboard={storyboard} />}
     </Monitor>
   );

@@ -89,6 +89,7 @@ export function NewVideo({
         </p>
         <QueryState
           pending={channels.isPending}
+          shape="field"
           error={channels.error}
           retry={channels.refetch}
         />

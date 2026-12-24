@@ -65,6 +65,7 @@ export function ChannelPage() {
       <PageHead title="Channel" />
       <QueryState
         pending={channel.isPending}
+        shape="channel"
         error={channel.error}
         retry={channel.refetch}
       />
@@ -565,6 +566,7 @@ function ChannelVideos({
     return (
       <QueryState
         pending={videos.isPending}
+        shape="videoRows"
         error={videos.error}
         retry={videos.refetch}
       />

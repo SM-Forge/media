@@ -138,6 +138,7 @@ export function SceneCatalogue({
     return (
       <QueryState
         pending={channel.isPending}
+        shape="scenes"
         error={channel.error}
         retry={channel.refetch}
       />

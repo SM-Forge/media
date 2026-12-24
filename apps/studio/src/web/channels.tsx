@@ -95,6 +95,7 @@ export function ChannelCards({ archived }: { archived: boolean }) {
       <Problems error={restore.error} />
       <QueryState
         pending={channels.isPending}
+        shape="channels"
         error={channels.error}
         retry={channels.refetch}
       />

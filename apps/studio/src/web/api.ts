@@ -10,6 +10,7 @@ import {
   ChannelTopics,
   EventPage,
   Notifications,
+  NotificationsCleared,
   StudioStatus,
   SearchResults,
   SystemInfo,
@@ -155,6 +156,9 @@ export interface StudioApi {
   events(query?: Partial<EventQuery>): Promise<EventPage>;
   notifications(): Promise<Notifications>;
   readNotifications(which: NotificationsRead): Promise<Notifications>;
+  /** Every one up to this id. */
+  clearNotifications(upTo: number): Promise<NotificationsCleared>;
+  restoreNotifications(clearedAt: string): Promise<Notifications>;
   /** A version's output against the previous version's (FR-PL-7). */
   stepDiff(stepId: string): Promise<StepDiff>;
   /** FR-PL-9: a comment at a time of a preview or a final. */
@@ -466,6 +470,18 @@ export function createApi(
     notifications: () => json("/api/notifications", Notifications),
     readNotifications: (which) =>
       json("/api/notifications/read", Notifications, send("POST", which)),
+    clearNotifications: (upTo) =>
+      json(
+        "/api/notifications/clear",
+        NotificationsCleared,
+        send("POST", { upTo }),
+      ),
+    restoreNotifications: (clearedAt) =>
+      json(
+        "/api/notifications/restore",
+        Notifications,
+        send("POST", { clearedAt }),
+      ),
     stepDiff: (stepId) =>
       json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
     addComment: (stepId, comment) =>

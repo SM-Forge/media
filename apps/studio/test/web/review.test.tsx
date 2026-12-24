@@ -786,6 +786,12 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   });
   await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
   expect(document.querySelectorAll(".segments li")).toHaveLength(12);
+  // The video stays still; each of these titles stays until its part is over.
+  const parts = () =>
+    [...document.querySelectorAll(".still + div .sub > h3")].map(
+      (h) => h.textContent,
+    );
+  expect(parts()).toEqual(["Comments 0 open", "Now playing", "Scenes 12"]);
   expect(document.querySelectorAll(".scrub .seg")).toHaveLength(12);
   expect(alert()).toBeUndefined();
   const captions = () => document.querySelector("[data-caption-zone]");
@@ -834,6 +840,12 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   const final = (await latest(id, "final")).output as { videoAssetId: string };
   expect(mp4()!.src).toContain(final.videoAssetId);
   expect(text()).toContain("-1.4 dBTP (at most -1)");
+  expect(parts()).toEqual([
+    "Comments 0 open",
+    "The file",
+    "Now playing",
+    "Scenes 12",
+  ]);
   const { calls } = playable(mp4()!);
   await press("F", { shiftKey: true });
   await click(button("Full screen"));
@@ -898,6 +910,11 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
     "Three aliases, hours saved. Comment GATE.\n\n#git #devtips #terminal";
   expect(text()).toContain(`Instagram caption${caption.length} / 2200`);
   expect(text()).toContain("TikTok caption");
+  expect(parts()).toEqual([
+    "The files",
+    "Texts to paste",
+    "Hashtags and keyword",
+  ]);
   expect(text()).not.toContain("YouTube Shorts");
   await click(button("Copy the Instagram caption"));
   await until(() => expect(text()).toContain("Copied"));

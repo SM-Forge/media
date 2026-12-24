@@ -441,6 +441,7 @@ export function VoiceFields({
     <>
       <QueryState
         pending={voices.isPending}
+        shape="choices"
         error={voices.error}
         retry={voices.refetch}
       />

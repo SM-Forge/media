@@ -588,6 +588,8 @@ export const event = pgTable(
     data: jsonb("data").$type<EventData>().notNull().default({}),
     /** Only a notification can be unread (FR-NT-2). */
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** Out of the notification centre; the activity log still shows it. */
+    clearedAt: timestamp("cleared_at", { withTimezone: true }),
   },
   (t) => [
     index("event_video_idx").on(t.videoId, t.id),

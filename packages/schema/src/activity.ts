@@ -278,3 +278,18 @@ export const NotificationsRead = z.union([
   z.strictObject({ upTo: z.number().int().positive() }),
 ]);
 export type NotificationsRead = z.infer<typeof NotificationsRead>;
+
+/** Takes every notification up to an id out of the centre; the activity log keeps them. */
+export const NotificationsClear = z.strictObject({
+  upTo: z.number().int().positive(),
+});
+export type NotificationsClear = z.infer<typeof NotificationsClear>;
+/** Undoes one clear: its time says which. */
+export const NotificationsRestore = z.strictObject({
+  clearedAt: z.iso.datetime(),
+});
+export type NotificationsRestore = z.infer<typeof NotificationsRestore>;
+export const NotificationsCleared = Notifications.extend(
+  NotificationsRestore.shape,
+);
+export type NotificationsCleared = z.infer<typeof NotificationsCleared>;

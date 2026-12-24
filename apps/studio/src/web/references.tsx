@@ -176,6 +176,7 @@ export function ReferencesTab({
     return (
       <QueryState
         pending={known.isPending}
+        shape="references"
         error={known.error}
         retry={known.refetch}
       />

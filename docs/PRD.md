@@ -244,7 +244,8 @@ for it where §6 says so; do not build for it.
 - Messages MUST contain no secrets. Include the video title and a link to the
   Studio.
 - **FR-NT-2** MUST (v1.2): a notification centre in the Studio with the events
-  of FR-NT-1 and the calendar reminders (FR-CA-2), read and unread.
+  of FR-NT-1 and the calendar reminders (FR-CA-2), read and unread. The
+  owner can clear it at once; the activity log keeps every event.
 
 ### 3.11 Avatar — Release v1.1
 

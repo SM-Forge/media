@@ -151,6 +151,97 @@ describe("menu", () => {
   });
 });
 
+describe("while a page loads", () => {
+  test("a page that loads shows its own shape", async () => {
+    // Nothing answers until the page was looked at.
+    let stop: () => void;
+    let stopped: Promise<never>;
+    const slow = new Proxy(api, { get: () => () => stopped });
+    const id = "0199a000-0000-7000-8000-000000000000";
+    for (const [path, shape, looksLike] of [
+      ["/inbox", "inbox", ".metrics"],
+      ["/activity", "activity", ".sk-day"],
+      ["/calendar", "calendar", ".week .day:nth-child(7)"],
+      ["/channels", "channels", ".channel-card"],
+      [`/channels/${id}`, "channel", ".tabs"],
+      ["/videos", "videos", ".toolbar"],
+      [`/videos/${id}`, "review", ".rail + .stage + .details"],
+      ["/topics", "topics", ".topic"],
+      ["/voices", "voice", ".lab .rail"],
+      [`/voices/${id}`, "voice", ".lab .rail"],
+      [`/voices/new?channel=${id}`, "voice", ".lab .rail"],
+      ["/voices/blind-test", "blindTest", ".blind-lines"],
+      [`/avatars/${id}`, "avatar", ".avatar-screen"],
+      ["/library?kind=music", "library", ".sk-row"],
+      ["/settings", "settings", ".card"],
+    ] as const) {
+      stopped = new Promise((_, reject) => {
+        stop = () => reject(new Error("stopped"));
+      });
+      await render(slow, path);
+      await until(() => {
+        const loading = document.querySelector("main .skeleton");
+        expect(loading?.getAttribute("data-shape"), path).toBe(shape);
+        expect(loading!.querySelector(looksLike), path).toBeTruthy();
+      });
+      expect(text()).toContain("Loading…");
+      stop!();
+      await cleanup();
+    }
+  });
+});
+
+describe("the left panel", () => {
+  const collapsed = () => document.querySelector(".side-collapsed") !== null;
+  const toggle = () =>
+    document.querySelector<HTMLButtonElement>('.topbar [aria-label="Menu"]')!;
+  const inSettings = (label: string) =>
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Menu"] button',
+      ),
+    ].find((b) => b.textContent === label);
+
+  test("collapses to icons from the top bar, [, ⌘K and Settings, and stays so", async () => {
+    await render(api, "/settings");
+    expect(collapsed()).toBe(false);
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    await click(toggle());
+    expect(collapsed()).toBe(true);
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    // The names are still there for a screen reader, and as tooltips.
+    expect(link("Videos")!.title).toBe("Videos");
+
+    await cleanup();
+    await render(api, "/settings");
+    expect(collapsed()).toBe(true);
+    await press("[");
+    expect(collapsed()).toBe(false);
+    expect(link("Videos")!.title).toBe("");
+
+    await openPalette();
+    await type(search(), "collapse the menu");
+    await press("Enter");
+    expect(collapsed()).toBe(true);
+    await click(inSettings("Collapsed"));
+    expect(collapsed()).toBe(true);
+    await click(inSettings("Expanded"));
+    expect(collapsed()).toBe(false);
+  });
+
+  test("the tour shows it with its names, then leaves it as it was", async () => {
+    localStorage.setItem("sidebar", "0");
+    await render(api, "/help");
+    expect(collapsed()).toBe(true);
+    await until(() => expect(button("Take the tour")).toBeTruthy());
+    await click(button("Take the tour"));
+    expect(collapsed()).toBe(false);
+    await press("Escape");
+    expect(collapsed()).toBe(true);
+    localStorage.removeItem("sidebar");
+  });
+});
+
 describe("global auto", () => {
   test("is switched from the sidebar, and undone from its message", async () => {
     await render(api, "/settings");

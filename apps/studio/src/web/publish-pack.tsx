@@ -135,70 +135,77 @@ export function PublishPack({
   if (!pack) return null;
   return (
     <div className="pack">
-      <div>
+      <div className="still">
         {urls.data && (
           <img className="cover" src={urls.data.cover} alt="Cover" />
         )}
       </div>
       <div>
-        <Problems error={urls.error} />
-        {urls.sample && (
-          <p className="muted">
-            A sample has no files: in your own videos you download the MP4 and
-            the pack here.
-          </p>
-        )}
-        {urls.data && (
-          <p className="downloads">
-            {urls.data.mp4 && (
-              <a className="btn" href={urls.data.mp4}>
-                <Icon name="film" size={13} />
-                Download the MP4
-              </a>
-            )}
-            <a className="btn" href={urls.data.zip}>
-              <Icon name="package" size={13} />
-              Download the pack
-            </a>
-          </p>
-        )}
-        <p className="muted">
-          You post it yourself
-          {video.status === "done" && (
-            <>
-              {" "}
-              (
-              <Link to="/calendar" search={{ video: video.id }}>
-                plan it in the calendar
-              </Link>
-              )
-            </>
+        <section className="sub">
+          <h3>The files</h3>
+          <Problems error={urls.error} />
+          {urls.sample && (
+            <p className="muted">
+              A sample has no files: in your own videos you download the MP4 and
+              the pack here.
+            </p>
           )}
-          . The pack is a zip with the cover, the texts, the hashtags and the
-          call to action; the MP4 is on its own.
-        </p>
-        <h3>Texts to paste</h3>
-        {postTexts(pack.posts, pack.hashtags).map(
-          ({ platform, field, limit, file }) => (
-            <PostText
-              key={file.path}
-              label={`${PLATFORM_LABELS[platform]} ${field}`}
-              text={file.text}
-              limit={limit}
-            />
-          ),
-        )}
-        <h3>Hashtags and keyword</h3>
-        <ul className="checks">
-          {pack.hashtags.map((h) => (
-            <li key={h} className="chip">
-              {h}
-            </li>
-          ))}
-        </ul>
-        <p>
-          People comment <strong>{pack.ctaKeyword}</strong> to get the link.
-        </p>
+          {urls.data && (
+            <p className="downloads">
+              {urls.data.mp4 && (
+                <a className="btn" href={urls.data.mp4}>
+                  <Icon name="film" size={13} />
+                  Download the MP4
+                </a>
+              )}
+              <a className="btn" href={urls.data.zip}>
+                <Icon name="package" size={13} />
+                Download the pack
+              </a>
+            </p>
+          )}
+          <p className="muted">
+            You post it yourself
+            {video.status === "done" && (
+              <>
+                {" "}
+                (
+                <Link to="/calendar" search={{ video: video.id }}>
+                  plan it in the calendar
+                </Link>
+                )
+              </>
+            )}
+            . The pack is a zip with the cover, the texts, the hashtags and the
+            call to action; the MP4 is on its own.
+          </p>
+        </section>
+        <section className="sub">
+          <h3>Texts to paste</h3>
+          {postTexts(pack.posts, pack.hashtags).map(
+            ({ platform, field, limit, file }) => (
+              <PostText
+                key={file.path}
+                label={`${PLATFORM_LABELS[platform]} ${field}`}
+                text={file.text}
+                limit={limit}
+              />
+            ),
+          )}
+        </section>
+        <section className="sub">
+          <h3>Hashtags and keyword</h3>
+          <ul className="checks">
+            {pack.hashtags.map((h) => (
+              <li key={h} className="chip">
+                {h}
+              </li>
+            ))}
+          </ul>
+          <p>
+            People comment <strong>{pack.ctaKeyword}</strong> to get the link.
+          </p>
+        </section>
       </div>
     </div>
   );

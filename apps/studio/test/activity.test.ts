@@ -2,6 +2,7 @@ import {
   ClaimedJob,
   EventPage,
   Notifications,
+  NotificationsCleared,
   StudioStatus,
   VideoDetail,
   VideoList,
@@ -305,6 +306,46 @@ describe("notifications (FR-NT-2)", () => {
     expect(all.unread).toBe(1);
     expect(all.events[0]!.data.bytes).toBe(4);
     expect((await post("/api/notifications/read", {})).statusCode).toBe(422);
+  });
+
+  test("cleared up to the newest one seen, kept in the log, and brought back as they were", async () => {
+    const high = (bytes: number) =>
+      recordEvent(db(), {
+        type: "storage_high",
+        actor: "system",
+        data: { bytes },
+      });
+    for (const n of [11, 12]) await high(n);
+    const before = await inbox();
+    await post("/api/notifications/read", { id: before.events[1]!.id });
+    await high(13); // arrives after the owner's page was loaded
+    const cleared = NotificationsCleared.parse(
+      (
+        await post("/api/notifications/clear", { upTo: before.events[0]!.id })
+      ).json(),
+    );
+    expect(cleared.unread).toBe(1);
+    expect(cleared.events.map((e) => e.data.bytes)).toEqual([13]);
+    const log = EventPage.parse((await get("/api/events?limit=3")).json());
+    expect(log.events.map((e) => e.data.bytes)).toEqual([13, 12, 11]);
+
+    const back = Notifications.parse(
+      (
+        await post("/api/notifications/restore", {
+          clearedAt: cleared.clearedAt,
+        })
+      ).json(),
+    );
+    expect(back.events.slice(0, 3).map((e) => [e.data.bytes, e.read])).toEqual([
+      [13, false],
+      [12, false],
+      [11, true],
+    ]);
+    expect(back.unread).toBe(before.unread); // one read, one new
+    for (const path of ["clear", "restore"])
+      expect((await post(`/api/notifications/${path}`, {})).statusCode).toBe(
+        422,
+      );
   });
 });
 

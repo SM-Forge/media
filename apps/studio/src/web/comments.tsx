@@ -202,7 +202,7 @@ export function Comments({
   };
 
   return (
-    <section className="comments" aria-label="Comments">
+    <section className="comments sub" aria-label="Comments">
       <h3>
         Comments <span className="muted">{open.length} open</span>
         {resolved > 0 && (

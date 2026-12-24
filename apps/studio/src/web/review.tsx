@@ -41,6 +41,7 @@ import { Playback } from "./playback.js";
 import { useRemembered } from "./player.js";
 import { PublishPack } from "./publish-pack.js";
 import { useIsSample } from "./sample.js";
+import { Skeleton } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import {
   ResearchView,
@@ -121,6 +122,7 @@ export function VideoPage() {
   return (
     <QueryState
       pending={video.isPending}
+      shape="review"
       error={video.error}
       retry={video.refetch}
     />
@@ -987,7 +989,7 @@ function Output({
   hook,
   onHook,
 }: Parameters<typeof StepBody>[0]) {
-  const loading = <p className="muted">Loading the player…</p>;
+  const loading = <Skeleton shape="player" />;
   switch (step.kind) {
     case "topic": {
       const { data } = TopicOutput.safeParse(step.output);
@@ -1027,13 +1029,15 @@ function Output({
       if (channelError) return <Problems error={channelError} />;
       return (
         <Suspense fallback={loading}>
-          {channel && (
+          {channel ? (
             <Preview
               video={video}
               step={step}
               channel={channel}
               playback={playback}
             />
+          ) : (
+            loading
           )}
         </Suspense>
       );

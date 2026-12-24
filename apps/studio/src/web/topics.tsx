@@ -350,9 +350,9 @@ export function TopicsPage() {
         </div>
       )}
       <QueryState
-        pending={
-          channels.isPending || (channelId !== undefined && topics.isPending)
-        }
+        // Never beside the list: it can be here before the channels are.
+        pending={channelId ? topics.isPending : channels.isPending}
+        shape="topics"
         error={channels.error ?? topics.error}
         retry={() => {
           void channels.refetch();

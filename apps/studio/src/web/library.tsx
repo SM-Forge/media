@@ -416,13 +416,18 @@ export function LibraryPage() {
         </nav>
         <div>
           {kind === "scene" ? (
-            <Suspense fallback={<QueryState pending error={null} />}>
+            <Suspense
+              fallback={<QueryState shape="scenes" pending error={null} />}
+            >
               <SceneCatalogue channelId={channel} />
             </Suspense>
           ) : (
             <>
               <QueryState
-                pending={items.isPending || used.isPending}
+                pending={
+                  items.isPending || (used.isPending && shown.length > 0)
+                }
+                shape="library"
                 error={items.error ?? used.error}
                 retry={() => {
                   void items.refetch();

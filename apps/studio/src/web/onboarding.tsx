@@ -230,6 +230,7 @@ export function SetupWidget() {
       <button
         type="button"
         className="setup-widget"
+        title={`Finish the setup: ${done} of ${total} done`}
         aria-expanded={open}
         onClick={() => {
           void setup.refetch();

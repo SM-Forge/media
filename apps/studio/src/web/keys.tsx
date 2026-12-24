@@ -55,6 +55,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
     [
       ["⌘K", "Search, or run a command"],
       ["N", "New video"],
+      ["[", "Collapse or expand the menu"],
       ["?", "This list"],
       ["Esc", "Close or cancel"],
     ],
