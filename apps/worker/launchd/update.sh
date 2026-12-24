@@ -26,7 +26,8 @@ build() {
     ! git diff --quiet "$built_from" HEAD -- apps/worker/clone; then
     clone=1
   fi
-  npm ci --no-audit --no-fund --loglevel=error &&
+  # As in the images: no install script of a dependency runs.
+  npm ci --ignore-scripts --no-audit --no-fund --loglevel=error &&
     npm run build --silent &&
     if [ "$clone" = 1 ]; then
       uv sync --frozen --no-build --quiet --project apps/worker/clone &&

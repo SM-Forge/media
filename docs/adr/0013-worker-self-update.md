@@ -18,7 +18,8 @@ are strict: a Studio newer than the worker makes jobs fail.
 - **At each start,** `launchd/start.sh` runs `launchd/update.sh` first: fetch,
   fast-forward, `npm ci`, build, and the clone's environment when it changed.
 - **Before any secret:** the update runs before the sign-in to Infisical, so
-  no install or build script sees one.
+  no build script sees one. Install scripts of dependencies never run
+  (`--ignore-scripts`, as in the images).
 - **A failure never stops the worker.** With no network, or after a failed
   build, the version that worked runs. The commit that failed is tried again
   after an hour, or replaced by the next merge.
