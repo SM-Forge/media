@@ -50,9 +50,10 @@ export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
 export { storyboardPrompt } from "./prompts/storyboard.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
-export { sentenceLines, voiceHandler, type VoiceTools } from "./voice.js";
+export { sentenceLines, type VoiceTools } from "./speak.js";
+export { voiceHandler, voiceTestHandler } from "./voice.js";
 export {
-  BEAT_ADD_MS,
+  beatAddMs,
   BEAT_MS,
   beatFilter,
   beatPoints,
@@ -133,7 +134,8 @@ export {
   cloneReference,
   cloneSpeak,
   FRENCH_RESPELLINGS,
-  NATIVE_BASE_VOICE,
+  cloneDelivery,
+  sayWords,
   respell,
   toWav,
 } from "./audio/chatterbox.js";
@@ -142,6 +144,8 @@ export {
   GAP_CUT_S,
   LOUDNORM,
   POLISH_FILTERS,
+  polishFilters,
+  raise,
   parseLoudnorm,
   polish,
   secondPassFilter,

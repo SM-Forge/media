@@ -18,6 +18,7 @@ import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
 import { ensureSandbox, SANDBOX_CHANNEL } from "./channels/sandbox.js";
 import { smoke } from "./smoke.js";
+import { VoiceService } from "./voices/service.js";
 
 const config = loadConfig();
 
@@ -131,9 +132,13 @@ if (process.argv[2] === "storage-setup") {
     database && store ? new AssetService(database.db, store) : undefined;
   const trends =
     database && queue ? new TrendService(database.db, queue) : undefined;
+  const voices =
+    database && queue
+      ? new VoiceService(database.db, queue, assets)
+      : undefined;
   const jobs =
     database && queue
-      ? new JobService(database.db, queue, assets, trends)
+      ? new JobService(database.db, queue, assets, trends, voices)
       : undefined;
   // FR-NT-1: off until the owner creates the Telegram bot (the token comes from Infisical).
   const log = {
@@ -158,6 +163,7 @@ if (process.argv[2] === "storage-setup") {
   if (queue && assets) {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
       const deleted = await assets.sweep();
+      await voices?.sweep();
       const capacity = await assets.capacity();
       if (capacity.alert) {
         notifications.handle({ type: "storage", bytes: capacity.bytes });
@@ -200,6 +206,7 @@ if (process.argv[2] === "storage-setup") {
     ping: database?.ping,
     jobs,
     trends,
+    voices,
     assets,
     store,
     db: database?.db,

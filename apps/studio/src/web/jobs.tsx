@@ -18,7 +18,11 @@ export function useJobs(match: (job: ActiveJob) => boolean): ActiveJob[] {
 }
 
 export const jobName = (job: ActiveJob) =>
-  job.kind === "trend_scan" ? "Topic scan" : STEP_LABELS[job.kind];
+  job.kind === "trend_scan"
+    ? "Topic scan"
+    : job.kind === "voice_test"
+      ? "Voice test"
+      : STEP_LABELS[job.kind];
 
 const RUNTIMES: Record<string, string> = {
   "macos-gpu": "Mac",
@@ -108,7 +112,7 @@ function StopJob({ job }: { job: ActiveJob }) {
   const again = useMutation({
     mutationFn: async () => {
       if (job.stepId) await api.retryStep(job.stepId);
-      else await api.scanTopics(job.channelId);
+      else if (job.channelId) await api.scanTopics(job.channelId);
     },
     onSettled: refresh,
     onError: (error) =>
@@ -121,14 +125,20 @@ function StopJob({ job }: { job: ActiveJob }) {
   const stop = useMutation({
     mutationFn: async () => {
       if (job.stepId) await api.cancelStep(job.stepId);
-      else await api.cancelScan(job.scanId!);
+      else if (job.scanId) await api.cancelScan(job.scanId);
+      else if (job.takeId) await api.deleteVoiceTake(job.takeId);
     },
     onSettled: refresh,
     onSuccess: () =>
       toast({
         text: `The ${name} is stopped`,
-        detail: job.videoTitle ?? job.channelName,
-        action: { label: "Start again", run: () => again.mutate() },
+        ...(job.takeId
+          ? // It is gone: a new test is as quick to ask for.
+            {}
+          : {
+              detail: job.videoTitle ?? job.channelName ?? "",
+              action: { label: "Start again", run: () => again.mutate() },
+            }),
       }),
     onError: (error) =>
       toast({

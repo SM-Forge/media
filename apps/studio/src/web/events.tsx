@@ -28,6 +28,10 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   scan_failed: "alert",
   scan_cancelled: "stop",
   topic_dismissed: "x",
+  voice_created: "mic",
+  voice_version_saved: "mic",
+  voice_deleted: "mic",
+  voice_assigned: "mic",
   library_item_added: "layers",
   library_item_deleted: "layers",
   global_auto_changed: "bolt",
@@ -112,6 +116,14 @@ export function sentence(e: StudioEvent): string {
       return `You restored the channel ${name}`;
     case "channel_deleted":
       return `You deleted the channel ${name}`;
+    case "voice_created":
+      return `You saved the voice ${name}`;
+    case "voice_version_saved":
+      return `You saved version ${data.version ?? 1} of the voice ${name}`;
+    case "voice_deleted":
+      return `You deleted the voice ${name}`;
+    case "voice_assigned":
+      return `You gave the channel ${e.channelName ?? ""} the voice ${name}, version ${data.version ?? 1}`;
     case "library_item_added":
       return `You added ${name} to the library`;
     case "library_item_deleted":

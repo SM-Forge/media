@@ -4,26 +4,9 @@ import {
   LibraryResolveQuery,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
-import { RejectedError } from "../errors.js";
 import type { LibraryService } from "../library/service.js";
-import { need } from "./errors.js";
+import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
-
-function parse<T>(
-  schema: {
-    safeParse(
-      v: unknown,
-    ):
-      | { success: true; data: T }
-      | { success: false; error: { issues: unknown } };
-  },
-  value: unknown,
-  what: string,
-): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new RejectedError(what, parsed.error.issues);
-  return parsed.data;
-}
 
 /** Libraries (PRD FR-LIB-1…4). Items never change: a new version is a new item. */
 export function registerLibraryRoutes(

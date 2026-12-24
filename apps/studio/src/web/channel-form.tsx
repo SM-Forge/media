@@ -1,4 +1,5 @@
 import {
+  LIBRARY_VOICES,
   CAPTION_STYLES,
   generateLook,
   LANGUAGES,
@@ -164,6 +165,7 @@ export function describeLook(look: AvatarLook): string {
 export function ChannelForm({
   initial,
   channelId,
+  savedVoice = false,
   submitLabel,
   pending,
   error,
@@ -171,6 +173,8 @@ export function ChannelForm({
 }: {
   initial: ChannelInput;
   channelId?: string;
+  /** The voice is a saved one (FR-VO-8). */
+  savedVoice?: boolean;
   submitLabel: string;
   pending: boolean;
   error: Error | null;
@@ -186,6 +190,18 @@ export function ChannelForm({
   const ids = useId();
   const set = (patch: Partial<ChannelInput>) =>
     setValue((v) => ({ ...v, ...patch }));
+  /** A library voice speaks one language: another one takes its place. */
+  const setLanguage = (language: ChannelInput["language"]) =>
+    setValue((v) => {
+      const voice = LIBRARY_VOICES.find((x) => x.language === language);
+      return voice && v.voice.source === "library" && v.language !== language
+        ? {
+            ...v,
+            language,
+            voice: { source: "library", engine: "kokoro", voice: voice.id },
+          }
+        : { ...v, language };
+    });
   const setBrand = (patch: Partial<BrandKit>) =>
     setValue((v) => ({ ...v, brandKit: { ...v.brandKit, ...patch } }));
 
@@ -248,7 +264,7 @@ export function ChannelForm({
             name="language"
             value={value.language}
             onChange={(e) =>
-              set({ language: e.target.value as ChannelInput["language"] })
+              setLanguage(e.target.value as ChannelInput["language"])
             }
           >
             {LANGUAGES.map((l) => (
@@ -383,6 +399,12 @@ export function ChannelForm({
 
       <fieldset>
         <legend>Voice and agents</legend>
+        {savedVoice && (
+          <p className="muted">
+            This channel uses a voice you saved. A change here gives the channel
+            its own voice; the saved one stays as it is.
+          </p>
+        )}
         {libraryVoice ? (
           <>
             <Field label="Voice engine">

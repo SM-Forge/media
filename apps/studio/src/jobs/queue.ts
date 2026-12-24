@@ -62,11 +62,11 @@ export class JobQueue {
   }
 
   async send(payload: JobPayload, startAfter?: Date): Promise<string> {
-    const id = await this.boss.send(
-      JOB_QUEUE,
-      payload,
-      startAfter ? { startAfter } : {},
-    );
+    const id = await this.boss.send(JOB_QUEUE, payload, {
+      ...(startAfter && { startAfter }),
+      // The owner is listening for a test take: it goes before waiting videos.
+      ...("takeId" in payload && { priority: 1 }),
+    });
     if (!id) throw new Error("pg-boss refused the job");
     return id;
   }

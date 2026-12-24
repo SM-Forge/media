@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Readable, pipeline } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
 import { createGunzip, createGzip } from "node:zlib";
 import {
-  ChannelAvatar,
   ASSET_TTL,
   CHANNEL_EXPORT_FORMAT,
   ChannelExport,
@@ -10,15 +10,31 @@ import {
   type ChannelInput,
   type ExportedAsset,
   type EventType,
+  voiceIssues,
+  type VoiceConfig,
 } from "@media/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Tx } from "../pipeline/steps.js";
 import type { Db } from "../db/client.js";
-import { asset, channel, libraryItem, video } from "../db/schema.js";
-import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import {
+  asset,
+  channel,
+  libraryItem,
+  video,
+  voice,
+  voiceVersion,
+} from "../db/schema.js";
+import {
+  ConflictError,
+  errorCode,
+  NotFoundError,
+  RejectedError,
+} from "../errors.js";
 import { PREFIX, type AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
+import { requireAssets, requireSamples } from "../voices/samples.js";
+import { settingsOf, toChannel, type ChannelRow } from "./row.js";
 import { readTar, TarError, writeTar, type TarFile } from "./tar.js";
 
 /** One file in a channel archive is at most this big (voice samples, music). */
@@ -26,51 +42,18 @@ export const MAX_ARCHIVE_ENTRY_BYTES = 256 * 1024 * 1024;
 const MANIFEST = "manifest.json";
 const ASSET_ENTRY = /^assets\/([0-9a-f-]{36})$/;
 
-type ChannelRow = typeof channel.$inferSelect;
-
-/** A channel's settings and id: what its archive carries. */
-function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
-  return {
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    language: row.language,
-    platforms: row.platforms,
-    brandKit: row.brandKit,
-    styleMd: row.styleMd,
-    ctaKeyword: row.ctaKeyword,
-    voice: row.voice,
-    // Rows stored before V11-02e have no presence: parse fills the default.
-    avatar: row.avatar ? ChannelAvatar.parse(row.avatar) : null,
-    agentOrder: row.agentOrder,
-    defaultModes: row.defaultModes,
-    topicSources: row.topicSources,
-    topicBrief: row.topicBrief,
-  };
-}
-
-export function toChannel(row: ChannelRow): Channel {
-  return {
-    ...settingsOf(row),
-    archivedAt: row.archivedAt?.toISOString() ?? null,
-  };
-}
-
 /** The asset ids a channel's settings point at (logo, voice samples). */
 export function referencedAssets(input: ChannelInput): string[] {
   return [
     ...(input.brandKit.logoAssetId ? [input.brandKit.logoAssetId] : []),
-    ...(input.voice.source === "clone" ? input.voice.sampleAssetIds : []),
+    ...samplesOf(input.voice),
   ];
 }
 
-/** The `code` of an error or of one of its causes (Postgres SQLSTATE, zlib). */
-function errorCode(error: unknown): string | undefined {
-  for (let e = error; e && typeof e === "object"; e = (e as Error).cause) {
-    const code = (e as { code?: unknown }).code;
-    if (typeof code === "string") return code;
-  }
-  return undefined;
+function samplesOf(config: VoiceConfig): string[] {
+  if (config.source === "library") return [];
+  const { reference } = config.settings ?? {};
+  return [...config.sampleAssetIds, ...(reference ? [reference] : [])];
 }
 
 /** Channels (PRD FR-CH-1) and their archive (FR-CH-2). */
@@ -97,30 +80,25 @@ export class ChannelService {
     return toChannel(await this.row(id));
   }
 
-  /** Logo and voice samples must exist, be of the right kind, and be uploaded. */
-  private async checkReferences(input: ChannelInput): Promise<void> {
-    const ids = referencedAssets(input);
-    if (ids.length === 0) return;
-    const rows = await this.db
-      .select({ id: asset.id, kind: asset.kind })
-      .from(asset)
-      .where(inArray(asset.id, ids));
-    const kinds = new Map(rows.map((r) => [r.id, r.kind]));
-    const logo = input.brandKit.logoAssetId;
-    if (logo && kinds.get(logo) !== "brand")
-      throw new RejectedError("logoAssetId must be an uploaded brand asset");
-    if (
-      input.voice.source === "clone" &&
-      input.voice.sampleAssetIds.some((id) => kinds.get(id) !== "voice_sample")
-    )
+  /** The voice must be one the worker can speak (FR-VO-1); the logo and its samples must be uploaded. */
+  private async check(input: ChannelInput): Promise<void> {
+    const issues = voiceIssues(input.voice, input.language);
+    if (issues.length > 0)
       throw new RejectedError(
-        "sampleAssetIds must be uploaded voice_sample assets",
+        "invalid voice",
+        issues.map((i) => ({ ...i, path: ["voice", ...i.path] })),
       );
-    if (!this.storage.assets)
-      throw Object.assign(new Error("object storage is not configured"), {
-        statusCode: 503,
-      });
-    await this.storage.assets.verify(ids);
+    const logo = input.brandKit.logoAssetId;
+    if (logo) {
+      const [row] = await this.db
+        .select({ kind: asset.kind })
+        .from(asset)
+        .where(eq(asset.id, logo));
+      if (row?.kind !== "brand")
+        throw new RejectedError("logoAssetId must be an uploaded brand asset");
+      await requireAssets(this.storage.assets).verify([logo]);
+    }
+    await requireSamples(this.db, this.storage.assets, input.voice);
   }
 
   private async write<T>(op: () => Promise<T>, slug: string): Promise<T> {
@@ -134,7 +112,7 @@ export class ChannelService {
   }
 
   async create(input: ChannelInput): Promise<Channel> {
-    await this.checkReferences(input);
+    await this.check(input);
     const row = await this.write(
       () =>
         this.db.transaction(async (tx) => {
@@ -152,11 +130,19 @@ export class ChannelService {
     const current = await this.row(id);
     if (input.slug !== current.slug)
       throw new RejectedError("the slug of a channel cannot change");
-    await this.checkReferences(input);
+    await this.check(input);
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(channel)
-        .set(input)
+        .set({
+          ...input,
+          // Another voice than the saved one, or in another language, is the
+          // channel's own.
+          ...((input.language !== current.language ||
+            !isDeepStrictEqual(input.voice, current.voice)) && {
+            voiceVersionId: null,
+          }),
+        })
         .where(eq(channel.id, id))
         .returning();
       await ownerDid(tx, "channel_updated", row!);
@@ -198,13 +184,25 @@ export class ChannelService {
     if (used)
       throw new ConflictError("the channel has videos: keep it archived");
     const owned = await this.db
-      .select({ key: asset.objectKey })
+      .select({ id: asset.id, key: asset.objectKey })
       .from(asset)
       .where(eq(asset.channelId, id));
-    const store = owned.length > 0 ? this.requireStore() : undefined;
+    const saved = new Set(
+      (
+        await this.db.select({ config: voiceVersion.config }).from(voiceVersion)
+      ).flatMap((v) => samplesOf(v.config)),
+    );
+    const gone = owned.filter((o) => !saved.has(o.id)).map((o) => o.key);
+    const store = gone.length > 0 ? this.requireStore() : undefined;
     try {
       await this.db.transaction(async (tx) => {
         await tx.delete(libraryItem).where(eq(libraryItem.channelId, id));
+        // A saved voice (FR-VO-8) keeps its samples.
+        const kept = owned.filter((o) => saved.has(o.id)).map((o) => o.id);
+        await tx
+          .update(asset)
+          .set({ channelId: null })
+          .where(inArray(asset.id, kept));
         await tx.delete(asset).where(eq(asset.channelId, id));
         await tx.delete(channel).where(eq(channel.id, id));
         await ownerDid(tx, "channel_deleted", { name: current.name });
@@ -216,7 +214,7 @@ export class ChannelService {
         );
       throw error;
     }
-    await store?.remove(owned.map((o) => o.key));
+    await store?.remove(gone);
   }
 
   private requireStore(): ObjectStore {
@@ -234,6 +232,13 @@ export class ChannelService {
   }> {
     const row = await this.row(id);
     const settings = settingsOf(row);
+    const [namedVoice = null] = row.voiceVersionId
+      ? await this.db
+          .select({ name: voice.name, version: voiceVersion.version })
+          .from(voiceVersion)
+          .innerJoin(voice, eq(voice.id, voiceVersion.voiceId))
+          .where(eq(voiceVersion.id, row.voiceVersionId))
+      : [];
     const items = await this.db
       .select()
       .from(libraryItem)
@@ -270,6 +275,7 @@ export class ChannelService {
         version: 1,
         exportedAt: this.now().toISOString(),
         channel: settings,
+        namedVoice,
         libraryItems: items.map((i) => ({
           id: i.id,
           kind: i.kind,
@@ -459,6 +465,14 @@ export class ChannelService {
           ? {
               ...input.voice,
               sampleAssetIds: input.voice.sampleAssetIds.map(map),
+              ...(input.voice.settings && {
+                settings: {
+                  ...input.voice.settings,
+                  ...(input.voice.settings.reference && {
+                    reference: map(input.voice.settings.reference),
+                  }),
+                },
+              }),
             }
           : input.voice,
     };
@@ -472,7 +486,13 @@ export class ChannelService {
             .where(eq(channel.id, wantedId));
           const [created] = await tx
             .insert(channel)
-            .values({ ...settings, id: free ? randomUUID() : wantedId })
+            .values({
+              ...settings,
+              id: free ? randomUUID() : wantedId,
+              voiceVersionId: manifest.namedVoice
+                ? await savedVoice(tx, manifest.namedVoice.name, settings)
+                : null,
+            })
             .returning();
           const channelId = created!.id;
           if (toUpload.size > 0)
@@ -516,6 +536,38 @@ export class ChannelService {
       input.slug,
     );
     return toChannel(row);
+  }
+}
+
+/**
+ * The saved voice of an imported channel (FR-VO-8): the version with the same
+ * name and settings if it is here, otherwise a new voice.
+ */
+async function savedVoice(
+  tx: Tx,
+  name: string,
+  { language, voice: config }: ChannelInput,
+): Promise<string> {
+  const known = await tx
+    .select({ id: voiceVersion.id, config: voiceVersion.config })
+    .from(voiceVersion)
+    .innerJoin(voice, eq(voice.id, voiceVersion.voiceId))
+    .where(and(eq(voice.name, name), eq(voice.language, language)));
+  const same = known.find((v) => isDeepStrictEqual(v.config, config));
+  if (same) return same.id;
+  for (let n = 1; ; n += 1) {
+    const suffix = n === 1 ? "" : ` (${n})`;
+    const [created] = await tx
+      .insert(voice)
+      .values({ name: name.slice(0, 60 - suffix.length) + suffix, language })
+      .onConflictDoNothing()
+      .returning();
+    if (!created) continue;
+    const [version] = await tx
+      .insert(voiceVersion)
+      .values({ voiceId: created.id, version: 1, config })
+      .returning();
+    return version!.id;
   }
 }
 

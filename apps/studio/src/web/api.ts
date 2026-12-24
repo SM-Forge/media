@@ -77,6 +77,8 @@ export interface StudioApi {
   /** Stops a step's job (FR-PL-10); `retryStep` starts it again. */
   cancelStep(stepId: string): Promise<VideoDetail>;
   cancelScan(scanId: string): Promise<TrendScanSummary>;
+  /** Deletes a test take of the Voice Lab; one that is not finished is stopped. */
+  deleteVoiceTake(takeId: string): Promise<void>;
   /** The workers, and every job that has not finished (FR-UI-3). */
   status(): Promise<StudioStatus>;
   /** The activity log, newest first (FR-UI-4). */
@@ -286,6 +288,12 @@ export function createApi(
         TrendScanSummary,
         send("POST", {}),
       ),
+    deleteVoiceTake: async (takeId) => {
+      await call(
+        `/api/voice-takes/${encodeURIComponent(takeId)}`,
+        send("DELETE"),
+      );
+    },
     status: () => json("/api/status", StudioStatus),
     events: (query = {}) => {
       const search = new URLSearchParams();

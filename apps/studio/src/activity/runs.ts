@@ -4,6 +4,7 @@ import type {
   JobProgress,
   StudioStatus,
   TrendScanStatus,
+  VoiceTakeStatus,
   WorkerInfo,
   WorkerStatus,
 } from "@media/schema";
@@ -16,6 +17,7 @@ import {
   step,
   trendScan,
   video,
+  voiceTake,
   worker,
 } from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
@@ -32,9 +34,13 @@ const UNKNOWN_WORKER = "unknown";
 export const workerId = (info: WorkerInfo | undefined): string =>
   info?.runtime ?? UNKNOWN_WORKER;
 
-type Subject = { stepId: string } | { scanId: string };
+type Subject = { stepId: string } | { scanId: string } | { takeId: string };
 const about = (s: Subject) =>
-  "stepId" in s ? eq(jobRun.stepId, s.stepId) : eq(jobRun.scanId, s.scanId);
+  "stepId" in s
+    ? eq(jobRun.stepId, s.stepId)
+    : "scanId" in s
+      ? eq(jobRun.scanId, s.scanId)
+      : eq(jobRun.takeId, s.takeId);
 
 export async function workerSeen(
   db: Db,
@@ -109,6 +115,8 @@ export const ACTIVE_SCAN: TrendScanStatus[] = [
   "running",
   "paused_usage_limit",
 ];
+/** A finished test take has none of these. */
+export const ACTIVE_TAKE: VoiceTakeStatus[] = ["queued", "running"];
 
 type RunRow = typeof jobRun.$inferSelect;
 
@@ -172,6 +180,12 @@ export async function studioStatus(
     .leftJoin(jobRun, eq(jobRun.scanId, trendScan.id))
     .where(inArray(trendScan.status, ACTIVE_SCAN))
     .orderBy(asc(trendScan.createdAt));
+  const takes = await db
+    .select({ id: voiceTake.id, run: jobRun })
+    .from(voiceTake)
+    .leftJoin(jobRun, eq(jobRun.takeId, voiceTake.id))
+    .where(inArray(voiceTake.status, ACTIVE_TAKE))
+    .orderBy(asc(voiceTake.createdAt));
   const jobs: ActiveJob[] = [];
   for (const { step: s, video: v, channel: c, run } of steps) {
     const paused = s.status === "paused_usage_limit";
@@ -184,6 +198,7 @@ export async function studioStatus(
       stepId: s.id,
       stepVersion: s.version,
       scanId: null,
+      takeId: null,
       ...live(run, paused, now),
       retryAt: paused ? await resumesAt(db, v.id, s) : null,
     });
@@ -198,7 +213,22 @@ export async function studioStatus(
       stepId: null,
       stepVersion: null,
       scanId: scan.id,
+      takeId: null,
       ...live(run, scan.status === "paused_usage_limit", now),
+      retryAt: null,
+    });
+  for (const { id, run } of takes)
+    jobs.push({
+      kind: "voice_test",
+      channelId: null,
+      channelName: null,
+      videoId: null,
+      videoTitle: null,
+      stepId: null,
+      stepVersion: null,
+      scanId: null,
+      takeId: id,
+      ...live(run, false, now),
       retryAt: null,
     });
   return { workers: await workers(db, now), jobs };

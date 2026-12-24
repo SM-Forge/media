@@ -1,7 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
-import type { CloneDelivery, Language, VoiceConfig } from "@media/schema";
+import {
+  speakingOf,
+  type CloneDelivery,
+  type Language,
+  type VoiceConfig,
+} from "@media/schema";
 import { JobFailure } from "../handlers.js";
 import { runTool } from "./tools.js";
 
@@ -75,7 +80,12 @@ export async function kokoro(
 /** Who speaks the take: a stock Kokoro voice, or the owner's clone (ADR-M7). */
 export type Speaker =
   | { kind: "library"; voice: string }
-  | { kind: "clone"; delivery: CloneDelivery; sampleAssetIds: string[] };
+  | {
+      kind: "clone";
+      delivery: CloneDelivery;
+      /** The samples to take the reference clip from: all, or the owner's pick (FR-VO-7). */
+      sampleAssetIds: string[];
+    };
 
 /**
  * Refuses a voice this worker cannot speak, before any work (FR-VO-1). The
@@ -100,8 +110,10 @@ export function checkVoice(
       );
     return {
       kind: "clone",
-      delivery: language === "en" ? (voice.delivery ?? "native") : "clone",
-      sampleAssetIds: voice.sampleAssetIds,
+      delivery: speakingOf(voice, language) === "native" ? "native" : "clone",
+      sampleAssetIds: voice.settings?.reference
+        ? [voice.settings.reference]
+        : voice.sampleAssetIds,
     };
   }
   if (voice.engine !== "kokoro")

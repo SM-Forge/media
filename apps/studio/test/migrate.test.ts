@@ -23,6 +23,7 @@ import {
   trendTopic,
   video,
 } from "../src/db/schema.js";
+import type { Database } from "../src/db/client.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 
@@ -38,6 +39,9 @@ const TABLES = [
   "trend_topic",
   "video",
   "video_comment",
+  "voice",
+  "voice_take",
+  "voice_version",
   "worker",
 ];
 
@@ -177,6 +181,17 @@ function migrationsUpTo(last: number): string {
   return tmp;
 }
 
+/** Channels in a database from before migration 0009, which has no column for a saved voice. */
+async function oldChannels(
+  db: Database["db"],
+  ...rows: (typeof channel.$inferInsert)[]
+) {
+  await db.execute(sql`alter table channel add column voice_version_id uuid`);
+  const added = await db.insert(channel).values(rows).returning();
+  await db.execute(sql`alter table channel drop column voice_version_id`);
+  return added;
+}
+
 describe("V12-06a migration 0007: a step's own mode moves to its video (#153)", () => {
   test("the latest version's mode is kept, a mode that was cleared is not", async () => {
     const fresh = await freshDatabase();
@@ -184,7 +199,7 @@ describe("V12-06a migration 0007: a step's own mode moves to its video (#153)", 
     try {
       const { db } = fresh.database;
       await runMigrations(fresh.database, tmp);
-      const [c] = await db.insert(channel).values(channelInput()).returning();
+      const [c] = await oldChannels(db, channelInput());
       const id = async (title: string) =>
         (
           await db.execute<{ id: string }>(
@@ -232,17 +247,11 @@ describe("V11-01d migration 0005: subreddits dropped (#103)", () => {
 
     const hn = { type: "hacker_news" };
     const reddit = { type: "subreddit", name: "commandline" };
-    const [mixed] = await db
-      .insert(channel)
-      .values({ ...channelInput(), topicSources: [hn, reddit] as never })
-      .returning();
-    const [only] = await db
-      .insert(channel)
-      .values({
-        ...channelInput("reddit-only"),
-        topicSources: [reddit] as never,
-      })
-      .returning();
+    const [mixed, only] = await oldChannels(
+      db,
+      { ...channelInput(), topicSources: [hn, reddit] as never },
+      { ...channelInput("reddit-only"), topicSources: [reddit] as never },
+    );
     const [done] = await db
       .insert(trendScan)
       .values({

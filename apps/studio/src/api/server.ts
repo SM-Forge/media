@@ -15,6 +15,8 @@ import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerTrendRoutes } from "./trends.js";
 import type { TrendService } from "../trends/service.js";
+import type { VoiceService } from "../voices/service.js";
+import { registerVoiceRoutes } from "./voices.js";
 import { registerVideoRoutes } from "./videos.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerActivityRoutes } from "./activity.js";
@@ -33,6 +35,8 @@ export interface ServerDeps {
   jobs?: JobService | undefined;
   /** Trend scans (FR-TP-2); unset answers 503 on the topic routes. */
   trends?: TrendService | undefined;
+  /** The Voice Lab (FR-VO-7); unset answers 503 on its routes. */
+  voices?: VoiceService | undefined;
   /** Object storage; unset answers 503 on the asset routes. */
   assets?: AssetService | undefined;
   /** The object store itself, for channel export and import (streamed through the Studio). */
@@ -127,6 +131,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerVideoRoutes(app, { videos });
   registerStepRoutes(app, { pipeline, videos });
   registerTrendRoutes(app, { trends: deps.trends, videos });
+  registerVoiceRoutes(app, { voices: deps.voices });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;
 }

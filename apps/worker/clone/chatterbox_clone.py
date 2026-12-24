@@ -4,8 +4,10 @@ usage:
   chatterbox_clone.py ref <out.wav> <sample.wav>...
       The 10 s reference clip: the window with the most speech that starts and
       ends in a pause, across the owner's samples.
-  chatterbox_clone.py tts <en|fr> <text-file> <ref.wav> <out.wav>
+  chatterbox_clone.py tts <en|fr> <text-file> <ref.wav> <out.wav> <exaggeration> <temperature> <seed>
       A direct clone: the English model for en, the Multilingual model for fr.
+      0.5, 0.8 and 0 are Chatterbox's own exaggeration and temperature, and
+      the first take.
   chatterbox_clone.py vc <ref.wav> <out.wav> <parts-dir>
       Voice conversion: each `NN.wav` in the parts folder (one stock sentence)
       gets the reference speaker's timbre, in order (FR-VO-4, native English
@@ -97,7 +99,15 @@ def reference(out: str, samples: list[str]) -> dict:
     return {"refSec": round(len(clip) / SAMPLE_RATE, 2), "speechShare": round(best_score / (best[1] - best[0]), 2)}
 
 
-def tts(lang: str, text_file: str, ref: str, out: str) -> dict:
+def number(value: str, low: float, high: float) -> float:
+    """A setting inside its range; exits on anything else."""
+    n = float(value)
+    if not low <= n <= high:
+        sys.exit(f"{value} is outside {low}-{high}")
+    return n
+
+
+def tts(lang: str, text_file: str, ref: str, out: str, exaggeration: float, temperature: float, seed: int) -> dict:
     dev = device()
     t0 = time.perf_counter()
     if lang == "en":
@@ -105,20 +115,20 @@ def tts(lang: str, text_file: str, ref: str, out: str) -> dict:
 
         model = ChatterboxTTS.from_local(model_dir("en"), dev)
         model.prepare_conditionals(ref)
-        gen = model.generate
+        gen = lambda s: model.generate(s, exaggeration=exaggeration, temperature=temperature)  # noqa: E731
     elif lang == "fr":
         cpu_load()
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
         model = ChatterboxMultilingualTTS.from_local(model_dir("mtl"), torch.device(dev))
         model.prepare_conditionals(ref)
-        gen = lambda s: model.generate(s, language_id=lang)  # noqa: E731
+        gen = lambda s: model.generate(s, language_id=lang, exaggeration=exaggeration, temperature=temperature)  # noqa: E731
     else:
         sys.exit(f"{lang} is not en or fr")
     t1 = time.perf_counter()
     with open(text_file, encoding="utf-8") as f:
         text = f.read()
-    torch.manual_seed(0)
+    torch.manual_seed(seed)
     audio = join([gen(s).squeeze(0).cpu().numpy() for s in sentences(text)], model.sr)
     sf.write(out, audio, model.sr)
     return {"audioSec": round(len(audio) / model.sr, 2), "device": dev, "loadSec": round(t1 - t0, 2), "genSec": round(time.perf_counter() - t1, 2)}
@@ -147,8 +157,9 @@ def main() -> None:
     mode = args[0] if args else ""
     if mode == "ref" and len(args) >= 3:
         result = reference(in_job(args[1]), [in_job(a) for a in args[2:]])
-    elif mode == "tts" and len(args) == 5:
-        result = tts(args[1], in_job(args[2]), in_job(args[3]), in_job(args[4]))
+    elif mode == "tts" and len(args) == 8:
+        files = [in_job(a) for a in args[2:5]]
+        result = tts(args[1], *files, number(args[5], 0.2, 0.8), number(args[6], 0.5, 1.1), int(number(args[7], 0, 9999)))
     elif mode == "vc" and len(args) == 4:
         result = vc(in_job(args[1]), in_job(args[2]), in_job(args[3]))
     else:

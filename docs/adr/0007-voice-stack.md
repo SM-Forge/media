@@ -2,13 +2,14 @@
 
 - **Status:** Accepted (2026-12-23, after T1/T2, V1-27). The draft dates
   from Phase 0 (2026-12-22).
-- **Requirements:** PRD FR-VO-1 to FR-VO-5; TRD §2, §7, §12; TC-8
+- **Amended:** 2026-12-24 (V12-07a, #155): settings and named voices, below.
+- **Requirements:** PRD FR-VO-1 to FR-VO-8; TRD §2, §7, §12; TC-8
 
 ## Context
 
 Every video needs a narration in EN or FR. Two sources are required
 (FR-VO-1): a library (stock) voice, and the owner's cloned voice, which is
-mandatory on `fr` channels (FR-VO-3). The worker runs on the owner's Mac
+mandatory on `fr` channels at the time (FR-VO-3). The worker runs on the owner's Mac
 (`macos-gpu`) in the local stage, and later on a CPU-only homelab VM
 (`linux-cpu`, about 4 CPUs and 6 GB). Only free, self-hosted engines are
 allowed (PRD C-COST, C-AI).
@@ -48,6 +49,27 @@ and without respelled tech words (FR-VO-3).
    whisper.cpp for word timings (FR-VO-5), whatever the engine.
 5. The engines run in pinned Python environments managed by uv (torch 2.15.0
    for Kokoro, Chatterbox's own pins), with the CPU wheel index on Linux.
+
+## Amendment: settings and named voices (V12-07a)
+
+The owner tunes a voice in the Studio until they like it (FR-VO-7) and saves
+it (FR-VO-8). The engines stay the same.
+
+1. **Only settings an engine really applies.** Kokoro has a speed, and no
+   pitch or emotion. Chatterbox has an exaggeration, a temperature and a
+   seed, and no speed. Everything else is done to the text before the engine
+   or in the polish chain after it, for both. The list and the ranges are in
+   TRD §7.
+2. **Ranges narrower than the engines'.** Chatterbox accepts more, but
+   becomes unstable at the ends: exaggeration stays in 0.2–0.8 and
+   temperature in 0.5–1.1. The middle of each scale is the engine's default,
+   so a voice without settings is the voice the owner accepted in T1/T2.
+3. **A channel holds a copy of the version it uses**, and the link to it. A
+   job reads the channel only, a new version changes no channel, and an
+   archive (FR-CH-2) is complete by itself.
+4. **`fr` channels may use a library voice** (the owner's decision, #126).
+   Kokoro has one French voice, `ff_siwis`. Another free French engine would
+   be a new decision here, by the owner.
 
 ## Alternatives
 

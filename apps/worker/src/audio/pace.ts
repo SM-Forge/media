@@ -55,8 +55,12 @@ export function fitSpeed(
  * keep the polish chain's shorter gap.
  */
 export const BEAT_MS = 360;
-/** What one beat adds, about: the polish chain leaves ≈ 220 ms at a sentence end. */
-export const BEAT_ADD_MS = BEAT_MS - 220;
+/**
+ * What one beat adds, about: the polish chain leaves the pause it cuts to,
+ * and ≈ 20 ms.
+ */
+export const beatAddMs = (pauseMs: number): number =>
+  Math.max(0, BEAT_MS - 20 - pauseMs);
 /** How far around the words of a section change a pause is looked for. */
 const BEAT_SEARCH_MS = 150;
 

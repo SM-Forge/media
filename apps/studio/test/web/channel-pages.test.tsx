@@ -86,7 +86,8 @@ describe("new channel", () => {
     await type(field("font"), "Space Grotesk");
     await type(field("radius"), "24");
     await type(field<HTMLSelectElement>("captionStyle"), "headline");
-    await type(field("voice"), "ff_siwis");
+    // The English voice made way for one that speaks French.
+    expect(field("voice").value).toBe("ff_siwis");
     await type(field<HTMLSelectElement>("agentOrder"), "Codex only");
     await type(field<HTMLSelectElement>("mode-script"), "auto");
     await type(field<HTMLTextAreaElement>("styleMd"), "# STYLE.md\n");
