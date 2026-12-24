@@ -17,6 +17,8 @@ import {
   type VideoSummary,
   type AssetKind,
   type ChannelInput,
+  type CommentCreate,
+  type CommentUpdate,
   type ChannelSummary,
   type EventQuery,
   type LibraryItemInput,
@@ -83,6 +85,10 @@ export interface StudioApi {
   readNotifications(which: NotificationsRead): Promise<Notifications>;
   /** A version's output against the previous version's (FR-PL-7). */
   stepDiff(stepId: string): Promise<StepDiff>;
+  /** FR-PL-9: a comment at a time of a preview or a final. */
+  addComment(stepId: string, comment: CommentCreate): Promise<VideoDetail>;
+  updateComment(id: string, update: CommentUpdate): Promise<VideoDetail>;
+  deleteComment(id: string): Promise<VideoDetail>;
   /** The video's own mode for a step; null falls back to the channel default (FR-PL-4). */
   setMode(
     videoId: string,
@@ -292,6 +298,24 @@ export function createApi(
       json("/api/notifications/read", Notifications, send("POST", which)),
     stepDiff: (stepId) =>
       json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
+    addComment: (stepId, comment) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/comments`,
+        VideoDetail,
+        send("POST", comment),
+      ),
+    updateComment: (id, update) =>
+      json(
+        `/api/comments/${encodeURIComponent(id)}`,
+        VideoDetail,
+        send("PATCH", update),
+      ),
+    deleteComment: (id) =>
+      json(
+        `/api/comments/${encodeURIComponent(id)}`,
+        VideoDetail,
+        send("DELETE"),
+      ),
     setMode: (videoId, kind, mode) =>
       json(
         `/api/videos/${encodeURIComponent(videoId)}/modes/${kind}`,

@@ -19,6 +19,7 @@ import {
   type SafeZone,
   type Step,
   type Storyboard,
+  type VideoComment,
   type VideoDetail,
 } from "@media/schema";
 import { Player, type PlayerRef } from "@remotion/player";
@@ -26,6 +27,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
+import { CommentMarks, Comments, openComments } from "./comments.js";
 import { Icon } from "./icons.js";
 import {
   Scrub,
@@ -110,6 +112,7 @@ function Monitor({
   playback,
   segments,
   zone,
+  comments,
   captions,
   screen,
   children,
@@ -117,6 +120,8 @@ function Monitor({
   playback: Playback;
   segments: readonly Segment[];
   zone: SafeZone;
+  /** The open ones are marked on the timeline (FR-PL-9). */
+  comments: readonly VideoComment[];
   captions?: { on: boolean; toggle: () => void };
   screen: ReactNode;
   children: ReactNode;
@@ -129,7 +134,10 @@ function Monitor({
           {screen}
           {zones && <SafeZones zone={zone} />}
         </div>
-        <Scrub playback={playback} segments={segments} />
+        <div className="timeline">
+          <Scrub playback={playback} segments={segments} />
+          <CommentMarks comments={comments} playback={playback} />
+        </div>
         <Transport
           playback={playback}
           fullscreen
@@ -291,6 +299,7 @@ export function Preview({
       playback={playback}
       segments={sceneSegments(storyboard)}
       zone={zone}
+      comments={openComments(video)}
       captions={{ on: captions, toggle: toggleCaptions }}
       screen={
         <Player
@@ -308,6 +317,12 @@ export function Preview({
         />
       }
     >
+      <Comments
+        video={video}
+        step={step}
+        playback={playback}
+        storyboard={storyboard}
+      />
       <Scenes playback={playback} storyboard={storyboard} />
       <p className="muted">
         Caption style:{" "}
@@ -360,6 +375,7 @@ export function FinalVideo({
     <Monitor
       playback={playback}
       segments={storyboard ? sceneSegments(storyboard) : []}
+      comments={openComments(video)}
       zone={input?.zone ?? { top: 0, right: 0, bottom: 0, left: 0 }}
       screen={
         url.data && (
@@ -375,6 +391,12 @@ export function FinalVideo({
         )
       }
     >
+      <Comments
+        video={video}
+        step={step}
+        playback={playback}
+        storyboard={storyboard}
+      />
       <h3>The file</h3>
       <Facts
         rows={[

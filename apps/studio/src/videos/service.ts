@@ -1,5 +1,8 @@
 import {
+  isCommentable,
   STEP_KINDS,
+  type CommentCreate,
+  type CommentUpdate,
   type Video,
   type VideoCreate,
   type VideoDetail,
@@ -7,7 +10,7 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { channel, step, video } from "../db/schema.js";
+import { channel, step, video, videoComment } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
 
@@ -87,6 +90,59 @@ export class VideoService {
     return toVideo(created);
   }
 
+  /** FR-PL-9: a comment at a time of a preview or a final; returns its video's id. */
+  async comment(stepId: string, input: CommentCreate): Promise<string> {
+    const [row] = await this.db
+      .select({
+        videoId: step.videoId,
+        kind: step.kind,
+        output: step.output,
+        status: video.status,
+      })
+      .from(step)
+      .innerJoin(video, eq(video.id, step.videoId))
+      .where(eq(step.id, stepId));
+    if (!row) throw new NotFoundError(`unknown step ${stepId}`);
+    if (!isCommentable(row.kind) || row.output === null)
+      throw new RejectedError(
+        "comments are left on a preview or a final that plays",
+      );
+    // No revision can follow, so nobody would read it.
+    if (row.status !== "in_progress")
+      throw new ConflictError(`the video is ${row.status}`);
+    await this.db
+      .insert(videoComment)
+      .values({ videoId: row.videoId, stepId, ...input });
+    return row.videoId;
+  }
+
+  async updateComment(
+    id: string,
+    { text, resolved }: CommentUpdate,
+  ): Promise<string> {
+    const [row] = await this.db
+      .update(videoComment)
+      .set({
+        ...(text === undefined ? {} : { text }),
+        ...(resolved === undefined
+          ? {}
+          : { resolvedAt: resolved ? new Date() : null }),
+      })
+      .where(eq(videoComment.id, id))
+      .returning({ videoId: videoComment.videoId });
+    if (!row) throw new NotFoundError(`unknown comment ${id}`);
+    return row.videoId;
+  }
+
+  async deleteComment(id: string): Promise<string> {
+    const [row] = await this.db
+      .delete(videoComment)
+      .where(eq(videoComment.id, id))
+      .returning({ videoId: videoComment.videoId });
+    if (!row) throw new NotFoundError(`unknown comment ${id}`);
+    return row.videoId;
+  }
+
   async get(id: string): Promise<VideoDetail> {
     const [row] = await this.db.select().from(video).where(eq(video.id, id));
     if (!row) throw new NotFoundError(`unknown video ${id}`);
@@ -98,6 +154,30 @@ export class VideoService {
     steps.sort(
       (a, b) => STEP_KINDS.indexOf(a.kind) - STEP_KINDS.indexOf(b.kind),
     );
-    return { ...toVideo(row), modes: row.modes, steps: steps.map(toStep) };
+    const comments = await this.db
+      .select({
+        comment: videoComment,
+        kind: step.kind,
+        version: step.version,
+      })
+      .from(videoComment)
+      .innerJoin(step, eq(step.id, videoComment.stepId))
+      .where(eq(videoComment.videoId, id))
+      .orderBy(asc(videoComment.atMs), asc(videoComment.createdAt));
+    return {
+      ...toVideo(row),
+      modes: row.modes,
+      steps: steps.map(toStep),
+      comments: comments.map(({ comment: c, kind, version }) => ({
+        id: c.id,
+        kind,
+        version,
+        atMs: c.atMs,
+        text: c.text,
+        context: c.context,
+        resolved: c.resolvedAt !== null,
+        createdAt: c.createdAt.toISOString(),
+      })),
+    };
   }
 }

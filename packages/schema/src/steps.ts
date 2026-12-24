@@ -212,13 +212,16 @@ export const Step = z.strictObject({
 });
 export type Step = z.infer<typeof Step>;
 
-/** PRD FR-PL-3 gate actions. A regeneration needs a comment, passed to the agent. */
+/**
+ * PRD FR-PL-3 gate actions. A regeneration needs something for the agent to
+ * go by: a comment here, or open timecoded comments (FR-PL-9).
+ */
 export const GateAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("approve") }),
   z.strictObject({ action: z.literal("edit"), output: z.unknown() }),
   z.strictObject({
     action: z.literal("regenerate"),
-    comment: z.string().trim().min(1, "a regeneration needs a comment"),
+    comment: z.string().trim(),
   }),
   z.strictObject({
     action: z.literal("reject"),

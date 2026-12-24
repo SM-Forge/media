@@ -2072,6 +2072,25 @@ label.hook:has(input:enabled):hover {
   margin-left: -1px;
   background: var(--accent);
 }
+.timeline {
+  position: relative;
+}
+.comment-mark {
+  position: absolute;
+  top: -5px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50% 50% 50% 0;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  transform: rotate(-45deg);
+}
+.comment-mark:hover {
+  transform: rotate(-45deg) scale(1.25);
+}
 .transport {
   display: flex;
   align-items: center;
@@ -2125,6 +2144,73 @@ label.hook:has(input:enabled):hover {
 input[type="range"] {
   height: 14px;
   accent-color: var(--fg-2);
+}
+.comments h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.comments h3 .btn {
+  margin-left: auto;
+}
+.comment-new {
+  width: 100%;
+  justify-content: flex-start;
+}
+.comment-new kbd {
+  margin-left: auto;
+}
+.comment-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.comment-form .actions {
+  justify-content: flex-end;
+}
+.comments ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.comments li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.comments li:first-child {
+  border-top: 0;
+}
+.comments li p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.comments li small {
+  color: var(--fg-3);
+}
+.comments li .actions {
+  gap: 2px;
+  margin-left: -8px;
+}
+.comments li.resolved p {
+  color: var(--fg-3);
+}
+.comment-time {
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
+  font-size: 11px;
+}
+.comments li.resolved .comment-time {
+  background: rgb(var(--ink) / 0.06);
+  color: var(--fg-3);
 }
 .now-playing {
   display: grid;

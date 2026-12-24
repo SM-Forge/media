@@ -37,6 +37,7 @@ const TABLES = [
   "trend_scan",
   "trend_topic",
   "video",
+  "video_comment",
   "worker",
 ];
 

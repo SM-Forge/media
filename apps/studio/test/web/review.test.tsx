@@ -250,9 +250,8 @@ function takeWords() {
     }));
 }
 
-/** A video whose voice take waits at its gate. */
-async function atVoice(title: string): Promise<string> {
-  const id = await atStoryboard(title);
+/** Approves the storyboard and plays the worker: the take waits at its gate. */
+async function take(id: string): Promise<void> {
   await approve(id, "storyboard");
   await work((await latest(id, "voice")).id, null, async (job) => {
     const audio = Buffer.from("RIFF....WAVEfmt a polished take");
@@ -269,6 +268,12 @@ async function atVoice(title: string): Promise<string> {
       assetIds: [assetId],
     };
   });
+}
+
+/** A video whose voice take waits at its gate. */
+async function atVoice(title: string): Promise<string> {
+  const id = await atStoryboard(title);
+  await take(id);
   return id;
 }
 
@@ -906,6 +911,125 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   );
   await until(() => expect(link("Download the pack")).toBeTruthy());
   expect(document.querySelector(".gatebar")).toBeNull();
+}, 30_000);
+
+test("the owner comments on a moment of the preview, and the next storyboard gets it (FR-PL-9)", async () => {
+  const id = await atVoice("Comments");
+  await approve(id, "voice");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
+  expect(text()).toContain("Pause where something is off and press C.");
+  const writing = () => document.querySelector(".comment-form") !== null;
+  const box = () => field<HTMLTextAreaElement>("timecoded-comment");
+  const comments = () => document.querySelector(".comments")!.textContent;
+  const items = () =>
+    [...document.querySelectorAll(".comments li p")].map((p) => p.textContent);
+  const marks = () =>
+    [...document.querySelectorAll<HTMLElement>(".comment-mark")].map((m) =>
+      m.getAttribute("aria-label"),
+    );
+
+  // C opens the box at the playhead; Escape closes it, ⌘↵ posts and does
+  // not approve the preview.
+  await press("ArrowRight", { shiftKey: true });
+  await until(() => expect(text()).toContain("Comment at 0:05.0"));
+  await press("c");
+  await until(() => expect(writing()).toBe(true));
+  const key = (name: string, over: KeyboardEventInit = {}) => {
+    box().focus();
+    return press(name, over);
+  };
+  await key("Escape");
+  await until(() => expect(writing()).toBe(false));
+  await press("c");
+  await key("Enter", { metaKey: true });
+  expect(writing()).toBe(true);
+  await type(box(), "The card lands late");
+  await key("Enter", { metaKey: true });
+  await until(() => expect(items()).toEqual(["The card lands late"]));
+  expect((await latest(id, "preview")).status).toBe("waiting_owner");
+  const [saved] = (await api.video(id)).comments;
+  expect(saved).toMatchObject({
+    atMs: 5_000,
+    kind: "preview",
+    version: 1,
+    context: { scene: expect.stringMatching(/@\d+$/) },
+  });
+  expect(saved!.context.words).not.toBe("");
+
+  await press("ArrowRight", { shiftKey: true });
+  await until(() => expect(text()).toContain("Comment at 0:10.0"));
+  await click(document.querySelector(".comment-new"));
+  await type(box(), "Drop this");
+  await click(button("Comment"));
+  await until(() => expect(marks()).toHaveLength(2));
+  // A mark and a time both jump there.
+  await click(document.querySelectorAll(".comment-mark")[0]);
+  await until(() => expect(time()).toBe("0:05.0 / 0:42.1"));
+  await click(document.querySelectorAll(".comment-time")[1]);
+  await until(() => expect(time()).toBe("0:10.0 / 0:42.1"));
+
+  const act = (item: number, label: string) => {
+    const at = document.querySelectorAll(".comments li").item(item);
+    const buttons = [...at.querySelectorAll("button")];
+    return click(buttons.find((b) => b.textContent === label));
+  };
+  await act(0, "Edit");
+  await type(box(), "The card lands a beat late");
+  await click(button("Save"));
+  await until(() => expect(items()[0]).toBe("The card lands a beat late"));
+  await act(1, "Resolve");
+  await until(() => expect(marks()).toEqual(["Comment at 0:05.0"]));
+  expect(comments()).toContain("1 open");
+  await click(button("Show 1 resolved"));
+  await act(1, "Reopen");
+  await until(() => expect(marks()).toHaveLength(2));
+  await act(1, "Delete");
+  await until(() => expect(dialog()?.textContent).toContain("“Drop this”"));
+  await click(button("Delete it"));
+  await until(() => expect(items()).toEqual(["The card lands a beat late"]));
+
+  // Approving with an open comment asks first.
+  expect(bar()).toContain("1 open comment. Revise the storyboard to send it");
+  await press("Enter", { metaKey: true });
+  await until(() =>
+    expect(dialog()?.textContent).toContain("Approve with 1 open comment?"),
+  );
+  await click(button("Cancel"));
+  await until(() => expect(dialog()).toBeFalsy());
+  expect((await latest(id, "preview")).status).toBe("waiting_owner");
+
+  // The revision takes it along, with nothing else to say.
+  await click(button("Revise the storyboard"));
+  await until(() => expect(stage()).toContain("Storyboardv1Approved"));
+  await press("r");
+  await until(() =>
+    expect(bar()).toContain("It also gets your 1 open comment"),
+  );
+  await click(button("Send"));
+  await until(async () =>
+    expect((await latest(id, "storyboard")).version).toBe(2),
+  );
+  const { input } = await latest(id, "storyboard");
+  expect((input as { comment: string }).comment).toContain(
+    "- At 0:05.0 (scene ",
+  );
+
+  // The new preview still shows it, and says where it was left.
+  const plan = fixture("storyboard/plan");
+  plan.plan.channelId = channelId;
+  await work((await latest(id, "storyboard")).id, plan);
+  await take(id);
+  await approve(id, "voice");
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Previewv2Waiting for you"));
+  await until(() => expect(comments()).toContain("on preview v1"));
+  await click(button("Approve"));
+  await click(button("Approve anyway"));
+  await until(async () =>
+    expect((await latest(id, "preview")).status).toBe("approved"),
+  );
 }, 30_000);
 
 test("? lists the shortcuts, N starts a video", async () => {

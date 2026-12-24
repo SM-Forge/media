@@ -1,4 +1,6 @@
 import {
+  readsComments,
+  revisionComment,
   STEP_KINDS,
   STEP_OUTPUTS,
   type EventType,
@@ -7,11 +9,11 @@ import {
   type StepDiff,
   type StepKind,
 } from "@media/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { recordEvent, settleNotifications } from "../activity/events.js";
 import { endRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
-import { channel, step, video } from "../db/schema.js";
+import { channel, step, video, videoComment } from "../db/schema.js";
 import {
   hasJob,
   isEditable,
@@ -120,7 +122,19 @@ export class PipelineService {
             throw new RejectedError(
               `the ${row.kind} step has no job to run again`,
             );
-          const id = await newVersion(tx, row, action.comment);
+          const open = await openComments(tx, row);
+          if (!action.comment && open.length === 0)
+            throw new RejectedError("a regeneration needs a comment");
+          const comment = action.comment || null;
+          const id = await newVersion(
+            tx,
+            row,
+            comment,
+            withComment(
+              row.input,
+              revisionComment({ comment, open, previous: row.output }),
+            ),
+          );
           await record("step_regenerated", row.version + 1);
           return { ...done, enqueue: id };
         }
@@ -145,7 +159,8 @@ export class PipelineService {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId);
       apply(row, { type: "retry" });
-      const id = await newVersion(tx, row, row.comment);
+      // The same input: it still holds what the owner asked for.
+      const id = await newVersion(tx, row, row.comment, row.input);
       await ownerDid(tx, { ...row, version: row.version + 1 }, "step_retried");
       return { videoId: row.videoId, enqueue: id };
     });
@@ -242,8 +257,18 @@ export class PipelineService {
           .select()
           .from(channel)
           .where(eq(channel.id, v.channelId));
-        const input = build({ video: v, channel: c!, approved });
-        if (row) transition(row.status, { type: "rerun" });
+        let input = build({ video: v, channel: c!, approved });
+        if (row) {
+          transition(row.status, { type: "rerun" });
+          // FR-PL-9: an earlier step was revised, this one follows. Its last
+          // answer fitted the old input, so the agent does not get it.
+          const open = await openComments(tx, row);
+          if (open.length > 0)
+            input = withComment(
+              input,
+              revisionComment({ comment: null, open }),
+            );
+        }
         const [created] = await tx
           .insert(step)
           .values({
@@ -373,16 +398,38 @@ function apply(row: StepRow, event: StepEvent): Transition {
   }
 }
 
-/** A new pending version with the same input, carrying the owner's comment to the agent (FR-PL-3). */
+/** FR-PL-9: the comments the step's agent reads: every one still open. */
+async function openComments(
+  tx: Tx,
+  { videoId, kind }: Pick<StepRow, "videoId" | "kind">,
+) {
+  if (!readsComments(kind)) return [];
+  return tx
+    .select({
+      atMs: videoComment.atMs,
+      text: videoComment.text,
+      context: videoComment.context,
+    })
+    .from(videoComment)
+    .where(
+      and(eq(videoComment.videoId, videoId), isNull(videoComment.resolvedAt)),
+    )
+    .orderBy(asc(videoComment.atMs));
+}
+
+/** The input with what the owner asks for, if its agent reads that (FR-PL-3). */
+const withComment = (input: unknown, comment: string | null): unknown =>
+  input && typeof input === "object" && "comment" in input
+    ? { ...input, comment }
+    : input;
+
+/** A new pending version; `comment` is the owner's own words, for the page. */
 async function newVersion(
   tx: Tx,
   row: StepRow,
   comment: string | null,
+  input: unknown,
 ): Promise<string> {
-  const input =
-    row.input && typeof row.input === "object" && "comment" in row.input
-      ? { ...row.input, comment }
-      : row.input;
   const [created] = await tx
     .insert(step)
     .values({

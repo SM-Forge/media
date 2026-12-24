@@ -78,6 +78,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
       [", .", "One frame back, forward"],
       ["L", "Loop: start here, end here, stop"],
       ["M", "Sound off and on"],
+      ["C", "Comment on this moment of the preview or the final"],
       ["⇧C", "Captions off and on"],
       ["⇧F", "Full screen"],
     ],
