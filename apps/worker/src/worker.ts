@@ -23,15 +23,23 @@ export class Worker {
     private readonly studio: StudioClient,
     private readonly handlers: HandlerRegistry,
     private readonly log: Log,
+    /** Whether a newer version waits on `main` (V12-12); asked between two jobs only. */
+    private readonly updateWaits: () => Promise<boolean> = async () => false,
   ) {}
 
-  /** Runs until `signal` aborts; the job in progress finishes first. */
+  /** Runs until `signal` aborts or an update waits; the job in progress finishes first. */
   async run(signal: AbortSignal, retryDelayMs = 5_000): Promise<void> {
     this.log("info", "worker started", {
       runtime: this.config.runtime,
       handlers: this.config.handlers,
+      ...(this.config.commit && { commit: this.config.commit }),
     });
     while (!signal.aborted) {
+      if (await this.updateWaits()) {
+        // launchd starts it again, and start.sh updates it first.
+        this.log("info", "a new version is on main: restarting to update");
+        break;
+      }
       try {
         await this.runOnce(signal);
       } catch (error) {

@@ -30,6 +30,8 @@ export interface WorkerConfig {
   whisperModel: string | undefined;
   /** YOUTUBE_API_KEY: YouTube Data API key for the `youtube_search` trend source; never logged. */
   youtubeApiKey: string | undefined;
+  /** The commit it was started on, for the log; only known under launchd (V12-12). */
+  commit?: string;
 }
 
 export function loadConfig(

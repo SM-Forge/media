@@ -81,8 +81,13 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   sudo sh apps/worker/launchd/install.sh <project id of media-worker>
   sudo sh apps/worker/launchd/install.sh --remove
   tail -f /Library/Logs/media-worker/worker.log     # look for "msg":"gpu"
-  sudo launchctl kickstart -k system/com.sm-forge.media-worker   # restart after an update
+  sudo launchctl kickstart -k system/com.sm-forge.media-worker   # restart it
   ```
+
+  It follows `main` by itself (V12-12, ADR-M13): a few minutes after a merge,
+  and never during a job, it updates its checkout, builds it and starts again;
+  the log says `worker started` with the commit. To switch that off, as
+  `media-worker`: `touch ~/.config/media-worker/no-self-update`.
 
   `node apps/worker/dist/main.js gpu-check` prints whether the voice engine
   computes on the GPU (`mps`) or falls back to the CPU.
