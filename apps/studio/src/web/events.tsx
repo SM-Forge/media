@@ -52,6 +52,8 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   post_due: "calendar",
   post_published: "check",
   post_reminders_changed: "bell",
+  sample_added: "package",
+  sample_removed: "package",
   global_auto_changed: "bolt",
   storage_high: "warning",
 };
@@ -186,6 +188,10 @@ export function sentence(e: StudioEvent): string {
         : `You said it is not on ${on} after all`;
     case "post_reminders_changed":
       return `You turned the Telegram reminders of the calendar ${data.on ? "on" : "off"}`;
+    case "sample_added":
+      return "You added the sample workspace";
+    case "sample_removed":
+      return "You removed the sample workspace";
     case "global_auto_changed":
       return `You turned global auto ${data.on ? "on" : "off"}`;
     case "storage_high":
@@ -268,6 +274,8 @@ function EventLink({
         params={{ channelId: e.channelId }}
       />
     );
+  if (e.type === "sample_added" || e.type === "sample_removed")
+    return <Link {...props} to="/help" />;
   if (e.type === "global_auto_changed")
     return <Link {...props} to="/settings" />;
   return <Link {...props} to="/activity" search={{}} />;

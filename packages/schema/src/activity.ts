@@ -184,6 +184,8 @@ export const EventType = z.enum([
   "post_due",
   "post_published",
   "post_reminders_changed",
+  "sample_added",
+  "sample_removed",
   "global_auto_changed",
   "storage_high",
 ]);

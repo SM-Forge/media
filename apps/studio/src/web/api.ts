@@ -22,6 +22,7 @@ import {
   Video,
   Voice,
   VoiceList,
+  Setup,
   VoiceSample,
   VoiceSampleList,
   VoiceTake,
@@ -171,6 +172,11 @@ export interface StudioApi {
   /** What the Studio is connected to and what it stores. */
   system(): Promise<SystemInfo>;
   settings(): Promise<Settings>;
+  /** What is really set up; the sample workspace never counts (FR-UI-7). */
+  setup(): Promise<Setup>;
+  addSample(): Promise<Setup>;
+  /** Everything in the sample workspace, and nothing else. */
+  removeSample(): Promise<Setup>;
   /** The posts of a week, and the finished videos not planned yet (FR-CA-1). */
   calendar(query: CalendarQuery): Promise<Calendar>;
   /** Plans, moves or (`plannedAt: null`) takes off; answers with the video's posts. */
@@ -512,6 +518,9 @@ export function createApi(
     search: (q) =>
       json(`/api/search?q=${encodeURIComponent(q)}`, SearchResults),
     system: () => json("/api/system", SystemInfo),
+    setup: () => json("/api/setup", Setup),
+    addSample: () => json("/api/sample", Setup, send("POST", {})),
+    removeSample: () => json("/api/sample", Setup, send("DELETE")),
     calendar: (query) =>
       json(`/api/calendar?${new URLSearchParams({ ...query })}`, Calendar),
     planPosts: (videoId, plan) =>

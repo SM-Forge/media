@@ -27,6 +27,7 @@ import {
   RejectedError,
 } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
+import { notInSample } from "../samples/guard.js";
 import type { AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
 import { requireAssets } from "../voices/samples.js";
@@ -154,6 +155,7 @@ export class StyleService {
   async start(channelId: string): Promise<StyleRun> {
     const row = await this.db.transaction(async (tx) => {
       const c = await lockChannel(tx, channelId);
+      notInSample(c);
       if (c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
       if (await this.active(tx, channelId))

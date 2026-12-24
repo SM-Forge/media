@@ -39,6 +39,7 @@ export function registerCatalogRoutes(
           archivedAt: channel.archivedAt,
           voiceVersionId: channel.voiceVersionId,
           brandKit: channel.brandKit,
+          sample: channel.sample,
         })
         .from(channel)
         .where(all ? undefined : isNull(channel.archivedAt))

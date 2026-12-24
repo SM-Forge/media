@@ -40,6 +40,7 @@ import { moment, REFRESH_MS } from "./live.js";
 import { Playback } from "./playback.js";
 import { useRemembered } from "./player.js";
 import { PublishPack } from "./publish-pack.js";
+import { useIsSample } from "./sample.js";
 import { QueryState } from "./status.js";
 import {
   ResearchView,
@@ -134,6 +135,7 @@ function Review({ video }: { video: VideoDetail }) {
     queryKey: ["channel", video.channelId],
     queryFn: () => api.channel(video.channelId),
   });
+  const sample = useIsSample(video.channelId);
   const globalAuto = useGlobalAuto().on ?? false;
   const [rail, toggleRail] = useRemembered("review-steps", true);
   const [details, toggleDetails] = useRemembered("review-details", true);
@@ -222,7 +224,7 @@ function Review({ video }: { video: VideoDetail }) {
             </>
           )}
           <div className="actions">
-            {video.status === "in_progress" && kind !== "topic" && (
+            {video.status === "in_progress" && !sample && kind !== "topic" && (
               <ModeSwitch
                 key={kind}
                 video={video}
@@ -253,6 +255,7 @@ function Review({ video }: { video: VideoDetail }) {
             channelError={channel.error}
             auto={mode(kind)?.mode === "auto"}
             playback={playback}
+            sample={sample}
             onDone={() => show(undefined)}
             onShow={show}
           />
@@ -446,6 +449,7 @@ function Stage({
   channelError,
   auto,
   playback,
+  sample,
   onDone,
   onShow,
 }: {
@@ -456,6 +460,8 @@ function Stage({
   channelError: Error | null;
   auto: boolean;
   playback: Playback;
+  /** Of the sample workspace: to look at, with nothing to run. */
+  sample: boolean;
   /** After an action the page follows the video again. */
   onDone: () => void;
   onShow: (kind: StepKind) => void;
@@ -486,7 +492,8 @@ function Stage({
     },
   });
 
-  const open = video.status === "in_progress" && step.id === latest.id;
+  const open =
+    video.status === "in_progress" && step.id === latest.id && !sample;
   const atGate = open && step.status === "waiting_owner";
   const revisable = open && step.status === "approved" && hasJob(step.kind);
   const changeable = (atGate || revisable) && hasJob(step.kind);
@@ -552,6 +559,13 @@ function Stage({
           Back to the latest
         </button>
       </Bar>
+    );
+  else if (sample && step.status === "waiting_owner")
+    bar = (
+      <Bar
+        icon="info"
+        note={`A sample: in your own videos you approve the ${nameOf(step.kind)} here, change it, or have it made again with a comment.`}
+      />
     );
   else if (video.status === "rejected" && step.status === "waiting_owner")
     bar = (
@@ -645,19 +659,41 @@ function Stage({
   return (
     <>
       <div className="stage-body">
-        <StepBody
-          video={video}
-          step={step}
-          channel={channel}
-          channelError={channelError}
-          playback={playback}
-          hook={hook}
-          onHook={atGate || revisable ? setPick : undefined}
-        />
+        {sample && NEEDS_FILES.includes(step.kind) ? (
+          <SampleFiles kind={step.kind} />
+        ) : (
+          <StepBody
+            video={video}
+            step={step}
+            channel={channel}
+            channelError={channelError}
+            playback={playback}
+            hook={hook}
+            onHook={atGate || revisable ? setPick : undefined}
+          />
+        )}
       </div>
       {bar}
       {doing === "reject" && <Reject act={act} onClose={stop} />}
     </>
+  );
+}
+
+/** The steps that are a sound or a picture: a sample has neither. */
+const NEEDS_FILES: StepKind[] = ["voice", "preview", "final"];
+const SAMPLE_FILES: Partial<Record<StepKind, string>> = {
+  voice:
+    "In your own videos you hear the voice here, with each word it says and its loudness.",
+  preview:
+    "In your own videos the whole video plays here, before anything is rendered. You leave comments on a moment, then approve it or send it back.",
+  final: "In your own videos the finished MP4 plays here, ready to download.",
+};
+
+function SampleFiles({ kind }: { kind: StepKind }) {
+  return (
+    <EmptyState icon={STEP_ICONS[kind]} title="A sample has no files">
+      {SAMPLE_FILES[kind]}
+    </EmptyState>
   );
 }
 

@@ -10,6 +10,8 @@ import { VideoService } from "../videos/service.js";
 import { registerAssetRoutes } from "./assets.js";
 import { CalendarService } from "../calendar/service.js";
 import { registerCalendarRoutes } from "./calendar.js";
+import { OnboardingService } from "../samples/service.js";
+import { registerOnboardingRoutes } from "./onboarding.js";
 import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
@@ -134,10 +136,17 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     telegram: deps.telegram ?? false,
   });
   registerActivityRoutes(app, { db: deps.db });
+  const channels =
+    deps.db &&
+    new ChannelService(deps.db, { store: deps.store, assets: deps.assets });
+  registerOnboardingRoutes(app, {
+    onboarding:
+      deps.db &&
+      channels &&
+      new OnboardingService(deps.db, channels, deps.telegram ?? false),
+  });
   registerChannelRoutes(app, {
-    channels: deps.db
-      ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })
-      : undefined,
+    channels,
     avatars: deps.db && new AvatarService(deps.db),
   });
   registerLibraryRoutes(app, {

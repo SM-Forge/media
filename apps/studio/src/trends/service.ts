@@ -30,6 +30,7 @@ import {
   RejectedError,
 } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
+import { notInSample } from "../samples/guard.js";
 import type { VideoService } from "../videos/service.js";
 
 type ScanRow = typeof trendScan.$inferSelect;
@@ -104,6 +105,7 @@ export class TrendService {
         .where(eq(channel.id, channelId))
         .for("update");
       if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
+      notInSample(c);
       if (c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
       if (c.topicSources.length === 0)
@@ -166,7 +168,7 @@ export class TrendService {
     const channels = await this.db
       .select({ id: channel.id, sources: channel.topicSources })
       .from(channel)
-      .where(isNull(channel.archivedAt));
+      .where(and(isNull(channel.archivedAt), eq(channel.sample, false)));
     const done = new Set(
       (
         await this.db

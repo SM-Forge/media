@@ -34,7 +34,14 @@ export interface Page {
 
 let current: Page | undefined;
 
-export async function render(api: StudioApi, path: string): Promise<Page> {
+export async function render(
+  api: StudioApi,
+  path: string,
+  { firstVisit = false } = {},
+): Promise<Page> {
+  // The welcome comes once: only its own tests are a first visit.
+  if (firstVisit) localStorage.removeItem("onboarded");
+  else localStorage.setItem("onboarded", "1");
   const container = document.createElement("div");
   document.body.append(container);
   const history = createMemoryHistory({ initialEntries: [path] });

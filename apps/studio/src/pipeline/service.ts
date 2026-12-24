@@ -31,6 +31,7 @@ import {
   RejectedError,
 } from "../errors.js";
 import type { JobService } from "../jobs/service.js";
+import { notInSample } from "../samples/guard.js";
 import {
   INPUT_BUILDERS,
   type InputBuilder,
@@ -349,10 +350,12 @@ export class PipelineService {
       .for("update");
     if (!row) throw new NotFoundError(`unknown step ${stepId}`);
     const [v] = await tx
-      .select({ status: video.status })
+      .select({ status: video.status, sample: channel.sample })
       .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
       .where(eq(video.id, row.videoId))
-      .for("update");
+      .for("update", { of: video });
+    notInSample(v!);
     if (v!.status !== "in_progress") throw closed(v!.status);
     const [newest] = await tx
       .select({ version: step.version })

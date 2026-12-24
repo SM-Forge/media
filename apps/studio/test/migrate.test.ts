@@ -22,10 +22,9 @@ import {
   trendTopic,
   video,
 } from "../src/db/schema.js";
-import type { Database } from "../src/db/client.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
-import { migrationsUpTo } from "./helpers/migrations.js";
+import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 
 const TABLES = [
   "asset",
@@ -173,17 +172,6 @@ describe("V1-04 migrations", () => {
     expect(await db.select().from(step)).toEqual([]);
   });
 });
-
-/** Channels in a database from before migration 0009, which has no column for a saved voice. */
-async function oldChannels(
-  db: Database["db"],
-  ...rows: (typeof channel.$inferInsert)[]
-) {
-  await db.execute(sql`alter table channel add column voice_version_id uuid`);
-  const added = await db.insert(channel).values(rows).returning();
-  await db.execute(sql`alter table channel drop column voice_version_id`);
-  return added;
-}
 
 describe("V12-06a migration 0007: a step's own mode moves to its video (#153)", () => {
   test("the latest version's mode is kept, a mode that was cleared is not", async () => {

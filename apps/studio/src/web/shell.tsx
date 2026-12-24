@@ -23,6 +23,14 @@ import { ShortcutsSheet, useKeys } from "./keys.js";
 import { REFRESH_MS, useStatus } from "./live.js";
 import { NotificationBell } from "./notifications.js";
 import { NewVideo } from "./new-video.js";
+import {
+  isFirstVisit,
+  notFirstVisit,
+  SampleBanner,
+  SetupWidget,
+  Tour,
+  Welcome,
+} from "./onboarding.js";
 import { PAGES } from "./pages.js";
 import { CommandPalette } from "./palette.js";
 import { setTheme, useTheme } from "./theme.js";
@@ -30,9 +38,13 @@ import { Modal, usePageTitle } from "./ui.js";
 
 const ShellContext = createContext<{
   newVideo: (channelId?: string) => void;
+  /** Shows the main screens, one by one (FR-UI-7). */
+  tour: () => void;
+  /** The dialog of the first visit. */
+  welcome: () => void;
 } | null>(null);
 
-/** Opens the New video dialog from any page. */
+/** What any page can open: the New video dialog, the tour, the welcome. */
 export function useShell() {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell needs the <Layout>");
@@ -184,16 +196,23 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         )}
       </nav>
       <div className="sidebar-foot">
+        <SetupWidget />
         <WorkerState />
         <GlobalAuto />
-        <button
-          type="button"
-          className="btn ghost sm"
-          onClick={() => setTheme(other)}
-        >
-          <Icon name={theme === "dark" ? "sun" : "moon"} size={13} />
-          {theme === "dark" ? "Light theme" : "Dark theme"}
-        </button>
+        <div className="foot-links">
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => setTheme(other)}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={13} />
+            {theme === "dark" ? "Light theme" : "Dark theme"}
+          </button>
+          <Link to="/help" className="btn ghost sm">
+            <Icon name="help" size={13} />
+            Help
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -236,6 +255,8 @@ export function Layout() {
   const [shortcuts, setShortcuts] = useState(false);
   /** The channel the New video dialog starts with; null while it is closed. */
   const [video, setVideo] = useState<{ channelId?: string } | null>(null);
+  const [welcome, setWelcome] = useState(isFirstVisit);
+  const [tour, setTour] = useState(false);
   const { pathname } = useLocation();
   const here: { channelId?: string } = useParams({ strict: false });
   const { channel }: { channel?: string } = useSearch({ strict: false });
@@ -244,6 +265,8 @@ export function Layout() {
     () => ({
       newVideo: (channelId?: string) =>
         setVideo(channelId ? { channelId } : {}),
+      tour: () => setTour(true),
+      welcome: () => setWelcome(true),
     }),
     [],
   );
@@ -276,6 +299,7 @@ export function Layout() {
           <TopBar onNewVideo={newVideoHere} />
           <main id="content" ref={content} tabIndex={-1}>
             <div className="page">
+              <SampleBanner />
               <Outlet />
             </div>
           </main>
@@ -286,9 +310,20 @@ export function Layout() {
           onClose={() => setPalette(false)}
           onNewVideo={newVideoHere}
           onShortcuts={() => setShortcuts(true)}
+          onTour={shell.tour}
         />
       )}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
+      {welcome && (
+        <Welcome
+          onClose={() => {
+            notFirstVisit();
+            setWelcome(false);
+          }}
+          onTour={shell.tour}
+        />
+      )}
+      {tour && <Tour onClose={() => setTour(false)} />}
       {video && (
         <Modal labelledBy="new-video" onClose={() => setVideo(null)}>
           <NewVideo {...video} onClose={() => setVideo(null)} />

@@ -325,6 +325,7 @@ function useFiles(videoId: string) {
   return {
     texts: pack ? postTexts(pack.output.posts, pack.output.hashtags) : [],
     urls: urls.data,
+    sample: urls.sample,
     error: video.error ?? urls.error,
   };
 }
@@ -422,6 +423,8 @@ function PostPanel({
             <p className="error" role="alert">
               The files could not be loaded: {files.error.message}
             </p>
+          ) : files.sample ? (
+            <p className="muted">A sample has no files.</p>
           ) : (
             files.urls && (
               <p className="downloads">

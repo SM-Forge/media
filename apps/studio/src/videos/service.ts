@@ -13,6 +13,7 @@ import type { Db } from "../db/client.js";
 import { channel, step, video, videoComment } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
+import { notInSample } from "../samples/guard.js";
 
 type VideoRow = typeof video.$inferSelect;
 type StepRow = typeof step.$inferSelect;
@@ -56,11 +57,12 @@ export class VideoService {
   async create(input: VideoCreate): Promise<Video> {
     const created = await this.db.transaction(async (tx) => {
       const [c] = await tx
-        .select({ archivedAt: channel.archivedAt })
+        .select({ archivedAt: channel.archivedAt, sample: channel.sample })
         .from(channel)
         .where(eq(channel.id, input.channelId))
         .for("share");
       if (!c) throw new RejectedError(`unknown channel ${input.channelId}`);
+      notInSample(c);
       if (c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
       const [created] = await tx

@@ -1,0 +1,1 @@
+ALTER TABLE "channel" ADD COLUMN "sample" boolean DEFAULT false NOT NULL;
