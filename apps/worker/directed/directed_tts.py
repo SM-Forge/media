@@ -1,9 +1,9 @@
 """The directed library voice: Qwen3-TTS CustomVoice on MLX, macos-gpu only (ADR-M7, V12-21).
 
 usage:
-  directed_tts.py say <lines.json> <takes-dir> <voice> <takes> <seed>
-      `lines.json` is a list of {"text", "direction"}. Speaks every line
-      <takes> times into `<takes-dir>/LL-T.wav` (24 kHz), each with a 16 kHz
+  directed_tts.py say <lines.json> <takes-dir> <voice> <first> <takes> <seed>
+      `lines.json` is a list of {"line", "text", "direction"}. Speaks every
+      line <takes> times, numbered from <first>, into `<takes-dir>/LL-T.wav` (24 kHz), each with a 16 kHz
       copy for whisper.cpp (`LL-T.16k.wav`), and writes `takes.json` there:
       each take's length and pitch, which the worker picks by.
   directed_tts.py join <picks.json> <takes-dir> <out.wav>
@@ -68,7 +68,7 @@ def measure(x: np.ndarray, sr: int) -> dict:
     if len(level) == 0:
         return {"seconds": 0.0, "medianHz": 0.0, "topHz": 0.0, "rangeSt": 0.0}
     loud = np.percentile(level, 95)
-    spoken = np.where(level > loud - 32)[0]
+    spoken = np.flatnonzero(level > loud - 32)
     seconds = float(spoken[-1] - spoken[0]) / 100
     voiced = pitch[np.isfinite(pitch) & (level > loud - 25)]
     if len(voiced) == 0:
@@ -85,7 +85,7 @@ def measure(x: np.ndarray, sr: int) -> dict:
     }
 
 
-def say(lines_file: str, folder: str, voice: str, takes: int, seed: int) -> dict:
+def say(lines_file: str, folder: str, voice: str, first: int, takes: int, seed: int) -> dict:
     from huggingface_hub.errors import LocalEntryNotFoundError
     from pinned_models import model_dir
     from scipy.signal import resample_poly
@@ -107,8 +107,9 @@ def say(lines_file: str, folder: str, voice: str, takes: int, seed: int) -> dict
     model = load_model(path)
     loaded = time.time()
     made = []
-    for i, line in enumerate(lines):
-        for t in range(takes):
+    for line in lines:
+        i = line["line"]
+        for t in range(first, first + takes):
             mx.random.seed(seed * 100_000 + t * 1000 + i)
             chunks = model.generate_custom_voice(
                 text=line["text"],
@@ -162,7 +163,7 @@ def trimmed(x: np.ndarray, sr: int) -> np.ndarray:
     """The speech alone, with soft edges, at the common level."""
     n = int(0.02 * sr)
     level = np.sqrt(np.convolve(x * x, np.ones(n) / n, "same"))
-    spoken = np.where(level > level.max() * 0.02)[0]
+    spoken = np.flatnonzero(level > level.max() * 0.02)
     x = x[max(0, spoken[0] - sr // 40) : spoken[-1] + sr // 16].copy()
     fade_in, fade_out = int(0.006 * sr), int(0.05 * sr)
     x[:fade_in] *= np.linspace(0, 1, fade_in)
@@ -194,8 +195,8 @@ def join(picks_file: str, folder: str, out: str) -> dict:
 
 def main() -> None:
     match sys.argv[1:]:
-        case ["say", lines, folder, voice, takes, seed]:
-            done = say(lines, folder, voice, int(takes), int(seed))
+        case ["say", lines, folder, voice, first, takes, seed]:
+            done = say(lines, folder, voice, int(first), int(takes), int(seed))
         case ["join", picks, folder, out]:
             done = join(picks, folder, out)
         case _:

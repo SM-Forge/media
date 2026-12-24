@@ -386,7 +386,10 @@ test("the breadcrumbs lead back up, through the channel of the video", async () 
   await until(() =>
     expect(crumbs()).toEqual(["/inbox", "/videos", up, "Crumbs"]),
   );
-  expect(document.title).toBe(`Crumbs · Videos · ${PRODUCT_NAME}`);
+  // The title follows the video a moment after the breadcrumbs.
+  await until(() =>
+    expect(document.title).toBe(`Crumbs · Videos · ${PRODUCT_NAME}`),
+  );
   expect(document.querySelectorAll("h1")).toHaveLength(1);
   await click(document.querySelector(`.crumbs a[href="${up}"]`));
   await until(() => expect(crumbs()).toEqual(["/inbox", "Videos"]));

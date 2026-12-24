@@ -522,10 +522,14 @@ The directed voice (V12-21, FR-VO-10, ADR-M7): the library voice `aiden`,
 engine `qwen3`. The script step writes `moods` and `pauses`, one per sentence of a section;
 the Studio cuts the narration into lines (`scriptLines`: the sentences of one
 mood in one breath, up to 16 words, never across a long pause or a section) and sends them as `lines`. The worker gives each line one base
-direction (`BASE_DIRECTION`) plus its mood, speaks it `TAKES` = 4 times,
-and whisper.cpp hears every take in one run. `pickTakes` keeps the takes
+direction (`BASE_DIRECTION`) plus its mood, with its plain numbers in words
+(`spokenNumbers`: written in digits they came out flat; the captions keep the
+digits), speaks it `TAKES` = 4 times, and whisper.cpp hears every take in one
+run. `pickTakes` keeps the takes
 within 3 points of the best-understood one, then the one nearest the approved
-voice: its usual register, no shouted peak, a range of 7–10.5 semitones. The picked takes are joined at one level with the pause the script asked for
+voice (`distance`): its usual register, no shouted peak, a range of 8.5–14
+semitones, not rushed. A line whose best take is still far from it is spoken
+again, up to `RETAKES` = 2 times. The picked takes are joined at one level with the pause the script asked for
 (`PAUSE_MS`, never the same length twice in a row; a long pause inside a line
 is drawn in, not cut to one length), and `atempo` plays them at 1.1×, moved
 between 1× and 1.2× only as far as the edge of the pace. The polish is its own (`polishGently`): a slower, lighter compressor, then
@@ -538,8 +542,8 @@ follow its sentences. It runs
 in its own uv project (`apps/worker/directed`, Apple silicon only), offline,
 with the model at a pinned revision fetched once by `fetch_models.py`; a
 worker without the model, or a `linux-cpu` one, fails the job as
-`worker_setup`. About 3 min per 60 s of audio on the Mac, 7 GB of memory at
-the peak.
+`worker_setup`. About 3 min per 60 s of audio on the Mac, up to 6 when lines
+are spoken again; 7 GB of memory at the peak.
 
 Voice settings (V12-07a, FR-VO-7): `VoiceConfig.settings` in
 `packages/schema/src/voice-settings.ts`, all optional. A voice without one

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { Exec } from "@media/agents";
 import type { Pause, SpokenLine } from "@media/schema";
 import { JobFailure } from "../handlers.js";
+import { spokenNumbers } from "./numbers.js";
 import { runTool } from "./tools.js";
 import { whisperWords } from "./words.js";
 
@@ -14,14 +15,17 @@ import { whisperWords } from "./words.js";
 export const DIRECTED_PROJECT = fileURLToPath(
   new URL("../../directed/", import.meta.url),
 );
-/** A 60 s script takes about 3 min with four takes a line (V12-21); a long one, more. */
+/** A 60 s script takes 3 to 6 min, by how many lines are spoken again (V12-21); a long one, more. */
 const SAY_TIMEOUT_MS = 30 * 60 * 1000;
 const STEP_TIMEOUT_MS = 5 * 60 * 1000;
 /** What `directed_tts.py` exits with when its model was never fetched. */
 const NOT_INSTALLED = 3;
 
-/** How many times each line is spoken: the engine varies, and one of four is right and calm. */
+/** How many times each line is spoken: the engine varies, and one of four is mostly right and calm. */
 export const TAKES = 4;
+/** A line whose best take is further than this from the approved voice is spoken again, up to so many times more. */
+const FAR = 3.5;
+const RETAKES = 2;
 /** The tempo of the take the owner approved, and how far the pace may move it. */
 export const DIRECTED_TEMPO = { own: 1.1, min: 1, max: 1.2 } as const;
 
@@ -68,7 +72,7 @@ export const BASE_DIRECTION =
 
 export function direction(mood: string | null): string {
   if (!mood) return BASE_DIRECTION;
-  const text = mood.trim().replace(/[.\s]+$/, "");
+  const text = mood.trim().replace(/\.$/, "");
   return `${BASE_DIRECTION} ${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
@@ -107,57 +111,68 @@ export function sameWords(said: string, heard: string): number {
 
 const semitones = (hz: number, from: number) => 12 * Math.log2(hz / from);
 
+/** The middle value of `values`; 1 when there is none. */
+function median(values: number[]): number {
+  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 1;
+}
+
 /**
  * How far a take is from the voice the owner approved (V12-21): its register
- * near the voice's usual one, no peak that sounds like a shout, a range of 7
- * to 10.5 semitones (flat below, acted above), and no dragging.
+ * near the voice's usual one, so that no line jumps; no peak that sounds like
+ * a shout; a range from 8.5 semitones (flat below) to 14 (acted above);
+ * and the line's usual length, since a rushed line loses its emotion.
  */
-function distance(t: LineTake, usualHz: number): number {
+function distance(t: LineTake, usualHz: number, usualSec: number): number {
   if (t.medianHz <= 0) return Infinity;
+  const longer = t.seconds / usualSec - 1;
   return (
     Math.abs(semitones(t.medianHz, usualHz)) * 1.2 +
     Math.max(0, semitones(t.topHz, usualHz) - 7) * 1.5 +
-    Math.max(0, 7 - t.rangeSt) * 0.5 +
-    Math.max(0, t.rangeSt - 10.5) * 0.7 +
-    t.seconds * 0.9
+    Math.max(0, 8.5 - t.rangeSt) * 0.8 +
+    Math.max(0, t.rangeSt - 14) * 0.7 +
+    Math.max(0, -longer) * 10 +
+    Math.max(0, longer) * 4
   );
 }
 
 /** Takes this close to the best-understood one count as right too: whisper mishears a little. */
 const ACCURACY_MARGIN = 0.03;
 
+export interface Pick {
+  take: LineTake;
+  /** How far it is from the approved voice; 0 is best. */
+  distance: number;
+}
+
 /**
- * One take for each line: among the takes that say the right words, the
- * calmest and most even one. `heard` is what whisper.cpp heard in each file;
+ * One take for each line: among the takes that say the right words, the one
+ * nearest the approved voice. `heard` is what whisper.cpp heard in each file;
  * `said` holds the spellings a line may be heard as.
  */
 export function pickTakes(
   said: readonly (readonly string[])[],
   takes: readonly LineTake[],
   heard: ReadonlyMap<string, string>,
-): LineTake[] {
-  const voiced = takes
-    .map((t) => t.medianHz)
-    .filter((hz) => hz > 0)
-    .sort((a, b) => a - b);
-  const usualHz = voiced[Math.floor(voiced.length / 2)] ?? 1;
+): Pick[] {
+  const usualHz = median(takes.map((t) => t.medianHz));
   return said.map((spellings, line) => {
-    const own = takes
-      .filter((t) => t.line === line)
-      .map((take) => ({
-        take,
-        accuracy: Math.max(
-          ...spellings.map((s) => sameWords(s, heard.get(take.file) ?? "")),
-        ),
-        distance: distance(take, usualHz),
-      }));
-    const best = Math.max(...own.map((t) => t.accuracy));
-    const right = own
+    const own = takes.filter((t) => t.line === line);
+    const usualSec = median(own.map((t) => t.seconds));
+    const rated = own.map((take) => ({
+      take,
+      accuracy: Math.max(
+        ...spellings.map((s) => sameWords(s, heard.get(take.file) ?? "")),
+      ),
+      distance: distance(take, usualHz, usualSec),
+    }));
+    const best = Math.max(...rated.map((t) => t.accuracy));
+    const right = rated
       .filter((t) => t.accuracy >= best - ACCURACY_MARGIN)
       .sort((a, b) => a.distance - b.distance)[0];
     if (!right)
       throw new JobFailure("error", `the voice has no take of line ${line}`);
-    return right.take;
+    return { take: right.take, distance: right.distance };
   });
 }
 
@@ -197,8 +212,9 @@ async function listen(
 
 /**
  * Speaks `lines` with a directed voice into `output` (FR-VO-10): each line
- * {@link TAKES} times with its mood, then the best take of each, joined.
- * `say` is the text the engine reads (the owner's spellings in, FR-VO-7).
+ * {@link TAKES} times with its mood, the lines without a good take again,
+ * then the best take of each, joined. `say` is the text the engine reads (the
+ * owner's spellings in, FR-VO-7).
  */
 export async function directedSpeak(
   exec: Exec,
@@ -231,39 +247,50 @@ export async function directedSpeak(
       ],
       { cwd, timeoutMs, notInstalled: NOT_INSTALLED },
     );
-  const spoken = lines.map((l) => say(l.text));
-  await writeFile(
-    join(cwd, "lines.json"),
-    JSON.stringify(
-      lines.map((l, i) => ({
-        text: spoken[i],
-        direction: direction(l.mood),
-      })),
-    ),
-  );
-  await python(
-    ["say", "lines.json", "takes", voice, String(TAKES), String(seed)],
-    SAY_TIMEOUT_MS,
-  );
-  const takes = JSON.parse(
-    await readFile(join(cwd, "takes", "takes.json"), "utf8"),
-  ) as LineTake[];
-  const heard = await listen(
-    exec,
-    cwd,
-    "takes",
-    takes.map((t) => t.file),
-    whisperModel,
-  );
-  const picks = pickTakes(
-    lines.map((l, i) => [l.text, spoken[i]!]),
-    takes,
-    heard,
-  );
+  const spoken = lines.map((l) => spokenNumbers(say(l.text)));
+  const said = lines.map((l, i) => [l.text, spoken[i]!]);
+  const takes: LineTake[] = [];
+  const heard = new Map<string, string>();
+  /** Speaks some of the lines again, and rates every take so far. */
+  const round = async (n: number, which: readonly number[]) => {
+    await writeFile(
+      join(cwd, "lines.json"),
+      JSON.stringify(
+        which.map((i) => ({
+          line: i,
+          text: spoken[i],
+          direction: direction(lines[i]!.mood),
+        })),
+      ),
+    );
+    await python(
+      [
+        ...["say", "lines.json", "takes", voice],
+        ...[n * TAKES, TAKES, seed].map(String),
+      ],
+      SAY_TIMEOUT_MS,
+    );
+    const made = JSON.parse(
+      await readFile(join(cwd, "takes", "takes.json"), "utf8"),
+    ) as LineTake[];
+    const files = made.map((t) => t.file);
+    const words = await listen(exec, cwd, "takes", files, whisperModel);
+    for (const [file, text] of words) heard.set(file, text);
+    takes.push(...made);
+    return pickTakes(said, takes, heard);
+  };
+  let picks = await round(0, [...lines.keys()]);
+  for (let n = 1; n <= RETAKES; n += 1) {
+    const weak = [...picks.keys()].filter((i) => picks[i]!.distance > FAR);
+    if (weak.length === 0) break;
+    picks = await round(n, weak);
+  }
   const pauses = pausesAfter(lines);
   await writeFile(
     join(cwd, "picks.json"),
-    JSON.stringify(picks.map((t, i) => ({ file: t.file, pauseMs: pauses[i] }))),
+    JSON.stringify(
+      picks.map((p, i) => ({ file: p.take.file, pauseMs: pauses[i] })),
+    ),
   );
   await python(["join", "picks.json", "takes", output], STEP_TIMEOUT_MS);
 }

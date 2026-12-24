@@ -88,8 +88,10 @@ correction: less acting, no shouting.
    takes of each line cost about 3 min per 60 s. It is installed from wheels
    only, without torch; the model is pinned to one commit and read offline.
 3. **Several takes and a pick, not one take.** The engine varies: some takes
-   say a wrong word ("$12,250" for "$1,250") or act too much. whisper.cpp and
-   the pitch, both measured, choose.
+   say a wrong word ("$12,250" for "$1,250"), act too much or come out flat.
+   whisper.cpp, the pitch and the length, all measured, choose; a line without
+   a good take is spoken again, up to twice. Numbers go in as words, because
+   the model reads digits flatter.
 4. **Its own polish.** The common chain cut every pause to 0.2 s and evened
    out the loudness; the owner heard it as "too steady". A directed voice
    keeps its acting: the script's pauses, a gentle compressor, no `loudnorm`.

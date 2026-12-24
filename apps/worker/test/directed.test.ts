@@ -58,7 +58,7 @@ describe("the pick of a take", () => {
 
   const pick = (takes: LineTake[], heard: Record<string, string>) =>
     pickTakes([["One dead chip."]], takes, new Map(Object.entries(heard)))[0]!
-      .file;
+      .take.file;
 
   test("the right words come before the best voice", () => {
     const takes = [
@@ -78,10 +78,11 @@ describe("the pick of a take", () => {
     const calm = take({ file: "calm.wav" });
     for (const worse of [
       { topHz: 330 },
-      { rangeSt: 16 },
+      { rangeSt: 18 },
       { rangeSt: 2 },
       { medianHz: 220, topHz: 260 },
       { seconds: 6 },
+      { seconds: 2 },
       { medianHz: 0 },
     ])
       expect(
@@ -99,7 +100,8 @@ describe("the pick of a take", () => {
       ["b.wav", "Run cube control"],
     ]);
     expect(
-      pickTakes([["Run kubectl", "Run cube control"]], takes, heard)[0]!.file,
+      pickTakes([["Run kubectl", "Run cube control"]], takes, heard)[0]!.take
+        .file,
     ).toBe("b.wav");
   });
 
@@ -151,14 +153,17 @@ describe("speaking a take with a directed voice", () => {
   let dir: string;
   let calls: ProcessRequest[];
   let phases: JobPhase[];
+  /** The only take of each line that does not shout. */
+  let calm: number;
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "directed-"));
     calls = [];
     phases = [];
+    calm = 2;
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
-  /** Each tool writes what the next one reads; take 2 of every line is the calm one. */
+  /** Each tool writes what the next one reads. */
   const exec: Exec = async (request) => {
     calls.push(request);
     const { command, args, cwd } = request;
@@ -172,17 +177,20 @@ describe("speaking a take with a directed voice", () => {
     if (command === "uv" && args.includes("say")) {
       const lines = JSON.parse(
         await readFile(join(cwd, "lines.json"), "utf8"),
-      ) as { text: string }[];
-      await mkdir(join(cwd, "takes"));
-      const takes = lines.flatMap((_, line) =>
-        [0, 1, 2, 3].map((n) =>
-          take({
-            line,
-            take: n,
-            file: `0${line}-${n}.wav`,
-            topHz: n === 2 ? 190 : 330,
-          }),
-        ),
+      ) as { line: number; text: string }[];
+      const first = Number(args[args.indexOf("say") + 4]);
+      await mkdir(join(cwd, "takes"), { recursive: true });
+      const takes = lines.flatMap(({ line }) =>
+        [0, 1, 2, 3]
+          .map((k) => k + first)
+          .map((n) =>
+            take({
+              line,
+              take: n,
+              file: `0${line}-${n}.wav`,
+              topHz: n === calm ? 190 : 330,
+            }),
+          ),
       );
       await writeFile(join(cwd, "takes/takes.json"), JSON.stringify(takes));
       for (const t of takes)
@@ -190,7 +198,10 @@ describe("speaking a take with a directed voice", () => {
           join(cwd, "takes", t.file.replace(".wav", ".16k.wav.json")),
           JSON.stringify({
             transcription: [
-              { text: lines[t.line]!.text, offsets: { from: 0, to: 900 } },
+              {
+                text: lines.find((l) => l.line === t.line)!.text,
+                offsets: { from: 0, to: 900 },
+              },
             ],
           }),
         );
@@ -256,10 +267,12 @@ describe("speaking a take with a directed voice", () => {
     );
     expect(await json("lines.json")).toEqual([
       {
+        line: 0,
         text: "Run cube control first, then wait.",
         direction: `${BASE_DIRECTION} Focused.`,
       },
       {
+        line: 1,
         text: "It answered after five months.",
         direction: BASE_DIRECTION,
       },
@@ -270,12 +283,38 @@ describe("speaking a take with a directed voice", () => {
     ]);
     const run =
       "uv run --frozen --no-build --quiet --project /app/directed python /app/directed/directed_tts.py";
-    expect(line()[0]).toBe(`${run} say lines.json takes aiden ${TAKES} 3`);
+    expect(line()[0]).toBe(`${run} say lines.json takes aiden 0 ${TAKES} 3`);
     expect(line().filter((c) => c.startsWith("whisper-cli"))).toHaveLength(1);
     expect(line()[1]).toContain("-f takes/00-0.16k.wav -f takes/00-1.16k.wav");
     expect(line()[2]).toBe(`${run} join picks.json takes raw.wav`);
     expect(line()[3]).toContain("atempo=1.100");
     expect(phases[0]).toBe("speaking");
+  });
+
+  const twoLines = [
+    { text: "It took 45 hours, to know.", mood: "low", pause: "long" },
+    { text: "It answered after five months.", mood: null, pause: "long" },
+  ] as const;
+
+  test("lines without a good take are spoken again, with new takes", async () => {
+    calm = 5;
+    await speak(AIDEN, { lines: twoLines });
+    const said = line().filter((c) => c.includes(" say "));
+    expect(said.map((c) => c.split("aiden ")[1])).toEqual(["0 4 0", "4 4 0"]);
+    expect(await json("picks.json")).toMatchObject([
+      { file: "00-5.wav" },
+      { file: "01-5.wav" },
+    ]);
+  });
+
+  test("after two more rounds, the best there is; numbers go in as words", async () => {
+    calm = 99;
+    await speak(AIDEN, { lines: twoLines });
+    expect(line().filter((c) => c.includes(" say "))).toHaveLength(3);
+    expect(await json("lines.json")).toMatchObject([
+      { line: 0, text: "It took forty-five hours, to know." },
+      { line: 1 },
+    ]);
   });
 
   test("the gentle chain: no gap cut, no noise reduction, no loudnorm; the asked pause is allowed", async () => {

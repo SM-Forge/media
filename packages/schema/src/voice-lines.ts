@@ -32,7 +32,8 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 export function sentences(text: string): string[] {
   const parts = text
     .trim()
-    .split(/(?<=[.!?…]["'”’)]*)\s+(?=["'“‘(]*[\p{Lu}\p{N}])/u)
+    .replaceAll(/\s+/g, " ")
+    .split(/(?<=[.!?…]["'”’)]{0,2})\s(?=["'“‘(]{0,2}[\p{Lu}\p{N}])/u)
     .filter(Boolean);
   return parts.reduce<string[]>((done, part) => {
     const last = done.at(-1);
