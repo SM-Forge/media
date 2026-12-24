@@ -29,13 +29,13 @@ const toStep = (row: StepRow): VideoDetail["steps"][number] => ({
   kind: row.kind,
   version: row.version,
   status: row.status,
-  modeOverride: row.modeOverride,
   input: row.input,
   output: row.output,
   comment: row.comment,
   rationale: row.rationale,
   stale: row.stale,
   failure: row.failure ?? null,
+  createdAt: row.createdAt.toISOString(),
 });
 
 /**
@@ -98,6 +98,6 @@ export class VideoService {
     steps.sort(
       (a, b) => STEP_KINDS.indexOf(a.kind) - STEP_KINDS.indexOf(b.kind),
     );
-    return { ...toVideo(row), steps: steps.map(toStep) };
+    return { ...toVideo(row), modes: row.modes, steps: steps.map(toStep) };
   }
 }

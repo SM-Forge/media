@@ -109,7 +109,6 @@ export class PipelineService {
               status: next.to,
               input: row.input,
               output: output.data,
-              modeOverride: row.modeOverride,
             })
             .returning();
           await markDownstreamStale(tx, edited!);
@@ -174,26 +173,37 @@ export class PipelineService {
   }
 
   /**
-   * FR-PL-4: the step's own mode (null: the channel default). It applies to
-   * the step's next versions (a regeneration, a re-run); it does not pass a
-   * gate that is already open. Returns its video's id.
+   * FR-PL-4: the video's own mode for a step (null: the channel default),
+   * even before the step starts. It applies when the step's job ends; it
+   * does not pass a gate that is already open.
    */
-  async setMode(stepId: string, mode: Mode | null): Promise<string> {
-    return this.db.transaction(async (tx) => {
-      const row = await this.current(tx, stepId);
-      await tx
-        .update(step)
-        .set({ modeOverride: mode })
-        .where(eq(step.id, row.id));
-      if (mode !== row.modeOverride)
-        await recordEvent(tx, {
-          type: "step_mode_changed",
-          actor: "owner",
-          videoId: row.videoId,
-          step: { kind: row.kind, version: row.version },
-          data: { mode },
-        });
-      return row.videoId;
+  async setMode(
+    videoId: string,
+    kind: StepKind,
+    mode: Mode | null,
+  ): Promise<void> {
+    if (kind === "topic")
+      throw new RejectedError("the topic has no gate, so it has no mode");
+    await this.db.transaction(async (tx) => {
+      const [v] = await tx
+        .select({ status: video.status, modes: video.modes })
+        .from(video)
+        .where(eq(video.id, videoId))
+        .for("update");
+      if (!v) throw new NotFoundError(`unknown video ${videoId}`);
+      if (v.status !== "in_progress") throw closed(v.status);
+      if (mode === (v.modes[kind] ?? null)) return;
+      const modes = { ...v.modes };
+      if (mode) modes[kind] = mode;
+      else delete modes[kind];
+      await tx.update(video).set({ modes }).where(eq(video.id, videoId));
+      await recordEvent(tx, {
+        type: "step_mode_changed",
+        actor: "owner",
+        videoId,
+        step: { kind },
+        data: { mode },
+      });
     });
   }
 
@@ -241,7 +251,6 @@ export class PipelineService {
             kind,
             version: row ? row.version + 1 : 1,
             input,
-            modeOverride: row?.modeOverride ?? null,
           })
           .returning();
         if (hasJob(kind)) return { stepId: created!.id };
@@ -319,8 +328,7 @@ export class PipelineService {
       .from(video)
       .where(eq(video.id, row.videoId))
       .for("update");
-    if (v!.status !== "in_progress")
-      throw new ConflictError(`the video is ${v!.status.replace("_", " ")}`);
+    if (v!.status !== "in_progress") throw closed(v!.status);
     const [newest] = await tx
       .select({ version: step.version })
       .from(step)
@@ -334,6 +342,8 @@ export class PipelineService {
     return row;
   }
 }
+
+const closed = (status: string) => new ConflictError(`the video is ${status}`);
 
 /** Records what the owner did with a step, and marks its notifications read. */
 async function ownerDid(
@@ -381,7 +391,6 @@ async function newVersion(
       version: row.version + 1,
       input,
       comment,
-      modeOverride: row.modeOverride,
     })
     .returning({ id: step.id });
   return created!.id;

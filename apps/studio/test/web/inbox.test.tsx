@@ -176,7 +176,7 @@ describe("the Inbox (FR-UI-3)", () => {
     expect(labelled("1 need you")?.textContent).toBe("1");
     expect(card("In progress")).toContain("No job is running or waiting.");
     await click(document.querySelector('.card[aria-label="Needs you"] a'));
-    await until(() => expect(text()).toContain("Research v1: your review"));
+    await until(() => expect(text()).toContain("Your turn: check it"));
     expect(location()).toBe(`/videos/${video.id}`);
   });
 
@@ -369,8 +369,8 @@ describe("the activity log (FR-UI-4)", () => {
   test("a video's page leads to its activity; a filter with nothing says so", async () => {
     const v = await newVideo(await newChannel("Dev Shorts"), "Git aliases");
     await render(api, `/videos/${v.id}`);
-    await until(() => expect(link("Its activity")).toBeTruthy());
-    await click(link("Its activity"));
+    await until(() => expect(link("This video's activity")).toBeTruthy());
+    await click(link("This video's activity"));
     await until(() => expect(text()).toContain("You started the video"));
     expect(location()).toBe(`/activity?video=${v.id}`);
     await cleanup();

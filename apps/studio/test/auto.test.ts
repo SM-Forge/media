@@ -112,10 +112,10 @@ const latest = (v: VideoDetail, kind: StepKind) =>
   v.steps.filter((s) => s.kind === kind).at(-1)!;
 const gate = (stepId: string, payload: object) =>
   app.inject({ method: "POST", url: `/api/steps/${stepId}/gate`, payload });
-const setMode = (stepId: string, mode: string | null) =>
+const setMode = (videoId: string, kind: string, mode: string | null) =>
   app.inject({
     method: "PUT",
-    url: `/api/steps/${stepId}/mode`,
+    url: `/api/videos/${videoId}/modes/${kind}`,
     payload: { mode },
   });
 
@@ -371,12 +371,9 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
     const id = await atVoiceGate("Revise by regenerate");
     let v = await detail(id);
     // The storyboard's own mode, carried to its next versions.
-    const storyboard = latest(v, "storyboard");
-    expect(
-      (await setMode(storyboard.id, "auto"))
-        .json()
-        .steps.find((s: { id: string }) => s.id === storyboard.id).modeOverride,
-    ).toBe("auto");
+    expect((await setMode(id, "storyboard", "auto")).json().modes).toEqual({
+      storyboard: "auto",
+    });
 
     const script = latest(v, "script");
     expect(
@@ -400,7 +397,6 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
         .statusCode,
     ).toBe(200);
     // Auto (its own mode): the stale storyboard runs and passes with no gate.
-    expect(latest(await detail(id), "storyboard").modeOverride).toBe("auto");
     expect(await work(id, "storyboard")).toBe("approved");
     // Manual (the channel default): the stale voice runs and stops at its gate.
     expect(await work(id, "voice")).toBe("waiting_owner");
@@ -427,8 +423,8 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       (await gate(topic.id, { action: "regenerate", comment: "again" }))
         .statusCode,
     ).toBe(422);
-    expect((await setMode(script.id, "sometimes")).statusCode).toBe(422);
-    expect((await setMode(script.id, null)).statusCode).toBe(200);
+    expect((await setMode(v.id, "script", "sometimes")).statusCode).toBe(422);
+    expect((await setMode(v.id, "script", null)).statusCode).toBe(200);
 
     // A done video is not revised.
     const r = await gate(latest(v, "voice").id, {
@@ -440,6 +436,6 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       (await gate(script.id, { action: "regenerate", comment: "late" }))
         .statusCode,
     ).toBe(409);
-    expect((await setMode(script.id, "auto")).statusCode).toBe(409);
+    expect((await setMode(v.id, "script", "auto")).statusCode).toBe(409);
   });
 });

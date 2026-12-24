@@ -290,6 +290,15 @@ function ConfirmDialog({
   );
 }
 
+/** The page's title, for the browser and the top bar. */
+export function usePageHead(title: string) {
+  const { setPageTitle } = useUi();
+  useEffect(() => {
+    document.title = `${title} · ${PRODUCT_NAME}`;
+    setPageTitle(title);
+  }, [title, setPageTitle]);
+}
+
 /** The title, one or two sentences on what the page is for, and its actions. */
 export function PageHead({
   title,
@@ -303,11 +312,7 @@ export function PageHead({
   actions?: ReactNode;
   children?: ReactNode;
 }) {
-  const { setPageTitle } = useUi();
-  useEffect(() => {
-    document.title = `${title} · ${PRODUCT_NAME}`;
-    setPageTitle(title);
-  }, [title, setPageTitle]);
+  usePageHead(title);
   return (
     <div className="page-head">
       <div>

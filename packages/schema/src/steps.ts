@@ -25,6 +25,7 @@ export const TopicOutput = z.strictObject({
   title: z.string().min(1).max(120),
   topic: TopicInput,
 });
+export type TopicOutput = z.infer<typeof TopicOutput>;
 
 /** What the research job gets (TRD §7): the topic, the channel's language and agent order, and an owner comment on regeneration. */
 export const ResearchInput = z.strictObject({
@@ -201,13 +202,13 @@ export const Step = z.strictObject({
   kind: StepKind,
   version: z.number().int().min(1),
   status: StepStatus,
-  modeOverride: Mode.nullable(),
   input: z.unknown(),
   output: z.unknown().nullable(),
   comment: z.string().nullable(),
   rationale: z.string().nullable(),
   stale: z.boolean(),
   failure: StepFailure.nullable(),
+  createdAt: z.iso.datetime(),
 });
 export type Step = z.infer<typeof Step>;
 
@@ -226,6 +227,6 @@ export const GateAction = z.discriminatedUnion("action", [
 ]);
 export type GateAction = z.infer<typeof GateAction>;
 
-/** PRD FR-PL-4: a step's own mode, set from its gate; `null` falls back to the channel default. */
+/** PRD FR-PL-4: a video's own mode for one of its steps; `null` falls back to the channel default. */
 export const StepModeUpdate = z.strictObject({ mode: Mode.nullable() });
 export type StepModeUpdate = z.infer<typeof StepModeUpdate>;

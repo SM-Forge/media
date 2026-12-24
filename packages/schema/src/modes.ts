@@ -1,9 +1,9 @@
-import type { Mode } from "@media/schema";
+import type { Mode } from "./common.js";
 
 export interface ModeInputs {
   /** Settings: global auto runs every step through publish_pack with no gate (FR-PL-5). */
   globalAuto: boolean;
-  /** The step's own override, set from its gate. */
+  /** The video's own mode for this step. */
   stepOverride: Mode | null | undefined;
   /** The channel's default for this step kind. */
   channelDefault: Mode | null | undefined;

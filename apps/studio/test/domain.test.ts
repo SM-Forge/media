@@ -1,4 +1,5 @@
 import {
+  effectiveMode,
   STEP_KINDS,
   StepStatus,
   type Mode,
@@ -9,7 +10,6 @@ import {
   InvalidTransitionError,
   currentStep,
   downstreamOf,
-  effectiveMode,
   hasJob,
   nextStep,
   retryDecision,

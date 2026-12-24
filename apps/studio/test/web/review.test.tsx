@@ -1,0 +1,940 @@
+// @vitest-environment jsdom
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ClaimedJob, narration, type ScriptOutput } from "@media/schema";
+import { eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { buildServer } from "../../src/index.js";
+import { runMigrations } from "../../src/db/migrate.js";
+import { step } from "../../src/db/schema.js";
+import { JobQueue } from "../../src/jobs/queue.js";
+import { JobService } from "../../src/jobs/service.js";
+import { AssetService } from "../../src/storage/assets.js";
+import type { ObjectStore } from "../../src/storage/object-store.js";
+import { createApi, type StudioApi } from "../../src/web/api.js";
+import { NEW_CHANNEL } from "../../src/web/channel-form.js";
+import { REFRESH_MS } from "../../src/web/live.js";
+import { freshDatabase } from "../helpers/db.js";
+import { freshStore } from "../helpers/storage.js";
+import {
+  alert,
+  button,
+  cleanup,
+  click,
+  dialog,
+  field,
+  heading,
+  link,
+  location,
+  press,
+  render,
+  text,
+  type,
+  until,
+} from "./harness.js";
+
+// V12-06a in the browser: the owner reviews each step on one page (FR-UI-5),
+// against a real Studio, database, queue and object store. The test plays the
+// worker.
+
+const TOKEN = "review-token";
+const auth = { authorization: `Bearer ${TOKEN}` };
+const brief = {
+  topic: "Git aliases",
+  angle: "Three aliases cover most of the 30 daily git status calls",
+  facts: [
+    {
+      claim: "A developer runs git status about 30 times a day.",
+      source: "https://example.org/survey",
+    },
+    {
+      claim: "Three aliases cover the commands typed most often.",
+      source: "https://git-scm.com/book/en/v2/Git-Basics-Git-Aliases",
+    },
+  ],
+  avoid: [],
+};
+
+// Remotion Player measures its container.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+// Remotion has a hook for its own tests, on when NODE_ENV is "test": it makes
+// audio ask for a timeline that only Remotion Studio has.
+vi.stubEnv("NODE_ENV", "development");
+
+let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+let store: ObjectStore;
+let queue: JobQueue;
+let app: FastifyInstance;
+let api: StudioApi;
+let channelId: string;
+
+beforeAll(async () => {
+  fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  store = await freshStore();
+  const assets = new AssetService(fresh.database.db, store);
+  queue = new JobQueue(fresh.url);
+  const jobs = new JobService(fresh.database.db, queue, assets);
+  await jobs.start();
+  app = buildServer({
+    db: fresh.database.db,
+    jobs,
+    assets,
+    workerToken: TOKEN,
+    claimWaitMs: 1_000,
+    claimPollMs: 100,
+  });
+  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+  channelId = (
+    await api.createChannel({
+      ...NEW_CHANNEL,
+      slug: "review",
+      name: "Review",
+      ctaKeyword: "GATE",
+    })
+  ).id;
+}, 60_000);
+afterEach(cleanup);
+afterAll(async () => {
+  await app?.close();
+  await queue?.stop();
+  store?.destroy();
+  await fresh?.drop();
+});
+
+/** Plays the worker: claims the job of `stepId` and returns `output`, or what `make` builds from the job. */
+async function work(
+  stepId: string,
+  output: unknown,
+  make?: (job: ClaimedJob) => Promise<{ output: unknown; assetIds: string[] }>,
+): Promise<void> {
+  for (let i = 0; i < 40; i += 1) {
+    const r = await app.inject({
+      method: "POST",
+      url: "/api/worker/jobs/claim",
+      headers: auth,
+    });
+    if (r.statusCode !== 200) continue;
+    const job = ClaimedJob.parse(r.json().job);
+    if (!("stepId" in job) || job.stepId !== stepId) continue;
+    const done = await app.inject({
+      method: "POST",
+      url: `/api/worker/jobs/${job.id}/complete`,
+      headers: auth,
+      payload: make ? await make(job) : { output, assetIds: [] },
+    });
+    expect(done.statusCode).toBe(200);
+    return;
+  }
+  throw new Error(`no job for ${stepId}`);
+}
+
+const research = async (videoId: string) =>
+  (await api.video(videoId)).steps.filter((s) => s.kind === "research").at(-1)!;
+
+/** A video whose research brief waits at its gate. */
+async function atGate(title: string): Promise<string> {
+  const v = await api.createVideo({
+    channelId,
+    title,
+    topic: { type: "text", text: "git aliases that save typing" },
+  });
+  await work((await research(v.id)).id, brief);
+  return v.id;
+}
+
+/** The worker fixture `name` (`script/en-script`, …). */
+const fixture = (name: string) =>
+  JSON.parse(
+    // Not `new URL(…, import.meta.url)`: Vite rewrites it under jsdom.
+    readFileSync(
+      join(__dirname, `../../../worker/test/fixtures/${name}.json`),
+      "utf8",
+    ),
+  );
+
+/** Uploads a file the way the worker does, for the job it holds. */
+async function upload(
+  job: ClaimedJob,
+  kind: string,
+  mime: string,
+  bytes: Buffer,
+): Promise<string> {
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/worker/assets",
+    headers: auth,
+    payload: {
+      kind,
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      mime,
+      jobId: job.id,
+    },
+  });
+  const { assetId, uploadUrl } = created.json();
+  await fetch(uploadUrl, { method: "PUT", body: new Uint8Array(bytes) });
+  return assetId;
+}
+
+const latest = async (id: string, kind: string) =>
+  (await api.video(id)).steps.filter((s) => s.kind === kind).at(-1)!;
+const approve = async (id: string, kind: string) =>
+  api.gate((await latest(id, kind)).id, { action: "approve" });
+
+/** What the middle of the page shows: the step's name, version and status. */
+const stage = () => document.querySelector(".stage-head")?.textContent ?? "";
+const bar = () => document.querySelector(".gatebar")?.textContent ?? "";
+const details = () => document.querySelector(".details")?.textContent ?? "";
+/** The steps on the left, as `Script/Waiting for you/Manual`. */
+const rail = () =>
+  [...document.querySelectorAll(".step")].map((s) =>
+    [...s.querySelectorAll("b, small, .step-mode")]
+      .map((x) => x.textContent)
+      .join("/"),
+  );
+const railLink = (name: string) =>
+  [...document.querySelectorAll(".step")].find(
+    (s) => s.querySelector("b")?.textContent === name,
+  );
+const versions = () =>
+  [...document.querySelectorAll(".version")].map((v) => v.textContent);
+
+/** This channel's CTA keyword is GATE. */
+const script = (): ScriptOutput => {
+  const output = fixture("script/en-script") as ScriptOutput;
+  output.sections.at(-1)!.text =
+    "Comment GATE and I will send you the full list.";
+  return output;
+};
+
+/** A video whose script waits at its gate. */
+async function atScript(title: string): Promise<string> {
+  const id = await atGate(title);
+  await approve(id, "research");
+  await work((await latest(id, "script")).id, script());
+  return id;
+}
+
+/** A video whose storyboard waits at its gate. */
+async function atStoryboard(title: string): Promise<string> {
+  const id = await atScript(title);
+  await approve(id, "script");
+  const storyboard = fixture("storyboard/plan");
+  storyboard.plan.channelId = channelId;
+  await work((await latest(id, "storyboard")).id, storyboard);
+  return id;
+}
+
+/** The script's words with the timings whisper.cpp gave in V1-17. */
+function takeWords() {
+  const heard = (
+    fixture("voice/whisper-en") as {
+      transcription: { text: string; offsets: { from: number; to: number } }[];
+    }
+  ).transcription.filter((t) => /\w/.test(t.text));
+  return narration(script())
+    .split(" ")
+    .map((text, i) => ({
+      text,
+      startMs: heard[i]!.offsets.from,
+      endMs: heard[i]!.offsets.to,
+      highlight: false,
+    }));
+}
+
+/** A video whose voice take waits at its gate. */
+async function atVoice(title: string): Promise<string> {
+  const id = await atStoryboard(title);
+  await approve(id, "storyboard");
+  await work((await latest(id, "voice")).id, null, async (job) => {
+    const audio = Buffer.from("RIFF....WAVEfmt a polished take");
+    const assetId = await upload(job, "voice_take", "audio/wav", audio);
+    return {
+      output: {
+        audioAssetId: assetId,
+        durationMs: 42_106,
+        integratedLufs: -14.3,
+        longestGapMs: 357,
+        wordsPerMinute: 198,
+        words: takeWords(),
+      },
+      assetIds: [assetId],
+    };
+  });
+  return id;
+}
+
+/** jsdom plays nothing: this gives an element a clock the test moves. */
+function playable(media: HTMLMediaElement) {
+  const calls: string[] = [];
+  let time = 0;
+  Object.defineProperties(media, {
+    currentTime: {
+      configurable: true,
+      get: () => time,
+      set: (t: number) => {
+        time = t;
+      },
+    },
+    play: {
+      configurable: true,
+      value: () => {
+        calls.push("play");
+        media.dispatchEvent(new Event("play"));
+        return Promise.resolve();
+      },
+    },
+    pause: {
+      configurable: true,
+      value: () => {
+        calls.push("pause");
+        media.dispatchEvent(new Event("pause"));
+      },
+    },
+    requestFullscreen: {
+      configurable: true,
+      value: () => {
+        calls.push("fullscreen");
+        return Promise.resolve();
+      },
+    },
+  });
+  return { calls, media };
+}
+const time = () => document.querySelector(".transport .mono")?.textContent;
+
+test("the steps, the output and the details are side by side, from the videos list", async () => {
+  const id = await atGate("Side by side");
+  await render(api, "/videos");
+  await until(() => expect(link("Side by side")).toBeTruthy());
+  await click(link("Side by side"));
+  await until(() => expect(location()).toBe(`/videos/${id}`));
+  await until(() => expect(heading()).toBe("Side by side"));
+  // Every step, also those that have not started, with its mode.
+  await until(() =>
+    expect(rail()).toEqual([
+      "Topic/Approved",
+      "Research/Waiting for you/Manual",
+      "Script/Not started/Manual",
+      "Storyboard/Not started/Manual",
+      "Voice/Not started/Manual",
+      "Preview/Not started/Manual",
+      "Final render/Not started/Manual",
+      "Publish pack/Not started/Manual",
+    ]),
+  );
+  expect(stage()).toContain("Researchv1Waiting for you");
+  expect(text()).toContain("A developer runs git status about 30 times a day.");
+  expect(link("git-scm.com/book/en/v2/Git-Basics-Git-Aliases")).toBeTruthy();
+  expect(details()).toContain("Waits for you (the default)");
+  expect(details()).toContain("What the step was given");
+
+  await click(railLink("Topic"));
+  await until(() => expect(stage()).toContain("Topicv1Approved"));
+  expect(text()).toContain("git aliases that save typing");
+  expect(document.querySelector(".gatebar")).toBeNull();
+  await press("j");
+  await until(() => expect(stage()).toContain("Research"));
+  await press("j");
+  await until(() => expect(text()).toContain("Waiting for the research"));
+  expect(location()).toBe(`/videos/${id}?step=script`);
+
+  // The two sides close, and stay closed.
+  await press("]");
+  await press("\\");
+  await until(() =>
+    expect(document.querySelector(".review")!.className).toBe(
+      "review rail-closed details-closed",
+    ),
+  );
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Details")).toBeTruthy());
+  expect(document.querySelector(".review")!.className).toContain("rail-closed");
+  await click(button("Details"));
+  await click(button("Steps"));
+  expect(document.querySelector(".review")!.className).toBe("review");
+});
+
+test("⌘↵ approves, and the page follows the video to its next step", async () => {
+  const id = await atGate("Approve");
+  await render(api, `/videos/${id}?step=research`);
+  await until(() => expect(bar()).toContain("Your turn: check it"));
+  await press("Enter", { metaKey: true });
+  await until(() => expect(stage()).toContain("Scriptv1Running"));
+  expect(location()).toBe(`/videos/${id}`);
+  expect(text()).toContain("Research approved");
+  expect(text()).toContain("The script is being made");
+  await until(() => expect(button("Stop the script of Approve")).toBeTruthy());
+  expect((await latest(id, "research")).status).toBe("approved");
+});
+
+test("the research is edited as a form or as data, and saved as a new approved version", async () => {
+  const id = await atGate("Edit");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Edit")).toBeTruthy());
+  await press("e");
+  await until(() => expect(text()).toContain("Your edit"));
+  // An edit that breaks a rule shows the Studio's reason and keeps the text.
+  await type(field<HTMLTextAreaElement>("angle"), "Save 45 minutes");
+  await click(button("Save edit"));
+  await until(() =>
+    expect(alert()).toContain(
+      "angle: the number 45 is not in any sourced fact",
+    ),
+  );
+  await type(field<HTMLTextAreaElement>("angle"), "Type less, every day");
+  await type(field<HTMLTextAreaElement>("avoid"), "Hype.\n\n");
+  await click(button("Add a fact"));
+  await click(button("Remove fact 3"));
+
+  await click(button("Edit as data (JSON)"));
+  const box = () => field<HTMLTextAreaElement>("output");
+  expect(JSON.parse(box().value).angle).toBe("Type less, every day");
+  const good = box().value;
+  await type(box(), "{ not json");
+  await click(button("Save edit"));
+  await until(() => expect(alert()).toContain("This is not valid JSON."));
+  await type(box(), '{"angle":"Only this"}');
+  await click(button("Back to the form"));
+  await until(() => expect(alert()).toContain("The form cannot show this"));
+  await type(box(), good);
+  await click(button("Back to the form"));
+
+  await click(button("Save edit"));
+  await until(() => expect(stage()).toContain("Scriptv1Running"));
+  const saved = await latest(id, "research");
+  expect([saved.version, saved.status, saved.output]).toEqual([
+    2,
+    "approved",
+    { ...brief, angle: "Type less, every day", avoid: ["Hype."] },
+  ]);
+});
+
+test("regenerate needs a comment; the new version shows what changed, and the old one stays readable", async () => {
+  const id = await atGate("Regenerate");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Regenerate")).toBeTruthy());
+  await press("r");
+  await until(() => expect(button("Send")).toBeTruthy());
+  await click(button("Send"));
+  await until(() =>
+    expect(alert()).toContain("a regeneration needs a comment"),
+  );
+  await press("Escape");
+  await until(() => expect(button("Send")).toBeFalsy());
+  await click(button("Regenerate"));
+  const comment = field<HTMLTextAreaElement>("comment");
+  await type(comment, "Mention beginners.");
+  comment.focus();
+  // A letter typed in the box is not a shortcut; ⌘↵ sends.
+  await press("e");
+  expect(text()).not.toContain("Your edit");
+  await press("Enter", { metaKey: true });
+  await until(() => expect(stage()).toContain("Researchv2Running"));
+  const v2 = await latest(id, "research");
+  expect([v2.version, v2.comment]).toEqual([2, "Mention beginners."]);
+
+  await work(v2.id, { ...brief, avoid: ["Do not shame beginners."] });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Researchv2Waiting for you"));
+  await until(() => expect(details()).toContain("Changes since v1"));
+  expect(details()).toContain('+ "Do not shame beginners."');
+  expect(details()).toContain("You asked for this versionMention beginners.");
+  expect(versions()).toEqual([
+    expect.stringContaining("v2Waiting for youMention beginners."),
+    expect.stringContaining("v1Replaced"),
+  ]);
+
+  await click(document.querySelectorAll(".version")[1]);
+  await until(() => expect(stage()).toContain("Researchv1"));
+  expect(location()).toBe(`/videos/${id}?step=research&v=1`);
+  expect(text()).not.toContain("Do not say");
+  expect(bar()).toContain("An older version. The latest is v2.");
+  expect(button("Approve")).toBeFalsy();
+  await click(button("Back to the latest"));
+  await until(() => expect(text()).toContain("Do not shame beginners."));
+  expect(button("Approve")).toBeTruthy();
+});
+
+test("reject asks first, and ends the video with its reason", async () => {
+  const id = await atGate("Reject");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Reject")).toBeTruthy());
+  await click(button("Reject"));
+  await click(button("Cancel"));
+  expect(dialog()).toBeNull();
+  expect((await api.video(id)).status).toBe("in_progress");
+  await click(button("Reject"));
+  await type(field("reason"), "Off topic.");
+  // Under a dialog the page's shortcuts are off.
+  await press("Enter", { metaKey: true });
+  await click(button("Yes, reject it"));
+  await until(() =>
+    expect(bar()).toContain("You rejected this video: Off topic."),
+  );
+  expect(dialog()).toBeNull();
+  expect(button("Approve")).toBeFalsy();
+  expect(details()).not.toContain("You asked for this version");
+  expect((await api.video(id)).status).toBe("rejected");
+  await click(railLink("Voice"));
+  await until(() => expect(text()).toContain("This step never started"));
+});
+
+test("a failed step says why, and is retried", async () => {
+  const id = await atGate("Retry");
+  const r1 = await research(id);
+  await fresh.database.db
+    .update(step)
+    .set({
+      status: "failed",
+      output: null,
+      failure: {
+        reason: "invalid_output",
+        detail: "facts.0.source: a source is an http(s) URL",
+      },
+    })
+    .where(eq(step.id, r1.id));
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Researchv1Failed"));
+  expect(text()).toContain("the output did not meet the rules");
+  expect(text()).toContain("facts.0.source: a source is an http(s) URL");
+  await click(button("Retry"));
+  await until(() => expect(stage()).toContain("Researchv2Running"));
+  await work((await research(id)).id, brief);
+});
+
+test("each step's mode is changed here, also before it starts (FR-PL-4)", async () => {
+  const id = await atGate("Modes");
+  await render(api, `/videos/${id}?step=script`);
+  await until(() => expect(button("Auto")).toBeTruthy());
+  await until(() => expect(text()).toContain("Then it waits for your review."));
+  await click(button("Auto"));
+  await until(() => expect(rail()[2]).toBe("Script/Not started/Auto"));
+  expect(text()).toContain("Then it passes on its own.");
+  expect((await api.video(id)).modes).toEqual({ script: "auto" });
+  expect(button("Auto")!.getAttribute("aria-pressed")).toBe("true");
+
+  await approve(id, "research");
+  await work((await latest(id, "script")).id, script());
+  expect((await latest(id, "script")).status).toBe("approved");
+
+  await click(button("Default"));
+  await until(() => expect(rail()[2]).toMatch(/Manual$/));
+  expect((await api.video(id)).modes).toEqual({});
+
+  // Global auto wins over the step's own mode, and the page says so.
+  await api.updateSettings({ globalAuto: true });
+  await cleanup();
+  await render(api, `/videos/${id}?step=voice`);
+  await until(() => expect(rail()[4]).toMatch(/Auto$/));
+  expect(stage()).toContain("Global auto");
+  await click(button("Manual"));
+  await until(async () =>
+    expect((await api.video(id)).modes).toEqual({ voice: "manual" }),
+  );
+  expect(rail()[4]).toMatch(/Auto$/);
+  await api.updateSettings({ globalAuto: false });
+});
+
+test("the owner picks a hook; another pick saves a new version opening with it (FR-SC-1)", async () => {
+  const id = await atScript("Hooks");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Scriptv1Waiting for you"));
+  const radios = () => [
+    ...document.querySelectorAll<HTMLInputElement>('input[name="hook"]'),
+  ];
+  expect(radios().map((r) => r.checked)).toEqual([false, true, false]);
+  expect(document.querySelector(".hook.on")!.textContent).toBe(
+    "Three aliases, one minute, less typing.a concrete promiseIn this version",
+  );
+  expect(document.querySelector(".checks")!.textContent).toContain(
+    "139 words, about 56 s",
+  );
+  await click(radios()[0]);
+  expect(document.querySelector(".sections")!.textContent).toContain(
+    "HookStop typing git status all day.",
+  );
+  await click(button("Approve with hook 1"));
+  await until(() => expect(stage()).toContain("Storyboardv1Running"));
+  const scripts = (await api.video(id)).steps.filter(
+    (s) => s.kind === "script",
+  );
+  expect(scripts.map((s) => [s.version, s.status])).toEqual([
+    [1, "waiting_owner"],
+    [2, "approved"],
+  ]);
+  expect(scripts[1]!.output).toMatchObject({
+    chosenHook: 0,
+    sections: expect.arrayContaining([
+      { kind: "hook", text: "Stop typing git status all day." },
+    ]),
+  });
+});
+
+test("a script that arrives while the page is open keeps its own hook", async () => {
+  const id = await atGate("Arrives");
+  await approve(id, "research");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Scriptv1Running"));
+  await work((await latest(id, "script")).id, script());
+  await until(
+    () => expect(stage()).toContain("Scriptv1Waiting for you"),
+    REFRESH_MS + 5_000,
+  );
+  expect(document.querySelector(".hook.on")!.textContent).toContain(
+    "Three aliases, one minute, less typing.",
+  );
+  expect(button("Approve")).toBeTruthy();
+});
+
+test("the script is edited section by section, with its rules checked while typing", async () => {
+  const id = await atScript("Script edit");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Edit")).toBeTruthy());
+  await click(button("Edit"));
+  const checks = () => document.querySelector(".checks")!.textContent;
+  await type(
+    field("hooks.1.text"),
+    "A hook that is far too long to be said in two seconds",
+  );
+  expect(checks()).toContain("a hook has at most 8 words (0–2 s)");
+  await type(field("hooks.1.text"), "Type less today.");
+  expect(checks()).not.toContain("a hook has at most");
+  await type(field<HTMLTextAreaElement>("sections.6.text"), "Follow me now.");
+  expect(checks()).toContain("the CTA must name the keyword GATE");
+  await type(
+    field<HTMLTextAreaElement>("sections.6.text"),
+    "Comment GATE to get the list.",
+  );
+  await press("Enter", { metaKey: true });
+  await until(() => expect(stage()).toContain("Storyboardv1Running"));
+  const saved = (await latest(id, "script")).output as ScriptOutput;
+  // The chosen hook and the hook section are one text.
+  expect([saved.hooks[1]!.text, saved.sections[0]!.text]).toEqual([
+    "Type less today.",
+    "Type less today.",
+  ]);
+  expect(saved.sections.at(-1)!.text).toBe("Comment GATE to get the list.");
+});
+
+test("an approved step is revised from here; its new version makes the later ones run again (FR-PL-6)", async () => {
+  const id = await atScript("Revise");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Scriptv1"));
+  await press("k");
+  await until(() => expect(stage()).toContain("Researchv1Approved"));
+  expect(bar()).toContain("If you change it, every later step runs again.");
+  expect(button("Approve")).toBeFalsy();
+  expect(button("Reject")).toBeFalsy();
+  await click(button("Regenerate"));
+  await type(field<HTMLTextAreaElement>("comment"), "Mention beginners.");
+  await click(button("Send"));
+  await until(() => expect(stage()).toContain("Researchv2Running"));
+  const v2 = await latest(id, "research");
+  expect([v2.version, v2.status, v2.comment]).toEqual([
+    2,
+    "running",
+    "Mention beginners.",
+  ]);
+  const better = { ...brief, avoid: ["Do not shame beginners."] };
+  await work(v2.id, better);
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Researchv2Waiting for you"));
+  await click(button("Approve"));
+  await until(() => expect(stage()).toContain("Scriptv2Running"));
+  const scripts = (await api.video(id)).steps.filter(
+    (s) => s.kind === "script",
+  );
+  expect(scripts.map((s) => [s.version, s.status, s.stale])).toEqual([
+    [1, "stale", true],
+    [2, "running", false],
+  ]);
+  expect(scripts[1]!.input).toMatchObject({ brief: better });
+});
+
+test("the storyboard shows its scenes on a timeline, and the scenes it asks for (FR-SB-2)", async () => {
+  const id = await atStoryboard("Storyboard");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Storyboardv1Waiting for you"));
+  expect(document.querySelectorAll(".scene-table tbody tr")).toHaveLength(12);
+  expect(document.querySelectorAll(".lane .clip").length).toBeGreaterThan(12);
+  expect(text()).toContain("Scene requests");
+  expect(text()).toContain(
+    "An animated git log graph that draws commits and branches as the voice names them. Closest: Code snippet",
+  );
+  // The storyboard has no form: it is edited as data.
+  await click(button("Edit"));
+  expect(button("Back to the form")).toBeFalsy();
+  expect(field<HTMLTextAreaElement>("output").value).toContain(
+    '"schemaVersion": 1',
+  );
+  await click(button("Cancel"));
+});
+
+test("the voice is played, sped up, looped and moved by keys and words", async () => {
+  const id = await atVoice("Voice");
+  // Two addresses signed in the same second are equal: number them.
+  let signed = 0;
+  const numbered: StudioApi = {
+    ...api,
+    assetUrl: async (...args) =>
+      `${await api.assetUrl(...args)}&signed=${(signed += 1)}`,
+  };
+  await render(numbered, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Voicev1Waiting for you"));
+  const take = () =>
+    document.querySelector<HTMLAudioElement>('audio[aria-label="Voice take"]');
+  await until(() => expect(take()).toBeTruthy());
+  const voice = (await latest(id, "voice")).output as { audioAssetId: string };
+  expect(take()!.src).toContain(voice.audioAssetId);
+  expect(text()).toContain("-14.3 LUFS (target -14 ±1)");
+  expect(text()).toContain("357 ms (at most 400)");
+  expect(text()).toContain("198 words per minute");
+
+  const { calls, media } = playable(take()!);
+  expect(time()).toBe("0:00.0 / 0:42.1");
+  await press(" ");
+  await until(() => expect(button("Pause")).toBeTruthy());
+  await click(button("Pause"));
+  expect(calls).toEqual(["play", "pause"]);
+  await press("ArrowRight", { shiftKey: true });
+  await press("ArrowRight");
+  await press("ArrowLeft");
+  expect(time()).toBe("0:05.0 / 0:42.1");
+  // One frame is a thirtieth of a second.
+  await press(".");
+  expect(Math.round(media.currentTime * 1000)).toBe(5_034);
+  await press(".");
+  await press(",");
+  expect(Math.round(media.currentTime * 1000)).toBe(5_034);
+
+  await type(
+    document.querySelector<HTMLSelectElement>('[aria-label="Speed"]')!,
+    "1.5",
+  );
+  expect(media.playbackRate).toBe(1.5);
+  await type(
+    document.querySelector<HTMLInputElement>('[aria-label="Volume"]')!,
+    "0.4",
+  );
+  expect([media.volume, media.muted]).toEqual([0.4, false]);
+  await press("m");
+  expect(media.muted).toBe(true);
+  await click(button("Turn the sound on"));
+  expect([media.volume, media.muted]).toEqual([0.4, false]);
+
+  // When the file's address expires, a new one carries on at the same place.
+  const old = take()!.src;
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now + 15 * 60_000);
+  media.dispatchEvent(new Event("error"));
+  clock.mockRestore();
+  await until(() => expect(take()!.src).not.toBe(old));
+  media.currentTime = 0;
+  media.dispatchEvent(new Event("loadedmetadata"));
+  expect(Math.round(media.currentTime * 1000)).toBe(5_034);
+
+  // A word is a place to jump to; the one being said is marked.
+  const words = () => [...document.querySelectorAll(".words button")];
+  await click(words()[20]);
+  const at = takeWords()[20]!;
+  expect(Math.round(media.currentTime * 1000)).toBe(at.startMs);
+  expect(words()[20]!.getAttribute("aria-current")).toBe("true");
+  expect(words()[19]!.className).toBe("said");
+
+  // L three times: from here, to here, no loop. Playing goes round in it.
+  await press("l");
+  await press("ArrowRight");
+  await press("l");
+  expect(button("Stop the loop")).toBeTruthy();
+  await press(" ");
+  media.currentTime = at.startMs / 1000 + 1.2;
+  await until(() =>
+    expect(Math.round(media.currentTime * 1000)).toBe(at.startMs),
+  );
+  await press(" ");
+  await press("l");
+  expect(button("Loop: start here")).toBeTruthy();
+});
+
+test("the preview plays in the browser; the final is watched, downloaded and rendered again; the pack is ready to post", async () => {
+  const id = await atVoice("Last steps");
+  // Approving the voice opens the preview gate: the Storyboard is composed
+  // in the browser and plays in Remotion Player (FR-RD-1, ADR-M10).
+  await approve(id, "voice");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Previewv1Waiting for you"));
+  expect((await latest(id, "preview")).output).toEqual({
+    storyboardStepVersion: 1,
+    voiceStepVersion: 1,
+  });
+  await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
+  expect(document.querySelectorAll(".segments li")).toHaveLength(12);
+  expect(document.querySelectorAll(".scrub .seg")).toHaveLength(12);
+  expect(alert()).toBeUndefined();
+  const captions = () => document.querySelector("[data-caption-zone]");
+  await press("ArrowRight", { shiftKey: true });
+  await until(() => expect(time()).toBe("0:05.0 / 0:42.1"));
+  await until(() => expect(captions()).toBeTruthy());
+  await press("C", { shiftKey: true });
+  await until(() => expect(captions()).toBeNull());
+  await click(button("Captions"));
+  await until(() => expect(captions()).toBeTruthy());
+  await click(document.querySelectorAll(".segments button")[3]);
+  expect(
+    document
+      .querySelectorAll(".segments button")[3]!
+      .getAttribute("aria-current"),
+  ).toBe("true");
+  await click(button("Safe zones"));
+  expect(text()).toContain("Safe on every platform");
+  // No agent behind a preview: it changes through the storyboard.
+  expect(button("Edit")).toBeFalsy();
+  expect(button("Regenerate")).toBeFalsy();
+  await click(button("Revise the storyboard"));
+  await until(() => expect(stage()).toContain("Storyboardv1Approved"));
+
+  // Approving the preview starts the final render; its gate plays the MP4.
+  await approve(id, "preview");
+  await work((await latest(id, "final")).id, null, async (job) => {
+    const mp4 = Buffer.from("....ftyp....moov....mdat....");
+    const assetId = await upload(job, "final", "video/mp4", mp4);
+    return {
+      output: {
+        videoAssetId: assetId,
+        durationMs: 42_176,
+        integratedLufs: -14,
+        truePeakDb: -1.4,
+      },
+      assetIds: [assetId],
+    };
+  });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Final renderv1Waiting for you"));
+  const mp4 = () =>
+    document.querySelector<HTMLVideoElement>('video[aria-label="Final video"]');
+  await until(() => expect(mp4()).toBeTruthy());
+  const final = (await latest(id, "final")).output as { videoAssetId: string };
+  expect(mp4()!.src).toContain(final.videoAssetId);
+  expect(text()).toContain("-1.4 dBTP (at most -1)");
+  const { calls } = playable(mp4()!);
+  await press("F", { shiftKey: true });
+  await click(button("Full screen"));
+  expect(calls).toEqual(["fullscreen", "fullscreen"]);
+  const href = (label: string) => new URL(link(label)!.getAttribute("href")!);
+  const saveAs = (label: string) =>
+    href(label).searchParams.get("response-content-disposition");
+  await until(() => expect(link("Download the MP4")).toBeTruthy());
+  expect(saveAs("Download the MP4")).toBe(
+    'attachment; filename="last-steps-final.mp4"',
+  );
+  // The MP4 changes only by rendering again (V1-21).
+  expect(button("Edit")).toBeFalsy();
+  expect(button("Regenerate")).toBeTruthy();
+
+  // Approving the final starts the publish pack (FR-PP-1).
+  await click(button("Approve"));
+  await until(() => expect(stage()).toContain("Publish packv1Running"));
+  await work((await latest(id, "publish_pack")).id, null, async (job) => {
+    const file = (mime: string, body: string) =>
+      upload(job, "publish_pack", mime, Buffer.from(body));
+    const coverAssetId = await file("image/png", "\x89PNG a cover");
+    const zipAssetId = await file("application/zip", "PK a zip");
+    return {
+      output: {
+        coverTitle: "Stop typing git twice",
+        posts: {
+          instagram: { caption: "Three aliases, hours saved. Comment GATE." },
+          tiktok: { caption: "Comment GATE for the aliases" },
+          youtube_shorts: null,
+        },
+        hashtags: ["#git", "#devtips", "#terminal"],
+        ctaKeyword: "GATE",
+        coverAssetId,
+        zipAssetId,
+      },
+      assetIds: [coverAssetId, zipAssetId],
+    };
+  });
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (t: string) => void copied.push(t) },
+  });
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Publish packv1Waiting for you"));
+  const output = (await latest(id, "publish_pack")).output as {
+    coverAssetId: string;
+    zipAssetId: string;
+  };
+  await until(() => expect(link("Download the MP4")).toBeTruthy());
+  expect(href("Download the MP4").pathname).toContain(final.videoAssetId);
+  expect(href("Download the pack").pathname).toContain(output.zipAssetId);
+  expect(saveAs("Download the pack")).toBe(
+    'attachment; filename="last-steps-publish-pack.zip"',
+  );
+  expect(
+    document.querySelector<HTMLImageElement>('img[alt="Cover"]')?.src,
+  ).toContain(output.coverAssetId);
+  const caption =
+    "Three aliases, hours saved. Comment GATE.\n\n#git #devtips #terminal";
+  expect(text()).toContain(`Instagram caption${caption.length} / 2200`);
+  expect(text()).toContain("TikTok caption");
+  expect(text()).not.toContain("YouTube Shorts");
+  await click(button("Copy the Instagram caption"));
+  await until(() => expect(text()).toContain("Copied"));
+  expect(copied).toEqual([caption]);
+  expect(button("Edit")).toBeFalsy();
+
+  // Approved, the video is done and its pack stays one click away.
+  await click(button("Approve"));
+  await until(() =>
+    expect(document.querySelector(".rail-head")!.textContent).toContain("Done"),
+  );
+  await until(() => expect(link("Download the pack")).toBeTruthy());
+  expect(document.querySelector(".gatebar")).toBeNull();
+}, 30_000);
+
+test("? lists the shortcuts, N starts a video", async () => {
+  const id = await atGate("Shortcuts");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(button("Approve")).toBeTruthy());
+  await press("?", { shiftKey: true });
+  await until(() =>
+    expect(dialog()?.textContent).toContain("Keyboard shortcuts"),
+  );
+  await press("Escape");
+  expect(dialog()).toBeNull();
+  await press("n");
+  await until(() => expect(dialog()?.textContent).toContain("New video"));
+  await press("Escape");
+});
+
+test("the Settings page switches global auto on and off (FR-PL-5)", async () => {
+  await render(api, "/settings");
+  await until(() => expect(heading()).toBe("Settings"));
+  expect(link("Settings")?.getAttribute("aria-current")).toBe("page");
+  const box = () => field("globalAuto");
+  await until(() => expect(box().checked).toBe(false));
+  expect(text()).toContain("Off: each step follows its own mode");
+  await click(box());
+  await until(() => expect(box().checked).toBe(true));
+  expect((await api.settings()).globalAuto).toBe(true);
+  expect(text()).toContain("A gate that is already open stays open.");
+  await click(box());
+  await until(() => expect(box().checked).toBe(false));
+  expect((await api.settings()).globalAuto).toBe(false);
+});

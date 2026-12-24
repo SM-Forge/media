@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Channel } from "./channel.js";
-import { Id, VideoStatus } from "./common.js";
+import { Id, Mode, StepKind, VideoStatus } from "./common.js";
 import { Step, TopicInput } from "./steps.js";
 
 export const Settings = z.strictObject({
@@ -58,7 +58,11 @@ export const VideoCreate = z.strictObject({
 export type VideoCreate = z.infer<typeof VideoCreate>;
 
 /** `GET /api/videos/:id`: the video and every version of its steps, in pipeline order. */
-export const VideoDetail = Video.extend({ steps: z.array(Step) });
+export const VideoDetail = Video.extend({
+  steps: z.array(Step),
+  /** The video's own modes (FR-PL-4), also for steps that have not started. */
+  modes: z.partialRecord(StepKind, Mode),
+});
 export type VideoDetail = z.infer<typeof VideoDetail>;
 
 /** One line of a step diff (FR-PL-7): kept, added, or removed. */

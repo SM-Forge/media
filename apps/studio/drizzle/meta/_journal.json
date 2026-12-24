@@ -50,6 +50,13 @@
       "when": 1798110823730,
       "tag": "0006_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798111973040,
+      "tag": "0007_video_modes",
+      "breakpoints": true
     }
   ]
 }
