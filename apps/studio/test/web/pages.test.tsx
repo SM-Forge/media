@@ -129,8 +129,8 @@ const link = (label: string) =>
   [...container.querySelectorAll("a")].find((a) => a.textContent === label);
 
 describe("channels page", () => {
-  test("the home page opens the channel list, without archived channels", async () => {
-    await render(seeded, "/");
+  test("lists the channels, without the archived ones", async () => {
+    await render(seeded, "/channels");
     await until(() => expect(rows()).toHaveLength(2));
     expect(location()).toBe("/channels");
     expect(heading()).toBe("Channels");
@@ -257,8 +257,8 @@ describe("errors", () => {
   test("an unknown page says so and links back", async () => {
     await render(seeded, "/nowhere");
     await until(() => expect(heading()).toBe("Page not found"));
-    await click(link("Back to the channels"));
-    await until(() => expect(heading()).toBe("Channels"));
+    await click(link("Back to the Inbox"));
+    await until(() => expect(heading()).toBe("Inbox"));
   });
 });
 

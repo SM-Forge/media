@@ -3,6 +3,9 @@ import {
   ChannelList,
   ChannelTopic,
   ChannelTopics,
+  EventPage,
+  Notifications,
+  StudioStatus,
   TrendScanSummary,
   LibraryItem,
   LibraryList,
@@ -15,10 +18,12 @@ import {
   type AssetKind,
   type ChannelInput,
   type ChannelSummary,
+  type EventQuery,
   type LibraryItemInput,
   type LibraryQuery,
   type GateAction,
   type Mode,
+  type NotificationsRead,
   type SettingsUpdate,
   type VideoCreate,
 } from "@media/schema";
@@ -66,6 +71,15 @@ export interface StudioApi {
   gate(stepId: string, action: GateAction): Promise<VideoDetail>;
   /** Runs a failed step again (TRD §6). */
   retryStep(stepId: string): Promise<VideoDetail>;
+  /** Stops a step's job (FR-PL-10); `retryStep` starts it again. */
+  cancelStep(stepId: string): Promise<VideoDetail>;
+  cancelScan(scanId: string): Promise<TrendScanSummary>;
+  /** The workers, and every job that has not finished (FR-UI-3). */
+  status(): Promise<StudioStatus>;
+  /** The activity log, newest first (FR-UI-4). */
+  events(query?: Partial<EventQuery>): Promise<EventPage>;
+  notifications(): Promise<Notifications>;
+  readNotifications(which: NotificationsRead): Promise<Notifications>;
   /** A version's output against the previous version's (FR-PL-7). */
   stepDiff(stepId: string): Promise<StepDiff>;
   /** The step's own mode; null falls back to the channel default (FR-PL-4). */
@@ -249,6 +263,28 @@ export function createApi(
         VideoDetail,
         send("POST", {}),
       ),
+    cancelStep: (stepId) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/cancel`,
+        VideoDetail,
+        send("POST", {}),
+      ),
+    cancelScan: (scanId) =>
+      json(
+        `/api/scans/${encodeURIComponent(scanId)}/cancel`,
+        TrendScanSummary,
+        send("POST", {}),
+      ),
+    status: () => json("/api/status", StudioStatus),
+    events: (query = {}) => {
+      const search = new URLSearchParams();
+      for (const [name, value] of Object.entries(query))
+        if (value !== undefined) search.set(name, String(value));
+      return json(`/api/events?${search}`, EventPage);
+    },
+    notifications: () => json("/api/notifications", Notifications),
+    readNotifications: (which) =>
+      json("/api/notifications/read", Notifications, send("POST", which)),
     stepDiff: (stepId) =>
       json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
     setStepMode: (stepId, mode) =>

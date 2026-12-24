@@ -18,6 +18,9 @@ import {
 import { useApi } from "./api.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon } from "./icons.js";
+import { workersState } from "./jobs.js";
+import { REFRESH_MS, useStatus } from "./live.js";
+import { NotificationBell } from "./notifications.js";
 import { NewVideo } from "./new-video.js";
 import { PAGES } from "./pages.js";
 import { CommandPalette } from "./palette.js";
@@ -62,6 +65,46 @@ function GlobalAuto() {
   );
 }
 
+const WORKER_STATES = {
+  busy: "The worker is working",
+  idle: "The worker is ready",
+  offline: "The worker is not connected",
+  none: "No worker yet",
+} as const;
+
+/** FR-UI-3: seen from every page, because without it every job waits. */
+function WorkerState() {
+  const state = workersState(useStatus().data);
+  if (!state) return null;
+  return (
+    <Link to="/inbox" className="worker-state">
+      <span className={`dot dot-${state}`} />
+      {WORKER_STATES[state]}
+    </Link>
+  );
+}
+
+/** The videos at a gate or failed, on the Inbox's entry. */
+function InboxCount() {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: ["videos", "all"],
+    queryFn: () => api.videos(),
+    refetchInterval: REFRESH_MS,
+  });
+  const n =
+    data?.filter(
+      (v) =>
+        v.status === "in_progress" &&
+        (v.step?.status === "waiting_owner" || v.step?.status === "failed"),
+    ).length ?? 0;
+  return n > 0 ? (
+    <span className="count" aria-label={`${n} need you`}>
+      {n}
+    </span>
+  ) : null;
+}
+
 function Sidebar({ onSearch }: { onSearch: () => void }) {
   const api = useApi();
   const { theme } = useTheme();
@@ -99,6 +142,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           >
             <Icon name={p.icon} />
             <span>{p.label}</span>
+            {p.to === "/inbox" && <InboxCount />}
           </Link>
         ))}
       </nav>
@@ -132,6 +176,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         )}
       </nav>
       <div className="sidebar-foot">
+        <WorkerState />
         <GlobalAuto />
         <button
           type="button"
@@ -167,10 +212,13 @@ function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
         )}
         <span aria-current="page">{title}</span>
       </nav>
-      <button type="button" className="btn sm" onClick={onNewVideo}>
-        <Icon name="plus" size={13} />
-        New video
-      </button>
+      <div className="actions">
+        <NotificationBell />
+        <button type="button" className="btn sm" onClick={onNewVideo}>
+          <Icon name="plus" size={13} />
+          New video
+        </button>
+      </div>
     </div>
   );
 }

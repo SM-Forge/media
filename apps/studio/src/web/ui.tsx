@@ -173,6 +173,7 @@ export function Modal({
   role = "dialog",
   className = "",
   light = false,
+  popover = false,
   onClose,
   children,
 }: {
@@ -182,6 +183,8 @@ export function Modal({
   role?: "dialog" | "alertdialog";
   className?: string;
   light?: boolean;
+  /** At the top right, under the bar, instead of over the whole page. */
+  popover?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -218,7 +221,7 @@ export function Modal({
   }, [before]);
   return (
     <div
-      className="overlay"
+      className={popover ? "overlay popover" : "overlay"}
       onMouseDown={(e) => {
         if (light && e.target === e.currentTarget) onClose();
       }}

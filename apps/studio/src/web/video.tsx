@@ -15,10 +15,12 @@ import {
   type VideoDetail,
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { JobLine, useJobs } from "./jobs.js";
+import { FAILURE_LABELS, STEP_STATUS_LABELS } from "./labels.js";
 import { PublishPack } from "./publish-pack.js";
 import { QueryState } from "./status.js";
 import { PageHead, useUi } from "./ui.js";
@@ -29,26 +31,6 @@ const route = getRouteApi("/videos/$videoId");
 const Preview = lazy(() =>
   import("./preview.js").then((m) => ({ default: m.Preview })),
 );
-
-export { STEP_LABELS };
-
-export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
-  pending: "Pending",
-  running: "Running",
-  waiting_owner: "Waiting for you",
-  approved: "Approved",
-  failed: "Failed",
-  paused_usage_limit: "Paused (usage limit)",
-  stale: "Stale",
-};
-
-const FAILURE_LABELS: Record<NonNullable<Step["failure"]>["reason"], string> = {
-  usage_limit: "every agent reached its usage limit",
-  invalid_output: "the output did not meet the rules",
-  timeout: "it took too long",
-  error: "an error",
-  cancelled: "you cancelled it",
-};
 
 const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {
   in_progress: "In progress",
@@ -112,6 +94,7 @@ export function VideoPage() {
       q.state.data && latestSteps(q.state.data).some(busy) ? 5_000 : false,
   });
   const v = video.data;
+  const jobs = useJobs((j) => j.videoId === videoId);
   const steps = v ? latestSteps(v) : [];
   const open = v?.status === "in_progress";
   const atGate = steps.find((s) => s.status === "waiting_owner");
@@ -135,11 +118,17 @@ export function VideoPage() {
       />
       {v && (
         <>
-          <p>
+          <p className="actions">
             <span className={`status status-${v.status}`}>
               {VIDEO_STATUS_LABELS[v.status]}
             </span>
+            <Link to="/activity" search={{ video: v.id }}>
+              Its activity
+            </Link>
           </p>
+          {jobs.map((j) => (
+            <JobLine key={j.stepId} job={j} />
+          ))}
           <table>
             <thead>
               <tr>

@@ -10,9 +10,11 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useState } from "react";
+import { ActivityPage } from "./activity.js";
 import { ApiContext, type StudioApi } from "./api.js";
 import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
+import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
 import { SettingsPage } from "./settings.js";
 import { Layout } from "./shell.js";
@@ -27,8 +29,8 @@ function NotFound() {
       <PageHead title="Page not found">
         The address is wrong, or what it showed was deleted.
       </PageHead>
-      <Link className="btn" to="/channels" search={{}}>
-        Back to the channels
+      <Link className="btn" to="/inbox">
+        Back to the Inbox
       </Link>
     </section>
   );
@@ -59,8 +61,27 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: () => {
-    throw redirect({ to: "/channels" });
+    throw redirect({ to: "/inbox" });
   },
+});
+const inboxRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inbox",
+  component: InboxPage,
+});
+const activityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/activity",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { channel?: string | undefined; video?: string | undefined } => {
+    const { channel, video } = search;
+    return {
+      ...(typeof channel === "string" && channel ? { channel } : {}),
+      ...(typeof video === "string" && video ? { video } : {}),
+    };
+  },
+  component: ActivityPage,
 });
 const channelsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -124,6 +145,8 @@ const settingsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  inboxRoute,
+  activityRoute,
   channelsRoute,
   newChannelRoute,
   channelRoute,

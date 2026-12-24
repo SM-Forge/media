@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { JobLine, useJobs } from "./jobs.js";
 import { QueryState } from "./status.js";
 import { EmptyState, PageHead } from "./ui.js";
 
@@ -204,6 +205,7 @@ export function TopicsPage() {
   const latest = topics.data?.latest ?? null;
   const scanning = latest !== null && ACTIVE.has(latest.status);
   const busy = dismiss.isPending || video.isPending;
+  const scans = useJobs((j) => j.scanId !== null && j.scanId === latest?.id);
 
   return (
     <section>
@@ -269,6 +271,9 @@ export function TopicsPage() {
       {topics.data && (
         <>
           <ScanState scan={latest} />
+          {scans.map((j) => (
+            <JobLine key={j.scanId} job={j} />
+          ))}
           {topics.data.topics.length === 0 && latest?.status === "done" && (
             <p>Nothing new worth a video in the last scan.</p>
           )}
