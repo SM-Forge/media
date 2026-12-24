@@ -152,6 +152,27 @@ test("every choice is drawn at once, then saved, approved and used", async () =>
   await until(() => expect(text()).toContain("v1 in use"));
 });
 
+test("a new avatar has black lines and stands on a checkerboard; the browser remembers another background", async () => {
+  const c = await newChannel("backdrop");
+  await render(api, `/avatars/${c.id}`);
+  await until(() => expect(presenters()).toHaveLength(1));
+  expect(chosen("Lines")!.getAttribute("aria-label")).toBe("Lines: Black");
+  const lab = () => document.querySelector<HTMLElement>(".avatar-lab")!;
+  expect(lab().dataset.backdrop).toBe("checks");
+  expect(lab().style.getPropertyValue("--channel-bg")).toBe(
+    c.brandKit.palette.bg,
+  );
+  await click(button("Background: The channel's colour"));
+  expect(lab().dataset.backdrop).toBe("channel");
+  // Only what is behind it here: there is nothing to save.
+  expect(text()).toContain("No avatar yet");
+  await cleanup();
+  await render(api, `/avatars/${c.id}`);
+  await until(() => expect(presenters()).toHaveLength(1));
+  expect(lab().dataset.backdrop).toBe("channel");
+  await click(button("Background: Checkerboard"));
+});
+
 test("two versions side by side; an earlier one is used again", async () => {
   const first = avatarFromSeed("one", NEW_CHANNEL.brandKit.palette);
   const c = await newChannel("versions", { avatar: first });

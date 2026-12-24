@@ -94,8 +94,10 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerAuth(app, { owner: deps.auth, workerToken: deps.workerToken });
   registerErrorHandler(app);
   let requests = 0;
-  app.addHook("onRequest", async () => {
+  app.addHook("onRequest", async (_request, reply) => {
     requests += 1;
+    // A private app: no answer of it belongs in a search engine.
+    reply.header("x-robots-tag", "noindex, nofollow");
   });
 
   // Probes run every few seconds: keep them out of the info logs.

@@ -103,7 +103,12 @@ describe("menu", () => {
           : [page.to, page.label];
       expect(location()).toBe(at);
       expect(link(page.label)?.getAttribute("aria-current")).toBe("page");
-      expect(document.title).toBe(`${name} · ${PRODUCT_NAME}`);
+      // An avatar has its channel's name, so its tab also names the section.
+      expect(document.title).toBe(
+        at === page.to
+          ? `${name} · ${PRODUCT_NAME}`
+          : `${name} · ${page.label} · ${PRODUCT_NAME}`,
+      );
       expect(
         document.querySelector(":is(.page-head, .rail-head) p")!.textContent!
           .length,
@@ -125,6 +130,21 @@ describe("menu", () => {
     expect(document.querySelector(".crumbs")!.textContent).toBe(
       "ChannelsDev Shorts",
     );
+  });
+
+  test("the logo leads home, also from the collapsed panel", async () => {
+    await render(api, "/settings");
+    const logo = () =>
+      document.querySelector<HTMLAnchorElement>(".sidebar a.workspace")!;
+    expect(logo().getAttribute("aria-label")).toBe(`${PRODUCT_NAME}, home`);
+    await click(logo());
+    await until(() => expect(location()).toBe("/inbox"));
+    await click(link("Settings"));
+    await press("[");
+    expect(document.querySelector(".side-collapsed")).not.toBeNull();
+    await click(logo());
+    await until(() => expect(location()).toBe("/inbox"));
+    await press("[");
   });
 
   test("an empty studio says what to do next on each page", async () => {

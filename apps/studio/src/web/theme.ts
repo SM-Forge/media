@@ -32,8 +32,18 @@ export function resolvedTheme(): Theme {
   return systemQuery()?.matches ? "light" : "dark";
 }
 
+/** The page's background in styles.css (--bg): the browser's frame takes it. */
+export const FRAME: Record<Theme, string> = {
+  dark: "#09090a",
+  light: "#fbfbfa",
+};
+
 function apply(): void {
-  document.documentElement.dataset.theme = resolvedTheme();
+  const theme = resolvedTheme();
+  document.documentElement.dataset.theme = theme;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", FRAME[theme]);
   for (const listener of listeners) listener();
 }
 
