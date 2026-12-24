@@ -94,7 +94,7 @@ export function scriptPrompt(input: ScriptInput): string {
     "Then the hooks and the ending.",
     `- \`hooks\`: 2 or 3 hooks of different kinds, at most ${SCRIPT_LIMITS.hookMaxWords} words each, 5 to 8 is better (count the words of every hook), each with \`why\` it works. Most viewers who leave do it in the second second: the hook says the most surprising thing in its plainest form, and someone who knows nothing of the subject understands it at once. A statement, not a question. Kinds:`,
     ...family(HOOK_KINDS, hooks, (h) => HOOKS[h].how),
-    "- `chosenHook`: the index of the hook you recommend, and `rationale`: why you chose it.",
+    "- `chosenHook`: the index of the hook you recommend, and `rationale`: why you chose it. In both `why` and `rationale`, talk about the viewer, to someone who has not read these rules: quote a hook, never give its index or its word count.",
     `- \`ending\`: how the call to action closes the story. It is the last 3–5 s (${ctaMin}–${ctaMax} words), it asks for a comment with the keyword ${input.ctaKeyword}, and it belongs to this story: it would make no sense under another video. Kinds:`,
     ...family(ENDINGS, endings, (e) => ENDING_STYLES[e].how),
     "",

@@ -194,6 +194,31 @@ export function withHook(script: ScriptOutput, hook: number): ScriptOutput {
 const within = (n: number, [min, max]: readonly [number, number]) =>
   n >= min && n <= max;
 
+/** FR-SC-4: what a script repeats of the channel's last videos, or that it repeats nothing. */
+export function RepeatChecks({
+  script,
+  input,
+}: {
+  script: ScriptOutput;
+  input: unknown;
+}) {
+  const recent = ScriptInput.safeParse(input).data?.recent ?? [];
+  if (!script.story || recent.length === 0) return null;
+  const repeats = repeatIssues(script, recent);
+  return (
+    <ul className="checks" aria-label="Next to the last videos">
+      {repeats.length === 0 && (
+        <Check ok>Unlike the channel&apos;s last videos</Check>
+      )}
+      {repeats.map((i, n) => (
+        <Check key={n} ok={false}>
+          {i.message}
+        </Check>
+      ))}
+    </ul>
+  );
+}
+
 /** The rules of FR-SC-2 as the script stands, also while it is edited. */
 export function ScriptChecks({
   script,
@@ -206,9 +231,7 @@ export function ScriptChecks({
   const hook = wordCount(script.hooks[script.chosenHook]?.text ?? "");
   const cta = wordCount(script.sections.at(-1)?.text ?? "");
   const asked = ScriptInput.safeParse(input).data;
-  const recent = asked?.recent ?? [];
-  const repeats = repeatIssues(script, recent);
-  const issues = asked ? [...scriptIssues(script, asked), ...repeats] : [];
+  const issues = asked ? scriptIssues(script, asked) : [];
   const { totalWords, hookMaxWords, ctaWords } = SCRIPT_LIMITS;
   return (
     <ul className="checks" aria-label="Checks">
@@ -219,9 +242,6 @@ export function ScriptChecks({
       )}
       {hook <= hookMaxWords && <Check ok>Hook: {hook} words</Check>}
       {within(cta, ctaWords) && <Check ok>Call to action: {cta} words</Check>}
-      {script.story && recent.length > 0 && repeats.length === 0 && (
-        <Check ok>Unlike the channel&apos;s last videos</Check>
-      )}
       {issues.map((i, n) => (
         <Check key={n} ok={false}>
           {i.message}
@@ -268,6 +288,7 @@ export function ScriptView({
         <>
           <h3>The story: {STORIES[story.shape].label.toLowerCase()}</h3>
           <p>{story.why}</p>
+          <RepeatChecks script={shown} input={input} />
         </>
       )}
       <fieldset className="hooks">

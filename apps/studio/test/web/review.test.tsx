@@ -690,7 +690,7 @@ test("the owner picks a hook; another pick saves a new version opening with it (
   expect(document.querySelector(".hook.on")!.textContent).toBe(
     "Three aliases, one minute, less typing.The end first. a concrete promiseIn this version",
   );
-  expect(document.querySelector(".checks")!.textContent).toContain(
+  expect(document.querySelector("[aria-label=Checks]")!.textContent).toContain(
     "139 words, about 56 s",
   );
   await click(radios()[0]);
@@ -721,9 +721,7 @@ test("the script says which story it tells, and flags what the last videos did (
   const page = document.querySelector(".reading")!.textContent;
   expect(page).toContain("The story: how to do it");
   expect(page).toContain("The viewer can add these aliases today");
-  expect(document.querySelector(".sections")!.textContent).toContain(
-    "An offer",
-  );
+  expect(page).toContain("An offer");
   // The other videos of this channel all used the same recorded script.
   expect(document.querySelector(".checks")!.textContent).toContain(
     "the same kind of story as “",
