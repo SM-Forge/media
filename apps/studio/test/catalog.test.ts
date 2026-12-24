@@ -33,6 +33,7 @@ describe("GET /api/channels", () => {
       name: "Chaîne FR",
       language: "fr",
       platforms: ["youtube_shorts"],
+      ctaKeyword: seed.chaine.ctaKeyword,
       archivedAt: null,
       voiceVersionId: null,
       palette: seed.chaine.brandKit.palette,

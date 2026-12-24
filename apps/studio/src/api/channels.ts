@@ -1,5 +1,5 @@
 import type { Readable } from "node:stream";
-import { ChannelInput } from "@media/schema";
+import { ChannelSave } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import type { ChannelService } from "../channels/service.js";
 import { RejectedError } from "../errors.js";
@@ -9,8 +9,8 @@ import { uuidParam } from "./worker.js";
 /** Content types the import route takes as a raw stream (the archive is gzip). */
 export const ARCHIVE_TYPES = ["application/gzip", "application/x-gzip"];
 
-function channelInput(body: unknown): ChannelInput {
-  const parsed = ChannelInput.safeParse(body);
+function channelSave(body: unknown): ChannelSave {
+  const parsed = ChannelSave.safeParse(body);
   if (!parsed.success)
     throw new RejectedError("invalid channel", parsed.error.issues);
   return parsed.data;
@@ -31,13 +31,13 @@ export function registerChannelRoutes(
   );
 
   app.post("/api/channels", async (request, reply) =>
-    reply.code(201).send(await channels().create(channelInput(request.body))),
+    reply.code(201).send(await channels().create(channelSave(request.body))),
   );
   app.get<ById>("/api/channels/:id", opts, async (request) =>
     channels().get(request.params.id),
   );
   app.put<ById>("/api/channels/:id", opts, async (request) =>
-    channels().update(request.params.id, channelInput(request.body)),
+    channels().update(request.params.id, channelSave(request.body)),
   );
   app.post<ById>("/api/channels/:id/archive", opts, async (request) =>
     channels().setArchived(request.params.id, true),

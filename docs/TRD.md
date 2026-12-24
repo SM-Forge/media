@@ -175,6 +175,7 @@ The owner's side of the same facts:
 | `POST /api/voices/:id/versions`                    | `{voice}`: the next version; `409` when nothing changed. A version never changes, and no channel changes by itself                                                                                       |
 | `PATCH /api/voices/:id`                            | `{name}`                                                                                                                                                                                                 |
 | `DELETE /api/voices/:id`                           | `409` while a channel uses it                                                                                                                                                                            |
+| `POST /api/channels`, `PUT /api/channels/:id`      | The channel's settings (FR-CH-1), the slug fixed after the creation. With `voiceVersionId`, it speaks with that saved version, whatever `voice` says; another voice or language ends the link            |
 | `PUT /api/channels/:id/voice`                      | `{versionId}`: the channel speaks with this version, which must be in its language                                                                                                                       |
 | `GET /api/voice-takes`                             | The latest 200 test takes of the Voice Lab (FR-VO-7)                                                                                                                                                     |
 | `POST /api/voice-takes`                            | `{language, text, voice, voiceId?}`, up to 400 characters: a test take, spoken without a video                                                                                                           |
@@ -259,7 +260,7 @@ Every scene exports:
   them (`PRESENTER_LAYOUT`), so every scene that fits the full frame fits
   there too. Avatar scenes are then neither offered nor accepted.
 - **Headline captions (V11-02g, owner decision on #44):** the caption style
-  is the channel's choice, from `CAPTION_STYLES` (the channel form offers
+  is the channel's choice, from `CAPTION_STYLES` (the Brand kit tab offers
   them; an unknown stored name is kept, and shown as `pop`). `pop` and `calm`
   sit at the bottom. `headline` sits at the top: a mono section label
   (`// 01 — hook`, in the channel's language, from `captions.sections`, which
@@ -294,10 +295,10 @@ Every scene exports:
   stroke, then again on top), a halftone dot pattern (a halo behind the
   presenter, one side of the shirt, the shade under the chin), a shirt collar
   with buttons, and glints on the glasses. The mouth is unchanged, so lip
-  sync stays on the cue's frame (T3). The channel form draws new looks rich
+  sync stays on the cue's frame (T3). The Avatar tab draws new looks rich
   and offers both; `generateLook` is unchanged, so its looks stay flat.
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
-  `ChannelAvatar` `{seed, look}`, or null for none. The channel form draws the
+  `ChannelAvatar` `{seed, look}`, or null for none. The Avatar tab draws the
   look from the seed in the brand's colours, and stores it, so a later brand
   change does not change the presenter. With an avatar, the storyboard input
   has `avatar: true` (the avatar scenes are offered, and a plan that uses one

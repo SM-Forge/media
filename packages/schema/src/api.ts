@@ -57,6 +57,7 @@ export const ChannelSummary = Channel.pick({
   name: true,
   language: true,
   platforms: true,
+  ctaKeyword: true,
   archivedAt: true,
   voiceVersionId: true,
 }).extend({ palette: BrandKit.shape.palette });

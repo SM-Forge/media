@@ -158,6 +158,9 @@ function Toast({
   );
 }
 
+/** The open dialogs, the top one last: only that one answers the keyboard. */
+const openDialogs: symbol[] = [];
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 
@@ -197,7 +200,10 @@ export function Modal({
   useEffect(() => {
     const start = box.current?.querySelector<HTMLElement>("[data-autofocus]");
     (start ?? box.current)?.focus();
+    const me = Symbol("dialog");
+    openDialogs.push(me);
     const onKey = (e: KeyboardEvent) => {
+      if (openDialogs.at(-1) !== me) return;
       if (e.key === "Escape") {
         e.preventDefault();
         latestClose.current();
@@ -216,6 +222,7 @@ export function Modal({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      openDialogs.splice(openDialogs.indexOf(me), 1);
       if (before instanceof HTMLElement && before.isConnected) before.focus();
     };
   }, [before]);
@@ -303,10 +310,13 @@ export function usePageHead(title: string) {
 export function PageHead({
   title,
   note,
+  mark,
   actions,
   children,
 }: {
   title: string;
+  /** Before the title: what stands for it. */
+  mark?: ReactNode;
   /** Shown after the title, such as "(archived)". */
   note?: string | undefined;
   actions?: ReactNode;
@@ -315,6 +325,7 @@ export function PageHead({
   usePageHead(title);
   return (
     <div className="page-head">
+      {mark}
       <div>
         <h1>
           {title}

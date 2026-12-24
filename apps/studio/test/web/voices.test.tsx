@@ -112,7 +112,7 @@ test("an AI voice: heard first, tuned, compared, saved and used on a channel", a
   const channel = await newChannel("first");
   await render(api, "/voices");
   await until(() => expect(text()).toContain("No saved voice yet"));
-  expect(link("Channel first")).toBeTruthy();
+  await until(() => expect(link("Channel first")).toBeTruthy());
   await click(link("Pick an AI voice"));
   await until(() => expect(button("Play Michael")).toBeTruthy());
 
@@ -378,7 +378,7 @@ test("versions: saved next to each other, opened again, left with a question", a
 test("starts from the voice a channel has; French has its own voices and lines", async () => {
   const voice = { ...HEART, voice: "ff_siwis", settings: { warmth: 1 } };
   const channel = await newChannel("bref", { language: "fr", voice });
-  await render(api, `/channels/${channel.id}`);
+  await render(api, `/channels/${channel.id}?tab=voice`);
   await until(() => expect(heading()).toBe("Channel bref"));
   await click(link("Hear it and tune it in Voices"));
   await until(() => expect(field("warmth").value).toBe("1"));

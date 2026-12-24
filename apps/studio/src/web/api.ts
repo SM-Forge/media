@@ -24,7 +24,7 @@ import {
   VideoList,
   type VideoSummary,
   type AssetKind,
-  type ChannelInput,
+  type ChannelSave,
   type CommentCreate,
   type CommentUpdate,
   type ChannelSummary,
@@ -70,8 +70,8 @@ export class ApiError extends Error {
 export interface StudioApi {
   channels(options?: { archived?: boolean }): Promise<ChannelSummary[]>;
   channel(id: string): Promise<Channel>;
-  createChannel(input: ChannelInput): Promise<Channel>;
-  updateChannel(id: string, input: ChannelInput): Promise<Channel>;
+  createChannel(input: ChannelSave): Promise<Channel>;
+  updateChannel(id: string, input: ChannelSave): Promise<Channel>;
   setArchived(id: string, archived: boolean): Promise<Channel>;
   deleteChannel(id: string): Promise<void>;
   /** The URL that downloads the channel archive (FR-CH-2). */

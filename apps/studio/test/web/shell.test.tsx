@@ -140,8 +140,7 @@ describe("menu", () => {
     );
     expect(button("Start video")!.disabled).toBe(true);
     await click(link("Create your first channel"));
-    await until(() => expect(heading()).toBe("New channel"));
-    expect(dialog()).toBeNull();
+    await until(() => expect(dialog()?.textContent).toMatch(/^New channel/));
   });
 });
 
@@ -278,7 +277,7 @@ describe("command palette", () => {
     await run("Use the Mac's theme");
     expect(themeChoice()).toBe("system");
     await run("New channel");
-    await until(() => expect(heading()).toBe("New channel"));
+    await until(() => expect(dialog()?.textContent).toMatch(/^New channel/));
   });
 });
 
@@ -380,7 +379,9 @@ describe("states", () => {
     );
     up = true;
     await click(button("Try again"));
-    await until(() => expect(document.querySelector("tbody tr")).toBeTruthy());
+    await until(() =>
+      expect(document.querySelector(".channel-card")).toBeTruthy(),
+    );
     expect(alert()).toBeUndefined();
   });
 

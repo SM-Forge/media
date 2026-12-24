@@ -23,6 +23,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_TAKE, endRun, startRun } from "../activity/runs.js";
 import { toChannel } from "../channels/row.js";
+import { versionFor } from "./versions.js";
 import type { Db } from "../db/client.js";
 import {
   asset,
@@ -184,19 +185,7 @@ export class VoiceService {
         .where(eq(channel.id, channelId))
         .for("update");
       if (!current) throw new NotFoundError(`unknown channel ${channelId}`);
-      const [chosen] = await tx
-        .select({ v: voiceVersion, name: voice.name, language: voice.language })
-        .from(voiceVersion)
-        .innerJoin(voice, eq(voice.id, voiceVersion.voiceId))
-        .where(eq(voiceVersion.id, versionId))
-        // Not deleted between this read and the channel's update.
-        .for("share");
-      if (!chosen)
-        throw new RejectedError(`unknown voice version ${versionId}`);
-      if (chosen.language !== current.language)
-        throw new RejectedError(
-          `${chosen.name} speaks ${chosen.language}; the channel is in ${current.language}`,
-        );
+      const chosen = await versionFor(tx, versionId, current.language);
       const [row] = await tx
         .update(channel)
         .set({ voice: chosen.v.config, voiceVersionId: versionId })

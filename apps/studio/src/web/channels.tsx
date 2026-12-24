@@ -1,20 +1,38 @@
+import {
+  VIDEO_LIST_LIMIT,
+  type ChannelSummary,
+  type VideoSummary,
+} from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
 import { PLATFORM_LABELS, Problems } from "./channel-form.js";
+import { Icon } from "./icons.js";
+import { REFRESH_MS } from "./live.js";
 import { QueryState } from "./status.js";
 import { EmptyState, PageHead } from "./ui.js";
+import { Poster } from "./video-parts.js";
 
 const route = getRouteApi("/channels");
 
 export function ChannelsPage() {
-  const api = useApi();
   const { archived = false } = route.useSearch();
+  return <ChannelCards archived={archived} />;
+}
+
+/** Also behind the wizard, at its own address. */
+export function ChannelCards({ archived }: { archived: boolean }) {
+  const api = useApi();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const channels = useQuery({
     queryKey: ["channels", archived ? "all" : "live"],
     queryFn: () => api.channels({ archived }),
+  });
+  const videos = useQuery({
+    queryKey: ["videos", "all"],
+    queryFn: () => api.videos(),
+    refetchInterval: REFRESH_MS,
   });
   const restore = useMutation({
     mutationFn: (file: File) => api.importChannel(file),
@@ -31,28 +49,33 @@ export function ChannelsPage() {
       <PageHead
         title="Channels"
         actions={
-          <Link className="btn primary" to="/channels/new">
-            New channel
-          </Link>
+          <>
+            <label className="btn">
+              <Icon name="upload" size={13} />
+              {restore.isPending ? "Importing…" : "Import"}
+              <input
+                type="file"
+                className="sr-only"
+                name="import"
+                aria-label="Import a channel"
+                accept=".gz,application/gzip"
+                disabled={restore.isPending}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) restore.mutate(file);
+                }}
+              />
+            </label>
+            <Link className="btn primary" to="/channels/new">
+              New channel
+            </Link>
+          </>
         }
       >
         Each channel has its own look, voice, language and topics. Open one to
         change it, or create one to start making videos for it.
       </PageHead>
       <div className="toolbar">
-        <label>
-          Import a channel{" "}
-          <input
-            type="file"
-            name="import"
-            accept=".gz,application/gzip"
-            disabled={restore.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) restore.mutate(file);
-            }}
-          />
-        </label>
         <label className="inline">
           <input
             type="checkbox"
@@ -82,37 +105,72 @@ export function ChannelsPage() {
         </EmptyState>
       )}
       {channels.data && channels.data.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Channel</th>
-              <th scope="col">Language</th>
-              <th scope="col">Platforms</th>
-              <th scope="col">Videos</th>
-            </tr>
-          </thead>
-          <tbody>
-            {channels.data.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <Link to="/channels/$channelId" params={{ channelId: c.id }}>
-                    {c.name}
-                  </Link>{" "}
-                  <span className="muted">{c.slug}</span>
-                  {c.archivedAt && <span className="muted"> (archived)</span>}
-                </td>
-                <td>{c.language.toUpperCase()}</td>
-                <td>{c.platforms.map((p) => PLATFORM_LABELS[p]).join(", ")}</td>
-                <td>
-                  <Link to="/videos" search={{ channel: c.id }}>
-                    Videos of {c.name}
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="channel-cards">
+          {channels.data.map((c) => (
+            <ChannelCard key={c.id} channel={c} videos={videos.data} />
+          ))}
+        </ul>
       )}
     </section>
+  );
+}
+
+function ChannelCard({
+  channel: c,
+  videos,
+}: {
+  channel: ChannelSummary;
+  videos: VideoSummary[] | undefined;
+}) {
+  const { palette } = c;
+  const mine = videos?.filter((v) => v.channelId === c.id) ?? [];
+  // A full list misses the oldest ones: no number is better than a wrong one.
+  const counted = videos && videos.length < VIDEO_LIST_LIMIT;
+  return (
+    <li className="channel-card">
+      <div
+        className="channel-banner"
+        aria-hidden="true"
+        style={{
+          backgroundColor: palette.bg,
+          backgroundImage: `linear-gradient(${palette.grid} 1px, transparent 1px), linear-gradient(90deg, ${palette.grid} 1px, transparent 1px)`,
+        }}
+      >
+        {mine.slice(0, 3).map((v) => (
+          <Poster key={v.id} video={v} palette={palette} />
+        ))}
+        <span className="mono" style={{ color: palette.accent }}>
+          {c.ctaKeyword}
+        </span>
+      </div>
+      <div className="channel-text">
+        <h2>
+          <Link
+            className="cover-link"
+            to="/channels/$channelId"
+            params={{ channelId: c.id }}
+          >
+            {c.name}
+          </Link>
+          {c.archivedAt && <span className="chip">Archived</span>}
+        </h2>
+        <p className="mono">
+          {c.slug} · {c.language === "fr" ? "French" : "English"}
+        </p>
+        <p>
+          {counted && (
+            <>
+              <span>
+                <b>{mine.length}</b> {mine.length === 1 ? "video" : "videos"}
+              </span>
+              <span>
+                <b>{mine.filter((v) => v.status === "done").length}</b> done
+              </span>
+            </>
+          )}
+          <span>{c.platforms.map((p) => PLATFORM_LABELS[p]).join(" · ")}</span>
+        </p>
+      </div>
+    </li>
   );
 }

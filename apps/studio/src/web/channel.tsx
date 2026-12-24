@@ -1,71 +1,153 @@
-import type { ChannelInput } from "@media/schema";
+import { VIDEO_LIST_LIMIT, type Channel } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+  Link,
+  getRouteApi,
+  useBlocker,
+  useNavigate,
+} from "@tanstack/react-router";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useApi } from "./api.js";
-import { ChannelForm, NEW_CHANNEL, Problems } from "./channel-form.js";
+import {
+  changedKeys,
+  problemsOf,
+  TAB_IDS,
+  TAB_OF,
+  tabOfPath,
+  TABS,
+  toSave,
+  type ChannelDraft,
+  type Tab,
+} from "./channel-draft.js";
+import { Problems } from "./channel-form.js";
+import {
+  AgentFields,
+  AvatarFields,
+  AvatarSwitch,
+  BasicsFields,
+  BrandPreview,
+  BriefField,
+  LettersFields,
+  LogoField,
+  ModeFields,
+  PaletteFields,
+  SourcesFields,
+  StyleField,
+  VoiceFields,
+  type PartProps,
+} from "./channel-parts.js";
+import { Icon } from "./icons.js";
+import { useKeys } from "./keys.js";
+import { REFRESH_MS } from "./live.js";
+import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
-import { PageHead, useUi } from "./ui.js";
+import { EmptyState, PageHead, useUi } from "./ui.js";
+import { VideoGrid } from "./videos.js";
+import { useVoices } from "./voices.js";
+
+// The page of a channel (PRD FR-CH-1): one draft, edited in tabs and saved
+// as a whole.
 
 const route = getRouteApi("/channels/$channelId");
 
-export function NewChannelPage() {
+export function ChannelPage() {
   const api = useApi();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const create = useMutation({
-    mutationFn: (input: ChannelInput) => api.createChannel(input),
-    onSuccess: async (channel) => {
-      await queryClient.invalidateQueries({ queryKey: ["channels"] });
-      await navigate({
-        to: "/channels/$channelId",
-        params: { channelId: channel.id },
-      });
-    },
+  const { channelId } = route.useParams();
+  const channel = useQuery({
+    queryKey: ["channel", channelId],
+    queryFn: () => api.channel(channelId),
   });
+  if (channel.data) return <Editor key={channelId} channel={channel.data} />;
   return (
     <section>
-      <PageHead title="New channel">
-        Only the name, the slug and the CTA keyword are needed now. You can
-        change everything else later; the slug stays.
-      </PageHead>
-      <ChannelForm
-        initial={NEW_CHANNEL}
-        submitLabel="Create the channel"
-        pending={create.isPending}
-        error={create.error}
-        onSubmit={(input) => create.mutate(input)}
+      <PageHead title="Channel" />
+      <QueryState
+        pending={channel.isPending}
+        error={channel.error}
+        retry={channel.refetch}
       />
     </section>
   );
 }
 
-export function ChannelPage() {
+function Card({
+  title,
+  actions,
+  children,
+}: {
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>{title}</h2>
+        {actions && <div className="actions">{actions}</div>}
+      </div>
+      <div className="card-body">{children}</div>
+    </section>
+  );
+}
+
+function Editor({ channel }: { channel: Channel }) {
+  const { id, archivedAt, ...saved } = channel;
   const api = useApi();
-  const { channelId } = route.useParams();
+  const { tab = "basics" } = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { confirm, toast } = useUi();
-  const [saved, setSaved] = useState(false);
-  const channel = useQuery({
-    queryKey: ["channel", channelId],
-    queryFn: () => api.channel(channelId),
-  });
-  const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["channels"] });
-    await queryClient.invalidateQueries({ queryKey: ["channel", channelId] });
-  };
+  const { newVideo } = useShell();
+  /** What the owner changed, over what the Studio has. */
+  const [changes, setChanges] = useState<Partial<ChannelDraft>>({});
+  /** Problems show once the owner tried to save. */
+  const [tried, setTried] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const draft: ChannelDraft = { ...saved, ...changes };
+  const problems = problemsOf(draft);
+  const changed = new Set(changedKeys(saved, draft).map((k) => TAB_OF[k]));
+  const wrong = new Set([...problems.keys()].map(tabOfPath));
+  const dirty = changed.size > 0;
+  const open = (to: Tab) =>
+    void navigate({
+      to: "/channels/$channelId",
+      params: { channelId: id },
+      search: { tab: to },
+      replace: true,
+    });
+
+  /** Not awaited: the page is right already, and its buttons stay usable. */
+  const refresh = () =>
+    void queryClient.invalidateQueries({ queryKey: ["channels"] });
   const save = useMutation({
-    mutationFn: (input: ChannelInput) => api.updateChannel(channelId, input),
-    onMutate: () => setSaved(false),
-    onSuccess: async () => {
-      await refresh();
-      setSaved(true);
+    mutationFn: () => api.updateChannel(id, toSave(draft)),
+    onSuccess: (now) => {
+      queryClient.setQueryData(["channel", id], now);
+      // What was typed while it was saved stays to be saved.
+      setChanges((later) => (later === changes ? {} : later));
+      setTried(false);
+      toast({
+        text: "Saved.",
+        detail: "It applies to the steps that run from now on",
+      });
+      refresh();
+      void queryClient.invalidateQueries({ queryKey: ["voices"] });
     },
   });
+  const trySave = () => {
+    if (!dirty || uploading || save.isPending) return;
+    const [first] = problems.keys();
+    if (first === undefined) return save.mutate();
+    setTried(true);
+    if (!wrong.has(tab)) open(tabOfPath(first));
+  };
+  useKeys({ "mod+s": trySave });
+
   const archive = useMutation({
-    mutationFn: (archived: boolean) => api.setArchived(channelId, archived),
-    onSuccess: async (_, archived) => {
+    mutationFn: (archived: boolean) => api.setArchived(id, archived),
+    onSuccess: (now, archived) => {
+      queryClient.setQueryData(["channel", id], now);
       toast({
         text: archived ? "Channel archived" : "Channel restored",
         detail: archived
@@ -73,52 +155,65 @@ export function ChannelPage() {
           : "It is back in the lists",
         action: { label: "Undo", run: () => archive.mutate(!archived) },
       });
-      await refresh();
+      refresh();
     },
   });
   const remove = useMutation({
-    mutationFn: () => api.deleteChannel(channelId),
+    mutationFn: () => api.deleteChannel(id),
     onSuccess: async () => {
-      queryClient.removeQueries({ queryKey: ["channel", channelId] });
-      await queryClient.invalidateQueries({ queryKey: ["channels"] });
-      await navigate({ to: "/channels" });
+      await navigate({ to: "/channels", ignoreBlocker: true });
+      queryClient.removeQueries({ queryKey: ["channel", id] });
+      refresh();
     },
   });
-
-  if (!channel.data)
-    return (
-      <section>
-        <PageHead title="Channel" />
-        <QueryState
-          pending={channel.isPending}
-          error={channel.error}
-          retry={channel.refetch}
-        />
-      </section>
-    );
-  const { id, archivedAt, voiceVersionId, ...settings } = channel.data;
   const askToDelete = async () => {
     const yes = await confirm({
-      title: `Delete ${settings.name}?`,
+      title: `Delete ${saved.name}?`,
       body: "It is deleted for good. Export it first: the archive is the only backup.",
       confirm: "Delete the channel",
       danger: true,
     });
     if (yes) remove.mutate();
   };
+  useBlocker({
+    // Another tab of the same channel keeps the draft.
+    shouldBlockFn: async ({ current, next }) =>
+      next.pathname !== current.pathname &&
+      !(await confirm({
+        title: "Leave without saving?",
+        body: `Your changes to ${saved.name} are lost.`,
+        confirm: "Leave",
+        danger: true,
+      })),
+    enableBeforeUnload: dirty,
+    disabled: !dirty,
+  });
+
+  const part: PartProps = {
+    draft,
+    set: (change) => {
+      save.reset();
+      setChanges((was) => ({ ...was, ...change }));
+    },
+    problem: (path) => (tried ? problems.get(path) : undefined),
+  };
+  const { palette } = saved.brandKit;
   return (
     <section>
       <PageHead
-        title={settings.name}
+        title={saved.name}
         note={archivedAt ? "(archived)" : undefined}
+        mark={
+          <span
+            className="channel-mark"
+            aria-hidden="true"
+            style={{ background: palette.bg, color: palette.accent }}
+          >
+            {saved.name.slice(0, 1)}
+          </span>
+        }
         actions={
           <>
-            <Link className="btn" to="/videos" search={{ channel: id }}>
-              Videos
-            </Link>
-            <Link className="btn" to="/topics" search={{ channel: id }}>
-              Topics
-            </Link>
             <a className="btn" href={api.exportUrl(id)} download>
               Export
             </a>
@@ -130,7 +225,7 @@ export function ChannelPage() {
             >
               {archivedAt ? "Restore" : "Archive"}
             </button>
-            {archivedAt && (
+            {archivedAt ? (
               <button
                 type="button"
                 className="btn danger"
@@ -139,26 +234,309 @@ export function ChannelPage() {
               >
                 Delete
               </button>
+            ) : (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => newVideo(id)}
+              >
+                <Icon name="plus" size={13} />
+                Make a video
+              </button>
             )}
           </>
         }
       >
-        {archivedAt
-          ? "This channel is archived: restore it to make videos for it again."
-          : "Everything the studio follows for this channel's videos. A change applies to the steps that run after you save."}
+        {archivedAt ? (
+          "This channel is archived: restore it to make videos for it again."
+        ) : (
+          <span className="mono">
+            {saved.slug} · {saved.language.toUpperCase()}
+          </span>
+        )}
       </PageHead>
       <Problems error={archive.error ?? remove.error} />
-      <ChannelForm
-        key={id}
-        initial={settings}
-        channelId={id}
-        savedVoice={voiceVersionId !== null}
-        submitLabel="Save"
-        pending={save.isPending}
-        error={save.error}
-        onSubmit={(input) => save.mutate(input)}
-      />
-      {saved && <p role="status">Saved.</p>}
+      <nav className="tabs" aria-label="Settings of the channel">
+        {TAB_IDS.map((t) => (
+          <Link
+            key={t}
+            to="/channels/$channelId"
+            params={{ channelId: id }}
+            search={{ tab: t }}
+            replace
+            aria-current={t === tab ? "page" : undefined}
+          >
+            {TABS[t]}
+            {tried && wrong.has(t) ? (
+              <i className="wrong" title="Something to fix" />
+            ) : (
+              changed.has(t) && <i title="Not saved yet" />
+            )}
+          </Link>
+        ))}
+      </nav>
+      {tab === "videos" ? (
+        <ChannelVideos channelId={id} archived={archivedAt !== null} />
+      ) : (
+        <form
+          className="channel-form"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            trySave();
+          }}
+          noValidate
+        >
+          <TabBody
+            tab={tab}
+            part={part}
+            channel={channel}
+            onUpload={setUploading}
+          />
+          <button type="submit" hidden />
+        </form>
+      )}
+      {dirty && (
+        <div className="savebar" role="region" aria-label="Unsaved changes">
+          <Problems error={save.error} />
+          <p>
+            <b>Not saved yet:</b>{" "}
+            {TAB_IDS.filter((t) => changed.has(t))
+              .map((t) => TABS[t])
+              .join(", ")}
+            {tried && problems.size > 0 && (
+              <span className="error"> · Something needs a fix first</span>
+            )}
+          </p>
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={save.isPending}
+            onClick={() => {
+              setChanges({});
+              setTried(false);
+              save.reset();
+            }}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={save.isPending || uploading}
+            onClick={trySave}
+          >
+            Save<kbd>⌘S</kbd>
+          </button>
+        </div>
+      )}
     </section>
+  );
+}
+
+function TabBody({
+  tab,
+  part,
+  channel,
+  onUpload,
+}: {
+  tab: Exclude<Tab, "videos">;
+  part: PartProps;
+  channel: Channel;
+  onUpload: (busy: boolean) => void;
+}) {
+  const { draft, set } = part;
+  if (tab === "basics")
+    return (
+      <Card title="Basics">
+        <BasicsFields {...part} slugFixed />
+      </Card>
+    );
+  if (tab === "brand")
+    return (
+      <div className="channel-cols">
+        <div>
+          <Card title="Colours">
+            <PaletteFields {...part} />
+          </Card>
+          <Card title="Letters and logo">
+            <LettersFields {...part} />
+            <LogoField {...part} channelId={channel.id} onBusy={onUpload} />
+          </Card>
+        </div>
+        <Card title="How it looks">
+          <BrandPreview draft={draft} />
+          <p className="hint">
+            The scenes take their colours from here only. A change shows at
+            once; videos already rendered stay as they are.
+          </p>
+        </Card>
+      </div>
+    );
+  if (tab === "avatar")
+    return (
+      <div className={draft.avatar ? "channel-cols" : undefined}>
+        <div className="card">
+          <AvatarSwitch draft={draft} set={set} />
+          {draft.avatar && (
+            <div className="card-body">
+              <AvatarFields {...part} />
+            </div>
+          )}
+        </div>
+        {draft.avatar && (
+          <Card title="How it looks">
+            <BrandPreview draft={draft} avatar />
+          </Card>
+        )}
+      </div>
+    );
+  if (tab === "voice") return <VoiceTab part={part} channel={channel} />;
+  if (tab === "style")
+    return (
+      <Card title="The rules of its videos">
+        <StyleField {...part} />
+      </Card>
+    );
+  if (tab === "pipeline")
+    return (
+      <div className="channel-cols even">
+        <Card title="Default mode per step">
+          <ModeFields {...part} />
+          <p className="hint">
+            A manual step waits for your review. A video can have its own modes,
+            and global auto passes every gate.
+          </p>
+        </Card>
+        <Card title="Agents">
+          <AgentFields {...part} />
+        </Card>
+      </div>
+    );
+  return (
+    <div className="channel-cols even">
+      <Card
+        title="Sources"
+        actions={
+          <Link
+            className="btn ghost sm"
+            to="/topics"
+            search={{ channel: channel.id }}
+          >
+            Topics found
+          </Link>
+        }
+      >
+        <SourcesFields {...part} />
+      </Card>
+      <Card title="Brief for scoring">
+        <BriefField {...part} />
+      </Card>
+    </div>
+  );
+}
+
+function VoiceTab({ part, channel }: { part: PartProps; channel: Channel }) {
+  const { draft, set } = part;
+  const voices = useVoices();
+  const saved = voices.data?.find((v) =>
+    v.versions.some((x) => x.id === channel.voiceVersionId),
+  );
+  // An AI voice without settings is one of the cards already.
+  const own =
+    !channel.voiceVersionId &&
+    channel.language === draft.language &&
+    (channel.voice.source === "clone" || channel.voice.settings)
+      ? channel.voice
+      : undefined;
+  return (
+    <Card
+      title="Voice"
+      actions={
+        saved ? (
+          <Link
+            className="btn ghost sm"
+            to="/voices/$voiceId"
+            params={{ voiceId: saved.id }}
+          >
+            Tune {saved.name} in Voices
+          </Link>
+        ) : (
+          <Link
+            className="btn ghost sm"
+            to="/voices/new"
+            search={{ channel: channel.id }}
+          >
+            Hear it and tune it in Voices
+          </Link>
+        )
+      }
+    >
+      <VoiceFields draft={draft} set={set} own={own} />
+    </Card>
+  );
+}
+
+/** Whole rows of the grid at every width, as on the Videos page. */
+const SHOWN = 12;
+function ChannelVideos({
+  channelId,
+  archived,
+}: {
+  channelId: string;
+  archived: boolean;
+}) {
+  const api = useApi();
+  const { newVideo } = useShell();
+  const channels = useQuery({
+    queryKey: ["channels", "all"],
+    queryFn: () => api.channels({ archived: true }),
+  });
+  const videos = useQuery({
+    queryKey: ["videos", channelId],
+    queryFn: () => api.videos(channelId),
+    refetchInterval: REFRESH_MS,
+  });
+  if (!videos.data)
+    return (
+      <QueryState
+        pending={videos.isPending}
+        error={videos.error}
+        retry={videos.refetch}
+      />
+    );
+  const { length } = videos.data;
+  if (length === 0)
+    return (
+      <EmptyState
+        icon="film"
+        title="No video yet"
+        action={
+          !archived && (
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => newVideo(channelId)}
+            >
+              Make the first one
+            </button>
+          )
+        }
+      >
+        A video starts from a topic: your own, a page, or one the daily scan
+        found.
+      </EmptyState>
+    );
+  return (
+    <>
+      <VideoGrid
+        videos={videos.data.slice(0, SHOWN)}
+        channels={new Map(channels.data?.map((c) => [c.id, c]))}
+      />
+      <Link className="btn" to="/videos" search={{ channel: channelId }}>
+        {length > SHOWN && length < VIDEO_LIST_LIMIT
+          ? `All ${length} in Videos`
+          : "Open in Videos"}
+      </Link>
+    </>
   );
 }

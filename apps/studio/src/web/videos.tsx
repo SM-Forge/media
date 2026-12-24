@@ -51,7 +51,7 @@ interface ListProps {
   videos: readonly VideoSummary[];
   channels: Channels;
   /** The script line that matched the search, per video. */
-  lines: ReadonlyMap<string, string>;
+  lines?: ReadonlyMap<string, string>;
 }
 
 function VideoLink({ video }: { video: VideoSummary }) {
@@ -83,7 +83,7 @@ function VideoTable({ videos, channels, lines }: ListProps) {
         {videos.map((v) => {
           const channel = channels.get(v.channelId);
           const state = videoState(v);
-          const line = lines.get(v.id);
+          const line = lines?.get(v.id);
           return (
             <tr key={v.id}>
               <td>
@@ -120,13 +120,13 @@ function VideoTable({ videos, channels, lines }: ListProps) {
   );
 }
 
-function VideoGrid({ videos, channels, lines }: ListProps) {
+export function VideoGrid({ videos, channels, lines }: ListProps) {
   return (
     <ul className="grid-v">
       {videos.map((v) => {
         const channel = channels.get(v.channelId);
         const state = videoState(v);
-        const line = lines.get(v.id);
+        const line = lines?.get(v.id);
         return (
           <li key={v.id} className="vcard">
             <Poster video={v} palette={channel?.palette} large />

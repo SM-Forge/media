@@ -14,7 +14,9 @@ import { useState } from "react";
 import { ActivityPage } from "./activity.js";
 import { ApiContext, type StudioApi } from "./api.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
-import { ChannelPage, NewChannelPage } from "./channel.js";
+import { ChannelPage } from "./channel.js";
+import { TAB_IDS, type Tab } from "./channel-draft.js";
+import { NewChannelPage } from "./channel-wizard.js";
 import { ChannelsPage } from "./channels.js";
 import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
@@ -104,6 +106,10 @@ const newChannelRoute = createRoute({
 const channelRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/channels/$channelId",
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab } => {
+    const tab = TAB_IDS.find((t) => t === search.tab);
+    return tab ? { tab } : {};
+  },
   component: ChannelPage,
 });
 const videosRoute = createRoute({

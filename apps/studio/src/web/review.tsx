@@ -30,7 +30,12 @@ import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
 import { useKeys } from "./keys.js";
-import { AGENT_LABELS, FAILURE_LABELS, STEP_STATUS_LABELS } from "./labels.js";
+import {
+  AGENT_LABELS,
+  FAILURE_LABELS,
+  STEP_ICONS,
+  STEP_STATUS_LABELS,
+} from "./labels.js";
 import { moment, REFRESH_MS } from "./live.js";
 import { Playback } from "./playback.js";
 import { useRemembered } from "./player.js";
@@ -67,16 +72,6 @@ const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {
   rejected: "Rejected",
 };
 
-const STEP_ICONS: Record<StepKind, IconName> = {
-  topic: "hash",
-  research: "book",
-  script: "type",
-  storyboard: "layout",
-  voice: "mic",
-  preview: "eye",
-  final: "clapper",
-  publish_pack: "package",
-};
 const STATUS_ICONS: Partial<Record<Step["status"], IconName>> = {
   approved: "check",
   waiting_owner: "hand",

@@ -77,6 +77,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ["⌘S", "Save the voice"],
     ],
   ],
+  ["A channel", [["⌘S", "Save the changes"]]],
   [
     "The player",
     [

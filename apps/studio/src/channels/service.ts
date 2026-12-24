@@ -8,6 +8,7 @@ import {
   ChannelExport,
   type Channel,
   type ChannelInput,
+  type ChannelSave,
   type ExportedAsset,
   type EventType,
   voiceIssues,
@@ -33,6 +34,7 @@ import {
 import { PREFIX, type AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
 import { requireAssets, requireSamples, samplesOf } from "../voices/samples.js";
+import { versionFor } from "../voices/versions.js";
 import { settingsOf, toChannel, type ChannelRow } from "./row.js";
 import { readTar, TarError, writeTar, type TarFile } from "./tar.js";
 
@@ -73,14 +75,20 @@ export class ChannelService {
     return toChannel(await this.row(id));
   }
 
-  /** The voice must be one the worker can speak (FR-VO-1); the logo and its samples must be uploaded. */
-  private async check(input: ChannelInput): Promise<void> {
-    const issues = voiceIssues(input.voice, input.language);
-    if (issues.length > 0)
-      throw new RejectedError(
-        "invalid voice",
-        issues.map((i) => ({ ...i, path: ["voice", ...i.path] })),
-      );
+  /**
+   * The voice must be one the worker can speak (FR-VO-1); the logo and its
+   * samples must be uploaded. A saved voice was checked when it was saved.
+   */
+  private async check(input: ChannelSave): Promise<void> {
+    if (!input.voiceVersionId) {
+      const issues = voiceIssues(input.voice, input.language);
+      if (issues.length > 0)
+        throw new RejectedError(
+          "invalid voice",
+          issues.map((i) => ({ ...i, path: ["voice", ...i.path] })),
+        );
+      await requireSamples(this.db, this.storage.assets, input.voice);
+    }
     const logo = input.brandKit.logoAssetId;
     if (logo) {
       const [row] = await this.db
@@ -91,7 +99,14 @@ export class ChannelService {
         throw new RejectedError("logoAssetId must be an uploaded brand asset");
       await requireAssets(this.storage.assets).verify([logo]);
     }
-    await requireSamples(this.db, this.storage.assets, input.voice);
+  }
+
+  /** The columns `input` sets: a saved voice brings its own settings. */
+  private async columns(tx: Tx, input: ChannelSave) {
+    const { voiceVersionId, ...settings } = input;
+    if (!voiceVersionId) return settings;
+    const { v } = await versionFor(tx, voiceVersionId, input.language);
+    return { ...settings, voice: v.config, voiceVersionId };
   }
 
   private async write<T>(op: () => Promise<T>, slug: string): Promise<T> {
@@ -104,12 +119,15 @@ export class ChannelService {
     }
   }
 
-  async create(input: ChannelInput): Promise<Channel> {
+  async create(input: ChannelSave): Promise<Channel> {
     await this.check(input);
     const row = await this.write(
       () =>
         this.db.transaction(async (tx) => {
-          const [created] = await tx.insert(channel).values(input).returning();
+          const [created] = await tx
+            .insert(channel)
+            .values(await this.columns(tx, input))
+            .returning();
           await ownerDid(tx, "channel_created", created!);
           return created!;
         }),
@@ -119,7 +137,7 @@ export class ChannelService {
   }
 
   /** Replaces the settings. The slug names the channel's storage folder, so it never changes. */
-  async update(id: string, input: ChannelInput): Promise<Channel> {
+  async update(id: string, input: ChannelSave): Promise<Channel> {
     const current = await this.row(id);
     if (input.slug !== current.slug)
       throw new RejectedError("the slug of a channel cannot change");
@@ -128,13 +146,13 @@ export class ChannelService {
       const [row] = await tx
         .update(channel)
         .set({
-          ...input,
           // Another voice than the saved one, or in another language, is the
           // channel's own.
           ...((input.language !== current.language ||
             !isDeepStrictEqual(input.voice, current.voice)) && {
             voiceVersionId: null,
           }),
+          ...(await this.columns(tx, input)),
         })
         .where(eq(channel.id, id))
         .returning();
