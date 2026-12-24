@@ -152,15 +152,18 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 The owner's side of the same facts:
 
-| Method & path                     | Purpose                                                                                                                                                                              |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/status`                 | The workers (`busy`, `idle`, or `offline` after 90 s of silence) and every job that has not finished: `queued`, `running` (phase, agent, percent, start) or `paused` until `retryAt` |
-| `GET /api/events`                 | The activity log, newest first. Query `channelId?`, `videoId?`, `before?`, `limit?`                                                                                                  |
-| `GET /api/notifications`          | The latest 50 notifications, and how many are unread in all                                                                                                                          |
-| `POST /api/notifications/read`    | Body `{id}`, or `{upTo}` for every one up to that id                                                                                                                                 |
-| `PUT /api/videos/:id/modes/:kind` | The video's own mode for one of its steps, started or not; `null` falls back to the channel's default (§6)                                                                           |
-| `POST /api/steps/:id/cancel`      | Stops the step's job (§6)                                                                                                                                                            |
-| `POST /api/scans/:id/cancel`      | Stops a trend scan; a new one can start at once                                                                                                                                      |
+| Method & path                     | Purpose                                                                                                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/status`                 | The workers (`busy`, `idle`, or `offline` after 90 s of silence) and every job that has not finished: `queued`, `running` (phase, agent, percent, start) or `paused` until `retryAt`  |
+| `GET /api/events`                 | The activity log, newest first. Query `channelId?`, `videoId?`, `before?`, `limit?`                                                                                                   |
+| `GET /api/notifications`          | The latest 50 notifications, and how many are unread in all                                                                                                                           |
+| `POST /api/notifications/read`    | Body `{id}`, or `{upTo}` for every one up to that id                                                                                                                                  |
+| `PUT /api/videos/:id/modes/:kind` | The video's own mode for one of its steps, started or not; `null` falls back to the channel's default (§6)                                                                            |
+| `POST /api/steps/:id/comments`    | A comment at a time of a preview or a final (FR-PL-9): `{atMs, text, context}`; `context` is the scene and the words the player had there. Answers with the video, as do the next two |
+| `PATCH /api/comments/:id`         | `{text?, resolved?}`                                                                                                                                                                  |
+| `DELETE /api/comments/:id`        | Deletes it                                                                                                                                                                            |
+| `POST /api/steps/:id/cancel`      | Stops the step's job (§6)                                                                                                                                                             |
+| `POST /api/scans/:id/cancel`      | Stops a trend scan; a new one can start at once                                                                                                                                       |
 
 The browser uses the same pattern: `GET /api/assets/:id/url` for playback
 (Remotion Player, downloads) and `POST /api/assets` for owner uploads
@@ -281,20 +284,21 @@ Every scene exports:
 
 ## 5. Data model (Drizzle; key fields only)
 
-| Table          | Key fields                                                                                                                                                                                                                                                |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`     | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                 |
-| `channel`      | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
-| `library_item` | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                     |
-| `video`        | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                          |
-| `step`         | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                 |
-| `asset`        | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                |
-| `trend_scan`   | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                               |
-| `trend_topic`  | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                    |
-| `worker`       | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                   |
-| `job_run`      | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                   |
-| `event`        | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                    |
-| pg-boss schema | Managed by pg-boss; job payload = `{stepId, stepVersion}`, or `{scanId}` for a trend scan                                                                                                                                                                 |
+| Table           | Key fields                                                                                                                                                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`      | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                 |
+| `channel`       | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
+| `library_item`  | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                     |
+| `video`         | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                          |
+| `video_comment` | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                       |
+| `step`          | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                 |
+| `asset`         | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                |
+| `trend_scan`    | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                               |
+| `trend_topic`   | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                    |
+| `worker`        | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                   |
+| `job_run`       | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                   |
+| `event`         | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                    |
+| pg-boss schema  | Managed by pg-boss; job payload = `{stepId, stepVersion}`, or `{scanId}` for a trend scan                                                                                                                                                                 |
 
 - An event is written in the transaction of the change it is about. `data`
   has a fixed list of fields (a reason code, an attempt, a time, a count, a
@@ -328,6 +332,13 @@ Every scene exports:
 - A video can have its own mode for a step (`video.modes`). It can be set
   before the step starts and holds for all its versions; it does not pass a
   gate that is already open.
+- Timecoded comments (FR-PL-9): a new version of `research`, `script` or
+  `storyboard` gets every open comment in its input's `comment`, each with its
+  time, the scene and the words there, then the version to change
+  (`revisionComment`). With one open, the owner's own comment may be empty. When
+  a stale step re-runs, it gets them too, without its old version. They stay
+  open until the owner resolves them. The other steps do not read them: they
+  have no agent, or, like the publish pack, do not change the video.
 - Mode resolution: see PRD FR-PL-4. Implement it as a pure function and test it
   exhaustively.
 - Retries: 2 automatic retries with exponential backoff, then `failed`. A

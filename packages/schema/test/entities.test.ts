@@ -236,7 +236,7 @@ describe("steps", () => {
         .success,
     ).toBe(false);
   });
-  test("gate actions; a regeneration needs a comment (FR-PL-3)", () => {
+  test("gate actions (FR-PL-3)", () => {
     expect(GateAction.safeParse({ action: "approve" }).success).toBe(true);
     expect(
       GateAction.safeParse({ action: "edit", output: { a: 1 } }).success,
@@ -248,9 +248,10 @@ describe("steps", () => {
       GateAction.safeParse({ action: "regenerate", comment: "shorter hook" })
         .success,
     ).toBe(true);
+    // Blank: the open timecoded comments may say it all (FR-PL-9).
     expect(
-      GateAction.safeParse({ action: "regenerate", comment: "   " }).success,
-    ).toBe(false);
+      GateAction.parse({ action: "regenerate", comment: "   " }),
+    ).toMatchObject({ comment: "" });
     expect(GateAction.safeParse({ action: "publish" }).success).toBe(false);
   });
 });

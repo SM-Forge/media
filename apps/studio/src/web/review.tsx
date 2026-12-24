@@ -1,7 +1,9 @@
 import {
   hasJob,
+  isCommentable,
   isEditable,
   PublishPackOutput,
+  readsComments,
   ResearchBrief,
   ScriptOutput,
   STEP_KINDS,
@@ -21,6 +23,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
+import { openComments, openCount } from "./comments.js";
 import { Details, MODE_LABELS, modeOf } from "./details.js";
 import { Editor, pretty } from "./editors.js";
 import { useGlobalAuto } from "./global-auto.js";
@@ -464,7 +467,7 @@ function Stage({
 }) {
   const api = useApi();
   const queryClient = useQueryClient();
-  const { toast } = useUi();
+  const { toast, confirm } = useUi();
   const [doing, setDoing] = useState<"edit" | "regenerate" | "reject" | null>(
     null,
   );
@@ -500,8 +503,19 @@ function Stage({
     setDoing(what);
   };
   const stop = () => start(null);
-  const approve = () => {
+  const comments = openComments(video).length;
+  const openHere = isCommentable(step.kind) ? comments : 0;
+  const approve = async () => {
     if (act.isPending) return;
+    if (
+      openHere > 0 &&
+      !(await confirm({
+        title: `Approve with ${openCount(openHere)}?`,
+        body: `The ${nameOf(step.kind)} goes on as it is. To have them followed, revise the storyboard or the script instead.`,
+        confirm: "Approve anyway",
+      }))
+    )
+      return;
     act.mutate(
       script && picked !== null
         ? { action: "edit", output: withHook(script, picked) }
@@ -512,7 +526,7 @@ function Stage({
     doing
       ? {}
       : {
-          "mod+enter": atGate ? approve : undefined,
+          "mod+enter": atGate ? () => void approve() : undefined,
           r: changeable ? () => start("regenerate") : undefined,
           e: editable ? () => start("edit") : undefined,
         },
@@ -557,7 +571,13 @@ function Stage({
     );
   else if (doing === "regenerate")
     bar = (
-      <Regenerate step={step} revising={revisable} act={act} onCancel={stop} />
+      <Regenerate
+        step={step}
+        revising={revisable}
+        comments={readsComments(step.kind) ? comments : 0}
+        act={act}
+        onCancel={stop}
+      />
     );
   else if (atGate)
     bar = (
@@ -567,7 +587,9 @@ function Stage({
         note={
           auto
             ? "It waits for you: its mode changed after it stopped here."
-            : "Your turn: check it, then decide."
+            : openHere > 0
+              ? `${openCount(openHere)}. Revise the storyboard to send ${openHere === 1 ? "it" : "them"} to the agent.`
+              : "Your turn: check it, then decide."
         }
       >
         <button
@@ -577,7 +599,7 @@ function Stage({
         >
           Reject
         </button>
-        {step.kind === "preview" && (
+        {isCommentable(step.kind) && (
           <button
             type="button"
             className="btn"
@@ -595,7 +617,7 @@ function Stage({
           type="button"
           className="btn primary"
           disabled={act.isPending}
-          onClick={approve}
+          onClick={() => void approve()}
         >
           {picked === null ? "Approve" : `Approve with hook ${picked + 1}`}
           <kbd>⌘↵</kbd>
@@ -617,7 +639,7 @@ function Stage({
             type="button"
             className="btn primary"
             disabled={act.isPending}
-            onClick={approve}
+            onClick={() => void approve()}
           >
             Use hook {picked + 1}
           </button>
@@ -727,11 +749,14 @@ function ChangeButtons({
 function Regenerate({
   step,
   revising,
+  comments,
   act,
   onCancel,
 }: {
   step: Step;
   revising: boolean;
+  /** How many open comments the agent gets with it (FR-PL-9). */
+  comments: number;
   act: Act;
   onCancel: () => void;
 }) {
@@ -745,6 +770,8 @@ function Regenerate({
       <label className="field prose">
         <span>
           What should change in v{step.version + 1}? The agent reads this.
+          {comments > 0 &&
+            ` It also gets your ${openCount(comments)}, each with its time, so you can leave this empty.`}
           {revising && " Once you approve it, every later step runs again."}
         </span>
         <textarea

@@ -12,6 +12,7 @@ import {
   type VoiceConfig,
   VoiceInput,
   type VoiceOutput,
+  timecode,
   wordCount,
   WORDS_PER_SECOND,
 } from "@media/schema";
@@ -20,14 +21,7 @@ import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useMedia, type Playback } from "./playback.js";
-import {
-  placed,
-  Scrub,
-  timecode,
-  Transport,
-  Words,
-  type Segment,
-} from "./player.js";
+import { placed, Scrub, Transport, Words, type Segment } from "./player.js";
 
 // What each step made, for reading at its gate (PRD FR-PL-3).
 

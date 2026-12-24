@@ -57,6 +57,13 @@
       "when": 1798111973040,
       "tag": "0007_video_modes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798113400814,
+      "tag": "0008_video_comments",
+      "breakpoints": true
     }
   ]
 }

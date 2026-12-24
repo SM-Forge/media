@@ -16,6 +16,7 @@ import {
   type AgentId,
   type BrandKit,
   type ChannelAvatar,
+  type CommentContext,
   type EventData,
   type EventType,
   type JobKind,
@@ -228,6 +229,32 @@ export const step = pgTable(
   (t) => [
     unique("step_identity").on(t.videoId, t.kind, t.version),
     check("step_version_positive", sql`${t.version} >= 1`),
+  ],
+);
+
+/** The owner's comment at a time of the preview or the final (PRD FR-PL-9). */
+export const videoComment = pgTable(
+  "video_comment",
+  {
+    id: id(),
+    videoId: uuid("video_id")
+      .notNull()
+      .references(() => video.id, { onDelete: "cascade" }),
+    /** The version it was left on. */
+    stepId: uuid("step_id")
+      .notNull()
+      .references(() => step.id, { onDelete: "cascade" }),
+    atMs: integer("at_ms").notNull(),
+    text: text("text").notNull(),
+    /** What was shown and said there, for the agent (`revisionComment`). */
+    context: jsonb("context").$type<CommentContext>().notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("video_comment_video_idx").on(t.videoId, t.atMs),
+    check("video_comment_at_positive", sql`${t.atMs} >= 0`),
   ],
 );
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Channel } from "./channel.js";
+import { VideoComment } from "./comments.js";
 import { Id, Mode, StepKind, VideoStatus } from "./common.js";
 import { Step, TopicInput } from "./steps.js";
 
@@ -62,6 +63,8 @@ export const VideoDetail = Video.extend({
   steps: z.array(Step),
   /** The video's own modes (FR-PL-4), also for steps that have not started. */
   modes: z.partialRecord(StepKind, Mode),
+  /** The owner's timecoded comments (FR-PL-9), in the order of the video. */
+  comments: z.array(VideoComment),
 });
 export type VideoDetail = z.infer<typeof VideoDetail>;
 

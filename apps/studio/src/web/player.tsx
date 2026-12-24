@@ -1,3 +1,4 @@
+import { timecode } from "@media/schema";
 import {
   useEffect,
   useRef,
@@ -8,13 +9,6 @@ import {
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { RATES, usePlayback, type Playback } from "./playback.js";
-
-/** `0:07.4` */
-export function timecode(ms: number): string {
-  const tenths = Math.floor(ms / 100);
-  const s = Math.floor(tenths / 10);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.${tenths % 10}`;
-}
 
 /** A part of the timeline: a scene, a script section or a word. */
 export interface Segment {
