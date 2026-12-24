@@ -28,8 +28,17 @@ function words(html: string): string {
     .replaceAll(/\s+/g, " ")
     .trim();
 }
+
+/** A name as people write it: once, without the notes of who uploaded it. */
+function person(html: string): string {
+  const name = words(html)
+    .replace(/\s*\((?:uploader|original|transferred)\b.*$/i, "")
+    .replaceAll(/^["\s]+|["\s]+$/g, "");
+  const half = name.slice(0, name.length / 2).trim();
+  return half && name === `${half} ${half}` ? half : name;
+}
 const credit = (...names: string[]): string | null =>
-  names.map(words).filter(Boolean).join(", ").slice(0, 200).trim() || null;
+  names.map(person).filter(Boolean).join(", ").slice(0, 200).trim() || null;
 
 const NOT_FREE = "its licence does not allow it";
 const NO_FILE = "the file does not exist there";

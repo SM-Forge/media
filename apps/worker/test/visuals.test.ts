@@ -238,6 +238,25 @@ describe("collecting", () => {
     expect(t.saved).toEqual([]);
   });
 
+  test.each([
+    [
+      "<span>Unknown author</span><span>Unknown author</span>",
+      "Unknown author",
+    ],
+    [
+      '" Joe Smith " (Uploader of original was Jo at en.wikipedia)',
+      "Joe Smith",
+    ],
+    ["Ann Lee", "Ann Lee"],
+  ])("the author %s is credited as %s", async (value, name) => {
+    const t = tools({
+      "commons.wikimedia.org": commons("pd", {
+        extmetadata: { License: { value: "pd" }, Artist: { value } },
+      }),
+    });
+    expect((await collect([idea({})], t)).visuals[0]!.credit).toBe(name);
+  });
+
   test("Commons is known by its other addresses too", async () => {
     const t = tools({ "commons.wikimedia.org": commons("pd") });
     const { visuals } = await collect(

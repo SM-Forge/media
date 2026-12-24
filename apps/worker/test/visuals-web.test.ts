@@ -121,6 +121,7 @@ describe("a download", () => {
   /** Sends every request to the test's own server, and keeps the address asked for. */
   const web = () =>
     new PublicWeb({
+      pausesMs: [0, 0],
       request: (url, options, done) => {
         asked.push(url.href);
         const { port } = server.address() as AddressInfo;
@@ -205,6 +206,26 @@ describe("a download", () => {
     await expect(web().json("https://a.test/", ALWAYS)).rejects.toThrow(
       "too large",
     );
+  });
+
+  test("a busy source is asked again, twice; a clear refusal is not", async () => {
+    const answers: [number, string][] = [
+      [503, ""],
+      [200, '{"error":{"code":"cirrussearch-too-busy-error"}}'],
+      [200, '{"a":1}'],
+    ];
+    answer = (_, response) => {
+      const [status, body] = answers.shift()!;
+      response.writeHead(status).end(body);
+    };
+    expect(await web().json("https://a.test/", ALWAYS)).toEqual({ a: 1 });
+    expect(asked).toHaveLength(3);
+    answer = (_, response) => response.writeHead(429).end();
+    await expect(web().json("https://a.test/", ALWAYS)).rejects.toThrow("429");
+    expect(asked).toHaveLength(6);
+    answer = (_, response) => response.writeHead(403).end();
+    await expect(web().json("https://a.test/", ALWAYS)).rejects.toThrow("403");
+    expect(asked).toHaveLength(7);
   });
 });
 
