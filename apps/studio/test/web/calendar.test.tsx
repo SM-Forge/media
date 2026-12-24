@@ -161,6 +161,17 @@ async function dragTo(from: Element, to: Element) {
     });
 }
 
+/** Presses it once it can be: a change under way disables the panel. */
+async function pressReady(
+  find: () => HTMLButtonElement | HTMLInputElement | undefined,
+): Promise<void> {
+  await until(() => {
+    expect(find(), "element to press").toBeTruthy();
+    expect(find()!.disabled, "it is disabled").toBe(false);
+  });
+  await click(find());
+}
+
 test("a finished video is planned, moved and taken off", async () => {
   const c = await newChannel();
   const id = await finished(c, "Git stash");
@@ -186,7 +197,7 @@ test("a finished video is planned, moved and taken off", async () => {
 
   // Dragged to another day, it keeps its time.
   await type(labelled("Time"), "09:15");
-  await click(button("Move it"));
+  await pressReady(() => button("Move it"));
   await until(() => expect(day(wednesday).textContent).toContain("09:15"));
   const friday = addDays(monday, 4);
   await dragTo(document.querySelector(".post-card")!, day(friday));
@@ -196,11 +207,11 @@ test("a finished video is planned, moved and taken off", async () => {
   // Moved to another week, the page follows it.
   const after = addDays(friday, 7);
   await type(labelled("Day"), dayOf(after));
-  await click(button("Move it"));
+  await pressReady(() => button("Move it"));
   await until(() => expect(day(after)?.textContent).toContain("Git stash"));
   expect(location()).toContain(`week=${dayOf(addDays(monday, 7))}`);
 
-  await click(button("Remove from the calendar"));
+  await pressReady(() => button("Remove from the calendar"));
   await until(() => expect(side().textContent).toContain("Not planned yet"));
   expect(await posts(id)).toEqual([]);
   // The message that came last.
@@ -221,18 +232,18 @@ test("without a mouse: chosen, then planned at a day and a time", async () => {
   const to = addDays(new Date(), 30);
   await type(labelled("Day"), dayOf(to));
   await type(labelled("Time"), "12:15");
-  await click(button("Plan it"));
+  await pressReady(() => button("Plan it"));
   await until(() => expect(day(to)?.textContent).toContain("12:15"));
-  await click(button("This week"));
-  await until(() => expect(button("This week")).toBeUndefined());
   expect(timeOf(new Date((await posts(id))[0]!.plannedAt))).toBe("12:15");
 
-  // The + plans the next one on a free day.
+  // The + plans the next one on a free day. It is there before the week loads.
   const other = await finished(c, "Ctrl+A");
+  await click(button("This week"));
+  await until(() => expect(button("This week")).toBeUndefined());
   await until(() =>
     expect(button("Plan Ctrl+A on the next free day")).toBeTruthy(),
   );
-  await click(button("Plan Ctrl+A on the next free day"));
+  await pressReady(() => button("Plan Ctrl+A on the next free day"));
   await until(async () => expect(await posts(other)).toHaveLength(2));
 });
 
@@ -263,7 +274,7 @@ test("a reminder opens the post: files, texts, ticks and links", async () => {
     expect(copied).toEqual(["Comment GIT for more\n\n#git #devtips #terminal"]),
   );
 
-  await click(labelled("Posted on Instagram"));
+  await pressReady(() => labelled("Posted on Instagram"));
   await until(() => expect(side().textContent).toContain("1 of 2 posted"));
   const url = "Link of the Instagram post";
   await type(labelled(url), "not a link");
@@ -277,14 +288,14 @@ test("a reminder opens the post: files, texts, ticks and links", async () => {
     ),
   );
 
-  await click(labelled("Posted on TikTok"));
+  await pressReady(() => labelled("Posted on TikTok"));
   await until(() => expect(day(at).textContent).toContain("Posted"));
   expect(text()).not.toContain("ready to post");
   expect(button("Remove from the calendar")).toBeUndefined();
   expect(document.querySelector(".post-card")!.getAttribute("draggable")).toBe(
     "false",
   );
-  await click(labelled("Posted on TikTok"));
+  await pressReady(() => labelled("Posted on TikTok"));
   await until(() => expect(day(at).textContent).toContain("1 of 2 posted"));
 });
 
@@ -295,10 +306,9 @@ test("a platform has its own time, leaves, and comes back", async () => {
   const at = new Date(`${dayOf(monday)}T18:30`);
   await plan(id, ["instagram", "tiktok"], at);
   await render(api, `/calendar?video=${id}&platform=instagram`);
-  await until(() => expect(button("Give TikTok its own time")).toBeTruthy());
-  await click(button("Give TikTok its own time"));
+  await pressReady(() => button("Give TikTok its own time"));
   await type(labelled("Time on TikTok"), "20:00");
-  await click(button("Move TikTok"));
+  await pressReady(() => button("Move TikTok"));
   await until(() =>
     expect(document.querySelectorAll(".post-card")).toHaveLength(2),
   );
@@ -308,16 +318,14 @@ test("a platform has its own time, leaves, and comes back", async () => {
   );
   await click(button(`Instagram: ${shortDay(at)}, 18:30`));
   await until(() => expect(labelled("Posted on Instagram")).toBeTruthy());
-  await click(button("Remove from the calendar"));
-  await until(() => expect(button("Instagram")).toBeTruthy());
-  await click(button("Instagram"));
+  await pressReady(() => button("Remove from the calendar"));
+  await pressReady(() => button("Instagram"));
   await until(async () =>
     expect((await posts(id)).map((p) => timeOf(new Date(p.plannedAt)))).toEqual(
       ["20:00", "20:00"],
     ),
   );
-  await until(() => expect(button("Do not post on Instagram")).toBeTruthy());
-  await click(button("Do not post on Instagram"));
+  await pressReady(() => button("Do not post on Instagram"));
   await until(async () => expect(await posts(id)).toHaveLength(1));
 });
 
@@ -354,7 +362,7 @@ test("a due post is news in the bell, and the switch needs Telegram", async () =
   await click(document.querySelector(".notifications a.event"));
   await until(() => expect(location()).toContain(`video=${id}`));
   await until(() => expect(side().textContent).toContain("Post it now"));
-  await click(labelled("Posted on Instagram"));
+  await pressReady(() => labelled("Posted on Instagram"));
   await until(() => expect(button("Notifications")).toBeTruthy());
 });
 
