@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useApi } from "./api.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon } from "./icons.js";
@@ -33,6 +34,7 @@ import {
 } from "./onboarding.js";
 import { PAGES } from "./pages.js";
 import { CommandPalette } from "./palette.js";
+import { useRemembered } from "./player.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal, usePageTitle } from "./ui.js";
 
@@ -42,9 +44,12 @@ const ShellContext = createContext<{
   tour: () => void;
   /** The dialog of the first visit. */
   welcome: () => void;
+  /** The left panel: with its names, or collapsed to icons. */
+  sidebar: boolean;
+  toggleSidebar: () => void;
 } | null>(null);
 
-/** What any page can open: the New video dialog, the tour, the welcome. */
+/** What any page can open: the New video dialog, the tour, the welcome, the left panel. */
 export function useShell() {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell needs the <Layout>");
@@ -59,7 +64,10 @@ function GlobalAuto() {
       ? "Every step passes its gate"
       : "Each step follows its own mode";
   return (
-    <div className={on ? "auto-row on" : "auto-row"}>
+    <div
+      className={on ? "auto-row on" : "auto-row"}
+      title={`Global auto: ${state}`}
+    >
       <Icon name="bolt" />
       <div>
         <b>Global auto</b>
@@ -90,9 +98,9 @@ function WorkerState() {
   const state = workersState(useStatus().data);
   if (!state) return null;
   return (
-    <Link to="/inbox" className="worker-state">
+    <Link to="/inbox" className="worker-state" title={WORKER_STATES[state]}>
       <span className={`dot dot-${state}`} />
-      {WORKER_STATES[state]}
+      <span>{WORKER_STATES[state]}</span>
     </Link>
   );
 }
@@ -125,7 +133,13 @@ function InboxCount() {
   ) : null;
 }
 
-function Sidebar({ onSearch }: { onSearch: () => void }) {
+function Sidebar({
+  collapsed,
+  onSearch,
+}: {
+  collapsed: boolean;
+  onSearch: () => void;
+}) {
   const api = useApi();
   const { theme } = useTheme();
   const channels = useQuery({
@@ -133,6 +147,8 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
     queryFn: () => api.channels(),
   });
   const other = theme === "dark" ? "light" : "dark";
+  /** Its names are hidden then, so the pointer shows them. */
+  const hint = (name: string) => (collapsed ? { title: name } : {});
   return (
     <div className="sidebar">
       <div className="workspace">
@@ -143,7 +159,12 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         </span>
         <b>{PRODUCT_NAME}</b>
       </div>
-      <button type="button" className="search-trigger" onClick={onSearch}>
+      <button
+        type="button"
+        className="search-trigger"
+        onClick={onSearch}
+        {...hint("Search or run a command (⌘K)")}
+      >
         <Icon name="search" size={13} />
         <span>Search or run…</span>
         <kbd>⌘K</kbd>
@@ -159,6 +180,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
               exact: p.to === "/channels",
               includeSearch: false,
             }}
+            {...hint(p.label)}
           >
             <Icon name={p.icon} />
             <span>{p.label}</span>
@@ -183,6 +205,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
             key={c.id}
             to="/channels/$channelId"
             params={{ channelId: c.id }}
+            {...hint(c.name)}
           >
             <span className="initial" aria-hidden="true">
               {c.name.slice(0, 1)}
@@ -204,13 +227,14 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
             type="button"
             className="btn ghost sm"
             onClick={() => setTheme(other)}
+            {...hint(`Use the ${other} theme`)}
           >
             <Icon name={theme === "dark" ? "sun" : "moon"} size={13} />
-            {theme === "dark" ? "Light theme" : "Dark theme"}
+            <span>{theme === "dark" ? "Light theme" : "Dark theme"}</span>
           </button>
-          <Link to="/help" className="btn ghost sm">
+          <Link to="/help" className="btn ghost sm" {...hint("Help")}>
             <Icon name="help" size={13} />
-            Help
+            <span>Help</span>
           </Link>
         </div>
       </div>
@@ -219,11 +243,22 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
 }
 
 function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
+  const { sidebar, toggleSidebar } = useShell();
   const { pathname } = useLocation();
   const title = usePageTitle();
   const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
   return (
     <div className="topbar">
+      <button
+        type="button"
+        className="btn ghost sm icon-only"
+        aria-label="Menu"
+        aria-pressed={sidebar}
+        title={`${sidebar ? "Collapse" : "Expand"} the menu ([)`}
+        onClick={toggleSidebar}
+      >
+        <Icon name="panelLeft" />
+      </button>
       <nav className="crumbs" aria-label="Where you are">
         {section && (
           <>
@@ -257,6 +292,10 @@ export function Layout() {
   const [video, setVideo] = useState<{ channelId?: string } | null>(null);
   const [welcome, setWelcome] = useState(isFirstVisit);
   const [tour, setTour] = useState(false);
+  const [sidebar, toggleSidebar] = useRemembered("sidebar", true);
+  /** The tour shows the menu, so it is wide while the tour lasts. */
+  const [touring, setTouring] = useState(false);
+  const collapsed = !sidebar && !touring;
   const { pathname } = useLocation();
   const here: { channelId?: string } = useParams({ strict: false });
   const { channel }: { channel?: string } = useSearch({ strict: false });
@@ -265,10 +304,16 @@ export function Layout() {
     () => ({
       newVideo: (channelId?: string) =>
         setVideo(channelId ? { channelId } : {}),
-      tour: () => setTour(true),
+      tour: () => {
+        // On the page first: the tour measures where the menu's entries are.
+        flushSync(() => setTouring(true));
+        setTour(true);
+      },
       welcome: () => setWelcome(true),
+      sidebar,
+      toggleSidebar,
     }),
-    [],
+    [sidebar, toggleSidebar],
   );
 
   useEffect(() => {
@@ -287,14 +332,20 @@ export function Layout() {
   }, [pathname]);
 
   const newVideoHere = () => shell.newVideo(channel ?? here.channelId);
-  useKeys({ n: newVideoHere, "?": () => setShortcuts(true) });
+  useKeys({
+    n: newVideoHere,
+    "?": () => setShortcuts(true),
+    "[": toggleSidebar,
+  });
   return (
     <ShellContext.Provider value={shell}>
       <a className="skip-link" href="#content">
         Skip to the page
       </a>
-      <div className="app">
-        <Sidebar onSearch={() => setPalette(true)} />
+      <div
+        className={`app${collapsed ? " side-collapsed" : ""}${touring ? " touring" : ""}`}
+      >
+        <Sidebar collapsed={collapsed} onSearch={() => setPalette(true)} />
         <div className="main">
           <TopBar onNewVideo={newVideoHere} />
           <main id="content" ref={content} tabIndex={-1}>
@@ -311,6 +362,8 @@ export function Layout() {
           onNewVideo={newVideoHere}
           onShortcuts={() => setShortcuts(true)}
           onTour={shell.tour}
+          sidebar={sidebar}
+          onSidebar={toggleSidebar}
         />
       )}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
@@ -323,7 +376,14 @@ export function Layout() {
           onTour={shell.tour}
         />
       )}
-      {tour && <Tour onClose={() => setTour(false)} />}
+      {tour && (
+        <Tour
+          onClose={() => {
+            setTour(false);
+            setTouring(false);
+          }}
+        />
+      )}
       {video && (
         <Modal labelledBy="new-video" onClose={() => setVideo(null)}>
           <NewVideo {...video} onClose={() => setVideo(null)} />

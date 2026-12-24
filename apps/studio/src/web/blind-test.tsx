@@ -97,6 +97,7 @@ export function BlindTestsPage() {
       ) : (
         <QueryState
           pending={voices.isPending}
+          shape="blindTest"
           error={voices.error}
           retry={voices.refetch}
         />
@@ -332,6 +333,7 @@ export function BlindTestPage() {
         <PageHead title="Blind test" />
         <QueryState
           pending={test.isPending}
+          shape="blindTest"
           error={test.error}
           retry={test.refetch}
         />

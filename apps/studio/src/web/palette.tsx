@@ -38,11 +38,15 @@ export function CommandPalette({
   onNewVideo,
   onShortcuts,
   onTour,
+  sidebar,
+  onSidebar,
 }: {
   onClose: () => void;
   onNewVideo: () => void;
   onShortcuts: () => void;
   onTour: () => void;
+  sidebar: boolean;
+  onSidebar: () => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -101,6 +105,12 @@ export function CommandPalette({
             run: () => setTheme("system"),
           },
         ]),
+    {
+      group: "Actions",
+      icon: "panelLeft",
+      text: sidebar ? "Collapse the menu" : "Expand the menu",
+      run: onSidebar,
+    },
     {
       group: "Actions",
       icon: "keyboard",

@@ -1,5 +1,6 @@
 import { timecode } from "@media/schema";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -303,5 +304,6 @@ export function useRemembered(
     return kept === null ? initial : kept === "1";
   });
   useEffect(() => localStorage.setItem(key, on ? "1" : "0"), [key, on]);
-  return [on, () => setOn((was) => !was)];
+  const toggle = useCallback(() => setOn((was) => !was), []);
+  return [on, toggle];
 }

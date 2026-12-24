@@ -353,6 +353,7 @@ export function TopicsPage() {
         pending={
           channels.isPending || (channelId !== undefined && topics.isPending)
         }
+        shape="topics"
         error={channels.error ?? topics.error}
         retry={() => {
           void channels.refetch();

@@ -214,11 +214,23 @@ code {
   display: grid;
   grid-template-columns: 236px 1fr;
   height: 100%;
+  transition: grid-template-columns 0.24s var(--ease);
+}
+.app.side-collapsed {
+  grid-template-columns: 56px 1fr;
+}
+/* The tour measures the menu: it must have its full width at once. */
+.app.touring {
+  transition: none;
 }
 .sidebar {
   display: flex;
+  position: relative;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  white-space: nowrap;
   border-right: 1px solid var(--line);
   background: var(--bg-1);
 }
@@ -294,6 +306,7 @@ code {
 }
 .nav-channels p {
   margin: 0;
+  white-space: normal;
   padding: 0 10px;
 }
 .nav-label {
@@ -377,12 +390,96 @@ code {
 }
 .auto-row small {
   display: block;
+  white-space: normal;
   font-size: 11px;
   line-height: 1.35;
 }
 .auto-row.on {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
+}
+
+/* Collapsed to icons: the names stay for screen readers, and as tooltips. */
+.side-collapsed .workspace {
+  padding: 0 17px;
+}
+.side-collapsed
+  :is(
+    .workspace b,
+    .search-trigger span,
+    .nav a > span:nth-child(2),
+    .auto-row > div,
+    .worker-state > span:last-child,
+    .setup-widget > span,
+    .foot-links span
+  ) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.side-collapsed
+  :is(
+    .search-trigger kbd,
+    .nav-label,
+    .nav .lang,
+    .nav-channels p,
+    .auto-row > .icon,
+    .setup-widget > .icon
+  ) {
+  display: none;
+}
+.side-collapsed .search-trigger {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+.side-collapsed .nav {
+  padding: 6px 12px;
+}
+.side-collapsed .nav a {
+  position: relative;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+.side-collapsed .nav .count {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  width: 6px;
+  min-width: 0;
+  height: 6px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+.side-collapsed .nav-channels {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.side-collapsed .sidebar-foot {
+  align-items: center;
+}
+.side-collapsed :is(.auto-row, .setup-widget) {
+  justify-content: center;
+  width: 32px;
+  padding: 7px 0;
+  border-color: transparent;
+  background: none;
+}
+.side-collapsed .worker-state {
+  padding: 6px;
+}
+.side-collapsed .foot-links {
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.side-collapsed .foot-links .btn {
+  width: 32px;
+  padding: 0;
 }
 .main {
   display: flex;
@@ -395,9 +492,9 @@ code {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   height: 52px;
-  padding: 0 20px;
+  padding: 0 20px 0 14px;
   border-bottom: 1px solid var(--line);
 }
 .crumbs {
@@ -405,6 +502,7 @@ code {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  margin-right: auto;
   color: var(--fg-3);
   font-weight: 500;
 }
@@ -820,21 +918,81 @@ td:last-child:has(.btn) {
   background: color-mix(in srgb, var(--red) 13%, transparent);
   color: var(--red);
 }
+/* Its place is taken at once; it shows only when the page takes a moment. */
 .skeleton {
+  animation: fade 0.18s 0.12s both;
+}
+.sk {
+  position: relative;
+  display: block;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 5px;
+  background: rgb(var(--ink) / 0.06);
+}
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--ink) / 0.05),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+.sk-fill {
+  width: 100%;
+  height: 100%;
+}
+.sk-poster {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+}
+.sk-lines {
   display: grid;
-  gap: 10px;
+  flex: 1;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
 }
-.skeleton i {
-  height: 44px;
-  border-radius: var(--r-2);
-  background: rgb(var(--ink) / 0.05);
-  animation: pulse 1.6s ease-in-out infinite;
+.sk-gap {
+  margin-top: 12px;
 }
-.skeleton i:nth-of-type(2) {
-  animation-delay: 0.15s;
+.sk-inline,
+.sk-row,
+.sk-list > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.skeleton i:nth-of-type(3) {
-  animation-delay: 0.3s;
+.sk-row {
+  min-height: 65px;
+  padding: 12px 16px;
+}
+.rail-head.sk-lines {
+  flex: none;
+}
+.sk-row + .sk-row {
+  border-top: 1px solid var(--line);
+}
+.sk-list {
+  display: grid;
+  gap: 16px;
+  padding: 14px 12px;
+}
+.sk-day {
+  margin-bottom: 20px;
+}
+.tabs.sk-tabs {
+  gap: 20px;
+  padding: 10px 10px 12px;
+}
+.skeleton > div > .card + .card {
+  margin-top: 16px;
 }
 
 /* ── Dialogs, the command palette and the messages ── */
@@ -846,6 +1004,7 @@ td:last-child:has(.btn) {
   align-items: flex-start;
   justify-content: center;
   padding: 12vh 20px 20px;
+  white-space: normal;
   background: var(--scrim);
   animation: fade 0.12s ease-out;
 }
@@ -1289,6 +1448,11 @@ progress::-webkit-progress-value {
     opacity: 0;
   }
 }
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
 @keyframes rise {
   from {
     opacity: 0;
@@ -1316,12 +1480,19 @@ progress::-webkit-progress-value {
 }
 
 /* ── The review page of a video ── */
-main > .page:has(> .review) {
+main > .page:has(> :is(.review, .skeleton.full)) {
   display: flex;
   flex-direction: column;
   max-width: none;
   height: 100%;
   padding: 0;
+}
+.skeleton.full,
+.skeleton.full > div {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 .review {
   display: grid;
@@ -2033,8 +2204,45 @@ label.hook:has(input:enabled):hover {
   max-width: 960px;
   margin: 0 auto;
 }
+/*
+ * What plays stays still while the rest scrolls, and the title of each
+ * sub-section stays until its section is over. Both stick inside the padding
+ * of the stage; a title covers that padding, so nothing shows above it.
+ */
+.still {
+  align-self: start;
+}
+@media (min-height: 680px) {
+  .still {
+    position: sticky;
+    top: 0;
+  }
+}
+.sub > h3 {
+  position: sticky;
+  top: -24px;
+  z-index: 1;
+  margin: 0 0 8px;
+  padding: 24px 0 8px;
+  background: var(--bg);
+}
+/* What scrolls away fades under the title instead of being cut. */
+.sub > h3::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 8px;
+  background: linear-gradient(var(--bg), transparent);
+  pointer-events: none;
+}
+.sub:first-child > h3 {
+  margin-top: -24px;
+}
+.note + :is(.player-wrap, .pack) {
+  margin-top: 24px;
+}
 .monitor {
-  --screen-height: clamp(360px, 100vh - 322px, 760px);
+  --screen-height: clamp(360px, 100vh - 330px, 760px);
   display: grid;
   gap: 10px;
   align-content: start;
@@ -4243,6 +4451,9 @@ input[type="range"] {
   gap: 8px;
   color: var(--fg-2);
   font-size: 12px;
+}
+.cal-page .toolbar > .actions:first-child {
+  margin-left: 0;
 }
 .week-label {
   padding: 0 6px;

@@ -193,6 +193,7 @@ export function InboxPage() {
       </PageHead>
       <QueryState
         pending={!ready}
+        shape="inbox"
         error={videos.error ?? channels.error ?? status.error}
         retry={() => {
           void videos.refetch();

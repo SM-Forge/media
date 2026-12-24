@@ -437,6 +437,7 @@ export function VideosPage() {
       </PageHead>
       <QueryState
         pending={videos.isPending}
+        shape="videos"
         error={videos.error ?? channels.error ?? search.error}
         retry={() => {
           void videos.refetch();
@@ -537,7 +538,11 @@ export function VideosPage() {
               </div>
             </div>
             {!ready ? (
-              <QueryState pending error={null} />
+              <QueryState
+                shape={grid ? "videoGrid" : "videoRows"}
+                pending
+                error={null}
+              />
             ) : rows.length === 0 ? (
               <EmptyState
                 icon="search"

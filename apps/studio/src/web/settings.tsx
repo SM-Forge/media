@@ -7,6 +7,7 @@ import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { workerName } from "./jobs.js";
 import { moment, useStatus } from "./live.js";
+import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { setTheme, useTheme, type ThemeChoice } from "./theme.js";
 import { PageHead, Segmented } from "./ui.js";
@@ -50,6 +51,11 @@ const THEMES: readonly (readonly [ThemeChoice, string])[] = [
   ["light", "Light"],
   ["system", "As the Mac"],
 ];
+
+const MENU = [
+  ["expanded", "Expanded"],
+  ["collapsed", "Collapsed"],
+] as const;
 
 /** `1.24 GB`, `310 MB`. */
 function size(bytes: number): string {
@@ -144,6 +150,7 @@ function Worker({ worker: w }: { worker: WorkerStatus }) {
 export function SettingsPage() {
   const api = useApi();
   const { choice, theme } = useTheme();
+  const { sidebar, toggleSidebar } = useShell();
   const { settings, pending, set } = useGlobalAuto();
   const system = useQuery({ queryKey: ["system"], queryFn: api.system });
   const status = useStatus();
@@ -170,9 +177,24 @@ export function SettingsPage() {
             onChange={setTheme}
           />
         </Row>
+        <Row
+          icon="panelLeft"
+          title="Menu"
+          note="Collapsed, it shows its icons only. The [ key does the same."
+        >
+          <Segmented
+            label="Menu"
+            value={sidebar ? "expanded" : "collapsed"}
+            options={MENU}
+            onChange={(to) => {
+              if ((to === "expanded") !== sidebar) toggleSidebar();
+            }}
+          />
+        </Row>
       </Card>
       <QueryState
         pending={settings.isPending || system.isPending || status.isPending}
+        shape="settings"
         error={settings.error ?? system.error ?? status.error}
         retry={() => {
           void settings.refetch();

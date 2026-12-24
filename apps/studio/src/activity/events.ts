@@ -7,6 +7,7 @@ import {
   type EventQuery,
   type EventType,
   type Notifications,
+  type NotificationsCleared,
   type NotificationsRead,
   type StepKind,
   type StudioEvent,
@@ -118,6 +119,7 @@ export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
 
 const isNotification = inArray(event.type, [...NOTIFICATION_TYPES]);
 const notified = new Set<EventType>(NOTIFICATION_TYPES);
+const inCentre = and(isNotification, isNull(event.clearedAt));
 /** The latest notifications the centre lists. */
 const NOTIFICATION_LIMIT = 50;
 
@@ -174,8 +176,8 @@ export async function notifications(db: Db): Promise<Notifications> {
   const [unread] = await db
     .select({ n: count() })
     .from(event)
-    .where(and(isNotification, isNull(event.readAt)));
-  const rows = await select(db).where(isNotification).limit(NOTIFICATION_LIMIT);
+    .where(and(inCentre, isNull(event.readAt)));
+  const rows = await select(db).where(inCentre).limit(NOTIFICATION_LIMIT);
   return { unread: unread!.n, events: rows.map(toEvent) };
 }
 
@@ -190,4 +192,27 @@ export async function markRead(db: Db, which: NotificationsRead) {
         "id" in which ? eq(event.id, which.id) : lte(event.id, which.upTo),
       ),
     );
+}
+
+/** What was unread stays so underneath: an undo brings it back as it was. */
+export async function clearNotifications(
+  db: Db,
+  upTo: number,
+): Promise<NotificationsCleared> {
+  const clearedAt = new Date();
+  await db
+    .update(event)
+    .set({ clearedAt })
+    .where(and(inCentre, lte(event.id, upTo)));
+  return {
+    ...(await notifications(db)),
+    clearedAt: clearedAt.toISOString(),
+  };
+}
+
+export async function restoreNotifications(db: Db, clearedAt: string) {
+  await db
+    .update(event)
+    .set({ clearedAt: null })
+    .where(eq(event.clearedAt, new Date(clearedAt)));
 }

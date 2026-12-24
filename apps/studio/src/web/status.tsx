@@ -1,15 +1,19 @@
 import { ApiError } from "./api.js";
 import { Icon } from "./icons.js";
+import { Skeleton, type Shape } from "./skeleton.js";
 
 /** The loading and error states every page shares. */
 export function QueryState({
   pending,
   error,
   retry,
+  shape,
 }: {
   pending: boolean;
   error: Error | null;
   retry?: () => unknown;
+  /** What the content looks like, to show while it loads. */
+  shape?: Shape;
 }) {
   if (error)
     return (
@@ -32,14 +36,6 @@ export function QueryState({
         )}
       </div>
     );
-  if (pending)
-    return (
-      <div className="skeleton" aria-busy="true">
-        <span className="sr-only">Loading…</span>
-        <i />
-        <i />
-        <i />
-      </div>
-    );
+  if (pending) return <Skeleton {...(shape ? { shape } : {})} />;
   return null;
 }

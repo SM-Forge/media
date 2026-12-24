@@ -21,6 +21,7 @@ import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
+import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import { player, usePlaying } from "./take-player.js";
 import { EmptyState, Modal, PageHead, usePageHead, useUi } from "./ui.js";
@@ -70,6 +71,7 @@ export function VoicesPage() {
     return (
       <Navigate to="/voices/$voiceId" params={{ voiceId: first.id }} replace />
     );
+  if (voices.isPending) return <LoadingPage title="Voices" shape="voice" />;
   return (
     <section>
       <PageHead title="Voices">
@@ -132,6 +134,7 @@ export function VoicePage() {
         start={draftOf(voice.versions[0]!.config, voice.language)}
       />
     );
+  if (voices.isPending) return <LoadingPage title="Voice" shape="voice" />;
   return (
     <section>
       <PageHead title="Voice" />
@@ -176,6 +179,7 @@ export function NewVoicePage() {
         start={draftOf(channel.data.voice, channel.data.language)}
       />
     );
+  if (channel.isPending) return <LoadingPage title="New voice" shape="voice" />;
   return (
     <section>
       <PageHead title="New voice" />

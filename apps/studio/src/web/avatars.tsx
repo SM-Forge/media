@@ -52,6 +52,7 @@ import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
 import { FPS } from "./playback.js";
+import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import {
   EmptyState,
@@ -148,11 +149,16 @@ export function AvatarPage() {
       <Designer key={channelId} channel={channel.data} history={history} />
     );
   const failed = channel.error ? channel : avatars;
+  if (
+    !failed.error &&
+    (channel.isPending || avatars.isPending || avatars.isFetching)
+  )
+    return <LoadingPage title="Avatar" shape="avatar" />;
   return (
     <section>
       <PageHead title="Avatar" />
       <QueryState
-        pending={channel.isPending || avatars.isPending || avatars.isFetching}
+        pending={false}
         error={failed.error ?? new Error("This channel does not exist")}
         retry={failed.refetch}
       />
@@ -510,7 +516,7 @@ function AvatarStage({
   return (
     <div className="stage-body">
       <div className="avatar-screen" style={{ background }}>
-        <Suspense fallback={null}>
+        <Suspense fallback={<i className="sk sk-fill" />}>
           <LiveAvatar
             ref={player}
             looks={looks}

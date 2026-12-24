@@ -1,6 +1,17 @@
-import { EventQuery, NotificationsRead } from "@media/schema";
+import {
+  EventQuery,
+  NotificationsClear,
+  NotificationsRead,
+  NotificationsRestore,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
-import { listEvents, markRead, notifications } from "../activity/events.js";
+import {
+  clearNotifications,
+  listEvents,
+  markRead,
+  notifications,
+  restoreNotifications,
+} from "../activity/events.js";
 import { studioStatus } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import { RejectedError } from "../errors.js";
@@ -26,6 +37,19 @@ export function registerActivityRoutes(
     if (!which.success)
       throw new RejectedError("invalid request", which.error.issues);
     await markRead(db(), which.data);
+    return notifications(db());
+  });
+  app.post("/api/notifications/clear", async (request) => {
+    const body = NotificationsClear.safeParse(request.body);
+    if (!body.success)
+      throw new RejectedError("invalid request", body.error.issues);
+    return clearNotifications(db(), body.data.upTo);
+  });
+  app.post("/api/notifications/restore", async (request) => {
+    const body = NotificationsRestore.safeParse(request.body);
+    if (!body.success)
+      throw new RejectedError("invalid request", body.error.issues);
+    await restoreNotifications(db(), body.data.clearedAt);
     return notifications(db());
   });
 }

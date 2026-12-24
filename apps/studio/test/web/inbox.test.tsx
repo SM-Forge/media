@@ -315,11 +315,40 @@ describe("the notification centre (FR-NT-2)", () => {
     expect((await api.notifications()).unread).toBe(0);
   });
 
+  test("all cleared at once, with an undo", async () => {
+    const id = await newChannel("Dev Shorts");
+    await newVideo(id, "First");
+    await complete(await claim());
+    await render(api, "/channels");
+    await until(() => expect(labelled("Notifications, 1 unread")).toBeTruthy());
+    await click(labelled("Notifications, 1 unread"));
+    await click(button("Clear all"));
+    await until(() => expect(text()).toContain("Notifications cleared"));
+    expect(dialog()).toBeNull();
+    await click(labelled("Notifications"));
+    expect(dialog()!.textContent).toContain("Nothing new.");
+    expect(button("Clear all")).toBeUndefined();
+    await press("Escape");
+    await click(button("Undo"));
+    await until(() => expect(labelled("Notifications, 1 unread")).toBeTruthy());
+
+    await cleanup();
+    const refused = () => Promise.reject(new Error("no answer"));
+    await render({ ...api, clearNotifications: refused }, "/channels");
+    await until(() => expect(labelled("Notifications, 1 unread")).toBeTruthy());
+    await click(labelled("Notifications, 1 unread"));
+    await click(button("Clear all"));
+    await until(() =>
+      expect(text()).toContain("The notifications were not cleared"),
+    );
+    expect(dialog()!.querySelectorAll("a.event")).toHaveLength(1);
+  });
+
   test("an empty one says what will come", async () => {
     await render(api, "/inbox");
     await until(() => expect(text()).toContain("Start with a channel."));
     await click(labelled("Notifications"));
-    expect(dialog()!.textContent).toContain("Nothing yet.");
+    expect(dialog()!.textContent).toContain("Nothing new.");
   });
 });
 

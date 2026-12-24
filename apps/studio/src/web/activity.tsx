@@ -82,6 +82,7 @@ export function ActivityPage() {
       </div>
       <QueryState
         pending={events.isPending}
+        shape="activity"
         error={events.error ?? channels.error ?? videos.error}
         retry={() => {
           void events.refetch();
