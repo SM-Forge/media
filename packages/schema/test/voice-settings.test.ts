@@ -7,7 +7,9 @@ import {
   SETTINGS_OF,
   settingsIssues,
   speakingOf,
+  sameVoice,
   speechKey,
+  tidyVoice,
   VoiceConfig,
   voiceIssues,
   VoiceSettings,
@@ -135,6 +137,34 @@ describe("which voice has which setting", () => {
     expect(messages({ ...clone(), engine: "kokoro" })).toEqual([
       "kokoro is not available; cloned voices use chatterbox",
     ]);
+  });
+});
+
+describe("tidyVoice and sameVoice", () => {
+  test("defaults, empty lists and settings of another engine say nothing", () => {
+    expect(
+      tidyVoice(library({ warmth: 0, words: [], seed: 4, clarity: 2 }), "en"),
+    ).toEqual(library({ clarity: 2 }));
+    expect(
+      tidyVoice(clone({ baseVoice: "am_michael" }, "native"), "en"),
+    ).toEqual(clone());
+    expect(tidyVoice(clone({ seed: 2 }, "clone"), "fr")).toEqual(
+      clone({ seed: 2 }),
+    );
+  });
+
+  test("the same voice, whatever the order of its samples and settings", () => {
+    const swapped = {
+      ...clone({ clarity: 1, warmth: 2 }),
+      sampleAssetIds: [B, A],
+    } as VoiceConfig;
+    expect(
+      sameVoice(clone({ warmth: 2, clarity: 1, seed: 9 }), swapped, "en"),
+    ).toBe(true);
+    expect(sameVoice(clone({ warmth: 2 }), swapped, "en")).toBe(false);
+    expect(sameVoice(clone(), clone(undefined, "clone"), "en")).toBe(false);
+    expect(sameVoice(clone(), clone(undefined, "clone"), "fr")).toBe(true);
+    expect(sameVoice(library(), clone(), "en")).toBe(false);
   });
 });
 

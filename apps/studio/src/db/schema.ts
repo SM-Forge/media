@@ -24,6 +24,7 @@ import {
   type Mode as ModeT,
   type Pace,
   type Platform,
+  type SampleQuality,
   type StepFailure,
   type StepKind as StepKindT,
   type TopicInput,
@@ -348,6 +349,16 @@ export const trendTopic = pgTable(
     check("trend_topic_score_range", sql`${t.score} BETWEEN 0 AND 100`),
   ],
 );
+
+/** What the Voice Lab knows of a recording of the owner's voice (PRD FR-VO-6). */
+export const voiceSample = pgTable("voice_sample", {
+  assetId: uuid("asset_id")
+    .primaryKey()
+    .references(() => asset.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  quality: text("quality").$type<SampleQuality>().notNull(),
+});
 
 /**
  * A test take of the Voice Lab (PRD FR-VO-7, TRD §7 `voice_test`). It goes

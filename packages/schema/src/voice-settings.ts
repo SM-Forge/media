@@ -138,6 +138,59 @@ export const SETTINGS_OF: Record<Speaking, readonly Setting[]> = {
   clone: [...POLISH, "reference", "expressiveness", "stability", "seed"],
 };
 
+/**
+ * The voice without what says nothing: settings it does not have, and
+ * settings at their default. Two voices that sound alike look alike.
+ */
+export function tidyVoice(voice: VoiceConfig, language: Language): VoiceConfig {
+  const given = voice.settings ?? {};
+  const settings: VoiceSettings = Object.fromEntries(
+    SETTINGS_OF[speakingOf(voice, language)].flatMap((key) => {
+      const value = given[key];
+      const same =
+        value === undefined ||
+        JSON.stringify(value) ===
+          JSON.stringify((DEFAULT_VOICE_SETTINGS as VoiceSettings)[key]);
+      return same ? [] : [[key, value]];
+    }),
+  );
+  const own = Object.keys(settings).length > 0 ? { settings } : {};
+  if (voice.source === "library") {
+    const { source, engine, voice: id } = voice;
+    return { source, engine, voice: id, ...own };
+  }
+  const { source, engine, sampleAssetIds, delivery } = voice;
+  return {
+    source,
+    engine,
+    sampleAssetIds,
+    ...(language === "en" && delivery === "clone" ? { delivery } : {}),
+    ...own,
+  };
+}
+
+/** Whether two voices sound the same; the order of the samples does not count. */
+export function sameVoice(
+  a: VoiceConfig,
+  b: VoiceConfig,
+  language: Language,
+): boolean {
+  const [x, y] = [a, b].map((voice) => {
+    const tidy = tidyVoice(voice, language);
+    return JSON.stringify(
+      tidy.source === "clone"
+        ? {
+            ...tidy,
+            sampleAssetIds: [...tidy.sampleAssetIds].sort((x, y) =>
+              x.localeCompare(y),
+            ),
+          }
+        : tidy,
+    );
+  });
+  return x === y;
+}
+
 export interface VoiceIssue {
   path: (string | number)[];
   message: string;

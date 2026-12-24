@@ -15,6 +15,7 @@ import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerTrendRoutes } from "./trends.js";
 import type { TrendService } from "../trends/service.js";
+import { SampleService } from "../voices/samples.js";
 import type { VoiceService } from "../voices/service.js";
 import { registerVoiceRoutes } from "./voices.js";
 import { registerVideoRoutes } from "./videos.js";
@@ -131,7 +132,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerVideoRoutes(app, { videos });
   registerStepRoutes(app, { pipeline, videos });
   registerTrendRoutes(app, { trends: deps.trends, videos });
-  registerVoiceRoutes(app, { voices: deps.voices });
+  registerVoiceRoutes(app, {
+    voices: deps.voices,
+    samples: deps.db
+      ? new SampleService(deps.db, { assets: deps.assets, store: deps.store })
+      : undefined,
+  });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;
 }

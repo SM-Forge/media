@@ -43,7 +43,7 @@ import { requireSamples } from "./samples.js";
 
 const DAY_MS = 86_400_000;
 /** The takes the Voice Lab lists. */
-const TAKE_LIMIT = 50;
+const TAKE_LIMIT = 200;
 /** A take without audio (it failed) is forgotten when one with audio would be (TRD §9). */
 export const TAKE_DAYS = 14;
 
@@ -88,7 +88,12 @@ export class VoiceService {
     return this.read();
   }
 
-  async create({ name, language, voice: config }: VoiceCreate): Promise<Voice> {
+  async create({
+    name,
+    language,
+    voice: config,
+    takeIds,
+  }: VoiceCreate): Promise<Voice> {
     await requireSamples(this.db, this.assets, config);
     const id = await named(name, () =>
       this.db.transaction(async (tx) => {
@@ -99,6 +104,12 @@ export class VoiceService {
         await tx
           .insert(voiceVersion)
           .values({ voiceId: row!.id, version: 1, config });
+        await tx
+          .update(voiceTake)
+          .set({ voiceId: row!.id })
+          .where(
+            and(inArray(voiceTake.id, takeIds), isNull(voiceTake.voiceId)),
+          );
         await ownerDid(tx, "voice_created", { name });
         return row!.id;
       }),

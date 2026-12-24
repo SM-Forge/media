@@ -279,7 +279,7 @@ export function InboxPage() {
                                 Topics for {j.channelName}
                               </Link>
                             ) : (
-                              "Voice Lab"
+                              <Link to="/voices">Voices</Link>
                             )}
                           </b>
                           <small>

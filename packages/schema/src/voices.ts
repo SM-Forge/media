@@ -49,7 +49,13 @@ const checked =
   };
 
 export const VoiceCreate = z
-  .strictObject({ name: VoiceName, language: Language, voice: VoiceConfig })
+  .strictObject({
+    name: VoiceName,
+    language: Language,
+    voice: VoiceConfig,
+    /** The test takes made before it had a name: they become this voice's. */
+    takeIds: z.array(Id).max(100).default([]),
+  })
   .superRefine(checked(voiceIssues));
 export type VoiceCreate = z.infer<typeof VoiceCreate>;
 /** `POST /api/voices/:id/versions`: the next version; the earlier ones never change. */
@@ -117,3 +123,33 @@ export const VoiceTake = z.strictObject({
 });
 export type VoiceTake = z.infer<typeof VoiceTake>;
 export const VoiceTakeList = z.array(VoiceTake);
+
+/** The clone needs 10 s of speech between two pauses (TRD §7): shorter samples cannot hold that. */
+export const SAMPLE_MIN_MS = 12_000;
+export const SAMPLE_MAX_BYTES = 100 * 1024 * 1024;
+/** How a sample sounds, measured when it is added; anything but `clean` weakens the clone. */
+export const SampleQuality = z.enum(["clean", "quiet", "clipped", "noisy"]);
+export type SampleQuality = z.infer<typeof SampleQuality>;
+
+/** `POST /api/voice-samples`: names an uploaded `voice_sample` asset (FR-VO-6). */
+export const VoiceSampleCreate = z.strictObject({
+  assetId: Id,
+  name: z.string().trim().min(1).max(80),
+  durationMs: z.number().int().min(SAMPLE_MIN_MS),
+  quality: SampleQuality,
+});
+export type VoiceSampleCreate = z.infer<typeof VoiceSampleCreate>;
+
+/** A recording of the owner's voice, by its asset. */
+export const VoiceSample = z.strictObject({
+  id: Id,
+  /** Null for a sample from before the Voice Lab, as the two below. */
+  name: z.string().nullable(),
+  durationMs: z.number().int().positive().nullable(),
+  quality: SampleQuality.nullable(),
+  createdAt: z.iso.datetime(),
+  /** The voices and channels that need it, by name: it cannot be removed. */
+  usedBy: z.array(z.string()),
+});
+export type VoiceSample = z.infer<typeof VoiceSample>;
+export const VoiceSampleList = z.array(VoiceSample);

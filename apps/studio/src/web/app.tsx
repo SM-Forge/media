@@ -23,6 +23,7 @@ import { Layout } from "./shell.js";
 import { TopicsPage } from "./topics.js";
 import { PageHead, UiProvider } from "./ui.js";
 import { VideosPage } from "./videos.js";
+import { NewVoicePage, VoicePage, VoicesPage } from "./voices.js";
 
 function NotFound() {
   return (
@@ -147,6 +148,31 @@ const topicsRoute = createRoute({
   component: TopicsPage,
 });
 
+const voicesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/voices",
+  component: VoicesPage,
+});
+const newVoiceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/voices/new",
+  // `channel`: start from the voice that channel has.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { from?: "clone"; channel?: string } => ({
+    ...(search.from === "clone" ? { from: "clone" as const } : {}),
+    ...(typeof search.channel === "string" && search.channel
+      ? { channel: search.channel }
+      : {}),
+  }),
+  component: NewVoicePage,
+});
+const voiceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/voices/$voiceId",
+  component: VoicePage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -164,6 +190,9 @@ const routeTree = rootRoute.addChildren([
   videoRoute,
   libraryRoute,
   topicsRoute,
+  voicesRoute,
+  newVoiceRoute,
+  voiceRoute,
   settingsRoute,
 ]);
 

@@ -5,6 +5,7 @@ export const PAGES = [
   { to: "/inbox", label: "Inbox", icon: "inbox" },
   { to: "/videos", label: "Videos", icon: "film" },
   { to: "/topics", label: "Topics", icon: "radar" },
+  { to: "/voices", label: "Voices", icon: "mic" },
   { to: "/library", label: "Library", icon: "layers" },
   { to: "/channels", label: "Channels", icon: "broadcast" },
   { to: "/activity", label: "Activity", icon: "history" },
