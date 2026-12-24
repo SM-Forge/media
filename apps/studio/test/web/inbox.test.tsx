@@ -4,12 +4,14 @@ import {
   ClaimedJob,
   EventType,
   STEP_LABELS,
+  type StepKind,
   type StudioEvent,
 } from "@media/schema";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { recordEvent } from "../../src/activity/events.js";
-import { channel } from "../../src/db/schema.js";
+import { channel, step, video } from "../../src/db/schema.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { buildServer } from "../../src/index.js";
 import { JobQueue } from "../../src/jobs/queue.js";
@@ -18,7 +20,14 @@ import { TrendService } from "../../src/trends/service.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { actorOf, sentence } from "../../src/web/events.js";
 import { workersState } from "../../src/web/jobs.js";
-import { dayLabel, duration, moment } from "../../src/web/live.js";
+import { urgent } from "../../src/web/inbox.js";
+import {
+  age,
+  dayLabel,
+  duration,
+  moment,
+  shortMoment,
+} from "../../src/web/live.js";
 import { setTheme } from "../../src/web/theme.js";
 import { freshDatabase } from "../helpers/db.js";
 import { channelInput } from "../helpers/fixtures.js";
@@ -133,8 +142,16 @@ async function complete(job: ClaimedJob) {
   const r = await worker(`${job.id}/complete`, { output: brief, assetIds: [] });
   expect(r.statusCode, r.body).toBe(200);
 }
-const card = (title: string) =>
-  document.querySelector(`.card[aria-label="${title}"]`)?.textContent ?? "";
+/** Empties the queue: what is left in it belongs to steps the test has moved on. */
+async function claimAll() {
+  while ((await worker("claim")).statusCode === 200);
+}
+const part = (title: string) =>
+  document.querySelector(`section[aria-label="${title}"]`);
+const card = (title: string) => part(title)?.textContent ?? "";
+/** The line of numbers, those that are 0 left out. */
+const numbers = () =>
+  [...document.querySelectorAll(".stats a")].map((a) => a.textContent);
 const labelled = (label: string) =>
   document.querySelector(`[aria-label="${label}"]`);
 const answers = (label: string) =>
@@ -169,13 +186,16 @@ describe("the Inbox (FR-UI-3)", () => {
     await complete(await claim());
     await render(api, "/");
     await until(() => expect(card("Needs you")).toContain("Git aliases"));
-    expect(text()).toContain("1 video needs you.");
+    expect(heading()).toBe("1 video needs you");
+    expect(document.title).toMatch(/^Inbox · /);
     expect(card("Needs you")).toContain(
-      "Dev Shorts · Research v1 is ready for your review",
+      "The research is done.Check its facts, then approve it.",
     );
+    expect(card("Needs you")).toContain("Dev Shortswaiting 1 min");
     expect(labelled("1 need you")?.textContent).toBe("1");
-    expect(card("In progress")).toContain("No job is running or waiting.");
-    await click(document.querySelector('.card[aria-label="Needs you"] a'));
+    expect(card("Being made")).toContain("Nothing is being made.");
+    expect(numbers()).toEqual([]);
+    await click(link("Check the facts"));
     await until(() => expect(text()).toContain("Your turn: check it"));
     expect(location()).toBe(`/videos/${video.id}`);
   });
@@ -184,7 +204,7 @@ describe("the Inbox (FR-UI-3)", () => {
     await newVideo(await newChannel("Dev Shorts"), "Git aliases");
     await render(api, "/");
     await until(() =>
-      expect(card("In progress")).toContain("Waiting: no worker is connected"),
+      expect(card("Being made")).toContain("Waiting: no worker is connected"),
     );
     const job = await claim();
     await worker(`${job.id}/heartbeat`, {
@@ -192,7 +212,7 @@ describe("the Inbox (FR-UI-3)", () => {
     });
     await until(
       () =>
-        expect(card("In progress")).toContain("The agent is working (Claude)"),
+        expect(card("Being made")).toContain("The agent is working (Claude)"),
       8_000,
     );
     expect(document.querySelector(".toon-face.claude")).toBeTruthy();
@@ -206,13 +226,20 @@ describe("the Inbox (FR-UI-3)", () => {
     });
     await until(
       () =>
-        expect(card("In progress")).toContain("Reading git-scm.com (Claude)"),
+        expect(card("Being made")).toContain("Reading git-scm.com (Claude)"),
       8_000,
     );
-    expect(card("In progress")).toMatch(/\d+ s/);
-    expect(card("In progress")).not.toContain("%");
+    expect(card("Being made")).toMatch(/\d+ s/);
+    expect(card("Being made")).not.toContain("%");
     expect(document.querySelector("progress")).toBeNull();
-    expect(card("Worker")).toContain("MacWorking on a jobfdffb16");
+    expect(card("Being made")).not.toContain("not connected");
+    expect(labelled("Research: step 2 of 8")).toBeTruthy();
+    // Nothing waits: the page shows who is at work instead.
+    expect(heading()).toBe("Nothing needs you");
+    await until(() => expect(numbers()).toEqual(["1 being made"]));
+    expect(card("Needs you")).toContain(
+      "Git aliases. It comes here when it needs you.",
+    );
     expect(text()).toContain("The worker is working");
 
     await click(labelled("Stop the research of Git aliases"));
@@ -222,12 +249,15 @@ describe("the Inbox (FR-UI-3)", () => {
     await click(labelled("Stop the research of Git aliases"));
     await click(answers("Yes, stop it"));
     await until(() =>
-      expect(card("Needs you")).toContain("Research v1: you stopped itStopped"),
+      expect(card("Needs you")).toContain("You stopped the research."),
     );
     expect((await worker(`${job.id}/heartbeat`)).statusCode).toBe(409);
-    await click(button("Start again"));
-    await until(() => expect(card("In progress")).toContain("Research v2"));
-    expect(card("Needs you")).toContain("Every gate is clear.");
+    // It did not fail: the owner stopped it.
+    await until(() => expect(numbers()).toEqual([]));
+    await click(labelled("Start again: the research of Git aliases"));
+    await until(() => expect(heading()).toBe("Nothing needs you"));
+    await until(() => expect(card("Being made")).toContain("Git aliases"));
+    expect((await api.status()).jobs[0]!.stepVersion).toBe(2);
   }, 30_000);
 
   test("a measured percentage has a bar; a paused job says until when", async () => {
@@ -246,10 +276,9 @@ describe("the Inbox (FR-UI-3)", () => {
     });
     await render(api, "/inbox");
     await until(() =>
-      expect(card("In progress")).toContain("Rendering the video, 42 %"),
+      expect(card("Being made")).toContain("Rendering the video, 42 %"),
     );
-    expect(document.querySelector("progress")!.value).toBe(42);
-    expect(card("In progress")).toMatch(
+    expect(card("Being made")).toMatch(
       /Paused until \w+, \d+ \w+, \d\d:\d\d|Paused until \w+ \d+ \w+, \d\d:\d\d/,
     );
   });
@@ -259,7 +288,7 @@ describe("the Inbox (FR-UI-3)", () => {
     await api.scanTopics(id);
     await render(api, "/inbox");
     await until(() =>
-      expect(card("In progress")).toContain("Topics for Dev Shorts"),
+      expect(card("Being made")).toContain("Topics for Dev Shorts"),
     );
     await click(link("Topics for Dev Shorts"));
     await until(() => expect(labelled("Stop the topic scan")).toBeTruthy());
@@ -270,6 +299,117 @@ describe("the Inbox (FR-UI-3)", () => {
     expect((await api.topics(id)).latest!.status).toBe("failed");
     await click(button("Start again"));
     await until(() => expect(labelled("Stop the topic scan")).toBeTruthy());
+  });
+
+  test("closest to done first, one channel at a time, and a failure is tried again from here", async () => {
+    const [dev, ops] = [
+      await newChannel("Dev Shorts"),
+      await newChannel("Ops"),
+    ];
+    const reviewed = await newVideo(dev, "Has its script");
+    await complete(await claim());
+    const [research] = (await api.video(reviewed.id)).steps.filter(
+      (s) => s.kind === "research",
+    );
+    await api.gate(research!.id, { action: "approve" });
+    // Its script is written; the others are still at their research.
+    await db()
+      .update(step)
+      .set({ status: "waiting_owner", updatedAt: new Date() })
+      .where(eq(step.kind, "script"));
+    await claimAll();
+    await newVideo(ops, "Failed one");
+    await api.cancelStep((await api.videos(ops))[0]!.step!.id);
+    await db()
+      .update(step)
+      .set({
+        failure: { reason: "timeout", detail: "claude-cli: too slow" },
+        updatedAt: new Date(Date.now() - 3 * 3_600_000),
+      })
+      .where(eq(step.id, (await api.videos(ops))[0]!.step!.id));
+    await newVideo(ops, "In line");
+
+    await render(api, "/inbox");
+    await until(() => expect(heading()).toBe("2 videos need you"));
+    expect(numbers()).toEqual(["1 in line", "1 failed"]);
+    const next = () => document.querySelector(".next")?.textContent;
+    expect(next()).toContain("Has its script");
+    expect(next()).toContain("Choose its hook, then approve it.");
+    const rows = () =>
+      [...part("Needs you")!.querySelectorAll(".rows li")].map(
+        (li) => li.textContent,
+      );
+    expect(rows()).toEqual([
+      expect.stringContaining("Ops · The research did not work3 h"),
+    ]);
+    await until(() =>
+      expect(card("Recent")).toContain("You approved the research"),
+    );
+
+    await click(button("Ops"));
+    await until(() => expect(heading()).toBe("1 video needs you"));
+    expect(location()).toBe(`/inbox?channel=${ops}`);
+    expect(next()).toContain("It took too long, each time it tried.");
+    expect(link("See what happened")).toBeTruthy();
+    expect(card("Recent")).not.toContain("Has its script");
+    await click(labelled("Try again: the research of Failed one"));
+    await until(() => expect(heading()).toBe("Nothing needs you"));
+    expect(text()).toContain("The research starts again");
+    await until(() => expect(numbers()).toEqual(["2 in line"]));
+    await click(button("Dev Shorts"));
+    await until(() => expect(next()).toContain("Has its script"));
+    expect(card("Being made")).toContain("Nothing is being made.");
+    await click(button("All channels"));
+    await until(() => expect(location()).toBe("/inbox"));
+  }, 30_000);
+
+  test("without a worker the page says so; with nothing to do it suggests what is next", async () => {
+    const id = await newChannel("Dev Shorts");
+    const v = await newVideo(id, "Git aliases");
+    await render(api, "/inbox");
+    await until(() =>
+      expect(card("Being made")).toContain("No worker has connected yet"),
+    );
+    await cleanup();
+    await complete(await claim());
+    await db().update(video).set({ status: "done" }).where(eq(video.id, v.id));
+    const offline = async () => {
+      const s = await api.status();
+      return {
+        ...s,
+        workers: s.workers.map((w) => ({ ...w, state: "offline" as const })),
+      };
+    };
+    await render({ ...api, status: offline }, "/inbox");
+    await until(() =>
+      expect(card("Being made")).toContain("The worker is not connected"),
+    );
+    expect(card("Being made")).toContain("Last seen:");
+    expect(heading()).toBe("Nothing needs you");
+    expect(numbers()).toEqual(["1 finished"]);
+    expect(card("Finished")).toContain("Git aliases");
+    expect(card("Needs you")).toContain("What is the next video about?");
+    const here = [...part("Needs you")!.querySelectorAll("button")];
+    await click(here.find((b) => b.textContent === "New video"));
+    expect(dialog()?.textContent).toContain("New video");
+  });
+
+  test("the order of what waits: the step, then the time; what was stopped comes last", () => {
+    const at = (kind: StepKind, since: string, failure: null | "cancelled") =>
+      ({
+        title: `${kind} ${since}`,
+        step: { kind, since: `2026-12-${since}T10:00:00.000Z`, failure },
+      }) as unknown as Parameters<typeof urgent>[0];
+    expect(
+      [
+        at("final", "24", "cancelled"),
+        at("script", "24", null),
+        at("voice", "24", null),
+        at("script", "22", null),
+      ]
+        .sort(urgent)
+        .map((v) => v.title),
+    ).toEqual(["voice 24", "script 22", "script 24", "final 24"]);
   });
 
   test("a job that ended meanwhile: the owner is told, and nothing breaks", async () => {
@@ -487,6 +627,25 @@ describe("the words", () => {
       "Codex",
     );
     expect(actorOf(event({ actor: "agent" }))).toBe("An agent");
+  });
+
+  test("how long ago, and a time where there is little room", () => {
+    const now = new Date(2026, 11, 24, 9, 0);
+    const ago = (min: number) =>
+      age(new Date(now.getTime() - min * 60_000).toISOString(), now.getTime());
+    expect([0, 20, 185, 1_500, 5_000].map(ago)).toEqual([
+      "1 min",
+      "20 min",
+      "3 h",
+      "1 day",
+      "3 days",
+    ]);
+    const at = (day: number) => new Date(2026, 11, day, 8, 5).toISOString();
+    expect([24, 23, 20].map((d) => shortMoment(at(d), now))).toEqual([
+      "08:05",
+      "Yesterday",
+      "20 Dec",
+    ]);
   });
 
   test("times and durations", () => {

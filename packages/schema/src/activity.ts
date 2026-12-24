@@ -139,6 +139,8 @@ export const CurrentStep = z.strictObject({
   version: z.number().int().min(1),
   status: StepStatus,
   failure: StepFailure.shape.reason.nullable(),
+  /** When it last changed: at a gate, since when the owner is waited for. */
+  since: z.iso.datetime(),
 });
 export type CurrentStep = z.infer<typeof CurrentStep>;
 

@@ -94,6 +94,7 @@ export function registerCatalogRoutes(
               version: step.version,
               status: step.status,
               failure: step.failure,
+              updatedAt: step.updatedAt,
               durationMs: sql<
                 number | null
               >`(${step.output} ->> 'durationMs')::int`,
@@ -141,6 +142,7 @@ export function registerCatalogRoutes(
               version: at.version,
               status: at.status,
               failure: at.failure?.reason ?? null,
+              since: at.updatedAt.toISOString(),
             }
           : null,
       };

@@ -183,26 +183,27 @@ const SHAPES = {
   field: () => <B h={30} r={7} />,
   inbox: () => (
     <>
-      <div className="metrics">
-        {times(4, (i) => (
-          <div key={i} className="metric sk-lines">
-            <B w="55%" h={10} />
-            <B w="35%" h={24} className="sk-gap" />
-          </div>
-        ))}
-      </div>
-      <div className="columns">
+      <div className="inbox-cols">
         <div>
-          <Card>
-            <Rows n={6} end={84} />
-          </Card>
+          <div className="next">
+            <B w={112} h={199} r={6} />
+            <div className="sk-lines">
+              <B w="30%" h={10} />
+              <B w="70%" h={20} />
+              <B w="45%" />
+              <B w={130} h={36} r={7} />
+            </div>
+          </div>
+          <div className="card">
+            <Rows n={3} lead={poster} end={60} />
+          </div>
         </div>
         <div>
-          <Card title={60}>
-            <Rows n={1} end={56} />
+          <Card title={80}>
+            <Rows n={2} lead={round} />
           </Card>
-          <Card title={90}>
-            <Rows n={5} lead={round} end={34} />
+          <Card title={56}>
+            <Rows n={5} end={34} />
           </Card>
         </div>
       </div>

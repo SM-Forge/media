@@ -94,7 +94,12 @@ describe("menu", () => {
     expect(labels).toEqual(PAGES.map((p) => p.label));
     for (const page of PAGES) {
       await click(link(page.label));
-      await until(() => expect(heading()).toBe(page.label));
+      // The Inbox's title says what needs the owner (the seed: nothing does).
+      await until(() =>
+        expect(heading()).toBe(
+          page.to === "/inbox" ? "Nothing needs you" : page.label,
+        ),
+      );
       // Avatars opens the one of the first channel, its name on top.
       const [first] = await api.channels();
       const [at, name] =
@@ -109,10 +114,11 @@ describe("menu", () => {
           ? `${name} · ${PRODUCT_NAME}`
           : `${name} · ${page.label} · ${PRODUCT_NAME}`,
       );
-      expect(
-        document.querySelector(":is(.page-head, .rail-head) p")!.textContent!
-          .length,
-      ).toBeGreaterThan(40);
+      if (page.to !== "/inbox")
+        expect(
+          document.querySelector(":is(.page-head, .rail-head) p")!.textContent!
+            .length,
+        ).toBeGreaterThan(40);
     }
   });
 
@@ -179,7 +185,7 @@ describe("while a page loads", () => {
     const slow = new Proxy(api, { get: () => () => stopped });
     const id = "0199a000-0000-7000-8000-000000000000";
     for (const [path, shape, looksLike] of [
-      ["/inbox", "inbox", ".metrics"],
+      ["/inbox", "inbox", ".next"],
       ["/activity", "activity", ".sk-day"],
       ["/calendar", "calendar", ".week .day:nth-child(7)"],
       ["/channels", "channels", ".channel-card"],

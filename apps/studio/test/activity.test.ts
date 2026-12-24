@@ -478,18 +478,20 @@ describe("status (FR-UI-3, FR-PL-10)", () => {
       VideoList.parse((await get("/api/videos")).json()).find(
         (v) => v.id === videoId,
       )!;
-    expect((await row()).step).toEqual({
+    const before = (await row()).step!;
+    expect(before).toEqual({
       id: stepId,
       kind: "research",
       version: 1,
       status: "running",
       failure: null,
+      since: expect.any(String),
     });
     await post(`/api/steps/${stepId}/cancel`);
-    expect((await row()).step).toMatchObject({
-      status: "failed",
-      failure: "cancelled",
-    });
+    const after = (await row()).step!;
+    expect(after).toMatchObject({ status: "failed", failure: "cancelled" });
+    // Since when the owner is waited for: the Inbox shows it.
+    expect(Date.parse(after.since)).toBeGreaterThan(Date.parse(before.since));
   });
 });
 

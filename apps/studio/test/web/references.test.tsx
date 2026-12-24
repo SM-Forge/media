@@ -370,17 +370,25 @@ describe("the References tab (FR-CH-5)", () => {
       () =>
         expect(
           document.querySelector('[aria-label="Needs you"]')?.textContent,
-        ).toContain(`${name}A STYLE.md from its references is ready`),
+        ).toMatch(
+          new RegExp(
+            `The style of ${name}A STYLE.md from its references is ready`,
+          ),
+        ),
       12_000,
     );
     // The sidebar counts it too.
     await until(() =>
       expect(document.querySelector(".count")?.textContent).toMatch(/^\d+$/),
     );
+    // On top when it is the only thing that waits, else on a line of its own.
+    const card = [...document.querySelectorAll(".next")].find((c) =>
+      c.textContent.includes(name),
+    );
     await click(
-      [...document.querySelectorAll<HTMLElement>("a.row")].find((a) =>
-        a.textContent.startsWith(name),
-      ),
+      card
+        ? card.querySelector<HTMLElement>("a.btn")
+        : link(`The style of ${name}`),
     );
     await until(() => expect(review()).toBeTruthy());
     expect(location()).toBe(`/channels/${id}?tab=references`);
