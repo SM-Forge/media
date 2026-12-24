@@ -23,6 +23,9 @@ export function registerTrendRoutes(
     async (request, reply) =>
       reply.code(202).send(await trends().scan(request.params.id)),
   );
+  app.post<ById>("/api/scans/:id/cancel", opts, async (request) =>
+    trends().cancel(request.params.id),
+  );
   app.post<ById>("/api/topics/:id/dismiss", opts, async (request) =>
     trends().dismiss(request.params.id),
   );

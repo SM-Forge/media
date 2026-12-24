@@ -69,6 +69,7 @@ export class ClaudeCliRunner implements AgentRunner {
         stdin: task.prompt,
         cwd: task.cwd,
         timeoutMs: task.timeoutMs,
+        signal: task.signal,
         // Claude's own login when it cannot read the Keychain (the launchd
         // worker, V1-26b); Codex never gets it.
         env: cliEnv(process.env, ["CLAUDE_CODE_OAUTH_TOKEN"]),

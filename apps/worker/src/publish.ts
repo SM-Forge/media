@@ -108,7 +108,7 @@ export function publishPackHandler(runners: Runners, still: Still) {
         `invalid publish_pack input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
     const input = parsed.data;
-    const { output: texts } = await runAgent(runners, input.agentOrder, {
+    const { output: texts } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "publish_pack",
       prompt: withLastFailure(publishPrompt(input), job),
       cwd: ctx.workdir,
@@ -116,6 +116,7 @@ export function publishPackHandler(runners: Runners, still: Still) {
       timeoutMs: PUBLISH_TIMEOUT_MS,
     });
 
+    ctx.report({ phase: "cover" });
     const coverFile = join(ctx.workdir, "cover.png");
     await still({
       inputProps: coverProps(input, texts.coverTitle),
@@ -138,6 +139,7 @@ export function publishPackHandler(runners: Runners, still: Still) {
       })),
     ];
     const archive = new Uint8Array(zip(files, new Date()));
+    ctx.report({ phase: "uploading" });
     const coverAssetId = await upload(
       ctx,
       job,

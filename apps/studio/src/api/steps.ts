@@ -6,7 +6,7 @@ import type { VideoService } from "../videos/service.js";
 import { need } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** Gate actions (FR-PL-3), retries of failed steps, a step's own mode (FR-PL-4), and version diffs (FR-PL-7). Each action answers with the updated video. */
+/** Gate actions (FR-PL-3), retries of failed steps, cancelling a job (FR-PL-10), a step's own mode (FR-PL-4), and version diffs (FR-PL-7). Each action answers with the updated video. */
 export function registerStepRoutes(
   app: FastifyInstance,
   deps: {
@@ -36,6 +36,11 @@ export function registerStepRoutes(
     "/api/steps/:id/retry",
     opts,
     async (request) => videos().get(await pipeline().retry(request.params.id)),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/api/steps/:id/cancel",
+    opts,
+    async (request) => videos().get(await pipeline().cancel(request.params.id)),
   );
   app.put<{ Params: { id: string } }>(
     "/api/steps/:id/mode",

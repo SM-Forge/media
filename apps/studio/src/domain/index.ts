@@ -6,6 +6,7 @@ export {
   isEditable,
   nextStep,
 } from "./pipeline.js";
+export { currentStep } from "./current-step.js";
 export {
   MAX_AUTOMATIC_RETRIES,
   RETRY_BASE_DELAY_MS,

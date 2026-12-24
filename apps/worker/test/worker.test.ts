@@ -83,6 +83,35 @@ describe("Worker.runOnce", () => {
     expect(existsSync(seen)).toBe(false);
   });
 
+  test("says what it is when it claims, and each phase at once", async () => {
+    const { studio } = fakeStudio(job());
+    const handlers: HandlerRegistry = {
+      script: async (_job, ctx) => {
+        ctx.report({ phase: "working", agent: "claude-cli" });
+        await new Promise((r) => setTimeout(r, 5));
+        // Same phase: the frames of a render do not each send a heartbeat.
+        for (let percent = 0; percent < 50; percent += 1)
+          ctx.report({ phase: "rendering", percent });
+        await new Promise((r) => setTimeout(r, 5));
+        return { output: {}, assetIds: [] };
+      },
+    };
+    await new Worker(
+      { ...config, heartbeatMs: 60_000, commit: "fdffb16" },
+      studio,
+      handlers,
+      silentLog,
+    ).runOnce();
+    expect(studio.claim).toHaveBeenCalledWith(undefined, {
+      runtime: "linux-cpu",
+      commit: "fdffb16",
+    });
+    expect(vi.mocked(studio.heartbeat).mock.calls.map((c) => c[1])).toEqual([
+      { phase: "working", agent: "claude-cli" },
+      { phase: "rendering", percent: 0 },
+    ]);
+  });
+
   test("a job kind without a handler is failed with a reason", async () => {
     const { studio, calls } = fakeStudio(job("final"));
     expect(

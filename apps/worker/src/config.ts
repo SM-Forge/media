@@ -22,7 +22,7 @@ export interface WorkerConfig {
   runtime: WorkerRuntime;
   /** Each job gets a private temporary folder under it, deleted afterwards (TRD §7). */
   workdirRoot: string;
-  /** TRD §4.2: a heartbeat every 30 s. */
+  /** TRD §4.2: a heartbeat every 10 s, so a cancelled job stops soon. */
   heartbeatMs: number;
   /** `noop` answers jobs with fixed outputs, for smoke tests; `default` runs the real handlers. */
   handlers: "default" | "noop";
@@ -43,7 +43,7 @@ export function loadConfig(
   const handlers = env.WORKER_HANDLERS ?? "default";
   if (handlers !== "default" && handlers !== "noop")
     throw new Error("WORKER_HANDLERS must be default or noop");
-  const heartbeatMs = Number(env.HEARTBEAT_MS ?? 30_000);
+  const heartbeatMs = Number(env.HEARTBEAT_MS ?? 10_000);
   if (!Number.isInteger(heartbeatMs) || heartbeatMs < 100)
     throw new Error("HEARTBEAT_MS must be an integer ≥ 100");
   return {

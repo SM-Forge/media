@@ -17,6 +17,7 @@ import { registerTrendRoutes } from "./trends.js";
 import type { TrendService } from "../trends/service.js";
 import { registerVideoRoutes } from "./videos.js";
 import { registerErrorHandler } from "./errors.js";
+import { registerActivityRoutes } from "./activity.js";
 import { registerAuth, type AuthHook } from "./auth.js";
 import { registerWebRoutes } from "./web.js";
 import { registerWorkerRoutes } from "./worker.js";
@@ -108,6 +109,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
   registerCatalogRoutes(app, { db: deps.db });
   registerSettingsRoutes(app, { db: deps.db });
+  registerActivityRoutes(app, { db: deps.db });
   registerChannelRoutes(app, {
     channels: deps.db
       ? new ChannelService(deps.db, { store: deps.store, assets: deps.assets })

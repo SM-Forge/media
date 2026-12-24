@@ -10,6 +10,7 @@ export { cliJsonSchema } from "./json-schema.js";
 export {
   cliEnv,
   execProcess,
+  withSignal,
   type Exec,
   type ProcessRequest,
   type ProcessResult,

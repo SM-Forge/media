@@ -11,6 +11,7 @@ import {
   narration,
   safeZoneFor,
   StoryboardOutput,
+  type JobProgress,
   type ScriptOutput,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -23,6 +24,7 @@ import {
   polish,
   remotionRender,
   remotionStill,
+  type JobContext,
   type StudioClient,
 } from "../src/index.js";
 import { fixture } from "./helpers.js";
@@ -75,7 +77,11 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
     if (!process.env.RECORD) await rm(dir, { recursive: true, force: true });
   });
 
-  test("renders the plan with the take into an MP4 that meets TRD §8", async () => {
+  /** Runs the final job on the fixture plan and the stand-in take. */
+  async function runFinal(
+    exec: Exec,
+    { signal, report }: Pick<JobContext, "signal" | "report">,
+  ) {
     const script = (await fixture("script/en-script")) as ScriptOutput;
     const { plan } = StoryboardOutput.parse(await fixture("storyboard/plan"));
     const heard = (
@@ -94,14 +100,6 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
         endMs: Math.min(heard[i]!.offsets.to, durationMs),
         highlight: false,
       }));
-    const record: Record<string, string> = {};
-    const exec: Exec = async (request) => {
-      const result = await execProcess(request);
-      if (request.command === "ffprobe") record.ffprobe = result.stdout;
-      if (request.args.includes("ebur128=peak=true"))
-        record.ebur128 = result.stderr;
-      return result;
-    };
     const uploads: unknown[] = [];
     const studio = {
       assetUrl: async () => audioUrl,
@@ -115,7 +113,6 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
       upload: async () => undefined,
     } as unknown as StudioClient;
     const workdir = await mkdtemp(join(dir, "job-"));
-    const started = Date.now();
     const result = await finalHandler({ exec, render: remotionRender })(
       {
         id: "6f1c1b7e-0000-4000-8000-000000000041",
@@ -140,11 +137,52 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
       {
         workdir,
         runtime: "macos-gpu",
-        signal: new AbortController().signal,
+        signal,
+        report,
         studio,
       },
     );
-    const output = FinalOutput.parse(result.output);
+    return { output: FinalOutput.parse(result.output), uploads };
+  }
+
+  test("a cancelled job stops the render halfway (FR-PL-10)", async () => {
+    const abort = new AbortController();
+    let last = 0;
+    let stoppedAt = 0;
+    await expect(
+      runFinal(execProcess, {
+        signal: abort.signal,
+        report: ({ percent = 0 }) => {
+          last = percent;
+          if (percent < 5 || stoppedAt) return;
+          stoppedAt = Date.now();
+          abort.abort();
+        },
+      }),
+    ).rejects.toThrow();
+    expect(stoppedAt).toBeGreaterThan(0);
+    expect(Date.now() - stoppedAt).toBeLessThan(10_000);
+    expect(last).toBeLessThan(50);
+  }, 300_000);
+
+  test("renders the plan with the take into an MP4 that meets TRD §8", async () => {
+    const record: Record<string, string> = {};
+    const exec: Exec = async (request) => {
+      const result = await execProcess(request);
+      if (request.command === "ffprobe") record.ffprobe = result.stdout;
+      if (request.args.includes("ebur128=peak=true"))
+        record.ebur128 = result.stderr;
+      return result;
+    };
+    const said: JobProgress[] = [];
+    const started = Date.now();
+    const { output, uploads } = await runFinal(exec, {
+      signal: new AbortController().signal,
+      report: (p) => said.push(p),
+    });
+    const percents = said.flatMap((p) => p.percent ?? []);
+    expect(percents).toEqual(percents.toSorted((a, b) => a - b));
+    expect(percents.at(-1)).toBe(100);
     console.log(
       JSON.stringify({ seconds: (Date.now() - started) / 1000, ...output }),
     );

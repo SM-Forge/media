@@ -9,6 +9,7 @@ import {
   narration,
   StoryboardOutput,
   type ClaimedJob,
+  type JobPhase,
   type ScriptOutput,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -182,18 +183,25 @@ function studio() {
   } as unknown as StudioClient;
   return { client, calls };
 }
+/** What the last job said it was doing (FR-PL-10). */
+let phases: JobPhase[] = [];
 const ctx = (client: StudioClient): JobContext => ({
   workdir,
   runtime: "linux-cpu",
   signal: new AbortController().signal,
+  report: ({ phase }) => {
+    if (phases.at(-1) !== phase) phases.push(phase);
+  },
   studio: client,
 });
 
 describe("the final job", () => {
   test("composes the preview's storyboard, renders, remuxes, checks, then uploads the MP4", async () => {
+    phases = [];
     const requests: RenderRequest[] = [];
     const render: Render = async (r) => {
       requests.push(r);
+      r.onPercent!(50);
     };
     const exec = tools();
     const { client, calls } = studio();
@@ -202,6 +210,7 @@ describe("the final job", () => {
       ctx(client),
     );
 
+    expect(phases).toEqual(["rendering", "checking", "uploading"]);
     expect(requests).toHaveLength(1);
     const props = requests[0]!.inputProps;
     expect(props.audioSrc).toBe(
@@ -293,6 +302,24 @@ describe("the final job", () => {
       "error",
       "the render failed twice: Chrome crashed / Chrome crashed",
     ]);
+  });
+
+  test("a cancelled render is not tried again, and nothing runs after it (FR-PL-10)", async () => {
+    const abort = new AbortController();
+    let attempts = 0;
+    const stopped: Render = async ({ signal }) => {
+      attempts += 1;
+      abort.abort();
+      signal!.throwIfAborted();
+    };
+    const exec = tools();
+    await expect(
+      finalHandler({ exec, render: stopped })(job(input), {
+        ...ctx(studio().client),
+        signal: abort.signal,
+      }),
+    ).rejects.toThrow(/abort/i);
+    expect([attempts, exec.calls.length]).toEqual([1, 0]);
   });
 
   test("an MP4 off the spec fails as invalid output, and nothing is uploaded", async () => {

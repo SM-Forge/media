@@ -5,6 +5,7 @@ import type {
   LibraryQuery,
 } from "@media/schema";
 import { and, asc, desc, eq, ne, or } from "drizzle-orm";
+import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { asset, channel, libraryItem } from "../db/schema.js";
 import {
@@ -118,8 +119,16 @@ export class LibraryService {
       await this.storage.assets.verify([input.assetId]);
     }
     try {
-      const [row] = await this.db.insert(libraryItem).values(input).returning();
-      return toItem(row!);
+      return await this.db.transaction(async (tx) => {
+        const [row] = await tx.insert(libraryItem).values(input).returning();
+        await recordEvent(tx, {
+          type: "library_item_added",
+          actor: "owner",
+          channelId: row!.channelId ?? undefined,
+          data: { name: nameOf(row!) },
+        });
+        return toItem(row!);
+      });
     } catch (error) {
       if ((error as { cause?: { code?: string } }).cause?.code === "23505")
         throw new ConflictError(
@@ -161,7 +170,17 @@ export class LibraryService {
     await this.db.transaction(async (tx) => {
       await tx.delete(libraryItem).where(eq(libraryItem.id, id));
       if (key) await tx.delete(asset).where(eq(asset.id, row.assetId!));
+      await recordEvent(tx, {
+        type: "library_item_deleted",
+        actor: "owner",
+        channelId: row.channelId ?? undefined,
+        data: { name: nameOf(row) },
+      });
     });
     if (key) await this.storage.store!.remove([key]);
   }
 }
+
+/** For the activity log: "music intro@2". */
+const nameOf = (i: { kind: string; key: string; version: number }) =>
+  `${i.kind.replace("_", " ")} ${i.key}@${i.version}`.slice(0, 200);

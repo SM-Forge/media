@@ -9,8 +9,11 @@ import {
   type Channel,
   type ChannelInput,
   type ExportedAsset,
+  type EventType,
 } from "@media/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { recordEvent } from "../activity/events.js";
+import type { Tx } from "../pipeline/steps.js";
 import type { Db } from "../db/client.js";
 import { asset, channel, libraryItem, video } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
@@ -132,11 +135,16 @@ export class ChannelService {
 
   async create(input: ChannelInput): Promise<Channel> {
     await this.checkReferences(input);
-    const [row] = await this.write(
-      () => this.db.insert(channel).values(input).returning(),
+    const row = await this.write(
+      () =>
+        this.db.transaction(async (tx) => {
+          const [created] = await tx.insert(channel).values(input).returning();
+          await ownerDid(tx, "channel_created", created!);
+          return created!;
+        }),
       input.slug,
     );
-    return toChannel(row!);
+    return toChannel(row);
   }
 
   /** Replaces the settings. The slug names the channel's storage folder, so it never changes. */
@@ -145,22 +153,32 @@ export class ChannelService {
     if (input.slug !== current.slug)
       throw new RejectedError("the slug of a channel cannot change");
     await this.checkReferences(input);
-    const [row] = await this.db
-      .update(channel)
-      .set(input)
-      .where(eq(channel.id, id))
-      .returning();
-    return toChannel(row!);
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(channel)
+        .set(input)
+        .where(eq(channel.id, id))
+        .returning();
+      await ownerDid(tx, "channel_updated", row!);
+      return toChannel(row!);
+    });
   }
 
   async setArchived(id: string, archived: boolean): Promise<Channel> {
     await this.row(id);
-    const [row] = await this.db
-      .update(channel)
-      .set({ archivedAt: archived ? this.now() : null })
-      .where(eq(channel.id, id))
-      .returning();
-    return toChannel(row!);
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(channel)
+        .set({ archivedAt: archived ? this.now() : null })
+        .where(eq(channel.id, id))
+        .returning();
+      await ownerDid(
+        tx,
+        archived ? "channel_archived" : "channel_restored",
+        row!,
+      );
+      return toChannel(row!);
+    });
   }
 
   /**
@@ -189,6 +207,7 @@ export class ChannelService {
         await tx.delete(libraryItem).where(eq(libraryItem.channelId, id));
         await tx.delete(asset).where(eq(asset.channelId, id));
         await tx.delete(channel).where(eq(channel.id, id));
+        await ownerDid(tx, "channel_deleted", { name: current.name });
       });
     } catch (error) {
       if (errorCode(error) === "23503")
@@ -491,6 +510,7 @@ export class ChannelService {
               })),
             );
           }
+          await ownerDid(tx, "channel_imported", created!);
           return created!;
         }),
       input.slug,
@@ -498,3 +518,16 @@ export class ChannelService {
     return toChannel(row);
   }
 }
+
+/** What the owner did with a channel, under the name it had then. */
+const ownerDid = (
+  tx: Tx,
+  type: EventType,
+  c: { id?: string; name: string },
+): Promise<void> =>
+  recordEvent(tx, {
+    type,
+    actor: "owner",
+    channelId: c.id,
+    data: { name: c.name.slice(0, 200) },
+  });

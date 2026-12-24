@@ -17,3 +17,4 @@ export * from "./trends.js";
 export * from "./avatar.js";
 export * from "./terminal.js";
 export * from "./product.js";
+export * from "./activity.js";

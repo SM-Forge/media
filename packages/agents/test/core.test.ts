@@ -6,6 +6,7 @@ import {
   detectUsageLimit,
   execProcess,
   runWithFallback,
+  withSignal,
   type AgentResult,
   type AgentRunner,
   type AgentTask,
@@ -42,6 +43,33 @@ describe("execProcess", () => {
     });
     expect(r.timedOut).toBe(true);
     expect(r.durationMs).toBeLessThan(5_000);
+  });
+  test("an abort kills the command and what it started", async () => {
+    const abort = new AbortController();
+    const exec = withSignal(execProcess, abort.signal);
+    // The grandchild keeps stdout open: only killing the group ends the call.
+    const running = exec({
+      command: "/bin/sh",
+      args: ["-c", "sleep 60 & sleep 60"],
+      stdin: "",
+      cwd: process.cwd(),
+      timeoutMs: 60_000,
+      env: cliEnv(),
+    });
+    setTimeout(() => abort.abort(), 100);
+    const r = await running;
+    expect(r).toMatchObject({ code: null, timedOut: false });
+    expect(r.durationMs).toBeLessThan(5_000);
+    await expect(
+      exec({
+        command: "/bin/sh",
+        args: ["-c", "exit 0"],
+        stdin: "",
+        cwd: process.cwd(),
+        timeoutMs: 1_000,
+        env: cliEnv(),
+      }),
+    ).rejects.toThrow(/cancelled before it started/);
   });
   test("rejects when the command does not exist", async () => {
     await expect(

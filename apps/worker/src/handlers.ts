@@ -1,4 +1,9 @@
-import type { ClaimedJob, CompleteRequest, JobKind } from "@media/schema";
+import type {
+  ClaimedJob,
+  CompleteRequest,
+  JobKind,
+  JobProgress,
+} from "@media/schema";
 import type { WorkerRuntime } from "./config.js";
 import type { StudioClient } from "./studio-client.js";
 
@@ -6,8 +11,10 @@ export interface JobContext {
   /** The job's private temporary folder (mode 0700), deleted when the job ends. */
   workdir: string;
   runtime: WorkerRuntime;
-  /** Aborted when the Studio takes the job back (heartbeat 409) or the worker stops. */
+  /** Aborted when the Studio refuses a heartbeat: the job was taken back, or the owner cancelled it. */
   signal: AbortSignal;
+  /** Says what the job is doing now (FR-PL-10). A percentage only where it is measured. */
+  report: (progress: JobProgress) => void;
   studio: StudioClient;
 }
 

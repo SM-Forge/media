@@ -4,6 +4,7 @@ import type { ClaimedJob, FailRequest } from "@media/schema";
 import type { WorkerConfig } from "./config.js";
 import { JobFailure, type HandlerRegistry } from "./handlers.js";
 import type { Log } from "./log.js";
+import { Pulse } from "./pulse.js";
 import type { StudioClient } from "./studio-client.js";
 
 export type RunOutcome = "idle" | "completed" | "failed" | "abandoned";
@@ -55,7 +56,10 @@ export class Worker {
   }
 
   async runOnce(stop?: AbortSignal): Promise<RunOutcome> {
-    const job = await this.studio.claim(stop);
+    const job = await this.studio.claim(stop, {
+      runtime: this.config.runtime,
+      ...(this.config.commit && { commit: this.config.commit }),
+    });
     if (!job) return "idle";
     return this.execute(job);
   }
@@ -67,18 +71,16 @@ export class Worker {
     const workdir = await mkdtemp(join(this.config.workdirRoot, "media-job-"));
     await chmod(workdir, 0o700);
     const lost = new AbortController();
-    const beat = setInterval(() => {
-      this.studio.heartbeat(job.id).then(
-        (active) => {
-          if (!active) lost.abort();
-        },
-        (error: Error) =>
-          this.log("warn", "heartbeat failed", {
-            ...fields,
-            error: error.message,
-          }),
-      );
-    }, this.config.heartbeatMs);
+    const pulse = new Pulse(this.config.heartbeatMs, async (progress) => {
+      try {
+        if (!(await this.studio.heartbeat(job.id, progress))) lost.abort();
+      } catch (error) {
+        this.log("warn", "heartbeat failed", {
+          ...fields,
+          error: (error as Error).message,
+        });
+      }
+    });
     try {
       const handler = this.handlers[job.kind];
       if (!handler)
@@ -90,6 +92,7 @@ export class Worker {
         workdir,
         runtime: this.config.runtime,
         signal: lost.signal,
+        report: pulse.report,
         studio: this.studio,
       });
       if (lost.signal.aborted) return this.abandoned(fields);
@@ -109,14 +112,14 @@ export class Worker {
       });
       return "failed";
     } finally {
-      clearInterval(beat);
+      pulse.stop();
       await rm(workdir, { recursive: true, force: true });
     }
   }
 
   private abandoned(fields: Record<string, unknown>): RunOutcome {
-    // The Studio re-queued the job (missed heartbeats): another attempt owns it now.
-    this.log("warn", "job taken back by the Studio", fields);
+    // The owner cancelled it, or the Studio re-queued it (missed heartbeats) and another attempt owns it now.
+    this.log("warn", "job cancelled or taken back by the Studio", fields);
     return "abandoned";
   }
 }

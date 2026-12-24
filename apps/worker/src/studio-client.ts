@@ -5,6 +5,8 @@ import {
   type AssetCreateRequest,
   type CompleteRequest,
   type FailRequest,
+  type JobProgress,
+  type WorkerInfo,
 } from "@media/schema";
 
 export class StudioError extends Error {
@@ -55,17 +57,22 @@ export class StudioClient {
   }
 
   /** Long-polls for a job (up to 30 s on the Studio side); undefined when there is none. */
-  async claim(signal?: AbortSignal): Promise<ClaimedJob | undefined> {
+  async claim(
+    signal?: AbortSignal,
+    worker?: WorkerInfo,
+  ): Promise<ClaimedJob | undefined> {
     const body = (await this.ok(
-      await this.post("/api/worker/jobs/claim", {}, signal),
+      await this.post("/api/worker/jobs/claim", { worker }, signal),
       "claim",
     )) as { job: unknown } | undefined;
     return body ? ClaimedJob.parse(body.job) : undefined;
   }
 
   /** False when the Studio says the job is no longer ours (409): stop working on it. */
-  async heartbeat(jobId: string): Promise<boolean> {
-    const response = await this.post(`/api/worker/jobs/${jobId}/heartbeat`, {});
+  async heartbeat(jobId: string, progress?: JobProgress): Promise<boolean> {
+    const response = await this.post(`/api/worker/jobs/${jobId}/heartbeat`, {
+      progress,
+    });
     if (response.status === 409) return false;
     await this.ok(response, "heartbeat");
     return true;

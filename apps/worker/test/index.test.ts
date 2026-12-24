@@ -24,7 +24,7 @@ describe("loadConfig", () => {
       workerToken: "t",
       runtime: "linux-cpu",
       workdirRoot: "/tmp",
-      heartbeatMs: 30_000,
+      heartbeatMs: 10_000,
       handlers: "default",
       whisperModel: undefined,
     });

@@ -54,14 +54,19 @@ export async function generateStyle(
     );
   const images = analyses.flatMap((a) => a.sheets.map((s) => join(workdir, s)));
   const ask = async (prompt: string) => {
-    const { output, agent } = await runAgent(tools.runners, agentOrder, {
-      kind: "style",
-      prompt,
-      cwd: workdir,
-      images,
-      outputSchema: StyleAnswer,
-      timeoutMs: STYLE_TIMEOUT_MS,
-    });
+    const { output, agent } = await runAgent(
+      tools.runners,
+      agentOrder,
+      undefined,
+      {
+        kind: "style",
+        prompt,
+        cwd: workdir,
+        images,
+        outputSchema: StyleAnswer,
+        timeoutMs: STYLE_TIMEOUT_MS,
+      },
+    );
     const rules = output.rules.filter((r) => isMeasurable(r.rule));
     const guide = StyleGuide.safeParse({ ...output, rules });
     if (!guide.success)

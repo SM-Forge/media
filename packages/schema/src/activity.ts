@@ -1,0 +1,232 @@
+import { z } from "zod";
+import { AgentId, Id, Mode, StepKind, StepStatus } from "./common.js";
+import { Video } from "./api.js";
+import { JobKind } from "./jobs.js";
+import { StepFailure } from "./steps.js";
+
+// What is happening and what happened (PRD FR-PL-10, FR-UI-3, FR-UI-4,
+// FR-NT-2; TRD §4.2, §5): the running jobs, the workers and the events.
+
+/** What a running job is doing now, in the worker's own steps. */
+export const JobPhase = z.enum([
+  "working",
+  "sources",
+  "cloning",
+  "speaking",
+  "polishing",
+  "timing",
+  "mouth",
+  "rendering",
+  "checking",
+  "cover",
+  "uploading",
+]);
+export type JobPhase = z.infer<typeof JobPhase>;
+
+export const PHASE_LABELS: Record<JobPhase, string> = {
+  working: "The agent is working",
+  sources: "Reading the sources",
+  cloning: "Preparing the cloned voice",
+  speaking: "Speaking the script",
+  polishing: "Polishing the sound",
+  timing: "Timing the words",
+  mouth: "Shaping the mouth",
+  rendering: "Rendering the video",
+  checking: "Checking the file",
+  cover: "Drawing the cover",
+  uploading: "Uploading",
+};
+
+export const JobProgress = z.object({
+  phase: JobPhase,
+  /** The agent at work, when the phase is an agent's. */
+  agent: AgentId.optional(),
+  /** Only where it is measured (the render), never a guess. */
+  percent: z.number().int().min(0).max(100).optional(),
+});
+export type JobProgress = z.infer<typeof JobProgress>;
+
+export const WorkerInfo = z.object({
+  runtime: z.enum(["macos-gpu", "linux-cpu"]),
+  /** The commit it runs, when it knows it (V12-12). */
+  commit: z
+    .string()
+    .regex(/^[0-9a-f]{7,40}$/)
+    .optional(),
+});
+export type WorkerInfo = z.infer<typeof WorkerInfo>;
+
+/*
+ * The worker and the Studio are updated one after the other. So a claim or a
+ * heartbeat with details this Studio does not know still counts: the details
+ * are dropped, never the call.
+ */
+export const ClaimRequest = z
+  .object({ worker: WorkerInfo.optional().catch(undefined) })
+  .catch({});
+export const HeartbeatRequest = z
+  .object({ progress: JobProgress.optional().catch(undefined) })
+  .catch({});
+
+export const WorkerStatus = z.strictObject({
+  id: z.string().min(1),
+  runtime: z.string().nullable(),
+  commit: z.string().nullable(),
+  state: z.enum(["busy", "idle", "offline"]),
+  lastSeenAt: z.iso.datetime(),
+});
+export type WorkerStatus = z.infer<typeof WorkerStatus>;
+
+/** A job that has not finished: a step's, or a trend scan's. */
+export const ActiveJob = z.strictObject({
+  kind: JobKind,
+  channelId: Id,
+  channelName: z.string(),
+  videoId: Id.nullable(),
+  videoTitle: z.string().nullable(),
+  stepId: Id.nullable(),
+  stepVersion: z.number().int().min(1).nullable(),
+  scanId: Id.nullable(),
+  /** `queued`: no worker has it yet; `paused`: a usage limit, until `retryAt`. */
+  state: z.enum(["queued", "running", "paused"]),
+  attempt: z.number().int().min(1).nullable(),
+  startedAt: z.iso.datetime().nullable(),
+  phase: JobPhase.nullable(),
+  percent: z.number().int().min(0).max(100).nullable(),
+  agent: AgentId.nullable(),
+  retryAt: z.iso.datetime().nullable(),
+});
+export type ActiveJob = z.infer<typeof ActiveJob>;
+
+/** `GET /api/status`. */
+export const StudioStatus = z.strictObject({
+  workers: z.array(WorkerStatus),
+  jobs: z.array(ActiveJob),
+});
+export type StudioStatus = z.infer<typeof StudioStatus>;
+
+/** The step a video is at: the first one not approved, or its last one. */
+export const CurrentStep = z.strictObject({
+  id: Id,
+  kind: StepKind,
+  version: z.number().int().min(1),
+  status: StepStatus,
+  failure: StepFailure.shape.reason.nullable(),
+});
+export type CurrentStep = z.infer<typeof CurrentStep>;
+
+/** A row of `GET /api/videos`. */
+export const VideoSummary = Video.extend({ step: CurrentStep.nullable() });
+export type VideoSummary = z.infer<typeof VideoSummary>;
+export const VideoList = z.array(VideoSummary);
+
+export const EventType = z.enum([
+  "video_created",
+  "video_done",
+  "video_rejected",
+  "job_started",
+  "attempt_failed",
+  "gate_opened",
+  "step_auto_approved",
+  "step_approved",
+  "step_edited",
+  "step_regenerated",
+  "step_retried",
+  "step_cancelled",
+  "step_failed",
+  "step_mode_changed",
+  "usage_limit",
+  "scan_started",
+  "scan_done",
+  "scan_paused",
+  "scan_failed",
+  "scan_cancelled",
+  "topic_dismissed",
+  "channel_created",
+  "channel_imported",
+  "channel_updated",
+  "channel_archived",
+  "channel_restored",
+  "channel_deleted",
+  "library_item_added",
+  "library_item_deleted",
+  "global_auto_changed",
+  "storage_high",
+]);
+export type EventType = z.infer<typeof EventType>;
+
+export const Actor = z.enum(["owner", "agent", "worker", "system"]);
+export type Actor = z.infer<typeof Actor>;
+
+/** The events of the notification centre (FR-NT-2): those of FR-NT-1. */
+export const NOTIFICATION_TYPES = [
+  "gate_opened",
+  "video_done",
+  "step_failed",
+  "usage_limit",
+  "storage_high",
+] as const satisfies readonly EventType[];
+
+/**
+ * The only details an event may hold. There is no free text on purpose: an
+ * error, a comment or a prompt could carry a secret or a presigned URL
+ * (NFR-5). The page the event links to shows those.
+ */
+export const EventData = z.strictObject({
+  reason: StepFailure.shape.reason.optional(),
+  attempt: z.number().int().min(1).optional(),
+  retryAt: z.iso.datetime().optional(),
+  mode: Mode.nullable().optional(),
+  on: z.boolean().optional(),
+  topics: z.number().int().min(0).optional(),
+  bytes: z.number().int().min(0).optional(),
+  /** The name of a channel or a library item, which may be deleted since. */
+  name: z.string().max(200).optional(),
+});
+export type EventData = z.infer<typeof EventData>;
+
+export const StudioEvent = z.strictObject({
+  id: z.number().int().positive(),
+  at: z.iso.datetime(),
+  type: EventType,
+  actor: Actor,
+  agent: AgentId.nullable(),
+  channelId: Id.nullable(),
+  channelName: z.string().nullable(),
+  videoId: Id.nullable(),
+  videoTitle: z.string().nullable(),
+  stepKind: StepKind.nullable(),
+  stepVersion: z.number().int().min(1).nullable(),
+  data: EventData,
+  /** Always true for an event that is not a notification. */
+  read: z.boolean(),
+});
+export type StudioEvent = z.infer<typeof StudioEvent>;
+
+/** `GET /api/events`: newest first; `before` is the `next` of the previous page. */
+export const EventQuery = z.strictObject({
+  channelId: Id.optional(),
+  videoId: Id.optional(),
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type EventQuery = z.infer<typeof EventQuery>;
+export const EventPage = z.strictObject({
+  events: z.array(StudioEvent),
+  next: z.number().int().positive().nullable(),
+});
+export type EventPage = z.infer<typeof EventPage>;
+
+/** `GET /api/notifications`: the latest ones, and how many are unread in all. */
+export const Notifications = z.strictObject({
+  unread: z.number().int().min(0),
+  events: z.array(StudioEvent),
+});
+export type Notifications = z.infer<typeof Notifications>;
+
+/** Marks one notification read, or every one up to an id: later ones stay unread. */
+export const NotificationsRead = z.union([
+  z.strictObject({ id: z.number().int().positive() }),
+  z.strictObject({ upTo: z.number().int().positive() }),
+]);
+export type NotificationsRead = z.infer<typeof NotificationsRead>;

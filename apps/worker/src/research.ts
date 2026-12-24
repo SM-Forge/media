@@ -32,7 +32,7 @@ export function researchHandler(runners: Runners) {
       input.topic.type === "app" && isAbsolute(input.topic.repo)
         ? await localRepo(input.topic.repo)
         : undefined;
-    const { output } = await runAgent(runners, input.agentOrder, {
+    const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "research",
       prompt: withLastFailure(researchPrompt(input, repo), job),
       cwd: ctx.workdir,

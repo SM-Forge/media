@@ -4,7 +4,7 @@ import {
   type AgentTask,
 } from "@media/agents";
 import type { AgentId, ClaimedJob } from "@media/schema";
-import { JobFailure } from "./handlers.js";
+import { JobFailure, type JobContext } from "./handlers.js";
 
 export type Runners = Partial<Record<AgentId, AgentRunner>>;
 
@@ -17,9 +17,15 @@ export type Runners = Partial<Record<AgentId, AgentRunner>>;
 export async function runAgent<T>(
   runners: Runners,
   order: readonly AgentId[],
+  /** The job it runs for; the `style` command has none. */
+  ctx: Pick<JobContext, "signal" | "report"> | undefined,
   task: AgentTask<T>,
 ): Promise<{ output: T; agent: AgentId }> {
-  const result = await runWithFallback(order, runners, task);
+  const result = await runWithFallback(order, runners, {
+    ...task,
+    signal: ctx?.signal,
+    onAgent: (agent) => ctx?.report({ phase: "working", agent }),
+  });
   if (result.ok) return { output: result.output, agent: result.agent };
   if (result.reason === "usage_limit")
     throw new JobFailure(

@@ -55,6 +55,7 @@ const ctx = (): JobContext => ({
   workdir,
   runtime: "linux-cpu",
   signal: new AbortController().signal,
+  report: () => {},
   studio: {} as StudioClient,
 });
 

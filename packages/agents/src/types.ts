@@ -20,6 +20,10 @@ export interface AgentTask<T> {
   /** The output MUST validate or the run fails. */
   outputSchema: z.ZodType<T>;
   timeoutMs: number;
+  /** Aborted: the CLI is killed (the owner cancelled the job, FR-PL-10). */
+  signal?: AbortSignal | undefined;
+  /** Told which agent starts, so the Studio can show who is at work. */
+  onAgent?: ((agent: AgentId) => void) | undefined;
 }
 
 export type AgentResult<T> =
