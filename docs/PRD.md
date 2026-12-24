@@ -278,8 +278,11 @@ closely, except where this file says otherwise.
   sidebar, top bar, and a command palette (`⌘K`) for pages and actions.
 - **FR-UI-2** MUST: make every page say what is happening, what needs the
   owner, and what to do next. Every page has loading, empty and error states.
-- **FR-UI-3** MUST: an Inbox, as the start page: waiting gates, failures,
-  running jobs, finished videos, and the worker's status.
+- **FR-UI-3** MUST: an Inbox, as the start page, that shows where to look
+  first. The video closest to done that needs the owner is on top, with what it
+  needs and one button. The other waiting videos and the failures follow, then
+  the last finished ones. Beside them: the running jobs and the latest events.
+  It can show one channel only, and it says when no worker is connected.
 - **FR-UI-4** MUST: an activity log of what happened, when, and who did it (the
   owner, an agent, the worker or the system). It holds no secrets, prompts or
   presigned URLs (NFR-5).

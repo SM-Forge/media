@@ -45,6 +45,16 @@ export function duration(ms: number): string {
   return `${Math.floor(s / 3_600)} h ${two(Math.floor((s % 3_600) / 60))} min`;
 }
 
+/** How long ago, in one unit: `20 min`, `3 h`, `2 days`. */
+export function age(iso: string, now = Date.now()): string {
+  const min = Math.max(1, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h`;
+  const days = Math.floor(h / 24);
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
 const timeFormat = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
@@ -61,6 +71,17 @@ export function dayLabel(iso: string, now = new Date()): string {
   if (day === now.toDateString()) return "Today";
   if (day === yesterday.toDateString()) return "Yesterday";
   return dayFormat.format(new Date(iso));
+}
+
+const shortDay = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+/** `14:05`, `Yesterday` or `20 Dec`: where there is no room for more. */
+export function shortMoment(iso: string, now = new Date()): string {
+  const day = dayLabel(iso, now);
+  if (day === "Today") return clock(iso);
+  return day === "Yesterday" ? day : shortDay.format(new Date(iso));
 }
 
 /** `14:05`, with the day when it is not today. */

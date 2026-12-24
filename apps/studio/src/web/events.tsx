@@ -204,14 +204,14 @@ const by = (e: StudioEvent) =>
   sentence(e).startsWith(`${actorOf(e)} `) ? undefined : actorOf(e);
 
 /** The page that shows what the event is about. */
-function EventLink({
+export function EventLink({
   event: e,
   className,
   onClick,
   children,
 }: {
   event: StudioEvent;
-  className: string;
+  className?: string;
   onClick?: (() => void) | undefined;
   children: ReactNode;
 }) {

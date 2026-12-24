@@ -2,6 +2,7 @@ import {
   PHASE_LABELS,
   STEP_LABELS,
   type ActiveJob,
+  type CurrentStep,
   type JobPhase,
   type StudioStatus,
   type WorkerStatus,
@@ -12,6 +13,8 @@ import { Icon } from "./icons.js";
 import { AGENT_LABELS } from "./labels.js";
 import { duration, moment, useNow, useStatus } from "./live.js";
 import { useUi } from "./ui.js";
+
+const AGENT_PHASES: JobPhase[] = ["working", "searching", "reading", "writing"];
 
 /** The unfinished jobs that match, as the Studio last said. */
 export function useJobs(match: (job: ActiveJob) => boolean): ActiveJob[] {
@@ -44,6 +47,29 @@ export function workersState(
   );
 }
 
+/** What a job is doing now, in a few words. */
+export function jobWords(
+  job: ActiveJob,
+  workers: ReturnType<typeof workersState>,
+): string {
+  if (job.state === "paused")
+    return `Paused${job.retryAt ? ` until ${moment(job.retryAt)}` : ""}`;
+  if (job.state === "queued")
+    return workers === "offline" || workers === "none"
+      ? "Waiting: no worker is connected"
+      : "Waiting for the worker";
+  const now = job.site
+    ? `Reading ${job.site}`
+    : job.phase
+      ? PHASE_LABELS[job.phase]
+      : "Started";
+  const by =
+    job.phase && AGENT_PHASES.includes(job.phase) && job.agent
+      ? ` (${AGENT_LABELS[job.agent]})`
+      : "";
+  return `${now}${by}${job.percent === null ? "" : `, ${job.percent} %`}`;
+}
+
 /** What a job is doing, for how long, and how to stop it (FR-PL-10). */
 export function JobLine({ job }: { job: ActiveJob }) {
   const workers = workersState(useStatus().data);
@@ -52,16 +78,11 @@ export function JobLine({ job }: { job: ActiveJob }) {
       <div className="job-text">
         {job.state === "running" ? (
           <Running job={job} />
-        ) : job.state === "paused" ? (
-          <span>
-            Paused{job.retryAt && ` until ${moment(job.retryAt)}`}: every agent
-            reached its usage limit. It resumes by itself.
-          </span>
         ) : (
           <span>
-            {workers === "offline" || workers === "none"
-              ? "Waiting: no worker is connected"
-              : "Waiting for the worker"}
+            {jobWords(job, workers)}
+            {job.state === "paused" &&
+              ": every agent reached its usage limit. It resumes by itself."}
           </span>
         )}
       </div>
@@ -70,23 +91,11 @@ export function JobLine({ job }: { job: ActiveJob }) {
   );
 }
 
-const AGENT_PHASES: JobPhase[] = ["working", "searching", "reading", "writing"];
-
 function Running({ job }: { job: ActiveJob }) {
   const now = useNow();
   return (
     <>
-      <span>
-        {job.site
-          ? `Reading ${job.site}`
-          : job.phase
-            ? PHASE_LABELS[job.phase]
-            : "Started"}
-        {job.phase && AGENT_PHASES.includes(job.phase) && job.agent && (
-          <> ({AGENT_LABELS[job.agent]})</>
-        )}
-        {job.percent !== null && <>, {job.percent} %</>}
-      </span>
+      <span>{jobWords(job, "busy")}</span>
       {job.startedAt && (
         <span className="muted">
           {duration(now - Date.parse(job.startedAt))}
@@ -106,12 +115,10 @@ function Running({ job }: { job: ActiveJob }) {
   );
 }
 
-export function StopJob({ job }: { job: ActiveJob }) {
-  const api = useApi();
+/** Asks again for all that a job started or stopped changes. */
+function useJobRefresh() {
   const queryClient = useQueryClient();
-  const { confirm, toast } = useUi();
-  const name = jobName(job).toLowerCase();
-  const refresh = () =>
+  return () =>
     Promise.all(
       [
         "status",
@@ -124,6 +131,59 @@ export function StopJob({ job }: { job: ActiveJob }) {
         "events",
       ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     );
+}
+
+/** Starts a failed or stopped step again, from wherever its video is named. */
+export function RetryStep({
+  step,
+  title,
+  className,
+}: {
+  step: Pick<CurrentStep, "id" | "kind" | "failure">;
+  title: string;
+  className: string;
+}) {
+  const api = useApi();
+  const refresh = useJobRefresh();
+  const { toast } = useUi();
+  const name = STEP_LABELS[step.kind].toLowerCase();
+  const retry = useMutation({
+    mutationFn: () => api.retryStep(step.id),
+    onSettled: refresh,
+    onSuccess: () => toast({ text: `The ${name} starts again`, detail: title }),
+    onError: (error) =>
+      toast({
+        kind: "error",
+        text: `The ${name} did not start again`,
+        detail: error.message,
+      }),
+  });
+  const words = step.failure === "cancelled" ? "Start again" : "Try again";
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={retry.isPending}
+      aria-label={`${words}: the ${name} of ${title}`}
+      onClick={() => retry.mutate()}
+    >
+      {words}
+    </button>
+  );
+}
+
+export function StopJob({
+  job,
+  small = false,
+}: {
+  job: ActiveJob;
+  /** Only its sign, where the row says enough. */
+  small?: boolean;
+}) {
+  const api = useApi();
+  const refresh = useJobRefresh();
+  const { confirm, toast } = useUi();
+  const name = jobName(job).toLowerCase();
   const again = useMutation({
     mutationFn: async () => {
       if (job.stepId) await api.retryStep(job.stepId);
@@ -175,13 +235,14 @@ export function StopJob({ job }: { job: ActiveJob }) {
   return (
     <button
       type="button"
-      className="btn sm"
+      className={small ? "btn ghost sm icon-only" : "btn sm"}
+      title={small ? "Stop" : undefined}
       disabled={stop.isPending}
       aria-label={`Stop the ${name}${job.videoTitle ? ` of ${job.videoTitle}` : ""}`}
       onClick={() => void ask()}
     >
-      <Icon name="stop" size={11} />
-      Stop
+      <Icon name="stop" size={small ? 14 : 11} />
+      {!small && "Stop"}
     </button>
   );
 }

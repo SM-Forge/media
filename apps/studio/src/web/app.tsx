@@ -76,6 +76,10 @@ const indexRoute = createRoute({
 const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inbox",
+  validateSearch: ({
+    channel,
+  }: Record<string, unknown>): { channel?: string | undefined } =>
+    typeof channel === "string" && channel ? { channel } : {},
   component: InboxPage,
 });
 const activityRoute = createRoute({

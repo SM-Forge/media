@@ -1,34 +1,341 @@
-import type { ChannelSummary, VideoSummary, WorkerStatus } from "@media/schema";
-import { STEP_LABELS } from "@media/schema";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import type {
+  ActiveJob,
+  ChannelSummary,
+  EventType,
+  StepKind,
+  StudioEvent,
+  VideoSummary,
+  WorkerStatus,
+} from "@media/schema";
+import { STEP_KINDS, STEP_LABELS } from "@media/schema";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useApi } from "./api.js";
-import { EventList } from "./events.js";
-import { Icon, type IconName } from "./icons.js";
-import { jobName, JobLine, workerName } from "./jobs.js";
-import { FAILURE_LABELS } from "./labels.js";
-import { moment, REFRESH_MS, useStatus } from "./live.js";
-import { JobFace } from "./making.js";
+import { EventLink, sentence } from "./events.js";
+import { Icon } from "./icons.js";
+import { jobName, jobWords, RetryStep, StopJob, workersState } from "./jobs.js";
+import {
+  age,
+  duration,
+  moment,
+  REFRESH_MS,
+  shortMoment,
+  useNow,
+  useStatus,
+} from "./live.js";
+import { FAILED, JobFace } from "./making.js";
+import { MakingScene } from "./making-scenes.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
-import { EmptyState, PageHead } from "./ui.js";
+import { EmptyState, Segmented, usePageHead } from "./ui.js";
+import { needsYou, type Show } from "./video-filter.js";
+import { ChannelTag, Poster } from "./video-parts.js";
 
-/** The finished videos and the events the page lists; the rest is one click away. */
+const route = getRouteApi("/inbox");
+
+/** How much the page lists; the rest is one click away. */
 const FINISHED = 5;
-const LATEST = 8;
+const LATEST = 5;
+const QUEUED = 3;
+/** With more channels than this, their names no longer fit side by side. */
+const SIDE_BY_SIDE = 4;
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
+/** What a step asks of the owner: the button, the row's word, what is there and what to do. */
+const ASKS: Record<
+  StepKind,
+  [button: string, word: string, there: string, todo: string]
+> = {
+  topic: ["Read the topic", "Read", "The topic is set.", "Approve it."],
+  research: [
+    "Check the facts",
+    "Check",
+    "The research is done.",
+    "Check its facts, then approve it.",
+  ],
+  script: [
+    "Read the script",
+    "Read",
+    "The script is written.",
+    "Choose its hook, then approve it.",
+  ],
+  storyboard: [
+    "See the scenes",
+    "See",
+    "The scenes are arranged.",
+    "Go through them, then approve them.",
+  ],
+  voice: [
+    "Listen to the voice",
+    "Listen",
+    "The voice is recorded.",
+    "Listen to it, then approve it.",
+  ],
+  preview: [
+    "Watch the preview",
+    "Watch",
+    "The preview is ready.",
+    "Watch it, then approve it or leave comments.",
+  ],
+  final: [
+    "Watch the video",
+    "Watch",
+    "The video is rendered.",
+    "Watch it once, then approve it.",
+  ],
+  publish_pack: [
+    "Check the posts",
+    "Check",
+    "The posts and the cover are ready.",
+    "Read them, then approve them.",
+  ],
+};
+
+type AtStep = VideoSummary & { step: NonNullable<VideoSummary["step"]> };
+const stopped = (v: AtStep) => v.step.failure === "cancelled";
+const failed = (v: AtStep) => v.step.status === "failed" && !stopped(v);
+const place = (kind: StepKind) => STEP_KINDS.indexOf(kind);
+
+/** Closest to done first, then who waits longest; what the owner stopped comes last. */
+export const urgent = (a: AtStep, b: AtStep) =>
+  Number(stopped(a)) - Number(stopped(b)) ||
+  place(b.step.kind) - place(a.step.kind) ||
+  Date.parse(a.step.since) - Date.parse(b.step.since);
+
+/** What happened to the step, in one sentence. */
+function news({ step }: AtStep): string {
+  const name = STEP_LABELS[step.kind].toLowerCase();
+  if (step.status !== "failed") return ASKS[step.kind][2];
+  return step.failure === "cancelled"
+    ? `You stopped the ${name}.`
+    : `The ${name} did not work.`;
+}
+const withoutStop = (s: string) => s.replace(/\.$/, "");
+
+/** How long it waits, kept right while the page is open. */
+function Waits({ since, prefix = "" }: { since: string; prefix?: string }) {
+  const now = useNow();
+  return (
+    <time dateTime={since} title={moment(since)}>
+      {prefix}
+      {age(since, now)}
+    </time>
+  );
+}
+
+/** The one to open now: what it needs, and one button. */
+function Next({
+  video,
+  channel,
+}: {
+  video: AtStep;
+  channel: ChannelSummary | undefined;
+}) {
+  const { step } = video;
+  const over = step.status === "failed";
+  const [button, , , todo] = ASKS[step.kind];
+  return (
+    <article className={failed(video) ? "next failed" : "next"}>
+      <Poster video={video} palette={channel?.palette} large />
+      <div>
+        <div className="next-top">
+          <ChannelTag channel={channel} />
+          <Waits since={step.since} prefix="waiting " />
+        </div>
+        <h2>{video.title}</h2>
+        <p>
+          <b>{news(video)}</b>
+          {step.failure ? FAILED[step.failure] : over ? "Try it again." : todo}
+        </p>
+        <div className="actions">
+          {over && (
+            <RetryStep
+              step={step}
+              title={video.title}
+              className="btn primary"
+            />
+          )}
+          <Link
+            className={over ? "btn" : "btn primary"}
+            to="/videos/$videoId"
+            params={{ videoId: video.id }}
+          >
+            {!over
+              ? button
+              : stopped(video)
+                ? "Open the video"
+                : "See what happened"}
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** The others: one line each, the whole line opens the video. */
+function WaitingRow({
+  video,
+  channel,
+}: {
+  video: AtStep;
+  channel: ChannelSummary | undefined;
+}) {
+  const { step } = video;
+  return (
+    <li className="row opens">
+      <Poster video={video} palette={channel?.palette} />
+      <span className="row-text">
+        <b>
+          <Link to="/videos/$videoId" params={{ videoId: video.id }}>
+            {video.title}
+          </Link>
+        </b>
+        <small>
+          {channel && `${channel.name} · `}
+          <span className={failed(video) ? "failed" : undefined}>
+            {withoutStop(news(video))}
+          </span>
+        </small>
+      </span>
+      <Waits since={step.since} />
+      {step.status === "failed" ? (
+        <RetryStep step={step} title={video.title} className="btn sm" />
+      ) : (
+        <span className="row-do">{ASKS[step.kind][1]}</span>
+      )}
+      <Icon name="chevron" size={13} />
+    </li>
+  );
+}
+
+/** A STYLE.md written from the references of a channel (#160). */
+function StyleNext({ channel }: { channel: ChannelSummary }) {
+  return (
+    <article className="next">
+      <span className="next-icon">
+        <Icon name="pencil" size={26} />
+      </span>
+      <div>
+        <div className="next-top">
+          <ChannelTag channel={channel} />
+        </div>
+        <h2>The style of {channel.name}</h2>
+        <p>
+          <b>A STYLE.md from its references is ready.</b>
+          Read it, then use it or discard it.
+        </p>
+        <div className="actions">
+          <Link
+            className="btn primary"
+            to="/channels/$channelId"
+            params={{ channelId: channel.id }}
+            search={{ tab: "references" }}
+          >
+            Read the style
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+function StyleRow({ channel }: { channel: ChannelSummary }) {
+  return (
+    <li className="row opens">
+      <span className="row-icon">
+        <Icon name="pencil" size={16} />
+      </span>
+      <span className="row-text">
+        <b>
+          <Link
+            to="/channels/$channelId"
+            params={{ channelId: channel.id }}
+            search={{ tab: "references" }}
+          >
+            The style of {channel.name}
+          </Link>
+        </b>
+        <small>A STYLE.md from its references is ready</small>
+      </span>
+      <span className="row-do">Read</span>
+      <Icon name="chevron" size={13} />
+    </li>
+  );
+}
+
+function JobTitle({ job }: { job: ActiveJob }) {
+  if (job.videoId)
+    return (
+      <Link to="/videos/$videoId" params={{ videoId: job.videoId }}>
+        {job.videoTitle}
+      </Link>
+    );
+  if (job.styleRunId)
+    return (
+      <Link
+        to="/channels/$channelId"
+        params={{ channelId: job.channelId! }}
+        search={{ tab: "references" }}
+      >
+        STYLE.md for {job.channelName}
+      </Link>
+    );
+  if (job.channelId)
+    return (
+      <Link to="/topics" search={{ channel: job.channelId }}>
+        Topics for {job.channelName}
+      </Link>
+    );
+  return <Link to="/voices">Voices</Link>;
+}
+
+/** What makes a video now, how far the video is, and how to stop it. */
+function JobRow({
+  job,
+  channel,
+  workers,
+}: {
+  job: ActiveJob;
+  channel: ChannelSummary | undefined;
+  workers: ReturnType<typeof workersState>;
+}) {
+  const now = useNow();
+  const at = STEP_KINDS.indexOf(job.kind as StepKind) + 1;
+  const where = `${jobName(job)}: step ${at} of ${STEP_KINDS.length}`;
+  return (
+    <li className="row opens">
+      <JobFace job={job} channel={channel} />
+      <span className="row-text">
+        <b>
+          <JobTitle job={job} />
+        </b>
+        <small>
+          {jobWords(job, workers)}
+          {job.state === "running" &&
+            job.startedAt &&
+            ` · ${duration(now - Date.parse(job.startedAt))}`}
+        </small>
+        {at > 0 && (
+          <span
+            className="steps-bar"
+            role="img"
+            aria-label={where}
+            title={where}
+          >
+            <i style={{ width: `${(at / STEP_KINDS.length) * 100}%` }} />
+          </span>
+        )}
+      </span>
+      <StopJob job={job} small />
+    </li>
+  );
+}
 
 function Card({
   title,
-  count,
   action,
   children,
 }: {
   title: string;
-  count?: number;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -36,7 +343,6 @@ function Card({
     <section className="card" aria-label={title}>
       <div className="card-head">
         <h2>{title}</h2>
-        {count !== undefined && <span className="muted">{count}</span>}
         {action && <div className="actions">{action}</div>}
       </div>
       {children}
@@ -44,113 +350,335 @@ function Card({
   );
 }
 
-function Metric({
-  icon,
-  label,
-  value,
-  unit,
+function BeingMade({
+  jobs,
+  channels,
+  workers,
 }: {
-  icon: IconName;
-  label: string;
-  value: number;
-  unit: string;
+  jobs: readonly ActiveJob[];
+  channels: readonly ChannelSummary[];
+  workers: readonly WorkerStatus[];
 }) {
+  const state = workersState({ workers: [...workers], jobs: [] });
+  const active = jobs.filter((j) => j.state !== "queued");
+  // Without one at work, the first in line show what is about to start.
+  const shown = active.length > 0 ? active : jobs.slice(0, QUEUED);
+  const more = jobs.length - shown.length;
   return (
-    <div className="metric">
-      <dt>
-        <Icon name={icon} size={13} />
-        {label}
-      </dt>
-      <dd>
-        {value} <small>{unit}</small>
-      </dd>
+    <Card title="Being made">
+      {(state === "offline" || state === "none") && (
+        <div className="worker-off" role="status">
+          <div>
+            <b>
+              {state === "none"
+                ? "No worker has connected yet"
+                : "The worker is not connected"}
+            </b>
+            <small>
+              Videos go on by themselves once it is{" "}
+              {state === "none" ? "there" : "back"}.
+              {workers[0] && ` Last seen: ${moment(workers[0].lastSeenAt)}.`}
+            </small>
+          </div>
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <p className="card-note">Nothing is being made.</p>
+      ) : (
+        <ul className="rows">
+          {shown.map((j) => (
+            <JobRow
+              key={j.stepId ?? j.scanId ?? j.styleRunId ?? j.takeId}
+              job={j}
+              channel={channels.find((c) => c.id === j.channelId)}
+              workers={state}
+            />
+          ))}
+        </ul>
+      )}
+      {more > 0 && <p className="card-more">{more} more in line</p>}
+    </Card>
+  );
+}
+
+/** The steps of the work, not its news: the Activity page has them all. */
+const ROUTINE: ReadonlySet<EventType> = new Set([
+  "job_started",
+  "attempt_failed",
+  "step_auto_approved",
+  "step_mode_changed",
+  "scan_started",
+  "style_started",
+  "style_attempt_failed",
+]);
+const BAD = /failed$|^usage_limit$|_paused$|^storage_high$/;
+function toneOf(e: StudioEvent): string {
+  if (BAD.test(e.type)) return "recent-bad";
+  return e.actor === "owner" ? "recent-you" : "recent-ok";
+}
+
+function Recent({ channelId }: { channelId: string | undefined }) {
+  const api = useApi();
+  const { data, error } = useQuery({
+    queryKey: ["events", "latest", channelId ?? null],
+    queryFn: () => api.events({ channelId, limit: 50 }),
+    refetchInterval: REFRESH_MS,
+  });
+  const events = data?.events
+    .filter((e) => !ROUTINE.has(e.type))
+    .slice(0, LATEST);
+  return (
+    <Card
+      title="Recent"
+      action={
+        <Link
+          className="btn ghost sm"
+          to="/activity"
+          search={channelId ? { channel: channelId } : {}}
+        >
+          See all
+        </Link>
+      }
+    >
+      {error && (
+        <p className="card-note" role="alert">
+          The activity could not be loaded.
+        </p>
+      )}
+      {events?.length === 0 && (
+        <p className="card-note">Nothing has happened yet.</p>
+      )}
+      <ul className="recent">
+        {events?.map((e) => (
+          <li key={e.id}>
+            <EventLink event={e} className="event">
+              <i className={toneOf(e)} />
+              <span className="event-text">
+                <span>{sentence(e)}</span>
+                <small>{e.videoTitle ?? e.channelName}</small>
+              </span>
+              <time dateTime={e.at}>{shortMoment(e.at)}</time>
+            </EventLink>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** Nothing to decide: what is being made, or what to start next. */
+function Calm({
+  job,
+  channels,
+}: {
+  job: ActiveJob | undefined;
+  channels: readonly ChannelSummary[];
+}) {
+  const workers = workersState(useStatus().data);
+  if (!job?.stepId) return <Quiet channels={channels} />;
+  const order = channels.find((c) => c.id === job.channelId)?.agentOrder;
+  const sleeps = job.state === "paused" ? "limit" : "queued";
+  return (
+    <div className="calm">
+      <MakingScene
+        kind={job.kind as StepKind}
+        state={job.state === "running" ? "running" : sleeps}
+        agent={job.agent ?? order?.[0] ?? "claude-cli"}
+        from={null}
+        phase={job.phase}
+        percent={job.percent}
+      />
+      <h2>{jobWords(job, workers)}</h2>
+      <p>{job.videoTitle}. It comes here when it needs you.</p>
     </div>
   );
 }
 
-/** One video that asks for the owner, or that is finished: one click opens it. */
-function VideoRow({
-  video,
-  channel,
-  children,
+function Quiet({ channels }: { channels: readonly ChannelSummary[] }) {
+  const api = useApi();
+  const { newVideo } = useShell();
+  const lists = useQueries({
+    queries: channels.map((c) => ({
+      queryKey: ["topics", c.id],
+      queryFn: () => api.topics(c.id),
+    })),
+  });
+  const topics = lists.reduce(
+    (n, { data }) =>
+      n + (data?.topics.filter((t) => t.status === "new").length ?? 0),
+    0,
+  );
+  const [only] = channels;
+  return (
+    <div className="calm">
+      <MakingScene
+        kind="research"
+        state="queued"
+        agent="codex-cli"
+        from={null}
+        phase={null}
+        percent={null}
+      />
+      <h2>What is the next video about?</h2>
+      <p>
+        {topics > 0
+          ? `${topics} ${topics === 1 ? "topic was" : "topics were"} found for you.`
+          : "Give a topic, a page or an app."}
+      </p>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => newVideo(channels.length === 1 ? only?.id : undefined)}
+        >
+          New video
+        </button>
+        <Link className="btn" to="/topics" search={{}}>
+          See the topics
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Finished({
+  videos,
+  channels,
+  channelId,
 }: {
-  video: VideoSummary;
-  channel: string | undefined;
-  children: ReactNode;
+  videos: readonly VideoSummary[];
+  channels: readonly ChannelSummary[];
+  channelId: string | undefined;
 }) {
+  const at = (v: VideoSummary) => Date.parse(v.step?.since ?? v.createdAt);
+  const latest = [...videos].sort((a, b) => at(b) - at(a)).slice(0, FINISHED);
+  return (
+    <section aria-label="Finished">
+      <div className="finished-head">
+        <h2>Finished</h2>
+        <Link
+          to="/videos"
+          search={{ show: "done", ...(channelId && { channel: channelId }) }}
+        >
+          All finished videos
+        </Link>
+      </div>
+      {latest.length === 0 ? (
+        <p className="muted">
+          A video lands here with its file and its texts once you approved its
+          last step.
+        </p>
+      ) : (
+        <div className="finished">
+          {latest.map((v) => (
+            <Link
+              key={v.id}
+              to="/videos/$videoId"
+              params={{ videoId: v.id }}
+              title={v.title}
+            >
+              <Poster
+                video={v}
+                palette={channels.find((c) => c.id === v.channelId)?.palette}
+                large
+              />
+              <span className="title">{v.title}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Stat({
+  n,
+  label,
+  tone,
+  show,
+  channelId,
+}: {
+  n: number;
+  label: string;
+  tone: string;
+  show: Show;
+  channelId: string | undefined;
+}) {
+  const inside = (
+    <>
+      <i className={`stat-${tone}`} />
+      <b>{n}</b> {label}
+    </>
+  );
   return (
     <li>
-      <Link
-        className="row"
-        to="/videos/$videoId"
-        params={{ videoId: video.id }}
-      >
-        <span className="row-text">
-          <b>{video.title}</b>
-          <small>
-            {channel && `${channel} · `}
-            {children}
-          </small>
-        </span>
-        <span
-          className={`status status-${video.status === "done" ? "done" : video.step!.status}`}
+      {n === 0 ? (
+        <span>{inside}</span>
+      ) : (
+        <Link
+          to="/videos"
+          search={{ show, ...(channelId && { channel: channelId }) }}
         >
-          {video.status === "done"
-            ? "Done"
-            : video.step!.failure === "cancelled"
-              ? "Stopped"
-              : video.step!.status === "failed"
-                ? "Failed"
-                : "Your turn"}
-        </span>
-        <Icon name="chevron" size={13} />
-      </Link>
+          {inside}
+        </Link>
+      )}
     </li>
   );
 }
 
-const WORKER_TEXT: Record<WorkerStatus["state"], string> = {
-  busy: "Working on a job",
-  idle: "Ready for the next job",
-  offline: "Not connected: jobs wait until it is back",
-};
-
-function Workers({ workers }: { workers: readonly WorkerStatus[] }) {
-  // One that left matters only when no other is connected.
-  const connected = workers.filter((w) => w.state !== "offline");
-  const shown = connected.length > 0 ? connected : workers.slice(0, 1);
-  if (shown.length === 0)
+function ChannelFilter({
+  channels,
+  value,
+}: {
+  channels: readonly ChannelSummary[];
+  value: string | undefined;
+}) {
+  const navigate = useNavigate();
+  if (channels.length < 2) return null;
+  const options = [
+    ["", "All channels"] as const,
+    ...channels.map((c) => [c.id, c.name] as const),
+  ];
+  const pick = (channel: string) =>
+    void navigate({ to: "/inbox", search: channel ? { channel } : {} });
+  if (channels.length <= SIDE_BY_SIDE)
     return (
-      <p className="card-note">
-        No worker has connected yet. Jobs wait until one does.
-      </p>
+      <Segmented
+        label="Channel"
+        value={value ?? ""}
+        options={options}
+        onChange={pick}
+      />
     );
   return (
-    <ul className="rows">
-      {shown.map((w) => (
-        <li key={w.id} className="row">
-          <span className={`dot dot-${w.state}`} />
-          <span className="row-text">
-            <b>{workerName(w)}</b>
-            <small>
-              {WORKER_TEXT[w.state]}
-              {w.state === "offline" && ` (last seen ${moment(w.lastSeenAt)})`}
-            </small>
-          </span>
-          {w.commit && (
-            <span className="muted mono" title="The version it runs">
-              {w.commit.slice(0, 7)}
-            </span>
-          )}
-        </li>
+    <select
+      className="input"
+      name="channel"
+      aria-label="Channel"
+      value={value ?? ""}
+      onChange={(e) => pick(e.target.value)}
+    >
+      {options.map(([id, name]) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
       ))}
-    </ul>
+    </select>
   );
 }
 
-/** PRD FR-UI-3: what waits for the owner, what runs, what is finished, and the worker. */
+function headline(videos: number, styles: number): string {
+  const n = videos + styles;
+  if (n === 0) return "Nothing needs you";
+  const what = styles === 0 ? "video" : "thing";
+  return n === 1 ? `1 ${what} needs you` : `${n} ${what}s need you`;
+}
+
+/** PRD FR-UI-3: what needs the owner first, then what is made, finished and new. */
 export function InboxPage() {
+  usePageHead("Inbox");
   const api = useApi();
+  const { channel } = route.useSearch();
   const status = useStatus();
   const channels = useQuery({
     queryKey: ["channels", "all"],
@@ -162,234 +690,122 @@ export function InboxPage() {
     queryFn: () => api.videos(),
     refetchInterval: REFRESH_MS,
   });
-  const events = useQuery({
-    queryKey: ["events", "latest"],
-    queryFn: () => api.events({ limit: LATEST }),
-    refetchInterval: REFRESH_MS,
-  });
-  const all = videos.data ?? [];
-  const at = (s: "waiting_owner" | "failed") =>
-    all.filter((v) => v.status === "in_progress" && v.step?.status === s);
-  const waiting = at("waiting_owner");
-  const failed = at("failed");
-  const finished = all.filter((v) => v.status === "done");
-  const jobs = status.data?.jobs ?? [];
-  const running = jobs.filter((j) => j.state === "running").length;
-  const names = new Map(channels.data?.map((c) => [c.id, c.name]));
-  const ready = videos.data && channels.data && status.data;
-  const styles = channels.data?.filter((c) => c.styleToReview) ?? [];
-  const yours = waiting.length + failed.length + styles.length;
-  const started = all.length > 0 || jobs.length > 0 || styles.length > 0;
+  if (!videos.data || !channels.data || !status.data)
+    return (
+      <section>
+        <header className="inbox-head">
+          <h1>Inbox</h1>
+        </header>
+        <QueryState
+          pending
+          shape="inbox"
+          error={videos.error ?? channels.error ?? status.error}
+          retry={() => {
+            void videos.refetch();
+            void channels.refetch();
+            void status.refetch();
+          }}
+        />
+      </section>
+    );
 
+  const live = channels.data.filter((c) => !c.archivedAt);
+  // An address can name a channel that is gone: then the page shows them all.
+  const only = channels.data.find((c) => c.id === channel)?.id;
+  const mine = (id: string | null) => !only || id === only;
+  const all = videos.data.filter((v) => mine(v.channelId));
+  const jobs = status.data.jobs.filter((j) => mine(j.channelId));
+  const styles = channels.data.filter((c) => c.styleToReview && mine(c.id));
+  const waiting = all
+    .filter((v): v is AtStep => v.step !== null && needsYou(v))
+    .sort(urgent);
+  const done = all.filter((v) => v.status === "done");
+  const queued = jobs.filter((j) => j.state === "queued").length;
+  const channelOf = (v: VideoSummary) =>
+    channels.data.find((c) => c.id === v.channelId);
+  const empty =
+    videos.data.length === 0 &&
+    status.data.jobs.length === 0 &&
+    !channels.data.some((c) => c.styleToReview);
+  if (empty)
+    return (
+      <section>
+        <header className="inbox-head">
+          <h1>Inbox</h1>
+        </header>
+        <FirstVideo channels={channels.data} />
+      </section>
+    );
+
+  const [first, ...others] = waiting;
+  const styleRows = first ? styles : styles.slice(1);
   return (
     <section>
-      <PageHead title="Inbox">
-        {!ready
-          ? "What needs you, what runs, and what is finished."
-          : yours > 0
-            ? `${styles.length > 0 ? plural(yours, "thing needs", "things need") : plural(yours, "video needs", "videos need")} you. Open one, check it and decide; the rest runs by itself.`
-            : jobs.length > 0
-              ? "Nothing needs you right now. The studio is working."
-              : "Nothing needs you right now, and nothing is running."}
-      </PageHead>
-      <QueryState
-        pending={!ready}
-        shape="inbox"
-        error={videos.error ?? channels.error ?? status.error}
-        retry={() => {
-          void videos.refetch();
-          void channels.refetch();
-          void status.refetch();
-        }}
-      />
-      {ready && !started && <FirstVideo channels={channels.data} />}
-      {ready && started && (
-        <>
-          <dl className="metrics">
-            <Metric
-              icon="eye"
-              label="Waiting for you"
-              value={waiting.length + styles.length}
-              unit={waiting.length + styles.length === 1 ? "gate" : "gates"}
-            />
-            <Metric
-              icon="alert"
-              label="Failed or stopped"
-              value={failed.length}
-              unit="to start again"
-            />
-            <Metric
-              icon="bolt"
-              label="Running"
-              value={running}
-              unit={`+ ${jobs.length - running} waiting`}
-            />
-            <Metric
-              icon="check"
-              label="Finished"
-              value={finished.length}
-              unit={finished.length === 1 ? "video" : "videos"}
-            />
-          </dl>
-          <div className="columns">
-            <div>
-              <Card title="Needs you" count={yours}>
-                {yours === 0 ? (
-                  <p className="card-note">Every gate is clear.</p>
-                ) : (
-                  <ul className="rows">
-                    {styles.map((c) => (
-                      <li key={c.id}>
-                        <Link
-                          className="row"
-                          to="/channels/$channelId"
-                          params={{ channelId: c.id }}
-                          search={{ tab: "references" }}
-                        >
-                          <span className="row-text">
-                            <b>{c.name}</b>
-                            <small>
-                              A STYLE.md from its references is ready for your
-                              review
-                            </small>
-                          </span>
-                          <span className="status status-waiting_owner">
-                            Your turn
-                          </span>
-                          <Icon name="chevron" size={13} />
-                        </Link>
-                      </li>
-                    ))}
-                    {[...failed, ...waiting].map((v) => (
-                      <VideoRow
-                        key={v.id}
-                        video={v}
-                        channel={names.get(v.channelId)}
-                      >
-                        {STEP_LABELS[v.step!.kind]} v{v.step!.version}
-                        {v.step!.failure
-                          ? `: ${FAILURE_LABELS[v.step!.failure]}`
-                          : v.step!.status === "failed"
-                            ? " failed"
-                            : " is ready for your review"}
-                      </VideoRow>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-              <Card title="In progress" count={jobs.length}>
-                {jobs.length === 0 ? (
-                  <p className="card-note">No job is running or waiting.</p>
-                ) : (
-                  <ul className="rows">
-                    {jobs.map((j) => (
-                      <li
-                        key={j.stepId ?? j.scanId ?? j.styleRunId ?? j.takeId}
-                        className="row row-job"
-                      >
-                        <span className="row-who">
-                          <JobFace
-                            job={j}
-                            channel={channels.data.find(
-                              (c) => c.id === j.channelId,
-                            )}
-                          />
-                          <span className="row-text">
-                            <b>
-                              {j.videoId ? (
-                                <Link
-                                  to="/videos/$videoId"
-                                  params={{ videoId: j.videoId }}
-                                >
-                                  {j.videoTitle}
-                                </Link>
-                              ) : j.styleRunId ? (
-                                <Link
-                                  to="/channels/$channelId"
-                                  params={{ channelId: j.channelId! }}
-                                  search={{ tab: "references" }}
-                                >
-                                  STYLE.md for {j.channelName}
-                                </Link>
-                              ) : j.channelId ? (
-                                <Link
-                                  to="/topics"
-                                  search={{ channel: j.channelId }}
-                                >
-                                  Topics for {j.channelName}
-                                </Link>
-                              ) : (
-                                <Link to="/voices">Voices</Link>
-                              )}
-                            </b>
-                            <small>
-                              {j.channelName && `${j.channelName} · `}
-                              {jobName(j)}
-                              {(j.stepVersion ?? 1) > 1 && ` v${j.stepVersion}`}
-                            </small>
-                          </span>
-                        </span>
-                        <JobLine job={j} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-              <Card
-                title="Finished"
-                count={finished.length}
-                action={
-                  <Link className="btn ghost sm" to="/videos" search={{}}>
-                    All videos
-                  </Link>
-                }
-              >
-                {finished.length === 0 ? (
-                  <p className="card-note">
-                    A video lands here with its file and its texts once you
-                    approved its last step.
-                  </p>
-                ) : (
-                  <ul className="rows">
-                    {finished.slice(0, FINISHED).map((v) => (
-                      <VideoRow
-                        key={v.id}
-                        video={v}
-                        channel={names.get(v.channelId)}
-                      >
-                        Ready to publish
-                      </VideoRow>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            </div>
-            <div>
-              <Card title="Worker">
-                <Workers workers={status.data.workers} />
-              </Card>
-              <Card
-                title="Latest activity"
-                action={
-                  <Link className="btn ghost sm" to="/activity" search={{}}>
-                    See all
-                  </Link>
-                }
-              >
-                {events.data?.events.length === 0 && (
-                  <p className="card-note">Nothing has happened yet.</p>
-                )}
-                {events.error && (
-                  <p className="card-note" role="alert">
-                    The activity could not be loaded.
-                  </p>
-                )}
-                <EventList events={events.data?.events ?? []} />
-              </Card>
-            </div>
-          </div>
-        </>
-      )}
+      <header className="inbox-head">
+        <div>
+          <h1>{headline(waiting.length, styles.length)}</h1>
+          <ul className="stats">
+            {(
+              [
+                [jobs.length - queued, "being made", "running", "in_progress"],
+                [queued, "in line", "queued", "in_progress"],
+                [
+                  waiting.filter(failed).length,
+                  "failed",
+                  "failed",
+                  "needs_you",
+                ],
+                [done.length, "finished", "done", "done"],
+              ] as const
+            ).map(([n, label, tone, show]) => (
+              <Stat
+                key={label}
+                n={n}
+                label={label}
+                tone={tone}
+                show={show}
+                channelId={only}
+              />
+            ))}
+          </ul>
+        </div>
+        <ChannelFilter channels={live} value={only} />
+      </header>
+      <div className="inbox-cols">
+        <div>
+          <section aria-label="Needs you">
+            {first ? (
+              <Next video={first} channel={channelOf(first)} />
+            ) : styles[0] ? (
+              <StyleNext channel={styles[0]} />
+            ) : (
+              <Calm
+                job={jobs.find((j) => j.stepId !== null)}
+                channels={live.filter((c) => mine(c.id))}
+              />
+            )}
+            {others.length + styleRows.length > 0 && (
+              <ul className="rows boxed">
+                {others.map((v) => (
+                  <WaitingRow key={v.id} video={v} channel={channelOf(v)} />
+                ))}
+                {styleRows.map((c) => (
+                  <StyleRow key={c.id} channel={c} />
+                ))}
+              </ul>
+            )}
+          </section>
+          <Finished videos={done} channels={channels.data} channelId={only} />
+        </div>
+        <div>
+          <BeingMade
+            jobs={jobs}
+            channels={channels.data}
+            workers={status.data.workers}
+          />
+          <Recent channelId={only} />
+        </div>
+      </div>
     </section>
   );
 }

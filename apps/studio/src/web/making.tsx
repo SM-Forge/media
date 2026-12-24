@@ -58,7 +58,7 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
     ],
   };
 
-const FAILED: Record<NonNullable<Step["failure"]>["reason"], string> = {
+export const FAILED: Record<NonNullable<Step["failure"]>["reason"], string> = {
   usage_limit: "Every agent reached its usage limit.",
   invalid_output: "The answer did not follow the rules, each time it tried.",
   timeout: "It took too long, each time it tried.",
