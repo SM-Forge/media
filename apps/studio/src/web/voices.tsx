@@ -47,7 +47,7 @@ import { takeKey, TakeList, TryLine, useTakes } from "./voice-takes.js";
 const newRoute = getRouteApi("/voices/new");
 const voiceRoute = getRouteApi("/voices/$voiceId");
 
-function useVoices() {
+export function useVoices() {
   const api = useApi();
   return useQuery({ queryKey: ["voices"], queryFn: api.voices });
 }
@@ -412,6 +412,9 @@ function Lab({
             </small>
           </div>
           <div className="actions">
+            <Link className="btn ghost sm" to="/voices/blind-test">
+              Blind test
+            </Link>
             {voice && dirty && (
               <button
                 type="button"
@@ -763,7 +766,7 @@ function NameDialog({
 }
 
 /** Gives a version to a channel of its language (FR-VO-8). */
-function UseDialog({
+export function UseDialog({
   voice,
   version,
   onClose,

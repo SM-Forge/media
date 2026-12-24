@@ -2766,3 +2766,73 @@ input[type="range"] {
   color: var(--fg-3);
   font-size: 12px;
 }
+
+/* ── Blind test ── */
+.blind {
+  max-width: 720px;
+}
+.blind > .card {
+  margin: 16px 0;
+}
+.blind .card-head .muted {
+  margin-left: auto;
+}
+.blind-more {
+  padding: 12px 16px;
+  border-top: 1px dashed var(--line-2);
+}
+.blind-lines {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  list-style: none;
+}
+.blind-lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.blind-lines input {
+  flex: 1;
+  min-width: 0;
+}
+.ab {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ab > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+  font-size: 18px;
+}
+.ab .played {
+  flex: 1;
+  margin: 0;
+}
+.ab-votes {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.ab-votes .btn {
+  justify-content: center;
+  width: 100%;
+}
+.blind-round .row-text b {
+  white-space: normal;
+}
+.blind-who {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 96px;
+  text-align: center;
+}

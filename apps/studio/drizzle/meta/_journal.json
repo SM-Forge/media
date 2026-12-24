@@ -78,6 +78,13 @@
       "when": 1798115141108,
       "tag": "0010_voice_samples",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798116352262,
+      "tag": "0011_blind_test",
+      "breakpoints": true
     }
   ]
 }
