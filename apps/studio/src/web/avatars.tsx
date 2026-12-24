@@ -22,7 +22,6 @@ import {
 } from "@tanstack/react-router";
 import type { PlayerRef } from "@remotion/player";
 import {
-  lazy,
   Suspense,
   useDeferredValue,
   useEffect,
@@ -67,17 +66,18 @@ import {
   usePageHead,
   useUi,
 } from "./ui.js";
+import { lazyPart } from "./update.js";
 
 // The avatar designer (PRD FR-AV-3): the channels on the left, the presenter
 // alive in the middle, its look and its versions on the right.
 
 const route = getRouteApi("/avatars/$channelId");
 
-const LiveAvatar = lazy(() =>
-  import("./avatar-stage.js").then((m) => ({ default: m.LiveAvatar })),
+const LiveAvatar = lazyPart(() =>
+  import("./avatar-stage.js").then((m) => m.LiveAvatar),
 );
-const LazyStill = lazy(() =>
-  import("./avatar-stage.js").then((m) => ({ default: m.StillAvatar })),
+const LazyStill = lazyPart(() =>
+  import("./avatar-stage.js").then((m) => m.StillAvatar),
 );
 function Still(props: { look: AvatarLook } & Partial<Act>) {
   return (

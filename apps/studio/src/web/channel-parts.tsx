@@ -12,7 +12,7 @@ import {
   type VoiceConfig,
 } from "@media/schema";
 import { useMutation } from "@tanstack/react-query";
-import { lazy, Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { useAssetUrl } from "./assets.js";
 import {
@@ -29,6 +29,7 @@ import { Icon } from "./icons.js";
 import { AGENT_LABELS, SOURCE_LABELS, STEP_ICONS } from "./labels.js";
 import { QueryState } from "./status.js";
 import { Segmented } from "./ui.js";
+import { lazyPart } from "./update.js";
 import { draftOf, settingsLine, speakerLine } from "./voice-draft.js";
 import { LibraryPicker } from "./voice-speaker.js";
 import { useTakes } from "./voice-takes.js";
@@ -351,8 +352,10 @@ export function LogoField({
 }
 
 // With Remotion and the scenes, in the chunk the preview uses.
-const Still = lazy(() =>
-  import("./scene-catalogue.js").then((m) => ({ default: m.BrandStill })),
+const Still = lazyPart(
+  () => import("./scene-catalogue.js").then((m) => m.BrandStill),
+  // The wizard and the settings around it hold a draft.
+  { keep: true },
 );
 /** A frame of a video with these settings, as they are changed. */
 export function BrandPreview({

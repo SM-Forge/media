@@ -7,17 +7,18 @@ import {
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon, type IconName } from "./icons.js";
 import { QueryState } from "./status.js";
 import { EmptyState, Modal, PageHead, useUi } from "./ui.js";
+import { lazyPart } from "./update.js";
 
 const route = getRouteApi("/library");
 // With Remotion and the scenes, in the chunk the preview uses.
-const SceneCatalogue = lazy(() =>
-  import("./scene-catalogue.js").then((m) => ({ default: m.SceneCatalogue })),
+const SceneCatalogue = lazyPart(() =>
+  import("./scene-catalogue.js").then((m) => m.SceneCatalogue),
 );
 
 const KINDS = {

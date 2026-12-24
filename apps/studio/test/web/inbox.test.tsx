@@ -502,7 +502,8 @@ describe("the notification centre (FR-NT-2)", () => {
     await render(api, "/inbox");
     await until(() => expect(text()).toContain("Start with a channel."));
     await click(labelled("Notifications"));
-    expect(dialog()!.textContent).toContain("Nothing new.");
+    // Its own query: it can arrive after the page's.
+    await until(() => expect(dialog()!.textContent).toContain("Nothing new."));
   });
 });
 
