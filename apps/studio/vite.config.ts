@@ -1,10 +1,18 @@
 import { defaultClientConditions, defineConfig } from "vite";
+import { PRODUCT_NAME } from "../../packages/schema/src/product.js";
 
 // The web app (TRD §2). `npm run build` writes it to dist/web, which the
 // Studio serves from the same container as the API. `npm run dev:web` serves
 // it with hot reload and forwards /api to a Studio on port 8080.
 export default defineConfig({
   resolve: { conditions: ["source", ...defaultClientConditions] },
+  plugins: [
+    {
+      name: "product-name",
+      transformIndexHtml: (html) =>
+        html.replaceAll("%PRODUCT_NAME%", PRODUCT_NAME),
+    },
+  ],
   oxc: { jsx: { runtime: "automatic" } },
   build: {
     outDir: "dist/web",

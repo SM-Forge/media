@@ -51,6 +51,7 @@ function PostText({
       <pre aria-label={label}>{text}</pre>
       <button
         type="button"
+        className="btn"
         onClick={() =>
           void navigator.clipboard.writeText(text).then(() => setCopied(true))
         }

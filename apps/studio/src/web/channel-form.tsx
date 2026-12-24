@@ -361,6 +361,7 @@ export function ChannelForm({
               <Logo assetId={value.brandKit.logoAssetId} />
               <button
                 type="button"
+                className="btn"
                 onClick={() => setBrand({ logoAssetId: null })}
               >
                 Remove logo
@@ -538,6 +539,7 @@ export function ChannelForm({
               </span>
               <button
                 type="button"
+                className="btn"
                 onClick={() =>
                   set({
                     avatar: avatarFromSeed(
@@ -626,7 +628,11 @@ export function ChannelForm({
       </fieldset>
 
       <Problems error={localError ?? error} />
-      <button type="submit" disabled={pending || uploading}>
+      <button
+        type="submit"
+        className="btn primary"
+        disabled={pending || uploading}
+      >
         {pending ? "Saving…" : submitLabel}
       </button>
     </form>

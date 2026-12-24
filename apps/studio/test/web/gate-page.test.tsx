@@ -220,6 +220,10 @@ test("reject ends the video with its reason", async () => {
   await until(() => expect(button("Reject video")).toBeTruthy());
   await type(field("reason"), "Off topic.");
   await click(button("Reject video"));
+  await click(button("Cancel"));
+  expect((await api.video(id)).status).toBe("in_progress");
+  await click(button("Reject video"));
+  await click(button("Yes, reject it"));
   await until(() => expect(text()).toContain("Rejected: Off topic."));
   expect(text()).not.toContain("your review");
   expect((await api.video(id)).status).toBe("rejected");

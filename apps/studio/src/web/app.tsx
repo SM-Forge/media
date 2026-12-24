@@ -1,77 +1,52 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Link,
-  Outlet,
   RouterProvider,
   createRootRoute,
   createRoute,
   createRouter,
   redirect,
+  type ErrorComponentProps,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { useState } from "react";
 import { ApiContext, type StudioApi } from "./api.js";
 import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
 import { LibraryPage } from "./library.js";
 import { SettingsPage } from "./settings.js";
+import { Layout } from "./shell.js";
 import { TopicsPage } from "./topics.js";
+import { PageHead, UiProvider } from "./ui.js";
 import { VideoPage } from "./video.js";
 import { VideosPage } from "./videos.js";
-
-function Layout() {
-  return (
-    <>
-      <header>
-        <span className="brand">Media Studio</span>
-        <nav aria-label="Main">
-          <Link
-            to="/channels"
-            search={{}}
-            activeOptions={{ exact: true }}
-            activeProps={{ "aria-current": "page" }}
-          >
-            Channels
-          </Link>
-          <Link
-            to="/videos"
-            search={{ channel: undefined }}
-            activeProps={{ "aria-current": "page" }}
-          >
-            Videos
-          </Link>
-          <Link
-            to="/topics"
-            search={{ channel: undefined }}
-            activeProps={{ "aria-current": "page" }}
-          >
-            Topics
-          </Link>
-          <Link
-            to="/library"
-            search={{}}
-            activeProps={{ "aria-current": "page" }}
-          >
-            Library
-          </Link>
-          <Link to="/settings" activeProps={{ "aria-current": "page" }}>
-            Settings
-          </Link>
-        </nav>
-      </header>
-      <main>
-        <Outlet />
-      </main>
-    </>
-  );
-}
 
 function NotFound() {
   return (
     <section>
-      <h1>Page not found</h1>
-      <Link to="/channels" search={{}}>
+      <PageHead title="Page not found">
+        The address is wrong, or what it showed was deleted.
+      </PageHead>
+      <Link className="btn" to="/channels" search={{}}>
         Back to the channels
       </Link>
+    </section>
+  );
+}
+
+/** A page that breaks keeps the menu, so the owner can go elsewhere. */
+function PageError({ error, reset }: ErrorComponentProps) {
+  return (
+    <section>
+      <PageHead title="This page stopped working">
+        Nothing was changed. Try again, or open another page.
+      </PageHead>
+      <p role="alert" className="error">
+        {error instanceof Error ? error.message : String(error)}
+      </p>
+      <button type="button" className="btn" onClick={reset}>
+        Try again
+      </button>
     </section>
   );
 }
@@ -161,7 +136,11 @@ const routeTree = rootRoute.addChildren([
 
 /** The browser uses its own history; tests pass a memory history. */
 export function createStudioRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, history });
+  return createRouter({
+    routeTree,
+    history,
+    defaultErrorComponent: PageError,
+  });
 }
 
 declare module "@tanstack/react-router" {
@@ -179,10 +158,13 @@ export function App({
   queryClient?: QueryClient;
   history?: RouterHistory;
 }) {
+  const [router] = useState(() => createStudioRouter(history));
   return (
     <ApiContext.Provider value={api}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={createStudioRouter(history)} />
+        <UiProvider>
+          <RouterProvider router={router} />
+        </UiProvider>
       </QueryClientProvider>
     </ApiContext.Provider>
   );

@@ -2,6 +2,7 @@ import {
   COMMERCIAL_LICENCE_KINDS,
   LICENCES,
   LibraryItemKind,
+  type LibraryItem,
   type LibraryItemInput,
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { QueryState } from "./status.js";
+import { EmptyState, PageHead, useUi } from "./ui.js";
 
 const route = getRouteApi("/library");
 const KINDS = LibraryItemKind.options;
@@ -180,7 +182,7 @@ function AddItem({ channelId }: { channelId?: string }) {
         </label>
       </fieldset>
       <Problems error={add.error} />
-      <button type="submit" disabled={add.isPending}>
+      <button type="submit" className="btn primary" disabled={add.isPending}>
         {add.isPending ? "Adding…" : "Add the item"}
       </button>
     </form>
@@ -192,6 +194,7 @@ export function LibraryPage() {
   const { channel } = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { confirm } = useUi();
   const query = { channelId: channel };
   const channels = useQuery({
     queryKey: ["channels", "live"],
@@ -210,13 +213,27 @@ export function LibraryPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["library"] }),
   });
   const inUse = new Set(used.data?.map((i) => i.id));
+  const askToDelete = async (item: LibraryItem) => {
+    const yes = await confirm({
+      title: `Delete ${item.key}@${item.version}?`,
+      body: "It is deleted for good, and videos that use this version cannot be rendered again.",
+      confirm: "Delete the item",
+      danger: true,
+    });
+    if (yes) remove.mutate(item.id);
+  };
 
   return (
     <section>
-      <h1>Library</h1>
-      <label>
+      <PageHead title="Library">
+        What videos are made of: scenes, fonts, icons, music, sounds, caption
+        styles, palettes and prompts. A channel&apos;s own item replaces the
+        global one with the same key.
+      </PageHead>
+      <label className="toolbar">
         Seen from{" "}
         <select
+          className="input"
           name="channel"
           value={channel ?? ""}
           onChange={(e) =>
@@ -234,9 +251,18 @@ export function LibraryPage() {
           ))}
         </select>
       </label>
-      <QueryState pending={items.isPending} error={items.error} />
+      <QueryState
+        pending={items.isPending}
+        error={items.error}
+        retry={items.refetch}
+      />
       <Problems error={remove.error} />
-      {items.data?.length === 0 && <p>No items yet.</p>}
+      {items.data?.length === 0 && (
+        <EmptyState icon="layers" title="No items yet.">
+          Add the first one with the form below. Items that need a file, such as
+          music, are uploaded with it.
+        </EmptyState>
+      )}
       {items.data && items.data.length > 0 && (
         <table>
           <thead>
@@ -264,15 +290,9 @@ export function LibraryPage() {
                 <td>
                   <button
                     type="button"
+                    className="btn"
                     aria-label={`Delete ${i.kind} ${i.key}@${i.version}`}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Delete ${i.key}@${i.version}? Videos that use this version cannot be rendered again.`,
-                        )
-                      )
-                        remove.mutate(i.id);
-                    }}
+                    onClick={() => void askToDelete(i)}
                   >
                     Delete
                   </button>

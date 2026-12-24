@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useApi } from "./api.js";
 import { ChannelForm, NEW_CHANNEL, Problems } from "./channel-form.js";
 import { QueryState } from "./status.js";
+import { PageHead, useUi } from "./ui.js";
 
 const route = getRouteApi("/channels/$channelId");
 
@@ -24,7 +25,10 @@ export function NewChannelPage() {
   });
   return (
     <section>
-      <h1>New channel</h1>
+      <PageHead title="New channel">
+        Only the name, the slug and the CTA keyword are needed now. You can
+        change everything else later; the slug stays.
+      </PageHead>
       <ChannelForm
         initial={NEW_CHANNEL}
         submitLabel="Create the channel"
@@ -41,6 +45,7 @@ export function ChannelPage() {
   const { channelId } = route.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { confirm, toast } = useUi();
   const [saved, setSaved] = useState(false);
   const channel = useQuery({
     queryKey: ["channel", channelId],
@@ -60,7 +65,16 @@ export function ChannelPage() {
   });
   const archive = useMutation({
     mutationFn: (archived: boolean) => api.setArchived(channelId, archived),
-    onSuccess: refresh,
+    onSuccess: async (_, archived) => {
+      toast({
+        text: archived ? "Channel archived" : "Channel restored",
+        detail: archived
+          ? "It is hidden from the lists; its videos stay"
+          : "It is back in the lists",
+        action: { label: "Undo", run: () => archive.mutate(!archived) },
+      });
+      await refresh();
+    },
   });
   const remove = useMutation({
     mutationFn: () => api.deleteChannel(channelId),
@@ -74,52 +88,65 @@ export function ChannelPage() {
   if (!channel.data)
     return (
       <section>
-        <h1>Channel</h1>
-        <QueryState pending={channel.isPending} error={channel.error} />
+        <PageHead title="Channel" />
+        <QueryState
+          pending={channel.isPending}
+          error={channel.error}
+          retry={channel.refetch}
+        />
       </section>
     );
   const { id, archivedAt, ...settings } = channel.data;
+  const askToDelete = async () => {
+    const yes = await confirm({
+      title: `Delete ${settings.name}?`,
+      body: "It is deleted for good. Export it first: the archive is the only backup.",
+      confirm: "Delete the channel",
+      danger: true,
+    });
+    if (yes) remove.mutate();
+  };
   return (
     <section>
-      <h1>
-        {settings.name}
-        {archivedAt && <span className="muted"> (archived)</span>}
-      </h1>
-      <p className="actions">
-        <Link to="/videos" search={{ channel: id }}>
-          Videos
-        </Link>
-        <Link to="/topics" search={{ channel: id }}>
-          Topics
-        </Link>
-        <a href={api.exportUrl(id)} download>
-          Export
-        </a>
-        <button
-          type="button"
-          disabled={archive.isPending}
-          onClick={() => archive.mutate(!archivedAt)}
-        >
-          {archivedAt ? "Restore" : "Archive"}
-        </button>
-        {archivedAt && (
-          <button
-            type="button"
-            className="danger"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Delete ${settings.name} for good? Export it first: the archive is the only backup.`,
-                )
-              )
-                remove.mutate();
-            }}
-          >
-            Delete
-          </button>
-        )}
-      </p>
+      <PageHead
+        title={settings.name}
+        note={archivedAt ? "(archived)" : undefined}
+        actions={
+          <>
+            <Link className="btn" to="/videos" search={{ channel: id }}>
+              Videos
+            </Link>
+            <Link className="btn" to="/topics" search={{ channel: id }}>
+              Topics
+            </Link>
+            <a className="btn" href={api.exportUrl(id)} download>
+              Export
+            </a>
+            <button
+              type="button"
+              className="btn"
+              disabled={archive.isPending}
+              onClick={() => archive.mutate(!archivedAt)}
+            >
+              {archivedAt ? "Restore" : "Archive"}
+            </button>
+            {archivedAt && (
+              <button
+                type="button"
+                className="btn danger"
+                disabled={remove.isPending}
+                onClick={() => void askToDelete()}
+              >
+                Delete
+              </button>
+            )}
+          </>
+        }
+      >
+        {archivedAt
+          ? "This channel is archived: restore it to make videos for it again."
+          : "Everything the studio follows for this channel's videos. A change applies to the steps that run after you save."}
+      </PageHead>
       <Problems error={archive.error ?? remove.error} />
       <ChannelForm
         key={id}

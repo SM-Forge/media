@@ -1,0 +1,208 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useApi } from "./api.js";
+import { useGlobalAuto } from "./global-auto.js";
+import { Icon, type IconName } from "./icons.js";
+import { PAGES } from "./pages.js";
+import { setTheme, useTheme } from "./theme.js";
+import { Modal } from "./ui.js";
+
+interface Command {
+  group: string;
+  icon: IconName;
+  text: string;
+  detail?: string;
+  run: () => unknown;
+}
+
+/** Videos listed before anything is typed; typing searches them all. */
+const RECENT_VIDEOS = 4;
+
+const matches = (c: Command, words: string[]) => {
+  const haystack = `${c.text} ${c.detail ?? ""} ${c.group}`.toLowerCase();
+  return words.every((w) => haystack.includes(w));
+};
+
+/** `⌘K` (PRD FR-UI-1): every page, the main actions, the channels and the videos. */
+export function CommandPalette({
+  onClose,
+  onNewVideo,
+}: {
+  onClose: () => void;
+  onNewVideo: () => void;
+}) {
+  const api = useApi();
+  const navigate = useNavigate();
+  const id = useId();
+  const { choice, theme } = useTheme();
+  const auto = useGlobalAuto();
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const channels = useQuery({
+    queryKey: ["channels", "live"],
+    queryFn: () => api.channels(),
+  });
+  const videos = useQuery({
+    queryKey: ["videos", "all"],
+    queryFn: () => api.videos(),
+  });
+
+  const other = theme === "dark" ? "light" : "dark";
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const names = new Map(channels.data?.map((c) => [c.id, c.name]));
+  const commands: Command[] = [
+    { group: "Actions", icon: "plus", text: "New video", run: onNewVideo },
+    {
+      group: "Actions",
+      icon: "plus",
+      text: "New channel",
+      run: () => navigate({ to: "/channels/new" }),
+    },
+    ...(auto.on === undefined
+      ? []
+      : [
+          {
+            group: "Actions",
+            icon: "bolt" as const,
+            text: auto.on ? "Turn global auto off" : "Turn global auto on",
+            run: () => auto.set(!auto.on),
+          },
+        ]),
+    {
+      group: "Actions",
+      icon: other === "light" ? "sun" : "moon",
+      text: `Use the ${other} theme`,
+      run: () => setTheme(other),
+    },
+    ...(choice === "system"
+      ? []
+      : [
+          {
+            group: "Actions",
+            icon: "monitor" as const,
+            text: "Use the Mac's theme",
+            run: () => setTheme("system"),
+          },
+        ]),
+    ...PAGES.map((p) => ({
+      group: "Go to",
+      icon: p.icon,
+      text: p.label,
+      run: () => navigate({ to: p.to, search: {} }),
+    })),
+    ...(channels.data ?? []).map((c) => ({
+      group: "Channels",
+      icon: "broadcast" as const,
+      text: c.name,
+      detail: c.slug,
+      run: () =>
+        navigate({ to: "/channels/$channelId", params: { channelId: c.id } }),
+    })),
+    ...(videos.data ?? [])
+      .slice(0, words.length > 0 ? undefined : RECENT_VIDEOS)
+      .map((v) => ({
+        group: "Videos",
+        icon: "film" as const,
+        text: v.title,
+        detail: names.get(v.channelId) ?? "",
+        run: () =>
+          navigate({ to: "/videos/$videoId", params: { videoId: v.id } }),
+      })),
+  ];
+  const found = commands.filter((c) => matches(c, words));
+  const at = Math.min(picked, Math.max(0, found.length - 1));
+
+  useEffect(() => {
+    // Absent in jsdom, which has no layout.
+    list.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [at]);
+
+  const run = (command: Command | undefined) => {
+    if (!command) return;
+    onClose();
+    void command.run();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && found.length > 0) {
+      e.preventDefault();
+      setPicked((at + step + found.length) % found.length);
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      run(found[at]);
+    }
+  };
+
+  return (
+    <Modal label="Search or run" className="command" light onClose={onClose}>
+      <div className="command-in">
+        <Icon name="search" size={18} />
+        <input
+          data-autofocus
+          type="text"
+          role="combobox"
+          aria-label="Search or run"
+          aria-expanded="true"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={found[at] && `${id}-${at}`}
+          autoComplete="off"
+          placeholder="Type a command or search…"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPicked(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        <kbd>Esc</kbd>
+      </div>
+      <div
+        ref={list}
+        id={`${id}-list`}
+        className="command-list"
+        role="listbox"
+        aria-label="Results"
+      >
+        {found.map((c, i) => (
+          <div key={`${c.group}-${i}`} role="presentation">
+            {c.group !== found[i - 1]?.group && (
+              <div className="command-group" role="presentation">
+                {c.group}
+              </div>
+            )}
+            <div
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === at}
+              className="command-it"
+              onMouseMove={() => setPicked(i)}
+              onClick={() => run(c)}
+            >
+              <Icon name={c.icon} />
+              <span>{c.text}</span>
+              {c.detail && <small>{c.detail}</small>}
+            </div>
+          </div>
+        ))}
+      </div>
+      {found.length === 0 && (
+        <p className="command-none" role="status">
+          Nothing found for “{query}”.
+        </p>
+      )}
+      <div className="command-foot">
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> choose
+        </span>
+        <span>
+          <kbd>↵</kbd> open
+        </span>
+      </div>
+    </Modal>
+  );
+}

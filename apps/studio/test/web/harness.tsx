@@ -94,6 +94,26 @@ export const button = (label: string) =>
 export const alert = () =>
   page().container.querySelector('[role="alert"]')?.textContent;
 
+export const dialog = () =>
+  page().container.querySelector('[aria-modal="true"]');
+
+/** A key press where the focus is, as the browser sends it. */
+export async function press(
+  key: string,
+  init: KeyboardEventInit = {},
+): Promise<void> {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  });
+}
+
 export async function click(
   element: Element | null | undefined,
 ): Promise<void> {
