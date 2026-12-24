@@ -33,8 +33,12 @@ owner.
   T6; AR-2 closed, TRD §10.2). Never run a worker in the owner's account. Live
   web access stays this narrow: research agents may fetch and search the web,
   with no shell or write tool; worker code may fetch a channel's public trend
-  sources (V11-01), and the agent that scores them gets no tools. Everything
-  else processes trusted inputs only. Until CP-1, use the stand-ins: MinIO,
+  sources (V11-01), and the agent that scores them gets no tools; worker code
+  may also open the public pages the research names and download images and
+  videos from them (V12-22), within the owner's limits of 2026-12-24: public
+  addresses only, never a private network; images, videos and page pictures
+  only, with a size limit; a fresh, empty browser each time, with no account.
+  Everything else processes trusted inputs only. Until CP-1, use the stand-ins: MinIO,
   dev defaults, stock voices, the sandbox channel, recorded fixtures.
 
 ## How work flows
