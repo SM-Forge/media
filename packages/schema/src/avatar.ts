@@ -111,9 +111,10 @@ export const AvatarLook = z.strictObject({
    */
   style: z.enum(["flat", "rich"]).optional(),
   /**
-   * The dots behind the presenter in the rich style. The owner had them taken
-   * out (#189): the designer sets false. A rich look stored before has none
-   * of this, and keeps its dots, so its videos render as they did (ADR-M3).
+   * The rich style's dots: the halo behind the presenter, and the shade under
+   * the chin and on the clothes. The owner had them taken out (#189, #193):
+   * the designer sets false. A rich look stored before has none of this, and
+   * keeps its dots, so its videos render as they did (ADR-M3).
    */
   halo: z.boolean().optional(),
   /*
