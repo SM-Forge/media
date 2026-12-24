@@ -182,6 +182,8 @@ export const ScriptOutput = z
         z.strictObject({
           kind: z.enum(SECTION_KINDS),
           text: z.string().min(1),
+          /** How to say each sentence, in order (FR-VO-10); none in a script from before V12-21. */
+          moods: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
         }),
       )
       .min(1),

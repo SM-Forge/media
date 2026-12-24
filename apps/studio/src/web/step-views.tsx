@@ -8,6 +8,7 @@ import {
   StoryboardInput,
   type StoryboardOutput,
   type TopicOutput,
+  libraryVoice,
   VOICE_TARGETS,
   type VoiceConfig,
   VoiceInput,
@@ -269,7 +270,14 @@ export function ScriptView({
               <span className={`section-kind kind-${s.kind}`}>
                 {SECTION_LABELS[s.kind]}
               </span>
-              <p>{s.text}</p>
+              <p>
+                {s.text}
+                {s.moods && s.moods.length > 0 && (
+                  <small title="How the voice says it, when it can act">
+                    {s.moods.join(" · ")}
+                  </small>
+                )}
+              </p>
               <span className="mono" title="About when it is said">
                 {timecode(at)}
               </span>
@@ -441,7 +449,9 @@ export function StoryboardView({
 /* ── Voice ── */
 
 export const voiceName = (voice: VoiceConfig) =>
-  voice.source === "clone" ? "A cloned voice" : `Kokoro, ${voice.voice}`;
+  voice.source === "clone"
+    ? "A cloned voice"
+    : `AI voice, ${libraryVoice(voice.voice)?.name ?? voice.voice}`;
 
 /** The take: listen, follow its words (FR-VO-5), read its measurements (FR-VO-2). */
 export function VoiceView({

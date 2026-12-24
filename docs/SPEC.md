@@ -85,8 +85,8 @@ becomes its own product.
 ## Voices
 
 - **French:** your cloned voice, polished, with your own accent.
-- **English:** your voice, with better English delivery. A listening test decides
-  how far we go.
+- **English:** an AI voice that sounds human, Aiden: the script tells it how to
+  say each line. Your own voice, with better English delivery, stays available.
 - AI voices from the library are also available for any channel.
 
 ## First step: Phase 0 (tests before we build)

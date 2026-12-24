@@ -4,18 +4,18 @@ Company format: Status · Context · Decision · Alternatives · Consequences. O
 decision per file; a superseded ADR keeps its text. Platform decisions live in
 the `platform` repo. Backlog: TRD §13.
 
-| ADR     | File                                                 | Decision                                                                        | Status                  |
-| ------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------- |
-| ADR-M1  | [0001](0001-llm-through-cli-subscriptions.md)        | LLMs through the `claude` and `codex` CLIs, behind AgentRunner                  | Accepted                |
-| ADR-M2  | [0002](0002-pull-only-worker.md)                     | Pull-only worker without database access; native on the Mac, homelab K3s later  | Accepted                |
-| ADR-M3  | [0003](0003-storyboards-are-data-scenes-are-code.md) | Storyboards are data, scenes are versioned code                                 | Accepted                |
-| ADR-M4  | [0004](0004-react-for-the-studio-web.md)             | React over Angular for the Studio web UI                                        | Accepted                |
-| ADR-M5  | [0005](0005-media-in-r2.md)                          | Media in Cloudflare R2 through presigned URLs, TTL by lifecycle rules           | Accepted                |
-| ADR-M6  | [0006](0006-job-queue-in-postgres.md)                | Job queue in Postgres with pg-boss, no Redis                                    | Accepted                |
-| ADR-M7  | [0007](0007-voice-stack.md)                          | Voice stack: Kokoro for library voices, the owner's clone with Chatterbox       | Accepted (V1-27, T1/T2) |
-| ADR-M8  | [0008](0008-mono-repo.md)                            | Mono-repo with enforced boundaries and split triggers                           | Accepted                |
-| ADR-M9  | [0009](0009-local-first-stage.md)                    | Local-first stage on the owner's Mac                                            | Accepted                |
-| ADR-M10 | [0010](0010-storyboard-plan-before-voice.md)         | The storyboard step plans against the script; the voice sets the times          | Proposed (V1-16)        |
-| ADR-M11 | [0011](0011-launchd-worker-secrets.md)               | The launchd worker signs in as an Infisical machine identity on its own project | Proposed (V1-26b)       |
-| ADR-M12 | [0012](0012-real-logos-simple-icons.md)              | Real project logos from Simple Icons (CC0), a curated list                      | Accepted (V1-29c)       |
-| ADR-M13 | [0013](0013-worker-self-update.md)                   | The native worker updates itself from `main`                                    | Accepted (V12-12)       |
+| ADR     | File                                                 | Decision                                                                                           | Status                  |
+| ------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------- |
+| ADR-M1  | [0001](0001-llm-through-cli-subscriptions.md)        | LLMs through the `claude` and `codex` CLIs, behind AgentRunner                                     | Accepted                |
+| ADR-M2  | [0002](0002-pull-only-worker.md)                     | Pull-only worker without database access; native on the Mac, homelab K3s later                     | Accepted                |
+| ADR-M3  | [0003](0003-storyboards-are-data-scenes-are-code.md) | Storyboards are data, scenes are versioned code                                                    | Accepted                |
+| ADR-M4  | [0004](0004-react-for-the-studio-web.md)             | React over Angular for the Studio web UI                                                           | Accepted                |
+| ADR-M5  | [0005](0005-media-in-r2.md)                          | Media in Cloudflare R2 through presigned URLs, TTL by lifecycle rules                              | Accepted                |
+| ADR-M6  | [0006](0006-job-queue-in-postgres.md)                | Job queue in Postgres with pg-boss, no Redis                                                       | Accepted                |
+| ADR-M7  | [0007](0007-voice-stack.md)                          | Voice stack: Kokoro and Qwen3-TTS (directed) for library voices, the owner's clone with Chatterbox | Accepted (V1-27, T1/T2) |
+| ADR-M8  | [0008](0008-mono-repo.md)                            | Mono-repo with enforced boundaries and split triggers                                              | Accepted                |
+| ADR-M9  | [0009](0009-local-first-stage.md)                    | Local-first stage on the owner's Mac                                                               | Accepted                |
+| ADR-M10 | [0010](0010-storyboard-plan-before-voice.md)         | The storyboard step plans against the script; the voice sets the times                             | Proposed (V1-16)        |
+| ADR-M11 | [0011](0011-launchd-worker-secrets.md)               | The launchd worker signs in as an Infisical machine identity on its own project                    | Proposed (V1-26b)       |
+| ADR-M12 | [0012](0012-real-logos-simple-icons.md)              | Real project logos from Simple Icons (CC0), a curated list                                         | Accepted (V1-29c)       |
+| ADR-M13 | [0013](0013-worker-self-update.md)                   | The native worker updates itself from `main`                                                       | Accepted (V12-12)       |

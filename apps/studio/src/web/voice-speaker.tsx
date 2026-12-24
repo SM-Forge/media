@@ -90,6 +90,7 @@ export function WhoSpeaks({
 
 /** The ones to hear first: two of each kind. */
 const FEATURED = [
+  "aiden",
   "af_heart",
   "af_bella",
   "am_michael",
@@ -98,8 +99,8 @@ const FEATURED = [
   "bm_george",
   "ff_siwis",
 ];
-const KIND = ({ gender, accent }: LibraryVoice) =>
-  `${gender === "woman" ? "Woman" : "Man"} · ${accent}`;
+const KIND = ({ gender, accent, engine }: LibraryVoice) =>
+  `${gender === "woman" ? "Woman" : "Man"} · ${accent}${engine === "qwen3" ? " · acts each line" : ""}`;
 
 export function LibraryPicker({
   draft,
@@ -118,9 +119,13 @@ export function LibraryPicker({
   /** The preview the owner waits for. */
   const [wanted, setWanted] = useState<string | null>(null);
   const voices = LIBRARY_VOICES.filter((v) => v.language === draft.language);
-  const shown = all
+  const chosen = all
     ? voices
     : voices.filter((v) => FEATURED.includes(v.id) || v.id === draft.voice);
+  // The voice that acts comes first; the others keep their order.
+  const shown = [...chosen].sort(
+    (a, b) => Number(b.engine === "qwen3") - Number(a.engine === "qwen3"),
+  );
 
   const plain = (id: string) =>
     configOf({ ...draft, source: "library", voice: id, settings: {} });
@@ -201,7 +206,8 @@ export function LibraryPicker({
           "The free engine has one French voice."
         ) : (
           <>
-            The first time, a voice needs a few seconds before you hear it.{" "}
+            The first time, a voice needs a few seconds before you hear it;
+            Aiden, who acts, needs about half a minute.{" "}
             <button
               type="button"
               className="text-button"
@@ -501,7 +507,9 @@ function RecordingNow({
 function Delivery({ draft, change }: { draft: Draft; change: Change }) {
   const { settings } = draft;
   const base = settings.baseVoice ?? DEFAULT_VOICE_SETTINGS.baseVoice;
-  const english = LIBRARY_VOICES.filter((v) => v.language === "en");
+  const english = LIBRARY_VOICES.filter(
+    (v) => v.language === "en" && v.engine === "kokoro",
+  );
   return (
     <>
       <div className="choices" role="group" aria-label="Your accent">

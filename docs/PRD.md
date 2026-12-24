@@ -198,7 +198,10 @@ for it where §6 says so; do not build for it.
 - **FR-VO-4** MUST: on `en` channels, choose between the owner's clone
   (polished) and the owner's timbre with native English delivery. Make this
   configurable per channel. Owner decision after T1/T2 (2026-12-23, #39):
-  the default is the owner's timbre with native English delivery.
+  the default is the owner's timbre with native English delivery. Owner
+  decision for the quality pass (2026-12-24, #134): no clone for now; the
+  English voice is a library voice, directed (FR-VO-10). The clone stays
+  available.
 - **FR-VO-5** MUST: produce word-level timestamps for captions.
 - **FR-VO-6** MUST (v1.2): clone the owner's voice from the Studio. The owner
   records samples in the browser or uploads them, listens to them, and removes
@@ -219,6 +222,12 @@ for it where §6 says so; do not build for it.
 - **FR-VO-9** MUST (v1.2): a blind listening test between voices. The labels
   stay hidden until the last vote; the owner can then assign the winner to a
   channel.
+- **FR-VO-10** MUST (v1.2, #134): a directed library voice, one that sounds
+  human, with energy, and is never over-acted.
+  - The script gives each sentence a mood; the voice speaks line by line with
+    it, on top of one calm base direction.
+  - Speak each line several times. Keep the takes that say the right words,
+    then the calmest and most even one.
 
 ### 3.8 Preview, final and captions — Release v1
 
@@ -317,7 +326,8 @@ closely, except where this file says otherwise.
 ## 4. Quality requirements
 
 - **QR-1** The owner approval rate for finals SHOULD reach "post as-is" for
-  ≥ 9 out of 10 videos by the end of v1.
+  ≥ 4 out of 5 videos by the end of the quality pass (owner decision
+  2026-12-24, #134; it was 9 out of 10 by the end of v1).
 - **QR-2** Use redrawn UI mockups. MUST NOT use raw screen recordings, unless
   the owner uploads them as an asset on purpose.
 - **QR-3** Respect the channel's STYLE.md rules. A rule violation found at a
@@ -358,13 +368,13 @@ closely, except where this file says otherwise.
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                                                      |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                     |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                  |
-| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-9, FR-NT-2, FR-AV-3, `FR-UI-*`, `FR-CA-*`. CTA products (#125) and the quality pass (#134) are still to be scoped with the owner     |
-| v2      | The non-goals marked v2                                                                                                                                                                    |
+| Release | Requirements in scope                                                                                                                                                                                                                                                      |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                     |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                 |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                  |
+| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-10, FR-NT-2, FR-AV-3, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v2      | The non-goals marked v2                                                                                                                                                                                                                                                    |
 
 ## 8. Success metrics
 

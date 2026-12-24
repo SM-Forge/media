@@ -4,6 +4,7 @@ import { VoiceConfig } from "./channel.js";
 import { Id, Language } from "./common.js";
 import type { ScriptOutput } from "./steps.js";
 import { CaptionWord } from "./storyboard.js";
+import { SpokenLine } from "./voice-lines.js";
 import { settingsIssues } from "./voice-settings.js";
 
 /**
@@ -61,8 +62,20 @@ export const VoiceInput = z
     pace: Pace.optional(),
     /** Word indexes (in `text`) where a script section starts: a beat goes before each (V1-29a). */
     beats: z.array(z.number().int().positive()).optional(),
+    /** `text` in lines with their moods, for a directed voice (FR-VO-10); other voices ignore them. */
+    lines: z.array(SpokenLine).min(1).optional(),
   })
   .superRefine((input, ctx) => {
+    const flat = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+    if (
+      input.lines &&
+      flat(input.lines.map((l) => l.text).join(" ")) !== flat(input.text)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["lines"],
+        message: "the lines are not the text",
+      });
     for (const { path, message } of settingsIssues(input.voice, input.language))
       ctx.addIssue({ code: "custom", path: ["voice", ...path], message });
   });

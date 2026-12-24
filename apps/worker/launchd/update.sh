@@ -18,22 +18,24 @@ log() {
   printf '{"level":%s,"time":%s000,"msg":"self-update: %s"}\n' "$1" "$(date +%s)" "$2"
 }
 
-# `built_from`: the commit the clone's environment was last synced for.
-build() {
-  # That environment only when it changed: it is large.
-  clone=0
-  if [ -d apps/worker/clone/.venv ] &&
-    ! git diff --quiet "$built_from" HEAD -- apps/worker/clone; then
-    clone=1
+# A voice environment (the clone's, the directed voice's) that is installed
+# and changed since `built_from`, the commit it was last synced for: only
+# then, because it is large.
+sync_voice() {
+  if [ ! -d "$1/.venv" ] || git diff --quiet "$built_from" HEAD -- "$1"; then
+    return 0
   fi
+  uv sync --frozen --no-build --quiet --project "$1" &&
+    uv run --frozen --no-build --quiet --project "$1" \
+      python "$1/fetch_models.py"
+}
+
+build() {
   # As in the images: no install script of a dependency runs.
   npm ci --ignore-scripts --no-audit --no-fund --loglevel=error &&
     npm run build --silent &&
-    if [ "$clone" = 1 ]; then
-      uv sync --frozen --no-build --quiet --project apps/worker/clone &&
-        uv run --frozen --no-build --quiet --project apps/worker/clone \
-          python apps/worker/clone/fetch_models.py
-    fi
+    sync_voice apps/worker/clone &&
+    sync_voice apps/worker/directed
 }
 
 head="$(git rev-parse HEAD)"

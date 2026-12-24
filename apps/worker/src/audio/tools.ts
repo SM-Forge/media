@@ -1,5 +1,5 @@
 import { cliEnv, type Exec } from "@media/agents";
-import { JobFailure } from "../handlers.js";
+import { JobFailure, LastingFailure } from "../handlers.js";
 
 /** Variables the audio tools may need besides cliEnv's: model and package caches. Never a secret. */
 const TOOL_ENV = [
@@ -32,7 +32,16 @@ export async function runTool(
   exec: Exec,
   command: string,
   args: string[],
-  { cwd, timeoutMs }: { cwd: string; timeoutMs: number },
+  {
+    cwd,
+    timeoutMs,
+    notInstalled,
+  }: {
+    cwd: string;
+    timeoutMs: number;
+    /** The exit code that says the tool misses a part: trying again cannot help. */
+    notInstalled?: number;
+  },
 ): Promise<{ stdout: string; stderr: string }> {
   const result = await exec({
     command,
@@ -47,6 +56,8 @@ export async function runTool(
       "timeout",
       `${command} took longer than ${Math.round(timeoutMs / 1000)} s`,
     );
+  if (notInstalled !== undefined && result.code === notInstalled)
+    throw new LastingFailure("worker_setup", tail(result.stderr, 1));
   if (result.code !== 0)
     throw new JobFailure(
       "error",

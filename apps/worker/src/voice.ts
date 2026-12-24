@@ -20,17 +20,13 @@ import {
 } from "./audio/pace.js";
 import { lipSync, restInPauses } from "./audio/rhubarb.js";
 import { alignToScript, transcribe } from "./audio/words.js";
-import {
-  JobFailure,
-  LastingFailure,
-  validInput,
-  type JobContext,
-} from "./handlers.js";
+import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import {
   SPEECH_FILE,
   speakTake,
   TAKE_FILE,
   wordCount,
+  whisperModelOf,
   type VoiceTools,
 } from "./speak.js";
 
@@ -46,11 +42,7 @@ export function voiceHandler(shared: VoiceTools) {
     const tools = { ...shared, exec: withSignal(shared.exec, ctx.signal) };
     const input = validInput(VoiceInput.safeParse(job.input), "voice");
     const speaker = checkVoice(input.voice, input.language, ctx.runtime);
-    if (!tools.whisperModel)
-      throw new LastingFailure(
-        "worker_setup",
-        "WHISPER_MODEL is not set on this worker",
-      );
+    const whisperModel = whisperModelOf(tools);
 
     const cwd = ctx.workdir;
     let measure = await speakTake(tools, ctx, speaker, {
@@ -59,7 +51,7 @@ export function voiceHandler(shared: VoiceTools) {
     });
     ctx.report({ phase: "timing" });
     const heard = await transcribe(tools.exec, cwd, TAKE_FILE, {
-      model: tools.whisperModel,
+      model: whisperModel,
       language: input.language,
     });
     let words = alignToScript(heard, input.text, measure.durationMs);

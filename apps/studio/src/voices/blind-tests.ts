@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import {
+  asLibraryConfig,
   libraryVoice,
   sameVoice,
   type BlindTest,
@@ -225,7 +226,7 @@ export class BlindTestService {
         );
       return {
         name: known.name,
-        voice: { source: "library", engine: "kokoro", voice: known.id },
+        voice: asLibraryConfig(known.id),
         versionId: null,
         voiceId: null,
       };

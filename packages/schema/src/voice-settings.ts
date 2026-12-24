@@ -73,9 +73,17 @@ export const DEFAULT_VOICE_SETTINGS = {
   seed: 0,
 } as const satisfies VoiceSettings;
 
-/** A free voice of the library engine (Kokoro, ADR-M7). */
+/**
+ * The free engines of the library voices (ADR-M7). `qwen3` is directed: it
+ * takes a mood for each line (FR-VO-10), and needs a Mac's GPU.
+ */
+export const LIBRARY_ENGINES = ["kokoro", "qwen3"] as const;
+export type LibraryEngine = (typeof LIBRARY_ENGINES)[number];
+
+/** A free voice of a library engine. */
 export interface LibraryVoice {
   id: string;
+  engine: LibraryEngine;
   language: Language;
   name: string;
   gender: "woman" | "man";
@@ -97,28 +105,51 @@ const KOKORO_NAMES: Record<(typeof KOKORO_GROUPS)[number][0], string> = {
   ff: "siwis",
 };
 
+/** The owner's pick for the quality pass (V12-21, #134). */
+const AIDEN: LibraryVoice = {
+  id: "aiden",
+  engine: "qwen3",
+  language: "en",
+  name: "Aiden",
+  gender: "man",
+  accent: "American",
+};
+
 /** Every library voice in a language a channel can have; the first of each group is the best known here. */
-export const LIBRARY_VOICES: readonly LibraryVoice[] = KOKORO_GROUPS.flatMap(
-  ([prefix, language, gender, accent]) =>
+export const LIBRARY_VOICES: readonly LibraryVoice[] = [
+  ...KOKORO_GROUPS.flatMap(([prefix, language, gender, accent]) =>
     KOKORO_NAMES[prefix].split(" ").map((name) => ({
       id: `${prefix}_${name}`,
+      engine: "kokoro" as const,
       language,
       name: name.charAt(0).toUpperCase() + name.slice(1),
       gender,
       accent,
     })),
-);
+  ),
+  AIDEN,
+];
 export const libraryVoice = (id: string): LibraryVoice | undefined =>
   LIBRARY_VOICES.find((v) => v.id === id);
 
+/** A library voice as it is, as a channel or a test take names it. */
+export const asLibraryConfig = (
+  id: string,
+): Extract<VoiceConfig, { source: "library" }> => ({
+  source: "library",
+  engine: libraryVoice(id)?.engine ?? "kokoro",
+  voice: id,
+});
+
 /**
- * How a voice speaks: a library voice; the owner's timbre over a native
- * English voice; or the owner's clone directly, always so in French
- * (FR-VO-3, FR-VO-4).
+ * How a voice speaks: a library voice; one that is directed line by line
+ * (FR-VO-10); the owner's timbre over a native English voice; or the owner's
+ * clone directly, always so in French (FR-VO-3, FR-VO-4).
  */
-export type Speaking = "library" | "native" | "clone";
+export type Speaking = "library" | "directed" | "native" | "clone";
 export function speakingOf(voice: VoiceConfig, language: Language): Speaking {
-  if (voice.source === "library") return "library";
+  if (voice.source === "library")
+    return voice.engine === "qwen3" ? "directed" : "library";
   return language === "en" ? (voice.delivery ?? "native") : "clone";
 }
 
@@ -134,6 +165,7 @@ const POLISH = [
 /** FR-VO-7: only the settings the engine really applies. */
 export const SETTINGS_OF: Record<Speaking, readonly Setting[]> = {
   library: POLISH,
+  directed: [...POLISH, "seed"],
   native: [...POLISH, "reference", "baseVoice"],
   clone: [...POLISH, "reference", "expressiveness", "stability", "seed"],
 };
@@ -221,15 +253,17 @@ export function settingsIssues(
       path: ["settings", "reference"],
       message: "the reference is not one of the voice's samples",
     });
-  if (baseVoice && libraryVoice(baseVoice)?.language !== "en")
+  const base = baseVoice ? libraryVoice(baseVoice) : undefined;
+  if (baseVoice && (base?.language !== "en" || base.engine !== "kokoro"))
     issues.push({
       path: ["settings", "baseVoice"],
-      message: `${baseVoice} is not an English library voice`,
+      message: `${baseVoice} is not an English Kokoro voice`,
     });
   return issues;
 }
 const SPEAKING_NAMES: Record<Speaking, string> = {
   library: "a library voice",
+  directed: "a directed voice",
   native: "the native delivery",
   clone: "a direct clone",
 };
@@ -239,12 +273,18 @@ export function voiceIssues(
   voice: VoiceConfig,
   language: Language,
 ): VoiceIssue[] {
-  const engine = voice.source === "library" ? "kokoro" : "chatterbox";
+  const engine =
+    voice.source === "library"
+      ? asLibraryConfig(voice.voice).engine
+      : "chatterbox";
   if (voice.engine !== engine)
     return [
       {
         path: ["engine"],
-        message: `${voice.engine} is not available; ${voice.source === "library" ? "library" : "cloned"} voices use ${engine}`,
+        message:
+          voice.source === "library"
+            ? `${voice.engine} does not have this voice; ${voice.voice} uses ${engine}`
+            : `${voice.engine} is not available; cloned voices use ${engine}`,
       },
     ];
   if (voice.source === "library") {
@@ -269,7 +309,8 @@ const SPEECH_REVISION = 1;
  * What the generated speech depends on, before the polish. Two takes with
  * the same key share it, so changing only the tone costs no new speech
  * (FR-VO-7). Without a speed, Kokoro is fitted to the pace of the polished
- * take, which the pauses change; a direct clone gets its speed afterwards.
+ * take, which the pauses change; a direct clone and a directed voice get
+ * their speed afterwards.
  */
 export function speechKey({
   language,
@@ -296,6 +337,7 @@ export function speechKey({
       : [];
   const speaker = {
     library: () => [voice.source === "library" && voice.voice, rate],
+    directed: () => [voice.source === "library" && voice.voice, s.seed],
     native: () => [samples, s.baseVoice, rate],
     clone: () => [samples, s.expressiveness, s.stability, s.seed],
   }[speaking]();

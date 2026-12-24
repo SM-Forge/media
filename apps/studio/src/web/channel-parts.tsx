@@ -1,4 +1,5 @@
 import {
+  asLibraryConfig,
   CAPTION_STYLES,
   PLATFORM_LABELS,
   sameVoice,
@@ -502,7 +503,7 @@ export function VoiceFields({
           change={(part) =>
             part.voice !== undefined &&
             set({
-              voice: { source: "library", engine: "kokoro", voice: part.voice },
+              voice: asLibraryConfig(part.voice),
               voiceVersionId: null,
             })
           }

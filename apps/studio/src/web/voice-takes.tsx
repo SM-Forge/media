@@ -1,5 +1,6 @@
 import {
   sameVoice,
+  speakingOf,
   TEST_TEXT_MAX_LENGTH,
   type VoiceConfig,
   type VoiceTake,
@@ -15,6 +16,7 @@ import { player, usePlaying } from "./take-player.js";
 import { useUi } from "./ui.js";
 import {
   AS_MADE,
+  configOf,
   settingsLine,
   speakerLine,
   type Draft,
@@ -99,8 +101,10 @@ export function Progress({ sound }: { sound: string }) {
   );
 }
 
-const waitFor = ({ source }: Draft) =>
-  source === "library" ? "about 10 seconds" : "about half a minute";
+const waitFor = (draft: Draft) =>
+  speakingOf(configOf(draft), draft.language) === "library"
+    ? "about 10 seconds"
+    : "about half a minute";
 
 export function TryLine({
   draft,

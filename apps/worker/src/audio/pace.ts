@@ -32,21 +32,28 @@ export interface SpokenTake {
  * The speed that brings a take spoken at `speed` to the middle of `pace`,
  * counting the beats still to come; `undefined` when it is already inside.
  * Only the speech scales with the speed: the pauses, cut by the polish
- * chain, and the beats do not.
+ * chain, and the beats do not. `aim: "edge"` stops at the nearest end of the
+ * pace, for a voice whose own rhythm should change as little as possible.
  */
 export function fitSpeed(
   speed: number,
   take: SpokenTake,
   pace: Pace,
+  {
+    aim = "middle",
+    min = MIN_SPEED,
+    max = MAX_SPEED,
+  }: { aim?: "middle" | "edge"; min?: number; max?: number } = {},
 ): number | undefined {
   const wpm = wordsPerMinute(take.words, take.durationMs + take.beatMs);
   if (wpm >= pace.minWpm && wpm <= pace.maxWpm) return undefined;
-  const targetMs = (take.words * 60_000 * 2) / (pace.minWpm + pace.maxWpm);
+  const nearest = wpm < pace.minWpm ? pace.minWpm : pace.maxWpm;
+  const targetWpm = aim === "edge" ? nearest : (pace.minWpm + pace.maxWpm) / 2;
+  const targetMs = (take.words * 60_000) / targetWpm;
   const speechMs = take.durationMs - take.pauseMs;
   const targetSpeechMs = targetMs - take.pauseMs - take.beatMs;
-  const next =
-    targetSpeechMs > 0 ? (speed * speechMs) / targetSpeechMs : MAX_SPEED;
-  return Math.round(Math.min(MAX_SPEED, Math.max(MIN_SPEED, next)) * 100) / 100;
+  const next = targetSpeechMs > 0 ? (speed * speechMs) / targetSpeechMs : max;
+  return Math.round(Math.min(max, Math.max(min, next)) * 100) / 100;
 }
 
 /**

@@ -36,7 +36,8 @@ export function scriptPrompt(input: ScriptInput): string {
     `- The CTA is the last 3–5 s (${ctaMin}–${ctaMax} words) and names the keyword ${input.ctaKeyword}, for example "Comment ${input.ctaKeyword} …".`,
     `- The whole script is ${minWords}–${maxWords} words (about 150 words a minute).`,
     "- Use only facts from the brief. Every number you write must appear in one of its facts; write no other number. Never make a claim listed under `avoid`.",
-    "- Write for the ear: short sentences, plain words, no stage directions.",
+    "- Write for the ear: short sentences, plain words, no stage directions in the text.",
+    "- Each section's `moods`: how to say each of its sentences, one mood per sentence and in their order, in 1 to 6 English words, for example `quietly intrigued`, `dry, slightly amused`, `matter-of-fact`, `warm`. Let them follow the story and change with it. A real person telling a friend: never shouting, never theatrical.",
   ];
   if (input.styleMd.trim())
     lines.push(

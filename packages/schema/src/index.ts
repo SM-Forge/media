@@ -9,6 +9,7 @@ export * from "./library.js";
 export * from "./script.js";
 export * from "./plan.js";
 export * from "./voice-settings.js";
+export * from "./voice-lines.js";
 export * from "./voice.js";
 export * from "./voices.js";
 export * from "./blind-tests.js";

@@ -2,9 +2,11 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   DEFAULT_VOICE_SETTINGS,
+  speechLines,
   VOICE_TARGETS,
   type Language,
   type Pace,
+  type SpokenLine,
   type VoiceConfig,
 } from "@media/schema";
 import type { Exec } from "@media/agents";
@@ -17,11 +19,12 @@ import {
   sayWords,
   toWav,
 } from "./audio/chatterbox.js";
+import { DIRECTED_TEMPO, directedSpeak } from "./audio/directed.js";
 import { kokoro, type Speaker } from "./audio/kokoro.js";
 import { measureTake, type TakeMeasure } from "./audio/measure.js";
 import { beatAddMs, fitSpeed } from "./audio/pace.js";
 import { polish, raise } from "./audio/polish.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import { JobFailure, LastingFailure, type JobContext } from "./handlers.js";
 
 export interface VoiceTools {
   exec: Exec;
@@ -31,6 +34,18 @@ export interface VoiceTools {
   voiceProject?: string;
   /** The uv project of the owner's clone (Chatterbox); the worker's own by default. */
   cloneProject?: string;
+  /** The uv project of the directed voice (Qwen3-TTS); the worker's own by default. */
+  directedProject?: string;
+}
+
+/** The whisper.cpp model, or a failure that says what the worker misses. */
+export function whisperModelOf({ whisperModel }: VoiceTools): string {
+  if (!whisperModel)
+    throw new LastingFailure(
+      "worker_setup",
+      "WHISPER_MODEL is not set on this worker",
+    );
+  return whisperModel;
 }
 
 /** One sentence per line: Kokoro then writes one part per sentence for the voice conversion. */
@@ -62,6 +77,8 @@ export interface Lines {
   pace?: Pace | undefined;
   /** How many section changes get a longer beat afterwards. */
   beats?: number;
+  /** The text in lines with their moods, for a directed voice (FR-VO-10); without them, lines without a mood. */
+  lines?: readonly SpokenLine[] | undefined;
   /** The speech is already in `raw.wav`: only polish it (FR-VO-7). */
   spoken?: boolean;
 }
@@ -72,21 +89,26 @@ export interface Lines {
  * take misses the pace. The owner's clone (ADR-M7) reads it with Chatterbox:
  * in English by default a native Kokoro voice given the owner's timbre
  * (FR-VO-4), otherwise a direct clone, with French tech words respelled
- * (FR-VO-3); its tempo is then fitted to the pace. A voice with its own
- * speed keeps it, whatever the pace.
+ * (FR-VO-3); its tempo is then fitted to the pace. A directed voice (V12-21,
+ * FR-VO-10) speaks line by line with a mood, and its tempo moves only as far
+ * as the pace needs. A voice with its own speed keeps it, whatever the pace.
  */
 export async function speakTake(
   tools: VoiceTools,
   ctx: JobContext,
   speaker: Speaker,
-  { language, text, voice, pace, beats = 0, spoken = false }: Lines,
+  { language, text, voice, pace, beats = 0, lines, spoken = false }: Lines,
 ): Promise<TakeMeasure> {
   const cwd = ctx.workdir;
   const settings = voice.settings ?? {};
   const words = settings.words ?? [];
   const spokenText = sayWords(text, words);
   // V1-29a: the speed that brings a take to the channel's pace, if it misses it.
-  const fit = (m: TakeMeasure, speed: number) =>
+  const fit = (
+    m: TakeMeasure,
+    speed: number,
+    how?: Parameters<typeof fitSpeed>[3],
+  ) =>
     pace && settings.speed === undefined
       ? fitSpeed(
           speed,
@@ -102,6 +124,7 @@ export async function speakTake(
               beatAddMs(settings.pauseMs ?? DEFAULT_VOICE_SETTINGS.pauseMs),
           },
           pace,
+          how,
         )
       : undefined;
   const polished = async (raw: string) => {
@@ -205,16 +228,37 @@ export async function speakTake(
 
   if (speaker.kind === "library")
     return spoken ? polished(SPEECH_FILE) : library(speaker.voice);
-  if (!spoken) await clone(speaker);
-  // Chatterbox has no speed setting. Under a native voice, Kokoro has already
-  // spoken at the voice's own speed.
-  const own = speaker.delivery === "clone" ? settings.speed : undefined;
-  let factor = own === 1 ? undefined : own;
-  if (factor === undefined) {
-    const first = await polished(SPEECH_FILE);
-    factor = fit(first, 1);
-    if (factor === undefined) return first;
+  const directed = speaker.kind === "directed";
+  if (!spoken) {
+    if (directed) {
+      ctx.report({ phase: "speaking" });
+      await directedSpeak(tools.exec, cwd, {
+        lines: lines ?? speechLines(text),
+        say: (part) => sayWords(part, words),
+        voice: speaker.voice,
+        output: SPEECH_FILE,
+        whisperModel: whisperModelOf(tools),
+        seed: settings.seed ?? DEFAULT_VOICE_SETTINGS.seed,
+        project: tools.directedProject,
+      });
+    } else await clone(speaker);
   }
-  await atempo(tools.exec, cwd, SPEECH_FILE, "paced.wav", factor);
-  return polished("paced.wav");
+  // These engines have no speed setting: the tempo changes instead. Under a
+  // native voice, Kokoro has already spoken at the voice's own speed.
+  const paced = async (tempo: number) => {
+    if (tempo === 1) return polished(SPEECH_FILE);
+    await atempo(tools.exec, cwd, SPEECH_FILE, "paced.wav", tempo);
+    return polished("paced.wav");
+  };
+  const own =
+    directed || speaker.delivery === "clone" ? settings.speed : undefined;
+  const tempo = own ?? (directed ? DIRECTED_TEMPO.own : 1);
+  const first = await paced(tempo);
+  const { min, max } = DIRECTED_TEMPO;
+  const next = fit(
+    first,
+    tempo,
+    directed ? { aim: "edge", min, max } : undefined,
+  );
+  return next === undefined || next === tempo ? first : paced(next);
 }

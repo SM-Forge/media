@@ -110,16 +110,17 @@ describe("which voice has which setting", () => {
       },
       {
         path: ["settings", "baseVoice"],
-        message: "ff_siwis is not an English library voice",
+        message: "ff_siwis is not an English Kokoro voice",
       },
     ]);
   });
 
   test("library voices by language, and the engine of each source", () => {
-    expect(LIBRARY_VOICES).toHaveLength(29);
+    expect(LIBRARY_VOICES).toHaveLength(30);
     expect(LIBRARY_VOICES.filter((v) => v.language === "fr")).toEqual([
       {
         id: "ff_siwis",
+        engine: "kokoro",
         language: "fr",
         name: "Siwis",
         gender: "woman",
@@ -132,7 +133,7 @@ describe("which voice has which setting", () => {
       "x is not a library voice",
     ]);
     expect(messages({ ...library(), engine: "chatterbox" })).toEqual([
-      "chatterbox is not available; library voices use kokoro",
+      "chatterbox does not have this voice; af_heart uses kokoro",
     ]);
     expect(messages({ ...clone(), engine: "kokoro" })).toEqual([
       "kokoro is not available; cloned voices use chatterbox",

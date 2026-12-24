@@ -129,7 +129,7 @@ test("an AI voice: heard first, tuned, compared, saved and used on a channel", a
   expect(await api.voiceTakes()).toHaveLength(1);
   expect(take("Take 1")).toBeNull();
 
-  await click(button("Show all 28 English voices"));
+  await click(button("Show all 29 English voices"));
   await click(
     [...document.querySelectorAll(".voice-cards button")].find((b) =>
       b.textContent!.startsWith("Fable"),
@@ -137,7 +137,7 @@ test("an AI voice: heard first, tuned, compared, saved and used on a channel", a
   );
   await click(button("Show fewer"));
   expect(text()).toContain("AI voice · Fable");
-  expect(text()).toContain("AI voices have no expressiveness setting");
+  expect(text()).toContain("This AI voice has one tone");
 
   await type(field<HTMLTextAreaElement>("testLine"), "Squash, then push.");
   await type(field("speed"), "1.1");

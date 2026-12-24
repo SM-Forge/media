@@ -3,7 +3,8 @@
 - **Status:** Accepted (2026-12-23, after T1/T2, V1-27). The draft dates
   from Phase 0 (2026-12-22).
 - **Amended:** 2026-12-24 (V12-07a, #155): settings and named voices, below.
-- **Requirements:** PRD FR-VO-1 to FR-VO-8; TRD §2, §7, §12; TC-8
+- **Amended:** 2026-12-24 (V12-21, #199): the directed voice, below.
+- **Requirements:** PRD FR-VO-1 to FR-VO-10; TRD §2, §7, §12; TC-8
 
 ## Context
 
@@ -71,13 +72,41 @@ it (FR-VO-8). The engines stay the same.
    Kokoro has one French voice, `ff_siwis`. Another free French engine would
    be a new decision here, by the owner.
 
+## Amendment: the directed voice (V12-21)
+
+The quality pass (#134) asks for a stock voice that sounds more human, with
+emotion and energy. Kokoro has no control over either. The owner heard
+samples of four voices, then a whole video, and chose Aiden, after one
+correction: less acting, no shouting.
+
+1. **Qwen3-TTS 1.7B CustomVoice** (Apache-2.0, speaker `aiden`) speaks each
+   line with a direction in words. Kokoro stays the default engine and the
+   only one on `linux-cpu`.
+2. **Through `mlx-audio` 0.6.13** (MIT), a new direct dependency of a Python
+   environment of its own (`apps/worker/directed`). MLX is what makes the
+   model fast enough on the Mac: about 0.8 s per second of audio, so four
+   takes of each line cost about 3 min per 60 s. It is installed from wheels
+   only, without torch; the model is pinned to one commit and read offline.
+3. **Several takes and a pick, not one take.** The engine varies: some takes
+   say a wrong word ("$12,250" for "$1,250") or act too much. whisper.cpp and
+   the pitch, both measured, choose.
+4. **Only Aiden.** The model has other speakers; each one is the owner's to
+   hear first.
+
+Alternatives heard or measured: Chatterbox at a higher expressiveness, and
+Kokoro's voice converted over Aiden's acting (both flatter); paid voices are
+excluded by C-BUD.
+
+**Consequence:** a second voice that production cannot run on `linux-cpu`. The
+"production gap" below now covers it too.
+
 ## Alternatives
 
 - **Chatterbox for everything:** one engine, but 35–60× slower than Kokoro
   for stock voices, and it does not fit `linux-cpu`.
 - **A paid TTS API:** excluded by PRD C-COST.
-- **MLX ports of the engines:** not measured; worth a look only if Chatterbox
-  on MPS turns out too slow in T1/T2.
+- **MLX ports of the engines:** not measured for Kokoro and Chatterbox; the
+  directed voice uses MLX (V12-21).
 
 ## Consequences
 

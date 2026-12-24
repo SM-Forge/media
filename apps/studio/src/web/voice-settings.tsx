@@ -102,10 +102,25 @@ export function VoiceSettingsPanel({
               Another take, same settings
             </button>
           </>
+        ) : speaking === "directed" ? (
+          <>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={!canMake}
+              onClick={onAnother}
+            >
+              Another take, same settings
+            </button>
+            <p className="hint">
+              In a video, the script gives each sentence its mood. Here, it
+              speaks in its natural tone.
+            </p>
+          </>
         ) : (
           <p className="hint">
             {speaking === "library"
-              ? "AI voices have no expressiveness setting. Pick another voice for another mood."
+              ? "This AI voice has one tone. Aiden gives each line its own mood."
               : "With the native accent, the expression comes from the voice underneath. Choose “My own accent” to set it yourself."}
           </p>
         )}
