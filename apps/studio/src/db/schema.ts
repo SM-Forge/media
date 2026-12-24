@@ -6,7 +6,6 @@ import {
   Language,
   LibraryItemKind,
   LibraryScope,
-  Mode,
   StepKind,
   StepStatus,
   TopicStatus,
@@ -57,7 +56,6 @@ const values = <T extends string>(e: { options: readonly T[] }) =>
 export const languageEnum = pgEnum("language", values(Language));
 export const stepKindEnum = pgEnum("step_kind", values(StepKind));
 export const stepStatusEnum = pgEnum("step_status", values(StepStatus));
-export const modeEnum = pgEnum("mode", values(Mode));
 export const videoStatusEnum = pgEnum("video_status", values(VideoStatus));
 export const libraryScopeEnum = pgEnum("library_scope", values(LibraryScope));
 export const libraryItemKindEnum = pgEnum(
@@ -196,6 +194,11 @@ export const video = pgTable(
     title: text("title").notNull(),
     topic: jsonb("topic").$type<TopicInput>().notNull(),
     status: videoStatusEnum("status").notNull().default("in_progress"),
+    /** The owner's own mode per step (FR-PL-4), whether it has started or not. */
+    modes: jsonb("modes")
+      .$type<Partial<Record<StepKindT, ModeT>>>()
+      .notNull()
+      .default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -212,7 +215,6 @@ export const step = pgTable(
     kind: stepKindEnum("kind").notNull(),
     version: integer("version").notNull(),
     status: stepStatusEnum("status").notNull().default("pending"),
-    modeOverride: modeEnum("mode_override"),
     input: jsonb("input").notNull().default({}),
     output: jsonb("output"),
     comment: text("comment"),

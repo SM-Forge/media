@@ -33,7 +33,8 @@ export interface NewEvent {
   /** For an event of no video; a video's event takes the video's channel. */
   channelId?: string | undefined;
   videoId?: string | undefined;
-  step?: { kind: StepKind; version: number } | undefined;
+  /** No version: the step has not started. */
+  step?: { kind: StepKind; version?: number } | undefined;
   data?: EventData | undefined;
 }
 

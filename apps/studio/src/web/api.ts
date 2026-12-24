@@ -25,6 +25,7 @@ import {
   type Mode,
   type NotificationsRead,
   type SettingsUpdate,
+  type StepKind,
   type VideoCreate,
 } from "@media/schema";
 import { createContext, useContext } from "react";
@@ -82,8 +83,12 @@ export interface StudioApi {
   readNotifications(which: NotificationsRead): Promise<Notifications>;
   /** A version's output against the previous version's (FR-PL-7). */
   stepDiff(stepId: string): Promise<StepDiff>;
-  /** The step's own mode; null falls back to the channel default (FR-PL-4). */
-  setStepMode(stepId: string, mode: Mode | null): Promise<VideoDetail>;
+  /** The video's own mode for a step; null falls back to the channel default (FR-PL-4). */
+  setMode(
+    videoId: string,
+    kind: StepKind,
+    mode: Mode | null,
+  ): Promise<VideoDetail>;
   settings(): Promise<Settings>;
   /** Global auto (FR-PL-5). */
   updateSettings(update: SettingsUpdate): Promise<Settings>;
@@ -287,9 +292,9 @@ export function createApi(
       json("/api/notifications/read", Notifications, send("POST", which)),
     stepDiff: (stepId) =>
       json(`/api/steps/${encodeURIComponent(stepId)}/diff`, StepDiff),
-    setStepMode: (stepId, mode) =>
+    setMode: (videoId, kind, mode) =>
       json(
-        `/api/steps/${encodeURIComponent(stepId)}/mode`,
+        `/api/videos/${encodeURIComponent(videoId)}/modes/${kind}`,
         VideoDetail,
         send("PUT", { mode }),
       ),

@@ -31,13 +31,13 @@ const step = (kind: Step["kind"], version: number, over: Partial<Step>): Step =>
     kind,
     version,
     status: "approved",
-    modeOverride: null,
     input: {},
     output: null,
     comment: null,
     rationale: null,
     stale: false,
     failure: null,
+    createdAt: "2026-12-24T10:00:00.000Z",
     ...over,
   }) as Step;
 const words = (n: number) =>

@@ -1,0 +1,994 @@
+import {
+  hasJob,
+  isEditable,
+  PublishPackOutput,
+  ResearchBrief,
+  ScriptOutput,
+  STEP_KINDS,
+  STEP_LABELS,
+  StoryboardOutput,
+  TopicOutput,
+  VoiceOutput,
+  type Channel,
+  type GateAction,
+  type Mode,
+  type Step,
+  type StepKind,
+  type VideoDetail,
+} from "@media/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useApi } from "./api.js";
+import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
+import { Details, MODE_LABELS, modeOf } from "./details.js";
+import { Editor, pretty } from "./editors.js";
+import { useGlobalAuto } from "./global-auto.js";
+import { Icon, type IconName } from "./icons.js";
+import { JobLine, useJobs } from "./jobs.js";
+import { useKeys } from "./keys.js";
+import { AGENT_LABELS, FAILURE_LABELS, STEP_STATUS_LABELS } from "./labels.js";
+import { moment, REFRESH_MS } from "./live.js";
+import { Playback } from "./playback.js";
+import { useRemembered } from "./player.js";
+import { PublishPack } from "./publish-pack.js";
+import { QueryState } from "./status.js";
+import {
+  ResearchView,
+  ScriptView,
+  StoryboardView,
+  TopicView,
+  voiceName,
+  VoiceView,
+  withHook,
+} from "./step-views.js";
+import { EmptyState, Modal, usePageHead, useUi } from "./ui.js";
+
+// PRD FR-UI-5: one page to review a video. The steps on the left, what the
+// selected one made in the middle with its gate below, the details on the
+// right.
+
+const route = getRouteApi("/videos/$videoId");
+
+/** Remotion is loaded only for the preview and the final, in its own chunk. */
+const Preview = lazy(() =>
+  import("./preview.js").then((m) => ({ default: m.Preview })),
+);
+const FinalVideo = lazy(() =>
+  import("./preview.js").then((m) => ({ default: m.FinalVideo })),
+);
+
+const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {
+  in_progress: "In progress",
+  done: "Done",
+  rejected: "Rejected",
+};
+
+const STEP_ICONS: Record<StepKind, IconName> = {
+  topic: "hash",
+  research: "book",
+  script: "type",
+  storyboard: "layout",
+  voice: "mic",
+  preview: "eye",
+  final: "clapper",
+  publish_pack: "package",
+};
+const STATUS_ICONS: Partial<Record<Step["status"], IconName>> = {
+  approved: "check",
+  waiting_owner: "hand",
+  running: "refresh",
+  failed: "x",
+  paused_usage_limit: "clock",
+};
+
+const nameOf = (kind: StepKind) => STEP_LABELS[kind].toLowerCase();
+
+/** Each step's versions, the newest first. */
+function versionsByKind(video: VideoDetail): Map<StepKind, Step[]> {
+  const all = new Map<StepKind, Step[]>();
+  for (const kind of STEP_KINDS)
+    all.set(
+      kind,
+      video.steps
+        .filter((s) => s.kind === kind)
+        .sort((a, b) => b.version - a.version),
+    );
+  return all;
+}
+
+/** Where the video is: its first step that is not approved, or its last one. */
+function currentStep(versions: Map<StepKind, Step[]>): StepKind {
+  const started = STEP_KINDS.filter((k) => versions.get(k)![0]);
+  return (
+    started.find((k) => versions.get(k)![0]!.status !== "approved") ??
+    started.at(-1) ??
+    "topic"
+  );
+}
+
+export function VideoPage() {
+  const api = useApi();
+  const { videoId } = route.useParams();
+  const video = useQuery({
+    queryKey: ["video", videoId],
+    queryFn: () => api.video(videoId),
+    // Follow it until it is done; a hidden tab asks for nothing.
+    refetchInterval: (q) =>
+      q.state.data?.status === "in_progress" ? REFRESH_MS : false,
+  });
+  usePageHead(video.data?.title ?? "Video");
+  if (video.data) return <Review key={videoId} video={video.data} />;
+  return (
+    <QueryState
+      pending={video.isPending}
+      error={video.error}
+      retry={video.refetch}
+    />
+  );
+}
+
+function Review({ video }: { video: VideoDetail }) {
+  const api = useApi();
+  const navigate = useNavigate();
+  const search = route.useSearch();
+  const channel = useQuery({
+    queryKey: ["channel", video.channelId],
+    queryFn: () => api.channel(video.channelId),
+  });
+  const globalAuto = useGlobalAuto().on ?? false;
+  const [rail, toggleRail] = useRemembered("review-steps", true);
+  const [details, toggleDetails] = useRemembered("review-details", true);
+  const [playback] = useState(() => new Playback());
+
+  const versions = versionsByKind(video);
+  const kind = search.step ?? currentStep(versions);
+  const all = versions.get(kind)!;
+  const latest = all[0];
+  const step = all.find((s) => s.version === search.v) ?? latest;
+  const mode = (k: StepKind) =>
+    k === "topic" ? null : modeOf(video, k, channel.data, globalAuto);
+
+  const show = (to: StepKind | undefined) =>
+    void navigate({
+      to: "/videos/$videoId",
+      params: { videoId: video.id },
+      search: to ? { step: to } : {},
+    });
+  const move = (by: number) => {
+    const to = STEP_KINDS[STEP_KINDS.indexOf(kind) + by];
+    if (to) show(to);
+  };
+  useKeys({
+    j: () => move(1),
+    k: () => move(-1),
+    "\\": toggleRail,
+    "]": toggleDetails,
+  });
+
+  return (
+    <div
+      className={`review${rail ? "" : " rail-closed"}${details ? "" : " details-closed"}`}
+    >
+      <aside className="rail" aria-label="Steps">
+        <div className="rail-head">
+          <h1>{video.title}</h1>
+          <p>
+            {channel.data && (
+              <Link
+                to="/channels/$channelId"
+                params={{ channelId: video.channelId }}
+              >
+                {channel.data.name}
+              </Link>
+            )}
+            <span className={`status status-${video.status}`}>
+              {VIDEO_STATUS_LABELS[video.status]}
+            </span>
+          </p>
+        </div>
+        <ol className="steps">
+          {STEP_KINDS.map((k) => (
+            <li key={k}>
+              <RailStep
+                video={video}
+                kind={k}
+                step={versions.get(k)![0]}
+                mode={mode(k)?.mode}
+                selected={k === kind}
+              />
+            </li>
+          ))}
+        </ol>
+        {channel.data && <RailFoot video={video} channel={channel.data} />}
+      </aside>
+      <section className="stage" aria-labelledby="stage-title">
+        <header className="stage-head">
+          <button
+            type="button"
+            className="btn ghost sm icon-only"
+            aria-label="Steps"
+            aria-pressed={rail}
+            title="Show or hide the steps (\)"
+            onClick={toggleRail}
+          >
+            <Icon name="panelLeft" />
+          </button>
+          <h2 id="stage-title">{STEP_LABELS[kind]}</h2>
+          {step && (
+            <>
+              <span className="mono muted">v{step.version}</span>
+              <span className={`status status-${step.status}`}>
+                {STEP_STATUS_LABELS[step.status]}
+              </span>
+            </>
+          )}
+          <div className="actions">
+            {video.status === "in_progress" && kind !== "topic" && (
+              <ModeSwitch
+                key={kind}
+                video={video}
+                kind={kind}
+                globalAuto={globalAuto}
+              />
+            )}
+            <button
+              type="button"
+              className="btn ghost sm icon-only"
+              aria-label="Details"
+              aria-pressed={details}
+              title="Show or hide the details (])"
+              onClick={toggleDetails}
+            >
+              <Icon name="panelRight" />
+            </button>
+          </div>
+        </header>
+        {step ? (
+          <Stage
+            // A new step or version starts without the last one's edits.
+            key={step.id}
+            video={video}
+            step={step}
+            latest={latest!}
+            channel={channel.data}
+            channelError={channel.error}
+            auto={mode(kind)?.mode === "auto"}
+            playback={playback}
+            onDone={() => show(undefined)}
+            onShow={show}
+          />
+        ) : (
+          <NotStarted video={video} kind={kind} mode={mode(kind)?.mode} />
+        )}
+      </section>
+      <aside className="details" aria-label="Details">
+        {step && (
+          <Details video={video} step={step} versions={all} mode={mode(kind)} />
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function RailStep({
+  video,
+  kind,
+  step,
+  mode,
+  selected,
+}: {
+  video: VideoDetail;
+  kind: StepKind;
+  step: Step | undefined;
+  mode: Mode | undefined;
+  selected: boolean;
+}) {
+  const status = step?.status ?? "none";
+  const says = step ? STEP_STATUS_LABELS[step.status] : "Not started";
+  return (
+    <Link
+      to="/videos/$videoId"
+      params={{ videoId: video.id }}
+      search={{ step: kind }}
+      className={`step step-${status}${selected ? " on" : ""}`}
+      aria-current={selected ? "step" : undefined}
+      title={`${STEP_LABELS[kind]}: ${says}`}
+    >
+      <span className="node">
+        <Icon
+          name={(step && STATUS_ICONS[step.status]) ?? STEP_ICONS[kind]}
+          size={11}
+        />
+      </span>
+      <span className="step-name">
+        <b>{STEP_LABELS[kind]}</b>
+        <small>
+          {says}
+          {step && step.version > 1 && ` · v${step.version}`}
+        </small>
+      </span>
+      {mode && (
+        <span className={`step-mode ${mode}`} title={MODE_LABELS[mode]}>
+          {mode === "auto" ? "Auto" : "Manual"}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+function RailFoot({
+  video,
+  channel,
+}: {
+  video: VideoDetail;
+  channel: Channel;
+}) {
+  const created = video.steps[0]?.createdAt;
+  const rows: [string, string][] = [
+    ["Agents", channel.agentOrder.map((a) => AGENT_LABELS[a]).join(", then ")],
+    ["Voice", voiceName(channel.voice)],
+    [
+      "Captions",
+      CAPTION_STYLE_LABELS[channel.brandKit.captionStyle]?.split(":")[0] ??
+        channel.brandKit.captionStyle,
+    ],
+    ...(created ? [["Created", moment(created)] as [string, string]] : []),
+  ];
+  return (
+    <dl className="rail-foot">
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const MODE_CHOICES = [
+  { mode: null, label: "Default", title: "What the channel says" },
+  { mode: "manual", label: "Manual", title: "Stop at the gate" },
+  { mode: "auto", label: "Auto", title: "Pass with no gate" },
+] as const;
+
+/** FR-PL-4: this video's own mode for the step, also before it starts. */
+function ModeSwitch({
+  video,
+  kind,
+  globalAuto,
+}: {
+  video: VideoDetail;
+  kind: StepKind;
+  globalAuto: boolean;
+}) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { toast } = useUi();
+  const change = useMutation({
+    mutationFn: (mode: Mode | null) => api.setMode(video.id, kind, mode),
+    onSuccess: (updated) =>
+      queryClient.setQueryData(["video", video.id], updated),
+    onError: (error) =>
+      toast({
+        kind: "error",
+        text: "The mode did not change",
+        detail: error.message,
+      }),
+  });
+  const own = change.isPending ? change.variables : (video.modes[kind] ?? null);
+  return (
+    <>
+      {globalAuto && (
+        <span
+          className="chip chip-auto"
+          title="Every step passes its gate, whatever its own mode"
+        >
+          <Icon name="bolt" size={11} />
+          Global auto
+        </span>
+      )}
+      <div
+        className="segmented"
+        role="group"
+        aria-label={`Mode of the ${nameOf(kind)}`}
+      >
+        {MODE_CHOICES.map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            aria-pressed={own === c.mode}
+            title={c.title}
+            disabled={change.isPending}
+            onClick={() => change.mutate(c.mode)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function NotStarted({
+  video,
+  kind,
+  mode,
+}: {
+  video: VideoDetail;
+  kind: StepKind;
+  mode: Mode | undefined;
+}) {
+  const before = STEP_KINDS[STEP_KINDS.indexOf(kind) - 1]!;
+  return (
+    <div className="stage-body">
+      {video.status === "rejected" ? (
+        <EmptyState icon="x" title="This step never started">
+          You rejected the video before it got here.
+        </EmptyState>
+      ) : (
+        <EmptyState icon="clock" title={`Waiting for the ${nameOf(before)}`}>
+          It starts by itself once the {nameOf(before)} is approved.{" "}
+          {mode === "auto"
+            ? "Then it passes on its own."
+            : "Then it waits for your review."}
+        </EmptyState>
+      )}
+    </div>
+  );
+}
+
+/** What the step made and, for the latest version, what the owner can do. */
+function Stage({
+  video,
+  step,
+  latest,
+  channel,
+  channelError,
+  auto,
+  playback,
+  onDone,
+  onShow,
+}: {
+  video: VideoDetail;
+  step: Step;
+  latest: Step;
+  channel: Channel | undefined;
+  channelError: Error | null;
+  auto: boolean;
+  playback: Playback;
+  /** After an action the page follows the video again. */
+  onDone: () => void;
+  onShow: (kind: StepKind) => void;
+}) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { toast } = useUi();
+  const [doing, setDoing] = useState<"edit" | "regenerate" | "reject" | null>(
+    null,
+  );
+  const script =
+    step.kind === "script" ? ScriptOutput.safeParse(step.output).data : null;
+  // Until the owner picks one, the script's own: it may arrive while this is open.
+  const [pick, setPick] = useState<number | null>(null);
+  const hook = pick ?? script?.chosenHook ?? 0;
+  const act = useMutation({
+    mutationFn: (action: GateAction) => api.gate(step.id, action),
+    onSuccess: async (updated, action) => {
+      queryClient.setQueryData(["video", video.id], updated);
+      toast({ text: said(step, action) });
+      setDoing(null);
+      onDone();
+      await Promise.all(
+        ["videos", "status", "events"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+    },
+  });
+
+  const open = video.status === "in_progress" && step.id === latest.id;
+  const atGate = open && step.status === "waiting_owner";
+  const revisable = open && step.status === "approved" && hasJob(step.kind);
+  const changeable = (atGate || revisable) && hasJob(step.kind);
+  const editable = changeable && isEditable(step.kind);
+  const picked = script && hook !== script.chosenHook ? hook : null;
+
+  const start = (what: typeof doing) => {
+    act.reset();
+    setDoing(what);
+  };
+  const stop = () => start(null);
+  const approve = () => {
+    if (act.isPending) return;
+    act.mutate(
+      script && picked !== null
+        ? { action: "edit", output: withHook(script, picked) }
+        : { action: "approve" },
+    );
+  };
+  useKeys(
+    doing
+      ? {}
+      : {
+          "mod+enter": atGate ? approve : undefined,
+          r: changeable ? () => start("regenerate") : undefined,
+          e: editable ? () => start("edit") : undefined,
+        },
+  );
+
+  if (doing === "edit")
+    return (
+      <Editor
+        step={step}
+        act={act}
+        onCancel={stop}
+        note={
+          revisable
+            ? `Saving makes v${step.version + 1}, approved. Every later step then runs again.`
+            : `Saving makes v${step.version + 1}, approved.`
+        }
+      />
+    );
+
+  let bar: ReactNode = null;
+  if (step.id !== latest.id)
+    bar = (
+      <Bar
+        icon="history"
+        note={`An older version. The latest is v${latest.version}.`}
+      >
+        <button type="button" className="btn" onClick={() => onShow(step.kind)}>
+          Back to the latest
+        </button>
+      </Bar>
+    );
+  else if (video.status === "rejected" && step.status === "waiting_owner")
+    bar = (
+      <Bar
+        icon="x"
+        note={
+          step.comment
+            ? `You rejected this video: ${step.comment}`
+            : "You rejected this video. Nothing more runs for it."
+        }
+      />
+    );
+  else if (doing === "regenerate")
+    bar = (
+      <Regenerate step={step} revising={revisable} act={act} onCancel={stop} />
+    );
+  else if (atGate)
+    bar = (
+      <Bar
+        icon="hand"
+        error={doing === "reject" ? null : act.error}
+        note={
+          auto
+            ? "It waits for you: its mode changed after it stopped here."
+            : "Your turn: check it, then decide."
+        }
+      >
+        <button
+          type="button"
+          className="btn ghost danger"
+          onClick={() => start("reject")}
+        >
+          Reject
+        </button>
+        {step.kind === "preview" && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => onShow("storyboard")}
+          >
+            Revise the storyboard
+          </button>
+        )}
+        <ChangeButtons
+          changeable={changeable}
+          editable={editable}
+          onStart={start}
+        />
+        <button
+          type="button"
+          className="btn primary"
+          disabled={act.isPending}
+          onClick={approve}
+        >
+          {picked === null ? "Approve" : `Approve with hook ${picked + 1}`}
+          <kbd>⌘↵</kbd>
+        </button>
+      </Bar>
+    );
+  else if (open && step.status === "failed")
+    bar = <Failed video={video} step={step} />;
+  else if (revisable)
+    bar = (
+      <Bar
+        icon="check"
+        error={act.error}
+        note="Approved. If you change it, every later step runs again."
+      >
+        <ChangeButtons changeable editable={editable} onStart={start} />
+        {picked !== null && (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={act.isPending}
+            onClick={approve}
+          >
+            Use hook {picked + 1}
+          </button>
+        )}
+      </Bar>
+    );
+
+  return (
+    <>
+      <div className="stage-body">
+        <StepBody
+          video={video}
+          step={step}
+          channel={channel}
+          channelError={channelError}
+          playback={playback}
+          hook={hook}
+          onHook={atGate || revisable ? setPick : undefined}
+        />
+      </div>
+      {bar}
+      {doing === "reject" && <Reject act={act} onClose={stop} />}
+    </>
+  );
+}
+
+/** What the message says after an action. */
+function said(step: Step, { action }: GateAction): string {
+  const name = STEP_LABELS[step.kind];
+  switch (action) {
+    case "approve":
+      return `${name} approved`;
+    case "edit":
+      return `${name} v${step.version + 1} saved and approved`;
+    case "regenerate":
+      return `${name} v${step.version + 1} is being made`;
+    case "reject":
+      return "Video rejected";
+  }
+}
+
+interface Act {
+  mutate: (action: GateAction) => void;
+  isPending: boolean;
+  error: Error | null;
+}
+
+function Bar({
+  icon,
+  note,
+  error = null,
+  children,
+}: {
+  icon: IconName;
+  note: string;
+  error?: Error | null;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="gatebar">
+      <div className="gate-note">
+        {error ? (
+          <Problems error={error} />
+        ) : (
+          <p>
+            <Icon name={icon} size={14} />
+            {note}
+          </p>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ChangeButtons({
+  changeable,
+  editable,
+  onStart,
+}: {
+  changeable: boolean;
+  editable: boolean;
+  onStart: (what: "edit" | "regenerate") => void;
+}) {
+  return (
+    <>
+      {changeable && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => onStart("regenerate")}
+        >
+          Regenerate
+          <kbd>R</kbd>
+        </button>
+      )}
+      {editable && (
+        <button type="button" className="btn" onClick={() => onStart("edit")}>
+          Edit
+          <kbd>E</kbd>
+        </button>
+      )}
+    </>
+  );
+}
+
+function Regenerate({
+  step,
+  revising,
+  act,
+  onCancel,
+}: {
+  step: Step;
+  revising: boolean;
+  act: Act;
+  onCancel: () => void;
+}) {
+  const [comment, setComment] = useState("");
+  const send = () => {
+    if (!act.isPending) act.mutate({ action: "regenerate", comment });
+  };
+  useKeys({ "mod+enter": send, escape: onCancel });
+  return (
+    <div className="gatebar regenerate">
+      <label className="field prose">
+        <span>
+          What should change in v{step.version + 1}? The agent reads this.
+          {revising && " Once you approve it, every later step runs again."}
+        </span>
+        <textarea
+          name="comment"
+          rows={3}
+          autoFocus
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
+      </label>
+      <Problems error={act.error} />
+      <div className="actions">
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={act.isPending}
+          onClick={send}
+        >
+          Send
+          <kbd>⌘↵</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Reject({ act, onClose }: { act: Act; onClose: () => void }) {
+  const [reason, setReason] = useState("");
+  return (
+    <Modal labelledBy="reject" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          act.mutate({ action: "reject", reason: reason.trim() || null });
+        }}
+      >
+        <div className="modal-body">
+          <h2 id="reject">Reject this video?</h2>
+          <p>
+            It stops here for good. Its steps stay readable, and you can start a
+            new video on the same topic.
+          </p>
+          <label className="field prose">
+            <span>Reason (optional)</span>
+            <input
+              name="reason"
+              data-autofocus
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+          <Problems error={act.error} />
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn danger-solid"
+            disabled={act.isPending}
+          >
+            Yes, reject it
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** TRD §6: a step that used up its retries waits for the owner to retry it. */
+function Failed({ video, step }: { video: VideoDetail; step: Step }) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => api.retryStep(step.id),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(["video", video.id], updated);
+      await queryClient.invalidateQueries({ queryKey: ["videos"] });
+    },
+  });
+  return (
+    <Bar
+      icon="alert"
+      error={retry.error}
+      note={
+        step.failure?.reason === "cancelled"
+          ? "You stopped it. Retry it when you want."
+          : "It failed after its automatic retries."
+      }
+    >
+      <button
+        type="button"
+        className="btn primary"
+        disabled={retry.isPending}
+        onClick={() => retry.mutate()}
+      >
+        Retry
+      </button>
+    </Bar>
+  );
+}
+
+function StepBody({
+  video,
+  step,
+  channel,
+  channelError,
+  playback,
+  hook,
+  onHook,
+}: {
+  video: VideoDetail;
+  step: Step;
+  channel: Channel | undefined;
+  channelError: Error | null;
+  playback: Playback;
+  hook: number;
+  onHook: ((hook: number) => void) | undefined;
+}) {
+  const jobs = useJobs((j) => j.stepId === step.id);
+  if (step.status === "failed" && step.output === null)
+    return (
+      <EmptyState
+        icon="alert"
+        title={
+          step.failure
+            ? `It stopped: ${FAILURE_LABELS[step.failure.reason]}`
+            : "It failed"
+        }
+        action={step.failure && <pre>{step.failure.detail}</pre>}
+      />
+    );
+  if (step.output === null)
+    return (
+      <EmptyState
+        icon={STEP_ICONS[step.kind]}
+        title={
+          step.status === "paused_usage_limit"
+            ? "Paused"
+            : `The ${nameOf(step.kind)} is being made`
+        }
+        action={jobs.map((j) => (
+          <JobLine key={j.stepId} job={j} />
+        ))}
+      >
+        This page follows it by itself.
+      </EmptyState>
+    );
+  return (
+    <>
+      {step.status === "stale" && (
+        <p className="note">
+          <Icon name="refresh" size={14} />
+          Out of date: an earlier step changed. It runs again when the video
+          gets back here.
+        </p>
+      )}
+      <Output
+        video={video}
+        step={step}
+        channel={channel}
+        channelError={channelError}
+        playback={playback}
+        hook={hook}
+        onHook={onHook}
+      />
+    </>
+  );
+}
+
+/** The step's own view; data an older Studio wrote in another shape as text. */
+function Output({
+  video,
+  step,
+  channel,
+  channelError,
+  playback,
+  hook,
+  onHook,
+}: Parameters<typeof StepBody>[0]) {
+  const loading = <p className="muted">Loading the player…</p>;
+  switch (step.kind) {
+    case "topic": {
+      const { data } = TopicOutput.safeParse(step.output);
+      if (data) return <TopicView output={data} />;
+      break;
+    }
+    case "research": {
+      const { data } = ResearchBrief.safeParse(step.output);
+      if (data) return <ResearchView brief={data} />;
+      break;
+    }
+    case "script": {
+      const { data } = ScriptOutput.safeParse(step.output);
+      if (data)
+        return (
+          <ScriptView
+            script={data}
+            input={step.input}
+            hook={hook}
+            onHook={onHook}
+          />
+        );
+      break;
+    }
+    case "storyboard": {
+      const { data } = StoryboardOutput.safeParse(step.output);
+      if (data) return <StoryboardView output={data} input={step.input} />;
+      break;
+    }
+    case "voice": {
+      const { data } = VoiceOutput.safeParse(step.output);
+      if (data)
+        return <VoiceView take={data} input={step.input} playback={playback} />;
+      break;
+    }
+    case "preview":
+      if (channelError) return <Problems error={channelError} />;
+      return (
+        <Suspense fallback={loading}>
+          {channel && (
+            <Preview
+              video={video}
+              step={step}
+              channel={channel}
+              playback={playback}
+            />
+          )}
+        </Suspense>
+      );
+    case "final":
+      return (
+        <Suspense fallback={loading}>
+          <FinalVideo video={video} step={step} playback={playback} />
+        </Suspense>
+      );
+    case "publish_pack":
+      if (PublishPackOutput.safeParse(step.output).success)
+        return <PublishPack video={video} step={step} />;
+      break;
+  }
+  return <pre>{pretty(step.output)}</pre>;
+}

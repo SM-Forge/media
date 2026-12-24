@@ -163,21 +163,62 @@ describe("V1-04 migrations", () => {
   });
 });
 
+/** A copy of the migrations folder that stops at `last`. */
+function migrationsUpTo(last: number): string {
+  const tmp = mkdtempSync(join(tmpdir(), "drizzle-upto-"));
+  cpSync(MIGRATIONS_FOLDER, tmp, { recursive: true });
+  const journal = join(tmp, "meta/_journal.json");
+  const parsed = JSON.parse(readFileSync(journal, "utf8")) as {
+    entries: { idx: number }[];
+  };
+  parsed.entries = parsed.entries.filter((e) => e.idx <= last);
+  writeFileSync(journal, JSON.stringify(parsed));
+  return tmp;
+}
+
+describe("V12-06a migration 0007: a step's own mode moves to its video (#153)", () => {
+  test("the latest version's mode is kept, a mode that was cleared is not", async () => {
+    const fresh = await freshDatabase();
+    const tmp = migrationsUpTo(6);
+    try {
+      const { db } = fresh.database;
+      await runMigrations(fresh.database, tmp);
+      const [c] = await db.insert(channel).values(channelInput()).returning();
+      const id = async (title: string) =>
+        (
+          await db.execute<{ id: string }>(
+            sql`insert into video (channel_id, title, topic) values (${c!.id}, ${title}, '{"type":"text","text":"git"}') returning id`,
+          )
+        ).rows[0]!.id;
+      const [own, plain] = [await id("Own modes"), await id("No own mode")];
+      await db.execute(sql`insert into step (video_id, kind, version, mode_override) values
+        (${own}, 'research', 1, 'auto'), (${own}, 'research', 2, 'manual'),
+        (${own}, 'script', 1, 'auto'),
+        (${own}, 'storyboard', 1, 'auto'), (${own}, 'storyboard', 2, null),
+        (${plain}, 'research', 1, null)`);
+
+      await runMigrations(fresh.database);
+      const rows = await db
+        .select({ title: video.title, modes: video.modes })
+        .from(video)
+        .orderBy(video.title);
+      expect(rows).toEqual([
+        { title: "No own mode", modes: {} },
+        { title: "Own modes", modes: { research: "manual", script: "auto" } },
+      ]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+      await fresh.drop();
+    }
+  });
+});
+
 describe("V11-01d migration 0005: subreddits dropped (#103)", () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>;
   let tmp: string;
   beforeAll(async () => {
     fresh = await freshDatabase();
-    // The migrations up to 0004, as a database from before V11-01d has them.
-    tmp = mkdtempSync(join(tmpdir(), "drizzle-0004-"));
-    cpSync(MIGRATIONS_FOLDER, tmp, { recursive: true });
-    rmSync(join(tmp, "0005_drop_subreddits.sql"));
-    const journal = join(tmp, "meta/_journal.json");
-    const parsed = JSON.parse(readFileSync(journal, "utf8")) as {
-      entries: { idx: number }[];
-    };
-    parsed.entries = parsed.entries.filter((e) => e.idx <= 4);
-    writeFileSync(journal, JSON.stringify(parsed));
+    tmp = migrationsUpTo(4); // as a database from before V11-01d has them
   });
   afterAll(async () => {
     rmSync(tmp, { recursive: true, force: true });

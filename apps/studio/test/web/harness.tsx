@@ -87,9 +87,15 @@ export const link = (label: string) =>
   [...page().container.querySelectorAll("a")].find(
     (a) => a.textContent === label,
   );
+/** By its words, without the shortcut shown on it, or by its label. */
 export const button = (label: string) =>
   [...page().container.querySelectorAll("button")].find(
-    (b) => b.textContent === label,
+    (b) =>
+      b.getAttribute("aria-label") === label ||
+      [...b.childNodes]
+        .filter((n) => n.nodeName !== "KBD")
+        .map((n) => n.textContent)
+        .join("") === label,
   );
 export const alert = () =>
   page().container.querySelector('[role="alert"]')?.textContent;

@@ -19,6 +19,7 @@ import { useApi } from "./api.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon } from "./icons.js";
 import { workersState } from "./jobs.js";
+import { ShortcutsSheet, useKeys } from "./keys.js";
 import { REFRESH_MS, useStatus } from "./live.js";
 import { NotificationBell } from "./notifications.js";
 import { NewVideo } from "./new-video.js";
@@ -225,6 +226,7 @@ function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
 
 export function Layout() {
   const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   /** The channel the New video dialog starts with; null while it is closed. */
   const [video, setVideo] = useState<{ channelId?: string } | null>(null);
   const { pathname } = useLocation();
@@ -255,6 +257,7 @@ export function Layout() {
   }, [pathname]);
 
   const newVideoHere = () => shell.newVideo(channel ?? here.channelId);
+  useKeys({ n: newVideoHere, "?": () => setShortcuts(true) });
   return (
     <ShellContext.Provider value={shell}>
       <a className="skip-link" href="#content">
@@ -275,8 +278,10 @@ export function Layout() {
         <CommandPalette
           onClose={() => setPalette(false)}
           onNewVideo={newVideoHere}
+          onShortcuts={() => setShortcuts(true)}
         />
       )}
+      {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
       {video && (
         <Modal labelledBy="new-video" onClose={() => setVideo(null)}>
           <NewVideo {...video} onClose={() => setVideo(null)} />

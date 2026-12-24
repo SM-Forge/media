@@ -1,3 +1,4 @@
+import { StepKind } from "@media/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Link,
@@ -16,11 +17,11 @@ import { ChannelPage, NewChannelPage } from "./channel.js";
 import { ChannelsPage } from "./channels.js";
 import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
+import { VideoPage } from "./review.js";
 import { SettingsPage } from "./settings.js";
 import { Layout } from "./shell.js";
 import { TopicsPage } from "./topics.js";
 import { PageHead, UiProvider } from "./ui.js";
-import { VideoPage } from "./video.js";
 import { VideosPage } from "./videos.js";
 
 function NotFound() {
@@ -115,6 +116,15 @@ const videosRoute = createRoute({
 const videoRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/videos/$videoId",
+  // Neither: where the video is now, and the page follows it.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { step?: StepKind; v?: number } => {
+    const step = StepKind.safeParse(search.step).data;
+    const v = Number(search.v);
+    if (!step) return {};
+    return Number.isInteger(v) && v > 0 ? { step, v } : { step };
+  },
   component: VideoPage,
 });
 const libraryRoute = createRoute({

@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApi } from "./api.js";
 import { PLATFORM_LABELS, Problems } from "./channel-form.js";
+import { Icon } from "./icons.js";
 
 /** A file name from the video's title: ASCII letters, digits and dashes. */
 export function downloadName(title: string, suffix: string): string {
@@ -41,24 +42,26 @@ function PostText({
 }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="post">
-      <h4>
-        {label}{" "}
-        <span className="muted">
+    <section className="post">
+      <header>
+        <h4>{label}</h4>
+        <span className="mono muted">
           {text.length} / {limit}
         </span>
-      </h4>
+        <button
+          type="button"
+          className="btn sm"
+          aria-label={`Copy the ${label}`}
+          onClick={() =>
+            void navigator.clipboard.writeText(text).then(() => setCopied(true))
+          }
+        >
+          <Icon name={copied ? "check" : "copy"} size={12} />
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </header>
       <pre aria-label={label}>{text}</pre>
-      <button
-        type="button"
-        className="btn"
-        onClick={() =>
-          void navigator.clipboard.writeText(text).then(() => setCopied(true))
-        }
-      >
-        {copied ? "Copied" : `Copy the ${label}`}
-      </button>
-    </div>
+    </section>
   );
 }
 
@@ -98,34 +101,55 @@ export function PublishPack({
   });
   if (!pack) return null;
   return (
-    <>
-      <h3>Publish pack</h3>
-      {urls.data && (
-        <>
+    <div className="pack">
+      <div>
+        {urls.data && (
           <img className="cover" src={urls.data.cover} alt="Cover" />
+        )}
+      </div>
+      <div>
+        <Problems error={urls.error} />
+        {urls.data && (
           <p className="downloads">
-            {urls.data.mp4 && <a href={urls.data.mp4}>Download the MP4</a>}
-            <a href={urls.data.zip}>
-              Download the pack (zip: cover, texts, hashtags, CTA)
+            {urls.data.mp4 && (
+              <a className="btn" href={urls.data.mp4}>
+                <Icon name="film" size={13} />
+                Download the MP4
+              </a>
+            )}
+            <a className="btn" href={urls.data.zip}>
+              <Icon name="package" size={13} />
+              Download the pack
             </a>
           </p>
-        </>
-      )}
-      <Problems error={urls.error} />
-      {postTexts(pack.posts, pack.hashtags).map(
-        ({ platform, field, limit, file }) => (
-          <PostText
-            key={file.path}
-            label={`${PLATFORM_LABELS[platform]} ${field}`}
-            text={file.text}
-            limit={limit}
-          />
-        ),
-      )}
-      <p>
-        Hashtags: {pack.hashtags.join(" ")} · CTA keyword:{" "}
-        <strong>{pack.ctaKeyword}</strong>
-      </p>
-    </>
+        )}
+        <p className="muted">
+          You post it yourself. The pack is a zip with the cover, the texts, the
+          hashtags and the call to action; the MP4 is on its own.
+        </p>
+        <h3>Texts to paste</h3>
+        {postTexts(pack.posts, pack.hashtags).map(
+          ({ platform, field, limit, file }) => (
+            <PostText
+              key={file.path}
+              label={`${PLATFORM_LABELS[platform]} ${field}`}
+              text={file.text}
+              limit={limit}
+            />
+          ),
+        )}
+        <h3>Hashtags and keyword</h3>
+        <ul className="checks">
+          {pack.hashtags.map((h) => (
+            <li key={h} className="chip">
+              {h}
+            </li>
+          ))}
+        </ul>
+        <p>
+          People comment <strong>{pack.ctaKeyword}</strong> to get the link.
+        </p>
+      </div>
+    </div>
   );
 }

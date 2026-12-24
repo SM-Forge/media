@@ -28,9 +28,11 @@ const matches = (c: Command, words: string[]) => {
 export function CommandPalette({
   onClose,
   onNewVideo,
+  onShortcuts,
 }: {
   onClose: () => void;
   onNewVideo: () => void;
+  onShortcuts: () => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -86,6 +88,12 @@ export function CommandPalette({
             run: () => setTheme("system"),
           },
         ]),
+    {
+      group: "Actions",
+      icon: "keyboard",
+      text: "Keyboard shortcuts",
+      run: onShortcuts,
+    },
     ...PAGES.map((p) => ({
       group: "Go to",
       icon: p.icon,

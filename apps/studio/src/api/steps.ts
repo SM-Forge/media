@@ -1,4 +1,4 @@
-import { GateAction, StepModeUpdate } from "@media/schema";
+import { GateAction, StepKind, StepModeUpdate } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
@@ -6,7 +6,7 @@ import type { VideoService } from "../videos/service.js";
 import { need } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** Gate actions (FR-PL-3), retries of failed steps, cancelling a job (FR-PL-10), a step's own mode (FR-PL-4), and version diffs (FR-PL-7). Each action answers with the updated video. */
+/** Gate actions (FR-PL-3), retries of failed steps, cancelling a job (FR-PL-10), a video's own mode for a step (FR-PL-4), and version diffs (FR-PL-7). Each action answers with the updated video. */
 export function registerStepRoutes(
   app: FastifyInstance,
   deps: {
@@ -42,16 +42,20 @@ export function registerStepRoutes(
     opts,
     async (request) => videos().get(await pipeline().cancel(request.params.id)),
   );
-  app.put<{ Params: { id: string } }>(
-    "/api/steps/:id/mode",
+  app.put<{ Params: { id: string; kind: string } }>(
+    "/api/videos/:id/modes/:kind",
     opts,
     async (request) => {
+      const { id } = request.params;
+      const kind = StepKind.safeParse(request.params.kind);
       const body = StepModeUpdate.safeParse(request.body);
-      if (!body.success)
-        throw new RejectedError("invalid step mode", body.error.issues);
-      return videos().get(
-        await pipeline().setMode(request.params.id, body.data.mode),
-      );
+      if (!kind.success || !body.success)
+        throw new RejectedError(
+          "invalid step mode",
+          (kind.error ?? body.error)?.issues,
+        );
+      await pipeline().setMode(id, kind.data, body.data.mode);
+      return videos().get(id);
     },
   );
   app.get<{ Params: { id: string } }>(

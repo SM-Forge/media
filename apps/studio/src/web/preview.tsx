@@ -1,20 +1,53 @@
-import { resolveScene, StoryboardVideo, storyboardFrames } from "@media/scenes";
+import {
+  cuesFromWords,
+  resolveScene,
+  StoryboardVideo,
+  storyboardFrames,
+} from "@media/scenes";
 import {
   composeStoryboard,
+  FINAL_SPEC,
+  FinalInput,
+  FinalOutput,
   PreviewOutput,
   safeZoneFor,
   StoryboardInput,
   StoryboardOutput,
   VoiceOutput,
+  type Channel,
   type Composition,
+  type SafeZone,
   type Step,
+  type Storyboard,
   type VideoDetail,
 } from "@media/schema";
-import { Player } from "@remotion/player";
+import { Player, type PlayerRef } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
-import { Problems } from "./channel-form.js";
+import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
+import { Icon } from "./icons.js";
+import {
+  Scrub,
+  SegmentList,
+  segmentAt,
+  Transport,
+  useRemembered,
+  type Segment,
+} from "./player.js";
+import {
+  FPS,
+  frameAt,
+  useMedia,
+  usePlayback,
+  type Playback,
+} from "./playback.js";
+import { downloadName } from "./publish-pack.js";
+import { Facts, sceneName, sceneText } from "./step-views.js";
+import { useAssetUrl } from "./assets.js";
+
+// Loaded only at the preview and the final, in their own chunk: Remotion and
+// the scenes are the heaviest code of the Studio.
 
 /**
  * ADR-M10: the Storyboard of a preview gate, composed in the browser from
@@ -41,79 +74,329 @@ export function composeFor(
   return composeStoryboard(plan, script, voice, resolveScene);
 }
 
+/** The same video without its words on screen; the lips still follow them. */
+function withoutCaptions(sb: Storyboard): Storyboard {
+  return {
+    ...sb,
+    captions: { style: sb.captions.style, words: [] },
+    mouthCues: sb.mouthCues ?? cuesFromWords(sb.captions.words),
+  };
+}
+
+const sceneSegments = (sb: Storyboard): Segment[] =>
+  sb.scenes.map((s) => ({
+    startMs: s.startMs,
+    endMs: s.endMs,
+    label: sceneName(s.scene),
+  }));
+
+/** What the platforms' own buttons and texts cover (TRD §8). */
+function SafeZones({ zone }: { zone: SafeZone }) {
+  const inset = (["top", "right", "bottom", "left"] as const)
+    .map((side) => {
+      const of = side === "top" || side === "bottom" ? 1920 : 1080;
+      return `${(zone[side] / of) * 100}%`;
+    })
+    .join(" ");
+  return (
+    <div className="safe-zones" style={{ inset }}>
+      <span>Safe on every platform</span>
+    </div>
+  );
+}
+
+/** The screen, its timeline and its controls, with what goes beside them. */
+function Monitor({
+  playback,
+  segments,
+  zone,
+  captions,
+  screen,
+  children,
+}: {
+  playback: Playback;
+  segments: readonly Segment[];
+  zone: SafeZone;
+  captions?: { on: boolean; toggle: () => void };
+  screen: ReactNode;
+  children: ReactNode;
+}) {
+  const [zones, toggleZones] = useRemembered("safe-zones", false);
+  return (
+    <div className="player-wrap">
+      <div className="monitor">
+        <div className="screen">
+          {screen}
+          {zones && <SafeZones zone={zone} />}
+        </div>
+        <Scrub playback={playback} segments={segments} />
+        <Transport
+          playback={playback}
+          fullscreen
+          {...(captions ? { captions } : {})}
+        >
+          <button
+            type="button"
+            className="btn ghost sm icon-only"
+            aria-label="Safe zones"
+            aria-pressed={zones}
+            title="Safe zones: what stays clear of the platforms' buttons"
+            onClick={toggleZones}
+          >
+            <Icon name="frame" size={14} />
+          </button>
+        </Transport>
+      </div>
+      <div className="player-side">{children}</div>
+    </div>
+  );
+}
+
+function NowPlaying({
+  playback,
+  storyboard,
+}: {
+  playback: Playback;
+  storyboard: Storyboard;
+}) {
+  const at = usePlayback(playback, (s) =>
+    Math.max(0, segmentAt(sceneSegments(storyboard), s.ms)),
+  );
+  const scene = storyboard.scenes[at]!;
+  return (
+    <div className="now-playing">
+      <span className="mono">{scene.scene}</span>
+      <b>{sceneName(scene.scene)}</b>
+      <p>{sceneText(scene.props) || "No text on screen"}</p>
+    </div>
+  );
+}
+
+function Scenes({
+  playback,
+  storyboard,
+}: {
+  playback: Playback;
+  storyboard: Storyboard;
+}) {
+  return (
+    <>
+      <h3>Now playing</h3>
+      <NowPlaying playback={playback} storyboard={storyboard} />
+      <h3>
+        Scenes <span className="muted">{storyboard.scenes.length}</span>
+      </h3>
+      <SegmentList playback={playback} segments={sceneSegments(storyboard)} />
+    </>
+  );
+}
+
 /**
  * PRD FR-RD-1: the preview plays in the browser with Remotion Player,
  * never rendered on the server; captions word by word (FR-RD-3).
  */
-export function Preview({ video, step }: { video: VideoDetail; step: Step }) {
-  const api = useApi();
+export function Preview({
+  video,
+  step,
+  channel,
+  playback,
+}: {
+  video: VideoDetail;
+  step: Step;
+  channel: Channel;
+  playback: Playback;
+}) {
   const composed = useMemo(() => composeFor(video, step), [video, step]);
-  const storyboard = "storyboard" in composed ? composed.storyboard : null;
-  const channel = useQuery({
-    queryKey: ["channel", video.channelId],
-    queryFn: () => api.channel(video.channelId),
-  });
-  const audio = useQuery({
-    queryKey: ["asset-url", storyboard?.audio.assetId],
-    queryFn: () => api.assetUrl(storyboard!.audio.assetId),
-    enabled: storyboard !== null,
-    staleTime: 5 * 60_000,
-  });
+  const [captions, toggleCaptions] = useRemembered("captions", true);
+  const [player, setPlayer] = useState<PlayerRef | null>(null);
+  const rate = usePlayback(playback, (s) => s.rate);
+  const sb = "storyboard" in composed ? composed.storyboard : null;
+  const audio = useAssetUrl(sb?.audio.assetId);
+  const durationMs = sb?.audio.durationMs ?? 0;
+  const zone = useMemo(
+    () => safeZoneFor(channel.platforms),
+    [channel.platforms],
+  );
+  const inputProps = useMemo(
+    () =>
+      sb && {
+        storyboard: captions ? sb : withoutCaptions(sb),
+        brandKit: channel.brandKit,
+        avatar: channel.avatar?.look ?? null,
+        presenter: channel.avatar?.presence === "always",
+        audioSrc: audio.data ?? null,
+        zone,
+      },
+    [sb, captions, channel, audio.data, zone],
+  );
+
+  useEffect(() => {
+    if (!player) return;
+    const detach = playback.attach({
+      durationMs,
+      now: () => (player.getCurrentFrame() * 1000) / FPS,
+      play: () => player.play(),
+      pause: () => player.pause(),
+      seek: (ms) => player.seekTo(frameAt(ms)),
+      sound: (volume, muted) => {
+        player.setVolume(volume);
+        if (muted) player.mute();
+        else player.unmute();
+      },
+      // The player takes its speed as a prop.
+      rate: () => undefined,
+      fullscreen: () => player.requestFullscreen(),
+    });
+    player.addEventListener("play", playback.started);
+    player.addEventListener("pause", playback.stopped);
+    player.addEventListener("ended", playback.stopped);
+    return () => {
+      player.removeEventListener("play", playback.started);
+      player.removeEventListener("pause", playback.stopped);
+      player.removeEventListener("ended", playback.stopped);
+      detach();
+    };
+  }, [player, playback, durationMs]);
 
   if ("problem" in composed)
     return (
-      <>
-        <h3>Preview</h3>
-        <p role="alert">{composed.problem}</p>
-      </>
-    );
-  const { issues } = composed;
-  const sb = composed.storyboard;
-  return (
-    <>
-      <h3>Preview</h3>
-      <p className="muted">
-        {sb.scenes.length} scenes · {(sb.audio.durationMs / 1000).toFixed(1)} s
-        · captions: {sb.captions.style} · plays in your browser
+      <p role="alert" className="error stage-pad">
+        {composed.problem}
       </p>
-      {issues.length > 0 ? (
-        <div role="alert">
-          <p>
-            The storyboard does not fit this take; regenerate the storyboard or
-            the voice:
-          </p>
-          <ul>
-            {issues.map((i, n) => (
-              <li key={n}>{i.message}</li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        channel.data &&
-        audio.data && (
-          <div className="player">
-            <Player
-              component={StoryboardVideo}
-              inputProps={{
-                storyboard: sb,
-                brandKit: channel.data.brandKit,
-                avatar: channel.data.avatar?.look ?? null,
-                presenter: channel.data.avatar?.presence === "always",
-                audioSrc: audio.data,
-                zone: safeZoneFor(channel.data.platforms),
-              }}
-              durationInFrames={storyboardFrames(sb)}
-              compositionWidth={sb.width}
-              compositionHeight={sb.height}
-              fps={sb.fps}
-              controls
-              acknowledgeRemotionLicense
-              style={{ width: "100%" }}
-            />
-          </div>
+    );
+  if (composed.issues.length > 0)
+    return (
+      <div role="alert" className="error stage-pad">
+        <p>
+          The storyboard does not fit this take. Regenerate the storyboard or
+          the voice:
+        </p>
+        <ul>
+          {composed.issues.map((i, n) => (
+            <li key={n}>{i.message}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  if (audio.error)
+    return (
+      <div className="stage-pad">
+        <Problems error={audio.error} />
+      </div>
+    );
+  if (!audio.data || !inputProps) return null;
+  const { storyboard } = composed;
+  return (
+    <Monitor
+      playback={playback}
+      segments={sceneSegments(storyboard)}
+      zone={zone}
+      captions={{ on: captions, toggle: toggleCaptions }}
+      screen={
+        <Player
+          ref={setPlayer}
+          component={StoryboardVideo}
+          inputProps={inputProps}
+          durationInFrames={storyboardFrames(storyboard)}
+          compositionWidth={storyboard.width}
+          compositionHeight={storyboard.height}
+          fps={storyboard.fps}
+          playbackRate={rate}
+          allowFullscreen
+          acknowledgeRemotionLicense
+          style={{ width: "100%", height: "100%" }}
+        />
+      }
+    >
+      <Scenes playback={playback} storyboard={storyboard} />
+      <p className="muted">
+        Caption style:{" "}
+        {CAPTION_STYLE_LABELS[storyboard.captions.style]?.split(":")[0] ??
+          storyboard.captions.style}
+        . This plays in your browser; the MP4 is rendered once you approve.
+      </p>
+    </Monitor>
+  );
+}
+
+/** The final MP4 at its gate (FR-RD-2), with what TRD §8 measured. */
+export function FinalVideo({
+  video,
+  step,
+  playback,
+}: {
+  video: VideoDetail;
+  step: Step;
+  playback: Playback;
+}) {
+  const api = useApi();
+  const final = FinalOutput.safeParse(step.output).data;
+  const input = useMemo(() => FinalInput.safeParse(step.input).data, [step]);
+  const storyboard = useMemo(
+    () =>
+      input &&
+      composeStoryboard(input.plan, input.script, input.voice, resolveScene)
+        .storyboard,
+    [input],
+  );
+  const media = useMedia(playback, final?.durationMs ?? 0);
+  const url = useAssetUrl(final?.videoAssetId);
+  const download = useQuery({
+    queryKey: ["asset-url", final?.videoAssetId, "download"],
+    queryFn: () =>
+      api.assetUrl(final!.videoAssetId, downloadName(video.title, "final.mp4")),
+    enabled: final !== undefined,
+    staleTime: 5 * 60_000,
+  });
+  if (!final) return null;
+  const problem = url.error ?? download.error;
+  if (problem)
+    return (
+      <div className="stage-pad">
+        <Problems error={problem} />
+      </div>
+    );
+  return (
+    <Monitor
+      playback={playback}
+      segments={storyboard ? sceneSegments(storyboard) : []}
+      zone={input?.zone ?? { top: 0, right: 0, bottom: 0, left: 0 }}
+      screen={
+        url.data && (
+          <video
+            ref={media}
+            playsInline
+            preload="metadata"
+            src={url.data}
+            aria-label="Final video"
+            onClick={playback.toggle}
+            onError={url.renew}
+          />
         )
+      }
+    >
+      <h3>The file</h3>
+      <Facts
+        rows={[
+          ["Length", `${(final.durationMs / 1000).toFixed(1)} s`],
+          ["Format", "1080×1920, 30 fps, MP4 (H.264)"],
+          [
+            "Loudness",
+            `${final.integratedLufs} LUFS (target ${FINAL_SPEC.integratedLufs} ±${FINAL_SPEC.lufsTolerance})`,
+          ],
+          [
+            "Highest peak",
+            `${final.truePeakDb} dBTP (at most ${FINAL_SPEC.maxTruePeakDb})`,
+          ],
+        ]}
+      />
+      {download.data && (
+        <a className="btn" href={download.data}>
+          <Icon name="download" size={13} />
+          Download the MP4
+        </a>
       )}
-      <Problems error={channel.error ?? audio.error} />
-    </>
+      {storyboard && <Scenes playback={playback} storyboard={storyboard} />}
+    </Monitor>
   );
 }

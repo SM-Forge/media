@@ -1,4 +1,3 @@
-export { effectiveMode, type ModeInputs } from "./mode.js";
 export {
   GATE_ONLY_STEPS,
   downstreamOf,

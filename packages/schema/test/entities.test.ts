@@ -219,7 +219,7 @@ describe("steps", () => {
       kind: "script",
       version: 1,
       status: "waiting_owner",
-      modeOverride: null,
+      createdAt: "2026-12-24T10:00:00.000Z",
       input: {},
       output: null,
       comment: null,
