@@ -2,19 +2,27 @@
   "hooks": [
     {
       "text": "Stop typing git status all day.",
-      "why": "names a daily annoyance"
+      "why": "names a daily annoyance",
+      "kind": "order"
     },
     {
       "text": "Three aliases, one minute, less typing.",
-      "why": "a concrete promise"
+      "why": "a concrete promise",
+      "kind": "result"
     },
     {
       "text": "Your fingers deserve git aliases.",
-      "why": "playful"
+      "why": "playful",
+      "kind": "close_to_you"
     }
   ],
   "chosenHook": 1,
   "rationale": "The promise is concrete and fits a 60-second format.",
+  "story": {
+    "shape": "how_to",
+    "why": "The viewer can add these aliases today; a number made real came closest."
+  },
+  "ending": "offer",
   "sections": [
     {
       "kind": "hook",

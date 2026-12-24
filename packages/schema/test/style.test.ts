@@ -5,6 +5,7 @@ import {
   NEVER_COPY,
   renderStyleMd,
   StyleAnswer,
+  styleForStory,
   StyleGuide,
   type StyleGuide as Guide,
 } from "../src/index.js";
@@ -90,7 +91,7 @@ describe("renderStyleMd", () => {
     expect(md.endsWith("\n")).toBe(true);
   });
 
-  test("a Structure section only when the references override the default (FR-SC-2)", () => {
+  test("a Structure section only when the references all keep one order (FR-SC-2)", () => {
     const plain = renderStyleMd(
       guide({ rules: guide().rules.map((r) => ({ ...r, area: "structure" })) }),
       3,
@@ -98,6 +99,11 @@ describe("renderStyleMd", () => {
     // A rule about order is labelled "Order", so it never reads as the override.
     expect(plain).toContain("**Order:**");
     expect(hasStructureOverride(plain)).toBe(false);
+    // Nor does it reach a script: the story sets the order.
+    expect(styleForStory(plain)).not.toContain("**Order:**");
+    expect(styleForStory(plain)).toContain("- Never use stock photos.");
+    const paced = renderStyleMd(guide(), 3);
+    expect(styleForStory(paced)).toBe(paced);
     const own = renderStyleMd(
       guide({
         structure: [

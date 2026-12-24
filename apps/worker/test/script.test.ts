@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ClaudeCliRunner } from "@media/agents";
 import {
+  HOOKS,
   scriptIssues,
   ScriptOutput,
+  STORY_SHAPES,
   type ClaimedJob,
   type ResearchBrief,
   type ScriptInput,
+  type Visual,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -21,7 +24,8 @@ import {
 } from "../src/index.js";
 import { claudeReplay, fixture } from "./helpers.js";
 
-// V1-15 Done when: default structure respected; channel language respected.
+// V1-15 Done when: channel language respected. V12-23: a story that fits, and
+// that the channel's last videos did not use.
 // Scripts replay through the real ClaudeCliRunner, whose schema check is the
 // script rules for the job's input.
 
@@ -71,7 +75,7 @@ async function run(output: unknown, payload: unknown) {
 }
 
 describe("script job (FR-SC-1…3)", () => {
-  test("an English script in the default structure comes back as is", async () => {
+  test("an English script that follows its story comes back as is", async () => {
     const expected = await fixture("script/en-script");
     const { result, exec } = await run(expected, input());
     expect(result.ok && result.r).toEqual({ output: expected, assetIds: [] });
@@ -104,7 +108,7 @@ describe("script job (FR-SC-1…3)", () => {
     ).toEqual([]);
   });
 
-  test("a script that leaves the default structure is invalid output", async () => {
+  test("a script that lacks what its story needs is invalid output", async () => {
     const { result } = await run(
       await fixture("script/missing-sections"),
       input(),
@@ -112,8 +116,23 @@ describe("script job (FR-SC-1…3)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.e.reason).toBe("invalid_output");
-      expect(result.e.message).toContain("the default structure is hook");
+      expect(result.e.message).toContain("the story how_to needs");
     }
+  });
+
+  test("a script like the channel's last video is invalid output, unless the owner asked", async () => {
+    const script = await fixture("script/en-script");
+    const recent = [
+      { title: "Git undo", hook: "Undo it.", shape: "how_to" as const },
+    ];
+    const { result } = await run(script, input({ recent }));
+    expect(result.ok).toBe(false);
+    if (!result.ok)
+      expect(result.e.message).toContain(
+        "the same kind of story as “Git undo”",
+      );
+    const asked = await run(script, input({ recent, comment: "Shorter." }));
+    expect(asked.result.ok).toBe(true);
   });
 
   test("a script that mixes languages is invalid output", async () => {
@@ -147,26 +166,65 @@ describe("script job (FR-SC-1…3)", () => {
 });
 
 describe("script prompt", () => {
-  test("names the structure, the budgets, the keyword, the brief and the owner's comment", () => {
+  test("names the families, the budgets, the keyword, the brief and the owner's comment", () => {
     const text = scriptPrompt(input({ comment: "Shorter points." }));
-    expect(text).toContain(
-      "in exactly this order: hook, context, point, point, point, outcome, cta",
-    );
-    expect(text).toContain("at most 8 words");
-    expect(text).toContain("names the keyword GIT");
+    for (const shape of STORY_SHAPES)
+      expect(text).toContain(`  - \`${shape}\`: for when`);
+    expect(text).toContain("  - `rescue`: event, turn, outcome");
+    expect(text).toContain("at most 10 words");
+    expect(text).toContain("a comment with the keyword GIT");
     expect(text).toContain("75–225 words");
     expect(text).toContain('"claim": "A developer runs git status');
     expect(text).toContain("Shorter points.");
     expect(text).not.toContain("STYLE.md (its rules");
   });
 
-  test("a STYLE.md with a Structure section replaces the default order", () => {
+  test("a STYLE.md with a Structure section fixes the order", () => {
     const text = scriptPrompt(
       input({ styleMd: "## Structure\n\nHook, 2 tips, CTA." }),
     );
     expect(text).toContain("follow the Structure section");
-    expect(text).not.toContain("in exactly this order");
+    expect(text).not.toContain("Each shape needs these kinds");
     expect(text).toContain("Hook, 2 tips, CTA.");
+  });
+
+  test("leaves out what the last videos used, and says what they opened with", () => {
+    const recent = [
+      {
+        title: "The flood",
+        hook: "A tank burst.",
+        shape: "chain" as const,
+        hookKind: "event" as const,
+        ending: "vote" as const,
+      },
+    ];
+    const text = scriptPrompt(input({ recent }));
+    expect(text).not.toContain("`chain`");
+    expect(text).not.toContain(HOOKS.event.how);
+    expect(text).not.toContain("`vote`");
+    expect(text).toContain('- "A tank burst." (The flood)');
+    // The owner's comment may ask for the same again: nothing rests then.
+    const asked = scriptPrompt(input({ recent, comment: "As a chain." }));
+    expect(asked).toContain("`chain`");
+    expect(asked).not.toContain("A tank burst.");
+  });
+
+  test("says what the research can show, without its files", () => {
+    const visual: Visual = {
+      kind: "image",
+      assetId: "6f1c1b7e-0000-4000-8000-0000000000aa",
+      shows: "the first commit",
+      source: "https://example.org/page",
+      licence: "CC0",
+      credit: "someone",
+      width: 1200,
+      height: 800,
+    };
+    const text = scriptPrompt(
+      input({ brief: { ...brief, visuals: [visual] } }),
+    );
+    expect(text).toContain('- image: "the first commit"');
+    expect(text).not.toContain("0000000000aa");
   });
 
   test("the production registry handles script jobs", () => {

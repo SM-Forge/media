@@ -34,6 +34,7 @@ import {
   type StepEvent,
 } from "../domain/index.js";
 import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
+import { inputAtStart } from "../pipeline/recent.js";
 import {
   lockStep,
   markDownstreamStale,
@@ -558,6 +559,9 @@ export class JobService {
           .where(eq(step.id, row.id));
       } else if (row.status !== "running") return undefined;
       const kind = StepJobKind.parse(row.kind);
+      const input = await inputAtStart(tx, row);
+      if (input !== row.input)
+        await tx.update(step).set({ input }).where(eq(step.id, row.id));
       await startRun(tx, {
         jobId,
         kind,
@@ -577,7 +581,7 @@ export class JobService {
         stepId: row.id,
         stepVersion: row.version,
         attempt,
-        input: row.input,
+        input,
         ...(row.failure ? { lastFailure: row.failure.detail } : {}),
       };
     });

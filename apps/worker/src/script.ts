@@ -1,6 +1,6 @@
 import {
+  freshScriptFor,
   ScriptInput,
-  scriptOutputFor,
   type ClaimedJob,
   type CompleteRequest,
 } from "@media/schema";
@@ -12,8 +12,9 @@ export const SCRIPT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * The `script` job (TRD §7, PRD FR-SC-1…3): one agent run, no tools at all.
- * The answer must meet the script rules for this input (structure, timing
- * budgets, one language, numbers from the brief); otherwise the run fails
+ * The answer must meet the script rules for this input (its story, timing
+ * budgets, one language, numbers from the brief) and not repeat the channel's
+ * last videos (FR-SC-4); otherwise the run fails
  * as invalid output and is retried.
  */
 export function scriptHandler(runners: Runners) {
@@ -23,7 +24,7 @@ export function scriptHandler(runners: Runners) {
       kind: "script",
       prompt: withLastFailure(scriptPrompt(input), job),
       cwd: ctx.workdir,
-      outputSchema: scriptOutputFor(input),
+      outputSchema: freshScriptFor(input),
       timeoutMs: SCRIPT_TIMEOUT_MS,
     });
     return { output, assetIds: [] };

@@ -688,7 +688,7 @@ test("the owner picks a hook; another pick saves a new version opening with it (
   ];
   expect(radios().map((r) => r.checked)).toEqual([false, true, false]);
   expect(document.querySelector(".hook.on")!.textContent).toBe(
-    "Three aliases, one minute, less typing.a concrete promiseIn this version",
+    "Three aliases, one minute, less typing.The end first. a concrete promiseIn this version",
   );
   expect(document.querySelector(".checks")!.textContent).toContain(
     "139 words, about 56 s",
@@ -712,6 +712,22 @@ test("the owner picks a hook; another pick saves a new version opening with it (
       { kind: "hook", text: "Stop typing git status all day." },
     ]),
   });
+});
+
+test("the script says which story it tells, and flags what the last videos did (FR-SC-2, FR-SC-4)", async () => {
+  const id = await atScript("Its story");
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Scriptv1Waiting for you"));
+  const page = document.querySelector(".reading")!.textContent;
+  expect(page).toContain("The story: how to do it");
+  expect(page).toContain("The viewer can add these aliases today");
+  expect(document.querySelector(".sections")!.textContent).toContain(
+    "An offer",
+  );
+  // The other videos of this channel all used the same recorded script.
+  expect(document.querySelector(".checks")!.textContent).toContain(
+    "the same kind of story as “",
+  );
 });
 
 test("a script that arrives while the page is open keeps its own hook", async () => {
@@ -740,7 +756,7 @@ test("the script is edited section by section, with its rules checked while typi
     field("hooks.1.text"),
     "A hook that is far too long to be said in two seconds",
   );
-  expect(checks()).toContain("a hook has at most 8 words (0–2 s)");
+  expect(checks()).toContain("a hook has at most 10 words (about 3 s)");
   await type(field("hooks.1.text"), "Type less today.");
   expect(checks()).not.toContain("a hook has at most");
   await type(field<HTMLTextAreaElement>("sections.6.text"), "Follow me now.");

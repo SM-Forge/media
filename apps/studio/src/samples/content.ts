@@ -120,15 +120,22 @@ export const historyScript: ScriptOutput = {
     {
       text: "Stop pressing the up arrow.",
       why: "Everyone does it, and it is slow: the viewer sees themselves.",
+      kind: "order",
     },
     {
       text: "Your shell remembers everything.",
       why: "A surprise, but it does not say what the viewer gains.",
+      kind: "contradiction",
     },
   ],
   chosenHook: 0,
   rationale:
     "The first hook names a habit. The rest shows one key that replaces it.",
+  story: {
+    shape: "how_to",
+    why: "The viewer can try it before the video ends. A belief that breaks came closest: many think the command is lost.",
+  },
+  ending: "offer",
   sections: [
     { kind: "hook", text: "Stop pressing the up arrow." },
     {
@@ -245,18 +252,25 @@ const undoScript: ScriptOutput = {
     {
       text: "Committed too early? Take it back.",
       why: "A small fear every developer knows, and the way out.",
+      kind: "stakes",
     },
     {
       text: "One line undoes your last commit.",
       why: "Clear, but it starts with the answer.",
+      kind: "result",
     },
   ],
   chosenHook: 0,
   rationale: "Fear, then relief: the command comes only after the problem.",
+  story: {
+    shape: "rescue",
+    why: "Something went wrong and can still be saved. How to do it came closest, but the fear is what holds the viewer.",
+  },
+  ending: "offer",
   sections: [
     { kind: "hook", text: "Committed too early? Take it back." },
     {
-      kind: "context",
+      kind: "event",
       text: "You forgot a file, or the message is wrong. Nobody has pulled it yet.",
     },
     {
@@ -264,7 +278,7 @@ const undoScript: ScriptOutput = {
       text: "Type git reset, dash dash soft, HEAD tilde one. The commit is gone, your changes stay.",
     },
     {
-      kind: "point",
+      kind: "turn",
       text: "Only the message is wrong? git commit, dash dash amend.",
     },
     { kind: "outcome", text: "Fix it, commit again, and nobody ever knows." },

@@ -1,5 +1,8 @@
 import {
+  ENDING_STYLES,
+  HOOKS,
   numbersIn,
+  repeatIssues,
   type ResearchBrief,
   SCRIPT_LIMITS,
   ScriptInput,
@@ -7,6 +10,7 @@ import {
   type ScriptOutput,
   StoryboardInput,
   type StoryboardOutput,
+  STORIES,
   type TopicOutput,
   libraryVoice,
   VOICE_TARGETS,
@@ -202,7 +206,9 @@ export function ScriptChecks({
   const hook = wordCount(script.hooks[script.chosenHook]?.text ?? "");
   const cta = wordCount(script.sections.at(-1)?.text ?? "");
   const asked = ScriptInput.safeParse(input).data;
-  const issues = asked ? scriptIssues(script, asked) : [];
+  const recent = asked?.recent ?? [];
+  const repeats = repeatIssues(script, recent);
+  const issues = asked ? [...scriptIssues(script, asked), ...repeats] : [];
   const { totalWords, hookMaxWords, ctaWords } = SCRIPT_LIMITS;
   return (
     <ul className="checks" aria-label="Checks">
@@ -213,6 +219,9 @@ export function ScriptChecks({
       )}
       {hook <= hookMaxWords && <Check ok>Hook: {hook} words</Check>}
       {within(cta, ctaWords) && <Check ok>Call to action: {cta} words</Check>}
+      {script.story && recent.length > 0 && repeats.length === 0 && (
+        <Check ok>Unlike the channel&apos;s last videos</Check>
+      )}
       {issues.map((i, n) => (
         <Check key={n} ok={false}>
           {i.message}
@@ -228,7 +237,12 @@ export const SECTION_LABELS: Record<
 > = {
   hook: "Hook",
   context: "Context",
+  event: "What happens",
   point: "Point",
+  doubt: "The doubt",
+  proof: "The proof",
+  turn: "The turn",
+  reveal: "The answer",
   outcome: "Outcome",
   cta: "Call to action",
 };
@@ -246,9 +260,16 @@ export function ScriptView({
   onHook?: ((hook: number) => void) | undefined;
 }) {
   const shown = withHook(script, hook);
+  const { story, ending } = script;
   let spoken = 0;
   return (
     <div className="reading">
+      {story && (
+        <>
+          <h3>The story: {STORIES[story.shape].label.toLowerCase()}</h3>
+          <p>{story.why}</p>
+        </>
+      )}
       <fieldset className="hooks">
         <legend>
           {onHook ? "Choose the hook, the first words people hear" : "Hook"}
@@ -265,7 +286,10 @@ export function ScriptView({
             />
             <span>
               <b>{h.text}</b>
-              <small>{h.why}</small>
+              <small>
+                {h.kind && `${HOOKS[h.kind].label}. `}
+                {h.why}
+              </small>
             </span>
             {i === script.chosenHook && (
               <span className="chip">In this version</span>
@@ -285,6 +309,9 @@ export function ScriptView({
               </span>
               <p>
                 {s.text}
+                {s.kind === "cta" && ending && (
+                  <small>{ENDING_STYLES[ending].label}</small>
+                )}
                 {s.moods && s.moods.length > 0 && (
                   <small title="How the voice says it, when it can act">
                     {s.moods.join(" · ")}

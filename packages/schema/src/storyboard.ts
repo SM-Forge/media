@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MouthCue, PresenterBeat } from "./avatar.js";
 import { Language, SceneRef } from "./common.js";
-import { SECTION_KINDS } from "./steps.js";
+import { SECTION_KINDS } from "./stories.js";
 
 /** Bumped on breaking changes; old storyboards keep validating (packages/schema AGENTS.md). */
 export const STORYBOARD_SCHEMA_VERSION = 1 as const;
