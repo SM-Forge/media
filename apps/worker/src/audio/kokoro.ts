@@ -2,12 +2,13 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import {
+  libraryVoice,
   speakingOf,
   type CloneDelivery,
   type Language,
   type VoiceConfig,
 } from "@media/schema";
-import { JobFailure } from "../handlers.js";
+import { JobFailure, LastingFailure } from "../handlers.js";
 import { runTool } from "./tools.js";
 
 /** The pinned uv project of the library voices (ADR-M7), shipped with the worker. */
@@ -77,9 +78,10 @@ export async function kokoro(
   );
 }
 
-/** Who speaks the take: a stock Kokoro voice, or the owner's clone (ADR-M7). */
+/** Who speaks the take: a stock Kokoro voice, a directed voice (V12-21), or the owner's clone (ADR-M7). */
 export type Speaker =
   | { kind: "library"; voice: string }
+  | { kind: "directed"; voice: string }
   | {
       kind: "clone";
       delivery: CloneDelivery;
@@ -89,7 +91,7 @@ export type Speaker =
 
 /**
  * Refuses a voice this worker cannot speak, before any work (FR-VO-1). The
- * clone runs on `macos-gpu` only (ADR-M7); `delivery` matters in English
+ * clone and a directed voice run on `macos-gpu` only (ADR-M7); `delivery` matters in English
  * only (FR-VO-4), French is always the direct clone (FR-VO-3).
  */
 export function checkVoice(
@@ -116,10 +118,26 @@ export function checkVoice(
         : voice.sampleAssetIds,
     };
   }
+  if (voice.engine === "qwen3") {
+    const known = libraryVoice(voice.voice);
+    if (known?.engine !== "qwen3")
+      throw new JobFailure("error", `${voice.voice} is not a directed voice`);
+    if (known.language !== language)
+      throw new JobFailure(
+        "error",
+        `the voice ${voice.voice} speaks ${known.language}; the channel writes ${language}`,
+      );
+    if (runtime !== "macos-gpu")
+      throw new LastingFailure(
+        "worker_setup",
+        `the voice ${voice.voice} runs on macos-gpu only (ADR-M7); this worker is ${runtime}`,
+      );
+    return { kind: "directed", voice: voice.voice };
+  }
   if (voice.engine !== "kokoro")
     throw new JobFailure(
       "error",
-      `the voice engine ${voice.engine} is not available; library voices use kokoro (ADR-M7)`,
+      `the voice engine ${voice.engine} is not available; library voices use kokoro or qwen3 (ADR-M7)`,
     );
   const speaks = kokoroLanguage(voice.voice);
   if (speaks === undefined)

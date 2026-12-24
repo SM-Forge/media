@@ -1,4 +1,5 @@
 import {
+  asLibraryConfig,
   DEFAULT_VOICE_SETTINGS,
   libraryVoice,
   LIBRARY_VOICES,
@@ -69,7 +70,7 @@ export function configOf(draft: Draft): VoiceConfig {
   const { source, settings, language } = draft;
   return tidyVoice(
     source === "library"
-      ? { source, engine: "kokoro", voice: draft.voice, settings }
+      ? { ...asLibraryConfig(draft.voice), settings }
       : {
           source,
           engine: "chatterbox",

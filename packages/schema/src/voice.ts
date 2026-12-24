@@ -4,6 +4,7 @@ import { VoiceConfig } from "./channel.js";
 import { Id, Language } from "./common.js";
 import type { ScriptOutput } from "./steps.js";
 import { CaptionWord } from "./storyboard.js";
+import { SpokenLine } from "./voice-lines.js";
 import { settingsIssues } from "./voice-settings.js";
 
 /**
@@ -61,8 +62,20 @@ export const VoiceInput = z
     pace: Pace.optional(),
     /** Word indexes (in `text`) where a script section starts: a beat goes before each (V1-29a). */
     beats: z.array(z.number().int().positive()).optional(),
+    /** `text` in lines with their moods, for a directed voice (FR-VO-10); other voices ignore them. */
+    lines: z.array(SpokenLine).min(1).optional(),
   })
   .superRefine((input, ctx) => {
+    const flat = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+    if (
+      input.lines &&
+      flat(input.lines.map((l) => l.text).join(" ")) !== flat(input.text)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["lines"],
+        message: "the lines are not the text",
+      });
     for (const { path, message } of settingsIssues(input.voice, input.language))
       ctx.addIssue({ code: "custom", path: ["voice", ...path], message });
   });
@@ -84,10 +97,14 @@ export function narrationBeats(script: ScriptOutput): number[] {
   return [...new Set(beats)];
 }
 
+/** The longest pause the script asked a directed voice for (FR-VO-10): the one exception to `maxGapMs`. */
+export const AskedGapMs = z.number().int().min(0).max(1500);
+
 /** How a polished take misses {@link VOICE_TARGETS}. */
 export function takeIssues(take: {
   integratedLufs: number;
   longestGapMs: number;
+  askedGapMs?: number | undefined;
 }): { path: string[]; message: string }[] {
   const { integratedLufs, lufsTolerance, maxGapMs } = VOICE_TARGETS;
   const issues = [];
@@ -96,10 +113,11 @@ export function takeIssues(take: {
       path: ["integratedLufs"],
       message: `the take is at ${take.integratedLufs} LUFS; the target is ${integratedLufs} ±${lufsTolerance}`,
     });
-  if (take.longestGapMs > maxGapMs)
+  const most = Math.max(maxGapMs, take.askedGapMs ?? 0);
+  if (take.longestGapMs > most)
     issues.push({
       path: ["longestGapMs"],
-      message: `a gap of ${take.longestGapMs} ms is left; gaps must be ≤ ${maxGapMs} ms`,
+      message: `a gap of ${take.longestGapMs} ms is left; gaps must be ≤ ${most} ms`,
     });
   return issues;
 }
@@ -113,6 +131,7 @@ export const VoiceOutput = z
     integratedLufs: z.number(),
     /** The longest silence left between words. */
     longestGapMs: z.number().int().min(0),
+    askedGapMs: AskedGapMs.optional(),
     words: z.array(CaptionWord).min(1),
     /** The take's speaking rate: its words over its length (V1-29a). */
     wordsPerMinute: z.number().int().positive().optional(),

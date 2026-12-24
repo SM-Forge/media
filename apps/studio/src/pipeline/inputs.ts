@@ -4,6 +4,8 @@ import {
   narrationBeats,
   paceFromStyle,
   safeZoneFor,
+  scriptLines,
+  speakingOf,
   StoryboardOutput,
   VoiceOutput,
   ResearchBrief,
@@ -87,6 +89,10 @@ export function voiceInput({ channel, approved }: InputContext): VoiceInput {
     // V1-29a: the STYLE.md pace, and a beat at each section change.
     pace: paceFromStyle(channel.styleMd) ?? DEFAULT_PACE,
     beats: narrationBeats(script),
+    // FR-VO-10: who speaks line by line gets each line's mood.
+    ...(speakingOf(channel.voice, channel.language) === "directed"
+      ? { lines: scriptLines(script) }
+      : {}),
     // V11-02c: mouth shapes for the avatar scenes, only when there is an avatar.
     ...(channel.avatar ? { lipSync: true } : {}),
   };

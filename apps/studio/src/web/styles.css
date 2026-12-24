@@ -2044,6 +2044,11 @@ label.hook:has(input:enabled):hover {
   font-size: 14px;
   line-height: 1.55;
 }
+.sections p small {
+  display: block;
+  color: var(--fg-3);
+  font-size: 12px;
+}
 .sections .mono,
 .section-kind {
   color: var(--fg-3);

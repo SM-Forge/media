@@ -99,6 +99,13 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   uv run --frozen --no-build --project apps/worker/clone python apps/worker/clone/fetch_models.py   # prints ok three times, at the pinned revision
   ```
 
+- **Directed voice** (Aiden, ADR-M7): only on a Mac with Apple silicon. It has its own pinned uv project, `apps/worker/directed`. As the user the worker runs as, sync it once and fetch its model (about 4.5 GB, once); until then, a job with this voice fails and says that the model is not installed. Later changes of the project are followed by the self-update:
+
+  ```sh
+  uv sync --frozen --no-build --project apps/worker/directed
+  uv run --frozen --no-build --project apps/worker/directed python apps/worker/directed/fetch_models.py   # prints ok, at the pinned revision
+  ```
+
 - **Lip sync** (a channel with an avatar): the worker needs `rhubarb` on its `PATH`. Build it once from its pinned source (`brew install cmake boost` first), then add `~/.local/opt/rhubarb` to `PATH`. The launchd daemon already has `~media-worker/.local/opt/rhubarb` on its `PATH`: build it there, as `media-worker`. The worker image builds it the same way:
 
   ```sh

@@ -1,6 +1,7 @@
 import {
   ChannelSave,
   fold,
+  asLibraryConfig,
   LIBRARY_VOICES,
   type BrandKit,
   type ChannelInput,
@@ -116,7 +117,7 @@ export function inChannelLanguage(
   const { id } = LIBRARY_VOICES.find((v) => v.language === language)!;
   return {
     language,
-    voice: { source: "library", engine: "kokoro", voice: id },
+    voice: asLibraryConfig(id),
     voiceVersionId: null,
   };
 }

@@ -81,10 +81,12 @@ export function VoiceSettingsPanel({
           </button>
         )}
       </Group>
-      <Group title="Clean-up" heard="next take">
-        {slider("noiseReduction", "Noise reduction", 3)}
-        {slider("pauseMs", "Pause between sentences", 10)}
-      </Group>
+      {speaking !== "directed" && (
+        <Group title="Clean-up" heard="next take">
+          {slider("noiseReduction", "Noise reduction", 3)}
+          {slider("pauseMs", "Pause between sentences", 10)}
+        </Group>
+      )}
       <Group title="Delivery" heard="next take">
         {speaking === "clone" ? (
           <>
@@ -102,10 +104,25 @@ export function VoiceSettingsPanel({
               Another take, same settings
             </button>
           </>
+        ) : speaking === "directed" ? (
+          <>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={!canMake}
+              onClick={onAnother}
+            >
+              Another take, same settings
+            </button>
+            <p className="hint">
+              In a video, the script gives each sentence its mood and the pause
+              after it. Here, it speaks in its natural tone.
+            </p>
+          </>
         ) : (
           <p className="hint">
             {speaking === "library"
-              ? "AI voices have no expressiveness setting. Pick another voice for another mood."
+              ? "This AI voice has one tone. Aiden gives each line its own mood."
               : "With the native accent, the expression comes from the voice underneath. Choose “My own accent” to set it yourself."}
           </p>
         )}

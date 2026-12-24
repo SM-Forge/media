@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentId, Id, Language, Mode, StepKind, StepStatus } from "./common.js";
+import { Pause } from "./voice-lines.js";
 
 /** PRD FR-TP-1: free text, a URL, or an app reference (an absolute repo path, or a repo URL; read-only). */
 export const TopicInput = z.discriminatedUnion("type", [
@@ -182,6 +183,10 @@ export const ScriptOutput = z
         z.strictObject({
           kind: z.enum(SECTION_KINDS),
           text: z.string().min(1),
+          /** How to say each sentence, in order (FR-VO-10); none in a script from before V12-21. */
+          moods: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+          /** The pause after each sentence, in order (FR-VO-10). */
+          pauses: z.array(Pause).max(40).optional(),
         }),
       )
       .min(1),
