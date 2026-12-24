@@ -157,6 +157,8 @@ test("a new avatar has black lines and stands on a checkerboard; the browser rem
   await render(api, `/avatars/${c.id}`);
   await until(() => expect(presenters()).toHaveLength(1));
   expect(chosen("Lines")!.getAttribute("aria-label")).toBe("Lines: Black");
+  expect(drawn().dataset.style).toBe("rich");
+  expect(drawn().querySelector("[data-halo]")).toBeNull();
   const lab = () => document.querySelector<HTMLElement>(".avatar-lab")!;
   expect(lab().dataset.backdrop).toBe("checks");
   expect(lab().style.getPropertyValue("--channel-bg")).toBe(
@@ -171,6 +173,23 @@ test("a new avatar has black lines and stands on a checkerboard; the browser rem
   await until(() => expect(presenters()).toHaveLength(1));
   expect(lab().dataset.backdrop).toBe("channel");
   await click(button("Background: Checkerboard"));
+});
+
+test("a look saved with the dots around it loses them once it is changed", async () => {
+  const { seed, look, presence } = avatarFromSeed(
+    "dots",
+    NEW_CHANNEL.brandKit.palette,
+  );
+  const before = { ...look };
+  delete before.halo;
+  const c = await newChannel("dots", {
+    avatar: { seed, look: before, presence },
+  });
+  await render(api, `/avatars/${c.id}`);
+  await until(() => expect(presenters()).toHaveLength(1));
+  expect(drawn().querySelector("[data-halo]")).not.toBeNull();
+  await pick("Outfit", "Hoodie");
+  await until(() => expect(drawn().querySelector("[data-halo]")).toBeNull());
 });
 
 test("two versions side by side; an earlier one is used again", async () => {

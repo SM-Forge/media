@@ -110,6 +110,12 @@ export const AvatarLook = z.strictObject({
    * before have none, and stay `flat`.
    */
   style: z.enum(["flat", "rich"]).optional(),
+  /**
+   * The dots behind the presenter in the rich style. The owner had them taken
+   * out (#189): the designer sets false. A rich look stored before has none
+   * of this, and keeps its dots, so its videos render as they did (ADR-M3).
+   */
+  halo: z.boolean().optional(),
   /*
    * V12-09 (FR-AV-3). Looks stored before have none of these, and are drawn
    * as they always were: in a shirt, with the usual blinks and movement.
@@ -142,6 +148,7 @@ export type ChannelAvatar = z.infer<typeof ChannelAvatar>;
 export const fullLook = (look: AvatarLook): Required<AvatarLook> => ({
   ...look,
   style: look.style ?? "flat",
+  halo: look.style === "rich" && look.halo !== false,
   outfit: look.outfit ?? "shirt",
   blinkMs: look.blinkMs ?? AVATAR_MOTION.blinkMs.as,
   movement: look.movement ?? AVATAR_MOTION.movement.as,

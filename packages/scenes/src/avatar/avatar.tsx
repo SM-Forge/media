@@ -560,7 +560,7 @@ export function Avatar({ height }: { height: number }) {
   const shape = mouthAt(cues, ms);
   const now = beats ? presenterAt(beats, ms) : undefined;
   const face: Face = now?.face ?? FACES.neutral;
-  const { blinkMs, movement } = fullLook(look);
+  const { blinkMs, halo, movement } = fullLook(look);
   const eyes = eyeOpenness(ms, blinkMs) * face.eye;
   const s = ms / 1000;
   const sway = movement / 100;
@@ -600,8 +600,8 @@ export function Avatar({ height }: { height: number }) {
       {...(rich ? { "data-style": "rich" } : {})}
     >
       {rich && <Halftone id={dots} look={look} />}
-      {rich && (
-        // A dotted halo behind the presenter, as in the owner's reference.
+      {halo && (
+        // Dots behind the presenter: only in looks stored before V12-16.
         <ellipse
           data-halo=""
           cx={bust ? 176 : 186}
