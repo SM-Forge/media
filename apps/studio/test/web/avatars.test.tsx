@@ -158,7 +158,7 @@ test("a new avatar has black lines and stands on a checkerboard; the browser rem
   await until(() => expect(presenters()).toHaveLength(1));
   expect(chosen("Lines")!.getAttribute("aria-label")).toBe("Lines: Black");
   expect(drawn().dataset.style).toBe("rich");
-  expect(drawn().querySelector("[data-halo]")).toBeNull();
+  expect(drawn().querySelector("[data-halo], pattern")).toBeNull();
   const lab = () => document.querySelector<HTMLElement>(".avatar-lab")!;
   expect(lab().dataset.backdrop).toBe("checks");
   expect(lab().style.getPropertyValue("--channel-bg")).toBe(

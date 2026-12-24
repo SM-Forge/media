@@ -444,7 +444,7 @@ function Sweat({ look, opacity }: { look: AvatarLook; opacity: number }) {
   );
 }
 
-/** The rich style's halftone: ink dots on a 10 px grid, under `id`. */
+/** The halftone of the rich looks stored before V12-16: ink dots on a 10 px grid, under `id`. */
 function Halftone({ id, look }: { id: string; look: AvatarLook }) {
   return (
     <defs>
@@ -599,7 +599,7 @@ export function Avatar({ height }: { height: number }) {
       style={{ overflow: "visible" }}
       {...(rich ? { "data-style": "rich" } : {})}
     >
-      {rich && <Halftone id={dots} look={look} />}
+      {halo && <Halftone id={dots} look={look} />}
       {halo && (
         // Dots behind the presenter: only in looks stored before V12-16.
         <ellipse
@@ -620,7 +620,7 @@ export function Avatar({ height }: { height: number }) {
               fill={look.shirt}
             />
           </Inked>
-          {rich && (
+          {halo && (
             <path
               d="M262 362 Q362 394 368 518 L300 518 Q300 430 262 362 Z"
               fill={dotted}
@@ -640,7 +640,7 @@ export function Avatar({ height }: { height: number }) {
           <ellipse cx={304} cy={206} rx={18} ry={26} fill={shade} />
           <ellipse cx={200} cy={196} rx={106} ry={128} fill={look.skin} />
         </Inked>
-        {rich && (
+        {halo && (
           // The shade under the chin, in halftone.
           <ellipse
             cx={200}

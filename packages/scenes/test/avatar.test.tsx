@@ -410,9 +410,10 @@ describe("the rich style (V11-02f)", () => {
       expect(arm.querySelector("[data-ink]")).not.toBeNull();
   });
 
-  test("without the halo: no dots around it, the rest as it was; flat never had one", async () => {
+  test("without the halo: no dots at all, the rest as it was; flat never had any", async () => {
     const bare = await draw({ ...rich, halo: false }, [], 15, 0, beats);
-    expect(bare.querySelector("[data-halo]")).toBeNull();
+    expect(bare.querySelector("[data-halo], pattern")).toBeNull();
+    expect(bare.outerHTML).not.toContain("url(#");
     for (const part of ["ink", "collar", "glint"])
       expect(bare.querySelector(`[data-${part}]`)).not.toBeNull();
     const same = (halo: boolean) => ({
@@ -422,7 +423,7 @@ describe("the rich style (V11-02f)", () => {
     });
     expect(sameAvatar(same(true), same(false))).toBe(true);
     const plain = await draw({ ...flat, halo: true }, [], 15, 0, beats);
-    expect(plain.querySelector("[data-halo]")).toBeNull();
+    expect(plain.querySelector("[data-halo], pattern")).toBeNull();
   });
 
   test("head only: no collar; no glints without glasses", async () => {
