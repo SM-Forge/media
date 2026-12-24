@@ -196,6 +196,22 @@ export const FIRST_LINE: Record<Language, string> = {
   fr: "Appuie sur Contrôle R, tape deux lettres, et ta dernière commande revient.",
 };
 
+/** What a blind test says, until the owner changes it. */
+export const BLIND_LINES: Record<Language, string[]> = {
+  en: [
+    FIRST_LINE.en,
+    "You type the same git commands all day. Three aliases fix that.",
+    "Wait, what does this error really mean?",
+    "It takes ten seconds, and it saves you an hour every week.",
+  ],
+  fr: [
+    FIRST_LINE.fr,
+    "Tu tapes les mêmes commandes toute la journée. Trois alias règlent ça.",
+    "Attends, elle veut dire quoi, cette erreur ?",
+    "Ça prend dix secondes, et ça te fait gagner une heure par semaine.",
+  ],
+};
+
 /** What the owner reads for a sample: about 30 s, with short and long sentences. */
 export const TO_READ: Record<Language, string> = {
   en: "Hi. I explain developer tools in one minute, with one clear example each time. Today, we look at three commands that save me an hour every week. The first one is simple: it searches everything you have typed before. The second one? It undoes your last mistake, without losing your work. And the third one is my favourite, because it does the boring part for you. Try them today, and tell me which one you keep.",

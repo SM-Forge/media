@@ -1,4 +1,6 @@
 import {
+  BlindTestCreate,
+  BlindVoteCreate,
   VoiceAssign,
   VoiceCreate,
   VoiceRename,
@@ -7,17 +9,19 @@ import {
   VoiceVersionCreate,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
+import type { BlindTestService } from "../voices/blind-tests.js";
 import type { SampleService } from "../voices/samples.js";
 import type { VoiceService } from "../voices/service.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** The Voice Lab (PRD FR-VO-6 to FR-VO-8): samples, named voices, the voice of a channel, test takes. */
+/** The Voice Lab (PRD FR-VO-6 to FR-VO-9): samples, named voices, the voice of a channel, test takes, blind tests. */
 export function registerVoiceRoutes(
   app: FastifyInstance,
   deps: {
     voices: VoiceService | undefined;
     samples: SampleService | undefined;
+    blindTests: BlindTestService | undefined;
   },
 ): void {
   const voices = (): VoiceService =>
@@ -90,6 +94,32 @@ export function registerVoiceRoutes(
   );
   app.delete<ById>("/api/voice-takes/:id", opts, async (request, reply) => {
     await voices().removeTake(request.params.id);
+    return reply.code(204).send();
+  });
+
+  const tests = (): BlindTestService =>
+    need(deps.blindTests, "the database and the job queue");
+  app.get("/api/blind-tests", async () => tests().list());
+  app.get<ById>("/api/blind-tests/:id", opts, async (request) =>
+    tests().get(request.params.id),
+  );
+  app.post("/api/blind-tests", async (request, reply) =>
+    reply
+      .code(202)
+      .send(
+        await tests().create(
+          parse(BlindTestCreate, request.body, "invalid blind test"),
+        ),
+      ),
+  );
+  app.post<ById>("/api/blind-tests/:id/votes", opts, async (request) =>
+    tests().vote(
+      request.params.id,
+      parse(BlindVoteCreate, request.body, "invalid vote"),
+    ),
+  );
+  app.delete<ById>("/api/blind-tests/:id", opts, async (request, reply) => {
+    await tests().remove(request.params.id);
     return reply.code(204).send();
   });
 }

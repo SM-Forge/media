@@ -48,6 +48,9 @@ const TAKE_LIMIT = 200;
 export const TAKE_DAYS = 14;
 
 type TakeRow = typeof voiceTake.$inferSelect;
+type TakePlace =
+  | { blindTestId: string; round: number; entry: number; pace: Pace }
+  | { pace?: never };
 
 export type TakeResult =
   | { status: "recorded"; takeStatus: VoiceTakeStatus }
@@ -213,19 +216,26 @@ export class VoiceService {
     const rows = await this.db
       .select()
       .from(voiceTake)
+      // Those of a blind test would say who speaks (FR-VO-9).
+      .where(isNull(voiceTake.blindTestId))
       .orderBy(desc(voiceTake.createdAt), desc(voiceTake.id))
       .limit(TAKE_LIMIT);
     return rows.map(toTake);
   }
 
   /** Asks the worker for a test take, at the pace of the channel that uses the voice. */
-  async startTake(input: VoiceTakeCreate): Promise<VoiceTake> {
+  async startTake(
+    input: VoiceTakeCreate,
+    /** For a blind test: its place there, and the pace both voices get. */
+    { pace: given, ...place }: TakePlace = {},
+  ): Promise<VoiceTake> {
     await requireSamples(this.db, this.assets, input.voice);
     const { language, text, voice: config, voiceId } = input;
-    const pace = await this.paceOf(voiceId);
+    const pace = given ?? (await this.paceOf(voiceId));
     const [row] = await this.db
       .insert(voiceTake)
       .values({
+        ...place,
         voiceId,
         language,
         text,
@@ -395,7 +405,7 @@ export class VoiceService {
   }
 
   /** V1-29a: a take is fitted to the pace its channel's videos have. */
-  private async paceOf(voiceId: string | null): Promise<Pace> {
+  async paceOf(voiceId: string | null): Promise<Pace> {
     if (!voiceId) return DEFAULT_PACE;
     const [known] = await this.db
       .select({ id: voice.id })

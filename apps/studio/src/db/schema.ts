@@ -14,6 +14,7 @@ import {
   VideoStatus,
   type Actor,
   type AgentId,
+  type BlindVote,
   type BrandKit,
   type ChannelAvatar,
   type CommentContext,
@@ -361,6 +362,23 @@ export const voiceSample = pgTable("voice_sample", {
 });
 
 /**
+ * A blind listening test (PRD FR-VO-9). `a` is the entry that round plays as
+ * A: only the server knows it until `finished_at`.
+ */
+export const blindTest = pgTable("blind_test", {
+  id: id(),
+  language: languageEnum("language").notNull(),
+  entries: jsonb("entries")
+    .$type<{ name: string; voice: VoiceConfig; versionId: string | null }[]>()
+    .notNull(),
+  rounds: jsonb("rounds")
+    .$type<{ text: string; vote: BlindVote | null; a: 0 | 1 }[]>()
+    .notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/**
  * A test take of the Voice Lab (PRD FR-VO-7, TRD §7 `voice_test`). It goes
  * with its audio, whose TTL is 14 days.
  */
@@ -371,6 +389,12 @@ export const voiceTake = pgTable(
     voiceId: uuid("voice_id").references(() => voice.id, {
       onDelete: "set null",
     }),
+    /** The blind test it was made for, with its place there: never listed as a take. */
+    blindTestId: uuid("blind_test_id").references(() => blindTest.id, {
+      onDelete: "cascade",
+    }),
+    round: smallint("round"),
+    entry: smallint("entry"),
     language: languageEnum("language").notNull(),
     text: text("text").notNull(),
     config: jsonb("config").$type<VoiceConfig>().notNull(),
@@ -392,6 +416,7 @@ export const voiceTake = pgTable(
   (t) => [
     index("voice_take_created_idx").on(t.createdAt),
     index("voice_take_speech_idx").on(t.speechKey),
+    index("voice_take_blind_test_idx").on(t.blindTestId),
   ],
 );
 

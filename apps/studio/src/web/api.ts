@@ -34,6 +34,10 @@ import {
   type NotificationsRead,
   type SettingsUpdate,
   type StepKind,
+  BlindTest,
+  BlindTestList,
+  type BlindTestCreate,
+  type BlindVoteCreate,
   type VideoCreate,
   type VoiceConfig,
   type VoiceCreate,
@@ -103,6 +107,13 @@ export interface StudioApi {
   /** The test takes of the last 14 days, the newest first (FR-VO-7). */
   voiceTakes(): Promise<VoiceTake[]>;
   createVoiceTake(input: VoiceTakeCreate): Promise<VoiceTake>;
+  /** The blind tests (FR-VO-9), the newest first. */
+  blindTests(): Promise<BlindTest[]>;
+  /** Who speaks is in it only after the last vote. */
+  blindTest(id: string): Promise<BlindTest>;
+  createBlindTest(input: BlindTestCreate): Promise<BlindTest>;
+  voteBlind(id: string, vote: BlindVoteCreate): Promise<BlindTest>;
+  deleteBlindTest(id: string): Promise<void>;
   /** Deletes a test take of the Voice Lab; one that is not finished is stopped. */
   deleteVoiceTake(takeId: string): Promise<void>;
   /** The workers, and every job that has not finished (FR-UI-3). */
@@ -212,6 +223,8 @@ export function createApi(
     const query = params.toString();
     return query ? `?${query}` : "";
   };
+  const blindPath = (id: string) =>
+    `/api/blind-tests/${encodeURIComponent(id)}`;
   const voicePath = (id: string) => `/api/voices/${encodeURIComponent(id)}`;
   const channelPath = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
 
@@ -342,6 +355,15 @@ export function createApi(
     voiceTakes: () => json("/api/voice-takes", VoiceTakeList),
     createVoiceTake: (input) =>
       json("/api/voice-takes", VoiceTake, send("POST", input)),
+    blindTests: () => json("/api/blind-tests", BlindTestList),
+    blindTest: (id) => json(blindPath(id), BlindTest),
+    createBlindTest: (input) =>
+      json("/api/blind-tests", BlindTest, send("POST", input)),
+    voteBlind: (id, vote) =>
+      json(`${blindPath(id)}/votes`, BlindTest, send("POST", vote)),
+    deleteBlindTest: async (id) => {
+      await call(blindPath(id), send("DELETE"));
+    },
     deleteVoiceTake: async (takeId) => {
       await call(
         `/api/voice-takes/${encodeURIComponent(takeId)}`,

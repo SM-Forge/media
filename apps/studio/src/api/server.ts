@@ -15,6 +15,7 @@ import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerTrendRoutes } from "./trends.js";
 import type { TrendService } from "../trends/service.js";
+import { BlindTestService } from "../voices/blind-tests.js";
 import { SampleService } from "../voices/samples.js";
 import type { VoiceService } from "../voices/service.js";
 import { registerVoiceRoutes } from "./voices.js";
@@ -137,6 +138,10 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     samples: deps.db
       ? new SampleService(deps.db, { assets: deps.assets, store: deps.store })
       : undefined,
+    blindTests:
+      deps.db && deps.voices
+        ? new BlindTestService(deps.db, deps.voices)
+        : undefined,
   });
   if (deps.webDir) registerWebRoutes(app, deps.webDir);
   return app;

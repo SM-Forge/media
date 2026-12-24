@@ -29,6 +29,7 @@ import { channelInput } from "./helpers/fixtures.js";
 
 const TABLES = [
   "asset",
+  "blind_test",
   "channel",
   "event",
   "job_run",

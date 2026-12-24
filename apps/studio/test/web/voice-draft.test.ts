@@ -232,6 +232,18 @@ describe("the player", () => {
     await start("b");
     expect(player.state.key).toBeNull();
 
+    // One that loads late does not take the place of the next one.
+    let load: (url: string) => void = () => undefined;
+    const late = player.toggle(
+      "late",
+      () => new Promise<string>((resolve) => (load = resolve)),
+      { onError: failed },
+    );
+    await start("b");
+    load("/late.wav");
+    await late;
+    expect([player.state.key, element.src]).toEqual(["b", "/b.wav"]);
+
     await start("a");
     element.dispatchEvent(new Event("ended"));
     expect(player.state.key).toBeNull();

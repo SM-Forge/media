@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
-import { createHash } from "node:crypto";
-import {
-  ClaimedJob,
-  VoiceTestInput,
-  type ChannelInput,
-  type VoiceConfig,
-} from "@media/schema";
+import { type ChannelInput, type VoiceConfig } from "@media/schema";
 import { eq } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
 import {
   afterAll,
   afterEach,
@@ -17,19 +10,11 @@ import {
   test,
   vi,
 } from "vitest";
-import { buildServer } from "../../src/index.js";
-import { runMigrations } from "../../src/db/migrate.js";
 import { voiceTake } from "../../src/db/schema.js";
-import { JobQueue } from "../../src/jobs/queue.js";
-import { JobService } from "../../src/jobs/service.js";
-import { AssetService } from "../../src/storage/assets.js";
-import type { ObjectStore } from "../../src/storage/object-store.js";
-import { VoiceService } from "../../src/voices/service.js";
-import { createApi, type StudioApi } from "../../src/web/api.js";
+import type { StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { wav } from "../../src/web/recording.js";
-import { freshDatabase } from "../helpers/db.js";
-import { freshStore } from "../helpers/storage.js";
+import { startLab } from "../helpers/lab.js";
 import {
   alert,
   button,
@@ -52,42 +37,20 @@ import {
 // tunes it, saves it and uses it (FR-VO-6 to FR-VO-8), against a real Studio,
 // database, queue and object store. The test plays the worker and the sound.
 
-const TOKEN = "voices-page-token";
-const auth = { authorization: `Bearer ${TOKEN}` };
 const HEART: VoiceConfig = {
   source: "library",
   engine: "kokoro",
   voice: "af_heart",
 };
 
-let fresh: Awaited<ReturnType<typeof freshDatabase>>;
-let store: ObjectStore;
-let queue: JobQueue;
-let app: FastifyInstance;
+let lab: Awaited<ReturnType<typeof startLab>>;
 let api: StudioApi;
 
 beforeAll(async () => {
-  fresh = await freshDatabase();
-  await runMigrations(fresh.database);
-  store = await freshStore();
-  const { db } = fresh.database;
-  const assets = new AssetService(db, store);
-  queue = new JobQueue(fresh.url);
-  const voices = new VoiceService(db, queue, assets);
-  const jobs = new JobService(db, queue, assets, undefined, voices);
-  await jobs.start();
-  app = buildServer({
-    db,
-    jobs,
-    voices,
-    assets,
-    store,
-    workerToken: TOKEN,
-    claimWaitMs: 1_000,
-    claimPollMs: 50,
-  });
-  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+  lab = await startLab();
+  api = lab.api;
 }, 60_000);
+afterAll(() => lab?.stop());
 
 /** What played, in order. */
 let played: string[] = [];
@@ -120,13 +83,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-afterAll(async () => {
-  await app?.close();
-  await queue?.stop();
-  store?.destroy();
-  await fresh?.drop();
-});
-
 const newChannel = (slug: string, over: Partial<ChannelInput> = {}) =>
   api.createChannel({
     ...NEW_CHANNEL,
@@ -149,44 +105,7 @@ const recording = () =>
     { type: "audio/wav" },
   );
 
-/** Plays the worker: speaks the next take, and answers what it was asked. */
-async function speak(): Promise<VoiceTestInput> {
-  const post = (url: string, payload: object) =>
-    app.inject({ method: "POST", url, headers: auth, payload });
-  for (let i = 0; i < 20; i += 1) {
-    const r = await post("/api/worker/jobs/claim", {});
-    if (r.statusCode !== 200) continue;
-    const job = ClaimedJob.parse(r.json().job);
-    const bytes = new TextEncoder().encode(job.id);
-    const asset = await post("/api/worker/assets", {
-      kind: "voice_take",
-      bytes: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      mime: "audio/wav",
-      jobId: job.id,
-    });
-    const { assetId, uploadUrl } = asset.json();
-    await fetch(uploadUrl, {
-      method: "PUT",
-      body: bytes,
-      headers: { "content-type": "audio/wav" },
-    });
-    const done = await post(`/api/worker/jobs/${job.id}/complete`, {
-      output: {
-        audioAssetId: assetId,
-        speechAssetId: assetId,
-        durationMs: 3_200,
-        integratedLufs: -14,
-        longestGapMs: 200,
-        wordsPerMinute: 180,
-      },
-      assetIds: [assetId],
-    });
-    expect(done.statusCode, done.body).toBe(200);
-    return VoiceTestInput.parse(job.input);
-  }
-  throw new Error("no take was asked for");
-}
+const speak = () => lab.speak();
 const take = (name: string) => document.querySelector(`[aria-label="${name}"]`);
 
 test("an AI voice: heard first, tuned, compared, saved and used on a channel", async () => {
@@ -475,6 +394,8 @@ test("starts from the voice a channel has; French has its own voices and lines",
   await until(() =>
     expect(text()).toContain("The voice of Channel bref v1 is saved"),
   );
+  // The page of the saved voice opens after the message.
+  await until(() => expect(button("Use on a channel")).toBeTruthy());
   await click(button("Use on a channel"));
   await until(() => expect(button("Use it on Channel bref")).toBeTruthy());
   expect(dialog()!.textContent).not.toContain("Channel first");
@@ -493,7 +414,7 @@ test("a take can be stopped, and says when it failed; a wrong address says so", 
   await click(button("Make a take"));
   await until(() => expect(take("Take 1")).toBeTruthy());
   const [failing] = await api.voiceTakes();
-  await fresh.database.db
+  await lab.db
     .update(voiceTake)
     .set({
       status: "failed",

@@ -88,8 +88,10 @@ export class TakePlayer {
     this.#failed = onError;
     this.#set({ key, loading: true, progress: 0 });
     try {
-      audio.src = await url();
+      const src = await url();
+      // Something else was started, or it was stopped, while this one loaded.
       if (this.state.key !== key) return;
+      audio.src = src;
       this.setTone(tone);
       await audio.play();
       if (this.state.key !== key) return;
