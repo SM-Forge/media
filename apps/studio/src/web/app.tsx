@@ -15,6 +15,7 @@ import { ActivityPage } from "./activity.js";
 import { ApiContext, type StudioApi } from "./api.js";
 import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
+import { CalendarPage, calendarSearch } from "./calendar.js";
 import { ChannelPage } from "./channel.js";
 import { TAB_IDS, type Tab } from "./channel-draft.js";
 import { NewChannelPage } from "./channel-wizard.js";
@@ -134,6 +135,12 @@ const videoRoute = createRoute({
   },
   component: VideoPage,
 });
+const calendarRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/calendar",
+  validateSearch: calendarSearch,
+  component: CalendarPage,
+});
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/library",
@@ -222,6 +229,7 @@ const routeTree = rootRoute.addChildren([
   channelRoute,
   videosRoute,
   videoRoute,
+  calendarRoute,
   libraryRoute,
   topicsRoute,
   voicesRoute,

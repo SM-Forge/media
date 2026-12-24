@@ -8,6 +8,8 @@ import type { ObjectStore } from "../storage/object-store.js";
 import { PipelineService } from "../pipeline/service.js";
 import { VideoService } from "../videos/service.js";
 import { registerAssetRoutes } from "./assets.js";
+import { CalendarService } from "../calendar/service.js";
+import { registerCalendarRoutes } from "./calendar.js";
 import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
@@ -123,6 +125,9 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
   registerCatalogRoutes(app, { db: deps.db });
   registerSearchRoutes(app, { db: deps.db });
+  registerCalendarRoutes(app, {
+    calendar: deps.db && new CalendarService(deps.db),
+  });
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,

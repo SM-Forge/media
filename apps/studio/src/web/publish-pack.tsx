@@ -1,14 +1,16 @@
 import {
   FinalOutput,
+  PLATFORM_LABELS,
   postTexts,
   PublishPackOutput,
   type Step,
   type VideoDetail,
 } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useApi } from "./api.js";
-import { PLATFORM_LABELS, Problems } from "./channel-form.js";
+import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 
 /** A file name from the video's title: ASCII letters, digits and dashes. */
@@ -29,6 +31,54 @@ function finalOf(video: VideoDetail) {
     .filter((s) => s.kind === "final" && s.status === "approved")
     .sort((a, b) => b.version - a.version)[0];
   return FinalOutput.safeParse(approved?.output).data;
+}
+
+/** The approved pack of a finished video. */
+export function packOf(
+  video: VideoDetail,
+): { step: Step; output: PublishPackOutput } | undefined {
+  const step = video.steps
+    .filter((s) => s.kind === "publish_pack" && s.status === "approved")
+    .sort((a, b) => b.version - a.version)[0];
+  const output = PublishPackOutput.safeParse(step?.output).data;
+  return step && output && { step, output };
+}
+
+/** Where the files of a pack download from, under names that say what they are. */
+export function usePackUrls(
+  video: VideoDetail | undefined,
+  pack: { step: Step; output: PublishPackOutput } | undefined,
+) {
+  const api = useApi();
+  const final = video && finalOf(video);
+  return useQuery({
+    queryKey: ["publish-pack-urls", pack?.step.id, final?.videoAssetId],
+    queryFn: async () => {
+      const { coverAssetId, zipAssetId } = pack!.output;
+      const { title } = video!;
+      return {
+        cover: await api.assetUrl(coverAssetId),
+        coverFile: await api.assetUrl(
+          coverAssetId,
+          downloadName(title, "cover.png"),
+        ),
+        zip: await api.assetUrl(
+          zipAssetId,
+          downloadName(title, "publish-pack.zip"),
+        ),
+        mp4: final
+          ? await api.assetUrl(
+              final.videoAssetId,
+              downloadName(title, "final.mp4"),
+            )
+          : null,
+      };
+    },
+    enabled: pack !== undefined,
+    // Presigned URLs live 15 min (TRD §9).
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
+  });
 }
 
 function PostText({
@@ -77,28 +127,8 @@ export function PublishPack({
   video: VideoDetail;
   step: Step;
 }) {
-  const api = useApi();
   const pack = PublishPackOutput.safeParse(step.output).data;
-  const final = finalOf(video);
-  const urls = useQuery({
-    queryKey: ["publish-pack-urls", step.id, final?.videoAssetId],
-    queryFn: async () => ({
-      cover: await api.assetUrl(pack!.coverAssetId),
-      zip: await api.assetUrl(
-        pack!.zipAssetId,
-        downloadName(video.title, "publish-pack.zip"),
-      ),
-      mp4: final
-        ? await api.assetUrl(
-            final.videoAssetId,
-            downloadName(video.title, "final.mp4"),
-          )
-        : null,
-    }),
-    enabled: pack !== undefined,
-    // Presigned URLs live 15 min (TRD §9).
-    staleTime: 5 * 60_000,
-  });
+  const urls = usePackUrls(video, pack && { step, output: pack });
   if (!pack) return null;
   return (
     <div className="pack">
@@ -124,8 +154,19 @@ export function PublishPack({
           </p>
         )}
         <p className="muted">
-          You post it yourself. The pack is a zip with the cover, the texts, the
-          hashtags and the call to action; the MP4 is on its own.
+          You post it yourself
+          {video.status === "done" && (
+            <>
+              {" "}
+              (
+              <Link to="/calendar" search={{ video: video.id }}>
+                plan it in the calendar
+              </Link>
+              )
+            </>
+          )}
+          . The pack is a zip with the cover, the texts, the hashtags and the
+          call to action; the MP4 is on its own.
         </p>
         <h3>Texts to paste</h3>
         {postTexts(pack.posts, pack.hashtags).map(

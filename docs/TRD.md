@@ -186,6 +186,10 @@ The owner's side of the same facts:
 | `GET /api/avatars`                                 | The versions of every channel's avatar (FR-AV-3), newest first, and which one is in use                                                                                                                  |
 | `POST /api/channels/:id/avatars`                   | Saves a look as the next version, not approved; `409` when nothing changed                                                                                                                               |
 | `PUT /api/channels/:id/avatar`                     | `{version}`: the owner approves it, and the channel's next videos show it                                                                                                                                |
+| `GET /api/calendar`                                | Query `from`, `to`, `videoId?` (FR-CA-1): every post of each video that has one in the range, or one still to do from before now; and the finished videos not planned yet whose files are still stored   |
+| `PUT /api/videos/:id/posts`                        | `{platforms, plannedAt}`: plans the finished video on these platforms, moves it there, or with `null` takes it off; `409` for a post that is out. Answers with the video's posts, as does the next one   |
+| `PATCH /api/videos/:id/posts/:platform`            | `{posted?, link?}`: the owner posted it, or did not after all, and where it is (FR-CA-3)                                                                                                                 |
+| `PUT /api/settings`                                | `{globalAuto?, postReminders?}`: global auto (§6), and the calendar's Telegram reminders                                                                                                                 |
 | `GET /api/voice-takes`                             | The latest 200 test takes of the Voice Lab (FR-VO-7)                                                                                                                                                     |
 | `POST /api/voice-takes`                            | `{language, text, voice, voiceId?}`, up to 400 characters: a test take, spoken without a video                                                                                                           |
 | `DELETE /api/voice-takes/:id`                      | Deletes a take and its audio; one that is not finished is stopped                                                                                                                                        |
@@ -334,12 +338,13 @@ Every scene exports:
 
 | Table               | Key fields                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                                                                                                                             |
+| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`, `post_reminders bool`                                                                                                                                                                                                                                                                                      |
 | `channel`           | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null` (a copy of the approved `avatar_version`), `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
 | `avatar_version`    | `id`, `channel_id`, `version`, `avatar jsonb`, `approved_at null` (the latest one is in use), `created_at`. Unique on `(channel_id, version)`                                                                                                                                                                                                                         |
 | `library_item`      | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                                                                 |
 | `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                                                                                                                                      |
 | `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                                                                   |
+| `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted)                                                                                                                                                                                                                      |
 | `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                                                                                                                             |
 | `asset`             | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                                                            |
 | `voice`             | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                                                                       |
@@ -360,10 +365,22 @@ Every scene exports:
   has a fixed list of fields (a reason code, an attempt, a time, a count, a
   name) and no free text: an error, a comment or a prompt could carry a secret
   or a presigned URL (NFR-5), so the event links to the step that shows them.
-- Notifications are the events of the kinds in PRD FR-NT-1, and a STYLE.md
-  that waits for the review or that failed (in the Studio only, not on
-  Telegram). An owner action on a step, or on a STYLE.md, marks its
-  notifications read.
+- Notifications are the events of the kinds in PRD FR-NT-1, a post of the
+  calendar that is due, and a STYLE.md that waits for the review or that failed
+  (in the Studio only, not on Telegram). An owner action on a step, on a
+  STYLE.md or on a due post marks its notifications read.
+- **The calendar (V12-10, FR-CA-1 to FR-CA-3).** The Studio plans, reminds and
+  keeps track; it never posts. A `post` that is out does not move until the
+  owner says it is not out after all. Times are stored in UTC; the days and the
+  weeks are the browser's. A pg-boss schedule runs every minute: it sets
+  `noticed_at` and writes the `post_due` event (the notification centre) in one
+  transaction, then sends one Telegram message per video and time and sets
+  `reminded_at`. Both are in the database, so a Studio that was off says it when
+  it is back, and one that restarts, or a second one, does not say it again. A
+  message Telegram refuses is tried again every minute for a day. A stop between
+  the send and its commit can repeat a message; losing one would be worse. A
+  post that moves is said again; one planned in the past is not, because the
+  owner has just chosen it.
 
 ## 6. Step state machine (`apps/studio/src/domain`)
 

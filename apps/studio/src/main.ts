@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { recordEvent } from "./activity/events.js";
 import { buildServer } from "./api/server.js";
+import { PostReminders, REMINDER_CRON } from "./calendar/reminders.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
@@ -187,6 +188,17 @@ if (process.argv[2] === "storage-setup") {
           capacityAlert: capacity.alert,
         }),
       );
+    });
+  }
+  if (queue && database) {
+    const reminders = new PostReminders(
+      database.db,
+      config.telegram ? telegramSender(config.telegram) : undefined,
+      config.publicUrl,
+      log,
+    );
+    await queue.schedule("post-reminders", REMINDER_CRON, async () => {
+      await reminders.run();
     });
   }
   if (queue && trends && config.trendScanCron) {

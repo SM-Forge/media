@@ -76,8 +76,8 @@ export function NotificationBell() {
           )}
           {data?.events.length === 0 && (
             <p className="card-note">
-              Nothing yet. A step that waits for you, a failure, a usage limit
-              or a finished video shows up here.
+              Nothing yet. A step that waits for you, a failure, a usage limit,
+              a finished video or a post that is due shows up here.
             </p>
           )}
           <EventList

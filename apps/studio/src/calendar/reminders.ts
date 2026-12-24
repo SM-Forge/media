@@ -1,0 +1,127 @@
+import { DEFAULT_SETTINGS } from "@media/schema";
+import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
+import { recordEvent } from "../activity/events.js";
+import type { Db } from "../db/client.js";
+import { post, settings, video } from "../db/schema.js";
+import {
+  postMessage,
+  type NotifyLog,
+  type Sender,
+} from "../notify/notifications.js";
+
+/** Every minute: a reminder is at most a minute late. */
+export const REMINDER_CRON = "* * * * *";
+
+/** A message Telegram did not take is tried again for this long. */
+const GIVE_UP = sql`now() - interval '1 day'`;
+
+const DUE = and(isNull(post.postedAt), lte(post.plannedAt, sql`now()`));
+
+/**
+ * PRD FR-CA-2: says that a post is due, in the notification centre and on
+ * Telegram, once each. What was said is in the database, so a Studio that was
+ * off when the time came says it when it is back, and one that restarts does
+ * not say it again.
+ */
+export class PostReminders {
+  constructor(
+    private readonly db: Db,
+    private readonly send: Sender | undefined,
+    private readonly studioUrl: string,
+    private readonly log: NotifyLog,
+  ) {}
+
+  /** Returns how many messages went out. */
+  async run(): Promise<number> {
+    await this.notice();
+    const [s] = await this.db
+      .select({ on: settings.postReminders })
+      .from(settings);
+    if (!this.send || !(s?.on ?? DEFAULT_SETTINGS.postReminders)) {
+      // Not wanted now: turning the reminders on later brings no old ones.
+      await this.db
+        .update(post)
+        .set({ remindedAt: sql`now()` })
+        .where(and(DUE, isNull(post.remindedAt)));
+      return 0;
+    }
+    let sent = 0;
+    while (await this.next(this.send)) sent += 1;
+    return sent;
+  }
+
+  private async notice(): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(post)
+        .set({ noticedAt: sql`now()` })
+        .where(and(DUE, isNull(post.noticedAt)))
+        .returning({ videoId: post.videoId, platform: post.platform });
+      for (const videoId of new Set(rows.map((r) => r.videoId)))
+        await recordEvent(tx, {
+          type: "post_due",
+          actor: "system",
+          videoId,
+          data: {
+            platforms: rows
+              .filter((r) => r.videoId === videoId)
+              .map((r) => r.platform),
+          },
+        });
+    });
+  }
+
+  /** One message, for one video at one time; false when none is left or Telegram did not take it. */
+  private next(send: Sender): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const waiting = and(
+        DUE,
+        isNull(post.remindedAt),
+        sql`${post.noticedAt} > ${GIVE_UP}`,
+      );
+      // Another run that has the row is sending its message.
+      const [first] = await tx
+        .select()
+        .from(post)
+        .where(waiting)
+        .orderBy(asc(post.plannedAt), asc(post.videoId), asc(post.platform))
+        .limit(1)
+        .for("update", { skipLocked: true });
+      if (!first) return false;
+      const together = and(
+        waiting,
+        eq(post.videoId, first.videoId),
+        eq(post.plannedAt, first.plannedAt),
+      );
+      const platforms = (
+        await tx
+          .select({ platform: post.platform })
+          .from(post)
+          .where(together)
+          .orderBy(asc(post.platform))
+          .for("update")
+      ).map((p) => p.platform);
+      const [v] = await tx
+        .select({ title: video.title })
+        .from(video)
+        .where(eq(video.id, first.videoId));
+      const ok = await send(
+        postMessage(
+          { videoId: first.videoId, title: v!.title, platforms },
+          this.studioUrl,
+        ),
+      );
+      if (ok)
+        await tx
+          .update(post)
+          .set({ remindedAt: sql`now()` })
+          .where(together);
+      else
+        this.log.warn(
+          { event: "post_due", videoId: first.videoId },
+          "telegram reminder not sent, tried again in a minute",
+        );
+      return ok;
+    });
+  }
+}

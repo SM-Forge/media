@@ -1,4 +1,10 @@
-import { PRODUCT_NAME, STEP_LABELS, type StepKind } from "@media/schema";
+import {
+  PLATFORM_LABELS,
+  PRODUCT_NAME,
+  STEP_LABELS,
+  type Platform,
+  type StepKind,
+} from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { video } from "../db/schema.js";
@@ -57,6 +63,15 @@ export function messageFor(
     case "usage_limit":
       return `⏳ Usage limit: ${STEP_LABELS[event.kind]} of ${name} is paused until ${when(event.retryAt)}.\n${link}`;
   }
+}
+
+/** FR-CA-2: a planned post is due. The link opens it in the calendar, with its files and texts. */
+export function postMessage(
+  due: { videoId: string; title: string; platforms: readonly Platform[] },
+  studioUrl: string,
+): string {
+  const where = due.platforms.map((p) => PLATFORM_LABELS[p]).join(", ");
+  return `📅 Time to post: “${due.title}” on ${where}\n${studioUrl.replace(/\/+$/, "")}/calendar?video=${due.videoId}`;
 }
 
 /** The `notify-test` message (V1-28b): proves the bot reaches the owner's chat. */

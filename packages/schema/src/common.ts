@@ -13,6 +13,12 @@ export function isLanguage(value: string): value is Language {
 export const Platform = z.enum(["instagram", "tiktok", "youtube_shorts"]);
 export type Platform = z.infer<typeof Platform>;
 
+export const PLATFORM_LABELS: Record<Platform, string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  youtube_shorts: "YouTube Shorts",
+};
+
 /** Pipeline steps in their fixed order (PRD FR-PL-1). */
 export const STEP_KINDS = [
   "topic",

@@ -20,10 +20,11 @@ import {
   isNull,
   lt,
   lte,
+  notExists,
   sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { channel, event, video } from "../db/schema.js";
+import { channel, event, post, video } from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
 
 export interface NewEvent {
@@ -86,6 +87,31 @@ export async function settleStyleNews(
         eq(event.channelId, channelId),
         inArray(event.type, ["style_ready", "style_failed"]),
         isNull(event.readAt),
+      ),
+    );
+}
+
+/** Nothing of the video is left to post now: the news that it was due is old. */
+export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
+  const due = tx
+    .select()
+    .from(post)
+    .where(
+      and(
+        eq(post.videoId, videoId),
+        isNull(post.postedAt),
+        lte(post.plannedAt, sql`now()`),
+      ),
+    );
+  await tx
+    .update(event)
+    .set({ readAt: sql`now()` })
+    .where(
+      and(
+        eq(event.videoId, videoId),
+        eq(event.type, "post_due"),
+        isNull(event.readAt),
+        notExists(due),
       ),
     );
 }

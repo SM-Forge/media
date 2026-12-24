@@ -12,15 +12,23 @@ export const Settings = z.strictObject({
     "60d": z.number().int().positive(),
   }),
   telegramChatRef: z.string().min(1).nullable(),
+  /** A Telegram message when a post of the calendar is due (PRD FR-CA-2). */
+  postReminders: z.boolean(),
 });
 export type Settings = z.infer<typeof Settings>;
-/** What the owner changes from the Settings page: global auto (PRD FR-PL-5). */
-export const SettingsUpdate = Settings.pick({ globalAuto: true });
+/** What the owner switches: global auto (PRD FR-PL-5), the calendar's reminders. */
+export const SettingsUpdate = Settings.pick({
+  globalAuto: true,
+  postReminders: true,
+})
+  .partial()
+  .refine((u) => Object.keys(u).length > 0, { message: "nothing to change" });
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
 export const DEFAULT_SETTINGS: Settings = {
   globalAuto: false,
   ttlDays: { "14d": 14, "60d": 60 },
   telegramChatRef: null,
+  postReminders: true,
 };
 
 const Bytes = z.number().int().min(0);

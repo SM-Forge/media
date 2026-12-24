@@ -4,7 +4,6 @@ import {
   type BrandKit,
   type ChannelAvatar,
   type ChannelInput,
-  type Platform,
 } from "@media/schema";
 import { ApiError, type Issue } from "./api.js";
 import { PALETTES } from "./channel-draft.js";
@@ -18,11 +17,6 @@ export const CAPTION_STYLE_LABELS: Record<string, string> = {
   headline: "Headline: a section label and the phrase, at the top",
 };
 
-export const PLATFORM_LABELS: Record<Platform, string> = {
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  youtube_shorts: "YouTube Shorts",
-};
 /** A new channel's starting values: a neutral dark brand kit and a stock voice. */
 export const NEW_CHANNEL: ChannelInput = {
   slug: "",

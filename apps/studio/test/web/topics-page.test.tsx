@@ -181,6 +181,8 @@ describe("Topics page", () => {
     await finishedScan(channelId);
     await render(api, `/topics?channel=${channelId}`);
     await until(() => expect(document.querySelectorAll("dl")).toHaveLength(2));
+    // The layouts come with the channels, which load on their own.
+    await until(() => expect(button("Compact")).toBeTruthy());
     await click(button("Compact"));
     expect(document.querySelectorAll("dl")).toHaveLength(0);
     const more = document.querySelector(
@@ -198,6 +200,7 @@ describe("Topics page", () => {
       expect(document.querySelectorAll(".topic")).toHaveLength(2),
     );
     expect(document.querySelector("dl")).toBeNull();
+    await until(() => expect(button("Detailed")).toBeTruthy());
     await click(button("Detailed"));
     expect(document.querySelectorAll("dl")).toHaveLength(2);
   });

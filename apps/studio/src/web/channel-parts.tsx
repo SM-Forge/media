@@ -1,5 +1,6 @@
 import {
   CAPTION_STYLES,
+  PLATFORM_LABELS,
   sameVoice,
   STEP_KINDS,
   STEP_LABELS,
@@ -23,7 +24,6 @@ import {
   avatarFromSeed,
   CAPTION_STYLE_LABELS,
   newSeed,
-  PLATFORM_LABELS,
 } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { AGENT_LABELS, SOURCE_LABELS, STEP_ICONS } from "./labels.js";

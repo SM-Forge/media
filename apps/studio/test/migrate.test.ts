@@ -36,6 +36,7 @@ const TABLES = [
   "event",
   "job_run",
   "library_item",
+  "post",
   "settings",
   "step",
   "style_run",

@@ -99,6 +99,13 @@
       "when": 1798120331047,
       "tag": "0013_avatars",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798121382380,
+      "tag": "0014_calendar",
+      "breakpoints": true
     }
   ]
 }

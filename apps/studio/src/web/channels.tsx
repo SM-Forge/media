@@ -1,4 +1,5 @@
 import {
+  PLATFORM_LABELS,
   VIDEO_LIST_LIMIT,
   type ChannelSummary,
   type VideoSummary,
@@ -6,7 +7,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
-import { PLATFORM_LABELS, Problems } from "./channel-form.js";
+import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { REFRESH_MS } from "./live.js";
 import { QueryState } from "./status.js";
