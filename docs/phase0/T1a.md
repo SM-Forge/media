@@ -23,7 +23,10 @@ verdict: PASS (objective gate), with Kokoro in both languages
 | Chatterbox             | `chatterbox-tts` 0.1.7, torch 2.6.0            | built-in default | built-in default (Multilingual model) | MIT / MIT                |
 | OpenVoice v2 (MeloTTS) | `melotts` 0.1.2 @ `209145371cff`, torch 2.14.1 | `EN-US`          | `FR`                                  | MIT / MIT                |
 
-- **Commands:** `spikes/t1a/README.md`. On `macos-gpu`, peak memory is the
+- **Commands:** `spikes/t1a/README.md`. The Chatterbox and OpenVoice
+  environments were removed in SEC-1 (#141), for their known advisories; they
+  are in Git history up to `38ee146`. Chatterbox now lives in the worker's
+  clone project, `apps/worker/clone`. On `macos-gpu`, peak memory is the
   maximum resident set size (`/usr/bin/time -l`). On `linux-cpu` it is the
   container's cgroup `memory.peak`, which also counts the page cache (model
   files), so those numbers are upper bounds.

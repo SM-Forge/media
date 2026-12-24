@@ -353,7 +353,13 @@ engine reads the tech words respelled (`FRENCH_RESPELLINGS`: _git_ →
 has no speed setting: when the take misses the pace, FFmpeg `atempo` changes
 its tempo once, by the same fitted factor, and the polish chain runs again.
 The clone runs in its own uv project (`apps/worker/clone`), on `macos-gpu`
-only; a `linux-cpu` worker fails such a job with a clear message.
+only; a `linux-cpu` worker fails such a job with a clear message. Its models
+come from one pinned commit of `ResembleAI/chatterbox`
+(`pinned_models.REVISION`), fetched once by `fetch_models.py`; the job then
+runs with `HF_HUB_OFFLINE=1`, so it never downloads or changes a model
+(SEC-1). The project overrides Chatterbox's exact pins that carry known
+advisories (torch, torchaudio, Pillow, transformers, diffusers, safetensors)
+and excludes Gradio, which only Chatterbox's demo apps use.
 
 `trend_scan` (PRD FR-TP-2, V11-01) fetches with worker code, not with an
 agent: Hacker News (the free Algolia HN API), GitHub (the search API:

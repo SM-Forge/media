@@ -1,12 +1,12 @@
 # T1/T2 — the owner's cloned voice (V1-27)
 
-Throw-away scripts for the blind listening test. They run in the T1a
-Chatterbox environment (`../t1a/chatterbox`, with `librosa` from Chatterbox's
-own dependencies). Results: `docs/phase0/T1-T2.md`. The owner's samples and
+Throw-away scripts for the blind listening test. They run in the worker's
+clone environment (`../../apps/worker/clone`, with `librosa` from Chatterbox's
+own dependencies; the T1a one was removed in SEC-1, #141). Results: `docs/phase0/T1-T2.md`. The owner's samples and
 every take stay outside the repository, and are never committed.
 
 ```bash
-CB="uv run --project ../t1a/chatterbox python"
+CB="uv run --frozen --no-build --project ../../apps/worker/clone python"
 $CB pick_ref.py <sample.wav> <ref.wav>                       # the 10 s reference
 $CB clone.py tts en fixtures/en.txt <ref-en.wav> <raw.wav>   # approach A
 $CB clone.py tts fr <respelled.txt> <ref-fr.wav> <raw.wav>   # the French clone
