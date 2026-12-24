@@ -224,8 +224,12 @@ for it where §6 says so; do not build for it.
   channel.
 - **FR-VO-10** MUST (v1.2, #134): a directed library voice, one that sounds
   human, with energy, and is never over-acted.
-  - The script gives each sentence a mood; the voice speaks line by line with
-    it, on top of one calm base direction.
+  - The script gives each sentence a mood and the pause after it; the voice
+    speaks line by line with them, on top of one calm base direction.
+  - FR-VO-2 with two differences, after the owner's ear (2026-12-24: "too
+    steady and less emotional"): the script's pauses are kept, up to about a
+    second before a reveal, and the loud and soft of the acting are not evened
+    out. A generated voice has no noise to reduce.
   - Speak each line several times. Keep the takes that say the right words,
     then the calmest and most even one.
 

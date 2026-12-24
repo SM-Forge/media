@@ -11,7 +11,7 @@ import {
   type CompleteRequest,
 } from "@media/schema";
 import { checkVoice } from "./audio/kokoro.js";
-import { measureTake } from "./audio/measure.js";
+import { measureTake, type TakeMeasure } from "./audio/measure.js";
 import {
   beatPoints,
   insertBeats,
@@ -27,6 +27,7 @@ import {
   TAKE_FILE,
   wordCount,
   whisperModelOf,
+  type SpokenMeasure,
   type VoiceTools,
 } from "./speak.js";
 
@@ -45,10 +46,13 @@ export function voiceHandler(shared: VoiceTools) {
     const whisperModel = whisperModelOf(tools);
 
     const cwd = ctx.workdir;
-    let measure = await speakTake(tools, ctx, speaker, {
+    // A directed voice's own pauses mark the sections (FR-VO-10).
+    const sections = speaker.kind === "directed" ? [] : (input.beats ?? []);
+    const spoken = await speakTake(tools, ctx, speaker, {
       ...input,
-      beats: input.beats?.length ?? 0,
+      beats: sections.length,
     });
+    let measure: TakeMeasure = spoken;
     ctx.report({ phase: "timing" });
     const heard = await transcribe(tools.exec, cwd, TAKE_FILE, {
       model: whisperModel,
@@ -56,7 +60,7 @@ export function voiceHandler(shared: VoiceTools) {
     });
     let words = alignToScript(heard, input.text, measure.durationMs);
     // V1-29a: a beat before each section, where the take pauses already.
-    const beats = beatPoints(words, input.beats ?? [], measure.silences);
+    const beats = beatPoints(words, sections, measure.silences);
     if (beats.length > 0) {
       await insertBeats(tools.exec, cwd, TAKE_FILE, "beats.wav", beats);
       await rename(join(cwd, "beats.wav"), join(cwd, TAKE_FILE));
@@ -79,6 +83,7 @@ export function voiceHandler(shared: VoiceTools) {
       durationMs: measure.durationMs,
       integratedLufs: Math.round(measure.integratedLufs * 10) / 10,
       longestGapMs: measure.longestGapMs,
+      ...asked(spoken),
       wordsPerMinute: Math.round(
         wordsPerMinute(wordCount(input.text), measure.durationMs),
       ),
@@ -124,6 +129,7 @@ export function voiceTestHandler(shared: VoiceTools) {
       durationMs: measure.durationMs,
       integratedLufs: Math.round(measure.integratedLufs * 10) / 10,
       longestGapMs: measure.longestGapMs,
+      ...asked(measure),
       wordsPerMinute: Math.round(
         wordsPerMinute(wordCount(input.text), measure.durationMs),
       ),
@@ -138,6 +144,9 @@ export function voiceTestHandler(shared: VoiceTools) {
     };
   };
 }
+
+const asked = ({ askedGapMs }: SpokenMeasure) =>
+  askedGapMs === undefined ? {} : { askedGapMs };
 
 function refuse(issues: readonly { message: string }[]): void {
   if (issues.length > 0)

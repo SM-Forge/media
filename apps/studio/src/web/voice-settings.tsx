@@ -81,10 +81,12 @@ export function VoiceSettingsPanel({
           </button>
         )}
       </Group>
-      <Group title="Clean-up" heard="next take">
-        {slider("noiseReduction", "Noise reduction", 3)}
-        {slider("pauseMs", "Pause between sentences", 10)}
-      </Group>
+      {speaking !== "directed" && (
+        <Group title="Clean-up" heard="next take">
+          {slider("noiseReduction", "Noise reduction", 3)}
+          {slider("pauseMs", "Pause between sentences", 10)}
+        </Group>
+      )}
       <Group title="Delivery" heard="next take">
         {speaking === "clone" ? (
           <>
@@ -113,8 +115,8 @@ export function VoiceSettingsPanel({
               Another take, same settings
             </button>
             <p className="hint">
-              In a video, the script gives each sentence its mood. Here, it
-              speaks in its natural tone.
+              In a video, the script gives each sentence its mood and the pause
+              after it. Here, it speaks in its natural tone.
             </p>
           </>
         ) : (

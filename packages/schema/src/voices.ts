@@ -2,7 +2,7 @@ import { z } from "zod";
 import { VoiceConfig } from "./channel.js";
 import { Id, Language } from "./common.js";
 import { StepFailure } from "./steps.js";
-import { Pace, takeIssues } from "./voice.js";
+import { Pace, AskedGapMs, takeIssues } from "./voice.js";
 import { settingsIssues, voiceIssues } from "./voice-settings.js";
 
 // PRD FR-VO-7, FR-VO-8: named voices with immutable versions, and the test
@@ -98,6 +98,7 @@ export const VoiceTestOutput = z
     durationMs: z.number().int().positive(),
     integratedLufs: z.number(),
     longestGapMs: z.number().int().min(0),
+    askedGapMs: AskedGapMs.optional(),
     wordsPerMinute: z.number().int().positive(),
   })
   .superRefine((take, ctx) => {

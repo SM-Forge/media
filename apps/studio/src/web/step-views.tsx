@@ -501,7 +501,12 @@ export function VoiceView({
             "Loudness",
             `${take.integratedLufs} LUFS (target ${integratedLufs} ±${lufsTolerance})`,
           ],
-          ["Longest silence", `${take.longestGapMs} ms (at most ${maxGapMs})`],
+          [
+            "Longest silence",
+            take.askedGapMs && take.longestGapMs > maxGapMs
+              ? `${take.longestGapMs} ms (the script asked for it)`
+              : `${take.longestGapMs} ms (at most ${maxGapMs})`,
+          ],
           ...(take.wordsPerMinute
             ? [
                 [

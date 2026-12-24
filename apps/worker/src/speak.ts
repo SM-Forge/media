@@ -19,11 +19,16 @@ import {
   sayWords,
   toWav,
 } from "./audio/chatterbox.js";
-import { DIRECTED_TEMPO, directedSpeak } from "./audio/directed.js";
+import {
+  askedGapMs,
+  DIRECTED_TEMPO,
+  directedSpeak,
+  heldMs,
+} from "./audio/directed.js";
 import { kokoro, type Speaker } from "./audio/kokoro.js";
 import { measureTake, type TakeMeasure } from "./audio/measure.js";
 import { beatAddMs, fitSpeed } from "./audio/pace.js";
-import { polish, raise } from "./audio/polish.js";
+import { polish, polishGently, raise } from "./audio/polish.js";
 import { JobFailure, LastingFailure, type JobContext } from "./handlers.js";
 
 export interface VoiceTools {
@@ -83,6 +88,9 @@ export interface Lines {
   spoken?: boolean;
 }
 
+/** A take, and the longest pause its script asked for (FR-VO-10). */
+export type SpokenMeasure = TakeMeasure & { askedGapMs?: number };
+
 /**
  * Speaks `text` and polishes it into `take.wav` (TRD §7, FR-VO-1, FR-VO-2,
  * FR-VO-7). A stock Kokoro voice reads it, again at a fitted speed when the
@@ -98,7 +106,7 @@ export async function speakTake(
   ctx: JobContext,
   speaker: Speaker,
   { language, text, voice, pace, beats = 0, lines, spoken = false }: Lines,
-): Promise<TakeMeasure> {
+): Promise<SpokenMeasure> {
   const cwd = ctx.workdir;
   const settings = voice.settings ?? {};
   const words = settings.words ?? [];
@@ -108,17 +116,17 @@ export async function speakTake(
     m: TakeMeasure,
     speed: number,
     how?: Parameters<typeof fitSpeed>[3],
+    held = 0,
   ) =>
     pace && settings.speed === undefined
       ? fitSpeed(
           speed,
           {
             words: wordCount(text),
-            durationMs: m.durationMs,
-            pauseMs: m.silences.reduce(
-              (sum, x) => sum + x.endMs - x.startMs,
-              0,
-            ),
+            durationMs: m.durationMs - held,
+            pauseMs:
+              m.silences.reduce((sum, x) => sum + x.endMs - x.startMs, 0) -
+              held,
             beatMs:
               beats *
               beatAddMs(settings.pauseMs ?? DEFAULT_VOICE_SETTINGS.pauseMs),
@@ -129,7 +137,8 @@ export async function speakTake(
       : undefined;
   const polished = async (raw: string) => {
     ctx.report({ phase: "polishing" });
-    await polish(tools.exec, cwd, raw, TAKE_FILE, settings);
+    const chain = speaker.kind === "directed" ? polishGently : polish;
+    await chain(tools.exec, cwd, raw, TAKE_FILE, settings);
     let measure = await measureTake(tools.exec, cwd, TAKE_FILE);
     // The limiter takes back some of the gain: twice is enough.
     for (let round = 0; round < 2 && offTarget(measure); round += 1) {
@@ -228,12 +237,18 @@ export async function speakTake(
 
   if (speaker.kind === "library")
     return spoken ? polished(SPEECH_FILE) : library(speaker.voice);
-  const directed = speaker.kind === "directed";
-  if (!spoken) {
-    if (directed) {
+  // These engines have no speed setting: the tempo changes instead.
+  const paced = async (tempo: number) => {
+    if (tempo === 1) return polished(SPEECH_FILE);
+    await atempo(tools.exec, cwd, SPEECH_FILE, "paced.wav", tempo);
+    return polished("paced.wav");
+  };
+  if (speaker.kind === "directed") {
+    const parts = lines ?? speechLines(text);
+    if (!spoken) {
       ctx.report({ phase: "speaking" });
       await directedSpeak(tools.exec, cwd, {
-        lines: lines ?? speechLines(text),
+        lines: parts,
         say: (part) => sayWords(part, words),
         voice: speaker.voice,
         output: SPEECH_FILE,
@@ -241,24 +256,23 @@ export async function speakTake(
         seed: settings.seed ?? DEFAULT_VOICE_SETTINGS.seed,
         project: tools.directedProject,
       });
-    } else await clone(speaker);
+    }
+    const { own, min, max } = DIRECTED_TEMPO;
+    let tempo = settings.speed ?? own;
+    let take = await paced(tempo);
+    const how = { aim: "edge", min, max } as const;
+    const next = fit(take, tempo, how, heldMs(parts, tempo));
+    if (next !== undefined && next !== tempo) {
+      tempo = next;
+      take = await paced(tempo);
+    }
+    return { ...take, askedGapMs: askedGapMs(parts, tempo) };
   }
-  // These engines have no speed setting: the tempo changes instead. Under a
-  // native voice, Kokoro has already spoken at the voice's own speed.
-  const paced = async (tempo: number) => {
-    if (tempo === 1) return polished(SPEECH_FILE);
-    await atempo(tools.exec, cwd, SPEECH_FILE, "paced.wav", tempo);
-    return polished("paced.wav");
-  };
-  const own =
-    directed || speaker.delivery === "clone" ? settings.speed : undefined;
-  const tempo = own ?? (directed ? DIRECTED_TEMPO.own : 1);
+  if (!spoken) await clone(speaker);
+  // Under a native voice, Kokoro has already spoken at the voice's own speed.
+  const tempo =
+    (speaker.delivery === "clone" ? settings.speed : undefined) ?? 1;
   const first = await paced(tempo);
-  const { min, max } = DIRECTED_TEMPO;
-  const next = fit(
-    first,
-    tempo,
-    directed ? { aim: "edge", min, max } : undefined,
-  );
-  return next === undefined || next === tempo ? first : paced(next);
+  const next = fit(first, tempo);
+  return next === undefined ? first : paced(next);
 }

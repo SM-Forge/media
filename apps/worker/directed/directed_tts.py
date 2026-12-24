@@ -7,9 +7,9 @@ usage:
       copy for whisper.cpp (`LL-T.16k.wav`), and writes `takes.json` there:
       each take's length and pitch, which the worker picks by.
   directed_tts.py join <picks.json> <takes-dir> <out.wav>
-      `picks.json` is a list of file names in the folder, one for each line.
-      Joins them, trimmed and at one level, with a short gap that the polish
-      chain shapes later.
+      `picks.json` is a list of {"file", "pauseMs"}, one for each line: a name
+      in the folder and the silence after it. Joins them, trimmed and at one
+      level, with the long pauses inside a line shortened.
 
 Every argument is a bare name in the current directory (the job's private
 folder): a path with a folder part is refused. Seeded, so a rerun gives the
@@ -29,7 +29,8 @@ import soundfile as sf  # noqa: E402
 
 SAMPLE_RATE = 24000
 HEARD_RATE = 16000
-GAP_SEC = 0.3
+# A pause inside a line longer than the first is shortened, never to one length.
+KEPT_PAUSE_SEC, KEPT_SHARE, MAX_PAUSE_SEC = 0.15, 0.45, 0.34
 LEVEL = 0.12
 # A little under the engine's own 0.9: the acting stays in hand.
 TEMPERATURE = 0.75
@@ -134,6 +135,29 @@ def say(lines_file: str, folder: str, voice: str, takes: int, seed: int) -> dict
     }
 
 
+def shorter_pauses(x: np.ndarray, sr: int) -> np.ndarray:
+    """The line with its long pauses drawn in, the longer ones still longer."""
+    n = int(0.02 * sr)
+    level = np.sqrt(np.convolve(x * x, np.ones(n) / n, "same"))
+    quiet = np.concatenate([[False], level < level.max() * 0.035, [False]])
+    edges = np.flatnonzero(quiet[1:] != quiet[:-1])
+    fade = int(0.005 * sr)
+    out, at = [], 0
+    for start, end in zip(edges[::2], edges[1::2]):
+        length = (end - start) / sr
+        if start == 0 or end == len(x) or length <= KEPT_PAUSE_SEC:
+            continue
+        keep = min(MAX_PAUSE_SEC, KEPT_PAUSE_SEC + KEPT_SHARE * (length - KEPT_PAUSE_SEC))
+        half = int(keep * sr / 2)
+        before, after = x[at : start + half].copy(), end - half
+        before[-fade:] *= np.linspace(1, 0, fade)
+        x = x.copy()
+        x[after : after + fade] *= np.linspace(0, 1, fade)
+        out.append(before)
+        at = after
+    return np.concatenate([*out, x[at:]])
+
+
 def trimmed(x: np.ndarray, sr: int) -> np.ndarray:
     """The speech alone, with soft edges, at the common level."""
     n = int(0.02 * sr)
@@ -150,17 +174,18 @@ def trimmed(x: np.ndarray, sr: int) -> np.ndarray:
 def join(picks_file: str, folder: str, out: str) -> dict:
     with open(in_job(picks_file), encoding="utf-8") as f:
         picks = json.load(f)
-    gap = np.zeros(int(GAP_SEC * SAMPLE_RATE), dtype=np.float32)
     parts = []
-    for name in picks:
+    for pick in picks:
+        name = pick["file"]
         in_job(name)
         x, sr = sf.read(os.path.join(in_job(folder), name), dtype="float32")
         if sr != SAMPLE_RATE:
             sys.exit(f"{name} is at {sr} Hz, expected {SAMPLE_RATE}")
         if not np.any(x):
             sys.exit(f"{name} is silent")
-        parts += [trimmed(x, sr), gap]
-    whole = np.concatenate(parts[:-1])
+        gap = np.zeros(int(pick["pauseMs"] * sr / 1000), dtype=np.float32)
+        parts += [shorter_pauses(trimmed(x, sr), sr), gap]
+    whole = np.concatenate(parts)
     # Room for the peaks: one line louder than the others must not clip.
     peak = float(np.abs(whole).max())
     sf.write(in_job(out), whole * min(1.0, 0.95 / peak), SAMPLE_RATE, subtype="PCM_16")

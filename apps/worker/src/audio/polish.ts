@@ -37,6 +37,21 @@ export function polishFilters(settings: VoiceSettings = {}): string {
     "acompressor=threshold=-24dB:ratio=3:attack=5:release=80:makeup=2",
   ].join(",");
 }
+/**
+ * The chain of a directed voice (V12-21): its script sets the pauses, it has
+ * no noise to remove, and its loud and soft words are the acting, so the
+ * compressor is gentle and slow. The one the owner approved.
+ */
+export function gentleFilters(settings: VoiceSettings = {}): string {
+  const s = { ...DEFAULT_VOICE_SETTINGS, ...settings };
+  return [
+    "highpass=f=70",
+    `equalizer=f=220:t=q:w=1:g=${-1.5 + 1.5 * s.warmth}`,
+    `equalizer=f=3500:t=q:w=1:g=${2.5 + 1.25 * s.clarity}`,
+    "equalizer=f=9500:t=q:w=0.8:g=2",
+    "acompressor=threshold=-20dB:ratio=2.5:attack=8:release=120:makeup=2",
+  ].join(",");
+}
 /** The chain of a voice without settings. */
 export const POLISH_FILTERS = polishFilters();
 export const LOUDNORM = `loudnorm=I=${VOICE_TARGETS.integratedLufs}:TP=-1.5:LRA=11`;
@@ -130,6 +145,28 @@ export async function polish(
       output,
     ],
     opts,
+  );
+}
+
+/**
+ * Polishes a directed voice: `loudnorm` would even out its loud and soft
+ * parts, so the take only gets one gain and a limiter ({@link raise}) after.
+ */
+export async function polishGently(
+  exec: Exec,
+  cwd: string,
+  input: string,
+  output: string,
+  settings?: VoiceSettings,
+): Promise<void> {
+  await runTool(
+    exec,
+    "ffmpeg",
+    [
+      ...["-hide_banner", "-loglevel", "error", "-y", "-i", input],
+      ...["-af", gentleFilters(settings), ...TAKE_FORMAT, output],
+    ],
+    { cwd, timeoutMs: POLISH_TIMEOUT_MS },
   );
 }
 

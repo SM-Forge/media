@@ -165,7 +165,8 @@ const POLISH = [
 /** FR-VO-7: only the settings the engine really applies. */
 export const SETTINGS_OF: Record<Speaking, readonly Setting[]> = {
   library: POLISH,
-  directed: [...POLISH, "seed"],
+  // Its script sets the pauses, and a generated voice has no noise to remove.
+  directed: ["speed", "warmth", "clarity", "words", "seed"],
   native: [...POLISH, "reference", "baseVoice"],
   clone: [...POLISH, "reference", "expressiveness", "stability", "seed"],
 };

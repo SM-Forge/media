@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Exec } from "@media/agents";
-import type { SpokenLine } from "@media/schema";
+import type { Pause, SpokenLine } from "@media/schema";
 import { JobFailure } from "../handlers.js";
 import { runTool } from "./tools.js";
 import { whisperWords } from "./words.js";
@@ -24,6 +24,40 @@ const NOT_INSTALLED = 3;
 export const TAKES = 4;
 /** The tempo of the take the owner approved, and how far the pace may move it. */
 export const DIRECTED_TEMPO = { own: 1.1, min: 1, max: 1.2 } as const;
+
+/** The silence after a line, in ms before the tempo; measured on the take the owner approved. */
+export const PAUSE_MS: Readonly<Record<Pause, number>> = {
+  quick: 120,
+  normal: 260,
+  long: 420,
+  hold: 950,
+};
+/** Nobody pauses twice for the same time: equal pauses were heard as "too steady" (V12-21). */
+const PAUSE_SWAY = [1, 0.86, 1.12, 0.94, 1.07, 0.8];
+
+/** The silence after each line; none after the last. */
+export function pausesAfter(lines: readonly SpokenLine[]): number[] {
+  return lines.map((l, i) =>
+    i === lines.length - 1
+      ? 0
+      : Math.round(PAUSE_MS[l.pause] * PAUSE_SWAY[i % PAUSE_SWAY.length]!),
+  );
+}
+
+/** What a line's quiet edges add to a pause when it is measured at −40 dB. */
+const EDGES_MS = 150;
+/** The longest silence to expect in the take at `tempo`, because the script asked for it. */
+export function askedGapMs(lines: readonly SpokenLine[], tempo: number) {
+  return Math.round(Math.max(0, ...pausesAfter(lines)) / tempo) + EDGES_MS;
+}
+/** The time the held silences take, which is not slow speech. */
+export function heldMs(lines: readonly SpokenLine[], tempo: number): number {
+  return pausesAfter(lines).reduce(
+    (sum, ms, i) =>
+      lines[i]!.pause === "hold" ? sum + (ms - PAUSE_MS.normal) / tempo : sum,
+    0,
+  );
+}
 
 /**
  * What every line is told, before its own mood. The owner's words on the first
@@ -226,9 +260,10 @@ export async function directedSpeak(
     takes,
     heard,
   );
+  const pauses = pausesAfter(lines);
   await writeFile(
     join(cwd, "picks.json"),
-    JSON.stringify(picks.map((t) => t.file)),
+    JSON.stringify(picks.map((t, i) => ({ file: t.file, pauseMs: pauses[i] }))),
   );
   await python(["join", "picks.json", "takes", output], STEP_TIMEOUT_MS);
 }

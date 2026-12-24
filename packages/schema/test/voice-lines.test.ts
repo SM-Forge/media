@@ -38,28 +38,54 @@ describe("the lines of a directed voice (FR-VO-10)", () => {
 
   test("short sentences join a neighbour, and go from mood to mood", () => {
     expect(
-      speechLines(
-        "The cause? One dead chip. And nobody can go there. So what?",
-        ["curious", "dry", "calm", "calm"],
-      ),
+      speechLines("The cause? One dead chip. And nobody can go there. Why?", {
+        moods: ["curious", "dry", "calm", "calm"],
+      }),
     ).toEqual([
-      { text: "The cause? One dead chip.", mood: "curious, then dry" },
-      { text: "And nobody can go there. So what?", mood: "calm" },
+      {
+        text: "The cause? One dead chip.",
+        mood: "curious, then dry",
+        pause: "quick",
+      },
+      { text: "And nobody can go there. Why?", mood: "calm", pause: "long" },
     ]);
-    expect(speechLines("Hi.")).toEqual([{ text: "Hi.", mood: null }]);
+    expect(speechLines("Hi.")).toEqual([
+      { text: "Hi.", mood: null, pause: "long" },
+    ]);
+  });
+
+  test("sentences of one mood are one breath, up to 16 words", () => {
+    const text =
+      "The whole computer has seventy kilobytes. No free spot was big enough. They did something that nobody had done.";
+    expect(
+      speechLines(text, { moods: ["dry", "dry", "dry"] }).map((l) => l.text),
+    ).toEqual([
+      "The whole computer has seventy kilobytes. No free spot was big enough.",
+      "They did something that nobody had done.",
+    ]);
+  });
+
+  test("the script's pauses: a long or held one is never inside a line", () => {
+    const text = "They waited for it. And then... It answered.";
+    expect(speechLines(text, { pauses: ["quick", "hold", "long"] })).toEqual([
+      { text: "They waited for it. And then...", mood: null, pause: "hold" },
+      { text: "It answered.", mood: null, pause: "long" },
+    ]);
+    // One pause short: they would fall in the wrong place.
+    expect(speechLines(text, { pauses: ["hold", "hold"] })).toEqual([
+      { text, mood: null, pause: "long" },
+    ]);
   });
 
   test("moods that do not match the sentences are spread in order", () => {
     const four =
-      "This is the first sentence. This is the second one. This is the third one. This is the fourth one.";
-    expect(speechLines(four, ["warm", "dry"]).map((l) => l.mood)).toEqual([
-      "warm",
-      "warm",
-      "dry",
-      "dry",
-    ]);
+      "This is the very first sentence of all. This is the second one of them. This is the third one of them. This is the fourth one of them.";
     expect(
-      speechLines("This is only one sentence.", ["warm", "dry"])[0]!.mood,
+      speechLines(four, { moods: ["warm", "dry"] }).map((l) => l.mood),
+    ).toEqual(["warm", "dry"]);
+    expect(
+      speechLines("This is only one sentence.", { moods: ["warm", "dry"] })[0]!
+        .mood,
     ).toBe("warm");
   });
 
@@ -70,8 +96,8 @@ describe("the lines of a directed voice (FR-VO-10)", () => {
     ];
     const lines = scriptLines({ sections } as ScriptOutput);
     expect(lines).toEqual([
-      { text: "Wait.", mood: "low" },
-      { text: "It took five long months.", mood: null },
+      { text: "Wait.", mood: "low", pause: "long" },
+      { text: "It took five long months.", mood: null, pause: "long" },
     ]);
     const input = {
       language: "en",
@@ -118,6 +144,10 @@ describe("Aiden, a directed library voice (V12-21)", () => {
       settingsIssues({ ...AIDEN, settings: { expressiveness: 60 } }, "en")[0]!
         .message,
     ).toBe("a directed voice has no expressiveness setting");
+    expect(
+      settingsIssues({ ...AIDEN, settings: { pauseMs: 300 } }, "en")[0]!
+        .message,
+    ).toBe("a directed voice has no pauseMs setting");
     expect(tidyVoice({ ...AIDEN, settings: { seed: 0 } }, "en")).toEqual(AIDEN);
     expect(
       settingsIssues(
@@ -132,7 +162,7 @@ describe("Aiden, a directed library voice (V12-21)", () => {
     ).toBe("aiden is not an English Kokoro voice");
   });
 
-  test("its speech is kept when only the speed, the pauses or the pace change", () => {
+  test("its speech is kept when only the speed, the tone or the pace change", () => {
     const key = (settings = {}, pace = DEFAULT_PACE) =>
       speechKey({
         language: "en",
@@ -140,7 +170,7 @@ describe("Aiden, a directed library voice (V12-21)", () => {
         voice: { ...AIDEN, settings },
         pace,
       });
-    expect(key({ speed: 1.2, pauseMs: 300, warmth: 2 })).toBe(key());
+    expect(key({ speed: 1.2, clarity: 1, warmth: 2 })).toBe(key());
     expect(key({}, { minWpm: 100, maxWpm: 120 })).toBe(key());
     expect(key({ seed: 1 })).not.toBe(key());
   });

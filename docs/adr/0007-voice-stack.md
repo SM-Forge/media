@@ -90,7 +90,10 @@ correction: less acting, no shouting.
 3. **Several takes and a pick, not one take.** The engine varies: some takes
    say a wrong word ("$12,250" for "$1,250") or act too much. whisper.cpp and
    the pitch, both measured, choose.
-4. **Only Aiden.** The model has other speakers; each one is the owner's to
+4. **Its own polish.** The common chain cut every pause to 0.2 s and evened
+   out the loudness; the owner heard it as "too steady". A directed voice
+   keeps its acting: the script's pauses, a gentle compressor, no `loudnorm`.
+5. **Only Aiden.** The model has other speakers; each one is the owner's to
    hear first.
 
 Alternatives heard or measured: Chatterbox at a higher expressiveness, and

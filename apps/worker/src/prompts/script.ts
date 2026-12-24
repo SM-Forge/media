@@ -37,7 +37,8 @@ export function scriptPrompt(input: ScriptInput): string {
     `- The whole script is ${minWords}–${maxWords} words (about 150 words a minute).`,
     "- Use only facts from the brief. Every number you write must appear in one of its facts; write no other number. Never make a claim listed under `avoid`.",
     "- Write for the ear: short sentences, plain words, no stage directions in the text.",
-    "- Each section's `moods`: how to say each of its sentences, one mood per sentence and in their order, in 1 to 6 English words, for example `quietly intrigued`, `dry, slightly amused`, `matter-of-fact`, `warm`. Let them follow the story and change with it. A real person telling a friend: never shouting, never theatrical.",
+    "- Each section's `moods`: how to say each of its sentences, one mood per sentence and in their order, in 1 to 6 English words, for example `quietly intrigued`, `dry, slightly amused`, `matter-of-fact`, `warm`. Let them follow the story and change with it. A real person telling a friend: never shouting, never theatrical. Sentences of one thought share their mood.",
+    "- Each section's `pauses`: the silence after each of its sentences, one per sentence and in their order: `quick` (it runs on), `normal`, `long` (before a turn), or `hold` (about a second, right before a reveal, at most twice in a script). Vary them as a storyteller does.",
   ];
   if (input.styleMd.trim())
     lines.push(

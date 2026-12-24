@@ -519,17 +519,22 @@ advisories (torch, torchaudio, Pillow, transformers, diffusers, safetensors)
 and excludes Gradio, which only Chatterbox's demo apps use.
 
 The directed voice (V12-21, FR-VO-10, ADR-M7): the library voice `aiden`,
-engine `qwen3`. The script step writes `moods`, one per sentence of a
-section; the Studio cuts the narration into lines with their moods
-(`scriptLines`: sentences, the short ones joined to a neighbour, never across
-sections) and sends them as `lines`. The worker gives each line one base
+engine `qwen3`. The script step writes `moods` and `pauses`, one per sentence of a section;
+the Studio cuts the narration into lines (`scriptLines`: the sentences of one
+mood in one breath, up to 16 words, never across a long pause or a section) and sends them as `lines`. The worker gives each line one base
 direction (`BASE_DIRECTION`) plus its mood, speaks it `TAKES` = 4 times,
 and whisper.cpp hears every take in one run. `pickTakes` keeps the takes
 within 3 points of the best-understood one, then the one nearest the approved
-voice: its usual register, no shouted peak, a range of 7–10.5 semitones. The
-picked takes are joined at one level, and `atempo` plays them at 1.1×, moved
-between 1× and 1.2× only as far as the edge of the pace. A text without
-moods (an older script, the Voice Lab) gets the base direction alone. It runs
+voice: its usual register, no shouted peak, a range of 7–10.5 semitones. The picked takes are joined at one level with the pause the script asked for
+(`PAUSE_MS`, never the same length twice in a row; a long pause inside a line
+is drawn in, not cut to one length), and `atempo` plays them at 1.1×, moved
+between 1× and 1.2× only as far as the edge of the pace. The polish is its own (`polishGently`): a slower, lighter compressor, then
+one gain and a limiter to −14 LUFS, because `silenceremove` and `loudnorm`
+made every pause alike and halved the loudness range. The section beats do
+not apply. `askedGapMs` in the output is the longest pause asked for, the one
+exception to `VOICE_TARGETS.maxGapMs`. A text without moods or pauses (an
+older script, the Voice Lab) gets the base direction alone and pauses that
+follow its sentences. It runs
 in its own uv project (`apps/worker/directed`, Apple silicon only), offline,
 with the model at a pinned revision fetched once by `fetch_models.py`; a
 worker without the model, or a `linux-cpu` one, fails the job as
@@ -544,9 +549,9 @@ does not have (`SETTINGS_OF`) and a value outside `VOICE_RANGES`.
 | Setting             | Voices                       | What it changes                                                                                               |
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `speed`             | all                          | Kokoro's speed; `atempo` for a direct clone and a directed voice. It replaces the fit to the channel's pace   |
-| `pauseMs`           | all                          | The gap the polish chain cuts to (default 200 ms)                                                             |
+| `pauseMs`           | all but directed             | The gap the polish chain cuts to (default 200 ms)                                                             |
 | `warmth`, `clarity` | all                          | 1.5 dB per step around 250 Hz, 1.25 dB per step around 3.5 kHz, on top of the chain's own EQ                  |
-| `noiseReduction`    | all                          | `afftdn` strength in dB (default 12, never 0)                                                                 |
+| `noiseReduction`    | all but directed             | `afftdn` strength in dB (default 12, never 0)                                                                 |
 | `words`             | all                          | Whole words, in any case, spoken as the owner spells them; they win over the lexicons. Captions do not change |
 | `reference`         | clones                       | The one sample the reference clip comes from                                                                  |
 | `baseVoice`         | native delivery              | The Kokoro voice under the owner's timbre (default `am_michael`)                                              |

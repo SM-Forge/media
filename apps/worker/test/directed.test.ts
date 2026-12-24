@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Exec, ProcessRequest } from "@media/agents";
 import type { JobPhase, VoiceConfig } from "@media/schema";
-import { asLibraryConfig } from "@media/schema";
+import { asLibraryConfig, takeIssues } from "@media/schema";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   BASE_DIRECTION,
   direction,
+  heldMs,
+  pausesAfter,
   pickTakes,
   sameWords,
   TAKES,
@@ -15,6 +17,7 @@ import {
 } from "../src/audio/directed.js";
 import { checkVoice } from "../src/audio/kokoro.js";
 import { fitSpeed } from "../src/audio/pace.js";
+import { gentleFilters } from "../src/audio/polish.js";
 import { LastingFailure, type JobContext } from "../src/handlers.js";
 import { speakTake } from "../src/speak.js";
 
@@ -242,8 +245,12 @@ describe("speaking a take with a directed voice", () => {
       },
       {
         lines: [
-          { text: "Run kubectl first, then wait.", mood: "focused" },
-          { text: "It answered after five months.", mood: null },
+          {
+            text: "Run kubectl first, then wait.",
+            mood: "focused",
+            pause: "hold",
+          },
+          { text: "It answered after five months.", mood: null, pause: "long" },
         ],
       },
     );
@@ -257,7 +264,10 @@ describe("speaking a take with a directed voice", () => {
         direction: BASE_DIRECTION,
       },
     ]);
-    expect(await json("picks.json")).toEqual(["00-2.wav", "01-2.wav"]);
+    expect(await json("picks.json")).toEqual([
+      { file: "00-2.wav", pauseMs: 950 },
+      { file: "01-2.wav", pauseMs: 0 },
+    ]);
     const run =
       "uv run --frozen --no-build --quiet --project /app/directed python /app/directed/directed_tts.py";
     expect(line()[0]).toBe(`${run} say lines.json takes aiden ${TAKES} 3`);
@@ -268,9 +278,45 @@ describe("speaking a take with a directed voice", () => {
     expect(phases[0]).toBe("speaking");
   });
 
+  test("the gentle chain: no gap cut, no noise reduction, no loudnorm; the asked pause is allowed", async () => {
+    const lines = [
+      { text: "Run kubectl first, then wait.", mood: null, pause: "hold" },
+      { text: "It answered after five months.", mood: null, pause: "long" },
+    ] as const;
+    const take = await speak(AIDEN, { lines });
+    const chain = line().join("\n");
+    expect(chain).toContain(gentleFilters());
+    expect(chain).not.toMatch(/afftdn|silenceremove|loudnorm/);
+    // 950 ms at 1.1×, and the quiet edges of the words around it.
+    expect(take.askedGapMs).toBe(1014);
+    const measured = { integratedLufs: -14, longestGapMs: 930 };
+    expect(takeIssues({ ...measured, askedGapMs: 1014 })).toEqual([]);
+    expect(takeIssues(measured)).toHaveLength(1);
+  });
+
+  test("too slow for the pace: spoken once, played faster, up to its own limit", async () => {
+    await speak(AIDEN, { pace: { minWpm: 180, maxWpm: 220 } });
+    expect(line().filter((c) => c.includes(" say "))).toHaveLength(1);
+    expect(line().filter((c) => c.includes("atempo="))).toHaveLength(2);
+    expect(line().some((c) => c.includes("atempo=1.200"))).toBe(true);
+  });
+
+  test("no two pauses in a row are alike, and the last line has none", () => {
+    const four = Array.from({ length: 4 }, () => ({
+      text: "a",
+      mood: null,
+      pause: "normal" as const,
+    }));
+    const pauses = pausesAfter(four);
+    expect(new Set(pauses).size).toBe(4);
+    expect(pauses.at(-1)).toBe(0);
+    expect(heldMs(four, 1)).toBe(0);
+    expect(heldMs([{ ...four[0]!, pause: "hold" }, four[1]!], 1)).toBe(690);
+  });
+
   test("a text without moods is cut in lines; its own speed wins", async () => {
     await speak({ ...AIDEN, settings: { speed: 1 } });
-    expect(await json("lines.json")).toHaveLength(2);
+    expect(await json("lines.json")).toHaveLength(1);
     expect(line().some((c) => c.includes("atempo"))).toBe(false);
   });
 

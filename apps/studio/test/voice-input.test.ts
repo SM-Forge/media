@@ -15,7 +15,12 @@ const script: ScriptOutput = {
   chosenHook: 0,
   rationale: "r",
   sections: [
-    { kind: "hook", text: "It answered.", moods: ["relieved"] },
+    {
+      kind: "hook",
+      text: "It answered.",
+      moods: ["relieved"],
+      pauses: ["hold"],
+    },
     { kind: "cta", text: "What would you say to it?", moods: ["warm"] },
   ],
 };
@@ -31,8 +36,8 @@ test("a directed voice gets each line with its mood (FR-VO-10); another voice ge
   expect(inputFor(asLibraryConfig("aiden"))).toMatchObject({
     text: "It answered. What would you say to it?",
     lines: [
-      { text: "It answered.", mood: "relieved" },
-      { text: "What would you say to it?", mood: "warm" },
+      { text: "It answered.", mood: "relieved", pause: "hold" },
+      { text: "What would you say to it?", mood: "warm", pause: "long" },
     ],
   });
   expect(inputFor(asLibraryConfig("af_heart"))).not.toHaveProperty("lines");
