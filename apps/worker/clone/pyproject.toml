@@ -1,10 +1,25 @@
 [project]
 name = "media-worker-clone"
 version = "0.0.0"
-description = "The owner's cloned voice: Chatterbox 0.1.7 (MIT), macos-gpu only. Pins from Phase 0 T1a and T1/T2 (ADR-M7); apart from the Kokoro project, whose torch pin differs."
+description = "The owner's cloned voice: Chatterbox 0.1.7 (MIT), macos-gpu only. Pins from Phase 0 T1a and T1/T2 (ADR-M7), hardened in SEC-1 (#141)."
 requires-python = ">=3.11,<3.13"
 # setuptools: Chatterbox's Perth watermarker needs pkg_resources (T1a finding 5).
 dependencies = ["chatterbox-tts==0.1.7", "soundfile>=0.13", "setuptools<81"]
 
 [tool.uv]
 package = false
+# SEC-1 (#141): Chatterbox 0.1.7 pins exact versions with known advisories.
+# - gradio is only for Chatterbox's demo apps, never imported by the library:
+#   excluded (see below), which also drops FastAPI, Starlette and orjson.
+# - torch as in the Kokoro project, with the last torchaudio (2.11.1, torch>=2.11); Pillow, transformers and
+#   diffusers at their first versions with no critical or high advisory.
+exclude-dependencies = ["gradio"]
+override-dependencies = [
+  "torch==2.15.0",
+  "torchaudio==2.11.1",
+  "pillow>=13.0.0",
+  "transformers>=5.25.0",
+  "diffusers>=0.38.0",
+  # diffusers 0.38 needs it; Chatterbox pins 0.5.3.
+  "safetensors>=0.8.0",
+]

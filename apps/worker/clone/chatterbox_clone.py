@@ -16,6 +16,8 @@ folder): a path with a folder part is refused.
 Text goes in sentence by sentence (T1a finding 7), with a short gap between
 sentences that the polish chain shapes later. Seeded, so a rerun gives the
 same take. Prints one JSON line: the audio length, the device and the timings.
+The models come from the cache at their pinned revision, offline: a job never
+downloads or changes one (SEC-1; `fetch_models.py` fills the cache).
 """
 
 import json
@@ -25,10 +27,12 @@ import sys
 import time
 
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+os.environ["HF_HUB_OFFLINE"] = "1"
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 import torch  # noqa: E402
+from pinned_models import model_dir  # noqa: E402
 
 REF_SEC = 10.0
 SAMPLE_RATE = 24000
@@ -99,14 +103,14 @@ def tts(lang: str, text_file: str, ref: str, out: str) -> dict:
     if lang == "en":
         from chatterbox.tts import ChatterboxTTS
 
-        model = ChatterboxTTS.from_pretrained(device=dev)
+        model = ChatterboxTTS.from_local(model_dir("en"), dev)
         model.prepare_conditionals(ref)
         gen = model.generate
     elif lang == "fr":
         cpu_load()
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
-        model = ChatterboxMultilingualTTS.from_pretrained(device=torch.device(dev))
+        model = ChatterboxMultilingualTTS.from_local(model_dir("mtl"), torch.device(dev))
         model.prepare_conditionals(ref)
         gen = lambda s: model.generate(s, language_id=lang)  # noqa: E731
     else:
@@ -129,7 +133,7 @@ def vc(ref: str, out: str, parts: str) -> dict:
 
     dev = device()
     t0 = time.perf_counter()
-    model = ChatterboxVC.from_pretrained(device=dev)
+    model = ChatterboxVC.from_local(model_dir("vc"), dev)
     model.set_target_voice(ref)
     t1 = time.perf_counter()
     torch.manual_seed(0)

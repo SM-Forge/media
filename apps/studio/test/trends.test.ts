@@ -528,7 +528,8 @@ describe("using the list", () => {
 
 describe("the daily run", () => {
   test("one scan per live channel with sources and none today; the rest is skipped", async () => {
-    clock = new Date("2026-12-24T05:30:00Z");
+    // A day no real clock is on: other test files scan on today's date.
+    clock = new Date("2020-01-15T05:30:00Z");
     const before = await db().select({ id: channel.id }).from(channel);
     const busy = await newChannel("daily-busy");
     const busyScan = await trends.scan(busy); // already scanned today: not again
@@ -537,7 +538,7 @@ describe("the daily run", () => {
     const scans = await db()
       .select()
       .from(trendScan)
-      .where(eq(trendScan.date, "2026-12-24"));
+      .where(eq(trendScan.date, "2020-01-15"));
     expect(scans.filter((s) => s.channelId === busy)).toHaveLength(1);
     expect(first.started).toBe(scans.length - 1);
     expect(first.skipped).toBe(0);
@@ -548,13 +549,13 @@ describe("the daily run", () => {
   });
 
   test("a channel that cannot be scanned is skipped, never fatal", async () => {
-    clock = new Date("2026-12-25T05:30:00Z");
+    clock = new Date("2020-01-16T05:30:00Z");
     const stuck = await newChannel("daily-stuck");
     await db()
       .insert(trendScan)
       .values({
         channelId: stuck,
-        date: "2026-12-24",
+        date: "2020-01-15",
         status: "running",
         input: {} as TrendScanInput,
       });
