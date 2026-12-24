@@ -1,4 +1,5 @@
 import {
+  ensureBrowser,
   makeCancelSignal,
   renderMedia,
   renderStill,
@@ -28,6 +29,15 @@ export const chromeModeFor = (platform: NodeJS.Platform) =>
   platform === "darwin"
     ? ("chrome-for-testing" as const)
     : ("headless-shell" as const);
+
+/** The browser of the render, which also pictures source pages (FR-RS-2). */
+export async function chromePath(): Promise<string> {
+  const browser = await ensureBrowser({
+    chromeMode: chromeModeFor(process.platform),
+  });
+  if (!("path" in browser)) throw new Error("no browser is installed");
+  return browser.path;
+}
 
 /** One frame may take this long before the render fails (T4: a stall once hit the default). */
 export const FRAME_TIMEOUT_MS = 120_000;

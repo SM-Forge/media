@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentId, Id, Language, Mode, StepKind, StepStatus } from "./common.js";
+import { Visual, VisualIdea, VisualLeftOut } from "./visuals.js";
 import { Pause } from "./voice-lines.js";
 
 /** PRD FR-TP-1: free text, a URL, or an app reference (an absolute repo path, or a repo URL; read-only). */
@@ -134,23 +135,35 @@ function checkNumbers(
     });
 }
 
-/** PRD FR-RS-1: key facts with sources, an angle, and the claims to avoid; an app promo adds its app profile. */
+/**
+ * PRD FR-RS-1: key facts with sources, an angle, and the claims to avoid; an
+ * app promo adds its app profile. FR-RS-2: the real things the worker
+ * collected, and what it left out; none in a brief from before V12-22.
+ */
 export const ResearchBrief = z
-  .strictObject({ ...briefShape, app: AppProfile.optional() })
+  .strictObject({
+    ...briefShape,
+    app: AppProfile.optional(),
+    visuals: z.array(Visual).optional(),
+    leftOut: z.array(VisualLeftOut).optional(),
+  })
   .superRefine(checkNumbers);
 export type ResearchBrief = z.infer<typeof ResearchBrief>;
 
+/** What the agent would show (FR-RS-2): the worker turns it into `visuals`. */
+const ideas = { visualIdeas: z.array(VisualIdea).default([]) };
+
 /** The brief asked of an agent for a text or URL topic: no app profile. */
 export const TopicResearchBrief = z
-  .strictObject(briefShape)
+  .strictObject({ ...briefShape, ...ideas })
   .superRefine(checkNumbers);
 
 /** The brief asked of an agent for an app promo: the app profile is required (FR-TP-3). */
 export const AppResearchBrief = z
-  .strictObject({ ...briefShape, app: AppProfile })
+  .strictObject({ ...briefShape, app: AppProfile, ...ideas })
   .superRefine(checkNumbers);
 
-/** The output schema of a research run: both are valid `ResearchBrief`s. */
+/** The output schema of a research run: without its ideas, a valid `ResearchBrief`. */
 export function researchBriefFor(
   topic: TopicInput,
 ): typeof TopicResearchBrief | typeof AppResearchBrief {

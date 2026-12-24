@@ -35,14 +35,17 @@ export function jobOutputSchema(
 }
 
 /**
- * The assets an output names (`audioAssetId`, `videoAssetId`…). Each must
- * be one the job uploaded and the Studio verified (TRD §4.2).
+ * The assets an output names, at any depth (`audioAssetId`, the `assetId` of
+ * each visual…). Each must be one the job uploaded and the Studio verified
+ * (TRD §4.2).
  */
 export function outputAssetIds(output: unknown): string[] {
   if (typeof output !== "object" || output === null) return [];
-  return Object.entries(output)
-    .filter(
-      ([key, value]) => key.endsWith("AssetId") && typeof value === "string",
-    )
-    .map(([, value]) => value as string);
+  return Object.entries(output).flatMap(([key, value]) =>
+    typeof value === "string"
+      ? /assetId$/i.test(key)
+        ? [value]
+        : []
+      : outputAssetIds(value),
+  );
 }

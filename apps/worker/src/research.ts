@@ -9,6 +9,7 @@ import {
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
 import { LastingFailure, validInput, type JobContext } from "./handlers.js";
 import { researchPrompt } from "./prompts/research.js";
+import { collectVisuals, type VisualTools } from "./visuals/collect.js";
 
 /** A research run reads and thinks; it never needs long. */
 export const RESEARCH_TIMEOUT_MS = 10 * 60 * 1000;
@@ -18,8 +19,9 @@ export const RESEARCH_TIMEOUT_MS = 10 * 60 * 1000;
  * returns a brief whose numbers all trace back to sourced facts. The agent
  * reads the live web (fetch and search only; TRD §10.2, AR-2) and, for an
  * app promo, a local repository read-only or a repository URL on the web.
+ * Then worker code fetches what the agent would show (FR-RS-2).
  */
-export function researchHandler(runners: Runners) {
+export function researchHandler(runners: Runners, visuals?: VisualTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
     const input = validInput(ResearchInput.safeParse(job.input), "research");
     const repo =
@@ -35,7 +37,15 @@ export function researchHandler(runners: Runners) {
       outputSchema: researchBriefFor(input.topic),
       timeoutMs: RESEARCH_TIMEOUT_MS,
     });
-    return { output, assetIds: [] };
+    const { visualIdeas, ...brief } = output;
+    if (!visuals || visualIdeas.length === 0)
+      return { output: brief, assetIds: [] };
+    ctx.report({ phase: "collecting" });
+    const collected = await collectVisuals(visualIdeas, job.id, ctx, visuals);
+    return {
+      output: { ...brief, ...collected },
+      assetIds: collected.visuals.map((v) => v.assetId),
+    };
   };
 }
 

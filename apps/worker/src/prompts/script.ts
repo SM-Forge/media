@@ -17,6 +17,8 @@ const LANGUAGE_NAMES: Record<Language, string> = {
  */
 export function scriptPrompt(input: ScriptInput): string {
   const language = LANGUAGE_NAMES[input.language];
+  // What the video can show is the storyboard's matter, not the script's yet.
+  const brief = { ...input.brief, visuals: undefined, leftOut: undefined };
   const [ctaMin, ctaMax] = SCRIPT_LIMITS.ctaWords;
   const [minWords, maxWords] = SCRIPT_LIMITS.totalWords;
   const override = hasStructureOverride(input.styleMd);
@@ -47,11 +49,7 @@ export function scriptPrompt(input: ScriptInput): string {
       "The channel's STYLE.md (its rules win over the defaults above, except the language and the facts):",
       input.styleMd.trim(),
     );
-  lines.push(
-    "",
-    "Research brief (JSON):",
-    JSON.stringify(input.brief, null, 2),
-  );
+  lines.push("", "Research brief (JSON):", JSON.stringify(brief, null, 2));
   if (input.comment)
     lines.push(
       "",

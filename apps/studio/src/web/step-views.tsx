@@ -22,6 +22,7 @@ import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useMedia, type Playback } from "./playback.js";
+import { LeftOut, VisualGrid } from "./visuals.js";
 import { placed, Scrub, Transport, Words, type Segment } from "./player.js";
 
 // What each step made, for reading at its gate (PRD FR-PL-3).
@@ -145,6 +146,18 @@ export function ResearchView({ brief }: { brief: ResearchBrief }) {
           </li>
         ))}
       </ol>
+      {brief.visuals && (
+        <>
+          <h3>
+            What we can show{" "}
+            <span className="muted">
+              {brief.visuals.length}, each with its source and licence
+            </span>
+          </h3>
+          <VisualGrid visuals={brief.visuals} />
+          <LeftOut items={brief.leftOut ?? []} />
+        </>
+      )}
       <Bullets title="Do not say" items={brief.avoid} />
       {brief.app && (
         <>

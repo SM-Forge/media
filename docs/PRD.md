@@ -150,6 +150,14 @@ for it where §6 says so; do not build for it.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
   angle, and the claims to avoid. Every number shown in a video MUST trace back
   to a source in the brief.
+- **FR-RS-2** MUST (v1.2, V12-22): bring back real things a video can show:
+  source pages, images, short clips and logos (owner decision, 2026-12-24).
+  - Each one MUST keep its source page, its licence and who to credit. The
+    licence MUST come from the source's own API, never from the agent.
+  - Allowed: public domain, CC0, CC BY, CC BY-SA, NASA's own media, and a short
+    view of a source page as proof, never a press photo or another creator's
+    clip. What cannot be checked is left out, and the brief says why.
+  - The owner can remove any of them at the research gate.
 
 ### 3.5 Script — Release v1
 
