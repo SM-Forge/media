@@ -6,6 +6,7 @@ import {
 } from "@media/schema";
 import { useState, type ReactNode } from "react";
 import { Icon } from "./icons.js";
+import { Slider } from "./ui.js";
 import { configOf, SHOWN, type Draft } from "./voice-draft.js";
 
 // The settings of the Voice Lab (PRD FR-VO-7), by how soon a change is heard.
@@ -39,6 +40,7 @@ export function VoiceSettingsPanel({
       <Slider
         name={name}
         label={label}
+        {...VOICE_RANGES[name]}
         value={value}
         shown={SHOWN[name](value)}
         step={step}
@@ -55,6 +57,7 @@ export function VoiceSettingsPanel({
         {slider("clarity", "Clarity", 1, ["Soft", "Crisp"])}
         <Slider
           name="speed"
+          {...VOICE_RANGES.speed}
           label="Speed"
           value={settings.speed ?? 1}
           shown={
@@ -136,50 +139,6 @@ function Group({
       </h3>
       {children}
     </section>
-  );
-}
-
-function Slider({
-  name,
-  label,
-  value,
-  shown,
-  step,
-  ends,
-  onChange,
-}: {
-  name: Sliding;
-  label: string;
-  value: number;
-  shown: string;
-  step: number;
-  ends?: [string, string] | undefined;
-  onChange: (value: number) => void;
-}) {
-  const { min, max } = VOICE_RANGES[name];
-  return (
-    <label className="field slider">
-      <span>
-        {label}
-        <output className="mono">{shown}</output>
-      </span>
-      <input
-        type="range"
-        name={name}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-valuetext={shown}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      {ends && (
-        <small className="ends">
-          <span>{ends[0]}</span>
-          <span>{ends[1]}</span>
-        </small>
-      )}
-    </label>
   );
 }
 

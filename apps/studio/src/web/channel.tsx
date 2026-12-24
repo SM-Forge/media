@@ -19,10 +19,9 @@ import {
   type ChannelDraft,
   type Tab,
 } from "./channel-draft.js";
-import { Problems } from "./channel-form.js";
+import { describeLook, Problems } from "./channel-form.js";
 import {
   AgentFields,
-  AvatarFields,
   AvatarSwitch,
   BasicsFields,
   BrandPreview,
@@ -36,6 +35,8 @@ import {
   VoiceFields,
   type PartProps,
 } from "./channel-parts.js";
+import { lastUsed } from "./avatar-draft.js";
+import { useAvatars } from "./avatars.js";
 import { Icon } from "./icons.js";
 import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
@@ -363,7 +364,7 @@ function TabBody({
   channel: Channel;
   onUpload: (busy: boolean) => void;
 }) {
-  const { draft, set } = part;
+  const { draft } = part;
   if (tab === "basics")
     return (
       <Card title="Basics">
@@ -391,24 +392,7 @@ function TabBody({
         </Card>
       </div>
     );
-  if (tab === "avatar")
-    return (
-      <div className={draft.avatar ? "channel-cols" : undefined}>
-        <div className="card">
-          <AvatarSwitch draft={draft} set={set} />
-          {draft.avatar && (
-            <div className="card-body">
-              <AvatarFields {...part} />
-            </div>
-          )}
-        </div>
-        {draft.avatar && (
-          <Card title="How it looks">
-            <BrandPreview draft={draft} avatar />
-          </Card>
-        )}
-      </div>
-    );
+  if (tab === "avatar") return <AvatarTab part={part} channel={channel} />;
   if (tab === "voice") return <VoiceTab part={part} channel={channel} />;
   if (tab === "style")
     return (
@@ -464,6 +448,54 @@ function TabBody({
       <Card title="Brief for scoring">
         <BriefField {...part} />
       </Card>
+    </div>
+  );
+}
+
+function AvatarTab({ part, channel }: { part: PartProps; channel: Channel }) {
+  const { draft, set } = part;
+  const { avatar } = draft;
+  const history = useAvatars().data?.find((h) => h.channelId === channel.id);
+  const waiting = history?.versions.find((v) => !v.approvedAt);
+  return (
+    <div className={avatar ? "channel-cols" : undefined}>
+      <div className="card">
+        <AvatarSwitch draft={draft} set={set} last={lastUsed(history)} />
+        {avatar && (
+          <div className="card-body">
+            <p>
+              {describeLook(avatar.look)}.{" "}
+              {avatar.presence === "always"
+                ? "On screen for the whole video, below the scenes."
+                : "In some scenes, as the storyboard picks."}
+              {channel.avatar &&
+                waiting &&
+                ` Version ${waiting.version} is waiting for your approval.`}
+            </p>
+            {channel.avatar ? (
+              <div>
+                <Link
+                  className="btn"
+                  to="/avatars/$channelId"
+                  params={{ channelId: channel.id }}
+                >
+                  <Icon name="smile" size={13} />
+                  Design it in Avatars
+                </Link>
+              </div>
+            ) : (
+              <p className="hint">
+                Save the channel to use it, then design it in Avatars.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      {avatar && (
+        <Card title="How it looks">
+          <BrandPreview draft={draft} avatar />
+        </Card>
+      )}
     </div>
   );
 }

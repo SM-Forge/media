@@ -460,58 +460,52 @@ describe("the page of a channel (FR-CH-1)", () => {
     );
   });
 
-  test("the avatar: turned on, framed, drawn again, then off (V11-02c)", async () => {
+  test("the avatar: turned on, off, and on again as the same person; designed in Avatars (V11-02c, V12-09)", async () => {
     const c = await api.createChannel(settings("with-face"));
     await render(api, `/channels/${c.id}?tab=avatar`);
     await until(() => expect(field("avatar")).toBeTruthy());
-    expect(document.querySelector('[name="avatarSeed"]')).toBeNull();
+    expect(link("Design it in Avatars")).toBeUndefined();
     await click(field("avatar"));
-    expect(field("avatarSeed").value).toBe("with-face");
-    expect(text()).toContain(
-      describeLook(avatarFromSeed("with-face", c.brandKit).look).toLowerCase(),
-    );
-    // New looks are drawn rich (V11-02f).
-    expect(field<HTMLSelectElement>("avatarStyle").value).toBe("rich");
-    await type(field<HTMLSelectElement>("avatarFraming"), "head");
-    await type(field<HTMLSelectElement>("avatarPresence"), "always");
-    await type(field<HTMLSelectElement>("avatarStyle"), "flat");
-    await type(field("avatarSeed"), "presenter");
+    const drawn = avatarFromSeed("with-face", c.brandKit.palette);
+    expect(text()).toContain(describeLook(drawn.look));
+    expect(text()).toContain("Save the channel to use it");
     await saveIt();
-    expect((await api.channel(c.id)).avatar).toEqual(
-      avatarFromSeed("presenter", c.brandKit, "head", "always", "flat"),
+    // New looks are drawn rich (V11-02f).
+    expect((await api.channel(c.id)).avatar).toEqual(drawn);
+    expect(link("Design it in Avatars")!.getAttribute("href")).toBe(
+      `/avatars/${c.id}`,
     );
+    await cleanup();
 
-    await click(button("New look"));
-    expect(field("avatarSeed").value).not.toBe("presenter");
-    expect(field<HTMLSelectElement>("avatarFraming").value).toBe("head");
-    expect(field<HTMLSelectElement>("avatarPresence").value).toBe("always");
-    expect(field<HTMLSelectElement>("avatarStyle").value).toBe("flat");
+    const designed = {
+      ...drawn,
+      look: { ...drawn.look, outfit: "blazer" as const },
+      presence: "always" as const,
+    };
+    await api.saveAvatar(c.id, designed);
+    await render(api, `/channels/${c.id}?tab=avatar`);
+    await until(() =>
+      expect(text()).toContain("Version 2 is waiting for your approval"),
+    );
+    expect(text()).toContain("In some scenes, as the storyboard picks");
+    await cleanup();
+    await api.approveAvatar(c.id, 2);
+    await render(api, `/channels/${c.id}?tab=avatar`);
+    await until(() => expect(text()).toContain("for the whole video"));
     await click(field("avatar"));
     await saveIt();
     expect((await api.channel(c.id)).avatar).toBeNull();
-  });
-
-  test("a look stored before the rich style shows as flat, and stays flat when redrawn", async () => {
-    const c = await api.createChannel(settings("old-look"));
-    const old = avatarFromSeed("old-look", c.brandKit);
-    const look = { ...old.look };
-    delete look.style;
-    await api.updateChannel(
-      c.id,
-      settings("old-look", { avatar: { ...old, look } }),
-    );
-    await render(api, `/channels/${c.id}?tab=avatar`);
-    await until(() => expect(field("avatarStyle")).toBeTruthy());
-    expect(field<HTMLSelectElement>("avatarStyle").value).toBe("flat");
-    await type(field("avatarSeed"), "again");
-    await click(button("Save"));
-    await until(async () =>
-      expect((await api.channel(c.id)).avatar?.look.style).toBe("flat"),
-    );
+    await click(field("avatar"));
+    await saveIt();
+    expect((await api.channel(c.id)).avatar).toEqual(designed);
+    const { versions, inUse } = (await api.avatars()).find(
+      (h) => h.channelId === c.id,
+    )!;
+    expect([versions.length, inUse]).toEqual([2, 2]);
   });
 
   test("describeLook names the framing, the hair and the extras", () => {
-    const look = avatarFromSeed("x", NEW_CHANNEL.brandKit).look;
+    const look = avatarFromSeed("x", NEW_CHANNEL.brandKit.palette).look;
     expect(
       describeLook({
         ...look,

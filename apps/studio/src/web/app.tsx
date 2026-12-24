@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import { ActivityPage } from "./activity.js";
 import { ApiContext, type StudioApi } from "./api.js";
+import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
 import { ChannelPage } from "./channel.js";
 import { TAB_IDS, type Tab } from "./channel-draft.js";
@@ -195,6 +196,17 @@ const blindTestRoute = createRoute({
   component: BlindTestPage,
 });
 
+const avatarsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/avatars",
+  component: AvatarsPage,
+});
+const avatarRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/avatars/$channelId",
+  component: AvatarPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -217,6 +229,8 @@ const routeTree = rootRoute.addChildren([
   voiceRoute,
   blindTestsRoute,
   blindTestRoute,
+  avatarsRoute,
+  avatarRoute,
   settingsRoute,
 ]);
 

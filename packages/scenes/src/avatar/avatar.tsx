@@ -1,4 +1,6 @@
 import {
+  AVATAR_MOTION,
+  fullLook,
   generateLook,
   type AvatarLook,
   type MouthCue,
@@ -86,15 +88,20 @@ function useTakeMs(): number {
   return useContext(SceneStartContext) + (frame / fps) * 1000;
 }
 
-/** Blinks within a 6.6 s cycle: at 0 s and 3.7 s, so they do not feel mechanical. */
-const BLINK_CYCLE_MS = 6600;
-const BLINKS_AT_MS = [0, 3700];
+/** How long the eyes take to shut and open again. */
 const BLINK_MS = 160;
 
-/** 1 open, 0 shut: a short blink twice in each cycle. */
-export function eyeOpenness(ms: number): number {
-  const phase = ms % BLINK_CYCLE_MS;
-  for (const at of BLINKS_AT_MS) {
+/**
+ * 1 open, 0 shut: two blinks in a cycle of twice `every`, the second one a
+ * little late, so they do not feel mechanical (at 0 s and 3.7 s of 6.6 s for
+ * a look without its own pace).
+ */
+export function eyeOpenness(
+  ms: number,
+  every: number = AVATAR_MOTION.blinkMs.as,
+): number {
+  const phase = ms % (2 * every);
+  for (const at of [0, Math.round((every * 37) / 33)]) {
     const t = phase - at;
     if (t >= 0 && t < BLINK_MS)
       return Math.abs(t - BLINK_MS / 2) / (BLINK_MS / 2);
@@ -463,6 +470,70 @@ function Collar({ look }: { look: AvatarLook }) {
   );
 }
 
+/** What the presenter wears over the shoulders (V12-09), around the neck at (200, 360). */
+function Outfit({ look, shade }: { look: AvatarLook; shade: string }) {
+  const rich = look.style === "rich";
+  const neckline = (to: number) => (
+    <path d={`M166 360 L200 ${to} L234 360 Z`} fill={shade} />
+  );
+  switch (look.outfit) {
+    case "hoodie":
+      return (
+        <g data-outfit="hoodie">
+          <Inked on={rich} ink={look.ink}>
+            <path
+              d="M118 372 Q120 336 166 338 L234 338 Q280 336 282 372 Q262 432 200 440 Q138 432 118 372 Z"
+              fill={mix(look.shirt, look.ink, 80)}
+            />
+          </Inked>
+          <path
+            d="M156 356 Q162 412 200 418 Q238 412 244 356 Z"
+            fill={mix(look.shirt, look.ink, 58)}
+          />
+          {neckline(398)}
+          <g
+            stroke={look.light}
+            strokeWidth={6}
+            strokeLinecap="round"
+            fill="none"
+          >
+            <path d="M172 430 Q170 456 174 482" />
+            <path d="M228 430 Q230 452 226 470" />
+          </g>
+          <circle cx={174} cy={486} r={5} fill={look.light} />
+          <circle cx={226} cy={474} r={5} fill={look.light} />
+        </g>
+      );
+    case "blazer": {
+      const lapel = mix(look.shirt, look.light, 72);
+      return (
+        <g data-outfit="blazer">
+          <path d="M150 360 L200 520 L250 360 Z" fill={look.light} />
+          {neckline(402)}
+          <Inked on={rich} ink={look.ink}>
+            <path
+              d="M150 352 L118 382 L136 420 L124 432 L196 520 L200 498 L166 420 Z"
+              fill={lapel}
+            />
+            <path
+              d="M250 352 L282 382 L264 420 L276 432 L204 520 L200 498 L234 420 Z"
+              fill={lapel}
+            />
+          </Inked>
+          <path d="M286 452 L322 444 L326 456 L288 464 Z" fill={look.light} />
+        </g>
+      );
+    }
+    default:
+      return (
+        <>
+          {neckline(404)}
+          {rich && <Collar look={look} />}
+        </>
+      );
+  }
+}
+
 /** The rich style's glints: two white strokes across each lens. */
 function Glints({ look }: { look: AvatarLook }) {
   return (
@@ -489,10 +560,12 @@ export function Avatar({ height }: { height: number }) {
   const shape = mouthAt(cues, ms);
   const now = beats ? presenterAt(beats, ms) : undefined;
   const face: Face = now?.face ?? FACES.neutral;
-  const eyes = eyeOpenness(ms) * face.eye;
+  const { blinkMs, movement } = fullLook(look);
+  const eyes = eyeOpenness(ms, blinkMs) * face.eye;
   const s = ms / 1000;
-  const tilt = Math.sin(s * 1.3) * 2;
-  const bob = Math.sin(s * 2.1) * 4;
+  const sway = movement / 100;
+  const tilt = Math.sin(s * 1.3) * 2 * sway;
+  const bob = Math.sin(s * 2.1) * 4 * sway;
   const shade = mix(look.skin, look.ink, 82);
   const brow = shape === "D" || shape === "C" ? -4 : 0;
   const bust = look.framing === "bust";
@@ -554,8 +627,7 @@ export function Avatar({ height }: { height: number }) {
               opacity={0.3}
             />
           )}
-          <path d="M166 360 L200 404 L234 360 Z" fill={shade} />
-          {rich && <Collar look={look} />}
+          <Outfit look={look} shade={shade} />
           {behind("left")}
           {behind("right")}
         </g>

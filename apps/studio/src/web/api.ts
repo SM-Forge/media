@@ -1,4 +1,6 @@
 import {
+  AvatarHistory,
+  AvatarHistoryList,
   Channel,
   ChannelList,
   ChannelReferences,
@@ -26,6 +28,7 @@ import {
   VideoList,
   type VideoSummary,
   type AssetKind,
+  type ChannelAvatar,
   type ChannelSave,
   type CommentCreate,
   type CommentUpdate,
@@ -75,6 +78,11 @@ export interface StudioApi {
   channel(id: string): Promise<Channel>;
   createChannel(input: ChannelSave): Promise<Channel>;
   updateChannel(id: string, input: ChannelSave): Promise<Channel>;
+  /** The versions of every channel's avatar (FR-AV-3). */
+  avatars(): Promise<AvatarHistory[]>;
+  saveAvatar(channelId: string, avatar: ChannelAvatar): Promise<AvatarHistory>;
+  /** The channel's next videos show this version. */
+  approveAvatar(channelId: string, version: number): Promise<AvatarHistory>;
   setArchived(id: string, archived: boolean): Promise<Channel>;
   deleteChannel(id: string): Promise<void>;
   /** The URL that downloads the channel archive (FR-CH-2). */
@@ -262,6 +270,19 @@ export function createApi(
       json("/api/channels", Channel, send("POST", input)),
     updateChannel: (id, input) =>
       json(channelPath(id), Channel, send("PUT", input)),
+    avatars: () => json("/api/avatars", AvatarHistoryList),
+    saveAvatar: (channelId, avatar) =>
+      json(
+        `${channelPath(channelId)}/avatars`,
+        AvatarHistory,
+        send("POST", avatar),
+      ),
+    approveAvatar: (channelId, version) =>
+      json(
+        `${channelPath(channelId)}/avatar`,
+        AvatarHistory,
+        send("PUT", { version }),
+      ),
     setArchived: (id, archived) =>
       json(
         `${channelPath(id)}/${archived ? "archive" : "restore"}`,

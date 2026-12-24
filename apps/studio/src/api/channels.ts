@@ -1,9 +1,10 @@
 import type { Readable } from "node:stream";
-import { ChannelSave } from "@media/schema";
+import { AvatarApproval, ChannelAvatar, ChannelSave } from "@media/schema";
 import type { FastifyInstance } from "fastify";
+import type { AvatarService } from "../channels/avatars.js";
 import type { ChannelService } from "../channels/service.js";
 import { RejectedError } from "../errors.js";
-import { need } from "./errors.js";
+import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
 /** Content types the import route takes as a raw stream (the archive is gzip). */
@@ -19,7 +20,10 @@ function channelSave(body: unknown): ChannelSave {
 /** Channels: CRUD, archive, export and import (PRD FR-CH-1, FR-CH-2). The list is in catalog.ts. */
 export function registerChannelRoutes(
   app: FastifyInstance,
-  deps: { channels: ChannelService | undefined },
+  deps: {
+    channels: ChannelService | undefined;
+    avatars: AvatarService | undefined;
+  },
 ): void {
   const channels = (): ChannelService => need(deps.channels, "the database");
   type ById = { Params: { id: string } };
@@ -49,6 +53,26 @@ export function registerChannelRoutes(
     await channels().remove(request.params.id);
     return reply.code(204).send();
   });
+
+  // The avatar designer (FR-AV-3): versions, and the one new videos show.
+  const avatars = (): AvatarService => need(deps.avatars, "the database");
+  app.get("/api/avatars", async () => avatars().list());
+  app.post<ById>("/api/channels/:id/avatars", opts, async (request, reply) =>
+    reply
+      .code(201)
+      .send(
+        await avatars().save(
+          request.params.id,
+          parse(ChannelAvatar, request.body, "invalid avatar"),
+        ),
+      ),
+  );
+  app.put<ById>("/api/channels/:id/avatar", opts, async (request) =>
+    avatars().approve(
+      request.params.id,
+      parse(AvatarApproval, request.body, "invalid version").version,
+    ),
+  );
 
   app.get<ById>("/api/channels/:id/export", opts, async (request, reply) => {
     const { filename, stream } = await channels().export(

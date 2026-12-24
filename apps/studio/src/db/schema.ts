@@ -147,6 +147,7 @@ export const channel = pgTable("channel", {
   voiceVersionId: uuid("voice_version_id").references(() => voiceVersion.id, {
     onDelete: "restrict",
   }),
+  /** A copy of the approved version in use (`avatar_version`); null: none. */
   avatar: jsonb("avatar").$type<ChannelAvatar | null>(),
   agentOrder: text("agent_order").array().$type<AgentId[]>().notNull(),
   defaultModes: jsonb("default_modes")
@@ -162,6 +163,26 @@ export const channel = pgTable("channel", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** A version of a channel's avatar (PRD FR-AV-3); it never changes. */
+export const avatarVersion = pgTable(
+  "avatar_version",
+  {
+    id: id(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    avatar: jsonb("avatar").$type<ChannelAvatar>().notNull(),
+    /** When the owner approved it last: `channel.avatar` is a copy of the latest. */
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("avatar_version_identity").on(t.channelId, t.version),
+    check("avatar_version_positive", sql`${t.version} >= 1`),
+  ],
+);
 
 export const asset = pgTable(
   "asset",

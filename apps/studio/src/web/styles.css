@@ -3602,7 +3602,7 @@ input[type="range"] {
   gap: 16px;
   padding: 16px;
 }
-.card-body > .hint {
+.card-body > :is(p, .hint) {
   margin: 0;
 }
 .setting + .card-body {
@@ -3934,6 +3934,142 @@ input[type="range"] {
 }
 .wizard-avatar .brand-still {
   width: 130px;
+}
+
+/* ── Avatars ── */
+.avatar-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-2);
+  overflow: hidden;
+}
+.input.compare {
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.avatar-screen {
+  position: relative;
+  height: clamp(260px, 46vh, 460px);
+  border-radius: var(--r-3);
+  box-shadow: 0 0 0 1px var(--line-2);
+  overflow: hidden;
+}
+.avatar-labels {
+  position: absolute;
+  inset: auto 0 12px;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  justify-items: center;
+}
+.avatar-labels span {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font: 600 12px var(--mono);
+}
+.avatar-controls {
+  align-items: center;
+  margin-top: 12px;
+}
+.avatar-controls .hint {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.avatar-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.avatar-picks.outfits {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 14px;
+}
+.avatar-picks button {
+  display: grid;
+  gap: 6px;
+  padding: 5px 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-1);
+  color: var(--fg-2);
+  font-size: 11.5px;
+}
+.avatar-picks button:hover {
+  border-color: var(--line-3);
+}
+.avatar-picks button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--fg);
+}
+.avatar-pick {
+  display: block;
+  aspect-ratio: 8 / 7;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.avatar-face > * {
+  width: 100%;
+}
+.avatar-lab .details .field + :is(.field, .toggle),
+.avatar-lab .details .toggle {
+  margin-top: 14px;
+}
+.details .toggle {
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+.avatar-lab .details .brand-still {
+  width: 130px;
+  margin-top: 12px;
+}
+.avatar-lab .details .segmented {
+  display: flex;
+}
+.avatar-lab .details .segmented button {
+  flex: 1;
+  padding: 0 6px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.swatches > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line-3);
+  color: var(--fg-3);
+}
+.swatches > :is([aria-pressed="true"], .own.on) {
+  box-shadow:
+    0 0 0 2px var(--bg-1),
+    0 0 0 4px var(--accent);
+}
+.swatches .own input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatches .own:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 /* ── Reference videos and the STYLE.md made from them ── */

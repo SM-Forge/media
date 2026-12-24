@@ -75,22 +75,15 @@ const HAIR_LABELS: Record<AvatarLook["hairStyle"], string> = {
   bald: "no hair",
 };
 
-/**
- * The avatar drawn from a seed in the brand's colours, keeping the framing,
- * the presence and the drawing (FR-AV-1). New looks are rich (V11-02f).
- */
+export const newSeed = () => crypto.randomUUID().slice(0, 8);
+
+/** The avatar drawn from a seed in the brand's colours (FR-AV-1). New looks are rich (V11-02f). */
 export function avatarFromSeed(
   seed: string,
-  brand: BrandKit,
-  framing: AvatarLook["framing"] = "bust",
-  presence: ChannelAvatar["presence"] = "scenes",
-  style: NonNullable<AvatarLook["style"]> = "rich",
+  { accent, fg }: Pick<BrandKit["palette"], "accent" | "fg">,
 ): ChannelAvatar {
-  const look = generateLook(seed, {
-    accent: brand.palette.accent,
-    fg: brand.palette.fg,
-  });
-  return { seed, look: { ...look, framing, style }, presence };
+  const look = generateLook(seed, { accent, fg });
+  return { seed, look: { ...look, style: "rich" }, presence: "scenes" };
 }
 
 /** A short description of the look, as the Avatar tab shows it. */

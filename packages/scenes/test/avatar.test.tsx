@@ -4,6 +4,7 @@ import {
   generateLook,
   HAIR_STYLES,
   EXPRESSIONS,
+  fullLook,
   MouthCue,
   PRESENTER_POSES,
   PresenterBeat,
@@ -141,6 +142,16 @@ test("the eyes blink briefly, twice in each 6.6 s cycle", () => {
   expect(eyeOpenness(2000)).toBe(1);
   expect(eyeOpenness(3780)).toBe(0);
   expect(eyeOpenness(6600 + 80)).toBe(0);
+});
+
+test("a look can set how often it blinks; a blink takes as long (V12-09)", () => {
+  const shut = (every: number) =>
+    Array.from({ length: 12_000 }, (_, ms) => ms).filter(
+      (ms) => eyeOpenness(ms, every) === 0,
+    );
+  expect(shut(2000)).toEqual([80, 2322, 4080, 6322, 8080, 10_322]);
+  expect(shut(6000)).toEqual([80, 6807]);
+  expect(eyeOpenness(40, 6000)).toBe(eyeOpenness(40));
 });
 
 let container: HTMLDivElement | undefined;
@@ -419,5 +430,69 @@ describe("the rich style (V11-02f)", () => {
         (await draw(flat, cues, frame, 0, beats)).dataset.mouth,
       );
     }
+  });
+});
+
+describe("the designer's choices (V12-09, FR-AV-3)", () => {
+  const plain = { ...generateLook("mock", brand), beard: true };
+  const beats: PresenterBeat[] = [
+    { startMs: 0, pose: "hands-up", expression: "smile" },
+  ];
+  /** Without the ids React gives, which differ from one drawing to the next. */
+  const markup = (svg: SVGSVGElement) =>
+    svg.outerHTML.replace(/halftone-[a-zA-Z0-9]+/g, "halftone");
+
+  test.each(["flat", "rich"] as const)(
+    "a %s look without them is drawn as before: a shirt, the usual motion",
+    async (style) => {
+      const look: AvatarLook = { ...plain, style };
+      const before = markup(await draw(look, [], 40, 0, beats));
+      const same = markup(await draw(fullLook(look), [], 40, 0, beats));
+      expect(same).toBe(before);
+      expect(before).not.toContain("data-outfit");
+    },
+  );
+
+  test.each(["hoodie", "blazer"] as const)(
+    "a %s, in the look's own colours, replaces the shirt's collar",
+    async (outfit) => {
+      const look: AvatarLook = { ...plain, style: "rich", outfit };
+      const svg = await draw(look, [], 15, 0, beats);
+      const worn = svg.querySelector(`[data-outfit="${outfit}"]`)!;
+      expect(worn.querySelector("[data-ink]")).not.toBeNull();
+      expect(svg.querySelector("[data-collar]")).toBeNull();
+      for (const el of worn.querySelectorAll("[fill]"))
+        expect(
+          [look.shirt, look.skin, look.light, "none"].some((c) =>
+            el.getAttribute("fill")!.includes(c),
+          ),
+        ).toBe(true);
+      const flat = await draw({ ...look, style: "flat" }, [], 15);
+      expect(flat.querySelector("[data-outfit]")).not.toBeNull();
+      expect(flat.querySelector("[data-ink]")).toBeNull();
+      const head = await draw({ ...look, framing: "head" }, [], 15);
+      expect(head.querySelector("[data-outfit]")).toBeNull();
+    },
+  );
+
+  test("movement: none holds the head still, more moves it further", async () => {
+    const at = async (movement: number, frame: number) =>
+      (await draw({ ...plain, movement }, [], frame))
+        .querySelector(":scope > g:last-of-type")!
+        .getAttribute("transform");
+    expect(await at(0, 10)).toBe(await at(0, 50));
+    expect(await at(100, 10)).not.toBe(await at(100, 50));
+    expect(await at(160, 10)).not.toBe(await at(100, 10));
+  });
+
+  test("the choices have limits", () => {
+    for (const bad of [
+      { outfit: "tuxedo" },
+      { blinkMs: 500 },
+      { blinkMs: 2500.5 },
+      { movement: 161 },
+      { movement: -1 },
+    ])
+      expect(AvatarLook.safeParse({ ...plain, ...bad }).success).toBe(false);
   });
 });

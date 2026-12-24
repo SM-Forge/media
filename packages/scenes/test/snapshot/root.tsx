@@ -10,7 +10,7 @@ import {
   registerRoot,
 } from "remotion";
 import { generateLook, type AvatarLook, type Storyboard } from "@media/schema";
-import { beatsOf, POSE_IDS, RICH_IDS } from "./poses.js";
+import { beatsOf, OUTFIT_IDS, outfitOf, POSE_IDS, RICH_IDS } from "./poses.js";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
@@ -191,10 +191,13 @@ function Headlines() {
 const RICH: AvatarLook = { ...LOOK, style: "rich", glasses: true, beard: true };
 
 function Poses() {
-  return [...POSE_IDS, ...RICH_IDS].map((id) => {
-    const look: AvatarLook = id.startsWith("rich-")
-      ? { ...RICH, framing: id === "rich-head" ? "head" : "bust" }
-      : LOOK;
+  return [...POSE_IDS, ...RICH_IDS, ...OUTFIT_IDS].map((id) => {
+    const outfit = outfitOf(id);
+    const look: AvatarLook = {
+      ...(id.startsWith("rich-") ? RICH : LOOK),
+      framing: id === "rich-head" ? "head" : "bust",
+      ...(outfit && { outfit }),
+    };
     const Posed: FC = () => (
       <BrandProvider kit={DEFAULT_BRAND_KIT}>
         <AbsoluteFill

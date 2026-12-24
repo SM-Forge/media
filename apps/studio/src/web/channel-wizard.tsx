@@ -12,7 +12,12 @@ import {
   type ChannelDraft,
   type Tab,
 } from "./channel-draft.js";
-import { avatarFromSeed, NEW_CHANNEL, Problems } from "./channel-form.js";
+import {
+  avatarFromSeed,
+  NEW_CHANNEL,
+  newSeed,
+  Problems,
+} from "./channel-form.js";
 import {
   AvatarSwitch,
   BasicsFields,
@@ -88,7 +93,7 @@ function Wizard() {
   };
   // Drawn in the colours of the moment.
   if (draft.avatar)
-    draft.avatar = avatarFromSeed(draft.avatar.seed, draft.brandKit);
+    draft.avatar = avatarFromSeed(draft.avatar.seed, draft.brandKit.palette);
 
   const problems = problemsOf(draft);
   const taken = channels.data?.find((c) => c.slug === draft.slug);
@@ -275,8 +280,8 @@ function Wizard() {
                     onClick={() =>
                       part.set({
                         avatar: avatarFromSeed(
-                          crypto.randomUUID().slice(0, 8),
-                          draft.brandKit,
+                          newSeed(),
+                          draft.brandKit.palette,
                         ),
                       })
                     }
@@ -284,6 +289,10 @@ function Wizard() {
                     <Icon name="refresh" size={13} />
                     New look
                   </button>
+                  <p className="hint">
+                    Change its hair, outfit and the rest in Avatars, once the
+                    channel exists.
+                  </p>
                 </div>
               )}
             </>

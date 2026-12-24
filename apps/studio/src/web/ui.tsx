@@ -389,3 +389,51 @@ export function Segmented<T extends string>({
     </div>
   );
 }
+
+/** A setting on a scale, with its value in words. */
+export function Slider({
+  name,
+  label,
+  min,
+  max,
+  value,
+  shown,
+  step,
+  ends,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  shown: string;
+  step: number;
+  ends?: [string, string] | undefined;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="field slider">
+      <span>
+        {label}
+        <output className="mono">{shown}</output>
+      </span>
+      <input
+        type="range"
+        name={name}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={shown}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      {ends && (
+        <small className="ends">
+          <span>{ends[0]}</span>
+          <span>{ends[1]}</span>
+        </small>
+      )}
+    </label>
+  );
+}

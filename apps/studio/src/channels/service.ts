@@ -11,6 +11,8 @@ import {
   type ChannelSave,
   type ExportedAsset,
   type EventType,
+  ChannelAvatar,
+  sameAvatar,
   voiceIssues,
 } from "@media/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -35,6 +37,7 @@ import { PREFIX, type AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
 import { requireAssets, requireSamples, samplesOf } from "../voices/samples.js";
 import { versionFor } from "../voices/versions.js";
+import { wearAvatar } from "./avatars.js";
 import { settingsOf, toChannel, type ChannelRow } from "./row.js";
 import { readTar, TarError, writeTar, type TarFile } from "./tar.js";
 
@@ -128,6 +131,7 @@ export class ChannelService {
             .insert(channel)
             .values(await this.columns(tx, input))
             .returning();
+          if (input.avatar) await wearAvatar(tx, created!.id, input.avatar);
           await ownerDid(tx, "channel_created", created!);
           return created!;
         }),
@@ -142,6 +146,7 @@ export class ChannelService {
     if (input.slug !== current.slug)
       throw new RejectedError("the slug of a channel cannot change");
     await this.check(input);
+    const worn = current.avatar && ChannelAvatar.parse(current.avatar);
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(channel)
@@ -156,6 +161,8 @@ export class ChannelService {
         })
         .where(eq(channel.id, id))
         .returning();
+      if (input.avatar && !(worn && sameAvatar(worn, input.avatar)))
+        await wearAvatar(tx, id, input.avatar);
       await ownerDid(tx, "channel_updated", row!);
       return toChannel(row!);
     });
@@ -506,6 +513,7 @@ export class ChannelService {
             })
             .returning();
           const channelId = created!.id;
+          if (settings.avatar) await wearAvatar(tx, channelId, settings.avatar);
           if (toUpload.size > 0)
             await tx.insert(asset).values(
               [...toUpload.values()].map((a) => ({
