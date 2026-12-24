@@ -7,6 +7,7 @@ export { JobQueue, type QueueTiming } from "./jobs/queue.js";
 export { JobService } from "./jobs/service.js";
 export {
   messageFor,
+  postMessage,
   testMessage,
   Notifications,
   telegramSender,
@@ -31,5 +32,7 @@ export {
   type InputBuilder,
   type InputContext,
 } from "./pipeline/inputs.js";
+export { CalendarService } from "./calendar/service.js";
+export { PostReminders } from "./calendar/reminders.js";
 export { TrendService, type ScanResult } from "./trends/service.js";
 export { VoiceService, type TakeResult } from "./voices/service.js";

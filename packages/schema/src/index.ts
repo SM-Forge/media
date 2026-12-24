@@ -24,3 +24,4 @@ export * from "./product.js";
 export * from "./activity.js";
 export * from "./comments.js";
 export * from "./search.js";
+export * from "./calendar.js";

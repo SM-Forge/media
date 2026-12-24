@@ -1,4 +1,6 @@
 import {
+  Calendar,
+  CalendarPost,
   AvatarHistory,
   AvatarHistoryList,
   Channel,
@@ -28,6 +30,10 @@ import {
   VideoList,
   type VideoSummary,
   type AssetKind,
+  type CalendarQuery,
+  type Platform,
+  type PostPlan,
+  type PostUpdate,
   type ChannelAvatar,
   type ChannelSave,
   type CommentCreate,
@@ -165,7 +171,17 @@ export interface StudioApi {
   /** What the Studio is connected to and what it stores. */
   system(): Promise<SystemInfo>;
   settings(): Promise<Settings>;
-  /** Global auto (FR-PL-5). */
+  /** The posts of a week, and the finished videos not planned yet (FR-CA-1). */
+  calendar(query: CalendarQuery): Promise<Calendar>;
+  /** Plans, moves or (`plannedAt: null`) takes off; answers with the video's posts. */
+  planPosts(videoId: string, plan: PostPlan): Promise<CalendarPost[]>;
+  /** The owner posted it, or did not after all, and where it is (FR-CA-3). */
+  updatePost(
+    videoId: string,
+    platform: Platform,
+    update: PostUpdate,
+  ): Promise<CalendarPost[]>;
+  /** Global auto (FR-PL-5), and the calendar's Telegram reminders (FR-CA-2). */
   updateSettings(update: SettingsUpdate): Promise<Settings>;
   /** Every global item, plus one channel's (FR-LIB-1). */
   library(query: LibraryQuery): Promise<LibraryItem[]>;
@@ -253,6 +269,8 @@ export function createApi(
     const query = params.toString();
     return query ? `?${query}` : "";
   };
+  const postsPath = (videoId: string) =>
+    `/api/videos/${encodeURIComponent(videoId)}/posts`;
   const blindPath = (id: string) =>
     `/api/blind-tests/${encodeURIComponent(id)}`;
   const stylePath = (id: string) => `/api/style-runs/${encodeURIComponent(id)}`;
@@ -494,6 +512,16 @@ export function createApi(
     search: (q) =>
       json(`/api/search?q=${encodeURIComponent(q)}`, SearchResults),
     system: () => json("/api/system", SystemInfo),
+    calendar: (query) =>
+      json(`/api/calendar?${new URLSearchParams({ ...query })}`, Calendar),
+    planPosts: (videoId, plan) =>
+      json(postsPath(videoId), CalendarPost.array(), send("PUT", plan)),
+    updatePost: (videoId, platform, update) =>
+      json(
+        `${postsPath(videoId)}/${platform}`,
+        CalendarPost.array(),
+        send("PATCH", update),
+      ),
     settings: () => json("/api/settings", Settings),
     updateSettings: (update) =>
       json("/api/settings", Settings, send("PUT", update)),

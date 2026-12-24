@@ -1,4 +1,5 @@
 import {
+  PLATFORM_LABELS,
   STEP_LABELS,
   type EventType,
   type StepKind,
@@ -45,6 +46,12 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   voice_test_done: "mic",
   library_item_added: "layers",
   library_item_deleted: "layers",
+  post_planned: "calendar",
+  post_moved: "calendar",
+  post_removed: "calendar",
+  post_due: "calendar",
+  post_published: "check",
+  post_reminders_changed: "bell",
   global_auto_changed: "bolt",
   storage_high: "warning",
 };
@@ -74,6 +81,8 @@ export function sentence(e: StudioEvent): string {
   const step = e.stepKind ? inSentence(e.stepKind) : "topic scan";
   const who = actorOf(e);
   const why = data.reason ? `: ${FAILURE_LABELS[data.reason]}` : "";
+  const on = data.platforms?.map((p) => PLATFORM_LABELS[p]).join(", ") ?? "";
+  const planned = data.plannedAt ? ` for ${moment(data.plannedAt)}` : "";
   const name = data.name ?? e.channelName ?? "";
   switch (e.type) {
     case "video_created":
@@ -163,6 +172,20 @@ export function sentence(e: StudioEvent): string {
       return `You added ${name} to the library`;
     case "library_item_deleted":
       return `You deleted ${name} from the library`;
+    case "post_planned":
+      return `You planned the post on ${on}${planned}`;
+    case "post_moved":
+      return `You moved the post on ${on}${data.plannedAt ? ` to ${moment(data.plannedAt)}` : ""}`;
+    case "post_removed":
+      return `You took the post on ${on} off the calendar`;
+    case "post_due":
+      return `The post on ${on} is due`;
+    case "post_published":
+      return data.on
+        ? `You posted it on ${on}`
+        : `You said it is not on ${on} after all`;
+    case "post_reminders_changed":
+      return `You turned the Telegram reminders of the calendar ${data.on ? "on" : "off"}`;
     case "global_auto_changed":
       return `You turned global auto ${data.on ? "on" : "off"}`;
     case "storage_high":
@@ -187,6 +210,23 @@ function EventLink({
   children: ReactNode;
 }) {
   const props = { className, onClick, children };
+  if (e.type.startsWith("post_"))
+    return (
+      <Link
+        {...props}
+        to="/calendar"
+        search={
+          e.videoId
+            ? {
+                video: e.videoId,
+                ...(e.data.platforms?.[0] && {
+                  platform: e.data.platforms[0],
+                }),
+              }
+            : {}
+        }
+      />
+    );
   if (e.videoId)
     return (
       <Link {...props} to="/videos/$videoId" params={{ videoId: e.videoId }} />

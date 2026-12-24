@@ -78,7 +78,7 @@ export function Poster({
   palette,
   large = false,
 }: {
-  video: VideoSummary;
+  video: Pick<VideoSummary, "title" | "coverAssetId" | "durationMs">;
   palette: Palette | undefined;
   /** In the grid: with the cover and the length. */
   large?: boolean;

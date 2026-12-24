@@ -53,6 +53,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -101,6 +102,7 @@ export const settings = pgTable(
       .notNull()
       .default({ "14d": 14, "60d": 60 }),
     telegramChatRef: text("telegram_chat_ref"),
+    postReminders: boolean("post_reminders").notNull().default(true),
     updatedAt: updatedAt(),
   },
   (t) => [check("settings_single_row", sql`${t.id} = 1`)],
@@ -483,6 +485,36 @@ export const styleRun = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index("style_run_channel_idx").on(t.channelId, t.createdAt)],
+);
+
+/**
+ * A video the owner posts by hand on one platform (FR-CA-1). `noticed_at`:
+ * its time came and the Studio says so (FR-NT-2); `reminded_at`: Telegram
+ * said so too, or was not asked to (FR-CA-2). Both start again when it moves.
+ */
+export const post = pgTable(
+  "post",
+  {
+    videoId: uuid("video_id")
+      .notNull()
+      .references(() => video.id, { onDelete: "cascade" }),
+    platform: text("platform").$type<Platform>().notNull(),
+    plannedAt: timestamp("planned_at", { withTimezone: true }).notNull(),
+    noticedAt: timestamp("noticed_at", { withTimezone: true }),
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+    link: text("link"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.platform] }),
+    index("post_planned_at_idx").on(t.plannedAt),
+    check(
+      "post_link_when_posted",
+      sql`${t.link} IS NULL OR ${t.postedAt} IS NOT NULL`,
+    ),
+  ],
 );
 
 /** A worker the Studio has heard from (FR-UI-3): one row per runtime. */

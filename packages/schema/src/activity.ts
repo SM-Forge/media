@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, Id, Mode, StepKind, StepStatus } from "./common.js";
+import { AgentId, Id, Mode, Platform, StepKind, StepStatus } from "./common.js";
 import { Video } from "./api.js";
 import { JobKind } from "./jobs.js";
 import { StepFailure } from "./steps.js";
@@ -178,6 +178,12 @@ export const EventType = z.enum([
   "voice_test_done",
   "library_item_added",
   "library_item_deleted",
+  "post_planned",
+  "post_moved",
+  "post_removed",
+  "post_due",
+  "post_published",
+  "post_reminders_changed",
   "global_auto_changed",
   "storage_high",
 ]);
@@ -187,8 +193,9 @@ export const Actor = z.enum(["owner", "agent", "worker", "system"]);
 export type Actor = z.infer<typeof Actor>;
 
 /**
- * The events of the notification centre (FR-NT-2): those of FR-NT-1, and a
- * STYLE.md that waits for the owner's review or that failed (FR-CH-5).
+ * The events of the notification centre (FR-NT-2): those of FR-NT-1, a
+ * STYLE.md that waits for the owner's review or that failed (FR-CH-5), and a
+ * post of the calendar that is due (FR-CA-2).
  */
 export const NOTIFICATION_TYPES = [
   "gate_opened",
@@ -198,6 +205,7 @@ export const NOTIFICATION_TYPES = [
   "storage_high",
   "style_ready",
   "style_failed",
+  "post_due",
 ] as const satisfies readonly EventType[];
 
 /**
@@ -213,6 +221,9 @@ export const EventData = z.strictObject({
   on: z.boolean().optional(),
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
+  platforms: z.array(Platform).optional(),
+  /** When a post is planned. */
+  plannedAt: z.iso.datetime().optional(),
   /** The version of a named voice or of an avatar. */
   version: z.number().int().min(1).optional(),
   /** The name of a channel, a voice or a library item, which may be deleted since. */

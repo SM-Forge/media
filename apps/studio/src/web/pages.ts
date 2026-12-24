@@ -4,6 +4,7 @@ import type { IconName } from "./icons.js";
 export const PAGES = [
   { to: "/inbox", label: "Inbox", icon: "inbox" },
   { to: "/videos", label: "Videos", icon: "film" },
+  { to: "/calendar", label: "Calendar", icon: "calendar" },
   { to: "/topics", label: "Topics", icon: "radar" },
   { to: "/voices", label: "Voices", icon: "mic" },
   { to: "/avatars", label: "Avatars", icon: "smile" },

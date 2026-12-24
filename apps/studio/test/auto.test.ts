@@ -258,6 +258,7 @@ describe("global auto (FR-PL-5)", () => {
       globalAuto: false,
       ttlDays: { "14d": 14, "60d": 60 },
       telegramChatRef: null,
+      postReminders: true,
     });
     const on = await app.inject({
       method: "PUT",
