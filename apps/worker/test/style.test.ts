@@ -2,7 +2,14 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ClaudeCliRunner, type Exec, type ProcessRequest } from "@media/agents";
-import { hasStructureOverride, NEVER_COPY } from "@media/schema";
+import {
+  hasStructureOverride,
+  NEVER_COPY,
+  STYLE_LIMITS,
+  StyleJobOutput,
+  type ClaimedJob,
+  type JobProgress,
+} from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   analyseReference,
@@ -15,7 +22,11 @@ import {
   shotStats,
   speechStats,
   STYLE_TIMEOUT_MS,
+  styleHandler,
+  StudioError,
   whisperWords,
+  type JobContext,
+  type StudioClient,
 } from "../src/index.js";
 import { claudeReplay } from "./helpers.js";
 
@@ -336,5 +347,119 @@ describe("the style command", () => {
         tmp,
       ),
     ).rejects.toThrow(/WHISPER_MODEL is required/);
+  });
+});
+
+describe("the style job (FR-CH-5)", () => {
+  const ids = [1, 2, 3].map((n) => `6f1c1b7e-0000-4000-8000-00000000000${n}`);
+  const job = (over: Partial<ClaimedJob> = {}): ClaimedJob =>
+    ({
+      id: "job-style",
+      kind: "style",
+      styleRunId: "6f1c1b7e-0000-4000-8000-000000000010",
+      attempt: 1,
+      input: { referenceAssetIds: ids, agentOrder: ["claude-cli"] },
+      ...over,
+    }) as ClaimedJob;
+  async function context(download?: () => Promise<Uint8Array<ArrayBuffer>>) {
+    const reports: JobProgress[] = [];
+    const asked: string[] = [];
+    const ctx: JobContext = {
+      workdir: await fresh(),
+      runtime: "macos-gpu",
+      signal: new AbortController().signal,
+      report: (p) => void reports.push(p),
+      studio: {
+        assetUrl: async (id: string) => {
+          asked.push(id);
+          return `https://storage.example/${id}`;
+        },
+        download:
+          download ??
+          (async (url: string) => new TextEncoder().encode(`video ${url}`)),
+      } as unknown as StudioClient,
+    };
+    return { ctx, reports, asked };
+  }
+
+  test("measures the uploaded videos and hands back the guide, with no transcript", async () => {
+    const exec = tools();
+    const claude = claudeAnswers(answer);
+    const { ctx, reports, asked } = await context();
+    const done = await styleHandler(
+      { "claude-cli": new ClaudeCliRunner(claude) },
+      { exec, whisperModel: "m" },
+    )(job(), ctx);
+    expect(asked).toEqual(ids);
+    expect(done.assetIds).toEqual([]);
+    const output = StyleJobOutput.parse(done.output);
+    expect(output.guide.rules).toHaveLength(15);
+    expect(output.measures).toEqual(
+      ids.map(() => ({
+        durationS: 6.5,
+        changesPerMinute: 18.5,
+        integratedLufs: -21.8,
+        language: "fr",
+        wordsPerMinute: 74,
+        firstWordS: 1,
+      })),
+    );
+    expect(JSON.stringify(output)).not.toContain("Trois alias");
+    // Each video is read from the job's own folder, and a stop reaches its tools.
+    const probed = exec.calls.filter((c) => c.command === "ffprobe");
+    expect(probed.map((c) => c.args.at(-1))).toEqual(
+      ["ref-1", "ref-2", "ref-3"].map((n) =>
+        join(ctx.workdir, "references", n),
+      ),
+    );
+    expect(probed.every((c) => c.signal === ctx.signal)).toBe(true);
+    expect(claude.calls[0]!.signal).toBe(ctx.signal);
+    expect(reports).toEqual([
+      { phase: "measuring" },
+      { phase: "measuring", percent: 0 },
+      { phase: "measuring", percent: 33 },
+      { phase: "measuring", percent: 67 },
+      { phase: "working", agent: "claude-cli" },
+    ]);
+  });
+
+  test("a retry tells the agent why the last attempt failed", async () => {
+    const claude = claudeAnswers(answer);
+    const { ctx } = await context();
+    await styleHandler(
+      { "claude-cli": new ClaudeCliRunner(claude) },
+      { exec: tools(), whisperModel: "m" },
+    )(job({ attempt: 2, lastFailure: "too few rules" }), ctx);
+    expect(claude.calls[0]!.stdin).toContain("fix it:\ntoo few rules");
+  });
+
+  test("refuses a wrong input, a worker without whisper.cpp, and a long video", async () => {
+    const run = async (
+      over: Partial<ClaimedJob>,
+      shared: Parameters<typeof styleHandler>[1],
+    ) => styleHandler({}, shared)(job(over), (await context()).ctx);
+    await expect(
+      run({ input: {} }, { exec: tools(), whisperModel: "m" }),
+    ).rejects.toThrow(/invalid style input/);
+    await expect(run({}, { exec: tools() })).rejects.toThrow(
+      /WHISPER_MODEL is not set/,
+    );
+    const long = JSON.parse(probe) as { format: { duration: string } };
+    long.format.duration = String(STYLE_LIMITS.referenceMs / 1000 + 1);
+    await expect(
+      run(
+        {},
+        { exec: tools({ probe: JSON.stringify(long) }), whisperModel: "m" },
+      ),
+    ).rejects.toThrow("ref-1 lasts 301 s: a reference is a short video");
+  });
+
+  test("a video that is gone fails the job", async () => {
+    const { ctx } = await context(async () => {
+      throw new StudioError(404, "download: HTTP 404");
+    });
+    await expect(
+      styleHandler({}, { exec: tools(), whisperModel: "m" })(job(), ctx),
+    ).rejects.toThrow("download: HTTP 404");
   });
 });

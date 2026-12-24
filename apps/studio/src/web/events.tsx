@@ -28,6 +28,14 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   scan_failed: "alert",
   scan_cancelled: "stop",
   topic_dismissed: "x",
+  style_started: "pencil",
+  style_attempt_failed: "warning",
+  style_ready: "eye",
+  style_paused: "clock",
+  style_failed: "alert",
+  style_cancelled: "stop",
+  style_used: "check",
+  style_dismissed: "x",
   voice_created: "mic",
   voice_version_saved: "mic",
   voice_deleted: "mic",
@@ -117,6 +125,22 @@ export function sentence(e: StudioEvent): string {
       return `You restored the channel ${name}`;
     case "channel_deleted":
       return `You deleted the channel ${name}`;
+    case "style_started":
+      return "You asked for a STYLE.md from the reference videos";
+    case "style_attempt_failed":
+      return `The STYLE.md did not work${why}. It is tried again`;
+    case "style_ready":
+      return "The new STYLE.md is waiting for you";
+    case "style_paused":
+      return `The STYLE.md is paused: ${FAILURE_LABELS.usage_limit}`;
+    case "style_failed":
+      return `The STYLE.md was not written${why}`;
+    case "style_cancelled":
+      return "You stopped the STYLE.md";
+    case "style_used":
+      return "You gave the channel its new STYLE.md";
+    case "style_dismissed":
+      return "You discarded the new STYLE.md";
     case "voice_created":
       return `You saved the voice ${name}`;
     case "voice_version_saved":
@@ -171,6 +195,15 @@ function EventLink({
     );
   if (e.channelId && /^(scan|topic)_/.test(e.type))
     return <Link {...props} to="/topics" search={{ channel: e.channelId }} />;
+  if (e.channelId && e.type.startsWith("style_"))
+    return (
+      <Link
+        {...props}
+        to="/channels/$channelId"
+        params={{ channelId: e.channelId }}
+        search={{ tab: "references" }}
+      />
+    );
   if (e.type.startsWith("voice_") && !e.channelId)
     return <Link {...props} to="/voices" />;
   if (e.channelId)

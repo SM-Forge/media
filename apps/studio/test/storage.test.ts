@@ -132,7 +132,7 @@ describe("upload → verify → expire against MinIO (V1-07)", () => {
     const body = Buffer.from("reference clip");
     const { assetId, uploadUrl } = await assets.create(
       {
-        kind: "reference",
+        kind: "voice_sample",
         bytes: body.length,
         sha256: sha(body),
         mime: "video/mp4",

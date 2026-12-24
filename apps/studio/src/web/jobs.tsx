@@ -17,12 +17,13 @@ export function useJobs(match: (job: ActiveJob) => boolean): ActiveJob[] {
   return useStatus().data?.jobs.filter(match) ?? [];
 }
 
-export const jobName = (job: ActiveJob) =>
-  job.kind === "trend_scan"
-    ? "Topic scan"
-    : job.kind === "voice_test"
-      ? "Voice test"
-      : STEP_LABELS[job.kind];
+const JOB_LABELS: Record<ActiveJob["kind"], string> = {
+  ...STEP_LABELS,
+  trend_scan: "Topic scan",
+  voice_test: "Voice test",
+  style: "Style guide",
+};
+export const jobName = (job: ActiveJob) => JOB_LABELS[job.kind];
 
 const RUNTIMES: Record<string, string> = {
   "macos-gpu": "Mac",
@@ -110,6 +111,7 @@ function StopJob({ job }: { job: ActiveJob }) {
         "video",
         "videos",
         "topics",
+        "references",
         "voice-takes",
         "notifications",
         "events",
@@ -118,6 +120,7 @@ function StopJob({ job }: { job: ActiveJob }) {
   const again = useMutation({
     mutationFn: async () => {
       if (job.stepId) await api.retryStep(job.stepId);
+      else if (job.styleRunId) await api.writeStyle(job.channelId!);
       else if (job.channelId) await api.scanTopics(job.channelId);
     },
     onSettled: refresh,
@@ -132,6 +135,7 @@ function StopJob({ job }: { job: ActiveJob }) {
     mutationFn: async () => {
       if (job.stepId) await api.cancelStep(job.stepId);
       else if (job.scanId) await api.cancelScan(job.scanId);
+      else if (job.styleRunId) await api.cancelStyle(job.styleRunId);
       else if (job.takeId) await api.deleteVoiceTake(job.takeId);
     },
     onSettled: refresh,

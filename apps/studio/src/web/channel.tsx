@@ -37,6 +37,7 @@ import {
   type PartProps,
 } from "./channel-parts.js";
 import { Icon } from "./icons.js";
+import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
 import { REFRESH_MS } from "./live.js";
 import { useShell } from "./shell.js";
@@ -277,6 +278,24 @@ function Editor({ channel }: { channel: Channel }) {
       </nav>
       {tab === "videos" ? (
         <ChannelVideos channelId={id} archived={archivedAt !== null} />
+      ) : tab === "references" ? (
+        <ReferencesTab
+          channel={channel}
+          onUsed={(now) => {
+            queryClient.setQueryData(["channel", id], now);
+            // The rules typed before are replaced too; the rest stays to be saved.
+            setChanges((was) => {
+              const others = { ...was };
+              delete others.styleMd;
+              return others;
+            });
+            toast({
+              text: `${now.name} has its new STYLE.md`,
+              detail: "It applies to the steps that run from now on",
+              action: { label: "Open it", run: () => open("style") },
+            });
+          }}
+        />
       ) : (
         <form
           className="channel-form"
@@ -339,7 +358,7 @@ function TabBody({
   channel,
   onUpload,
 }: {
-  tab: Exclude<Tab, "videos">;
+  tab: Exclude<Tab, "videos" | "references">;
   part: PartProps;
   channel: Channel;
   onUpload: (busy: boolean) => void;
@@ -393,7 +412,21 @@ function TabBody({
   if (tab === "voice") return <VoiceTab part={part} channel={channel} />;
   if (tab === "style")
     return (
-      <Card title="The rules of its videos">
+      <Card
+        title="The rules of its videos"
+        actions={
+          <Link
+            className="btn ghost sm"
+            to="/channels/$channelId"
+            params={{ channelId: channel.id }}
+            search={{ tab: "references" }}
+            replace
+          >
+            <Icon name="film" size={13} />
+            Write it from reference videos
+          </Link>
+        }
+      >
         <StyleField {...part} />
       </Card>
     );

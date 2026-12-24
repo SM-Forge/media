@@ -170,6 +170,12 @@ The owner's side of the same facts:
 | `DELETE /api/comments/:id`                         | Deletes it                                                                                                                                                                                               |
 | `POST /api/steps/:id/cancel`                       | Stops the step's job (§6)                                                                                                                                                                                |
 | `POST /api/scans/:id/cancel`                       | Stops a trend scan; a new one can start at once                                                                                                                                                          |
+| `GET /api/channels/:id/references`                 | The channel's reference videos (FR-CH-5) with what each one measured and its expiry, and its latest STYLE.md run                                                                                         |
+| `POST /api/channels/:id/references`                | `{assetId, name}`: gives the channel an uploaded `reference` asset, a video of 200 MB at most; five at most                                                                                              |
+| `DELETE /api/references/:id`                       | Deletes the reference and its video; `409` while a STYLE.md is being written from it                                                                                                                     |
+| `POST /api/channels/:id/style-runs`                | Asks for a STYLE.md from the 3 to 5 references; `409` while another one is unfinished                                                                                                                    |
+| `POST /api/style-runs/:id/cancel`                  | Stops it; a new one can start at once                                                                                                                                                                    |
+| `POST /api/style-runs/:id/use`, `…/dismiss`        | The owner's review of a finished one: it becomes the channel's STYLE.md, or the channel keeps the one it has                                                                                             |
 | `GET /api/voices`                                  | The named voices (FR-VO-8): their versions, and the channels that use each one                                                                                                                           |
 | `POST /api/voices`                                 | Saves a voice: `{name, language, voice, takeIds?}`; its settings are version 1, and the test takes made before it had a name become its own                                                              |
 | `POST /api/voices/:id/versions`                    | `{voice}`: the next version; `409` when nothing changed. A version never changes, and no channel changes by itself                                                                                       |
@@ -307,33 +313,37 @@ Every scene exports:
 
 ## 5. Data model (Drizzle; key fields only)
 
-| Table           | Key fields                                                                                                                                                                                                                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`      | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                                                                                   |
-| `channel`       | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
-| `library_item`  | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                       |
-| `video`         | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                                                                                            |
-| `video_comment` | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                         |
-| `step`          | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                                                                                   |
-| `asset`         | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                  |
-| `voice`         | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                             |
-| `voice_version` | `id`, `voice_id`, `version`, `config jsonb` (a `VoiceConfig`; never changed). Unique on `(voice_id, version)`                                                                                                                                                                                                               |
-| `voice_take`    | A test take: `id`, `voice_id null`, `language`, `text`, `config jsonb`, `pace jsonb`, `status (queued\|running\|done\|failed)`, `output jsonb`, `failure jsonb`, `speech_key`, `audio_asset_id null`, `speech_asset_id null`                                                                                                |
-| `voice_sample`  | `asset_id` (its `voice_sample` asset, deleted with it), `name`, `duration_ms`, `quality (clean\|quiet\|clipped\|noisy)`. A sample from before v1.2 has no row                                                                                                                                                               |
-| `blind_test`    | `id`, `language`, `entries jsonb` (two voices: name, config, saved version), `rounds jsonb` (sentence, vote, and which entry was A), `finished_at null`. Its sounds are `voice_take` rows with `blind_test_id`, `round` and `entry`, which no list of takes shows                                                           |
-| `trend_scan`    | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                                                                                                 |
-| `trend_topic`   | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                                                                                      |
-| `worker`        | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                                                                                     |
-| `job_run`       | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null`, `take_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                                                                     |
-| `event`         | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                                                                                      |
-| pg-boss schema  | Managed by pg-boss; job payload = `{stepId, stepVersion}`, `{scanId}` for a trend scan, or `{takeId}` for a voice test                                                                                                                                                                                                      |
+| Table               | Key fields                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`                                                                                                                                                                                                                                                                   |
+| `channel`           | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null`, `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `archived_at` |
+| `library_item`      | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                       |
+| `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                                                                                            |
+| `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                         |
+| `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                                                                                   |
+| `asset`             | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                  |
+| `voice`             | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                             |
+| `voice_version`     | `id`, `voice_id`, `version`, `config jsonb` (a `VoiceConfig`; never changed). Unique on `(voice_id, version)`                                                                                                                                                                                                               |
+| `voice_take`        | A test take: `id`, `voice_id null`, `language`, `text`, `config jsonb`, `pace jsonb`, `status (queued\|running\|done\|failed)`, `output jsonb`, `failure jsonb`, `speech_key`, `audio_asset_id null`, `speech_asset_id null`                                                                                                |
+| `voice_sample`      | `asset_id` (its `voice_sample` asset, deleted with it), `name`, `duration_ms`, `quality (clean\|quiet\|clipped\|noisy)`. A sample from before v1.2 has no row                                                                                                                                                               |
+| `blind_test`        | `id`, `language`, `entries jsonb` (two voices: name, config, saved version), `rounds jsonb` (sentence, vote, and which entry was A), `finished_at null`. Its sounds are `voice_take` rows with `blind_test_id`, `round` and `entry`, which no list of takes shows                                                           |
+| `trend_scan`        | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                                                                                                 |
+| `trend_topic`       | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                                                                                      |
+| `channel_reference` | `asset_id` (its `reference` asset, deleted with it), `channel_id`, `name`, `measures jsonb null` (numbers only)                                                                                                                                                                                                             |
+| `style_run`         | `id`, `channel_id`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb` (the asset ids and the agent order), `guide jsonb`, `failure jsonb`, `decision null (used\|dismissed)`                                                                                                                      |
+| `worker`            | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                                                                                     |
+| `job_run`           | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null`, `take_id null`, `style_run_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                                                |
+| `event`             | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                                                                                      |
+| pg-boss schema      | Managed by pg-boss; job payload = `{stepId, stepVersion}`, `{scanId}` for a trend scan, `{takeId}` for a voice test, or `{styleRunId}` for a STYLE.md                                                                                                                                                                       |
 
 - An event is written in the transaction of the change it is about. `data`
   has a fixed list of fields (a reason code, an attempt, a time, a count, a
   name) and no free text: an error, a comment or a prompt could carry a secret
   or a presigned URL (NFR-5), so the event links to the step that shows them.
-- Notifications are the events of the kinds in PRD FR-NT-1. An owner action on
-  a step marks that step's notifications read.
+- Notifications are the events of the kinds in PRD FR-NT-1, and a STYLE.md
+  that waits for the review or that failed (in the Studio only, not on
+  Telegram). An owner action on a step, or on a STYLE.md, marks its
+  notifications read.
 
 ## 6. Step state machine (`apps/studio/src/domain`)
 
@@ -385,6 +395,7 @@ Every scene exports:
 | `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                                      | MP4 asset                                                                                    |
 | `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice)                                                                                                                              | Zip asset                                                                                    |
 | `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                          | Topic list                                                                                   |
+| `style` (v1.2)      | FFmpeg and whisper.cpp measure each reference video, then AgentRunner writes the rules from the measures and contact sheets                                                                                                                                          | A style guide, and what each reference measured                                              |
 
 Every job runs in its own temporary working directory, deleted afterwards.
 
@@ -491,14 +502,22 @@ again. The owner's list is the newest finished scan's topics, best first. A
 topic becomes a video as a URL topic (FR-TP-1), or is dismissed; either way
 it is never offered again.
 
-STYLE.md (PRD FR-CH-3) is not a job: the owner runs
-`node apps/worker/dist/main.js style --out <file> <3–5 videos>` on the native
-worker host (needs `ffmpeg`, `ffprobe`, `whisper-cli` and `WHISPER_MODEL`).
-FFmpeg measures each reference (shots, visual changes, loudness), whisper.cpp
-measures the speech, and contact sheets go to AgentRunner as read-only images.
-The agent writes 15–25 rules, each with a number, and a never-do list. The
-owner pastes the file into the channel settings. The references stay on the
-owner's machine and never enter Git or object storage.
+STYLE.md from reference videos (PRD FR-CH-3, FR-CH-5): the owner uploads 3 to
+5 videos in the new-channel wizard or on the channel's page, and asks for a
+`style` job. The worker downloads them into the job's folder, one by one.
+FFmpeg measures each one (shots, visual changes, loudness), whisper.cpp
+measures the speech, and contact sheets of one frame every 0.5 s go to
+AgentRunner as read-only images. A video of more than 5 minutes is refused.
+The agent writes 15–25 rules, each with a number, a never-do list and how the
+references differ; a rule with no number is dropped. Only this guide and the
+measures go back to the Studio: no transcript, no frame. The guide waits for
+the owner (`decision` null), who uses or dismisses it; the channel's STYLE.md
+changes only then. A new run takes the place of a guide that still waits. The
+references are third-party videos: private, deleted after 14 days (§9), never
+in Git and never in a channel's archive. The guide stays when they are gone.
+The same code runs on local files, without the Studio, as
+`node apps/worker/dist/main.js style --out <file> <3–5 videos>` (needs
+`ffmpeg`, `ffprobe`, `whisper-cli` and `WHISPER_MODEL`).
 
 ## 8. Output specification
 
@@ -512,11 +531,11 @@ owner's machine and never enter Git or object storage.
 
 ## 9. Storage and TTL
 
-| Asset kind                                                        | TTL class              | Object key prefix |
-| ----------------------------------------------------------------- | ---------------------- | ----------------- |
-| `reference`, `voice_sample`, `brand`, `library`, `channel_export` | `keep` (owner deletes) | `keep/`           |
-| `voice_take`, `frames`                                            | `14d`                  | `ttl-14d/`        |
-| `final`, `publish_pack`                                           | `60d`                  | `ttl-60d/`        |
+| Asset kind                                           | TTL class              | Object key prefix |
+| ---------------------------------------------------- | ---------------------- | ----------------- |
+| `voice_sample`, `brand`, `library`, `channel_export` | `keep` (owner deletes) | `keep/`           |
+| `reference`, `voice_take`, `frames`                  | `14d`                  | `ttl-14d/`        |
+| `final`, `publish_pack`                              | `60d`                  | `ttl-60d/`        |
 
 - **Location:** Cloudflare R2. Use one private bucket per environment:
   `media-staging` and `media-prod` (❓ OWNER may rename). Object key:

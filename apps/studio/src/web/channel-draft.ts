@@ -18,6 +18,7 @@ export const TABS = {
   brand: "Brand kit",
   avatar: "Avatar",
   voice: "Voice",
+  references: "References",
   style: "STYLE.md",
   pipeline: "Pipeline",
   sources: "Topic sources",

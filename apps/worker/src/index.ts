@@ -118,6 +118,7 @@ export {
   STYLE_TIMEOUT_MS,
   type StyleResult,
 } from "./style/generate.js";
+export { styleHandler } from "./style/job.js";
 export { PIPELINE_SPECS, stylePrompt } from "./style/prompt.js";
 export { checkMp4, moovFirst, mp4Issues, type Probe } from "./audio/mp4.js";
 export {

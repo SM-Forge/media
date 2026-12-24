@@ -85,7 +85,7 @@ function WorkerState() {
   );
 }
 
-/** The videos at a gate or failed, on the Inbox's entry. */
+/** The videos at a gate or failed and the STYLE.md to review, on the Inbox's entry. */
 function InboxCount() {
   const api = useApi();
   const { data } = useQuery({
@@ -93,12 +93,19 @@ function InboxCount() {
     queryFn: () => api.videos(),
     refetchInterval: REFRESH_MS,
   });
-  const n =
+  const channels = useQuery({
+    queryKey: ["channels", "all"],
+    queryFn: () => api.channels({ archived: true }),
+    refetchInterval: REFRESH_MS,
+  });
+  const videos =
     data?.filter(
       (v) =>
         v.status === "in_progress" &&
         (v.step?.status === "waiting_owner" || v.step?.status === "failed"),
     ).length ?? 0;
+  const n =
+    videos + (channels.data?.filter((c) => c.styleToReview).length ?? 0);
   return n > 0 ? (
     <span className="count" aria-label={`${n} need you`}>
       {n}

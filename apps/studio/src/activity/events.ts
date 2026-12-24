@@ -73,6 +73,23 @@ export async function settleNotifications(
     );
 }
 
+/** The owner acted on the STYLE.md of a channel: the news about it is old. */
+export async function settleStyleNews(
+  tx: Tx,
+  channelId: string,
+): Promise<void> {
+  await tx
+    .update(event)
+    .set({ readAt: sql`now()` })
+    .where(
+      and(
+        eq(event.channelId, channelId),
+        inArray(event.type, ["style_ready", "style_failed"]),
+        isNull(event.readAt),
+      ),
+    );
+}
+
 const isNotification = inArray(event.type, [...NOTIFICATION_TYPES]);
 const notified = new Set<EventType>(NOTIFICATION_TYPES);
 /** The latest notifications the centre lists. */

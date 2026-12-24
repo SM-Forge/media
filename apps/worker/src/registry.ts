@@ -8,6 +8,7 @@ import { publishPackHandler } from "./publish.js";
 import type { Still } from "./render.js";
 import { trendScanHandler, type TrendDeps } from "./trends/scan.js";
 import type { VoiceTools } from "./speak.js";
+import { styleHandler } from "./style/job.js";
 import { voiceHandler, voiceTestHandler } from "./voice.js";
 
 /** The production handlers; each pipeline task adds its job kind here (V1-14 onwards). */
@@ -23,7 +24,11 @@ export function createHandlers(
     script: scriptHandler(runners),
     storyboard: storyboardHandler(runners),
     ...(voice
-      ? { voice: voiceHandler(voice), voice_test: voiceTestHandler(voice) }
+      ? {
+          voice: voiceHandler(voice),
+          voice_test: voiceTestHandler(voice),
+          style: styleHandler(runners, voice),
+        }
       : {}),
     ...(final ? { final: finalHandler(final) } : {}),
     ...(still ? { publish_pack: publishPackHandler(runners, still) } : {}),

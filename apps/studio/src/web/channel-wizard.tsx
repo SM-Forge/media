@@ -1,4 +1,4 @@
-import type { Channel } from "@media/schema";
+import { STYLE_LIMITS, type ReferenceCreate } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -25,14 +25,15 @@ import {
 } from "./channel-parts.js";
 import { ChannelCards } from "./channels.js";
 import { Icon } from "./icons.js";
+import { Enough, ReferenceDrop, useReferenceUpload } from "./references.js";
 import { useShell } from "./shell.js";
 import { Modal, usePageHead, useUi } from "./ui.js";
 
-// PRD FR-CH-4: a new channel, one question at a time. The reference videos
-// join it with FR-CH-5.
+// PRD FR-CH-4: a new channel, one question at a time.
 
 const STEPS: { title: string; tabs: Tab[] }[] = [
   { title: "Basics", tabs: ["basics"] },
+  { title: "References", tabs: [] },
   { title: "Brand kit", tabs: ["brand"] },
   { title: "Voice and avatar", tabs: ["voice", "avatar"] },
   { title: "Sources", tabs: ["sources"] },
@@ -67,6 +68,11 @@ function Wizard() {
   /** Problems show once the owner tried to go on. */
   const [tried, setTried] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  /** Uploaded already; the channel gets them when it is created. */
+  const [references, setReferences] = useState<ReferenceCreate[]>([]);
+  const upload = useReferenceUpload(references.length, (r) =>
+    setReferences((was) => [...was, r]),
+  );
   const channels = useQuery({
     queryKey: ["channels", "all"],
     queryFn: () => api.channels({ archived: true }),
@@ -104,17 +110,39 @@ function Wizard() {
   }, [step]);
 
   const create = useMutation({
-    mutationFn: () => api.createChannel(toSave(draft)),
-    onSuccess: async (channel: Channel) => {
+    mutationFn: async () => {
+      const channel = await api.createChannel(toSave(draft));
+      // The channel is there now: a problem with its references is told, and
+      // solved in their tab.
+      try {
+        for (const r of references) await api.addReference(channel.id, r);
+        if (references.length >= STYLE_LIMITS.references[0])
+          await api.writeStyle(channel.id);
+        return { channel };
+      } catch (error) {
+        return { channel, problem: (error as Error).message };
+      }
+    },
+    onSuccess: async ({ channel, problem }) => {
       queryClient.setQueryData(["channel", channel.id], channel);
       toast({
         text: `${channel.name} is ready`,
-        detail: "Its settings are here; its rules go in STYLE.md",
+        detail:
+          references.length >= STYLE_LIMITS.references[0] && !problem
+            ? "Its STYLE.md is being written from your references"
+            : "Its settings are here; its rules go in STYLE.md",
         action: { label: "New video", run: () => newVideo(channel.id) },
       });
+      if (problem)
+        toast({
+          kind: "error",
+          text: "Its STYLE.md did not start",
+          detail: problem,
+        });
       await navigate({
         to: "/channels/$channelId",
         params: { channelId: channel.id },
+        search: references.length > 0 ? { tab: "references" } : {},
         ignoreBlocker: true,
       });
       await queryClient.invalidateQueries({ queryKey: ["channels"] });
@@ -125,7 +153,8 @@ function Wizard() {
     },
   });
 
-  const started = Object.keys(typed).length > 0;
+  const started =
+    Object.keys(typed).length > 0 || references.length > 0 || upload.busy;
   useBlocker({
     shouldBlockFn: async () =>
       !(await confirm({
@@ -183,6 +212,45 @@ function Wizard() {
         <div className="modal-body" ref={body} tabIndex={-1}>
           {step === 0 && <BasicsFields {...part} />}
           {step === 1 && (
+            <>
+              <p>
+                Add 3 to 5 short videos whose style you like. The worker
+                measures them and an agent writes the rules of your channel, its
+                STYLE.md, which you review first.
+              </p>
+              <ReferenceDrop upload={upload} />
+              {references.length > 0 && (
+                <ul className="reference-chips">
+                  {references.map((r) => (
+                    <li key={r.assetId}>
+                      <Icon name="film" size={12} />
+                      <span>{r.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${r.name}`}
+                        onClick={() =>
+                          setReferences((was) =>
+                            was.filter((x) => x.assetId !== r.assetId),
+                          )
+                        }
+                      >
+                        <Icon name="x" size={11} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {references.length > 0 ? (
+                <Enough count={references.length} />
+              ) : (
+                <p className="hint">
+                  You can skip this and add them later, or write the rules
+                  yourself.
+                </p>
+              )}
+            </>
+          )}
+          {step === 2 && (
             <div className="with-still">
               <div>
                 <PaletteFields {...part} />
@@ -190,7 +258,7 @@ function Wizard() {
               <BrandPreview draft={draft} />
             </div>
           )}
-          {step === 2 && (
+          {step === 3 && (
             <>
               <VoiceFields draft={draft} set={part.set} />
               <p className="hint">
@@ -248,9 +316,9 @@ function Wizard() {
           <button
             type="submit"
             className="btn primary"
-            disabled={create.isPending}
+            disabled={create.isPending || (last && upload.busy)}
           >
-            {last ? "Create the channel" : "Continue"}
+            {last ? (upload.progress ?? "Create the channel") : "Continue"}
           </button>
         </div>
       </form>

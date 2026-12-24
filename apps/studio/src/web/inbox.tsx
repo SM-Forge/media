@@ -154,6 +154,7 @@ export function InboxPage() {
   const channels = useQuery({
     queryKey: ["channels", "all"],
     queryFn: () => api.channels({ archived: true }),
+    refetchInterval: REFRESH_MS,
   });
   const videos = useQuery({
     queryKey: ["videos", "all"],
@@ -175,7 +176,9 @@ export function InboxPage() {
   const running = jobs.filter((j) => j.state === "running").length;
   const names = new Map(channels.data?.map((c) => [c.id, c.name]));
   const ready = videos.data && channels.data && status.data;
-  const yours = waiting.length + failed.length;
+  const styles = channels.data?.filter((c) => c.styleToReview) ?? [];
+  const yours = waiting.length + failed.length + styles.length;
+  const started = all.length > 0 || jobs.length > 0 || styles.length > 0;
 
   return (
     <section>
@@ -183,7 +186,7 @@ export function InboxPage() {
         {!ready
           ? "What needs you, what runs, and what is finished."
           : yours > 0
-            ? `${plural(yours, "video needs", "videos need")} you. Open one, check it and decide; the rest runs by itself.`
+            ? `${styles.length > 0 ? plural(yours, "thing needs", "things need") : plural(yours, "video needs", "videos need")} you. Open one, check it and decide; the rest runs by itself.`
             : jobs.length > 0
               ? "Nothing needs you right now. The studio is working."
               : "Nothing needs you right now, and nothing is running."}
@@ -197,17 +200,15 @@ export function InboxPage() {
           void status.refetch();
         }}
       />
-      {ready && all.length === 0 && jobs.length === 0 && (
-        <FirstVideo channels={channels.data} />
-      )}
-      {ready && (all.length > 0 || jobs.length > 0) && (
+      {ready && !started && <FirstVideo channels={channels.data} />}
+      {ready && started && (
         <>
           <dl className="metrics">
             <Metric
               icon="eye"
               label="Waiting for you"
-              value={waiting.length}
-              unit={waiting.length === 1 ? "gate" : "gates"}
+              value={waiting.length + styles.length}
+              unit={waiting.length + styles.length === 1 ? "gate" : "gates"}
             />
             <Metric
               icon="alert"
@@ -235,6 +236,28 @@ export function InboxPage() {
                   <p className="card-note">Every gate is clear.</p>
                 ) : (
                   <ul className="rows">
+                    {styles.map((c) => (
+                      <li key={c.id}>
+                        <Link
+                          className="row"
+                          to="/channels/$channelId"
+                          params={{ channelId: c.id }}
+                          search={{ tab: "references" }}
+                        >
+                          <span className="row-text">
+                            <b>{c.name}</b>
+                            <small>
+                              A STYLE.md from its references is ready for your
+                              review
+                            </small>
+                          </span>
+                          <span className="status status-waiting_owner">
+                            Your turn
+                          </span>
+                          <Icon name="chevron" size={13} />
+                        </Link>
+                      </li>
+                    ))}
                     {[...failed, ...waiting].map((v) => (
                       <VideoRow
                         key={v.id}
@@ -259,7 +282,7 @@ export function InboxPage() {
                   <ul className="rows">
                     {jobs.map((j) => (
                       <li
-                        key={j.stepId ?? j.scanId ?? j.takeId}
+                        key={j.stepId ?? j.scanId ?? j.styleRunId ?? j.takeId}
                         className="row row-job"
                       >
                         <span className="row-text">
@@ -270,6 +293,14 @@ export function InboxPage() {
                                 params={{ videoId: j.videoId }}
                               >
                                 {j.videoTitle}
+                              </Link>
+                            ) : j.styleRunId ? (
+                              <Link
+                                to="/channels/$channelId"
+                                params={{ channelId: j.channelId! }}
+                                search={{ tab: "references" }}
+                              >
+                                STYLE.md for {j.channelName}
                               </Link>
                             ) : j.channelId ? (
                               <Link

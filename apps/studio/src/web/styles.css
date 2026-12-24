@@ -3857,7 +3857,7 @@ input[type="range"] {
 }
 .wizard-steps li {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   align-items: center;
   gap: 7px;
   color: var(--fg-3);
@@ -3934,4 +3934,162 @@ input[type="range"] {
 }
 .wizard-avatar .brand-still {
   width: 130px;
+}
+
+/* ── Reference videos and the STYLE.md made from them ── */
+.references {
+  display: grid;
+  gap: 16px;
+}
+.references > * {
+  margin: 0;
+}
+.references table {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.references :is(th, td):first-child {
+  padding-left: 16px;
+}
+.reference-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reference-name > .icon {
+  flex: none;
+  color: var(--fg-3);
+}
+.reference-name > span {
+  display: grid;
+  min-width: 0;
+}
+.reference-name b {
+  overflow: hidden;
+  max-width: 300px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reference-name small {
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px;
+  border: 1px dashed var(--line-3);
+  border-radius: var(--r-3);
+  color: var(--fg-2);
+  text-align: center;
+  cursor: pointer;
+}
+.dropzone b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.dropzone small {
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.dropzone:hover,
+.dropzone.over,
+.dropzone:focus-within {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.dropzone[aria-busy="true"] {
+  cursor: progress;
+}
+.enough {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--green);
+  font-size: 12px;
+}
+.reference-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reference-chips li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 4px 3px 8px;
+  border-radius: var(--r-1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.reference-chips span {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reference-chips button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.reference-chips button:hover {
+  color: var(--fg);
+}
+.style-review {
+  border-color: var(--accent);
+}
+.style-review h3 {
+  margin: 0;
+}
+.style-rules {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 24px;
+}
+.style-rules li::marker {
+  color: var(--fg-3);
+  font: 11.5px var(--mono);
+}
+.style-rules small {
+  display: block;
+  margin-top: 2px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.lessons {
+  margin: 0;
+  padding: 4px 16px;
+  list-style: none;
+}
+.lessons li {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  color: var(--fg-2);
+}
+.lessons li + li {
+  border-top: 1px solid var(--line);
+}
+.lessons .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--fg-3);
 }

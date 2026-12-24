@@ -36,6 +36,7 @@ describe("GET /api/channels", () => {
       ctaKeyword: seed.chaine.ctaKeyword,
       archivedAt: null,
       voiceVersionId: null,
+      styleToReview: false,
       palette: seed.chaine.brandKit.palette,
     });
   });

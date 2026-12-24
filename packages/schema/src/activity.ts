@@ -20,6 +20,7 @@ export const JobPhase = z.enum([
   "checking",
   "cover",
   "uploading",
+  "measuring",
 ]);
 export type JobPhase = z.infer<typeof JobPhase>;
 
@@ -35,6 +36,7 @@ export const PHASE_LABELS: Record<JobPhase, string> = {
   checking: "Checking the file",
   cover: "Drawing the cover",
   uploading: "Uploading",
+  measuring: "Measuring the reference videos",
 };
 
 export const JobProgress = z.object({
@@ -77,7 +79,7 @@ export const WorkerStatus = z.strictObject({
 });
 export type WorkerStatus = z.infer<typeof WorkerStatus>;
 
-/** A job that has not finished: a step's, a trend scan's, or a voice test's. */
+/** A job that has not finished: a step's, a trend scan's, a voice test's or a STYLE.md's. */
 export const ActiveJob = z.strictObject({
   kind: JobKind,
   /** Null for a voice test: a voice belongs to no channel. */
@@ -89,6 +91,7 @@ export const ActiveJob = z.strictObject({
   stepVersion: z.number().int().min(1).nullable(),
   scanId: Id.nullable(),
   takeId: Id.nullable(),
+  styleRunId: Id.nullable(),
   /** `queued`: no worker has it yet; `paused`: a usage limit, until `retryAt`. */
   state: z.enum(["queued", "running", "paused"]),
   attempt: z.number().int().min(1).nullable(),
@@ -158,6 +161,14 @@ export const EventType = z.enum([
   "channel_archived",
   "channel_restored",
   "channel_deleted",
+  "style_started",
+  "style_attempt_failed",
+  "style_ready",
+  "style_paused",
+  "style_failed",
+  "style_cancelled",
+  "style_used",
+  "style_dismissed",
   "voice_created",
   "voice_version_saved",
   "voice_deleted",
@@ -173,13 +184,18 @@ export type EventType = z.infer<typeof EventType>;
 export const Actor = z.enum(["owner", "agent", "worker", "system"]);
 export type Actor = z.infer<typeof Actor>;
 
-/** The events of the notification centre (FR-NT-2): those of FR-NT-1. */
+/**
+ * The events of the notification centre (FR-NT-2): those of FR-NT-1, and a
+ * STYLE.md that waits for the owner's review or that failed (FR-CH-5).
+ */
 export const NOTIFICATION_TYPES = [
   "gate_opened",
   "video_done",
   "step_failed",
   "usage_limit",
   "storage_high",
+  "style_ready",
+  "style_failed",
 ] as const satisfies readonly EventType[];
 
 /**

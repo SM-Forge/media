@@ -25,9 +25,14 @@ import {
   type Mode as ModeT,
   type Pace,
   type Platform,
+  type ReferenceMeasures,
   type SampleQuality,
   type StepFailure,
   type StepKind as StepKindT,
+  type StyleGuide,
+  type StyleJobInput,
+  type StyleRun,
+  type StyleRunStatus,
   type TopicInput,
   type TopicSource,
   type TrendScanInput,
@@ -420,6 +425,45 @@ export const voiceTake = pgTable(
   ],
 );
 
+/** What the Studio knows of a reference video (PRD FR-CH-5); it expires with its asset. */
+export const channelReference = pgTable(
+  "channel_reference",
+  {
+    assetId: uuid("asset_id")
+      .primaryKey()
+      .references(() => asset.id, { onDelete: "cascade" }),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    measures: jsonb("measures").$type<ReferenceMeasures>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("channel_reference_channel_idx").on(t.channelId, t.createdAt)],
+);
+
+/**
+ * A STYLE.md written from a channel's references (PRD FR-CH-5, TRD §7
+ * `style`). The channel uses it once `decision` is `used`.
+ */
+export const styleRun = pgTable(
+  "style_run",
+  {
+    id: id(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    status: text("status").$type<StyleRunStatus>().notNull().default("queued"),
+    input: jsonb("input").$type<StyleJobInput>().notNull(),
+    guide: jsonb("guide").$type<StyleGuide>(),
+    failure: jsonb("failure").$type<StepFailure>(),
+    decision: text("decision").$type<StyleRun["decision"]>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("style_run_channel_idx").on(t.channelId, t.createdAt)],
+);
+
 /** A worker the Studio has heard from (FR-UI-3): one row per runtime. */
 export const worker = pgTable("worker", {
   id: text("id").primaryKey(),
@@ -444,6 +488,9 @@ export const jobRun = pgTable(
     takeId: uuid("take_id")
       .unique()
       .references(() => voiceTake.id, { onDelete: "cascade" }),
+    styleRunId: uuid("style_run_id")
+      .unique()
+      .references(() => styleRun.id, { onDelete: "cascade" }),
     workerId: text("worker_id")
       .notNull()
       .references(() => worker.id, { onDelete: "cascade" }),
@@ -457,7 +504,7 @@ export const jobRun = pgTable(
   (t) => [
     check(
       "job_run_one_subject",
-      sql`num_nonnulls(${t.stepId}, ${t.scanId}, ${t.takeId}) = 1`,
+      sql`num_nonnulls(${t.stepId}, ${t.scanId}, ${t.takeId}, ${t.styleRunId}) = 1`,
     ),
   ],
 );
