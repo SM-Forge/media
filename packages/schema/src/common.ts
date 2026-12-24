@@ -122,6 +122,8 @@ export const ASSET_TTL = {
   voice_sample: "keep",
   brand: "keep",
   channel_export: "keep",
+  /** Real things a video shows (FR-RS-2); as long as the video itself. */
+  visual: "60d",
   /** Files of library items: fonts, music, sound effects, icons (FR-LIB-2). */
   library: "keep",
   voice_take: "14d",

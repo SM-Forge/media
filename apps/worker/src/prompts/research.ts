@@ -36,6 +36,13 @@ export function researchPrompt(
     "- `topic`: one line naming the topic. `angle`: the single idea the video is built on.",
     "- `avoid`: claims the video must not make (unverifiable, outdated, exaggerated or legally risky).",
   ];
+  lines.push(
+    "- `visualIdeas`: 8 to 12 real things the video could show, so that viewers see what they hear about. Another program fetches them and checks each licence, so give addresses you have opened or found, never a guess. Vary them: the people, places and objects themselves, not only pages, each a different picture. `shows` says in a few words what is on it; for a logo it is the exact name of the brand or project, and `url` is null.",
+    "  - `page` (2 to 4): a source page worth showing as proof, such as an official announcement, a project's repository or a museum's record. `url` is the page; `quote` is 3 to 12 words copied exactly from it, the ones a viewer should read, or null.",
+    "  - `image` (4 to 8) and `video` (up to 2, short clips): only from libraries that state a free licence. `url` is the page of that one file: `https://commons.wikimedia.org/wiki/File:…`, `https://images.nasa.gov/details/…`, or for an image `https://openverse.org/image/<id>`. Search them with your fetch tool: `https://commons.wikimedia.org/w/index.php?ns6=1&search=<words>` (add `filetype:video` for clips), `https://api.openverse.org/v1/images/?q=<words>&license=cc0,pdm,by`, `https://images-api.nasa.gov/search?q=<words>` (space and aviation only). Only public domain, CC0 and CC BY: check it on the file's page. Never CC BY-SA, non-commercial or no-derivatives. Prefer large pictures. Take only a picture whose title or description says it shows this very subject.",
+    "  - `logo` (0 to 3): brands or projects the video names.",
+    "  - `quote` is null for everything but a page.",
+  );
   if (topic.type === "url")
     lines.push(
       "- Open the topic page first and build the brief on it; when it cannot be opened, say so in `avoid` and work from other sources about the same subject.",

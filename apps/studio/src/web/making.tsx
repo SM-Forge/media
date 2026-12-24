@@ -32,6 +32,7 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
       ["Reading the pages", ["reading"]],
       ["Writing the brief", ["writing"]],
       ["Checking the facts", ["checking"]],
+      ["Collecting what to show", ["collecting"]],
     ],
     script: [
       ["Writing the script", AGENT_WORKS],

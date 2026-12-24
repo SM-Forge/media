@@ -139,6 +139,7 @@ describe("an agent at work", () => {
       "next: Reading the pages",
       "next: Writing the brief",
       "next: Checking the facts",
+      "next: Collecting what to show",
     ]);
 
     await next({}, { agent, phase: "searching" });

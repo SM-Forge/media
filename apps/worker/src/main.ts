@@ -5,10 +5,13 @@ import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
 import { createHandlers } from "./registry.js";
-import { remotionRender, remotionStill } from "./render.js";
+import { chromePath, remotionRender, remotionStill } from "./render.js";
 import { selfUpdate } from "./self-update.js";
 import { parseStyleArgs, runStyleCommand } from "./style/command.js";
 import { StudioClient } from "./studio-client.js";
+import { withChrome } from "./visuals/browser.js";
+import { photographer } from "./visuals/page.js";
+import { PublicWeb } from "./visuals/web.js";
 import { Worker } from "./worker.js";
 
 const runners = {
@@ -56,6 +59,11 @@ const worker = new Worker(
         { exec: execProcess, render: remotionRender },
         remotionStill,
         { fetch: globalThis.fetch, youtubeApiKey: config.youtubeApiKey },
+        {
+          exec: execProcess,
+          web: new PublicWeb(),
+          photograph: photographer(withChrome(chromePath)),
+        },
       ),
   jsonLog,
   update?.waits,

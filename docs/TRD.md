@@ -518,6 +518,17 @@ runs with `HF_HUB_OFFLINE=1`, so it never downloads or changes a model
 advisories (torch, torchaudio, Pillow, transformers, diffusers, safetensors)
 and excludes Gradio, which only Chatterbox's demo apps use.
 
+The research's visuals (V12-22, FR-RS-2): the agent answers with `visualIdeas`,
+and `collectVisuals` turns them into `visuals` and `leftOut`. It tries at most
+14 ideas, of them 5 pages and 2 clips, three at a time, for 6 min at most, and
+a failure never fails the brief. `sourceFile` reads the licence and the author
+from the API of Wikimedia Commons, NASA or Openverse; a file from anywhere else
+is left out. Images keep 2560 px at most and 600 px at least; clips keep their
+first 30 s, without sound. A page is pictured as a phone shows it (430 × 860 at
+3×), scrolled to the quoted words, whose places are stored as parts of the
+picture (`highlights`) for the scenes to come. Logos come from Simple Icons
+(ADR 0012), by exact name, from the whole set. Assets have the kind `visual`.
+
 The directed voice (V12-21, FR-VO-10, ADR-M7): the library voice `aiden`,
 engine `qwen3`. The script step writes `moods` and `pauses`, one per sentence of a section;
 the Studio cuts the narration into lines (`scriptLines`: the sentences of one
@@ -633,7 +644,7 @@ The same code runs on local files, without the Studio, as
 | ---------------------------------------------------- | ---------------------- | ----------------- |
 | `voice_sample`, `brand`, `library`, `channel_export` | `keep` (owner deletes) | `keep/`           |
 | `reference`, `voice_take`, `frames`                  | `14d`                  | `ttl-14d/`        |
-| `final`, `publish_pack`                              | `60d`                  | `ttl-60d/`        |
+| `final`, `publish_pack`, `visual`                    | `60d`                  | `ttl-60d/`        |
 
 - **Location:** Cloudflare R2. Use one private bucket per environment:
   `media-staging` and `media-prod` (❓ OWNER may rename). Object key:
@@ -705,6 +716,23 @@ The same code runs on local files, without the Studio, as
   Trend scans (V11-01, §7) are inside AR-2 too: worker code fetches public
   sources, and the agent that scores them has no tools at all.
   The move to `media-worker` closes AR-2 at the end of v1 (V1-26b).
+- **What the worker opens on the web (V12-22, FR-RS-2):** the research agent
+  names pages and files, so their addresses are untrusted. The owner allowed
+  it on 2026-12-24 within these limits, all in `apps/worker/src/visuals/`:
+  - **Public addresses only.** https on port 443, no address in digits, no
+    login in the address. The name is resolved once, every address found must be
+    public, and the connection uses the checked address (`publicLookup`), so a
+    name cannot change its answer in between. Each redirect is checked again.
+  - **The browser has one way out:** `guardedProxy`, a proxy on this machine
+    that applies the same check to every tunnel, 80 MB a page. Scripts, frames
+    and redirects all pass there; WebRTC may not go around it.
+  - **A fresh, empty browser for each page:** a profile in the job's folder,
+    deleted after it, Chrome's own sandbox on, downloads refused, driven over a
+    pipe with no debugging port. It says who it is, and never answers a
+    "are you human" page: such a site is left out.
+  - **Images, videos and page pictures only,** known by their first bytes, at
+    most 40 MB and 300 MB, and re-encoded by FFmpeg, which may open that one
+    file only (`-protocol_whitelist file`).
 - **The daemon (V1-26b, ADR-M11):** `apps/worker/launchd/` holds the plist,
   `start.sh` and `install.sh`. launchd runs the worker as `media-worker` at
   boot (`com.sm-forge.media-worker`). With no Keychain, it signs in to

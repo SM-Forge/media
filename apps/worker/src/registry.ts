@@ -9,6 +9,7 @@ import type { Still } from "./render.js";
 import { trendScanHandler, type TrendDeps } from "./trends/scan.js";
 import type { VoiceTools } from "./speak.js";
 import { styleHandler } from "./style/job.js";
+import type { VisualTools } from "./visuals/collect.js";
 import { voiceHandler, voiceTestHandler } from "./voice.js";
 
 /** The production handlers; each pipeline task adds its job kind here (V1-14 onwards). */
@@ -18,9 +19,10 @@ export function createHandlers(
   final?: FinalTools,
   still?: Still,
   trends?: TrendDeps,
+  visuals?: VisualTools,
 ): HandlerRegistry {
   return {
-    research: researchHandler(runners),
+    research: researchHandler(runners, visuals),
     script: scriptHandler(runners),
     storyboard: storyboardHandler(runners),
     ...(voice

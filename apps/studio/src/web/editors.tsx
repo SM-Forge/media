@@ -8,6 +8,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
+import { VisualGrid } from "./visuals.js";
 import { ScriptChecks, SECTION_LABELS, withHook } from "./step-views.js";
 
 // FR-PL-3 "edit": the script and the research as forms, any step as JSON. The
@@ -149,7 +150,7 @@ function ResearchForm({
   value: ResearchBrief;
   onChange: (value: ResearchBrief) => void;
 }) {
-  const { app, facts } = value;
+  const { app, facts, visuals } = value;
   return (
     <>
       <Text
@@ -210,6 +211,29 @@ function ResearchForm({
           Add a fact
         </button>
       </fieldset>
+      {visuals && visuals.length > 0 && (
+        <fieldset>
+          <legend>What we can show</legend>
+          <VisualGrid
+            visuals={visuals}
+            action={(visual) => (
+              <button
+                type="button"
+                className="btn ghost sm"
+                aria-label={`Remove ${visual.shows}`}
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    visuals: visuals.filter((v) => v !== visual),
+                  })
+                }
+              >
+                Remove
+              </button>
+            )}
+          />
+        </fieldset>
+      )}
       <Lines
         label="Do not say"
         name="avoid"

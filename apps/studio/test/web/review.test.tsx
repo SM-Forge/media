@@ -408,6 +408,82 @@ test("⌘↵ approves, and the page follows the video to its next step", async (
   expect((await latest(id, "research")).status).toBe("approved");
 });
 
+test("the research shows what it collected, and the owner removes one (FR-RS-2)", async () => {
+  const { id } = await api.createVideo({
+    channelId,
+    title: "Molasses",
+    topic: { type: "text", text: "the molasses flood of 1919" },
+  });
+  const visual = {
+    source: "https://commons.wikimedia.org/wiki/File:Flood.jpg",
+    width: 1920,
+    height: 1528,
+  };
+  await work((await research(id)).id, null, async (job) => {
+    const bytes = Buffer.from("file");
+    const assetIds = [
+      await upload(job, "visual", "image/jpeg", bytes),
+      await upload(job, "visual", "image/jpeg", bytes),
+      await upload(job, "visual", "video/mp4", bytes),
+    ];
+    const visuals = [
+      {
+        kind: "image",
+        shows: "The wrecked tank",
+        licence: "CC BY 4.0",
+        licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
+        credit: "A museum",
+      },
+      {
+        kind: "page",
+        shows: "The report",
+        licence: "Short view of the source page",
+        credit: "example.org",
+        quote: "21 people died",
+        highlights: [{ x: 0.1, y: 0.33, width: 0.5, height: 0.02 }],
+      },
+      {
+        kind: "video",
+        shows: "The harbour",
+        licence: "Public domain",
+        credit: null,
+        durationMs: 9000,
+      },
+    ].map((v, i) => ({ ...visual, ...v, assetId: assetIds[i] }));
+    const leftOut = [
+      {
+        kind: "image",
+        shows: "A press photo",
+        why: "its licence does not allow it",
+      },
+    ];
+    return { output: { ...brief, visuals, leftOut }, assetIds };
+  });
+  await render(api, `/videos/${id}?step=research`);
+  await until(() =>
+    expect(
+      document.querySelectorAll(".visual img, .visual video"),
+    ).toHaveLength(3),
+  );
+  expect(document.querySelector(".visuals a")!.textContent).toBe("CC BY 4.0");
+  expect(text()).toContain("A museum");
+  expect(text()).toContain("21 people died");
+  expect(document.querySelector<HTMLElement>(".shot-mark")!.style.top).toMatch(
+    /^33(\.00)?%$/,
+  );
+  expect(document.querySelector(".left-out")!.textContent).toContain(
+    "A press photo: its licence does not allow it",
+  );
+
+  await click(button("Edit"));
+  await click(button("Remove The report"));
+  await click(button("Save edit"));
+  await until(() => expect(stage()).toContain("Scriptv1Running"));
+  expect((await latest(id, "research")).output).toMatchObject({
+    visuals: [{ shows: "The wrecked tank" }, { shows: "The harbour" }],
+  });
+});
+
 test("the research is edited as a form or as data, and saved as a new approved version", async () => {
   const id = await atGate("Edit");
   await render(api, `/videos/${id}`);
