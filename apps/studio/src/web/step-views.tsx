@@ -1,5 +1,8 @@
 import {
+  ENDING_STYLES,
+  HOOKS,
   numbersIn,
+  repeatIssues,
   type ResearchBrief,
   SCRIPT_LIMITS,
   ScriptInput,
@@ -7,6 +10,7 @@ import {
   type ScriptOutput,
   StoryboardInput,
   type StoryboardOutput,
+  STORIES,
   type TopicOutput,
   libraryVoice,
   VOICE_TARGETS,
@@ -190,6 +194,31 @@ export function withHook(script: ScriptOutput, hook: number): ScriptOutput {
 const within = (n: number, [min, max]: readonly [number, number]) =>
   n >= min && n <= max;
 
+/** FR-SC-4: what a script repeats of the channel's last videos, or that it repeats nothing. */
+export function RepeatChecks({
+  script,
+  input,
+}: {
+  script: ScriptOutput;
+  input: unknown;
+}) {
+  const recent = ScriptInput.safeParse(input).data?.recent ?? [];
+  if (!script.story || recent.length === 0) return null;
+  const repeats = repeatIssues(script, recent);
+  return (
+    <ul className="checks" aria-label="Next to the last videos">
+      {repeats.length === 0 && (
+        <Check ok>Unlike the channel&apos;s last videos</Check>
+      )}
+      {repeats.map((i, n) => (
+        <Check key={n} ok={false}>
+          {i.message}
+        </Check>
+      ))}
+    </ul>
+  );
+}
+
 /** The rules of FR-SC-2 as the script stands, also while it is edited. */
 export function ScriptChecks({
   script,
@@ -228,7 +257,12 @@ export const SECTION_LABELS: Record<
 > = {
   hook: "Hook",
   context: "Context",
+  event: "What happens",
   point: "Point",
+  doubt: "The doubt",
+  proof: "The proof",
+  turn: "The turn",
+  reveal: "The answer",
   outcome: "Outcome",
   cta: "Call to action",
 };
@@ -246,9 +280,17 @@ export function ScriptView({
   onHook?: ((hook: number) => void) | undefined;
 }) {
   const shown = withHook(script, hook);
+  const { story, ending } = script;
   let spoken = 0;
   return (
     <div className="reading">
+      {story && (
+        <>
+          <h3>The story: {STORIES[story.shape].label.toLowerCase()}</h3>
+          <p>{story.why}</p>
+          <RepeatChecks script={shown} input={input} />
+        </>
+      )}
       <fieldset className="hooks">
         <legend>
           {onHook ? "Choose the hook, the first words people hear" : "Hook"}
@@ -265,7 +307,10 @@ export function ScriptView({
             />
             <span>
               <b>{h.text}</b>
-              <small>{h.why}</small>
+              <small>
+                {h.kind && `${HOOKS[h.kind].label}. `}
+                {h.why}
+              </small>
             </span>
             {i === script.chosenHook && (
               <span className="chip">In this version</span>
@@ -285,6 +330,9 @@ export function ScriptView({
               </span>
               <p>
                 {s.text}
+                {s.kind === "cta" && ending && (
+                  <small>{ENDING_STYLES[ending].label}</small>
+                )}
                 {s.moods && s.moods.length > 0 && (
                   <small title="How the voice says it, when it can act">
                     {s.moods.join(" · ")}

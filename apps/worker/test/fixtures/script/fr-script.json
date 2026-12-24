@@ -1,12 +1,28 @@
 {
   "hooks": [
-    { "text": "Arrête de taper git status.", "why": "une gêne quotidienne" },
-    { "text": "Trois alias, une minute.", "why": "une promesse concrète" }
+    {
+      "text": "Arrête de taper git status.",
+      "why": "une gêne quotidienne",
+      "kind": "order"
+    },
+    {
+      "text": "Trois alias, une minute.",
+      "why": "une promesse concrète",
+      "kind": "result"
+    }
   ],
   "chosenHook": 1,
   "rationale": "La promesse est concrète et tient en une minute.",
+  "story": {
+    "shape": "how_to",
+    "why": "Le spectateur peut le faire aujourd'hui."
+  },
+  "ending": "offer",
   "sections": [
-    { "kind": "hook", "text": "Trois alias, une minute." },
+    {
+      "kind": "hook",
+      "text": "Trois alias, une minute."
+    },
     {
       "kind": "context",
       "text": "Un développeur tape git status environ 30 fois par jour. Chaque commande complète prend quelques secondes, et ces secondes finissent par compter sur une semaine."

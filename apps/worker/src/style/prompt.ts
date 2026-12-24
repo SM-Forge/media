@@ -1,5 +1,4 @@
 import {
-  DEFAULT_STRUCTURE,
   FINAL_SPEC,
   STYLE_AREAS,
   STYLE_LIMITS,
@@ -39,7 +38,7 @@ export function stylePrompt(analyses: readonly ReferenceAnalysis[]): string {
     `- \`rules\`: ${minRules}–${maxRules} rules. Each one is measurable: it has a number, written in digits, that a reviewer can check on a new video (for example "cut every 1.5–2.5 s", "at most 3 caption words on screen", "the hook is spoken within 2 s"). Ground each rule in the measures or the contact sheets, and put what you saw in \`evidence\` (numbers, which references). Give each rule its \`area\`: ${STYLE_AREAS.join(", ")}. A rule is one sentence of at most 200 characters; its evidence at most 300. A rule with no digit is dropped.`,
     `- \`neverDo\`: ${minNever}–${maxNever} things the channel never does (at most 200 characters each), from what the references avoid or get wrong. Copying a reference is already forbidden; do not repeat it.`,
     "- `differences`: how the references differ from each other (pacing, captions, tone, length…), so the owner sees what is a choice and what they share.",
-    `- \`structure\`: null, unless every reference follows the same order of parts and it is not the default one (${DEFAULT_STRUCTURE.join(", ")}: the hook, context until about 15 s, 3 points until about 45 s, the outcome, a call to action). Then list the parts in order, each with its timing; the first part is the hook and the last the call to action.`,
+    "- `structure`: null, unless every reference follows the same order of parts. By default each video takes the order of its own story, so that videos differ; a structure fixes one order for the whole channel. Then list the parts in order, each with its timing; the first part is the hook and the last the call to action.",
     "- Write in English, whatever the references' language.",
     "",
     "Fixed by the pipeline (TRD §8, PRD FR-VO-2): never write a rule that contradicts these; the references' own values may differ.",

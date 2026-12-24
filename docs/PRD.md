@@ -164,19 +164,24 @@ for it where §6 says so; do not build for it.
 
 - **FR-SC-1** MUST: produce 2–3 hook variants. The owner picks one at the gate;
   in auto mode the agent picks one and logs why (FR-PL-8).
-- **FR-SC-2** MUST: follow this default structure unless the channel's STYLE.md
-  overrides it:
-
-  | Time       | Section            |
-  | ---------- | ------------------ |
-  | 0–2 s      | Hook               |
-  | 2–15 s     | Context or problem |
-  | ~15–45 s   | 3 points or steps  |
-  | —          | Outcome            |
-  | last 3–5 s | CTA                |
-
+- **FR-SC-2** MUST: tell a story whose shape fits the subject (owner decision,
+  2026-12-24, for the quality pass, #134; it replaces one default structure for
+  every video). The agent chooses from families, never from one model: a story
+  shape (a rescue, a mystery, a belief that breaks, a countdown…), a kind of
+  hook, and a kind of ending. It says why the shape fits.
+  - The hook opens, about 3 s, and the call to action closes, 3–5 s. Between
+    them are the sections the chosen story needs, in its order.
+  - The families MUST serve very different subjects. A new member MUST NOT be
+    written for one subject.
+  - A `Structure` section in the channel's STYLE.md fixes one order for all its
+    videos. Its other rules on the order of the parts do not bind the story.
 - **FR-SC-3** MUST: write in the channel's language. Never mix languages within
   a video.
+- **FR-SC-4** MUST (v1.2, V12-23): keep a video away from the channel's last
+  ones. It does not use the story shape of the last 3 videos, the kind of hook
+  of the last 2, the ending of the last one, or the opening words of a recent
+  hook. The worker refuses such a script; the owner's comment or edit wins, and
+  the Studio then shows what it repeats.
 
 ### 3.6 Storyboard — Release v1
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentId, Id, Language, Mode, StepKind, StepStatus } from "./common.js";
+import { ENDINGS, HOOK_KINDS, SECTION_KINDS, STORY_SHAPES } from "./stories.js";
 import { Visual, VisualIdea, VisualLeftOut } from "./visuals.js";
 import { Pause } from "./voice-lines.js";
 
@@ -169,15 +170,12 @@ export function researchBriefFor(
 ): typeof TopicResearchBrief | typeof AppResearchBrief {
   return topic.type === "app" ? AppResearchBrief : TopicResearchBrief;
 }
-export const SECTION_KINDS = [
-  "hook",
-  "context",
-  "point",
-  "outcome",
-  "cta",
-] as const;
 
-/** PRD FR-SC-1: 2–3 hooks, one chosen with its rationale (FR-PL-8). */
+/**
+ * PRD FR-SC-1: 2–3 hooks, one chosen with its rationale (FR-PL-8). FR-SC-2:
+ * the story it tells, the kind of each hook and the ending; none of the three
+ * in a script from before V12-23.
+ */
 export const ScriptOutput = z
   .strictObject({
     hooks: z
@@ -185,12 +183,18 @@ export const ScriptOutput = z
         z.strictObject({
           text: z.string().min(1).max(160),
           why: z.string().min(1),
+          kind: z.enum(HOOK_KINDS).optional(),
         }),
       )
       .min(2)
       .max(3),
     chosenHook: z.number().int().min(0),
     rationale: z.string().min(1),
+    /** The shape chosen for this subject, and why it fits better than the others. */
+    story: z
+      .strictObject({ shape: z.enum(STORY_SHAPES), why: z.string().min(1) })
+      .optional(),
+    ending: z.enum(ENDINGS).optional(),
     sections: z
       .array(
         z.strictObject({

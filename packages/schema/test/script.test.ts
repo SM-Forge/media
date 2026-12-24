@@ -2,16 +2,25 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   detectLanguage,
+  ENDINGS,
+  freshScriptFor,
   hasStructureOverride,
+  HOOK_KINDS,
+  repeatIssues,
   ScriptInput,
   ScriptOutput,
   scriptIssues,
   scriptOutputFor,
+  STORIES,
+  STORY_SHAPES,
+  VARIETY,
   wordCount,
+  type RecentScript,
   type ResearchBrief,
 } from "../src/index.js";
 
-// V1-15 Done when: default structure respected; channel language respected.
+// V1-15 Done when: channel language respected. V12-23: the story's sections
+// instead of one default structure, and no repeat of the last videos.
 // The fixtures are the worker's (apps/worker/test/fixtures/script).
 const fixture = (name: string): ScriptOutput =>
   ScriptOutput.parse(
@@ -59,19 +68,51 @@ describe("valid scripts", () => {
   });
 });
 
-describe("default structure (FR-SC-2)", () => {
-  test("hook, context, 3 points, outcome, CTA in that order", () => {
+describe("the story and its sections (FR-SC-2)", () => {
+  test("a script has the sections its story needs, in order, with others between", () => {
     expect(messages(fixture("missing-sections"))).toContain(
-      "the default structure is hook, context, point, point, point, outcome, cta; got hook, context, point, cta",
+      "the story how_to needs point, point, outcome, in this order; got hook, context, point, cta",
     );
-    const swapped = clone(fixture("en-script"));
-    [swapped.sections[1], swapped.sections[2]] = [
-      swapped.sections[2]!,
-      swapped.sections[1]!,
+    const early = clone(fixture("en-script"));
+    [early.sections[4], early.sections[5]] = [
+      early.sections[5]!,
+      early.sections[4]!,
     ];
-    expect(messages(swapped)).toEqual([
-      "the default structure is hook, context, point, point, point, outcome, cta; got hook, point, context, point, point, outcome, cta",
-    ]);
+    expect(messages(early)).toEqual([]);
+    [early.sections[2], early.sections[4]] = [
+      early.sections[4]!,
+      early.sections[2]!,
+    ];
+    expect(messages(early)[0]).toContain("the story how_to needs");
+  });
+
+  test("a STYLE.md with a Structure section fixes the order instead", () => {
+    const styleMd = "## Structure\n\nHook, 1 tip, CTA.";
+    expect(
+      messages(fixture("missing-sections"), { ...en, styleMd }).join(),
+    ).not.toContain("the story");
+  });
+
+  test("a script from before the families stays valid", () => {
+    const old = clone(fixture("missing-sections"));
+    delete old.story;
+    delete old.ending;
+    old.hooks.forEach((h) => delete h.kind);
+    expect(ScriptOutput.safeParse(old).success).toBe(true);
+    expect(messages(old).join()).not.toContain("story");
+  });
+
+  test("too many sections is refused", () => {
+    const s = clone(fixture("en-script"));
+    s.sections.splice(
+      1,
+      0,
+      ...Array.from({ length: 6 }, () => ({
+        kind: "point" as const,
+        text: "One more thing.",
+      })),
+    );
+    expect(messages(s)).toContain("a script has 4–12 sections; it has 13");
   });
 
   test("the hook opens with the chosen variant; the CTA closes with the keyword", () => {
@@ -112,12 +153,12 @@ describe("default structure (FR-SC-2)", () => {
     expect(messages(short)).toHaveLength(1);
   });
 
-  test("timing budgets as word counts: hook 0–2 s, CTA 3–5 s, video 30–90 s", () => {
+  test("timing budgets as word counts: hook about 3 s, CTA 3–5 s, video 30–90 s", () => {
     const s = clone(fixture("en-script"));
     s.hooks[2]!.text = "This one hook is far too long to say in two seconds.";
     s.sections.at(-1)!.text = "Comment GIT.";
     expect(messages(s)).toEqual([
-      "a hook has at most 8 words (0–2 s)",
+      "a hook has at most 10 words (about 3 s)",
       "the CTA has 5–15 words (3–5 s); it has 2",
     ]);
     const long = clone(fixture("en-script"));
@@ -190,5 +231,88 @@ describe("script input", () => {
     expect(r.success).toBe(false);
     // The short hooks have too few marker words to tell; the context is plainly English.
     expect(r.error?.issues[0]?.path).toEqual(["sections", 1, "text"]);
+  });
+});
+
+describe("variety (FR-SC-4)", () => {
+  const input: ScriptInput = {
+    ...en,
+    title: "t",
+    agentOrder: ["claude-cli"],
+    comment: null,
+    recent: [],
+  };
+  const other = (over: Partial<RecentScript> = {}): RecentScript => ({
+    title: "Another video",
+    hook: "Nobody expected this at all.",
+    ...over,
+  });
+  const repeats = (...recent: RecentScript[]) =>
+    repeatIssues(fixture("en-script"), recent).map((i) => i.message);
+
+  test("the story, the hook and the ending rest, each for its own time", () => {
+    const same = other({
+      shape: "how_to",
+      hookKind: "result",
+      ending: "offer",
+    });
+    expect(repeats(same)).toEqual([
+      "the same kind of story as “Another video”",
+      "the same kind of hook as “Another video”",
+      "the same kind of ending as “Another video”",
+    ]);
+    expect(repeats(other(), same)).toHaveLength(2);
+    expect(repeats(other(), other(), same)).toEqual([
+      "the same kind of story as “Another video”",
+    ]);
+    expect(repeats(other(), other(), other(), same)).toEqual([]);
+  });
+
+  test("a hook does not start with the words of a recent one, whatever its marks", () => {
+    const said = other({ hook: "THREE aliases one — last time" });
+    expect(repeats(other(), other(), other(), said)).toEqual([
+      "the hook starts with the same words as “Another video”",
+    ]);
+  });
+
+  test("the worker refuses a repeat, the Studio does not, and a comment of the owner wins", () => {
+    const again = { ...input, recent: [other({ shape: "how_to" })] };
+    const script = fixture("en-script");
+    expect(freshScriptFor(again).safeParse(script).success).toBe(false);
+    expect(scriptOutputFor(again).safeParse(script).success).toBe(true);
+    expect(
+      freshScriptFor({ ...again, comment: "Same as last time." }).safeParse(
+        script,
+      ).success,
+    ).toBe(true);
+  });
+
+  test("a script made with a memory names its story, its ending and different hooks", () => {
+    const refused = (script: ScriptOutput) =>
+      scriptOutputFor(input)
+        .safeParse(script)
+        .error?.issues.map((i) => i.message);
+    const bare = clone(fixture("en-script"));
+    delete bare.story;
+    delete bare.ending;
+    delete bare.hooks[0]!.kind;
+    expect(refused(bare)).toEqual([
+      "the script must name its story",
+      "the script must name its ending",
+      "every hook must name its kind",
+    ]);
+    const alike = clone(fixture("en-script"));
+    alike.hooks[0]!.kind = alike.hooks[1]!.kind;
+    expect(refused(alike)).toEqual(["the hooks must be of different kinds"]);
+  });
+
+  test("the families leave a choice while the last videos rest", () => {
+    expect(STORY_SHAPES.length - VARIETY.shape).toBeGreaterThanOrEqual(8);
+    expect(HOOK_KINDS.length - VARIETY.hook).toBeGreaterThanOrEqual(6);
+    expect(ENDINGS.length - VARIETY.ending).toBeGreaterThanOrEqual(4);
+    // No two stories need the same sections with the same purpose.
+    expect(new Set(STORY_SHAPES.map((s) => STORIES[s].beats)).size).toBe(
+      STORY_SHAPES.length,
+    );
   });
 });

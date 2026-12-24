@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Id, VideoStatus } from "./common.js";
-import { SECTION_KINDS } from "./steps.js";
+import { SECTION_KINDS } from "./stories.js";
 import { TopicStatus } from "./trends.js";
 
 // Search in the content (PRD FR-UI-6): titles, topics and script lines.

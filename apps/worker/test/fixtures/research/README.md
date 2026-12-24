@@ -19,7 +19,7 @@ offline; the live web run of V1-26a is recorded in its PR.
 
 Scripts written for the brief of `text-brief.json`, in the same recorded
 format: `en-script.json` and `fr-script.json` meet every rule;
-`missing-sections.json` breaks the default structure and
+`missing-sections.json` lacks sections its story needs and
 `mixed-language.json` has a French section in an English script.
 
 ## Storyboard fixtures (`../storyboard/`, V1-16)
