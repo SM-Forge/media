@@ -111,6 +111,7 @@ export function surprise(from: ChannelAvatar, seed: string): ChannelAvatar {
       skin,
       glasses,
       beard,
+      halo: false,
       outfit: OUTFITS[seed.charCodeAt(0) % OUTFITS.length]!,
     },
   };

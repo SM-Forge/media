@@ -326,7 +326,9 @@ Every scene exports:
   stroke, then again on top), a halftone dot pattern (a halo behind the
   presenter, one side of the shirt, the shade under the chin), a shirt collar
   with buttons, and glints on the glasses. The mouth is unchanged, so lip
-  sync stays on the cue's frame (T3). The Avatar tab draws new looks rich
+  sync stays on the cue's frame (T3). The owner had the halo taken out (#189):
+  the designer stores `halo: false`, and only rich looks stored before still
+  draw it. The Avatar tab draws new looks rich
   and offers both; `generateLook` is unchanged, so its looks stay flat.
 - **The channel's avatar (V11-02c, FR-AV-1)** is `channel.avatar`:
   `ChannelAvatar` `{seed, look}`, or null for none. The Avatar tab draws the

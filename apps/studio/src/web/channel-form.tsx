@@ -80,7 +80,7 @@ export function avatarFromSeed(
   const look = generateLook(seed, { accent, fg: NEW_INK });
   return {
     seed,
-    look: { ...look, style: "rich" },
+    look: { ...look, style: "rich", halo: false },
     presence: "scenes",
   };
 }

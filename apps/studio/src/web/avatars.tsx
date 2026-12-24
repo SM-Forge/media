@@ -219,7 +219,10 @@ function Designer({
     (v) => v.version === compared && v.version !== current?.version,
   );
   const setLook = (part: Partial<AvatarLook>) =>
-    setDraft((was) => ({ ...was, look: { ...was.look, ...part } }));
+    setDraft((was) => ({
+      ...was,
+      look: { ...was.look, ...part, halo: false },
+    }));
 
   useBlocker({
     shouldBlockFn: async () =>

@@ -2,6 +2,7 @@
 import {
   AvatarLook,
   generateLook,
+  sameAvatar,
   HAIR_STYLES,
   EXPRESSIONS,
   fullLook,
@@ -407,6 +408,21 @@ describe("the rich style (V11-02f)", () => {
     // Arms are outlined too: each hand drawn twice, ink first.
     for (const arm of svg.querySelectorAll("[data-arm]"))
       expect(arm.querySelector("[data-ink]")).not.toBeNull();
+  });
+
+  test("without the halo: no dots around it, the rest as it was; flat never had one", async () => {
+    const bare = await draw({ ...rich, halo: false }, [], 15, 0, beats);
+    expect(bare.querySelector("[data-halo]")).toBeNull();
+    for (const part of ["ink", "collar", "glint"])
+      expect(bare.querySelector(`[data-${part}]`)).not.toBeNull();
+    const same = (halo: boolean) => ({
+      seed: "x",
+      look: { ...flat, halo },
+      presence: "scenes" as const,
+    });
+    expect(sameAvatar(same(true), same(false))).toBe(true);
+    const plain = await draw({ ...flat, halo: true }, [], 15, 0, beats);
+    expect(plain.querySelector("[data-halo]")).toBeNull();
   });
 
   test("head only: no collar; no glints without glasses", async () => {
