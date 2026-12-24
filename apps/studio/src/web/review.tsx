@@ -20,7 +20,7 @@ import {
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
@@ -48,6 +48,7 @@ import {
   withHook,
 } from "./step-views.js";
 import { EmptyState, Modal, usePageHead, useUi } from "./ui.js";
+import { lazyPart } from "./update.js";
 
 // PRD FR-UI-5: one page to review a video. The steps on the left, what the
 // selected one made in the middle with its gate below, the details on the
@@ -56,11 +57,9 @@ import { EmptyState, Modal, usePageHead, useUi } from "./ui.js";
 const route = getRouteApi("/videos/$videoId");
 
 /** Remotion is loaded only for the preview and the final, in its own chunk. */
-const Preview = lazy(() =>
-  import("./preview.js").then((m) => ({ default: m.Preview })),
-);
-const FinalVideo = lazy(() =>
-  import("./preview.js").then((m) => ({ default: m.FinalVideo })),
+const Preview = lazyPart(() => import("./preview.js").then((m) => m.Preview));
+const FinalVideo = lazyPart(() =>
+  import("./preview.js").then((m) => m.FinalVideo),
 );
 
 const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {

@@ -37,6 +37,7 @@ import { CommandPalette } from "./palette.js";
 import { useRemembered } from "./player.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal, usePageTitle } from "./ui.js";
+import { useUpdateNotice } from "./update.js";
 
 const ShellContext = createContext<{
   newVideo: (channelId?: string) => void;
@@ -344,6 +345,7 @@ function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
 }
 
 export function Layout() {
+  useUpdateNotice();
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   /** The channel the New video dialog starts with; null while it is closed. */
