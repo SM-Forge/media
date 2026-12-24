@@ -210,6 +210,7 @@ if (process.argv[2] === "storage-setup") {
     assets,
     store,
     db: database?.db,
+    telegram: notifications.enabled,
     workerToken: config.workerToken,
     logLevel: config.logLevel,
   });

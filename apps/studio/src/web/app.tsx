@@ -1,4 +1,4 @@
-import { StepKind } from "@media/schema";
+import { LibraryItemKind, StepKind } from "@media/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Link,
@@ -23,6 +23,7 @@ import { SettingsPage } from "./settings.js";
 import { Layout } from "./shell.js";
 import { TopicsPage } from "./topics.js";
 import { PageHead, UiProvider } from "./ui.js";
+import { videoFilter } from "./video-filter.js";
 import { VideosPage } from "./videos.js";
 import { NewVoicePage, VoicePage, VoicesPage } from "./voices.js";
 
@@ -108,10 +109,7 @@ const channelRoute = createRoute({
 const videosRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/videos",
-  validateSearch: (search: Record<string, unknown>): { channel?: string } =>
-    typeof search.channel === "string" && search.channel
-      ? { channel: search.channel }
-      : {},
+  validateSearch: videoFilter,
   component: VideosPage,
 });
 
@@ -132,10 +130,17 @@ const videoRoute = createRoute({
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/library",
-  validateSearch: (search: Record<string, unknown>): { channel?: string } =>
-    typeof search.channel === "string" && search.channel
-      ? { channel: search.channel }
-      : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { channel?: string; kind?: LibraryItemKind } => {
+    const kind = LibraryItemKind.safeParse(search.kind).data;
+    return {
+      ...(typeof search.channel === "string" && search.channel
+        ? { channel: search.channel }
+        : {}),
+      ...(kind ? { kind } : {}),
+    };
+  },
   component: LibraryPage,
 });
 

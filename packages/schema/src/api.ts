@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { Channel } from "./channel.js";
+import { BrandKit, Channel } from "./channel.js";
 import { VideoComment } from "./comments.js";
-import { Id, Mode, StepKind, VideoStatus } from "./common.js";
+import { Id, Mode, StepKind, TtlClass, VideoStatus } from "./common.js";
 import { Step, TopicInput } from "./steps.js";
 
 export const Settings = z.strictObject({
@@ -23,6 +23,23 @@ export const DEFAULT_SETTINGS: Settings = {
   telegramChatRef: null,
 };
 
+const Bytes = z.number().int().min(0);
+/** `GET /api/system`: what the Studio is connected to, for the Settings page. Never a secret. */
+export const SystemInfo = z.strictObject({
+  /** Whether it sends Telegram messages (FR-NT-1). */
+  telegram: z.boolean(),
+  /** Null without object storage. */
+  storage: z
+    .strictObject({
+      bytes: z.record(TtlClass, Bytes),
+      limitBytes: Bytes,
+      /** From here the owner is told (TRD §9). */
+      alertBytes: Bytes,
+    })
+    .nullable(),
+});
+export type SystemInfo = z.infer<typeof SystemInfo>;
+
 export const Video = z.strictObject({
   id: Id,
   channelId: Id,
@@ -42,9 +59,12 @@ export const ChannelSummary = Channel.pick({
   platforms: true,
   archivedAt: true,
   voiceVersionId: true,
-});
+}).extend({ palette: BrandKit.shape.palette });
 export type ChannelSummary = z.infer<typeof ChannelSummary>;
 export const ChannelList = z.array(ChannelSummary);
+
+/** The most videos one list returns: the newest. The page says so when it gets that many. */
+export const VIDEO_LIST_LIMIT = 500;
 
 /** The query of `GET /api/videos`: newest first, optionally for one channel. */
 export const VideoListQuery = z.strictObject({

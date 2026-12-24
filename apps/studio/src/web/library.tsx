@@ -1,28 +1,59 @@
 import {
   COMMERCIAL_LICENCE_KINDS,
   LICENCES,
-  LibraryItemKind,
+  type ChannelSummary,
   type LibraryItem,
-  type LibraryItemInput,
+  type LibraryItemKind,
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { Icon, type IconName } from "./icons.js";
 import { QueryState } from "./status.js";
-import { EmptyState, PageHead, useUi } from "./ui.js";
+import { EmptyState, Modal, PageHead, useUi } from "./ui.js";
 
 const route = getRouteApi("/library");
-const KINDS = LibraryItemKind.options;
+// With Remotion and the scenes, in the chunk the preview uses.
+const SceneCatalogue = lazy(() =>
+  import("./scene-catalogue.js").then((m) => ({ default: m.SceneCatalogue })),
+);
+
+const KINDS = {
+  scene: ["Scenes", "clapper"],
+  font: ["Fonts", "type"],
+  icon: ["Icons", "smile"],
+  music: ["Music", "music"],
+  sfx: ["Sound effects", "volume"],
+  caption_style: ["Caption styles", "captions"],
+  palette: ["Palettes", "palette"],
+  prompt: ["Prompts", "message"],
+} as const satisfies Record<LibraryItemKind, readonly [string, IconName]>;
+const ALL_KINDS = Object.keys(KINDS) as LibraryItemKind[];
+/** Scenes are code of the Studio: they come with a new version, not from this form. */
+const ADDED = ALL_KINDS.filter((k) => k !== "scene");
 const OTHER = "__other__";
 
 /** Adds a version of an item; a file (font, track, icon) is uploaded first. */
-function AddItem({ channelId }: { channelId?: string }) {
+function AddItem({
+  channel,
+  kind: startKind,
+  onAdded,
+  onClose,
+}: {
+  channel: ChannelSummary | undefined;
+  kind: LibraryItemKind;
+  onAdded: (item: LibraryItem) => void;
+  onClose: () => void;
+}) {
+  const channelId = channel?.id;
   const api = useApi();
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<"global" | "channel">("global");
-  const [kind, setKind] = useState<LibraryItemInput["kind"]>("music");
+  const [kind, setKind] = useState<LibraryItemKind>(
+    startKind === "scene" ? "music" : startKind,
+  );
   const [key, setKey] = useState("");
   const [version, setVersion] = useState("1");
   const [licence, setLicence] = useState<string>("CC0-1.0");
@@ -57,10 +88,9 @@ function AddItem({ channelId }: { channelId?: string }) {
         source,
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (item) => {
       await queryClient.invalidateQueries({ queryKey: ["library"] });
-      setKey("");
-      setFile(undefined);
+      onAdded(item);
     },
   });
   const chosen =
@@ -77,8 +107,8 @@ function AddItem({ channelId }: { channelId?: string }) {
       }}
       noValidate
     >
-      <fieldset>
-        <legend>Add an item</legend>
+      <div className="modal-body">
+        <h2 id="add-item">Add an item</h2>
         <label className="field">
           <span>Scope</span>
           <select
@@ -86,8 +116,8 @@ function AddItem({ channelId }: { channelId?: string }) {
             value={scope}
             onChange={(e) => setScope(e.target.value as "global" | "channel")}
           >
-            <option value="global">Global</option>
-            {channelId && <option value="channel">This channel</option>}
+            <option value="global">Every channel</option>
+            {channel && <option value="channel">{channel.name}</option>}
           </select>
         </label>
         <label className="field">
@@ -95,13 +125,11 @@ function AddItem({ channelId }: { channelId?: string }) {
           <select
             name="kind"
             value={kind}
-            onChange={(e) =>
-              setKind(e.target.value as LibraryItemInput["kind"])
-            }
+            onChange={(e) => setKind(e.target.value as LibraryItemKind)}
           >
-            {KINDS.map((k) => (
+            {ADDED.map((k) => (
               <option key={k} value={k}>
-                {k.replace("_", " ")}
+                {KINDS[k][0]}
               </option>
             ))}
           </select>
@@ -151,8 +179,8 @@ function AddItem({ channelId }: { channelId?: string }) {
         )}
         {needsCommercial && !chosen?.commercial && (
           <p className="warn">
-            A {kind} item needs a licence that allows commercial use: the Studio
-            will refuse this one.
+            An item of the kind “{KINDS[kind][0]}” needs a licence that allows
+            commercial use: the Studio will refuse this one.
           </p>
         )}
         <label className="field">
@@ -180,21 +208,124 @@ function AddItem({ channelId }: { channelId?: string }) {
             onChange={(e) => setMeta(e.target.value)}
           />
         </label>
-      </fieldset>
-      <Problems error={add.error} />
-      <button type="submit" className="btn primary" disabled={add.isPending}>
-        {add.isPending ? "Adding…" : "Add the item"}
-      </button>
+        <Problems error={add.error} />
+      </div>
+      <div className="modal-foot">
+        <button type="button" className="btn ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="btn primary" disabled={add.isPending}>
+          {add.isPending ? "Adding…" : "Add the item"}
+        </button>
+      </div>
     </form>
   );
 }
 
+/** What the item holds, in one line: its settings are free-form. */
+function details(meta: LibraryItem["meta"]): string {
+  return Object.entries(meta)
+    .map(
+      ([k, v]) =>
+        `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`,
+    )
+    .join(", ");
+}
+
+function Items({
+  items,
+  inUse,
+  channels,
+  onDelete,
+}: {
+  items: readonly LibraryItem[];
+  inUse: ReadonlySet<string>;
+  channels: ReadonlyMap<string, string>;
+  onDelete: (item: LibraryItem) => void;
+}) {
+  /** Why a channel does not use it: its own item, or a newer version. */
+  const unused = (i: LibraryItem) =>
+    inUse.has(i.id)
+      ? undefined
+      : i.scope === "global" &&
+          items.some((o) => o.scope === "channel" && o.key === i.key)
+        ? "replaced by the channel’s own"
+        : "older version";
+  return (
+    <table className="library">
+      <thead>
+        <tr>
+          <th scope="col">Key</th>
+          <th scope="col">Version</th>
+          <th scope="col">For</th>
+          <th scope="col">Details</th>
+          <th scope="col">Licence</th>
+          <th scope="col">Source</th>
+          <th scope="col">
+            <span className="sr-only">Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((i) => {
+          const why = unused(i);
+          return (
+            <tr key={i.id} className={why && "unused"}>
+              <td>
+                <span className="mono">{i.key}</span>
+                {why && <small className="muted">{why}</small>}
+              </td>
+              <td className="mono">{i.version}</td>
+              <td>
+                <span className={`chip scope-${i.scope}`}>
+                  {i.channelId
+                    ? (channels.get(i.channelId) ?? "One channel")
+                    : "Every channel"}
+                </span>
+              </td>
+              <td className="muted details-cell" title={details(i.meta)}>
+                {[i.assetId && "File", details(i.meta)]
+                  .filter(Boolean)
+                  .join(", ")}
+              </td>
+              <td className="details-cell" title={licenceLabel(i.licence)}>
+                {licenceLabel(i.licence)}
+              </td>
+              <td className="muted details-cell" title={i.source}>
+                {i.source}
+              </td>
+              <td>
+                <button
+                  type="button"
+                  className="btn ghost sm icon-only"
+                  aria-label={`Delete ${i.key}, version ${i.version}`}
+                  title="Delete"
+                  onClick={() => onDelete(i)}
+                >
+                  <Icon name="trash" size={13} />
+                </button>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+const licenceLabel = (licence: string) =>
+  Object.hasOwn(LICENCES, licence)
+    ? LICENCES[licence as keyof typeof LICENCES].label
+    : licence;
+
+/** What videos are made of (PRD FR-LIB-1…4), as one channel sees it. */
 export function LibraryPage() {
   const api = useApi();
-  const { channel } = route.useSearch();
+  const { channel, kind = "scene" } = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { confirm } = useUi();
+  const { confirm, toast } = useUi();
+  const [adding, setAdding] = useState(false);
   const query = { channelId: channel };
   const channels = useQuery({
     queryKey: ["channels", "live"],
@@ -209,10 +340,15 @@ export function LibraryPage() {
     queryFn: () => api.libraryResolved(query),
   });
   const remove = useMutation({
-    mutationFn: (id: string) => api.deleteLibraryItem(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["library"] }),
+    mutationFn: (item: LibraryItem) => api.deleteLibraryItem(item.id),
+    onSuccess: async (_, item) => {
+      await queryClient.invalidateQueries({ queryKey: ["library"] });
+      toast({
+        text: "The item is deleted",
+        detail: `${item.key}@${item.version}`,
+      });
+    },
   });
-  const inUse = new Set(used.data?.map((i) => i.id));
   const askToDelete = async (item: LibraryItem) => {
     const yes = await confirm({
       title: `Delete ${item.key}@${item.version}?`,
@@ -220,89 +356,125 @@ export function LibraryPage() {
       confirm: "Delete the item",
       danger: true,
     });
-    if (yes) remove.mutate(item.id);
+    if (yes) remove.mutate(item);
   };
+  const go = (to: { channel?: string | undefined; kind?: LibraryItemKind }) =>
+    void navigate({ to: "/library", search: (was) => ({ ...was, ...to }) });
+  const here = channels.data?.find((c) => c.id === channel);
+  const shown = items.data?.filter((i) => i.kind === kind) ?? [];
 
   return (
     <section>
-      <PageHead title="Library">
-        What videos are made of: scenes, fonts, icons, music, sounds, caption
-        styles, palettes and prompts. A channel&apos;s own item replaces the
-        global one with the same key.
+      <PageHead
+        title="Library"
+        actions={
+          <button type="button" className="btn" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={13} />
+            Add an item
+          </button>
+        }
+      >
+        What videos are made of: items for every channel, and each
+        channel&apos;s own. A channel&apos;s own item replaces the one with the
+        same key.
       </PageHead>
-      <label className="toolbar">
-        Seen from{" "}
-        <select
-          className="input"
-          name="channel"
-          value={channel ?? ""}
-          onChange={(e) =>
-            void navigate({
-              to: "/library",
-              search: e.target.value ? { channel: e.target.value } : {},
-            })
-          }
-        >
-          <option value="">Global items only</option>
-          {channels.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <QueryState
-        pending={items.isPending}
-        error={items.error}
-        retry={items.refetch}
-      />
-      <Problems error={remove.error} />
-      {items.data?.length === 0 && (
-        <EmptyState icon="layers" title="No items yet.">
-          Add the first one with the form below. Items that need a file, such as
-          music, are uploaded with it.
-        </EmptyState>
-      )}
-      {items.data && items.data.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Scope</th>
-              <th scope="col">Licence</th>
-              <th scope="col">Source</th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.data.map((i) => (
-              <tr key={i.id}>
-                <td>
-                  {i.kind.replace("_", " ")} {i.key}@{i.version}
-                  {inUse.has(i.id) && <span className="status"> in use</span>}
-                  {i.assetId && <span className="muted"> (file)</span>}
-                </td>
-                <td>{i.scope}</td>
-                <td>{i.licence}</td>
-                <td className="muted">{i.source}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn"
-                    aria-label={`Delete ${i.kind} ${i.key}@${i.version}`}
-                    onClick={() => void askToDelete(i)}
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
+      <div className="toolbar">
+        <label>
+          As seen by{" "}
+          <select
+            className="input"
+            name="channel"
+            value={channel ?? ""}
+            onChange={(e) => go({ channel: e.target.value || undefined })}
+          >
+            <option value="">Every channel</option>
+            {channels.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
-          </tbody>
-        </table>
+          </select>
+        </label>
+      </div>
+      <Problems error={remove.error} />
+      <div className="lib">
+        <nav className="lib-nav" aria-label="Kinds of items">
+          {ALL_KINDS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-current={k === kind ? "true" : undefined}
+              onClick={() => go({ kind: k })}
+            >
+              <Icon name={KINDS[k][1]} />
+              <span>{KINDS[k][0]}</span>
+              {k !== "scene" && items.data && (
+                <small>{items.data.filter((i) => i.kind === k).length}</small>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div>
+          {kind === "scene" ? (
+            <Suspense fallback={<QueryState pending error={null} />}>
+              <SceneCatalogue channelId={channel} />
+            </Suspense>
+          ) : (
+            <>
+              <QueryState
+                pending={items.isPending || used.isPending}
+                error={items.error ?? used.error}
+                retry={() => {
+                  void items.refetch();
+                  void used.refetch();
+                }}
+              />
+              {items.data && shown.length === 0 && (
+                <EmptyState
+                  icon={KINDS[kind][1]}
+                  title={`No ${KINDS[kind][0].toLowerCase()} yet.`}
+                >
+                  “Add an item” adds the first one. An item with a file, such as
+                  a music track, is uploaded with it.
+                </EmptyState>
+              )}
+              {used.data && shown.length > 0 && (
+                <Items
+                  items={shown}
+                  inUse={new Set(used.data.map((i) => i.id))}
+                  channels={new Map(channels.data?.map((c) => [c.id, c.name]))}
+                  onDelete={(i) => void askToDelete(i)}
+                />
+              )}
+              {(COMMERCIAL_LICENCE_KINDS as readonly string[]).includes(
+                kind,
+              ) && (
+                <p className="muted">
+                  {KINDS[kind][0]} must have a licence that allows commercial
+                  use.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {adding && (
+        <Modal labelledBy="add-item" onClose={() => setAdding(false)}>
+          <AddItem
+            channel={here}
+            kind={kind}
+            onClose={() => setAdding(false)}
+            onAdded={(item) => {
+              setAdding(false);
+              toast({
+                text: "The item is added",
+                detail: `${item.key}@${item.version}`,
+              });
+              go({ kind: item.kind });
+            }}
+          />
+        </Modal>
       )}
-      <AddItem key={channel ?? "global"} channelId={channel} />
     </section>
   );
 }

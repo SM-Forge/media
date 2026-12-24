@@ -6,6 +6,8 @@ import {
   EventPage,
   Notifications,
   StudioStatus,
+  SearchResults,
+  SystemInfo,
   TrendScanSummary,
   LibraryItem,
   LibraryList,
@@ -134,6 +136,10 @@ export interface StudioApi {
     kind: StepKind,
     mode: Mode | null,
   ): Promise<VideoDetail>;
+  /** Titles, topics and script lines with every word of `q` (FR-UI-6). */
+  search(q: string): Promise<SearchResults>;
+  /** What the Studio is connected to and what it stores. */
+  system(): Promise<SystemInfo>;
   settings(): Promise<Settings>;
   /** Global auto (FR-PL-5). */
   updateSettings(update: SettingsUpdate): Promise<Settings>;
@@ -429,6 +435,9 @@ export function createApi(
         Video,
         send("POST", {}),
       ),
+    search: (q) =>
+      json(`/api/search?q=${encodeURIComponent(q)}`, SearchResults),
+    system: () => json("/api/system", SystemInfo),
     settings: () => json("/api/settings", Settings),
     updateSettings: (update) =>
       json("/api/settings", Settings, send("PUT", update)),

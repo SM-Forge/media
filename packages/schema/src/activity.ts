@@ -118,7 +118,15 @@ export const CurrentStep = z.strictObject({
 export type CurrentStep = z.infer<typeof CurrentStep>;
 
 /** A row of `GET /api/videos`. */
-export const VideoSummary = Video.extend({ step: CurrentStep.nullable() });
+export const VideoSummary = Video.extend({
+  step: CurrentStep.nullable(),
+  /** The latest version of every step that started, in pipeline order. */
+  steps: z.array(CurrentStep.pick({ kind: true, status: true })),
+  /** Of the final, or of the voice until there is one. */
+  durationMs: z.number().int().positive().nullable(),
+  /** The cover of its publish pack, until the pack expires. */
+  coverAssetId: Id.nullable(),
+});
 export type VideoSummary = z.infer<typeof VideoSummary>;
 export const VideoList = z.array(VideoSummary);
 

@@ -1,17 +1,19 @@
 import {
+  VIDEO_LIST_LIMIT,
   VideoListQuery,
   type ChannelSummary,
+  type StepKind,
   type VideoSummary,
 } from "@media/schema";
-import { asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client.js";
-import { channel, step, video } from "../db/schema.js";
-import { currentStep } from "../domain/index.js";
+import { asset, channel, step, video } from "../db/schema.js";
+import { currentStep, latestSteps } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
 import { need } from "./errors.js";
 
-/** The most rows one list returns, until the UI needs paging. */
+/** The most rows one list returns; the pages filter, sort and page what they get. */
 export const LIST_LIMIT = 200;
 
 /** Read-only lists for the web pages (V1-10). Channel editing comes with V1-11. */
@@ -35,14 +37,16 @@ export function registerCatalogRoutes(
           platforms: channel.platforms,
           archivedAt: channel.archivedAt,
           voiceVersionId: channel.voiceVersionId,
+          brandKit: channel.brandKit,
         })
         .from(channel)
         .where(all ? undefined : isNull(channel.archivedAt))
         .orderBy(asc(channel.name), asc(channel.slug))
         .limit(LIST_LIMIT);
-      return rows.map((r) => ({
+      return rows.map(({ brandKit, ...r }) => ({
         ...r,
         archivedAt: r.archivedAt?.toISOString() ?? null,
+        palette: brandKit.palette,
       }));
     },
   );
@@ -67,8 +71,8 @@ export function registerCatalogRoutes(
           : undefined,
       )
       .orderBy(desc(video.createdAt), desc(video.id))
-      .limit(LIST_LIMIT);
-    // Never the inputs and outputs: a list needs only where each video is.
+      .limit(VIDEO_LIST_LIMIT);
+    // Never the whole inputs and outputs: a list needs only where each video is.
     const steps =
       rows.length === 0
         ? []
@@ -80,6 +84,12 @@ export function registerCatalogRoutes(
               version: step.version,
               status: step.status,
               failure: step.failure,
+              durationMs: sql<
+                number | null
+              >`(${step.output} ->> 'durationMs')::int`,
+              coverAssetId: sql<
+                string | null
+              >`${step.output} ->> 'coverAssetId'`,
             })
             .from(step)
             .where(
@@ -91,11 +101,29 @@ export function registerCatalogRoutes(
     const byVideo = new Map<string, typeof steps>();
     for (const s of steps)
       byVideo.set(s.videoId, [...(byVideo.get(s.videoId) ?? []), s]);
+    // A cover expires with its pack (TRD §9); its row goes with the daily sweep.
+    const covers = steps.flatMap((s) => s.coverAssetId ?? []);
+    const kept = new Set(
+      covers.length === 0
+        ? []
+        : (
+            await db()
+              .select({ id: asset.id })
+              .from(asset)
+              .where(inArray(asset.id, covers))
+          ).map((a) => a.id),
+    );
     return rows.map((r) => {
-      const at = currentStep(byVideo.get(r.id) ?? []);
+      const latest = latestSteps(byVideo.get(r.id) ?? []);
+      const at = currentStep(latest);
+      const of = (kind: StepKind) => latest.find((s) => s.kind === kind);
+      const cover = of("publish_pack")?.coverAssetId;
       return {
         ...r,
         createdAt: r.createdAt.toISOString(),
+        steps: latest.map(({ kind, status }) => ({ kind, status })),
+        durationMs: of("final")?.durationMs ?? of("voice")?.durationMs ?? null,
+        coverAssetId: cover && kept.has(cover) ? cover : null,
         step: at
           ? {
               id: at.id,

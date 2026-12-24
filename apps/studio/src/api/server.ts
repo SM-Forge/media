@@ -11,6 +11,7 @@ import { registerAssetRoutes } from "./assets.js";
 import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
+import { registerSearchRoutes } from "./search.js";
 import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerTrendRoutes } from "./trends.js";
@@ -45,6 +46,8 @@ export interface ServerDeps {
   store?: ObjectStore | undefined;
   /** Drizzle, for the routes that read the database directly. */
   db?: Db | undefined;
+  /** Whether Telegram messages are set up (FR-NT-1); never the token. */
+  telegram?: boolean;
   /** The built web app (dist/web); unset serves the API only. */
   webDir?: string | undefined;
   claimWaitMs?: number;
@@ -114,7 +117,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   });
   registerAssetRoutes(app, { assets: deps.assets, db: deps.db });
   registerCatalogRoutes(app, { db: deps.db });
-  registerSettingsRoutes(app, { db: deps.db });
+  registerSearchRoutes(app, { db: deps.db });
+  registerSettingsRoutes(app, {
+    db: deps.db,
+    assets: deps.assets,
+    telegram: deps.telegram ?? false,
+  });
   registerActivityRoutes(app, { db: deps.db });
   registerChannelRoutes(app, {
     channels: deps.db

@@ -1,10 +1,20 @@
-import { DEFAULT_SETTINGS, SettingsUpdate, type Settings } from "@media/schema";
+import {
+  DEFAULT_SETTINGS,
+  SettingsUpdate,
+  type Settings,
+  type SystemInfo,
+} from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { settings } from "../db/schema.js";
 import { RejectedError } from "../errors.js";
+import {
+  CAPACITY_ALERT_BYTES,
+  STORAGE_LIMIT_BYTES,
+  type AssetService,
+} from "../storage/assets.js";
 import { need } from "./errors.js";
 
 async function read(db: Db): Promise<Settings> {
@@ -25,10 +35,24 @@ async function read(db: Db): Promise<Settings> {
  */
 export function registerSettingsRoutes(
   app: FastifyInstance,
-  deps: { db: Db | undefined },
+  deps: {
+    db: Db | undefined;
+    assets: AssetService | undefined;
+    telegram: boolean;
+  },
 ): void {
   const db = (): Db => need(deps.db, "the database");
   app.get("/api/settings", async () => read(db()));
+  app.get("/api/system", async (): Promise<SystemInfo> => ({
+    telegram: deps.telegram,
+    storage: deps.assets
+      ? {
+          bytes: await deps.assets.usage(),
+          limitBytes: STORAGE_LIMIT_BYTES,
+          alertBytes: CAPACITY_ALERT_BYTES,
+        }
+      : null,
+  }));
   app.put("/api/settings", async (request) => {
     const body = SettingsUpdate.safeParse(request.body);
     if (!body.success)

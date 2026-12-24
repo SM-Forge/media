@@ -1,3 +1,4 @@
+import { fold, searchWords } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -5,6 +6,7 @@ import { useApi } from "./api.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { PAGES } from "./pages.js";
+import { useSearch, useSettled } from "./search.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal } from "./ui.js";
 
@@ -12,6 +14,8 @@ interface Command {
   group: string;
   icon: IconName;
   text: string;
+  /** Found by the Studio in the content: every word matched already. */
+  found?: boolean;
   detail?: string;
   run: () => unknown;
 }
@@ -19,12 +23,16 @@ interface Command {
 /** Videos listed before anything is typed; typing searches them all. */
 const RECENT_VIDEOS = 4;
 
+/** Hits of one kind; the Videos page lists them all. */
+const HITS = 6;
+
 const matches = (c: Command, words: string[]) => {
-  const haystack = `${c.text} ${c.detail ?? ""} ${c.group}`.toLowerCase();
+  if (c.found) return true;
+  const haystack = fold(`${c.text} ${c.detail ?? ""} ${c.group}`);
   return words.every((w) => haystack.includes(w));
 };
 
-/** `⌘K` (PRD FR-UI-1): every page, the main actions, the channels and the videos. */
+/** `⌘K` (PRD FR-UI-1, FR-UI-6): the pages, the main actions, the channels, and the content. */
 export function CommandPalette({
   onClose,
   onNewVideo,
@@ -51,8 +59,11 @@ export function CommandPalette({
     queryFn: () => api.videos(),
   });
 
+  const content = useSearch(useSettled(query));
+  const hits = query.trim() ? content.data : undefined;
+
   const other = theme === "dark" ? "light" : "dark";
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   const names = new Map(channels.data?.map((c) => [c.id, c.name]));
   const commands: Command[] = [
     { group: "Actions", icon: "plus", text: "New video", run: onNewVideo },
@@ -118,6 +129,42 @@ export function CommandPalette({
         run: () =>
           navigate({ to: "/videos/$videoId", params: { videoId: v.id } }),
       })),
+    ...(hits?.lines ?? [])
+      // The first line of each video: the script shows the others.
+      .filter((l, i, all) => all[i - 1]?.videoId !== l.videoId)
+      .slice(0, HITS)
+      .map((l) => ({
+        group: "In scripts",
+        icon: "type" as const,
+        text: l.text,
+        detail: l.videoTitle,
+        found: true,
+        run: () =>
+          navigate({
+            to: "/videos/$videoId",
+            params: { videoId: l.videoId },
+            search: { step: "script" },
+          }),
+      })),
+    ...(hits?.topics ?? []).slice(0, HITS).map((t) => ({
+      group: "In topics",
+      icon: "radar" as const,
+      text: t.title,
+      detail: `${names.get(t.channelId) ?? ""}, score ${t.score}`,
+      found: true,
+      run: () => navigate({ to: "/topics", search: { channel: t.channelId } }),
+    })),
+    ...(hits && hits.videos.length + hits.lines.length > 0
+      ? [
+          {
+            group: "Search",
+            icon: "search" as const,
+            text: `Every video with “${query.trim()}”`,
+            found: true,
+            run: () => navigate({ to: "/videos", search: { q: query.trim() } }),
+          },
+        ]
+      : []),
   ];
   const found = commands.filter((c) => matches(c, words));
   const at = Math.min(picked, Math.max(0, found.length - 1));

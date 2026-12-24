@@ -15,6 +15,7 @@ import {
   choose,
   cleanup,
   click,
+  dialog,
   field,
   heading,
   link,
@@ -87,68 +88,100 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
+/** Key, version, whom it is for, and licence. */
 const rows = () =>
-  [...document.querySelectorAll("tbody tr")].map((tr) =>
-    [...tr.querySelectorAll("td")].slice(0, 3).map((td) => td.textContent),
-  );
+  [...document.querySelectorAll("tbody tr")].map((tr) => {
+    const cells = [...tr.querySelectorAll("td")].map((td) => td.textContent);
+    return [cells[0], cells[1], cells[2], cells[4]];
+  });
+const OWN = "Made by the owner";
 
-test("global items, then what a channel sees, with the item in use marked", async () => {
+test("opens on the scenes, drawn as the default brand or as the channel", async () => {
   await render(api, "/channels");
   await click(link("Library"));
-  // The "in use" marks come from a second query: wait for the whole table.
   await until(() =>
-    expect(rows()).toEqual([
-      ["prompt hook@2 in use", "global", "own"],
-      ["prompt hook@1", "global", "own"],
-    ]),
+    expect(document.querySelectorAll(".scene-card").length).toBeGreaterThan(8),
   );
   expect(heading()).toBe("Library");
-  await type(field<HTMLSelectElement>("channel"), channelId);
-  await until(() =>
-    expect(rows().slice(0, 2)).toEqual([
-      ["prompt hook@1 in use", "channel", "own"],
-      ["prompt hook@2", "global", "own"],
-    ]),
+  const names = [...document.querySelectorAll(".scene-card b")].map(
+    (b) => b.textContent,
   );
-  expect(location()).toBe(`/library?channel=${channelId}`);
+  // The latest version of each, once.
+  expect(new Set(names.map((n) => n!.split("@")[0])).size).toBe(names.length);
+  expect(names).toContain("avatar-talk@2");
+  expect(text()).toContain("Shown for a channel with an avatar");
+  await type(field<HTMLSelectElement>("channel"), channelId);
+  await until(() => expect(location()).toBe(`/library?channel=${channelId}`));
+  await until(() =>
+    expect(document.querySelectorAll(".scene-card").length).toBeGreaterThan(8),
+  );
 });
 
-test("adds a channel music item with its file", async () => {
+test("global items, then what a channel sees, with what it does not use marked", async () => {
+  await render(api, "/library?kind=prompt");
+  await until(() =>
+    expect(rows()).toEqual([
+      ["hook", "2", "Every channel", OWN],
+      ["hookolder version", "1", "Every channel", OWN],
+    ]),
+  );
+  await type(field<HTMLSelectElement>("channel"), channelId);
+  await until(() =>
+    expect(rows()).toEqual([
+      ["hook", "1", "Lib Page", OWN],
+      ["hookreplaced by the channel’s own", "2", "Every channel", OWN],
+      ["hookreplaced by the channel’s own", "1", "Every channel", OWN],
+    ]),
+  );
+  expect(location()).toBe(`/library?kind=prompt&channel=${channelId}`);
+});
+
+test("adds a channel music item with its file, and shows it", async () => {
   await render(api, `/library?channel=${channelId}`);
-  await until(() => expect(rows()).toHaveLength(3));
+  await until(() => expect(button("Prompts3")).toBeTruthy());
+  await click(button("Add an item"));
   await type(field<HTMLSelectElement>("scope"), "channel");
   await type(field<HTMLSelectElement>("kind"), "music");
   await type(field("key"), "lofi");
   await type(field<HTMLSelectElement>("licence"), "Pixabay");
   await type(field("source"), "https://example.org/lofi");
-  await type(field<HTMLTextAreaElement>("meta"), '{"bpm": 90}');
+  await type(
+    field<HTMLTextAreaElement>("meta"),
+    '{"bpm": 90, "tags": ["calm"]}',
+  );
   await choose(
     field("file"),
     new File([new Uint8Array([1, 2, 3])], "lofi.mp3", { type: "audio/mpeg" }),
   );
   await click(button("Add the item"));
-  await until(() => expect(text()).toContain("music lofi@1 in use (file)"));
+  await until(() =>
+    expect(rows()).toEqual([
+      ["lofi", "1", "Lib Page", "Pixabay Content License"],
+    ]),
+  );
+  expect(dialog()).toBeNull();
+  expect(text()).toContain('File, bpm: 90, tags: ["calm"]');
   const [lofi] = await api.library({ channelId, kind: "music" });
   expect(lofi).toMatchObject({
     scope: "channel",
     channelId,
     key: "lofi",
     licence: "Pixabay",
-    meta: { bpm: 90 },
+    meta: { bpm: 90, tags: ["calm"] },
     assetId: expect.any(String),
   });
 });
 
 test("warns about, and shows the refusal of, a non-commercial music licence", async () => {
-  await render(api, "/library");
-  await until(() => expect(rows()).toHaveLength(2));
-  await type(field<HTMLSelectElement>("kind"), "music");
+  await render(api, "/library?kind=music");
+  await until(() => expect(text()).toContain("No music yet."));
+  await click(button("Add an item"));
   await type(field("key"), "nc-track");
   await type(field<HTMLSelectElement>("licence"), "__other__");
   await type(field("otherLicence"), "Free for YouTube");
   await type(field("source"), "https://example.org/nc");
-  expect(text()).toContain(
-    "A music item needs a licence that allows commercial use",
+  expect(dialog()!.textContent).toContain(
+    "An item of the kind “Music” needs a licence that allows commercial use",
   );
   await click(button("Add the item"));
   await until(() =>
@@ -159,37 +192,22 @@ test("warns about, and shows the refusal of, a non-commercial music licence", as
   await type(field<HTMLTextAreaElement>("meta"), "{oops");
   await click(button("Add the item"));
   await until(() => expect(alert()).toContain("Meta must be a JSON object."));
+  await click(button("Cancel"));
+  expect(dialog()).toBeNull();
 });
 
 test("deletes an item after a confirmation", async () => {
-  await render(api, "/library");
+  await render(api, "/library?kind=prompt");
   await until(() => expect(rows()).toHaveLength(2));
   const del = () =>
-    document.querySelector('[aria-label="Delete prompt hook@1"]');
+    document.querySelector('[aria-label="Delete hook, version 1"]');
   await click(del());
   await click(button("Cancel"));
   expect(rows()).toHaveLength(2);
   await click(del());
   await click(button("Delete the item"));
-  await until(() => expect(rows()).toHaveLength(1));
   await until(() =>
-    expect(rows()[0]).toEqual(["prompt hook@2 in use", "global", "own"]),
+    expect(rows()).toEqual([["hook", "2", "Every channel", OWN]]),
   );
-});
-
-test("an empty library says so", async () => {
-  const bare = await freshDatabase();
-  await runMigrations(bare.database);
-  const server = buildServer({ db: bare.database.db });
-  try {
-    await render(
-      createApi(await server.listen({ port: 0, host: "127.0.0.1" })),
-      "/library",
-    );
-    await until(() => expect(text()).toContain("No items yet."));
-    await cleanup();
-  } finally {
-    await server.close();
-    await bare.drop();
-  }
+  expect(text()).toContain("The item is deleted");
 });
