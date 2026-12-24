@@ -55,3 +55,4 @@ Infisical's documentation recommends a separate project instead.
 - Updating the daemon means updating `media-worker`'s checkout (`git pull`,
   `npm ci`, build) and restarting it (`sudo launchctl kickstart -k
 system/com.sm-forge.media-worker`).
+  Since V12-12 it does this by itself (ADR-M13).

@@ -10,6 +10,20 @@
 # storage keys (TC-3).
 set -eu
 
+# First the update to `main` (V12-12, ADR-M13), before any secret is read; a
+# failed one never stops the worker. The update may replace this file, so the
+# script starts again from its new version.
+if [ -z "${WORKER_SELF_UPDATE:-}" ] && [ -f apps/worker/launchd/update.sh ]; then
+  if [ -e "$HOME/.config/media-worker/no-self-update" ]; then
+    WORKER_SELF_UPDATE=off
+  else
+    WORKER_SELF_UPDATE=on
+    sh apps/worker/launchd/update.sh || true
+  fi
+  export WORKER_SELF_UPDATE
+  exec /bin/sh "$0"
+fi
+
 identity="$HOME/.config/media-worker/identity"
 if [ ! -f "$identity" ]; then
   echo "start.sh: $identity is missing (see README, native worker)" >&2

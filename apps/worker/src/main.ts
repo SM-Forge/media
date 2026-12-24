@@ -1,4 +1,4 @@
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
 import { loadConfig } from "./config.js";
@@ -6,6 +6,7 @@ import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
 import { createHandlers } from "./registry.js";
 import { remotionRender, remotionStill } from "./render.js";
+import { selfUpdate } from "./self-update.js";
 import { parseStyleArgs, runStyleCommand } from "./style/command.js";
 import { StudioClient } from "./studio-client.js";
 import { Worker } from "./worker.js";
@@ -38,9 +39,14 @@ if (process.argv[2] === "gpu-check") {
 }
 
 const config = loadConfig(process.env, tmpdir());
+// Under launchd, start.sh keeps the checkout on `main` (V12-12, ADR-M13).
+const update =
+  process.env.WORKER_SELF_UPDATE === "on"
+    ? await selfUpdate(execProcess, process.cwd(), homedir())
+    : undefined;
 const studio = new StudioClient(config.studioUrl, config.workerToken);
 const worker = new Worker(
-  config,
+  { ...config, commit: update?.commit },
   studio,
   config.handlers === "noop"
     ? noopHandlers
@@ -52,6 +58,7 @@ const worker = new Worker(
         { fetch: globalThis.fetch, youtubeApiKey: config.youtubeApiKey },
       ),
   jsonLog,
+  update?.waits,
 );
 
 // On the Mac, say once whether the voice engine reaches the GPU: under

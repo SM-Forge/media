@@ -496,8 +496,13 @@ owner's machine and never enter Git or object storage.
 - **T6 PASS (V1-26b, [T6](phase0/T6.md)):** from the daemon, Kokoro computes
   on the GPU (a voice job in 14.4 s). An agent job and research on live
   sources also ran as `media-worker`, and that user cannot enter the owner's
-  home. A merged change reaches the daemon after a pull and build as
-  `media-worker`, then a `launchctl kickstart`.
+  home.
+- **Self-update (V12-12, ADR-M13):** between two jobs the worker notices a new
+  commit on `main` and stops; launchd starts it again, and `start.sh` first runs
+  `update.sh` (fast-forward, install, build), before it reads any secret. A
+  failed update keeps the version that worked. The log's `worker started`
+  line has the commit. The file `~/.config/media-worker/no-self-update`
+  switches it off.
 
 ### 10.3 Production worker (homelab K3s)
 
