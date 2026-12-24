@@ -232,7 +232,9 @@ export function speechKey({
   const s = { ...DEFAULT_VOICE_SETTINGS, ...voice.settings };
   const speaking = speakingOf(voice, language);
   const rate = s.speed ?? [pace.minWpm, pace.maxWpm, s.pauseMs];
-  const words = s.words.map((w) => [w.word, w.say]).sort();
+  const words = s.words
+    .map((w) => [w.word, w.say] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
   const samples =
     voice.source === "clone"
       ? s.reference
