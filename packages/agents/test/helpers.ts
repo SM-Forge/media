@@ -19,6 +19,7 @@ export function replay(
   const calls: ProcessRequest[] = [];
   const exec = async (request: ProcessRequest) => {
     calls.push(request);
+    for (const line of f.stdout.split("\n")) request.onLine?.(line);
     const o = request.args.indexOf("-o");
     if (o >= 0 && f.lastMessage)
       writeFileSync(request.args[o + 1]!, f.lastMessage);

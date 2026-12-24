@@ -377,7 +377,7 @@ test("⌘↵ approves, and the page follows the video to its next step", async (
   await until(() => expect(stage()).toContain("Scriptv1Running"));
   expect(location()).toBe(`/videos/${id}`);
   expect(text()).toContain("Research approved");
-  expect(text()).toContain("The script is being made");
+  await until(() => expect(text()).toContain("Waiting for the worker"));
   await until(() => expect(button("Stop the script of Approve")).toBeTruthy());
   expect((await latest(id, "research")).status).toBe("approved");
 });
@@ -511,7 +511,8 @@ test("a failed step says why, and is retried", async () => {
     .where(eq(step.id, r1.id));
   await render(api, `/videos/${id}`);
   await until(() => expect(stage()).toContain("Researchv1Failed"));
-  expect(text()).toContain("the output did not meet the rules");
+  expect(text()).toContain("The research did not work");
+  expect(text()).toContain("The answer did not follow the rules");
   expect(text()).toContain("facts.0.source: a source is an http(s) URL");
   await click(button("Retry"));
   await until(() => expect(stage()).toContain("Researchv2Running"));

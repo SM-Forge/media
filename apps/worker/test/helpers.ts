@@ -8,7 +8,7 @@ export async function fixture(name: string): Promise<unknown> {
   );
 }
 
-/** Replays one `claude -p --output-format json` run that returned `output`; `calls` keeps the requests. */
+/** Replays the last line of a `claude -p --output-format stream-json` run that returned `output`; `calls` keeps the requests. */
 export function claudeReplay(
   output: unknown,
 ): Exec & { calls: ProcessRequest[] } {

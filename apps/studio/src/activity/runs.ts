@@ -94,8 +94,13 @@ export async function runSeen(
       ...(progress && {
         phase: progress.phase,
         percent: progress.percent ?? null,
+        site: progress.site ?? null,
+        pages: progress.pages ?? null,
         // The agent that wrote the output stays known through the later phases.
-        ...(progress.agent && { agent: progress.agent }),
+        ...(progress.agent && {
+          agent: progress.agent,
+          tookOverFrom: progress.tookOverFrom ?? null,
+        }),
       }),
     })
     .where(eq(jobRun.jobId, jobId))
@@ -152,6 +157,9 @@ function live(run: RunRow | null, paused: boolean, now: number) {
     phase: running?.phase ?? null,
     percent: running?.percent ?? null,
     agent: running?.agent ?? null,
+    site: running?.site ?? null,
+    pages: running?.pages ?? null,
+    tookOverFrom: running?.tookOverFrom ?? null,
   };
 }
 

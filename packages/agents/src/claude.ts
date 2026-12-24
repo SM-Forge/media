@@ -1,7 +1,14 @@
 import { dirname } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
-import { clip, processFailure, tryJson, validated } from "./result.js";
+import { claudeActivity } from "./activity.js";
+import {
+  clip,
+  ownWords,
+  processFailure,
+  tryJson,
+  validated,
+} from "./result.js";
 import type { AgentResult, AgentRunner, AgentTask } from "./types.js";
 
 interface ClaudeJson {
@@ -16,7 +23,8 @@ interface ClaudeJson {
 export const CLAUDE_WEB_TOOLS = ["WebFetch", "WebSearch"] as const;
 
 /**
- * `claude -p` with structured output (finding of T5). No tools unless the
+ * `claude -p` with structured output (finding of T5), as a stream of events
+ * that says what it does while it works (V12-14). No tools unless the
  * task names read-only paths, images or web access: then only the read-only
  * file tools, on those folders (Claude reads an image with its Read tool),
  * and the web tools, pre-approved because a print run cannot ask.
@@ -25,7 +33,9 @@ export function claudeArgs(task: AgentTask<unknown>): string[] {
   const args = [
     "-p",
     "--output-format",
-    "json",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
     "--json-schema",
     JSON.stringify(cliJsonSchema(task.outputSchema)),
     "--strict-mcp-config",
@@ -70,6 +80,10 @@ export class ClaudeCliRunner implements AgentRunner {
         cwd: task.cwd,
         timeoutMs: task.timeoutMs,
         signal: task.signal,
+        onLine: (line) => {
+          const activity = claudeActivity(line);
+          if (activity) task.onActivity?.(activity);
+        },
         // Claude's own login when it cannot read the Keychain (the launchd
         // worker, V1-26b); Codex never gets it.
         env: cliEnv(process.env, ["CLAUDE_CODE_OAUTH_TOKEN"]),
@@ -82,16 +96,25 @@ export class ClaudeCliRunner implements AgentRunner {
         detail: `cannot start claude: ${(error as Error).message}`,
       };
     }
-    const json = tryJson(r.stdout) as ClaudeJson | undefined;
+    const said = ownWords(r.stdout, (e) => e.type === "result");
+    const json = said
+      .split("\n")
+      .map((line) => tryJson(line) as ClaudeJson | undefined)
+      .findLast((e) => e?.type === "result");
     const failed = r.code !== 0 || !json || json.is_error === true;
-    const failure = processFailure<T>(this.id, r, failed, task.timeoutMs);
+    const failure = processFailure<T>(
+      this.id,
+      { ...r, stdout: said },
+      failed,
+      task.timeoutMs,
+    );
     if (failure) return failure;
     if (!json)
       return {
         ok: false,
         reason: "error",
         agent: this.id,
-        detail: clip(`exit ${r.code}: ${r.stderr || r.stdout}`),
+        detail: clip(`exit ${r.code}: ${r.stderr || said}`),
       };
     if (failed)
       return {
@@ -100,6 +123,7 @@ export class ClaudeCliRunner implements AgentRunner {
         agent: this.id,
         detail: clip(json.result ?? json.subtype ?? r.stderr),
       };
+    task.onActivity?.({ doing: "checking" });
     return validated(
       this.id,
       task.outputSchema,

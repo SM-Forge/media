@@ -188,7 +188,7 @@ describe("the publish_pack job (FR-PP-1)", () => {
     });
     expect(PublishPackOutput.safeParse(result.r.output).success).toBe(true);
 
-    expect(phases).toEqual(["working", "cover", "uploading"]);
+    expect(phases).toEqual(["working", "checking", "cover", "uploading"]);
 
     // The agent: no tools, the channel's platforms and keyword.
     const call = exec.calls[0]!;

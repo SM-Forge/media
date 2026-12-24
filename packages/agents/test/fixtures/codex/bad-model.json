@@ -1,8 +1,8 @@
 {
   "code": 1,
-  "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"00000000-0000-4000-8000-000000000000\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"error\",\"message\":\"Model metadata for `no-such-model` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.\"}}\n{\"type\":\"turn.started\"}\n{\"type\":\"error\",\"message\":\"The 'no-such-model' model is not supported when using Codex with a ChatGPT account.\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"The 'no-such-model' model is not supported when using Codex with a ChatGPT account.\"}}\n",
-  "stderr": "WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.\n- To review requests yourself, run this turn from the TUI.\n- To change the thread's saved reviewer, pass `--config 'approvals_reviewer=\"auto_review\"'` to `codex exec resume`.\n- To disable approval prompts for this and future turns, pass `--config 'approval_policy=\"never\"'` to `codex exec resume`.\n",
+  "stdout": "{\"type\":\"thread.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"error\"}}\n{\"type\":\"turn.started\"}\n{\"type\":\"error\",\"message\":\"The 'no-such-model' model is not supported when using Codex with a ChatGPT account.\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"The 'no-such-model' model is not supported when using Codex with a ChatGPT account.\"}}\n",
+  "stderr": "",
   "timedOut": false,
-  "durationMs": 4478,
+  "durationMs": 4180,
   "lastMessage": ""
 }

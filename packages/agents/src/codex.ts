@@ -2,7 +2,14 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
-import { clip, processFailure, tryJson, validated } from "./result.js";
+import { codexActivity } from "./activity.js";
+import {
+  clip,
+  ownWords,
+  processFailure,
+  tryJson,
+  validated,
+} from "./result.js";
 import type { AgentResult, AgentRunner, AgentTask } from "./types.js";
 
 interface CodexEvent {
@@ -73,6 +80,10 @@ export class CodexCliRunner implements AgentRunner {
           cwd: task.cwd,
           timeoutMs: task.timeoutMs,
           signal: task.signal,
+          onLine: (line) => {
+            const activity = codexActivity(line);
+            if (activity) task.onActivity?.(activity);
+          },
           env: cliEnv(),
         });
       } catch (error) {
@@ -87,13 +98,20 @@ export class CodexCliRunner implements AgentRunner {
         .split("\n")
         .map((line) => tryJson(line) as CodexEvent | undefined)
         .filter((e): e is CodexEvent => !!e && typeof e === "object");
+      const isError = (e: { type?: unknown }) =>
+        e.type === "error" || e.type === "turn.failed";
       const errors = events
-        .filter((e) => e.type === "error" || e.type === "turn.failed")
+        .filter(isError)
         .map((e) => e.message ?? e.error?.message ?? "")
         .filter(Boolean);
       const completed = events.some((e) => e.type === "turn.completed");
       const failed = r.code !== 0 || errors.length > 0 || !completed;
-      const failure = processFailure<T>(this.id, r, failed, task.timeoutMs);
+      const failure = processFailure<T>(
+        this.id,
+        { ...r, stdout: ownWords(r.stdout, isError) },
+        failed,
+        task.timeoutMs,
+      );
       if (failure) return failure;
       if (failed)
         return {
@@ -103,6 +121,7 @@ export class CodexCliRunner implements AgentRunner {
           detail: clip(errors.join("; ") || `exit ${r.code}: ${r.stderr}`),
         };
       const last = await readFile(lastFile, "utf8").catch(() => "");
+      task.onActivity?.({ doing: "checking" });
       return validated(this.id, task.outputSchema, tryJson(last), r.durationMs);
     } finally {
       await rm(io, { recursive: true, force: true });

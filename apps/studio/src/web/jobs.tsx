@@ -2,6 +2,7 @@ import {
   PHASE_LABELS,
   STEP_LABELS,
   type ActiveJob,
+  type JobPhase,
   type StudioStatus,
   type WorkerStatus,
 } from "@media/schema";
@@ -69,13 +70,19 @@ export function JobLine({ job }: { job: ActiveJob }) {
   );
 }
 
+const AGENT_PHASES: JobPhase[] = ["working", "searching", "reading", "writing"];
+
 function Running({ job }: { job: ActiveJob }) {
   const now = useNow();
   return (
     <>
       <span>
-        {job.phase ? PHASE_LABELS[job.phase] : "Started"}
-        {job.phase === "working" && job.agent && (
+        {job.site
+          ? `Reading ${job.site}`
+          : job.phase
+            ? PHASE_LABELS[job.phase]
+            : "Started"}
+        {job.phase && AGENT_PHASES.includes(job.phase) && job.agent && (
           <> ({AGENT_LABELS[job.agent]})</>
         )}
         {job.percent !== null && <>, {job.percent} %</>}
@@ -99,7 +106,7 @@ function Running({ job }: { job: ActiveJob }) {
   );
 }
 
-function StopJob({ job }: { job: ActiveJob }) {
+export function StopJob({ job }: { job: ActiveJob }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const { confirm, toast } = useUi();

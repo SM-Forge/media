@@ -369,8 +369,40 @@ describe("status (FR-UI-3, FR-PL-10)", () => {
       agent: "claude-cli",
       percent: null,
     });
+    // What it reads, as far as the agent says it; then the other one takes over.
+    await beat(job, {
+      progress: {
+        phase: "reading",
+        agent: "claude-cli",
+        site: "git-scm.com",
+        pages: 2,
+      },
+    });
+    expect(await mine()).toMatchObject({
+      phase: "reading",
+      site: "git-scm.com",
+      pages: 2,
+      tookOverFrom: null,
+    });
+    await beat(job, {
+      progress: {
+        phase: "working",
+        agent: "codex-cli",
+        tookOverFrom: "claude-cli",
+      },
+    });
+    expect(await mine()).toMatchObject({
+      agent: "codex-cli",
+      tookOverFrom: "claude-cli",
+      site: null,
+      pages: null,
+    });
     await beat(job, { progress: { phase: "rendering", percent: 42 } });
-    expect(await mine()).toMatchObject({ phase: "rendering", percent: 42 });
+    expect(await mine()).toMatchObject({
+      phase: "rendering",
+      percent: 42,
+      tookOverFrom: "claude-cli",
+    });
     // A heartbeat without news keeps what is known.
     await beat(job);
     expect(await mine()).toMatchObject({ phase: "rendering", percent: 42 });

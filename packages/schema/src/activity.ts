@@ -10,6 +10,9 @@ import { StepFailure } from "./steps.js";
 /** What a running job is doing now, in the worker's own steps. */
 export const JobPhase = z.enum([
   "working",
+  "searching",
+  "reading",
+  "writing",
   "sources",
   "cloning",
   "speaking",
@@ -26,6 +29,9 @@ export type JobPhase = z.infer<typeof JobPhase>;
 
 export const PHASE_LABELS: Record<JobPhase, string> = {
   working: "The agent is working",
+  searching: "Searching the web",
+  reading: "Reading the files",
+  writing: "Writing the answer",
   sources: "Reading the sources",
   cloning: "Preparing the cloned voice",
   speaking: "Speaking the script",
@@ -33,11 +39,17 @@ export const PHASE_LABELS: Record<JobPhase, string> = {
   timing: "Timing the words",
   mouth: "Shaping the mouth",
   rendering: "Rendering the video",
-  checking: "Checking the file",
+  checking: "Checking the result",
   cover: "Drawing the cover",
   uploading: "Uploading",
   measuring: "Measuring the reference videos",
 };
+
+/** The name of a site, never the address of a page: that could carry anything (NFR-5). */
+export const SiteName = z
+  .string()
+  .max(253)
+  .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
 
 export const JobProgress = z.object({
   phase: JobPhase,
@@ -45,6 +57,12 @@ export const JobProgress = z.object({
   agent: AgentId.optional(),
   /** Only where it is measured (the render), never a guess. */
   percent: z.number().int().min(0).max(100).optional(),
+  /** The site whose page the agent reads now. */
+  site: SiteName.optional(),
+  /** How many pages of the web it has read. */
+  pages: z.number().int().min(1).max(9_999).optional(),
+  /** The agent that reached its usage limit, when `agent` took over from it. */
+  tookOverFrom: AgentId.optional(),
 });
 export type JobProgress = z.infer<typeof JobProgress>;
 
@@ -99,6 +117,10 @@ export const ActiveJob = z.strictObject({
   phase: JobPhase.nullable(),
   percent: z.number().int().min(0).max(100).nullable(),
   agent: AgentId.nullable(),
+  /** These three as in `JobProgress`. */
+  site: SiteName.nullable(),
+  pages: z.number().int().min(1).nullable(),
+  tookOverFrom: AgentId.nullable(),
   retryAt: z.iso.datetime().nullable(),
 });
 export type ActiveJob = z.infer<typeof ActiveJob>;

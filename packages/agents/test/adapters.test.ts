@@ -6,7 +6,10 @@ import { describe, expect, test } from "vitest";
 import {
   ClaudeCliRunner,
   CodexCliRunner,
+  claudeActivity,
   cliEnv,
+  codexActivity,
+  type AgentActivity,
   type AgentTask,
 } from "../src/index.js";
 import { fixture, replay } from "./helpers.js";
@@ -125,6 +128,83 @@ describe.each(["claude", "codex"] as const)(
   },
 );
 
+describe("what an agent says it does (V12-14)", () => {
+  const said = async (
+    agent: "claude" | "codex",
+    f: string | ReturnType<typeof fixture>,
+  ) => {
+    const activity: AgentActivity[] = [];
+    const result = await runners[agent](replay(f)).run(
+      task({ onActivity: (a) => activity.push(a) }),
+    );
+    return { activity, result };
+  };
+
+  test("claude: the search, the page, the answer, the check", async () => {
+    const { activity, result } = await said("claude", "claude/web.json");
+    expect(result.ok).toBe(true);
+    expect(activity).toEqual([
+      { doing: "searching" },
+      { doing: "reading", url: "https://git-scm.com/" },
+      { doing: "writing" },
+      { doing: "checking" },
+    ]);
+  });
+  test("codex: the same, but it does not say when it writes", async () => {
+    const { activity, result } = await said("codex", "codex/web.json");
+    expect(result.ok).toBe(true);
+    expect(activity).toEqual([
+      { doing: "searching" },
+      { doing: "reading", url: "https://git-scm.com/" },
+      { doing: "checking" },
+    ]);
+  });
+  test("the local files it was given are read, with no address", () => {
+    const claude = (name: string, input = {}) =>
+      claudeActivity(
+        JSON.stringify({
+          type: "assistant",
+          message: { content: [{ type: "tool_use", name, input }] },
+        }),
+      );
+    expect(claude("Read", { file_path: "/repo/README.md" })).toEqual({
+      doing: "reading",
+    });
+    expect(claude("WebFetch")).toEqual({ doing: "reading" });
+    expect(claude("SomethingNew")).toBeUndefined();
+    const codex = (item: object, type = "item.completed") =>
+      codexActivity(JSON.stringify({ type, item }));
+    expect(codex({ type: "command_execution" }, "item.started")).toEqual({
+      doing: "reading",
+    });
+    expect(
+      codex({ type: "web_search", action: { type: "other" } }),
+    ).toBeUndefined();
+  });
+  test.each(["", "not json", '"tool_use"', '{"type":"user","x":"tool_use"}'])(
+    "a line that says nothing: %s",
+    (line) => {
+      expect(claudeActivity(line)).toBeUndefined();
+      expect(codexActivity(line)).toBeUndefined();
+    },
+  );
+  test("a page that talks about limits does not make a failed run a usage limit", async () => {
+    const page = "Error 429: too many requests, usage limit reached";
+    const claude = fixture("claude/bad-model.json");
+    const event = { type: "user", message: { content: [{ text: page }] } };
+    claude.stdout = `${JSON.stringify(event)}\n${claude.stdout}`;
+    expect((await said("claude", claude)).result).toMatchObject({
+      reason: "error",
+    });
+    const codex = fixture("codex/bad-model.json");
+    const item = { type: "item.completed", item: { text: page } };
+    codex.stdout = `${JSON.stringify(item)}\n${codex.stdout}`;
+    expect((await said("codex", codex)).result).toMatchObject({
+      reason: "error",
+    });
+  });
+});
+
 describe("the CLI's environment", () => {
   test("only Claude gets CLAUDE_CODE_OAUTH_TOKEN (its login under launchd, V1-26b); no other secret passes", async () => {
     const before = { ...process.env };
@@ -187,8 +267,10 @@ describe("usage limits (recorded formats, reconstructed)", () => {
   });
   test("a successful output that talks about rate limits is not a usage limit", async () => {
     const f = fixture("claude/success.json");
-    const json = JSON.parse(f.stdout);
-    json.structured_output = { word: "rate limit reached", letters: 3 };
+    const json = {
+      type: "result",
+      structured_output: { word: "rate limit reached", letters: 3 },
+    };
     const result = await new ClaudeCliRunner(
       replay({ ...f, stdout: JSON.stringify(json) }),
     ).run(task());

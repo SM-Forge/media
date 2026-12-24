@@ -9,6 +9,7 @@ import { Icon, type IconName } from "./icons.js";
 import { jobName, JobLine, workerName } from "./jobs.js";
 import { FAILURE_LABELS } from "./labels.js";
 import { moment, REFRESH_MS, useStatus } from "./live.js";
+import { JobFace } from "./making.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { EmptyState, PageHead } from "./ui.js";
@@ -286,39 +287,47 @@ export function InboxPage() {
                         key={j.stepId ?? j.scanId ?? j.styleRunId ?? j.takeId}
                         className="row row-job"
                       >
-                        <span className="row-text">
-                          <b>
-                            {j.videoId ? (
-                              <Link
-                                to="/videos/$videoId"
-                                params={{ videoId: j.videoId }}
-                              >
-                                {j.videoTitle}
-                              </Link>
-                            ) : j.styleRunId ? (
-                              <Link
-                                to="/channels/$channelId"
-                                params={{ channelId: j.channelId! }}
-                                search={{ tab: "references" }}
-                              >
-                                STYLE.md for {j.channelName}
-                              </Link>
-                            ) : j.channelId ? (
-                              <Link
-                                to="/topics"
-                                search={{ channel: j.channelId }}
-                              >
-                                Topics for {j.channelName}
-                              </Link>
-                            ) : (
-                              <Link to="/voices">Voices</Link>
+                        <span className="row-who">
+                          <JobFace
+                            job={j}
+                            channel={channels.data.find(
+                              (c) => c.id === j.channelId,
                             )}
-                          </b>
-                          <small>
-                            {j.channelName && `${j.channelName} · `}
-                            {jobName(j)}
-                            {(j.stepVersion ?? 1) > 1 && ` v${j.stepVersion}`}
-                          </small>
+                          />
+                          <span className="row-text">
+                            <b>
+                              {j.videoId ? (
+                                <Link
+                                  to="/videos/$videoId"
+                                  params={{ videoId: j.videoId }}
+                                >
+                                  {j.videoTitle}
+                                </Link>
+                              ) : j.styleRunId ? (
+                                <Link
+                                  to="/channels/$channelId"
+                                  params={{ channelId: j.channelId! }}
+                                  search={{ tab: "references" }}
+                                >
+                                  STYLE.md for {j.channelName}
+                                </Link>
+                              ) : j.channelId ? (
+                                <Link
+                                  to="/topics"
+                                  search={{ channel: j.channelId }}
+                                >
+                                  Topics for {j.channelName}
+                                </Link>
+                              ) : (
+                                <Link to="/voices">Voices</Link>
+                              )}
+                            </b>
+                            <small>
+                              {j.channelName && `${j.channelName} · `}
+                              {jobName(j)}
+                              {(j.stepVersion ?? 1) > 1 && ` v${j.stepVersion}`}
+                            </small>
+                          </span>
                         </span>
                         <JobLine job={j} />
                       </li>

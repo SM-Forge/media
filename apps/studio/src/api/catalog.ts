@@ -38,6 +38,7 @@ export function registerCatalogRoutes(
           ctaKeyword: channel.ctaKeyword,
           archivedAt: channel.archivedAt,
           voiceVersionId: channel.voiceVersionId,
+          agentOrder: channel.agentOrder,
           brandKit: channel.brandKit,
           sample: channel.sample,
         })

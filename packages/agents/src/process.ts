@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 
 export interface ProcessRequest {
   command: string;
@@ -9,6 +10,8 @@ export interface ProcessRequest {
   env: Record<string, string>;
   /** Aborted: the command and everything it started are killed. */
   signal?: AbortSignal | undefined;
+  /** Told every line of stdout as it comes. */
+  onLine?: ((line: string) => void) | undefined;
 }
 
 export interface ProcessResult {
@@ -22,8 +25,13 @@ export interface ProcessResult {
 /** How adapters start a CLI. Tests replace it with recorded outputs, so CI never calls a real CLI (TS-4). */
 export type Exec = (request: ProcessRequest) => Promise<ProcessResult>;
 
-/** Captured output is capped so a runaway CLI cannot exhaust memory. */
+/**
+ * Captured output is capped so a runaway CLI cannot exhaust memory. The end
+ * is what stays: a CLI gives its result, or its error, last.
+ */
 const MAX_OUTPUT = 16 * 1024 * 1024;
+const capped = (text: string) =>
+  text.length > 2 * MAX_OUTPUT ? text.slice(-MAX_OUTPUT) : text;
 
 /** The same runner, with every command killed once `signal` aborts. */
 export const withSignal =
@@ -64,12 +72,17 @@ export const execProcess: Exec = (request) =>
       clearTimeout(timer);
       request.signal?.removeEventListener("abort", kill);
     };
-    child.stdout.on("data", (d: Buffer) => {
-      if (stdout.length < MAX_OUTPUT) stdout += d.toString();
+    // Decoded as a stream: a letter may be cut between two chunks.
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d: string) => {
+      stdout = capped(stdout + d);
     });
-    child.stderr.on("data", (d: Buffer) => {
-      if (stderr.length < MAX_OUTPUT) stderr += d.toString();
+    child.stderr.on("data", (d: string) => {
+      stderr = capped(stderr + d);
     });
+    if (request.onLine)
+      createInterface({ input: child.stdout }).on("line", request.onLine);
     child.on("error", (error) => {
       settled();
       reject(error);

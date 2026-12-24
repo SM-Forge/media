@@ -17,7 +17,7 @@ export async function runWithFallback<T>(
     const runner = runners[id];
     if (!runner) continue;
     task.signal?.throwIfAborted();
-    task.onAgent?.(id);
+    task.onAgent?.(id, limited.at(-1)?.agent);
     const result = await runner.run(task);
     if (result.ok || result.reason !== "usage_limit") return result;
     limited.push({

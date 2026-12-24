@@ -1,9 +1,10 @@
 import {
   runWithFallback,
+  type AgentActivity,
   type AgentRunner,
   type AgentTask,
 } from "@media/agents";
-import type { AgentId } from "@media/schema";
+import { SiteName, type AgentId, type JobProgress } from "@media/schema";
 import { JobFailure, type JobContext } from "./handlers.js";
 
 export type Runners = Partial<Record<AgentId, AgentRunner>>;
@@ -21,11 +22,13 @@ export async function runAgent<T>(
   ctx: Pick<JobContext, "signal" | "report"> | undefined,
   task: AgentTask<T>,
 ): Promise<{ output: T; agent: AgentId }> {
+  const watch = ctx && watchAgent(ctx.report);
   const result = await runWithFallback(order, runners, {
     ...task,
     signal: ctx?.signal,
-    onAgent: (agent) => ctx?.report({ phase: "working", agent }),
-  });
+    onAgent: watch?.onAgent,
+    onActivity: watch?.onActivity,
+  }).finally(() => watch?.stop());
   if (result.ok) return { output: result.output, agent: result.agent };
   if (result.reason === "usage_limit")
     throw new JobFailure(
@@ -34,6 +37,46 @@ export async function runAgent<T>(
       result.resetsAt,
     );
   throw new JobFailure(result.reason, `${result.agent}: ${result.detail}`);
+}
+
+/** After this long without news, the last search or page is over: the agent thinks. */
+export const QUIET_MS = 20_000;
+
+/** Turns what an agent says into the job's progress (FR-PL-10). */
+function watchAgent(report: (progress: JobProgress) => void) {
+  let who: Pick<JobProgress, "agent" | "tookOverFrom"> = {};
+  let quiet: NodeJS.Timeout | undefined;
+  const pages = new Set<string>();
+  const say = (phase: JobProgress["phase"], site?: string) => {
+    clearTimeout(quiet);
+    if (phase === "searching" || phase === "reading")
+      quiet = setTimeout(() => say("working"), QUIET_MS);
+    report({
+      phase,
+      ...who,
+      ...(site && { site }),
+      ...(pages.size > 0 && { pages: pages.size }),
+    });
+  };
+  return {
+    onAgent: (agent: AgentId, after?: AgentId) => {
+      pages.clear();
+      who = { agent, ...(after && { tookOverFrom: after }) };
+      say("working");
+    },
+    onActivity: (activity: AgentActivity) => {
+      const url = "url" in activity ? activity.url : undefined;
+      if (url) pages.add(url);
+      say(activity.doing, url && siteOf(url));
+    },
+    stop: () => clearTimeout(quiet),
+  };
+}
+
+function siteOf(url: string): string | undefined {
+  if (!URL.canParse(url)) return undefined;
+  const name = new URL(url).hostname.replace(/^www\./, "");
+  return SiteName.safeParse(name).data;
 }
 
 /**
