@@ -1,0 +1,8 @@
+{
+  "code": 0,
+  "stdout": "{\"type\":\"thread.started\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"I’ll search once for the Git homepage, then open the URL you provided.\"}}\n{\"type\":\"item.started\",\"item\":{\"type\":\"web_search\",\"query\":\"\",\"action\":{\"type\":\"other\"}}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"web_search\",\"query\":\"Git homepage\",\"action\":{\"type\":\"search\",\"query\":\"Git homepage\"}}}\n{\"type\":\"item.started\",\"item\":{\"type\":\"web_search\",\"query\":\"\",\"action\":{\"type\":\"other\"}}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"web_search\",\"query\":\"https://git-scm.com/\",\"action\":{\"type\":\"open_page\",\"url\":\"https://git-scm.com/\"}}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"word\\\":\\\"git\\\",\\\"letters\\\":3}\"}}\n{\"type\":\"turn.completed\"}\n",
+  "stderr": "",
+  "timedOut": false,
+  "durationMs": 13394,
+  "lastMessage": "{\"word\":\"git\",\"letters\":3}"
+}

@@ -1271,6 +1271,22 @@ a.row:hover {
   align-items: stretch;
   gap: 8px;
 }
+.row-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.job-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  color: var(--fg-3);
+}
 .job {
   display: flex;
   align-items: center;
@@ -1465,7 +1481,8 @@ progress::-webkit-progress-value {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* The loading scenes pause instead: without it some of their parts are gone. */
+  *:not(.toon *),
   *::before,
   *::after {
     animation: none !important;
@@ -5117,5 +5134,551 @@ input[type="range"] {
   .help-cols,
   .features {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── A step being made: the two characters and their scenes (V12-14) ── */
+.claude {
+  --c: #a994f5;
+  --cd: #7c66cf;
+  --cl: #cabffb;
+}
+.codex {
+  --c: #55c4d6;
+  --cd: #2f8fa1;
+  --cl: #a5e4ee;
+}
+[data-theme="light"] .claude {
+  --c: #8f78e6;
+  --cd: #6650b8;
+}
+[data-theme="light"] .codex {
+  --c: #35a9bd;
+  --cd: #1f7787;
+}
+.making {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.making > .toon {
+  width: 100%;
+  max-width: 620px;
+}
+.making h3 {
+  margin: 6px 0 0;
+  font-size: 16px;
+  text-align: center;
+}
+.making p {
+  min-height: 19px;
+  margin: 0;
+  color: var(--fg-2);
+  text-align: center;
+}
+.making ol {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.making li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.making li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-3);
+}
+.making .done {
+  color: var(--fg-2);
+}
+.making .done::before {
+  background: var(--green);
+}
+.making .now {
+  color: var(--fg);
+}
+.making .now::before {
+  background: var(--c, var(--blue));
+  animation: pulse 1.4s infinite;
+}
+.making pre {
+  max-width: min(100%, 80ch);
+  margin: 12px 0 0;
+}
+.making .btn {
+  margin-top: 16px;
+}
+.toon {
+  --edge: rgb(var(--ink) / 0.2);
+  --soft: rgb(var(--ink) / 0.14);
+  display: block;
+}
+.toon-face {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.node .toon-face {
+  width: 20px;
+  height: 20px;
+}
+/* Only what scales or turns around itself: it would also move a drawing that
+   has a `transform` of its own, as the mirrored arm has. */
+.toon
+  :is(
+    .t-bob,
+    .t-blink,
+    .t-leaf,
+    .t-pop,
+    .t-drop,
+    .t-wave,
+    .t-reel,
+    .t-snore,
+    .t-question
+  ) {
+  transform-box: fill-box;
+}
+.t-body {
+  fill: var(--c);
+}
+.t-dark {
+  fill: var(--cd);
+}
+.t-light {
+  fill: var(--cl);
+}
+.t-limb {
+  fill: none;
+  stroke: var(--cd);
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+.t-pupil {
+  fill: #1b1726;
+}
+.t-mouth,
+.t-glass {
+  fill: none;
+  stroke: #1b1726;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.t-glass {
+  stroke-width: 2.5;
+}
+.t-led {
+  fill: none;
+  stroke: #bff3fb;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.t-card,
+.t-chip,
+.t-paper {
+  fill: var(--bg-3);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.t-paper {
+  fill: var(--bg-1);
+}
+.t-chip {
+  stroke: var(--accent);
+}
+.t-paper.t-edge {
+  stroke: var(--c, var(--edge));
+}
+.t-chip.t-edge {
+  stroke: var(--edge);
+}
+.t-slot {
+  fill: none;
+  stroke: var(--line-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.t-desk {
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.t-ln,
+.t-lnc {
+  stroke: var(--soft);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.t-lnc {
+  stroke: var(--c, var(--accent));
+}
+.t-floor {
+  fill: none;
+  stroke: var(--line-3);
+  stroke-linecap: round;
+}
+.t-fill {
+  fill: var(--c, var(--accent));
+}
+.t-soft {
+  fill: var(--soft);
+}
+.t-text {
+  fill: var(--fg-2);
+  font-family: var(--font);
+  font-weight: 600;
+}
+.t-strong {
+  fill: var(--fg);
+}
+.t-question {
+  fill: var(--red);
+}
+.t-stand,
+.t-flap,
+.t-head {
+  fill: none;
+  stroke: var(--fg-3);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.t-flap {
+  stroke: var(--edge);
+  stroke-width: 7;
+}
+.t-head {
+  stroke: var(--fg);
+  stroke-width: 2.5;
+  transition: transform 0.6s var(--ease);
+}
+.t-mic {
+  fill: var(--bg-4);
+  stroke: var(--fg-2);
+  stroke-width: 3;
+}
+.t-exposed {
+  transition: width 0.6s var(--ease);
+}
+.t-on-film {
+  --soft: rgb(255 255 255 / 0.4);
+}
+.t-on-film .t-text {
+  fill: #fff;
+}
+
+/* How they move. */
+.t-bob {
+  transform-origin: 50% 100%;
+  animation: t-bob 2.6s ease-in-out infinite;
+}
+.t-asleep .t-bob {
+  animation: t-breathe 4s ease-in-out infinite;
+}
+.t-blink {
+  transform-origin: center;
+  animation: t-blink 4.2s infinite;
+}
+.t-look {
+  animation: t-look 6s ease-in-out infinite;
+}
+.t-caret {
+  animation: t-caret 1.1s steps(2, jump-none) infinite;
+}
+.t-leaf {
+  transform-origin: 0% 100%;
+  animation: t-sway 3s ease-in-out infinite;
+}
+.t-scroll {
+  animation: t-scroll 6s linear infinite;
+}
+.t-pop {
+  transform-origin: center;
+  animation: t-pop 8s var(--d) infinite both;
+}
+.t-draw {
+  stroke-dasharray: 1;
+  animation: t-draw 8s var(--d) infinite both;
+}
+.toon .t-arm {
+  transform-box: view-box;
+  transform-origin: 99px 98px;
+}
+.t-pin {
+  animation: t-pin 2s ease-in-out infinite;
+}
+.t-write,
+.t-scratch {
+  animation: t-write 0.55s ease-in-out infinite alternate;
+}
+.t-put {
+  animation: t-put 1.33s ease-in-out infinite;
+}
+.t-drop {
+  animation: t-drop 4.5s var(--d) infinite both;
+}
+.t-wave {
+  transform-origin: center;
+  animation: t-wave 0.9s var(--d) ease-in-out infinite alternate;
+}
+.t-sweep {
+  animation: t-sweep 2.4s ease-in-out infinite alternate;
+}
+.t-word {
+  animation: t-word 3s var(--d) infinite;
+}
+.t-lip {
+  animation: t-lip 1.6s var(--d) steps(1) infinite;
+}
+.t-reel {
+  transform-origin: center;
+  animation: spin 5s linear infinite;
+}
+.t-snore {
+  animation: t-snore 4s var(--d) infinite both;
+}
+.t-question {
+  transform-origin: 50% 100%;
+  animation: t-bob 1.6s ease-in-out infinite;
+}
+.t-out {
+  animation: t-out 7s ease-in-out both;
+}
+.t-in {
+  animation: t-in 7s ease-in-out both;
+}
+.t-bubble {
+  animation: t-bubble 7s both;
+}
+@keyframes t-bob {
+  50% {
+    transform: scale(1.015, 0.975);
+  }
+}
+@keyframes t-breathe {
+  50% {
+    transform: scale(1.03, 0.94);
+  }
+}
+@keyframes t-blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes t-look {
+  0%,
+  45%,
+  100% {
+    transform: translateX(-3.5px);
+  }
+  55%,
+  95% {
+    transform: translateX(3.5px);
+  }
+}
+@keyframes t-caret {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes t-sway {
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes t-scroll {
+  to {
+    transform: translateY(-84px);
+  }
+}
+@keyframes t-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) translateY(-8px);
+  }
+  4%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes t-draw {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  11%,
+  88% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  96%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes t-pin {
+  0%,
+  100% {
+    transform: rotate(18deg);
+  }
+  45%,
+  60% {
+    transform: rotate(-22deg);
+  }
+}
+@keyframes t-write {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@keyframes t-put {
+  0%,
+  100% {
+    transform: rotate(24deg);
+  }
+  40%,
+  55% {
+    transform: rotate(-16deg);
+  }
+}
+@keyframes t-drop {
+  0% {
+    opacity: 0;
+    transform: translate(-96px, 10px) rotate(-14deg);
+  }
+  6% {
+    opacity: 1;
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-30px, -46px) rotate(6deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(0, 30px);
+  }
+  31%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 52px);
+  }
+}
+@keyframes t-wave {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+@keyframes t-sweep {
+  to {
+    transform: translateX(330px);
+  }
+}
+@keyframes t-word {
+  0%,
+  16% {
+    opacity: 1;
+  }
+  17%,
+  100% {
+    opacity: 0.35;
+  }
+}
+@keyframes t-lip {
+  0%,
+  24% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes t-snore {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  30%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(20px, -34px) scale(1.15);
+  }
+}
+@keyframes t-out {
+  0%,
+  26% {
+    transform: none;
+  }
+  44%,
+  100% {
+    transform: translateX(-330px);
+  }
+}
+@keyframes t-in {
+  0%,
+  40% {
+    transform: translateX(330px);
+  }
+  58%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes t-bubble {
+  0%,
+  4%,
+  30%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  25% {
+    opacity: 1;
+  }
+}
+/* A scene at rest shows a moment of it, not its empty start. */
+.toon-still *,
+.toon-still {
+  animation-play-state: paused !important;
+}
+.toon-still * {
+  animation-delay: -3.4s !important;
+}
+.toon-still {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toon * {
+    animation-play-state: paused !important;
+    animation-delay: -3.4s !important;
+  }
+  .toon :is(.t-out, .t-in, .t-bubble) {
+    animation-delay: -6s !important;
   }
 }

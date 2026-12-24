@@ -420,6 +420,7 @@ describe("the style job (FR-CH-5)", () => {
       { phase: "measuring", percent: 33 },
       { phase: "measuring", percent: 67 },
       { phase: "working", agent: "claude-cli" },
+      { phase: "checking", agent: "claude-cli" },
     ]);
   });
 

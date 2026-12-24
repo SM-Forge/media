@@ -68,6 +68,7 @@ export const ChannelSummary = Channel.pick({
   ctaKeyword: true,
   archivedAt: true,
   voiceVersionId: true,
+  agentOrder: true,
 }).extend({
   palette: BrandKit.shape.palette,
   /** A STYLE.md written from its references waits for the owner (FR-CH-5). */

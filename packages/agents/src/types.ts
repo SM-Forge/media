@@ -1,5 +1,6 @@
 import type { AgentId } from "@media/schema";
 import type { z } from "zod";
+import type { AgentActivity } from "./activity.js";
 
 // TRD §4.1.
 export interface AgentTask<T> {
@@ -22,8 +23,13 @@ export interface AgentTask<T> {
   timeoutMs: number;
   /** Aborted: the CLI is killed (the owner cancelled the job, FR-PL-10). */
   signal?: AbortSignal | undefined;
-  /** Told which agent starts, so the Studio can show who is at work. */
-  onAgent?: ((agent: AgentId) => void) | undefined;
+  /**
+   * Told which agent starts, so the Studio can show who is at work, and which
+   * one it takes over from when that one reached its usage limit.
+   */
+  onAgent?: ((agent: AgentId, after?: AgentId) => void) | undefined;
+  /** Told what the agent does, as far as its CLI says it. */
+  onActivity?: ((activity: AgentActivity) => void) | undefined;
 }
 
 export type AgentResult<T> =

@@ -195,6 +195,20 @@ describe("the Inbox (FR-UI-3)", () => {
         expect(card("In progress")).toContain("The agent is working (Claude)"),
       8_000,
     );
+    expect(document.querySelector(".toon-face.claude")).toBeTruthy();
+    await worker(`${job.id}/heartbeat`, {
+      progress: {
+        phase: "reading",
+        agent: "claude-cli",
+        site: "git-scm.com",
+        pages: 1,
+      },
+    });
+    await until(
+      () =>
+        expect(card("In progress")).toContain("Reading git-scm.com (Claude)"),
+      8_000,
+    );
     expect(card("In progress")).toMatch(/\d+ s/);
     expect(card("In progress")).not.toContain("%");
     expect(document.querySelector("progress")).toBeNull();

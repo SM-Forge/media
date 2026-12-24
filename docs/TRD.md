@@ -94,6 +94,8 @@ export interface AgentTask<T> {
   readOnlyPaths?: string[]; // e.g. app repo for promos (FR-TP-3)
   outputSchema: z.ZodType<T>; // output MUST validate or the run fails
   timeoutMs: number;
+  onAgent?: (agent: AgentId, after?: AgentId) => void; // who starts, and whom it takes over from
+  onActivity?: (activity: AgentActivity) => void; // searching, reading, writing, checking
 }
 export type AgentResult<T> =
   | { ok: true; output: T; agent: AgentId; durationMs: number }
@@ -115,7 +117,12 @@ export interface AgentRunner {
   limited, the job goes to `paused_usage_limit` until the earliest `resetsAt`
   (FR-NT-1).
 - Usage-limit detection depends on CLI output. Keep the matching patterns in one
-  file, with tests that use recorded CLI outputs.
+  file, with tests that use recorded CLI outputs. Only what the CLI says itself
+  is matched, never a page it read.
+- **What an agent does** comes from the CLI's own stream of events
+  (`claude --output-format stream-json`, `codex exec --json`). Codex names a
+  page once it has it and does not say when it writes. After 20 s without news
+  the phase goes back to `working`, so an old page is not shown as current.
 - The runner MUST NOT pass secrets in prompts or arguments, and MUST NOT log
   prompts at info level.
 
@@ -124,14 +131,14 @@ export interface AgentRunner {
 Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 `infisical:/media/prod/media-studio#WORKER_TOKEN`.
 
-| Method & path                         | Purpose                                                                                                                                                                                                                                                                      |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                 |
-| `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?}}`. Every 10 s, and at once when the phase changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
-| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema                                                                                                                                                                                           |
-| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?}`                                                                                                                                                                                                                                            |
-| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min                                                                                                                                                                                |
-| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                                                                                                                                                                                                           |
+| Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                                                                      |
+| `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
+| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
+| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?}`                                                                                                                                                                                                                                                                                                 |
+| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min                                                                                                                                                                                                                                     |
+| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                                                                                                                                                                                                                                                                |
 
 - A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
   is a no-op.
@@ -148,6 +155,9 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
   heartbeat, because those two bodies are read tolerantly: the Studio drops
   details it does not know, and never refuses the call. So the worker and the
   Studio can be updated one after the other. `complete` stays strict.
+- `site` is the name of the site an agent reads, never the address of the page
+  or its text (NFR-5). `pages` counts the pages it read. Both live in `job_run`
+  and are gone when the attempt ends.
 - `percent` is sent only where it is measured, which is the render. No other
   phase has one.
 - On a `409` the worker kills the process group of the tool it runs (agent
@@ -365,7 +375,7 @@ Every scene exports:
 | `channel_reference` | `asset_id` (its `reference` asset, deleted with it), `channel_id`, `name`, `measures jsonb null` (numbers only)                                                                                                                                                                                                                                                                      |
 | `style_run`         | `id`, `channel_id`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb` (the asset ids and the agent order), `guide jsonb`, `failure jsonb`, `decision null (used\|dismissed)`                                                                                                                                                                               |
 | `worker`            | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                                                                                                                                              |
-| `job_run`           | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null`, `take_id null`, `style_run_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                                                                                                         |
+| `job_run`           | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null`, `take_id null`, `style_run_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `site null`, `pages null`, `took_over_from null`, `started_at`, `seen_at`                                                                                       |
 | `event`             | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` and `cleared_at null` (notifications only)                                                                                                                                                         |
 | pg-boss schema      | Managed by pg-boss; job payload = `{stepId, stepVersion}`, `{scanId}` for a trend scan, `{takeId}` for a voice test, or `{styleRunId}` for a STYLE.md                                                                                                                                                                                                                                |
 

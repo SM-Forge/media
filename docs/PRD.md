@@ -127,7 +127,9 @@ for it where §6 says so; do not build for it.
   - Approving with open comments asks for a confirmation first.
 - **FR-PL-10** MUST (v1.2): show what a running job is doing: its phase and
   the elapsed time. Show a percentage only when it is measured, never an
-  invented one. The owner can cancel a running job.
+  invented one. The owner can cancel a running job. The page of a step that is
+  being made shows a scene of it, with the agent at work; it says only what
+  the worker reported, and stands still for who asks for less motion.
 
 ### 3.4 Topic and research — Release v1 (FR-TP-2 is v1.1)
 

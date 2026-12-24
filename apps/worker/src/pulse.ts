@@ -5,7 +5,7 @@ const PERCENT_EVERY_MS = 2_000;
 
 /**
  * A job's heartbeats, with what it is doing (TRD §4.2, FR-PL-10): one every
- * `everyMs`, and one at once when the phase or the agent changes. They are
+ * `everyMs`, and one at once when the phase, the agent or the page changes. They are
  * sent one at a time, so an older report never replaces a newer one.
  */
 export class Pulse {
@@ -29,6 +29,8 @@ export class Pulse {
     if (
       last?.phase !== next.phase ||
       last.agent !== next.agent ||
+      last.site !== next.site ||
+      last.pages !== next.pages ||
       Date.now() - this.sentAt >= PERCENT_EVERY_MS
     )
       void this.beat();

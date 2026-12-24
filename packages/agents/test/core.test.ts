@@ -32,6 +32,27 @@ describe("execProcess", () => {
       timedOut: false,
     });
   });
+  test("tells each line as it comes, whole, also when a letter is cut in two", async () => {
+    const lines: [string, number][] = [];
+    const r = await execProcess({
+      command: process.execPath,
+      args: [
+        "-e",
+        `const b = Buffer.from("é one\\ntwo\\n");
+         process.stdout.write(b.subarray(0, 1));
+         setTimeout(() => process.stdout.write(b.subarray(1)), 50);
+         setTimeout(() => process.stdout.write("last"), 400);`,
+      ],
+      stdin: "",
+      cwd: process.cwd(),
+      timeoutMs: 10_000,
+      env: cliEnv(),
+      onLine: (line) => lines.push([line, Date.now()]),
+    });
+    expect(lines.map(([line]) => line)).toEqual(["é one", "two", "last"]);
+    expect(r.stdout).toBe("é one\ntwo\nlast");
+    expect(lines[2]![1] - lines[0]![1]).toBeGreaterThan(200);
+  });
   test("kills the process group on timeout", async () => {
     const r = await execProcess({
       command: process.execPath,
@@ -214,19 +235,24 @@ describe("runWithFallback (TRD §4.1)", () => {
     });
     expect(codex.runs).toBe(0);
   });
-  test("a usage limit falls back to the next agent", async () => {
+  test("a usage limit falls back to the next agent, which knows whom it replaces", async () => {
     const claude = runner("claude-cli", { ok: false, reason: "usage_limit" });
     const codex = runner("codex-cli", { ok: true, output: "y", durationMs: 1 });
+    const started: unknown[] = [];
     expect(
       await runWithFallback(
         ["claude-cli", "codex-cli"],
         { "claude-cli": claude, "codex-cli": codex },
-        task,
+        { ...task, onAgent: (agent, after) => started.push([agent, after]) },
       ),
     ).toMatchObject({
       ok: true,
       agent: "codex-cli",
     });
+    expect(started).toEqual([
+      ["claude-cli", undefined],
+      ["codex-cli", "claude-cli"],
+    ]);
   });
   test("the channel's order is respected", async () => {
     const claude = runner("claude-cli", {

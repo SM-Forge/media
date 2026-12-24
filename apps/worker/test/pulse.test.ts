@@ -43,3 +43,25 @@ test("a new percentage goes out every 2 s; without news every interval", async (
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toHaveLength(5);
 });
+
+test("another page goes out at once", async () => {
+  const sent: (JobProgress | undefined)[] = [];
+  const pulse = new Pulse(10_000, async (p) => {
+    sent.push(p);
+  });
+  for (const [site, pages] of [
+    ["git-scm.com", 1],
+    ["kernel.org", 2],
+    ["kernel.org", 2],
+    ["kernel.org", 3],
+  ] as const) {
+    pulse.report({ phase: "reading", site, pages });
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(sent.map((p) => [p!.site, p!.pages])).toEqual([
+    ["git-scm.com", 1],
+    ["kernel.org", 2],
+    ["kernel.org", 3],
+  ]);
+  pulse.stop();
+});

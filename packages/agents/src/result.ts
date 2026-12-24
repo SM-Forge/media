@@ -23,7 +23,8 @@ export function processFailure<T>(
       detail: `no result after ${timeoutMs} ms`,
     };
   if (!failed) return undefined;
-  // Only a failed run is checked: a valid script may well talk about "rate limits".
+  // Only a failed run is checked, and only what the CLI itself says in it: a
+  // valid script or a page it read may well talk about "rate limits".
   const limit = detectUsageLimit(`${r.stdout}\n${r.stderr}`);
   if (limit) return { ok: false, reason: "usage_limit", agent, ...limit };
   return undefined;
@@ -51,6 +52,21 @@ export function validated<T>(
     return { ok: false, reason: "invalid_output", agent, detail: clip(issues) };
   }
   return { ok: true, output: parsed.data, agent, durationMs };
+}
+
+/** The lines a CLI says itself, out of a stream of events: `mine` picks among those. */
+export function ownWords(
+  stdout: string,
+  mine: (event: { type?: unknown }) => boolean,
+): string {
+  return stdout
+    .split("\n")
+    .filter((line) => {
+      const event = tryJson(line);
+      return !event || typeof event !== "object" || mine(event);
+    })
+    .join("\n")
+    .trim();
 }
 
 export function tryJson(text: string): unknown {

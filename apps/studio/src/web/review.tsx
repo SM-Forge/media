@@ -28,15 +28,10 @@ import { Details, MODE_LABELS, modeOf } from "./details.js";
 import { Editor, pretty } from "./editors.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
-import { JobLine, useJobs } from "./jobs.js";
 import { useKeys } from "./keys.js";
-import {
-  AGENT_LABELS,
-  FAILURE_LABELS,
-  STEP_ICONS,
-  STEP_STATUS_LABELS,
-} from "./labels.js";
+import { AGENT_LABELS, STEP_ICONS, STEP_STATUS_LABELS } from "./labels.js";
 import { moment, REFRESH_MS } from "./live.js";
+import { hasFace, Making, StepFace } from "./making.js";
 import { Playback } from "./playback.js";
 import { useRemembered } from "./player.js";
 import { PublishPack } from "./publish-pack.js";
@@ -196,6 +191,7 @@ function Review({ video }: { video: VideoDetail }) {
                 video={video}
                 kind={k}
                 step={versions.get(k)![0]}
+                channel={channel.data}
                 mode={mode(k)?.mode}
                 selected={k === kind}
               />
@@ -278,12 +274,14 @@ function RailStep({
   video,
   kind,
   step,
+  channel,
   mode,
   selected,
 }: {
   video: VideoDetail;
   kind: StepKind;
   step: Step | undefined;
+  channel: Channel | undefined;
   mode: Mode | undefined;
   selected: boolean;
 }) {
@@ -299,10 +297,14 @@ function RailStep({
       title={`${STEP_LABELS[kind]}: ${says}`}
     >
       <span className="node">
-        <Icon
-          name={(step && STATUS_ICONS[step.status]) ?? STEP_ICONS[kind]}
-          size={11}
-        />
+        {step && hasFace(step) ? (
+          <StepFace step={step} channel={channel} />
+        ) : (
+          <Icon
+            name={(step && STATUS_ICONS[step.status]) ?? STEP_ICONS[kind]}
+            size={11}
+          />
+        )}
       </span>
       <span className="step-name">
         <b>{STEP_LABELS[kind]}</b>
@@ -928,35 +930,7 @@ function StepBody({
   hook: number;
   onHook: ((hook: number) => void) | undefined;
 }) {
-  const jobs = useJobs((j) => j.stepId === step.id);
-  if (step.status === "failed" && step.output === null)
-    return (
-      <EmptyState
-        icon="alert"
-        title={
-          step.failure
-            ? `It stopped: ${FAILURE_LABELS[step.failure.reason]}`
-            : "It failed"
-        }
-        action={step.failure && <pre>{step.failure.detail}</pre>}
-      />
-    );
-  if (step.output === null)
-    return (
-      <EmptyState
-        icon={STEP_ICONS[step.kind]}
-        title={
-          step.status === "paused_usage_limit"
-            ? "Paused"
-            : `The ${nameOf(step.kind)} is being made`
-        }
-        action={jobs.map((j) => (
-          <JobLine key={j.stepId} job={j} />
-        ))}
-      >
-        This page follows it by itself.
-      </EmptyState>
-    );
+  if (step.output === null) return <Making step={step} channel={channel} />;
   return (
     <>
       {step.status === "stale" && (
