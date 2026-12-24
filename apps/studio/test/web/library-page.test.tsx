@@ -166,11 +166,11 @@ test("deletes an item after a confirmation", async () => {
   await until(() => expect(rows()).toHaveLength(2));
   const del = () =>
     document.querySelector('[aria-label="Delete prompt hook@1"]');
-  window.confirm = () => false;
   await click(del());
+  await click(button("Cancel"));
   expect(rows()).toHaveLength(2);
-  window.confirm = () => true;
   await click(del());
+  await click(button("Delete the item"));
   await until(() => expect(rows()).toHaveLength(1));
   await until(() =>
     expect(rows()[0]).toEqual(["prompt hook@2 in use", "global", "own"]),

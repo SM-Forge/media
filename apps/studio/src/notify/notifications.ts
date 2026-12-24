@@ -1,4 +1,4 @@
-import { STEP_LABELS, type StepKind } from "@media/schema";
+import { PRODUCT_NAME, STEP_LABELS, type StepKind } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { video } from "../db/schema.js";
@@ -61,7 +61,7 @@ export function messageFor(
 
 /** The `notify-test` message (V1-28b): proves the bot reaches the owner's chat. */
 export function testMessage(studioUrl: string): string {
-  return `🔔 Media Studio test message: notifications reach this chat.\n${studioUrl.replace(/\/+$/, "")}/`;
+  return `🔔 ${PRODUCT_NAME} test message: notifications reach this chat.\n${studioUrl.replace(/\/+$/, "")}/`;
 }
 
 export interface TelegramConfig {

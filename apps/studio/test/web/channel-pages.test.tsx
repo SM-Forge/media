@@ -20,6 +20,7 @@ import {
   choose,
   cleanup,
   click,
+  dialog,
   field,
   heading,
   link,
@@ -315,13 +316,27 @@ describe("existing channel", () => {
     await click(button("Archive"));
     await until(() => expect(button("Delete")).toBeTruthy());
 
-    window.confirm = () => false;
     await click(button("Delete"));
-    expect(location()).toBe(`/channels/${c.id}`);
-    window.confirm = () => true;
+    expect(dialog()?.textContent).toContain("Delete Channel short-lived?");
+    await click(button("Cancel"));
+    expect(dialog()).toBeNull();
+    expect((await api.channel(c.id)).id).toBe(c.id);
     await click(button("Delete"));
+    await click(button("Delete the channel"));
     await until(() => expect(location()).toBe("/channels"));
     await expect(api.channel(c.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  test("an archive can be undone from its message", async () => {
+    const c = await api.createChannel(settings("undo-archive"));
+    await render(api, `/channels/${c.id}`);
+    await until(() => expect(button("Archive")).toBeTruthy());
+    await click(button("Archive"));
+    await until(() => expect(text()).toContain("Channel archived"));
+    await click(button("Undo"));
+    await until(() => expect(text()).toContain("Channel restored"));
+    await until(() => expect(heading()).toBe("Channel undo-archive"));
+    expect((await api.channel(c.id)).archivedAt).toBeNull();
   });
 
   test("a delete the Studio refuses is explained", async () => {
@@ -336,8 +351,8 @@ describe("existing channel", () => {
     });
     await render(api, `/channels/${c.id}`);
     await until(() => expect(button("Delete")).toBeTruthy());
-    window.confirm = () => true;
     await click(button("Delete"));
+    await click(button("Delete the channel"));
     await until(() =>
       expect(alert()).toBe("the channel has videos: keep it archived"),
     );

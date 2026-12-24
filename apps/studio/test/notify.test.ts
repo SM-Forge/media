@@ -77,7 +77,7 @@ describe("messages (FR-NT-1)", () => {
 
   test("the notify-test message links to the Studio (V1-28b)", () => {
     expect(testMessage(`${URL_}/`)).toBe(
-      `🔔 Media Studio test message: notifications reach this chat.\n${URL_}/`,
+      `🔔 SM Forge Media test message: notifications reach this chat.\n${URL_}/`,
     );
   });
 });

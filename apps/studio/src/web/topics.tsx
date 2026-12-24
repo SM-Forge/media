@@ -8,6 +8,7 @@ import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { QueryState } from "./status.js";
+import { EmptyState, PageHead } from "./ui.js";
 
 const route = getRouteApi("/topics");
 
@@ -39,7 +40,12 @@ function sourceName(source: TopicSource): string {
 
 /** What the latest scan is doing, in one line, and the sources that did not answer. */
 function ScanState({ scan }: { scan: TrendScanSummary | null }) {
-  if (!scan) return <p>No scan yet: start one, or wait for the daily scan.</p>;
+  if (!scan)
+    return (
+      <EmptyState icon="radar" title="No scan yet">
+        Start one with “Scan now”, or wait for the daily scan.
+      </EmptyState>
+    );
   if (scan.status === "queued")
     return <p aria-busy="true">Scan queued: waiting for the worker…</p>;
   if (scan.status === "running")
@@ -126,12 +132,22 @@ function TopicItem({
             Open its video
           </Link>
         ) : (
-          <button type="button" disabled={busy} onClick={onVideo}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={onVideo}
+          >
             Make a video
           </button>
         )}
         {topic.status === "new" && (
-          <button type="button" disabled={busy} onClick={onDismiss}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={onDismiss}
+          >
             Dismiss
           </button>
         )}
@@ -191,11 +207,15 @@ export function TopicsPage() {
 
   return (
     <section>
-      <h1>Topics</h1>
-      <p className="actions">
+      <PageHead title="Topics">
+        Ideas found in the channel&apos;s sources, scored for its audience once
+        a day. Make a video from one, or dismiss it.
+      </PageHead>
+      <div className="toolbar actions">
         <label>
           Channel{" "}
           <select
+            className="input"
             value={channelId ?? ""}
             onChange={(e) =>
               void navigate({
@@ -213,24 +233,38 @@ export function TopicsPage() {
         </label>
         <button
           type="button"
+          className="btn primary"
           disabled={!channelId || scanning || scan.isPending}
           onClick={() => scan.mutate()}
         >
           {scanning ? "Scanning…" : "Scan now"}
         </button>
         {channelId && (
-          <Link to="/channels/$channelId" params={{ channelId }}>
+          <Link
+            className="btn ghost"
+            to="/channels/$channelId"
+            params={{ channelId }}
+          >
             Sources and brief
           </Link>
         )}
-      </p>
+      </div>
       <QueryState
         pending={
           channels.isPending || (channelId !== undefined && topics.isPending)
         }
         error={channels.error ?? topics.error}
+        retry={() => {
+          void channels.refetch();
+          if (channelId) void topics.refetch();
+        }}
       />
-      {channels.data?.length === 0 && <p>No channels yet.</p>}
+      {channels.data?.length === 0 && (
+        <EmptyState icon="broadcast" title="No channels yet.">
+          Topics are found for a channel.{" "}
+          <Link to="/channels/new">Create one</Link> first.
+        </EmptyState>
+      )}
       <Problems error={scan.error ?? dismiss.error ?? video.error} />
       {topics.data && (
         <>

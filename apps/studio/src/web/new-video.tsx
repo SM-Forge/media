@@ -1,8 +1,11 @@
-import type { ChannelSummary, TopicInput } from "@media/schema";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TopicInput } from "@media/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { QueryState } from "./status.js";
+import { useUi } from "./ui.js";
 
 type TopicType = TopicInput["type"];
 
@@ -20,17 +23,24 @@ function topicOf(type: TopicType, value: string): TopicInput {
 
 /**
  * PRD FR-TP-1: a manual topic, as free text, a URL or an app repository
- * (an https:// URL read on the web, or a local clone read-only).
+ * (an https:// URL read on the web, or a local clone read-only). The dialog
+ * opens from every page.
  */
 export function NewVideo({
-  channels,
   channelId,
+  onClose,
 }: {
-  channels: ChannelSummary[];
   channelId?: string | undefined;
+  onClose: () => void;
 }) {
   const api = useApi();
+  const navigate = useNavigate();
+  const { toast } = useUi();
   const queryClient = useQueryClient();
+  const channels = useQuery({
+    queryKey: ["channels", "live"],
+    queryFn: () => api.channels(),
+  });
   const [channel, setChannel] = useState(channelId ?? "");
   const [type, setType] = useState<TopicType>("text");
   const [value, setValue] = useState("");
@@ -42,13 +52,23 @@ export function NewVideo({
         title: title.trim(),
         topic: topicOf(type, value),
       }),
-    onSuccess: async () => {
+    onSuccess: async (video) => {
+      onClose();
+      toast({
+        text: "Started: research is queued.",
+        detail: video.title,
+        action: {
+          label: "Open it",
+          run: () =>
+            void navigate({
+              to: "/videos/$videoId",
+              params: { videoId: video.id },
+            }),
+        },
+      });
       await queryClient.invalidateQueries({ queryKey: ["videos"] });
-      setValue("");
-      setTitle("");
     },
   });
-  const live = channels.filter((c) => !c.archivedAt);
 
   return (
     <form
@@ -58,17 +78,35 @@ export function NewVideo({
       }}
       noValidate
     >
-      <fieldset>
-        <legend>New video</legend>
+      <div className="modal-body">
+        <h2 id="new-video">New video</h2>
+        <p className="muted">
+          Give it a topic. The research starts at once, then each step waits for
+          your review, unless its mode is auto.
+        </p>
+        <QueryState
+          pending={channels.isPending}
+          error={channels.error}
+          retry={channels.refetch}
+        />
+        {channels.data?.length === 0 && (
+          <p>
+            A video belongs to a channel.{" "}
+            <Link to="/channels/new" onClick={onClose}>
+              Create your first channel
+            </Link>
+          </p>
+        )}
         <label className="field">
           <span>Channel</span>
           <select
             name="channel"
+            data-autofocus={!channelId || undefined}
             value={channel}
             onChange={(e) => setChannel(e.target.value)}
           >
             <option value="">Choose a channel</option>
-            {live.map((c) => (
+            {channels.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -92,6 +130,7 @@ export function NewVideo({
           {type === "text" ? (
             <textarea
               name="topic"
+              data-autofocus={channelId || undefined}
               rows={2}
               value={value}
               onChange={(e) => setValue(e.target.value)}
@@ -114,11 +153,19 @@ export function NewVideo({
           />
         </label>
         <Problems error={start.error} />
-        {start.isSuccess && <p role="status">Started: research is queued.</p>}
-        <button type="submit" disabled={start.isPending}>
+      </div>
+      <div className="modal-foot">
+        <button type="button" className="btn ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={start.isPending || !channels.data?.length}
+        >
           Start video
         </button>
-      </fieldset>
+      </div>
     </form>
   );
 }

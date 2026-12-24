@@ -3,6 +3,7 @@ import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useApi } from "./api.js";
 import { PLATFORM_LABELS, Problems } from "./channel-form.js";
 import { QueryState } from "./status.js";
+import { EmptyState, PageHead } from "./ui.js";
 
 const route = getRouteApi("/channels");
 
@@ -27,9 +28,18 @@ export function ChannelsPage() {
   });
   return (
     <section>
-      <h1>Channels</h1>
-      <p className="actions">
-        <Link to="/channels/new">New channel</Link>
+      <PageHead
+        title="Channels"
+        actions={
+          <Link className="btn primary" to="/channels/new">
+            New channel
+          </Link>
+        }
+      >
+        Each channel has its own look, voice, language and topics. Open one to
+        change it, or create one to start making videos for it.
+      </PageHead>
+      <div className="toolbar">
         <label>
           Import a channel{" "}
           <input
@@ -57,10 +67,20 @@ export function ChannelsPage() {
           />
           Show archived
         </label>
-      </p>
+      </div>
       <Problems error={restore.error} />
-      <QueryState pending={channels.isPending} error={channels.error} />
-      {channels.data?.length === 0 && <p>No channels yet.</p>}
+      <QueryState
+        pending={channels.isPending}
+        error={channels.error}
+        retry={channels.refetch}
+      />
+      {channels.data?.length === 0 && (
+        <EmptyState icon="broadcast" title="No channels yet.">
+          A channel holds the brand, the voice and the rules of its videos.
+          Start with <Link to="/channels/new">your first channel</Link>, or
+          import one you exported.
+        </EmptyState>
+      )}
       {channels.data && channels.data.length > 0 && (
         <table>
           <thead>

@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import { createApi } from "./api.js";
 import { App } from "./app.js";
 import { loadSceneFonts } from "./fonts.js";
+import { startTheme } from "./theme.js";
 import "./styles.css";
 
+startTheme();
 loadSceneFonts();
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

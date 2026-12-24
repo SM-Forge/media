@@ -1,7 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApi } from "./api.js";
-import { Problems } from "./channel-form.js";
+import { useGlobalAuto } from "./global-auto.js";
 import { QueryState } from "./status.js";
+import { PageHead } from "./ui.js";
 
 /**
  * PRD FR-PL-5: global auto. On, every step is approved as soon as its job
@@ -9,18 +8,19 @@ import { QueryState } from "./status.js";
  * (FR-PL-4); the owner still gets the done video and its pack.
  */
 export function SettingsPage() {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
-  const save = useMutation({
-    mutationFn: (globalAuto: boolean) => api.updateSettings({ globalAuto }),
-    onSuccess: (saved) => queryClient.setQueryData(["settings"], saved),
-  });
+  const { settings, pending, set } = useGlobalAuto();
   const s = settings.data;
   return (
     <section>
-      <h1>Settings</h1>
-      <QueryState pending={settings.isPending} error={settings.error} />
+      <PageHead title="Settings">
+        What applies to the whole studio. A channel&apos;s own settings are on
+        its page.
+      </PageHead>
+      <QueryState
+        pending={settings.isPending}
+        error={settings.error}
+        retry={settings.refetch}
+      />
       {s && (
         <fieldset>
           <legend>Pipeline</legend>
@@ -29,8 +29,8 @@ export function SettingsPage() {
               type="checkbox"
               name="globalAuto"
               checked={s.globalAuto}
-              disabled={save.isPending}
-              onChange={(e) => save.mutate(e.target.checked)}
+              disabled={pending}
+              onChange={(e) => set(e.target.checked)}
             />
             <span>
               Global auto: run every step through the publish pack with no gate
@@ -41,7 +41,6 @@ export function SettingsPage() {
               ? "On: each step is approved as soon as its job completes, for every channel. A gate that is already open stays open."
               : "Off: each step follows its own mode, then its channel's default, then manual."}
           </p>
-          <Problems error={save.error} />
         </fieldset>
       )}
     </section>

@@ -64,7 +64,7 @@ const options = (name: string) =>
 
 test("a text topic starts a video and queues its research", async () => {
   await render(api, "/videos");
-  await until(() => expect(text()).toContain("New video"));
+  await click(button("New video"));
   await until(() =>
     expect(options("channel")).toEqual(["Choose a channel", "Video Page"]),
   );
@@ -88,6 +88,7 @@ test("a text topic starts a video and queues its research", async () => {
 
 test("an app promo needs an absolute repository path: the Studio's reason is shown", async () => {
   await render(api, `/videos?channel=${channelId}`);
+  await click(button("New video"));
   await until(() =>
     expect(field<HTMLSelectElement>("channel").value).toBe(channelId),
   );
@@ -110,6 +111,7 @@ test("an app promo needs an absolute repository path: the Studio's reason is sho
 
 test("a URL topic is sent as a URL", async () => {
   await render(api, `/videos?channel=${channelId}`);
+  await click(button("New video"));
   await until(() =>
     expect(field<HTMLSelectElement>("channel").value).toBe(channelId),
   );

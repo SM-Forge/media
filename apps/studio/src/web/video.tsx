@@ -21,6 +21,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { PublishPack } from "./publish-pack.js";
 import { QueryState } from "./status.js";
+import { PageHead, useUi } from "./ui.js";
 
 const route = getRouteApi("/videos/$videoId");
 
@@ -76,6 +77,29 @@ function rationaleOf(s: Step): string | null {
   return typeof fromOutput === "string" ? fromOutput : s.rationale;
 }
 
+/** FR-UI-2: what is happening, and what the owner does next. */
+function whatNow(video: VideoDetail, steps: Step[]): string {
+  if (video.status === "done")
+    return "Finished: its files and texts are below, ready to publish.";
+  if (video.status === "rejected")
+    return "You rejected this video: nothing more runs for it.";
+  const at = (...statuses: Step["status"][]) => {
+    const step = steps.find((s) => statuses.includes(s.status));
+    return step && STEP_LABELS[step.kind].toLowerCase();
+  };
+  const failed = at("failed");
+  if (failed) return `The ${failed} failed: read why below, then retry it.`;
+  const waiting = at("waiting_owner");
+  if (waiting) return `It is your turn: check the ${waiting} below and decide.`;
+  const paused = at("paused_usage_limit");
+  if (paused)
+    return `The ${paused} is paused: every agent reached its usage limit. It resumes by itself.`;
+  const running = at("running", "pending");
+  if (running)
+    return `The ${running} is being made. This page updates by itself.`;
+  return "Nothing is running right now.";
+}
+
 export function VideoPage() {
   const api = useApi();
   const { videoId } = route.useParams();
@@ -102,8 +126,12 @@ export function VideoPage() {
 
   return (
     <section>
-      <h1>{v?.title ?? "Video"}</h1>
-      <QueryState pending={video.isPending} error={video.error} />
+      <PageHead title={v?.title ?? "Video"}>{v && whatNow(v, steps)}</PageHead>
+      <QueryState
+        pending={video.isPending}
+        error={video.error}
+        retry={video.refetch}
+      />
       {v && (
         <>
           <p>
@@ -127,11 +155,16 @@ export function VideoPage() {
                 <tr key={s.id}>
                   <td>{STEP_LABELS[s.kind]}</td>
                   <td>v{s.version}</td>
-                  <td>{STEP_STATUS_LABELS[s.status]}</td>
+                  <td>
+                    <span className={`status status-${s.status}`}>
+                      {STEP_STATUS_LABELS[s.status]}
+                    </span>
+                  </td>
                   <td>
                     {open && s.status === "approved" && hasJob(s.kind) && (
                       <button
                         type="button"
+                        className="btn"
                         aria-label={`Revise the ${STEP_LABELS[s.kind].toLowerCase()}`}
                         onClick={() => setRevising(s.id)}
                       >
@@ -202,6 +235,7 @@ function Gate({
   const revising = onClose !== undefined;
   const api = useApi();
   const queryClient = useQueryClient();
+  const { confirm } = useUi();
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState(() => pretty(step.output));
   const [comment, setComment] = useState("");
@@ -232,6 +266,15 @@ function Gate({
   });
   const rationale = rationaleOf(step);
 
+  const askToReject = async () => {
+    const yes = await confirm({
+      title: "Reject this video?",
+      body: "It stops here for good. Its steps stay readable, and you can start a new video on the same topic.",
+      confirm: "Yes, reject it",
+      danger: true,
+    });
+    if (yes) act.mutate({ action: "reject", reason: reason.trim() || null });
+  };
   const saveEdit = () => {
     let output: unknown;
     try {
@@ -357,10 +400,19 @@ function Gate({
       <div className="actions">
         {editing ? (
           <>
-            <button type="button" onClick={saveEdit} disabled={act.isPending}>
+            <button
+              type="button"
+              className="btn"
+              onClick={saveEdit}
+              disabled={act.isPending}
+            >
               Save edit
             </button>
-            <button type="button" onClick={() => setEditing(false)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setEditing(false)}
+            >
               Cancel
             </button>
           </>
@@ -369,6 +421,7 @@ function Gate({
             {!revising && (
               <button
                 type="button"
+                className="btn primary"
                 onClick={() =>
                   act.mutate(
                     script && hook !== script.chosenHook
@@ -384,6 +437,7 @@ function Gate({
             {revising && script && hook !== script.chosenHook && (
               <button
                 type="button"
+                className="btn"
                 onClick={() =>
                   act.mutate({ action: "edit", output: withHook(script, hook) })
                 }
@@ -393,12 +447,16 @@ function Gate({
               </button>
             )}
             {hasJob(step.kind) && isEditable(step.kind) && (
-              <button type="button" onClick={() => setEditing(true)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setEditing(true)}
+              >
                 Edit
               </button>
             )}
             {revising && (
-              <button type="button" onClick={onClose}>
+              <button type="button" className="btn" onClick={onClose}>
                 Close
               </button>
             )}
@@ -419,6 +477,7 @@ function Gate({
           </label>
           <button
             type="button"
+            className="btn"
             onClick={() => act.mutate({ action: "regenerate", comment })}
             disabled={act.isPending}
           >
@@ -455,10 +514,8 @@ function Gate({
           </label>
           <button
             type="button"
-            className="danger"
-            onClick={() =>
-              act.mutate({ action: "reject", reason: reason.trim() || null })
-            }
+            className="btn danger"
+            onClick={() => void askToReject()}
             disabled={act.isPending}
           >
             Reject video
@@ -554,6 +611,7 @@ function Failed({ video, step }: { video: VideoDetail; step: Step }) {
       <Problems error={retry.error} />
       <button
         type="button"
+        className="btn"
         onClick={() => retry.mutate()}
         disabled={retry.isPending}
       >

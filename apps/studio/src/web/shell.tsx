@@ -1,0 +1,239 @@
+import { PRODUCT_NAME } from "@media/schema";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Link,
+  Outlet,
+  useLocation,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useApi } from "./api.js";
+import { useGlobalAuto } from "./global-auto.js";
+import { Icon } from "./icons.js";
+import { NewVideo } from "./new-video.js";
+import { PAGES } from "./pages.js";
+import { CommandPalette } from "./palette.js";
+import { setTheme, useTheme } from "./theme.js";
+import { Modal, usePageTitle } from "./ui.js";
+
+const ShellContext = createContext<{
+  newVideo: (channelId?: string) => void;
+} | null>(null);
+
+/** Opens the New video dialog from any page. */
+export function useShell() {
+  const shell = useContext(ShellContext);
+  if (!shell) throw new Error("useShell needs the <Layout>");
+  return shell;
+}
+
+function GlobalAuto() {
+  const { on, pending, set, settings } = useGlobalAuto();
+  const state = settings.isError
+    ? "Not available"
+    : on
+      ? "Every step passes its gate"
+      : "Each step follows its own mode";
+  return (
+    <div className={on ? "auto-row on" : "auto-row"}>
+      <Icon name="bolt" />
+      <div>
+        <b>Global auto</b>
+        <small>{state}</small>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        className="switch"
+        aria-label="Global auto"
+        aria-checked={on ?? false}
+        disabled={on === undefined || pending}
+        onClick={() => set(!on)}
+      />
+    </div>
+  );
+}
+
+function Sidebar({ onSearch }: { onSearch: () => void }) {
+  const api = useApi();
+  const { theme } = useTheme();
+  const channels = useQuery({
+    queryKey: ["channels", "live"],
+    queryFn: () => api.channels(),
+  });
+  const other = theme === "dark" ? "light" : "dark";
+  return (
+    <div className="sidebar">
+      <div className="workspace">
+        <span className="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </span>
+        <b>{PRODUCT_NAME}</b>
+      </div>
+      <button type="button" className="search-trigger" onClick={onSearch}>
+        <Icon name="search" size={13} />
+        <span>Search or run…</span>
+        <kbd>⌘K</kbd>
+      </button>
+      <nav className="nav" aria-label="Main">
+        {PAGES.map((p) => (
+          <Link
+            key={p.to}
+            to={p.to}
+            search={{}}
+            // A channel has its own entry below, so its page lights up that one.
+            activeOptions={{
+              exact: p.to === "/channels",
+              includeSearch: false,
+            }}
+          >
+            <Icon name={p.icon} />
+            <span>{p.label}</span>
+          </Link>
+        ))}
+      </nav>
+      <div className="nav-label">
+        <span>Your channels</span>
+        <Link
+          to="/channels/new"
+          className="btn ghost sm icon-only"
+          aria-label="New channel"
+          title="New channel"
+        >
+          <Icon name="plus" size={13} />
+        </Link>
+      </div>
+      <nav className="nav nav-channels" aria-label="Your channels">
+        {channels.data?.map((c) => (
+          <Link
+            key={c.id}
+            to="/channels/$channelId"
+            params={{ channelId: c.id }}
+          >
+            <span className="initial" aria-hidden="true">
+              {c.name.slice(0, 1)}
+            </span>
+            <span>{c.name}</span>
+            <span className="lang">{c.language}</span>
+          </Link>
+        ))}
+        {channels.data?.length === 0 && (
+          <p className="muted">Create one to start making videos.</p>
+        )}
+      </nav>
+      <div className="sidebar-foot">
+        <GlobalAuto />
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => setTheme(other)}
+        >
+          <Icon name={theme === "dark" ? "sun" : "moon"} size={13} />
+          {theme === "dark" ? "Light theme" : "Dark theme"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TopBar({ onNewVideo }: { onNewVideo: () => void }) {
+  const { pathname } = useLocation();
+  const title = usePageTitle();
+  const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
+  return (
+    <div className="topbar">
+      <nav className="crumbs" aria-label="Where you are">
+        {section && (
+          <>
+            <Link
+              to={section.to}
+              search={{}}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              {section.label}
+            </Link>
+            <Icon name="chevron" size={12} />
+          </>
+        )}
+        <span aria-current="page">{title}</span>
+      </nav>
+      <button type="button" className="btn sm" onClick={onNewVideo}>
+        <Icon name="plus" size={13} />
+        New video
+      </button>
+    </div>
+  );
+}
+
+export function Layout() {
+  const [palette, setPalette] = useState(false);
+  /** The channel the New video dialog starts with; null while it is closed. */
+  const [video, setVideo] = useState<{ channelId?: string } | null>(null);
+  const { pathname } = useLocation();
+  const here: { channelId?: string } = useParams({ strict: false });
+  const { channel }: { channel?: string } = useSearch({ strict: false });
+  const content = useRef<HTMLElement>(null);
+  const shell = useMemo(
+    () => ({
+      newVideo: (channelId?: string) =>
+        setVideo(channelId ? { channelId } : {}),
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      // Never over a dialog that waits for an answer.
+      if (!document.querySelector('[aria-modal="true"]')) setPalette(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  // The content scrolls, not the window: a new page starts at its top.
+  useEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [pathname]);
+
+  const newVideoHere = () => shell.newVideo(channel ?? here.channelId);
+  return (
+    <ShellContext.Provider value={shell}>
+      <a className="skip-link" href="#content">
+        Skip to the page
+      </a>
+      <div className="app">
+        <Sidebar onSearch={() => setPalette(true)} />
+        <div className="main">
+          <TopBar onNewVideo={newVideoHere} />
+          <main id="content" ref={content} tabIndex={-1}>
+            <div className="page">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+      </div>
+      {palette && (
+        <CommandPalette
+          onClose={() => setPalette(false)}
+          onNewVideo={newVideoHere}
+        />
+      )}
+      {video && (
+        <Modal labelledBy="new-video" onClose={() => setVideo(null)}>
+          <NewVideo {...video} onClose={() => setVideo(null)} />
+        </Modal>
+      )}
+    </ShellContext.Provider>
+  );
+}
