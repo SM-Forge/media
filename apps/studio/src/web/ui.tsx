@@ -360,7 +360,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly (readonly [T, string])[];
+  options: readonly (readonly [T, ReactNode])[];
   onChange: (value: T) => void;
 }) {
   return (

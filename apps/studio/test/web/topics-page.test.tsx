@@ -152,10 +152,12 @@ describe("Topics page", () => {
     ]);
     const first = items[0]!;
     expect(first.querySelector(".score")!.textContent).toBe("88");
-    expect(first.textContent).toContain("Why: Why Zellij layouts in a minute.");
-    expect(first.textContent).toContain(
-      "Angle: Angle Zellij layouts in a minute.",
-    );
+    expect(
+      [...first.querySelectorAll("dd")].map((dd) => dd.textContent),
+    ).toEqual([
+      "Why Zellij layouts in a minute.",
+      "Angle Zellij layouts in a minute.",
+    ]);
     expect(first.textContent).toContain(
       "Hacker News · 264 points, 12 comments",
     );
@@ -163,10 +165,41 @@ describe("Topics page", () => {
     expect(external.getAttribute("href")).toBe("https://example.org/zellij");
     expect(external.getAttribute("rel")).toBe("noopener noreferrer");
     expect(external.getAttribute("target")).toBe("_blank");
-    expect(text()).toContain("61 new items scored from Hacker News (25)");
+    expect(document.querySelector(".scanbar")!.textContent).toContain(
+      "61 new items scored",
+    );
+    expect(
+      [...document.querySelectorAll(".sources li")].map((li) => li.textContent),
+    ).toEqual(["Hacker News 25", 'YouTube "terminal tips" skipped']);
     expect(text()).toContain(
       'YouTube "terminal tips" skipped: YOUTUBE_API_KEY is not set on this worker',
     );
+  });
+
+  test("compact hides why and angle until asked, and is remembered", async () => {
+    const channelId = await newChannel("compact");
+    await finishedScan(channelId);
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(document.querySelectorAll("dl")).toHaveLength(2));
+    await click(button("Compact"));
+    expect(document.querySelectorAll("dl")).toHaveLength(0);
+    const more = document.querySelector(
+      '[aria-label="Why and angle of Zellij layouts in a minute"]',
+    );
+    await click(more);
+    expect(document.querySelector("dl")!.textContent).toContain(
+      "Angle Zellij layouts in a minute.",
+    );
+    await click(more);
+    expect(document.querySelector("dl")).toBeNull();
+    await cleanup();
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() =>
+      expect(document.querySelectorAll(".topic")).toHaveLength(2),
+    );
+    expect(document.querySelector("dl")).toBeNull();
+    await click(button("Detailed"));
+    expect(document.querySelectorAll("dl")).toHaveLength(2);
   });
 
   test("dismiss keeps the topic, marked; make a video opens the new video", async () => {
@@ -255,7 +288,7 @@ describe("Topics page", () => {
     );
   });
 
-  test("the menu opens the first channel; the select switches channel", async () => {
+  test("the menu opens the first channel; the switch changes the channel", async () => {
     const other = await newChannel("switch");
     await render(api, "/channels");
     await until(() => expect(link("Topics")).toBeTruthy());

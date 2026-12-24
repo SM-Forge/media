@@ -129,7 +129,9 @@ describe("menu", () => {
       expect(text()).toContain("Topics are found for a channel"),
     );
     await click(link("Library"));
-    await until(() => expect(text()).toContain("No items yet."));
+    await until(() => expect(button("Music0")).toBeTruthy());
+    await click(button("Music0"));
+    await until(() => expect(text()).toContain("No music yet."));
     await click(link("Videos"));
     await until(() => expect(button("Make the first one")).toBeTruthy());
     await click(button("Make the first one"));
@@ -153,8 +155,10 @@ describe("global auto", () => {
     expect((await api.settings()).globalAuto).toBe(true);
     // The settings page shows the same state.
     expect(
-      document.querySelector<HTMLInputElement>('[name="globalAuto"]')!.checked,
-    ).toBe(true);
+      document
+        .querySelector('[name="globalAuto"]')!
+        .getAttribute("aria-checked"),
+    ).toBe("true");
     await click(button("Undo"));
     await until(() =>
       expect(autoSwitch().getAttribute("aria-checked")).toBe("false"),
@@ -231,7 +235,12 @@ describe("command palette", () => {
     await until(() => expect(heading()).toBe("Dev Shorts"));
     await openPalette();
     await type(search(), "git rebase");
-    await until(() => expect(options()).toEqual(["Git rebase"]));
+    await until(() =>
+      expect(options()).toEqual([
+        "Git rebase",
+        "Every video with “git rebase”",
+      ]),
+    );
     await click(document.querySelector('[role="option"]'));
     await until(() => expect(location()).toMatch(/^\/videos\/[0-9a-f-]{36}$/));
     await openPalette();

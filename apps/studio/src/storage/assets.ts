@@ -10,6 +10,8 @@ import { asset, settings } from "../db/schema.js";
 import { NotFoundError, RejectedError } from "../errors.js";
 import { PRESIGN_SECONDS, type ObjectStore } from "./object-store.js";
 
+/** TRD §9: what R2 stores for free. */
+export const STORAGE_LIMIT_BYTES = 10 * 10 ** 9;
 /** TRD §9: alert at 8 GB, 80 % of R2's 10 GB free tier. */
 export const CAPACITY_ALERT_BYTES = 8 * 10 ** 9;
 /** An upload that was never verified is forgotten after a day. */
@@ -121,13 +123,25 @@ export class AssetService {
       .where(inArray(asset.id, unique));
   }
 
-  /** Bytes held by verified assets, and whether the 8 GB alert applies. */
-  async capacity(): Promise<Capacity> {
-    const [row] = await this.db
-      .select({ bytes: sql<string>`coalesce(sum(${asset.bytes}), 0)` })
+  /** Bytes held by verified assets, per TTL class. */
+  async usage(): Promise<Record<TtlClass, number>> {
+    const rows = await this.db
+      .select({
+        ttlClass: asset.ttlClass,
+        bytes: sql<string>`sum(${asset.bytes})`,
+      })
       .from(asset)
-      .where(isNotNull(asset.verifiedAt));
-    const bytes = Number(row?.bytes ?? 0);
+      .where(isNotNull(asset.verifiedAt))
+      .groupBy(asset.ttlClass);
+    const usage = { keep: 0, "14d": 0, "60d": 0 };
+    for (const r of rows) usage[r.ttlClass] = Number(r.bytes);
+    return usage;
+  }
+
+  /** All of it, and whether the 8 GB alert applies. */
+  async capacity(): Promise<Capacity> {
+    const usage = await this.usage();
+    const bytes = usage.keep + usage["14d"] + usage["60d"];
     return { bytes, alert: bytes >= CAPACITY_ALERT_BYTES };
   }
 

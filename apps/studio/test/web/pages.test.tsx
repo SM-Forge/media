@@ -106,6 +106,13 @@ const rows = () =>
   [...container.querySelectorAll("tbody tr")].map((tr) =>
     [...tr.querySelectorAll("td")].map((td) => td.textContent),
   );
+/** Title, channel and status of each video. */
+const videoRows = () =>
+  [...container.querySelectorAll("tbody tr")].map((tr) => [
+    tr.querySelector("a")!.textContent,
+    tr.querySelectorAll("td")[1]!.textContent,
+    tr.querySelector(".status")!.textContent,
+  ]);
 const heading = () => container.querySelector("h1")?.textContent;
 const location = () => `${history.location.pathname}${history.location.search}`;
 
@@ -153,7 +160,7 @@ describe("channels page", () => {
     await click(link("Videos of Dev Shorts"));
     // The channel names load after the rows: wait for both.
     await until(() =>
-      expect(rows().map((r) => r.slice(0, 3))).toEqual([
+      expect(videoRows()).toEqual([
         ["Git bisect", "Dev Shorts", "Rejected"],
         ["Git rebase", "Dev Shorts", "In progress"],
       ]),
@@ -176,7 +183,7 @@ describe("videos page", () => {
     await render(seeded, "/videos");
     await until(() => expect(rows()).toHaveLength(4));
     await until(() => expect(rows()[0]![1]).toBe("Smoke test"));
-    expect(rows().map((r) => r.slice(0, 3))).toEqual([
+    expect(videoRows()).toEqual([
       ["Smoke", "Smoke test", "In progress"],
       ["Git bisect", "Dev Shorts", "Rejected"],
       ["Git en français", "Chaîne FR", "Done"],
@@ -184,7 +191,7 @@ describe("videos page", () => {
     ]);
     const time = container.querySelector("time")!;
     expect(time.getAttribute("datetime")).toBe("2026-12-20T10:04:00.000Z");
-    expect(time.textContent).toMatch(/20 Dec 2026/);
+    expect(time.textContent).toMatch(/20 December, /);
     expect(link("Videos")?.getAttribute("aria-current")).toBe("page");
   });
 
@@ -201,7 +208,7 @@ describe("videos page", () => {
     ]);
     await choose(select, seed.chaine.id);
     await until(() => expect(rows()).toHaveLength(1));
-    expect(rows()[0]![0]).toBe("Git en français");
+    expect(videoRows()[0]![0]).toBe("Git en français");
     expect(location()).toBe(`/videos?channel=${seed.chaine.id}`);
     await choose(select, "");
     await until(() => expect(rows()).toHaveLength(4));

@@ -35,6 +35,7 @@ describe("GET /api/channels", () => {
       platforms: ["youtube_shorts"],
       archivedAt: null,
       voiceVersionId: null,
+      palette: seed.chaine.brandKit.palette,
     });
   });
 
