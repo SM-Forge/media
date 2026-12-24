@@ -1,6 +1,6 @@
 import { PRODUCT_NAME, type Setup } from "@media/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
@@ -134,55 +134,51 @@ export function SampleBanner() {
 
 /* ── The checklist ── */
 
+/** What the Studio says is done, where to do it, and the words. */
 const CHECKLIST = [
-  {
-    done: "channel",
-    title: "Create a channel",
-    detail: "Its look, language and platforms",
-    to: "/channels/new",
-  },
-  {
-    done: "worker",
-    title: "Connect a worker",
-    detail: "The program that makes the videos on your Mac",
-    to: "/settings",
-  },
-  {
-    done: "voice",
-    title: "Choose its voice",
-    detail: "Clone yours, or tune a ready-made one",
-    to: "/voices",
-  },
-  {
-    done: "avatar",
-    title: "Design its avatar",
-    detail: "The face that speaks in the videos",
-    to: "/avatars",
-  },
-  {
-    done: "telegram",
-    title: "Link Telegram",
-    detail: "A message when something waits for you",
-    to: "/settings",
-  },
-  {
-    done: "video",
-    title: "Finish a first video",
-    detail: "From a topic to the finished file",
-    to: "/videos",
-  },
-  {
-    done: "posted",
-    title: "Post it",
-    detail: "Plan it in the calendar, then tick it",
-    to: "/calendar",
-  },
-] as const satisfies readonly {
-  done: keyof Setup;
-  title: string;
-  detail: string;
-  to: string;
-}[];
+  [
+    "channel",
+    "/channels/new",
+    "Create a channel",
+    "Its look, language and platforms",
+  ],
+  [
+    "worker",
+    "/settings",
+    "Connect a worker",
+    "The program that makes the videos on your Mac",
+  ],
+  [
+    "voice",
+    "/voices",
+    "Choose its voice",
+    "Clone yours, or tune a ready-made one",
+  ],
+  [
+    "avatar",
+    "/avatars",
+    "Design its avatar",
+    "The face that speaks in the videos",
+  ],
+  [
+    "telegram",
+    "/settings",
+    "Link Telegram",
+    "A message when something waits for you",
+  ],
+  [
+    "video",
+    "/videos",
+    "Finish a first video",
+    "From a topic to the finished file",
+  ],
+  ["posted", "/calendar", "Post it", "Plan it in the calendar, then tick it"],
+] as const satisfies readonly (readonly [
+  keyof Setup,
+  string,
+  string,
+  string,
+])[];
 
 export function Checklist({
   setup,
@@ -193,20 +189,20 @@ export function Checklist({
 }) {
   return (
     <ul className="setup-list">
-      {CHECKLIST.map((item) => (
-        <li key={item.done} className={setup[item.done] ? "done" : undefined}>
+      {CHECKLIST.map(([key, to, title, detail]) => (
+        <li key={key} className={setup[key] ? "done" : undefined}>
           <span className="tick">
-            {setup[item.done] && <Icon name="check" size={11} />}
+            {setup[key] && <Icon name="check" size={11} />}
           </span>
-          {setup[item.done] ? (
+          {setup[key] ? (
             <div>
-              <b>{item.title}</b>
+              <b>{title}</b>
               <small>Done</small>
             </div>
           ) : (
-            <Link to={item.to} onClick={onGo}>
-              <b>{item.title}</b>
-              <small>{item.detail}</small>
+            <Link to={to} onClick={onGo}>
+              <b>{title}</b>
+              <small>{detail}</small>
             </Link>
           )}
         </li>
@@ -215,7 +211,7 @@ export function Checklist({
   );
 }
 
-const doneOf = (setup: Setup) => CHECKLIST.filter((i) => setup[i.done]).length;
+const doneOf = (setup: Setup) => CHECKLIST.filter(([key]) => setup[key]).length;
 
 /** In the menu until everything is done, or the owner hides it. */
 export function SetupWidget() {
@@ -510,52 +506,60 @@ export function Welcome({
 
 /* ── The tour ── */
 
-const menu = (to: string) => `.nav a[href="${to}"]`;
+interface Stop {
+  /** The page shown behind, where the stop has one. */
+  to?: LinkProps["to"];
+  /** What it points at. */
+  at: string;
+  title: string;
+  text: string;
+}
 
-/** Each stop shows its page behind, where it has one. */
-const TOUR = [
-  {
-    to: "/inbox",
-    at: menu("/inbox"),
-    title: "The Inbox",
-    text: "Start here each day: what waits for you, what is running and what failed.",
-  },
-  {
-    to: "/topics",
-    at: menu("/topics"),
-    title: "Topics",
-    text: "Each day the Studio reads your sources and suggests topics. One click makes a video of one.",
-  },
-  {
-    to: "/videos",
-    at: menu("/videos"),
-    title: "Videos",
-    text: "Every video and the step it is at. Open one to read, hear or watch what each step made, then approve it or ask for a change.",
-  },
-  {
-    to: "/calendar",
-    at: menu("/calendar"),
-    title: "The calendar",
-    text: "Drag a finished video onto a day. You post it yourself: the files and texts are there, and a reminder comes in time.",
-  },
-  {
-    to: "/voices",
-    at: menu("/voices"),
-    title: "Voices",
-    text: "Clone your voice or pick a ready-made one, then change its pace and tone until it sounds right.",
-  },
-  {
-    to: "/avatars",
-    at: menu("/avatars"),
-    title: "Avatars",
-    text: "Design the face of each channel by hand, and see it speak before you approve it.",
-  },
-  {
-    to: "/channels",
-    at: menu("/channels"),
-    title: "Channels",
-    text: "The look, voice, language, sources and rules of each channel. Everything else follows them.",
-  },
+const PAGE_STOPS = [
+  [
+    "/inbox",
+    "The Inbox",
+    "Start here each day: what waits for you, what is running and what failed.",
+  ],
+  [
+    "/topics",
+    "Topics",
+    "Each day the Studio reads your sources and suggests topics. One click makes a video of one.",
+  ],
+  [
+    "/videos",
+    "Videos",
+    "Every video and the step it is at. Open one to read, hear or watch what each step made, then approve it or ask for a change.",
+  ],
+  [
+    "/calendar",
+    "The calendar",
+    "Drag a finished video onto a day. You post it yourself: the files and texts are there, and a reminder comes in time.",
+  ],
+  [
+    "/voices",
+    "Voices",
+    "Clone your voice or pick a ready-made one, then change its pace and tone until it sounds right.",
+  ],
+  [
+    "/avatars",
+    "Avatars",
+    "Design the face of each channel by hand, and see it speak before you approve it.",
+  ],
+  [
+    "/channels",
+    "Channels",
+    "The look, voice, language, sources and rules of each channel. Everything else follows them.",
+  ],
+] as const;
+
+const TOUR: readonly Stop[] = [
+  ...PAGE_STOPS.map(([to, title, text]) => ({
+    to,
+    at: `.nav a[href="${to}"]`,
+    title,
+    text,
+  })),
   {
     at: ".search-trigger",
     title: "Search and commands",
@@ -577,12 +581,7 @@ const TOUR = [
     title: "Help",
     text: "What each step does, every shortcut, and this tour again.",
   },
-] as const satisfies readonly {
-  to?: string;
-  at: string;
-  title: string;
-  text: string;
-}[];
+];
 
 /** Where the stop is on the screen; nothing on a screen without the menu. */
 function placeOf(at: string): CSSProperties | undefined {
@@ -613,20 +612,20 @@ function placeOf(at: string): CSSProperties | undefined {
 export function Tour({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [at, setAt] = useState(0);
-  const [place, setPlace] = useState(() => placeOf(TOUR[0].at));
+  const [place, setPlace] = useState(() => placeOf(TOUR[0]!.at));
   const stop = TOUR[at]!;
   const last = at === TOUR.length - 1;
   const go = useCallback(
     (to: number) => {
       const next = TOUR[to];
       if (!next) return;
-      if ("to" in next) void navigate({ to: next.to });
+      if (next.to) void navigate({ to: next.to });
       setAt(to);
       setPlace(placeOf(next.at));
     },
     [navigate],
   );
-  useEffect(() => void navigate({ to: TOUR[0].to }), [navigate]);
+  useEffect(() => void navigate({ to: PAGE_STOPS[0][0] }), [navigate]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") go(at + 1);
