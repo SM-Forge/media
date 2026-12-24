@@ -41,7 +41,10 @@ export function NewVideo({
     queryKey: ["channels", "live"],
     queryFn: () => api.channels(),
   });
-  const [channel, setChannel] = useState(channelId ?? "");
+  // Nothing runs in the sample workspace, so it is not a choice.
+  const own = channels.data?.filter((c) => !c.sample);
+  const [chosen, setChannel] = useState(channelId ?? "");
+  const channel = own?.some((c) => c.id === chosen) ? chosen : "";
   const [type, setType] = useState<TopicType>("text");
   const [value, setValue] = useState("");
   const [title, setTitle] = useState("");
@@ -89,7 +92,7 @@ export function NewVideo({
           error={channels.error}
           retry={channels.refetch}
         />
-        {channels.data?.length === 0 && (
+        {own?.length === 0 && (
           <p>
             A video belongs to a channel.{" "}
             <Link to="/channels/new" onClick={onClose}>
@@ -106,7 +109,7 @@ export function NewVideo({
             onChange={(e) => setChannel(e.target.value)}
           >
             <option value="">Choose a channel</option>
-            {channels.data?.map((c) => (
+            {own?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>

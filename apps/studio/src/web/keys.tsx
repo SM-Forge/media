@@ -93,6 +93,31 @@ const SHORTCUTS: [string, [string, string][]][] = [
   ],
 ];
 
+/** Every shortcut, by where it works. */
+export function ShortcutList() {
+  return (
+    <div className="shortcut-groups">
+      {SHORTCUTS.map(([group, rows]) => (
+        <section key={group}>
+          <h3>{group}</h3>
+          <dl>
+            {rows.map(([keys, what]) => (
+              <div key={keys}>
+                <dt>{what}</dt>
+                <dd>
+                  {keys.split(" ").map((k) => (
+                    <kbd key={k}>{k}</kbd>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Modal labelledBy="shortcuts" className="shortcuts" light onClose={onClose}>
@@ -109,25 +134,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-      <div className="shortcut-groups">
-        {SHORTCUTS.map(([group, rows]) => (
-          <section key={group}>
-            <h3>{group}</h3>
-            <dl>
-              {rows.map(([keys, what]) => (
-                <div key={keys}>
-                  <dt>{what}</dt>
-                  <dd>
-                    {keys.split(" ").map((k) => (
-                      <kbd key={k}>{k}</kbd>
-                    ))}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
-      </div>
+      <ShortcutList />
     </Modal>
   );
 }

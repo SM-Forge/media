@@ -20,6 +20,7 @@ import { ChannelPage } from "./channel.js";
 import { TAB_IDS, type Tab } from "./channel-draft.js";
 import { NewChannelPage } from "./channel-wizard.js";
 import { ChannelsPage } from "./channels.js";
+import { HelpPage } from "./help.js";
 import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
 import { VideoPage } from "./review.js";
@@ -220,6 +221,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const helpRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/help",
+  component: HelpPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   inboxRoute,
@@ -240,6 +247,7 @@ const routeTree = rootRoute.addChildren([
   avatarsRoute,
   avatarRoute,
   settingsRoute,
+  helpRoute,
 ]);
 
 /** The browser uses its own history; tests pass a memory history. */

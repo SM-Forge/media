@@ -161,6 +161,8 @@ export const channel = pgTable("channel", {
     .notNull()
     .default([]),
   topicBrief: text("topic_brief").notNull().default(""),
+  /** Of the sample workspace (FR-UI-7): no job ever starts for it. */
+  sample: boolean("sample").notNull().default(false),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

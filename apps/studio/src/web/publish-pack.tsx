@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
+import { useIsSample } from "./sample.js";
 
 /** A file name from the video's title: ASCII letters, digits and dashes. */
 export function downloadName(title: string, suffix: string): string {
@@ -51,7 +52,8 @@ export function usePackUrls(
 ) {
   const api = useApi();
   const final = video && finalOf(video);
-  return useQuery({
+  const sample = useIsSample(video?.channelId);
+  const urls = useQuery({
     queryKey: ["publish-pack-urls", pack?.step.id, final?.videoAssetId],
     queryFn: async () => {
       const { coverAssetId, zipAssetId } = pack!.output;
@@ -74,11 +76,12 @@ export function usePackUrls(
           : null,
       };
     },
-    enabled: pack !== undefined,
+    enabled: pack !== undefined && !sample,
     // Presigned URLs live 15 min (TRD §9).
     staleTime: 5 * 60_000,
     refetchInterval: 10 * 60_000,
   });
+  return { data: urls.data, error: urls.error, sample };
 }
 
 function PostText({
@@ -139,6 +142,12 @@ export function PublishPack({
       </div>
       <div>
         <Problems error={urls.error} />
+        {urls.sample && (
+          <p className="muted">
+            A sample has no files: in your own videos you download the MP4 and
+            the pack here.
+          </p>
+        )}
         {urls.data && (
           <p className="downloads">
             {urls.data.mp4 && (

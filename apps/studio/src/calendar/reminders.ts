@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS } from "@media/schema";
 import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { post, settings, video } from "../db/schema.js";
+import { channel, post, settings, video } from "../db/schema.js";
 import {
   postMessage,
   type NotifyLog,
@@ -15,7 +15,12 @@ export const REMINDER_CRON = "* * * * *";
 /** A message Telegram did not take is tried again for this long. */
 const GIVE_UP = sql`now() - interval '1 day'`;
 
-const DUE = and(isNull(post.postedAt), lte(post.plannedAt, sql`now()`));
+/** Still to post, and not of the sample workspace (FR-UI-7). */
+const DUE = and(
+  isNull(post.postedAt),
+  lte(post.plannedAt, sql`now()`),
+  sql`NOT EXISTS (SELECT 1 FROM ${video} JOIN ${channel} ON ${channel.id} = ${video.channelId} WHERE ${video.id} = ${post.videoId} AND ${channel.sample})`,
+);
 
 /**
  * PRD FR-CA-2: says that a post is due, in the notification centre and on

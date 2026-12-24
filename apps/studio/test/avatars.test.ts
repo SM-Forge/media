@@ -11,11 +11,11 @@ import {
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
-import { avatarVersion, channel } from "../src/db/schema.js";
+import { avatarVersion } from "../src/db/schema.js";
 import { buildServer } from "../src/index.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
-import { migrationsUpTo } from "./helpers/migrations.js";
+import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 
 // V12-09 (PRD FR-AV-3): versions of a channel's avatar that never change, and
 // the one the owner approved for its new videos.
@@ -233,13 +233,11 @@ test("migration 0013: an avatar from before is version 1, approved", async () =>
     await runMigrations(old.database, tmp);
     // As V11-02c stored it: no presence.
     const { seed, look } = avatar();
-    const [drawn] = await db
-      .insert(channel)
-      .values([
-        { ...channelInput("drawn"), avatar: { seed, look } as ChannelAvatar },
-        channelInput("plain"),
-      ])
-      .returning();
+    const [drawn] = await oldChannels(
+      db,
+      { ...channelInput("drawn"), avatar: { seed, look } as ChannelAvatar },
+      channelInput("plain"),
+    );
     await runMigrations(old.database);
     const rows = AvatarHistoryList.parse(
       (await before.inject({ method: "GET", url: "/api/avatars" })).json(),

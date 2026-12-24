@@ -72,6 +72,8 @@ export const ChannelSummary = Channel.pick({
   palette: BrandKit.shape.palette,
   /** A STYLE.md written from its references waits for the owner (FR-CH-5). */
   styleToReview: z.boolean(),
+  /** Part of the sample workspace (FR-UI-7): made up, and nothing runs in it. */
+  sample: z.boolean(),
 });
 export type ChannelSummary = z.infer<typeof ChannelSummary>;
 export const ChannelList = z.array(ChannelSummary);

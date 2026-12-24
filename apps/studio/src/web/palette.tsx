@@ -37,10 +37,12 @@ export function CommandPalette({
   onClose,
   onNewVideo,
   onShortcuts,
+  onTour,
 }: {
   onClose: () => void;
   onNewVideo: () => void;
   onShortcuts: () => void;
+  onTour: () => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -105,12 +107,19 @@ export function CommandPalette({
       text: "Keyboard shortcuts",
       run: onShortcuts,
     },
+    { group: "Actions", icon: "star", text: "Take the tour", run: onTour },
     ...PAGES.map((p) => ({
       group: "Go to",
       icon: p.icon,
       text: p.label,
       run: () => navigate({ to: p.to, search: {} }),
     })),
+    {
+      group: "Go to",
+      icon: "help",
+      text: "Help",
+      run: () => navigate({ to: "/help" }),
+    },
     ...(channels.data ?? []).map((c) => ({
       group: "Channels",
       icon: "broadcast" as const,

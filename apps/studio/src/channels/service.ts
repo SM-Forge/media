@@ -188,9 +188,10 @@ export class ChannelService {
   /**
    * Deletes an archived channel without videos, its channel-scoped library
    * items, and the assets it owns, objects included (an explicit owner
-   * action, TRD §9). Export it first: the archive is the only backup.
+   * action, TRD §9). Export it first: the archive is the only backup. `quiet`
+   * leaves no trace in the activity, for a channel that was a sample.
    */
-  async remove(id: string): Promise<void> {
+  async remove(id: string, { quiet = false } = {}): Promise<void> {
     const current = await this.row(id);
     if (!current.archivedAt)
       throw new ConflictError("archive the channel before deleting it");
@@ -223,7 +224,8 @@ export class ChannelService {
           .where(inArray(asset.id, kept));
         await tx.delete(asset).where(eq(asset.channelId, id));
         await tx.delete(channel).where(eq(channel.id, id));
-        await ownerDid(tx, "channel_deleted", { name: current.name });
+        if (!quiet)
+          await ownerDid(tx, "channel_deleted", { name: current.name });
       });
     } catch (error) {
       if (errorCode(error) === "23503")

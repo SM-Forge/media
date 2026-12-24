@@ -37,6 +37,7 @@ describe("GET /api/channels", () => {
       archivedAt: null,
       voiceVersionId: null,
       styleToReview: false,
+      sample: false,
       palette: seed.chaine.brandKit.palette,
     });
   });
