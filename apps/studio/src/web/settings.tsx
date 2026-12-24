@@ -193,7 +193,7 @@ export function SettingsPage() {
         </Row>
       </Card>
       <QueryState
-        pending={settings.isPending || system.isPending || status.isPending}
+        pending={settings.isPending || system.isPending}
         shape="settings"
         error={settings.error ?? system.error ?? status.error}
         retry={() => {

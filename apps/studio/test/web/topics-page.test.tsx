@@ -140,6 +140,19 @@ async function finishedScan(channelId: string) {
 }
 
 describe("Topics page", () => {
+  test("the shape of the list is never shown beside the list", async () => {
+    const channelId = await newChannel("slow");
+    await finishedScan(channelId);
+    let answer: () => void;
+    const later = new Promise<void>((resolve) => (answer = resolve));
+    const channels: StudioApi["channels"] = (q) =>
+      later.then(() => api.channels(q));
+    await render({ ...api, channels }, `/topics?channel=${channelId}`);
+    await until(() => expect(text()).toContain("Zellij layouts in a minute"));
+    expect(document.querySelector("main .skeleton")).toBeNull();
+    answer!();
+  });
+
   test("lists the topics best first with why and angle, and the sources that did not answer", async () => {
     const channelId = await newChannel("list");
     await finishedScan(channelId);

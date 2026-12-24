@@ -424,7 +424,9 @@ export function LibraryPage() {
           ) : (
             <>
               <QueryState
-                pending={items.isPending || used.isPending}
+                pending={
+                  items.isPending || (used.isPending && shown.length > 0)
+                }
                 shape="library"
                 error={items.error ?? used.error}
                 retry={() => {
