@@ -3,11 +3,11 @@
 ```yaml
 doc: PRD
 audience: AI agents (Claude Code, Codex). Human summary: SPEC.md
-version: 0.2
-date: 2026-12-22
+version: 0.3
+date: 2026-12-24
 owner: Mustapha-Smail   # sole product owner and approver
 companion: TRD.md       # how; this file is what and why
-status: APPROVED at CP-0 (2026-12-22). ⏳ PHASE0 items wait for the Phase 0 results (TRD §12)
+status: APPROVED at CP-0 (2026-12-22); v1.2 scope approved by the owner on 2026-12-24 (#126). ⏳ PHASE0 items wait for the Phase 0 results (TRD §12)
 ```
 
 ## 0. Rules for agents reading this file
@@ -76,6 +76,13 @@ for it where §6 says so; do not build for it.
     "≤ 3 caption words on screen"), a never-do list, and the differences
     between the references.
   - The rules MUST instruct "be inspired by, never copy".
+- **FR-CH-4** MUST (v1.2): create a channel through a guided wizard: basics,
+  references, brand kit, voice and avatar, topic sources. Every value stays
+  editable afterwards.
+- **FR-CH-5** MUST (v1.2): run FR-CH-3 from the Studio, on uploaded reference
+  videos. The owner reviews the generated STYLE.md before the channel uses it.
+  Reference videos are third-party content: private storage with an expiry
+  date, and never in Git.
 
 ### 3.2 Libraries — Release v1
 
@@ -112,6 +119,14 @@ for it where §6 says so; do not build for it.
   inputs, the output, and a diff against the previous version.
 - **FR-PL-8** MUST: in auto mode, record the rationale for every choice the
   agent makes (for example which hook it picked), for audit.
+- **FR-PL-9** MUST (v1.2): timecoded comments on the preview.
+  - The owner adds a comment at the playhead, edits it, resolves it or
+    deletes it.
+  - A revision passes every open comment, with its timecode, to the agent.
+  - Approving with open comments asks for a confirmation first.
+- **FR-PL-10** MUST (v1.2): show what a running job is doing: its phase and
+  the elapsed time. Show a percentage only when it is measured, never an
+  invented one. The owner can cancel a running job.
 
 ### 3.4 Topic and research — Release v1 (FR-TP-2 is v1.1)
 
@@ -161,19 +176,43 @@ for it where §6 says so; do not build for it.
 ### 3.7 Voice — Release v1
 
 - **FR-VO-1** MUST: support two voice sources: a library AI voice, and the
-  owner's cloned voice.
+  owner's cloned voice. From v1.2 the owner chooses either one on any channel.
 - **FR-VO-2** MUST: polish every voice output with these filters, in this order:
   1. noise reduction
   2. EQ
   3. remove gaps longer than 0.4 s
   4. loudness normalisation to −14 LUFS integrated
-- **FR-VO-3** MUST: on `fr` channels, use the owner's clone, polished, with the
-  owner's accent preserved.
+
+  From v1.2, FR-VO-7 can adjust filters 1 to 3. The order and the loudness
+  target stay fixed.
+
+- **FR-VO-3** MUST: when an `fr` channel uses the owner's clone, polish it and
+  preserve the owner's accent. Owner decision (2026-12-24, #126): the clone is
+  no longer mandatory on `fr` channels.
 - **FR-VO-4** MUST: on `en` channels, choose between the owner's clone
   (polished) and the owner's timbre with native English delivery. Make this
   configurable per channel. Owner decision after T1/T2 (2026-12-23, #39):
   the default is the owner's timbre with native English delivery.
 - **FR-VO-5** MUST: produce word-level timestamps for captions.
+- **FR-VO-6** MUST (v1.2): clone the owner's voice from the Studio. The owner
+  records samples in the browser or uploads them, listens to them, and removes
+  them. Samples are personal data (C-PRIV).
+- **FR-VO-7** MUST (v1.2): the Voice Lab. The owner types a test sentence,
+  changes the settings, and compares the takes side by side.
+  - Both sources: speed, pauses, warmth, clarity, noise reduction, and how
+    specific words are pronounced.
+  - Library voice: which voice speaks.
+  - Clone: which sample is the reference; for the native delivery (FR-VO-4),
+    which native voice is underneath; for a direct clone, expressiveness,
+    stability, and another take with the same settings.
+  - Offer only the settings the chosen engine really applies.
+- **FR-VO-8** MUST (v1.2): save the settings as a named voice with immutable
+  versions, and assign a version to any channel of its language. Existing
+  takes and finals never change. A channel export (FR-CH-2) includes the voice
+  the channel uses.
+- **FR-VO-9** MUST (v1.2): a blind listening test between voices. The labels
+  stay hidden until the last vote; the owner can then assign the winner to a
+  channel.
 
 ### 3.8 Preview, final and captions — Release v1
 
@@ -203,16 +242,61 @@ for it where §6 says so; do not build for it.
   - the worker is paused on a usage limit, with the reset time
 - Messages MUST contain no secrets. Include the video title and a link to the
   Studio.
+- **FR-NT-2** MUST (v1.2): a notification centre in the Studio with the events
+  of FR-NT-1 and the calendar reminders (FR-CA-2), read and unread.
 
 ### 3.11 Avatar — Release v1.1
 
 - **FR-AV-1** MUST: support one 2D vector avatar per channel, with mouth shapes
   driven by lip-sync data, plus blinking and idle motion.
-  - ❓ OWNER: head only, or upper body.
+  - ❓ OWNER: head only, or upper body. From v1.2 the owner sets it per
+    channel in the designer (FR-AV-3).
   - The look comes from the brand kit and MUST stay identical across the
     channel's videos.
 - **FR-AV-2** MUST: offer avatar scenes as library scenes, so storyboards
   combine the avatar with motion-graphics scenes.
+- **FR-AV-3** MUST (v1.2): an avatar designer. The owner sets the framing, skin,
+  hair, beard, glasses, outfit, colours, drawing style, motion and presence,
+  and sees them live on the channel's real presenter.
+  - Looks are versioned. A channel uses a version only once the owner approves
+    it; existing finals never change.
+  - Two versions can be compared side by side.
+
+### 3.12 Studio UI — Release v1.2
+
+The owner's UI prototype (outside Git) is the design reference. Follow it
+closely, except where this file says otherwise.
+
+- **FR-UI-1** MUST: use the prototype's design system: dark and light themes,
+  sidebar, top bar, and a command palette (`⌘K`) for pages and actions.
+- **FR-UI-2** MUST: make every page say what is happening, what needs the
+  owner, and what to do next. Every page has loading, empty and error states.
+- **FR-UI-3** MUST: an Inbox, as the start page: waiting gates, failures,
+  running jobs, finished videos, and the worker's status.
+- **FR-UI-4** MUST: an activity log of what happened, when, and who did it (the
+  owner, an agent, the worker or the system). It holds no secrets, prompts or
+  presigned URLs (NFR-5).
+- **FR-UI-5** MUST: a review page with the steps, the output or player, and the
+  details side by side, including the step's mode (FR-PL-4), its versions and
+  their differences.
+- **FR-UI-6** MUST: search the content: titles, topics and script lines.
+- **FR-UI-7** MUST: onboarding: a welcome, a guided tour, a setup checklist,
+  help, and a sample workspace that is easy to tell from real data and to
+  remove.
+- **FR-UI-8** MUST: ask before a destructive action, and offer undo where the
+  action can be reversed.
+- **FR-UI-9** MUST NOT: show a page, number or control for a feature that does
+  not exist yet (§6).
+- **FR-UI-10** MUST: keep the product name in one place, and hard-code nothing
+  about the owner.
+
+### 3.13 Calendar — Release v1.2
+
+- **FR-CA-1** MUST: plan a finished video on a day and time for each of its
+  channel's platforms, in a week view.
+- **FR-CA-2** MUST: send a Telegram reminder when a post is due.
+- **FR-CA-3** MUST: let the owner mark a post as published, with an optional
+  link. The Studio never posts by itself (§6).
 
 ## 4. Quality requirements
 
@@ -244,7 +328,7 @@ for it where §6 says so; do not build for it.
   production (TRD §10.1). No authentication in v1. The
   code MUST keep a single place where auth can be added later (TRD §11).
 
-## 6. Explicit non-goals — MUST NOT implement in v1
+## 6. Explicit non-goals — MUST NOT implement in v1 or v1.2
 
 | Non-goal                                             | Planned               |
 | ---------------------------------------------------- | --------------------- |
@@ -254,15 +338,17 @@ for it where §6 says so; do not build for it.
 | Carousels, static posts, long-form, horizontal video | later, unplanned      |
 | Multi-user, login, OAuth, billing                    | v2+                   |
 | Paid AI, TTS or avatar APIs                          | only through C-BUD    |
+| Phone layout, bulk actions, CSV export               | later, unplanned      |
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                   |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                  |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1. One channel in use |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                               |
-| v2      | The non-goals marked v2                                                                                                                                 |
+| Release | Requirements in scope                                                                                                                                                                      |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                     |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                  |
+| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-9, FR-NT-2, FR-AV-3, `FR-UI-*`, `FR-CA-*`. CTA products (#125) and the quality pass (#134) are still to be scoped with the owner     |
+| v2      | The non-goals marked v2                                                                                                                                                                    |
 
 ## 8. Success metrics
 
@@ -277,4 +363,4 @@ for it where §6 says so; do not build for it.
 | ---- | ----------------------------------------------------------------------------------------------------------- |
 | OQ-1 | First channel's name and handle (project name decided: `media`)                                             |
 | OQ-2 | English voice approach (FR-VO-4): decided 2026-12-23, native English delivery with the owner's timbre (#39) |
-| OQ-3 | Avatar look and framing (FR-AV-1)                                                                           |
+| OQ-3 | Avatar look and framing (FR-AV-1): the owner designs it in the Studio (FR-AV-3)                             |

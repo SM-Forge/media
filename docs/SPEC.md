@@ -110,6 +110,7 @@ come later, at the moments listed in "When I need you".
 | -------- | --------------------------------------------------------------------------------------------------------- |
 | **v1**   | One channel, motion graphics, the full pipeline with approvals and auto modes, EN and FR voices, Telegram |
 | **v1.1** | The avatar style, several channels, trend discovery                                                       |
+| **v1.2** | The new Studio UI, Voice Lab, avatar designer, posting calendar, onboarding                               |
 | **v2**   | Auto-posting with analytics, login, a path to selling it                                                  |
 
 **Not planned yet:** auto-posting, analytics, comment-to-DM (ManyChat can do it),
