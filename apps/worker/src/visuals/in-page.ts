@@ -15,7 +15,7 @@ export interface Box {
  */
 export function clearTheWay(): string {
   const asks =
-    /cookie|consent|privacy|newsletter|subscribe|sign up|log in|install|open in app|advert/i;
+    /cookie|consent|privacy|notification|newsletter|subscribe|sign up|log in|install|open in app|advert/i;
   for (const element of document.querySelectorAll<HTMLElement>("body *")) {
     const { position } = getComputedStyle(element);
     if (position !== "fixed" && position !== "sticky") continue;

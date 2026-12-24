@@ -5,6 +5,7 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { USER_AGENT } from "../trends/http.js";
 import { VisualProblem } from "./problem.js";
 
@@ -111,9 +112,19 @@ export function webAddress(value: string, base?: URL): URL {
 const MAX_REDIRECTS = 5;
 const JSON_BYTES = 4 * 1024 * 1024;
 const JSON_TIMEOUT_MS = 20_000;
+/** How long to wait before asking a busy source again. */
+const PAUSES_MS = [2_000, 6_000];
+
+/** A problem of the moment: the same request may work a little later. */
+class BusySource extends VisualProblem {}
+/** Whether an error may pass: a busy source, or a connection that broke; never a refusal of ours. */
+const passes = (error: unknown) =>
+  error instanceof BusySource || !(error instanceof VisualProblem);
 
 export interface WebDeps {
   resolve?: Resolve;
+  /** Tests only: no waiting. */
+  pausesMs?: readonly number[];
   /** Tests only: talks to a server of their own. */
   request?: (
     url: URL,
@@ -144,6 +155,8 @@ export class PublicWeb {
       }
       if (status !== 200) {
         response.destroy();
+        if (status === 429 || status >= 500)
+          throw new BusySource(`the site refused it (${status})`);
         throw new VisualProblem(
           status === 404 || status === 410
             ? "the page does not exist"
@@ -180,8 +193,23 @@ export class PublicWeb {
     });
   }
 
-  /** The JSON of a source's API. */
+  /** The JSON of a source's API. A busy one is asked again, twice. */
   async json(address: string, signal: AbortSignal): Promise<unknown> {
+    for (const pause of this.deps.pausesMs ?? PAUSES_MS) {
+      try {
+        return await this.jsonOnce(address, signal);
+      } catch (error) {
+        if (!passes(error) || signal.aborted) throw error;
+      }
+      await sleep(pause, undefined, { signal });
+    }
+    return this.jsonOnce(address, signal);
+  }
+
+  private async jsonOnce(
+    address: string,
+    signal: AbortSignal,
+  ): Promise<unknown> {
     const timed = AbortSignal.any([
       signal,
       AbortSignal.timeout(JSON_TIMEOUT_MS),
@@ -195,11 +223,17 @@ export class PublicWeb {
         throw new VisualProblem("the source's answer is too large");
       chunks.push(chunk);
     }
+    let answer: unknown;
     try {
-      return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      answer = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     } catch {
-      throw new VisualProblem("the source's answer could not be read");
+      throw new BusySource("the source's answer could not be read");
     }
+    // Wikimedia says it is busy inside a normal answer.
+    const { error } = (answer ?? {}) as { error?: { code?: unknown } };
+    if (/busy|maxlag|ratelimit|readonly/.test(String(error?.code ?? "")))
+      throw new BusySource("the source is too busy");
+    return answer;
   }
 
   /** Saves a file, never more than `maxBytes` of it. */

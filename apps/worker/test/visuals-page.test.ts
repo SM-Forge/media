@@ -72,7 +72,7 @@ describe("inside the page", () => {
   test("a cookie box and a wall go away, the header stays", () => {
     document.body.innerHTML = `
       <header style="position:sticky">The Paper</header>
-      <div id="ask" style="position:fixed">We use cookies</div>
+      <div id="ask" style="position:fixed">We would like to send you notifications</div>
       <div id="wall" style="position:fixed">Hello</div>
       <dialog open>Join</dialog><p>The story</p>`;
     document.body.style.overflow = "hidden";
