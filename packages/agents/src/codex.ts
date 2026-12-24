@@ -72,6 +72,7 @@ export class CodexCliRunner implements AgentRunner {
           stdin: task.prompt,
           cwd: task.cwd,
           timeoutMs: task.timeoutMs,
+          signal: task.signal,
           env: cliEnv(),
         });
       } catch (error) {

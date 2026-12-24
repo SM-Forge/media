@@ -5,6 +5,7 @@ import {
   type VideoDetail,
 } from "@media/schema";
 import { asc, eq } from "drizzle-orm";
+import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { channel, step, video } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
@@ -73,6 +74,11 @@ export class VideoService {
         version: 1,
         status: "approved",
         output: { title: input.title, topic: input.topic },
+      });
+      await recordEvent(tx, {
+        type: "video_created",
+        actor: "owner",
+        videoId: created!.id,
       });
       return created!;
     });

@@ -21,6 +21,8 @@ export type StepEvent =
   | { type: "edit" }
   | { type: "regenerate" }
   | { type: "reject" }
+  /** The owner cancels a job that has not finished (FR-PL-10); a retry starts it again. */
+  | { type: "cancel" }
   /** The owner retries a failed step. */
   | { type: "retry" }
   /** A step upstream got a new approved version (FR-PL-6). */
@@ -75,11 +77,13 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
           ? { to: "running", requeue: true }
           : { to: "failed" };
       if (event.type === "usage_limited") return { to: "paused_usage_limit" };
+      if (event.type === "cancel") return { to: "failed" };
       // Its input changed under it: the running job's result is discarded (job idempotency is per version).
       if (event.type === "upstream_approved") return { to: "stale" };
       break;
     case "paused_usage_limit":
       if (event.type === "usage_reset") return { to: "running", requeue: true };
+      if (event.type === "cancel") return { to: "failed" };
       if (event.type === "upstream_approved") return { to: "stale" };
       break;
     case "waiting_owner":

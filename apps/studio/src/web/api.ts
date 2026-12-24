@@ -11,6 +11,7 @@ import {
   Video,
   VideoDetail,
   VideoList,
+  type VideoSummary,
   type AssetKind,
   type ChannelInput,
   type ChannelSummary,
@@ -56,7 +57,7 @@ export interface StudioApi {
   uploadAsset(kind: AssetKind, file: Blob, channelId?: string): Promise<string>;
   /** With `download`, the URL saves the file under that name instead of opening it. */
   assetUrl(id: string, download?: string): Promise<string>;
-  videos(channelId?: string): Promise<Video[]>;
+  videos(channelId?: string): Promise<VideoSummary[]>;
   /** Starts a video from a manual topic (FR-TP-1); its research job is queued. */
   createVideo(input: VideoCreate): Promise<Video>;
   /** The video with every version of its steps. */

@@ -10,6 +10,7 @@ import {
   type StepClaimedJob,
   type PublishPackInput,
   type PublishTexts,
+  type JobPhase,
   type ScriptOutput,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -136,10 +137,15 @@ function still(bytes: Uint8Array = COVER_PNG) {
   };
   return Object.assign(fn, { calls });
 }
+/** What the last job said it was doing (FR-PL-10). */
+let phases: JobPhase[] = [];
 const ctx = (client: StudioClient): JobContext => ({
   workdir,
   runtime: "linux-cpu",
   signal: new AbortController().signal,
+  report: ({ phase }) => {
+    if (phases.at(-1) !== phase) phases.push(phase);
+  },
   studio: client,
 });
 
@@ -151,6 +157,7 @@ async function run(
     job?: Partial<StepClaimedJob>;
   } = {},
 ) {
+  phases = [];
   const exec = claudeReplay(answer);
   const s = over.still ?? still();
   const st = studio();
@@ -180,6 +187,8 @@ describe("the publish_pack job (FR-PP-1)", () => {
       assetIds: [coverId, zipId],
     });
     expect(PublishPackOutput.safeParse(result.r.output).success).toBe(true);
+
+    expect(phases).toEqual(["working", "cover", "uploading"]);
 
     // The agent: no tools, the channel's platforms and keyword.
     const call = exec.calls[0]!;

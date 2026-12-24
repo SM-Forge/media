@@ -25,7 +25,7 @@ export function scriptHandler(runners: Runners) {
         `invalid script input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
     const input = parsed.data;
-    const { output } = await runAgent(runners, input.agentOrder, {
+    const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "script",
       prompt: withLastFailure(scriptPrompt(input), job),
       cwd: ctx.workdir,

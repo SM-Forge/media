@@ -13,9 +13,14 @@ import {
   TrendScanStatus,
   TtlClass,
   VideoStatus,
+  type Actor,
   type AgentId,
   type BrandKit,
   type ChannelAvatar,
+  type EventData,
+  type EventType,
+  type JobKind,
+  type JobPhase,
   type Mode as ModeT,
   type Platform,
   type StepFailure,
@@ -29,6 +34,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  bigserial,
   boolean,
   check,
   date,
@@ -277,5 +283,76 @@ export const trendTopic = pgTable(
     unique("trend_topic_rank").on(t.scanId, t.rank),
     index("trend_topic_channel_idx").on(t.channelId, t.createdAt),
     check("trend_topic_score_range", sql`${t.score} BETWEEN 0 AND 100`),
+  ],
+);
+
+/** A worker the Studio has heard from (FR-UI-3): one row per runtime. */
+export const worker = pgTable("worker", {
+  id: text("id").primaryKey(),
+  runtime: text("runtime"),
+  commit: text("commit"),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+});
+
+/** A job a worker has now, and what it is doing (FR-PL-10). The row goes when the attempt ends. */
+export const jobRun = pgTable(
+  "job_run",
+  {
+    /** pg-boss's id: the same for every attempt of the job. */
+    jobId: text("job_id").primaryKey(),
+    kind: text("kind").$type<JobKind>().notNull(),
+    stepId: uuid("step_id")
+      .unique()
+      .references(() => step.id, { onDelete: "cascade" }),
+    scanId: uuid("scan_id")
+      .unique()
+      .references(() => trendScan.id, { onDelete: "cascade" }),
+    workerId: text("worker_id")
+      .notNull()
+      .references(() => worker.id, { onDelete: "cascade" }),
+    attempt: integer("attempt").notNull(),
+    phase: text("phase").$type<JobPhase>(),
+    percent: smallint("percent"),
+    agent: text("agent").$type<AgentId>(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check(
+      "job_run_one_subject",
+      sql`(${t.stepId} IS NULL) <> (${t.scanId} IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * What happened, when and who did it (FR-UI-4). `type` and `actor` are text:
+ * a new kind of event needs no migration. `data` is `EventData`, which has no
+ * free text (NFR-5).
+ */
+export const event = pgTable(
+  "event",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    type: text("type").$type<EventType>().notNull(),
+    actor: text("actor").$type<Actor>().notNull(),
+    agent: text("agent").$type<AgentId>(),
+    channelId: uuid("channel_id").references(() => channel.id, {
+      onDelete: "set null",
+    }),
+    videoId: uuid("video_id").references(() => video.id, {
+      onDelete: "cascade",
+    }),
+    stepKind: stepKindEnum("step_kind"),
+    stepVersion: integer("step_version"),
+    data: jsonb("data").$type<EventData>().notNull().default({}),
+    /** Only a notification can be unread (FR-NT-2). */
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("event_video_idx").on(t.videoId, t.id),
+    index("event_channel_idx").on(t.channelId, t.id),
+    index("event_type_idx").on(t.type, t.id),
   ],
 );

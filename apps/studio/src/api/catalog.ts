@@ -1,8 +1,13 @@
-import { VideoListQuery, type ChannelSummary, type Video } from "@media/schema";
-import { asc, desc, eq, isNull } from "drizzle-orm";
+import {
+  VideoListQuery,
+  type ChannelSummary,
+  type VideoSummary,
+} from "@media/schema";
+import { asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client.js";
-import { channel, video } from "../db/schema.js";
+import { channel, step, video } from "../db/schema.js";
+import { currentStep } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
 import { need } from "./errors.js";
 
@@ -41,7 +46,7 @@ export function registerCatalogRoutes(
     },
   );
 
-  app.get("/api/videos", async (request): Promise<Video[]> => {
+  app.get("/api/videos", async (request): Promise<VideoSummary[]> => {
     const query = VideoListQuery.safeParse(request.query);
     if (!query.success)
       throw new RejectedError("invalid query", query.error.issues);
@@ -62,6 +67,44 @@ export function registerCatalogRoutes(
       )
       .orderBy(desc(video.createdAt), desc(video.id))
       .limit(LIST_LIMIT);
-    return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+    // Never the inputs and outputs: a list needs only where each video is.
+    const steps =
+      rows.length === 0
+        ? []
+        : await db()
+            .select({
+              id: step.id,
+              videoId: step.videoId,
+              kind: step.kind,
+              version: step.version,
+              status: step.status,
+              failure: step.failure,
+            })
+            .from(step)
+            .where(
+              inArray(
+                step.videoId,
+                rows.map((r) => r.id),
+              ),
+            );
+    const byVideo = new Map<string, typeof steps>();
+    for (const s of steps)
+      byVideo.set(s.videoId, [...(byVideo.get(s.videoId) ?? []), s]);
+    return rows.map((r) => {
+      const at = currentStep(byVideo.get(r.id) ?? []);
+      return {
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+        step: at
+          ? {
+              id: at.id,
+              kind: at.kind,
+              version: at.version,
+              status: at.status,
+              failure: at.failure?.reason ?? null,
+            }
+          : null,
+      };
+    });
   });
 }

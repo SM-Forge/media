@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Exec } from "@media/agents";
+import { withSignal, type Exec } from "@media/agents";
 import { resolveScene } from "@media/scenes";
 import {
   composeStoryboard,
@@ -30,6 +30,7 @@ async function renderWithRetry(
   try {
     await render(request);
   } catch (first) {
+    if (request.signal?.aborted) throw first;
     try {
       await render(request);
     } catch (second) {
@@ -71,6 +72,8 @@ export function finalHandler(tools: FinalTools) {
       );
 
     const cwd = ctx.workdir;
+    const exec = withSignal(tools.exec, ctx.signal);
+    ctx.report({ phase: "rendering" });
     await renderWithRetry(tools.render, {
       inputProps: {
         storyboard,
@@ -82,9 +85,12 @@ export function finalHandler(tools: FinalTools) {
       },
       output: join(cwd, "render.mp4"),
       runtime: ctx.runtime,
+      signal: ctx.signal,
+      onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
     });
+    ctx.report({ phase: "checking" });
     await runTool(
-      tools.exec,
+      exec,
       "ffmpeg",
       [
         "-hide_banner",
@@ -109,7 +115,7 @@ export function finalHandler(tools: FinalTools) {
       ],
       { cwd, timeoutMs: REMUX_TIMEOUT_MS },
     );
-    const checked = await checkMp4(tools.exec, cwd, "final.mp4");
+    const checked = await checkMp4(exec, cwd, "final.mp4");
     const candidate = {
       durationMs: checked.durationMs,
       integratedLufs: checked.integratedLufs,
@@ -126,6 +132,7 @@ export function finalHandler(tools: FinalTools) {
     if (problems.length > 0)
       throw new JobFailure("invalid_output", problems.join("; "));
 
+    ctx.report({ phase: "uploading" });
     const bytes = await readFile(join(cwd, "final.mp4"));
     const { assetId, uploadUrl } = await ctx.studio.createAsset({
       kind: "final",

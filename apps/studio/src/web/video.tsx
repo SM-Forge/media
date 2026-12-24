@@ -47,6 +47,7 @@ const FAILURE_LABELS: Record<NonNullable<Step["failure"]>["reason"], string> = {
   invalid_output: "the output did not meet the rules",
   timeout: "it took too long",
   error: "an error",
+  cancelled: "you cancelled it",
 };
 
 const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {

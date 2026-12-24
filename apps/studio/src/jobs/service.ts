@@ -2,13 +2,24 @@ import {
   CompleteRequest,
   FailRequest,
   StepJobKind,
+  type AgentId,
   type ClaimedJob,
   type JobPayload,
+  type JobProgress,
   type StepFailure,
   type StepJobPayload,
   type TrendScanStatus,
+  type WorkerInfo,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
+import { recordEvent, type NewEvent } from "../activity/events.js";
+import {
+  endRun,
+  runSeen,
+  startRun,
+  workerId,
+  workerSeen,
+} from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { AssetService } from "../storage/assets.js";
@@ -58,6 +69,8 @@ export interface ClaimOptions {
   waitMs: number;
   pollMs: number;
   signal?: AbortSignal | undefined;
+  /** What the worker says it is; a worker from before v1.2 says nothing. */
+  worker?: WorkerInfo | undefined;
 }
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -132,7 +145,10 @@ export class JobService {
     waitMs,
     pollMs,
     signal,
+    worker,
   }: ClaimOptions): Promise<ClaimedJob | undefined> {
+    await workerSeen(this.db, worker);
+    const by = workerId(worker);
     const deadline = Date.now() + waitMs;
     for (;;) {
       const job = await this.queue.fetch();
@@ -140,8 +156,8 @@ export class JobService {
         const attempt = job.retryCount + 1;
         const claimed =
           "scanId" in job.data
-            ? await this.trends?.prepare(job.id, job.data.scanId, attempt)
-            : await this.prepare(job.id, job.data, attempt);
+            ? await this.trends?.prepare(job.id, job.data.scanId, attempt, by)
+            : await this.prepare(job.id, job.data, attempt, by);
         if (claimed) return claimed;
         await this.queue.complete(job.id); // outdated: drop it
         continue;
@@ -151,8 +167,16 @@ export class JobService {
     }
   }
 
-  async heartbeat(jobId: string): Promise<boolean> {
-    return this.queue.touch(jobId);
+  /** False when the job is no longer the worker's: taken back, or cancelled by the owner. */
+  async heartbeat(jobId: string, progress?: JobProgress): Promise<boolean> {
+    const active = await this.queue.touch(jobId);
+    if (active) await runSeen(this.db, jobId, progress);
+    return active;
+  }
+
+  /** The worker stops at its next heartbeat; the caller has already settled the step or the scan. */
+  async stop(jobId: string): Promise<void> {
+    await this.queue.cancel(jobId);
   }
 
   async complete(jobId: string, body: unknown): Promise<CompleteResult> {
@@ -168,6 +192,7 @@ export class JobService {
     await this.assets?.verify(request.data.assetIds);
     const result = await this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
+      const run = await endRun(tx, { stepId });
       if (row.version !== stepVersion || row.status !== "running")
         return { status: "ignored" } as const;
       const output = jobOutputSchema(row.kind, row.input).safeParse(
@@ -192,6 +217,14 @@ export class JobService {
         .set({ status: next.to, output: output.data, failure: null })
         .where(eq(step.id, row.id));
       if (next.staleDownstream) await markDownstreamStale(tx, row);
+      const agent = run?.agent;
+      await recordEvent(tx, {
+        ...of(row),
+        agent,
+        ...(next.to === "approved"
+          ? { type: "step_auto_approved", actor: "system" }
+          : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
+      });
       return {
         status: "completed",
         stepStatus: next.to,
@@ -224,6 +257,7 @@ export class JobService {
         stepVersion,
         { type: "usage_limited" },
         { reason, detail },
+        () => ({ type: "usage_limit", actor: "worker", data: { retryAt } }),
       );
       await this.queue.complete(jobId);
       if (result.status === "recorded") {
@@ -237,12 +271,19 @@ export class JobService {
       }
       return recorded(result);
     }
-    const decision = retryDecision(job.retryCount + 1);
+    const attempt = job.retryCount + 1;
+    const decision = retryDecision(attempt);
     const result = await this.apply(
       stepId,
       stepVersion,
       { type: "failed", retry: decision.retry },
       { reason, detail },
+      (agent) => ({
+        type: decision.retry ? "attempt_failed" : "step_failed",
+        actor: agent ? "agent" : "worker",
+        agent,
+        data: { reason, attempt },
+      }),
     );
     // pg-boss re-queues with backoff while retries remain (same limit as the domain).
     await this.queue.fail(jobId, { reason, detail });
@@ -262,6 +303,11 @@ export class JobService {
       stepVersion,
       { type: "failed", retry: false },
       EXPIRED,
+      () => ({
+        type: "step_failed",
+        actor: "system",
+        data: { reason: EXPIRED.reason },
+      }),
     );
     this.failedForGood(result, "timeout");
   }
@@ -282,9 +328,11 @@ export class JobService {
     stepVersion: number,
     event: StepEvent,
     failure: StepFailure,
+    news: (agent: AgentId | null | undefined) => NewEvent,
   ): Promise<Applied> {
     return this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
+      const run = await endRun(tx, { stepId });
       if (row.version !== stepVersion || row.status !== "running")
         return { status: "ignored" } as const;
       const next = transition(row.status, event);
@@ -292,6 +340,7 @@ export class JobService {
         .update(step)
         .set({ status: next.to, failure })
         .where(eq(step.id, row.id));
+      await recordEvent(tx, { ...of(row), ...news(run?.agent) });
       return {
         status: "recorded",
         stepStatus: next.to,
@@ -379,6 +428,7 @@ export class JobService {
     jobId: string,
     payload: StepJobPayload,
     attempt: number,
+    by: string,
   ): Promise<ClaimedJob | undefined> {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -394,9 +444,23 @@ export class JobService {
           .set({ status: next.to })
           .where(eq(step.id, row.id));
       } else if (row.status !== "running") return undefined;
+      const kind = StepJobKind.parse(row.kind);
+      await startRun(tx, {
+        jobId,
+        kind,
+        stepId: row.id,
+        workerId: by,
+        attempt,
+      });
+      await recordEvent(tx, {
+        ...of(row),
+        type: "job_started",
+        actor: "worker",
+        data: { attempt },
+      });
       return {
         id: jobId,
-        kind: StepJobKind.parse(row.kind),
+        kind,
         stepId: row.id,
         stepVersion: row.version,
         attempt,
@@ -406,6 +470,12 @@ export class JobService {
     });
   }
 }
+
+/** The video and the step an event is about. */
+const of = (row: StepRow) => ({
+  videoId: row.videoId,
+  step: { kind: row.kind, version: row.version },
+});
 
 /** What a job that expired without any report records. */
 const EXPIRED: StepFailure = {

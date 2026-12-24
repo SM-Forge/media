@@ -124,14 +124,14 @@ export interface AgentRunner {
 Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 `infisical:/media/prod/media-studio#WORKER_TOKEN`.
 
-| Method & path                         | Purpose                                                                                       |
-| ------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Long-poll for up to 30 s. Returns `200 {job}` or `204`                                        |
-| `POST /api/worker/jobs/:id/heartbeat` | Every 30 s. Missing heartbeats for 2 min → the job is re-queued                               |
-| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema            |
-| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?}`                                                             |
-| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min |
-| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                            |
+| Method & path                         | Purpose                                                                                                                                                                                                                                                                      |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                 |
+| `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?}}`. Every 10 s, and at once when the phase changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
+| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema                                                                                                                                                                                           |
+| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?}`                                                                                                                                                                                                                                            |
+| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min                                                                                                                                                                                |
+| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                                                                                                                                                                                                           |
 
 - A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
   is a no-op.
@@ -141,6 +141,25 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 - On `complete`, the Studio HEADs every asset in `assetIds`. A missing object
   or a size mismatch rejects the completion.
 - The worker never holds R2 credentials.
+- What a job is doing (PRD FR-PL-10) travels only in the claim and the
+  heartbeat, because those two bodies are read tolerantly: the Studio drops
+  details it does not know, and never refuses the call. So the worker and the
+  Studio can be updated one after the other. `complete` stays strict.
+- `percent` is sent only where it is measured, which is the render. No other
+  phase has one.
+- On a `409` the worker kills the process group of the tool it runs (agent
+  CLI, voice model, FFmpeg) or cancels Remotion's render.
+
+The owner's side of the same facts:
+
+| Method & path                  | Purpose                                                                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/status`              | The workers (`busy`, `idle`, or `offline` after 90 s of silence) and every job that has not finished: `queued`, `running` (phase, agent, percent, start) or `paused` until `retryAt` |
+| `GET /api/events`              | The activity log, newest first. Query `channelId?`, `videoId?`, `before?`, `limit?`                                                                                                  |
+| `GET /api/notifications`       | The latest 50 notifications, and how many are unread in all                                                                                                                          |
+| `POST /api/notifications/read` | Body `{id}`, or `{upTo}` for every one up to that id                                                                                                                                 |
+| `POST /api/steps/:id/cancel`   | Stops the step's job (§6)                                                                                                                                                            |
+| `POST /api/scans/:id/cancel`   | Stops a trend scan; a new one can start at once                                                                                                                                      |
 
 The browser uses the same pattern: `GET /api/assets/:id/url` for playback
 (Remotion Player, downloads) and `POST /api/assets` for owner uploads
@@ -271,25 +290,36 @@ Every scene exports:
 | `asset`        | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                |
 | `trend_scan`   | `id`, `channel_id`, `date`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb`, `candidates`, `sources jsonb` (per-source report), `failure jsonb`, `completed_at`                                                               |
 | `trend_topic`  | `id`, `scan_id`, `channel_id`, `rank`, `title`, `url`, `source jsonb`, `signal`, `score`, `why`, `angle`, `keys text[]`, `status (new\|used\|dismissed)`, `video_id null`. Unique on `(scan_id, rank)`                                                    |
+| `worker`       | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                   |
+| `job_run`      | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `started_at`, `seen_at`                                                   |
+| `event`        | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` (notifications only)                                                    |
 | pg-boss schema | Managed by pg-boss; job payload = `{stepId, stepVersion}`, or `{scanId}` for a trend scan                                                                                                                                                                 |
+
+- An event is written in the transaction of the change it is about. `data`
+  has a fixed list of fields (a reason code, an attempt, a time, a count, a
+  name) and no free text: an error, a comment or a prompt could carry a secret
+  or a presigned URL (NFR-5), so the event links to the step that shows them.
+- Notifications are the events of the kinds in PRD FR-NT-1. An owner action on
+  a step marks that step's notifications read.
 
 ## 6. Step state machine (`apps/studio/src/domain`)
 
-| From                 | Event                                        | To                       |
-| -------------------- | -------------------------------------------- | ------------------------ |
-| `pending`            | queued                                       | `running`                |
-| `running`            | complete, effective mode `manual`            | `waiting_owner`          |
-| `running`            | complete, effective mode `auto`              | `approved`               |
-| `running`            | fail after retries                           | `failed`                 |
-| `running`            | all agents limited                           | `paused_usage_limit`     |
-| `paused_usage_limit` | resetsAt reached                             | `running`                |
-| `waiting_owner`      | approve or edit                              | `approved`               |
-| `waiting_owner`      | regenerate (comment)                         | `pending` (new version)  |
-| `waiting_owner`      | reject                                       | video becomes `rejected` |
-| `failed`             | owner retries                                | `pending`                |
-| `approved`           | an upstream step gets a new approved version | `stale`, then `pending`  |
-| `approved`           | owner revises: edit (video in progress)      | `approved` (new version) |
-| `approved`           | owner revises: regenerate (comment)          | `pending` (new version)  |
+| From                            | Event                                        | To                           |
+| ------------------------------- | -------------------------------------------- | ---------------------------- |
+| `pending`                       | queued                                       | `running`                    |
+| `running`                       | complete, effective mode `manual`            | `waiting_owner`              |
+| `running`                       | complete, effective mode `auto`              | `approved`                   |
+| `running`                       | fail after retries                           | `failed`                     |
+| `running`                       | all agents limited                           | `paused_usage_limit`         |
+| `paused_usage_limit`            | resetsAt reached                             | `running`                    |
+| `running`, `paused_usage_limit` | owner cancels                                | `failed`, reason `cancelled` |
+| `waiting_owner`                 | approve or edit                              | `approved`                   |
+| `waiting_owner`                 | regenerate (comment)                         | `pending` (new version)      |
+| `waiting_owner`                 | reject                                       | video becomes `rejected`     |
+| `failed`                        | owner retries                                | `pending`                    |
+| `approved`                      | an upstream step gets a new approved version | `stale`, then `pending`      |
+| `approved`                      | owner revises: edit (video in progress)      | `approved` (new version)     |
+| `approved`                      | owner revises: regenerate (comment)          | `pending` (new version)      |
 
 - Revising an approved step is how a step gets a new approved version once
   later steps exist (FR-PL-6). A stale step re-runs when the pipeline reaches
@@ -298,7 +328,8 @@ Every scene exports:
   its next versions.
 - Mode resolution: see PRD FR-PL-4. Implement it as a pure function and test it
   exhaustively.
-- Retries: 2 automatic retries with exponential backoff, then `failed`.
+- Retries: 2 automatic retries with exponential backoff, then `failed`. A
+  cancelled job is not retried; the owner's retry starts a new version.
 - `preview` is a gate with no job. The output is the approved storyboard plus
   the voice, and it renders in the browser.
 

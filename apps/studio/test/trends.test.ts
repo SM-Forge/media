@@ -242,6 +242,7 @@ describe("starting a scan", () => {
       send: async () => {
         throw new Error("queue down");
       },
+      cancel: async () => {},
     });
     await expect(broken.scan(channelId)).rejects.toThrow("queue down");
     const [row] = await db()

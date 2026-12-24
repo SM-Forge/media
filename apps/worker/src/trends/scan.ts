@@ -44,6 +44,7 @@ export function trendScanHandler(runners: Runners, deps: TrendDeps) {
         `invalid trend scan input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
     const input = parsed.data;
+    ctx.report({ phase: "sources" });
     const fetched = await Promise.all(
       input.sources.map((source) =>
         fetchSource(source, {
@@ -104,7 +105,7 @@ export function trendScanHandler(runners: Runners, deps: TrendDeps) {
     if (candidates.length === 0)
       return { output: result([], 0, reports), assetIds: [] };
 
-    const { output } = await runAgent(runners, input.agentOrder, {
+    const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "trend_scan",
       prompt: withLastFailure(trendPrompt(input, candidates), job),
       cwd: ctx.workdir,

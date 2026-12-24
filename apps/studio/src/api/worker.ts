@@ -1,4 +1,9 @@
-import { AssetCreateRequest, Id } from "@media/schema";
+import {
+  AssetCreateRequest,
+  ClaimRequest,
+  HeartbeatRequest,
+  Id,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { JobService } from "../jobs/service.js";
@@ -40,6 +45,7 @@ export function registerWorkerRoutes(
       waitMs: claimWaitMs,
       pollMs: claimPollMs,
       signal: abort.signal,
+      worker: ClaimRequest.parse(request.body).worker,
     });
     return job ? reply.send({ job }) : reply.code(204).send();
   });
@@ -48,7 +54,10 @@ export function registerWorkerRoutes(
     "/api/worker/jobs/:id/heartbeat",
     opts,
     async (request, reply) => {
-      const active = await jobs().heartbeat(request.params.id);
+      const active = await jobs().heartbeat(
+        request.params.id,
+        HeartbeatRequest.parse(request.body).progress,
+      );
       return active
         ? { status: "ok" }
         : reply

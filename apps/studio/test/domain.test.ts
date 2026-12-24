@@ -7,6 +7,7 @@ import {
 import { describe, expect, test } from "vitest";
 import {
   InvalidTransitionError,
+  currentStep,
   downstreamOf,
   effectiveMode,
   hasJob,
@@ -121,6 +122,7 @@ describe("step state machine (TRD §6), every status × event", () => {
     { type: "edit" },
     { type: "regenerate" },
     { type: "reject" },
+    { type: "cancel" },
     { type: "retry" },
     { type: "upstream_approved" },
     { type: "rerun" },
@@ -146,10 +148,12 @@ describe("step state machine (TRD §6), every status × event", () => {
       "failed:true": { to: "running", requeue: true },
       "failed:false": { to: "failed" },
       usage_limited: { to: "paused_usage_limit" },
+      cancel: { to: "failed" },
       upstream_approved: { to: "stale" },
     },
     paused_usage_limit: {
       usage_reset: { to: "running", requeue: true },
+      cancel: { to: "failed" },
       upstream_approved: { to: "stale" },
     },
     waiting_owner: {
@@ -194,4 +198,31 @@ describe("step state machine (TRD §6), every status × event", () => {
         }
       });
     }
+});
+
+describe("FR-UI-3 the step a video is at", () => {
+  const s = (kind: StepKind, version: number, status: StepStatus) => ({
+    kind,
+    version,
+    status,
+  });
+  test("the first step whose latest version is not approved, in any order", () => {
+    expect(
+      currentStep([
+        s("script", 1, "waiting_owner"),
+        s("research", 2, "approved"),
+        s("research", 1, "failed"),
+        s("topic", 1, "approved"),
+      ]),
+    ).toEqual(s("script", 1, "waiting_owner"));
+    expect(
+      currentStep([s("topic", 1, "approved"), s("research", 1, "failed")]),
+    ).toEqual(s("research", 1, "failed"));
+  });
+  test("the last one when all are approved; none for no steps", () => {
+    expect(
+      currentStep([s("research", 1, "approved"), s("topic", 1, "approved")]),
+    ).toEqual(s("research", 1, "approved"));
+    expect(currentStep([])).toBeUndefined();
+  });
 });

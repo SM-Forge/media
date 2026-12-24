@@ -182,9 +182,15 @@ export const PreviewOutput = z.strictObject({
 });
 export type PreviewOutput = z.infer<typeof PreviewOutput>;
 
-/** Why the last attempt of a step failed (TRD §4.2 fail reasons); shown at the gate. */
+/** Why the last attempt of a step failed (TRD §4.2 fail reasons), or that the owner cancelled it (FR-PL-10); shown at the gate. */
 export const StepFailure = z.strictObject({
-  reason: z.enum(["usage_limit", "invalid_output", "timeout", "error"]),
+  reason: z.enum([
+    "usage_limit",
+    "invalid_output",
+    "timeout",
+    "error",
+    "cancelled",
+  ]),
   detail: z.string().max(4000),
 });
 export type StepFailure = z.infer<typeof StepFailure>;

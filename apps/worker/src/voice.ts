@@ -8,7 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import type { Exec } from "@media/agents";
+import { withSignal, type Exec } from "@media/agents";
 import {
   VoiceInput,
   VoiceOutput,
@@ -71,8 +71,9 @@ export function sentenceLines(text: string): string {
  * A take that misses the targets fails as invalid output before anything is
  * uploaded.
  */
-export function voiceHandler(tools: VoiceTools) {
+export function voiceHandler(shared: VoiceTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
+    const tools = { ...shared, exec: withSignal(shared.exec, ctx.signal) };
     const parsed = VoiceInput.safeParse(job.input);
     if (!parsed.success)
       throw new JobFailure(
@@ -105,6 +106,7 @@ export function voiceHandler(tools: VoiceTools) {
           )
         : undefined;
     const polished = async (raw: string) => {
+      ctx.report({ phase: "polishing" });
       await polish(tools.exec, cwd, raw, "take.wav");
       return measureTake(tools.exec, cwd, "take.wav");
     };
@@ -119,6 +121,7 @@ export function voiceHandler(tools: VoiceTools) {
         );
       }
       const speak = async (speed: number) => {
+        ctx.report({ phase: "speaking" });
         if (parts) {
           await rm(join(cwd, parts), { recursive: true, force: true });
           await mkdir(join(cwd, parts));
@@ -140,6 +143,7 @@ export function voiceHandler(tools: VoiceTools) {
 
     /** The owner's clone, from a reference clip of their samples, then its tempo fitted. */
     const cloned = async (speaker: Extract<Speaker, { kind: "clone" }>) => {
+      ctx.report({ phase: "cloning" });
       const samples: string[] = [];
       for (const [k, assetId] of speaker.sampleAssetIds.entries()) {
         const bytes = await ctx.studio.download(
@@ -166,6 +170,7 @@ export function voiceHandler(tools: VoiceTools) {
             "error",
             "kokoro wrote no sentence for the voice conversion",
           );
+        ctx.report({ phase: "cloning" });
         await cloneConvert(tools.exec, cwd, {
           reference: "ref.wav",
           parts: "parts",
@@ -178,6 +183,7 @@ export function voiceHandler(tools: VoiceTools) {
           respell(input.text, input.language),
           "utf8",
         );
+        ctx.report({ phase: "speaking" });
         await cloneSpeak(tools.exec, cwd, {
           language: input.language,
           textFile: "clone.txt",
@@ -197,6 +203,7 @@ export function voiceHandler(tools: VoiceTools) {
       speaker.kind === "library"
         ? await library(speaker.voice)
         : await cloned(speaker);
+    ctx.report({ phase: "timing" });
     const heard = await transcribe(tools.exec, cwd, "take.wav", {
       model: tools.whisperModel,
       language: input.language,
@@ -211,6 +218,7 @@ export function voiceHandler(tools: VoiceTools) {
       measure = await measureTake(tools.exec, cwd, "take.wav");
     }
     // FR-AV-1 (V11-02b): the avatar's mouth shapes, only for a channel with one.
+    if (input.lipSync) ctx.report({ phase: "mouth" });
     const mouthCues = input.lipSync
       ? restInPauses(
           (await lipSync(tools.exec, cwd, "take.wav")).flatMap((c) =>
@@ -239,6 +247,7 @@ export function voiceHandler(tools: VoiceTools) {
         checked.error.issues.map((i) => i.message).join("; "),
       );
 
+    ctx.report({ phase: "uploading" });
     const bytes = await readFile(join(cwd, "take.wav"));
     const { assetId, uploadUrl } = await ctx.studio.createAsset({
       kind: "voice_take",

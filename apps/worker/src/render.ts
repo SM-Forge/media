@@ -1,4 +1,5 @@
 import {
+  makeCancelSignal,
   renderMedia,
   renderStill,
   selectComposition,
@@ -15,6 +16,10 @@ export interface RenderRequest {
   /** Absolute path of the MP4 to write. */
   output: string;
   runtime: WorkerRuntime;
+  /** Aborted: the render stops (FR-PL-10). */
+  signal?: AbortSignal | undefined;
+  /** How much of the video is rendered, as Remotion measures it. */
+  onPercent?: ((percent: number) => void) | undefined;
 }
 export type Render = (request: RenderRequest) => Promise<void>;
 
@@ -36,6 +41,8 @@ export const remotionRender: Render = async ({
   inputProps,
   output,
   runtime,
+  signal,
+  onPercent,
 }) => {
   const serveUrl = renderBundleDir();
   const chromeMode = chromeModeFor(process.platform);
@@ -46,11 +53,16 @@ export const remotionRender: Render = async ({
     chromeMode,
     timeoutInMilliseconds: FRAME_TIMEOUT_MS,
   });
+  signal?.throwIfAborted();
+  const { cancelSignal, cancel } = makeCancelSignal();
+  signal?.addEventListener("abort", cancel, { once: true });
   await renderMedia({
     composition,
     serveUrl,
     inputProps,
     chromeMode,
+    cancelSignal,
+    onProgress: ({ progress }) => onPercent?.(Math.floor(progress * 100)),
     codec: "h264",
     audioCodec: "aac",
     pixelFormat: "yuv420p",

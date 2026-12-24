@@ -96,6 +96,11 @@ export class JobQueue {
     await this.boss.fail(JOB_QUEUE, id, detail);
   }
 
+  /** Drops a job the owner cancelled (FR-PL-10): its next heartbeat is refused, and it is not retried. */
+  async cancel(id: string): Promise<void> {
+    await this.boss.cancel(JOB_QUEUE, id);
+  }
+
   /** Runs `handler` on a cron schedule (pg-boss keeps one run per tick across Studio pods). */
   async schedule(
     name: string,

@@ -7,6 +7,8 @@ export interface ProcessRequest {
   cwd: string;
   timeoutMs: number;
   env: Record<string, string>;
+  /** Aborted: the command and everything it started are killed. */
+  signal?: AbortSignal | undefined;
 }
 
 export interface ProcessResult {
@@ -23,9 +25,19 @@ export type Exec = (request: ProcessRequest) => Promise<ProcessResult>;
 /** Captured output is capped so a runaway CLI cannot exhaust memory. */
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
-/** Runs a command in its own process group; on timeout the whole group is killed. */
+/** The same runner, with every command killed once `signal` aborts. */
+export const withSignal =
+  (exec: Exec, signal: AbortSignal): Exec =>
+  (request) =>
+    exec({ ...request, signal });
+
+/** Runs a command in its own process group; on timeout or abort the whole group is killed. */
 export const execProcess: Exec = (request) =>
   new Promise((resolve, reject) => {
+    if (request.signal?.aborted) {
+      reject(new Error("cancelled before it started"));
+      return;
+    }
     const started = Date.now();
     const child = spawn(request.command, request.args, {
       cwd: request.cwd,
@@ -36,14 +48,22 @@ export const execProcess: Exec = (request) =>
     let stdout = "";
     let stderr = "";
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
+    const kill = () => {
       try {
         process.kill(-child.pid!, "SIGKILL");
       } catch {
         child.kill("SIGKILL");
       }
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
     }, request.timeoutMs);
+    request.signal?.addEventListener("abort", kill, { once: true });
+    const settled = () => {
+      clearTimeout(timer);
+      request.signal?.removeEventListener("abort", kill);
+    };
     child.stdout.on("data", (d: Buffer) => {
       if (stdout.length < MAX_OUTPUT) stdout += d.toString();
     });
@@ -51,11 +71,11 @@ export const execProcess: Exec = (request) =>
       if (stderr.length < MAX_OUTPUT) stderr += d.toString();
     });
     child.on("error", (error) => {
-      clearTimeout(timer);
+      settled();
       reject(error);
     });
     child.on("close", (code) => {
-      clearTimeout(timer);
+      settled();
       resolve({
         code,
         stdout,

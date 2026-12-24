@@ -11,6 +11,7 @@ import {
   VOICE_TARGETS,
   VoiceOutput,
   type ClaimedJob,
+  type JobPhase,
   type ScriptOutput,
   type VoiceInput,
 } from "@media/schema";
@@ -441,10 +442,15 @@ function replay(
   return Object.assign(exec, { calls });
 }
 
+/** What the last job said it was doing (FR-PL-10). */
+let phases: JobPhase[] = [];
 const ctx = (client: StudioClient): JobContext => ({
   workdir,
   runtime: "macos-gpu",
   signal: new AbortController().signal,
+  report: ({ phase }) => {
+    if (phases.at(-1) !== phase) phases.push(phase);
+  },
   studio: client,
 });
 
@@ -770,6 +776,7 @@ describe("pace and beats (V1-29a)", () => {
 
 describe("the voice job", () => {
   test("speaks, polishes, measures, times the words, then uploads the take", async () => {
+    phases = [];
     const exec = replay();
     const { client, calls } = studio();
     const result = await voiceHandler({
@@ -778,6 +785,7 @@ describe("the voice job", () => {
       voiceProject: "/app/voice",
     })(job(voiceInput()), ctx(client));
 
+    expect(phases).toEqual(["speaking", "polishing", "timing", "uploading"]);
     expect(exec.calls.map((c) => c.command)).toEqual([
       "uv",
       "ffmpeg",
@@ -924,7 +932,9 @@ describe("the owner's clone (V1-27b, ADR-M7)", () => {
 
   test("French: the samples, the reference, then the respelled text in the clone", async () => {
     const text = "Git garde ton commit. Puis HEAD bouge, et les Commits aussi.";
+    phases = [];
     const { exec, calls, steps, output } = await run(clone("fr", { text }));
+    expect(phases.slice(0, 3)).toEqual(["cloning", "speaking", "polishing"]);
     expect(calls.download).toEqual([
       `http://storage/get/${SAMPLE}`,
       `http://storage/get/${ASSET}`,

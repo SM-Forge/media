@@ -44,8 +44,7 @@ export const ChannelSummary = Channel.pick({
 export type ChannelSummary = z.infer<typeof ChannelSummary>;
 export const ChannelList = z.array(ChannelSummary);
 
-/** `GET /api/videos`: newest first, optionally for one channel. */
-export const VideoList = z.array(Video);
+/** The query of `GET /api/videos`: newest first, optionally for one channel. */
 export const VideoListQuery = z.strictObject({
   channelId: Id.optional(),
 });

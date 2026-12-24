@@ -1,3 +1,5 @@
+import type { StepFailure } from "@media/schema";
+
 /** A request that is well-formed HTTP but cannot be accepted as is (HTTP 422). */
 export class RejectedError extends Error {
   constructor(
@@ -24,3 +26,9 @@ export class ConflictError extends Error {
     this.name = "ConflictError";
   }
 }
+
+/** What a step or a scan records when the owner cancels it (FR-PL-10). */
+export const CANCELLED: StepFailure = {
+  reason: "cancelled",
+  detail: "cancelled by the owner",
+};

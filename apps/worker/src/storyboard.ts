@@ -27,7 +27,7 @@ export function storyboardHandler(runners: Runners) {
         `invalid storyboard input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
       );
     const input = parsed.data;
-    const { output } = await runAgent(runners, input.agentOrder, {
+    const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "storyboard",
       prompt: withLastFailure(
         storyboardPrompt(

@@ -1,0 +1,149 @@
+import {
+  EventData,
+  NOTIFICATION_TYPES,
+  type Actor,
+  type AgentId,
+  type EventPage,
+  type EventQuery,
+  type EventType,
+  type Notifications,
+  type NotificationsRead,
+  type StepKind,
+  type StudioEvent,
+} from "@media/schema";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  sql,
+} from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { channel, event, video } from "../db/schema.js";
+import type { Tx } from "../pipeline/steps.js";
+
+export interface NewEvent {
+  type: EventType;
+  actor: Actor;
+  agent?: AgentId | null | undefined;
+  /** For an event of no video; a video's event takes the video's channel. */
+  channelId?: string | undefined;
+  videoId?: string | undefined;
+  step?: { kind: StepKind; version: number } | undefined;
+  data?: EventData | undefined;
+}
+
+/** Records an event, in the transaction of the change it is about. */
+export async function recordEvent(tx: Tx | Db, e: NewEvent): Promise<void> {
+  await tx.insert(event).values({
+    type: e.type,
+    actor: e.actor,
+    agent: e.agent ?? null,
+    channelId: e.videoId
+      ? sql`(SELECT ${video.channelId} FROM ${video} WHERE ${video.id} = ${e.videoId})`
+      : (e.channelId ?? null),
+    videoId: e.videoId ?? null,
+    stepKind: e.step?.kind ?? null,
+    stepVersion: e.step?.version ?? null,
+    data: EventData.parse(e.data ?? {}),
+  });
+}
+
+/** The owner acted on a step: what it asked for is no longer news. */
+export async function settleNotifications(
+  tx: Tx,
+  videoId: string,
+  kind: StepKind,
+): Promise<void> {
+  await tx
+    .update(event)
+    .set({ readAt: sql`now()` })
+    .where(
+      and(
+        eq(event.videoId, videoId),
+        eq(event.stepKind, kind),
+        isNotification,
+        isNull(event.readAt),
+      ),
+    );
+}
+
+const isNotification = inArray(event.type, [...NOTIFICATION_TYPES]);
+const notified = new Set<EventType>(NOTIFICATION_TYPES);
+/** The latest notifications the centre lists. */
+const NOTIFICATION_LIMIT = 50;
+
+const select = (db: Db) =>
+  db
+    .select({
+      e: event,
+      channelName: channel.name,
+      videoTitle: video.title,
+    })
+    .from(event)
+    .leftJoin(channel, eq(channel.id, event.channelId))
+    .leftJoin(video, eq(video.id, event.videoId))
+    .orderBy(desc(event.id));
+
+const toEvent = ({
+  e,
+  channelName,
+  videoTitle,
+}: Awaited<ReturnType<typeof select>>[number]): StudioEvent => ({
+  id: e.id,
+  at: e.at.toISOString(),
+  type: e.type,
+  actor: e.actor,
+  agent: e.agent,
+  channelId: e.channelId,
+  channelName,
+  videoId: e.videoId,
+  videoTitle,
+  stepKind: e.stepKind,
+  stepVersion: e.stepVersion,
+  data: e.data,
+  read: !notified.has(e.type) || e.readAt !== null,
+});
+
+export async function listEvents(db: Db, q: EventQuery): Promise<EventPage> {
+  const rows = await select(db)
+    .where(
+      and(
+        q.channelId ? eq(event.channelId, q.channelId) : undefined,
+        q.videoId ? eq(event.videoId, q.videoId) : undefined,
+        q.before ? lt(event.id, q.before) : undefined,
+      ),
+    )
+    .limit(q.limit + 1);
+  const events = rows.slice(0, q.limit).map(toEvent);
+  return {
+    events,
+    next: rows.length > q.limit ? events.at(-1)!.id : null,
+  };
+}
+
+export async function notifications(db: Db): Promise<Notifications> {
+  const [unread] = await db
+    .select({ n: count() })
+    .from(event)
+    .where(and(isNotification, isNull(event.readAt)));
+  const rows = await select(db).where(isNotification).limit(NOTIFICATION_LIMIT);
+  return { unread: unread!.n, events: rows.map(toEvent) };
+}
+
+export async function markRead(db: Db, which: NotificationsRead) {
+  await db
+    .update(event)
+    .set({ readAt: sql`now()` })
+    .where(
+      and(
+        isNotification,
+        isNull(event.readAt),
+        "id" in which ? eq(event.id, which.id) : lte(event.id, which.upTo),
+      ),
+    );
+}

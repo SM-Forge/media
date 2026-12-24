@@ -1,14 +1,18 @@
 import {
   TrendScanInput,
   TrendScanOutput,
+  type Actor,
   type ChannelTopic,
   type ClaimedJob,
+  type EventType,
   type StepFailure,
   type TrendScanStatus,
   type TrendScanSummary,
   type Video,
 } from "@media/schema";
 import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { recordEvent } from "../activity/events.js";
+import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import { channel, trendScan, trendTopic, video } from "../db/schema.js";
 import {
@@ -19,15 +23,17 @@ import {
   videoKeys,
   videoTitle,
 } from "../domain/index.js";
-import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import {
+  CANCELLED,
+  ConflictError,
+  NotFoundError,
+  RejectedError,
+} from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
 import type { VideoService } from "../videos/service.js";
 
 type ScanRow = typeof trendScan.$inferSelect;
 type TopicRow = typeof trendTopic.$inferSelect;
-
-/** A scan that has not finished: a channel has at most one. */
-const ACTIVE: TrendScanStatus[] = ["queued", "running", "paused_usage_limit"];
 
 export type ScanResult =
   | { status: "recorded"; scanStatus: TrendScanStatus }
@@ -36,6 +42,7 @@ export type ScanResult =
 
 export interface ScanQueue {
   send(payload: { scanId: string }, startAfter?: Date): Promise<string>;
+  cancel(jobId: string): Promise<void>;
 }
 
 const toSummary = (row: ScanRow): TrendScanSummary => ({
@@ -86,7 +93,10 @@ export class TrendService {
   }
 
   /** Starts a scan of the channel; refused while another one is unfinished. */
-  async scan(channelId: string): Promise<TrendScanSummary> {
+  async scan(
+    channelId: string,
+    actor: Actor = "owner",
+  ): Promise<TrendScanSummary> {
     const row = await this.db.transaction(async (tx) => {
       const [c] = await tx
         .select()
@@ -106,7 +116,7 @@ export class TrendService {
         .where(
           and(
             eq(trendScan.channelId, channelId),
-            inArray(trendScan.status, ACTIVE),
+            inArray(trendScan.status, ACTIVE_SCAN),
           ),
         );
       if (active)
@@ -126,6 +136,7 @@ export class TrendService {
         .insert(trendScan)
         .values({ channelId, date: input.date, input })
         .returning();
+      await recordEvent(tx, { type: "scan_started", actor, channelId });
       return scan!;
     });
     try {
@@ -169,7 +180,7 @@ export class TrendService {
     for (const c of channels) {
       if (c.sources.length === 0 || done.has(c.id)) continue;
       try {
-        await this.scan(c.id);
+        await this.scan(c.id, "system");
         started += 1;
       } catch {
         skipped += 1;
@@ -183,14 +194,22 @@ export class TrendService {
     jobId: string,
     scanId: string,
     attempt: number,
+    workerId: string,
   ): Promise<ClaimedJob | undefined> {
     return this.db.transaction(async (tx) => {
       const row = await this.lock(tx, scanId);
-      if (!row || !ACTIVE.includes(row.status)) return undefined;
+      if (!row || !ACTIVE_SCAN.includes(row.status)) return undefined;
       await tx
         .update(trendScan)
         .set({ status: "running" })
         .where(eq(trendScan.id, scanId));
+      await startRun(tx, {
+        jobId,
+        kind: "trend_scan",
+        scanId,
+        workerId,
+        attempt,
+      });
       return {
         id: jobId,
         kind: "trend_scan",
@@ -212,6 +231,7 @@ export class TrendService {
       );
     return this.db.transaction(async (tx) => {
       const row = await this.lock(tx, scanId);
+      const run = await endRun(tx, { scanId });
       if (!row || row.status !== "running") return { status: "ignored" };
       const seen = new Set(await this.seenKeys(tx, row.channelId));
       const topics = freshTopics(output.data.topics, seen);
@@ -242,6 +262,13 @@ export class TrendService {
           completedAt: this.now(),
         })
         .where(eq(trendScan.id, scanId));
+      await recordEvent(tx, {
+        type: "scan_done",
+        actor: run?.agent ? "agent" : "worker",
+        agent: run?.agent,
+        channelId: row.channelId,
+        data: { topics: topics.length },
+      });
       return { status: "recorded", scanStatus: "done" };
     });
   }
@@ -258,6 +285,30 @@ export class TrendService {
   /** Every agent hit its usage limit: the scan waits, the queue brings it back at the reset. */
   paused(scanId: string, failure: StepFailure): Promise<ScanResult> {
     return this.settle(scanId, "paused_usage_limit", failure);
+  }
+
+  /** FR-PL-10: stops a scan that has not finished; a new one can start at once. */
+  async cancel(scanId: string): Promise<TrendScanSummary> {
+    const { row, jobId } = await this.db.transaction(async (tx) => {
+      const current = await this.lock(tx, scanId);
+      if (!current) throw new NotFoundError(`unknown scan ${scanId}`);
+      if (!ACTIVE_SCAN.includes(current.status))
+        throw new ConflictError(`the scan is ${current.status}`);
+      const [updated] = await tx
+        .update(trendScan)
+        .set({ status: "failed", failure: CANCELLED })
+        .where(eq(trendScan.id, scanId))
+        .returning();
+      const run = await endRun(tx, { scanId });
+      await recordEvent(tx, {
+        type: "scan_cancelled",
+        actor: "owner",
+        channelId: current.channelId,
+      });
+      return { row: updated!, jobId: run?.jobId };
+    });
+    if (jobId) await this.queue.cancel(jobId);
+    return toSummary(row);
   }
 
   /** The latest scan of the channel and the topics of its latest finished one. */
@@ -304,12 +355,20 @@ export class TrendService {
     if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
     if (row.status === "used")
       throw new ConflictError("a video was already made from this topic");
-    const [updated] = await this.db
-      .update(trendTopic)
-      .set({ status: "dismissed" })
-      .where(eq(trendTopic.id, topicId))
-      .returning();
-    return toTopic(updated!);
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(trendTopic)
+        .set({ status: "dismissed" })
+        .where(eq(trendTopic.id, topicId))
+        .returning();
+      if (row.status !== "dismissed")
+        await recordEvent(tx, {
+          type: "topic_dismissed",
+          actor: "owner",
+          channelId: row.channelId,
+        });
+      return toTopic(updated!);
+    });
   }
 
   /** Starts a video on the topic's page (a URL topic, FR-TP-1) and marks the topic used. */
@@ -340,11 +399,22 @@ export class TrendService {
   ): Promise<ScanResult> {
     return this.db.transaction(async (tx) => {
       const row = await this.lock(tx, scanId);
+      await endRun(tx, { scanId });
       if (!row || row.status !== "running") return { status: "ignored" };
       await tx
         .update(trendScan)
         .set({ status, failure })
         .where(eq(trendScan.id, scanId));
+      const type: Partial<Record<TrendScanStatus, EventType>> = {
+        failed: "scan_failed",
+        paused_usage_limit: "scan_paused",
+      };
+      await recordEvent(tx, {
+        type: type[status] ?? "attempt_failed",
+        actor: "worker",
+        channelId: row.channelId,
+        data: { reason: failure.reason },
+      });
       return { status: "recorded", scanStatus: status };
     });
   }

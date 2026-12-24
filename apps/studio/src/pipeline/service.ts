@@ -1,12 +1,15 @@
 import {
   STEP_KINDS,
   STEP_OUTPUTS,
+  type EventType,
   type GateAction,
   type Mode,
   type StepDiff,
   type StepKind,
 } from "@media/schema";
 import { and, desc, eq } from "drizzle-orm";
+import { recordEvent, settleNotifications } from "../activity/events.js";
+import { endRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import { channel, step, video } from "../db/schema.js";
 import {
@@ -19,7 +22,12 @@ import {
   type StepEvent,
   type Transition,
 } from "../domain/index.js";
-import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import {
+  CANCELLED,
+  ConflictError,
+  NotFoundError,
+  RejectedError,
+} from "../errors.js";
 import type { JobService } from "../jobs/service.js";
 import {
   INPUT_BUILDERS,
@@ -38,6 +46,8 @@ interface After {
   videoId: string;
   enqueue?: string;
   advance?: true;
+  /** The job a worker runs for a cancelled step. */
+  stop?: string | undefined;
 }
 
 /**
@@ -67,6 +77,8 @@ export class PipelineService {
       const row = await this.current(tx, stepId);
       const next = apply(row, { type: action.action });
       const done: After = { videoId: row.videoId };
+      const record = (type: EventType, version = row.version) =>
+        ownerDid(tx, { ...row, version }, type);
       switch (action.action) {
         case "approve":
           await tx
@@ -74,6 +86,7 @@ export class PipelineService {
             .set({ status: next.to })
             .where(eq(step.id, row.id));
           await markDownstreamStale(tx, row);
+          await record("step_approved");
           return { ...done, advance: true } as const;
         case "edit": {
           // FR-PL-3: the edit is saved as a new, approved version.
@@ -100,6 +113,7 @@ export class PipelineService {
             })
             .returning();
           await markDownstreamStale(tx, edited!);
+          await record("step_edited", edited!.version);
           return { ...done, advance: true } as const;
         }
         case "regenerate": {
@@ -108,6 +122,7 @@ export class PipelineService {
               `the ${row.kind} step has no job to run again`,
             );
           const id = await newVersion(tx, row, action.comment);
+          await record("step_regenerated", row.version + 1);
           return { ...done, enqueue: id };
         }
         case "reject":
@@ -119,6 +134,7 @@ export class PipelineService {
             .update(step)
             .set({ comment: action.reason })
             .where(eq(step.id, row.id));
+          await record("video_rejected");
           return done;
       }
     });
@@ -131,7 +147,28 @@ export class PipelineService {
       const row = await this.current(tx, stepId);
       apply(row, { type: "retry" });
       const id = await newVersion(tx, row, row.comment);
+      await ownerDid(tx, { ...row, version: row.version + 1 }, "step_retried");
       return { videoId: row.videoId, enqueue: id };
+    });
+    return this.finish(after);
+  }
+
+  /**
+   * FR-PL-10: stops a step's job, whether a worker has it, it waits for one,
+   * or it is paused. The step is failed as `cancelled`: `retry` starts it
+   * again. A result that still comes back is ignored.
+   */
+  async cancel(stepId: string): Promise<string> {
+    const after = await this.db.transaction(async (tx) => {
+      const row = await this.current(tx, stepId);
+      const next = apply(row, { type: "cancel" });
+      await tx
+        .update(step)
+        .set({ status: next.to, failure: CANCELLED })
+        .where(eq(step.id, row.id));
+      const run = await endRun(tx, { stepId: row.id });
+      await ownerDid(tx, row, "step_cancelled");
+      return { videoId: row.videoId, stop: run?.jobId };
     });
     return this.finish(after);
   }
@@ -148,6 +185,14 @@ export class PipelineService {
         .update(step)
         .set({ modeOverride: mode })
         .where(eq(step.id, row.id));
+      if (mode !== row.modeOverride)
+        await recordEvent(tx, {
+          type: "step_mode_changed",
+          actor: "owner",
+          videoId: row.videoId,
+          step: { kind: row.kind, version: row.version },
+          data: { mode },
+        });
       return row.videoId;
     });
   }
@@ -209,6 +254,12 @@ export class PipelineService {
           .update(step)
           .set({ status: next.to, output: input })
           .where(eq(step.id, created!.id));
+        await recordEvent(tx, {
+          type: next.to === "approved" ? "step_auto_approved" : "gate_opened",
+          actor: "system",
+          videoId,
+          step: { kind, version: created!.version },
+        });
         if (next.to !== "approved") return { gate: kind };
         approved[kind] = { version: created!.version, output: input };
       }
@@ -216,6 +267,7 @@ export class PipelineService {
         .update(video)
         .set({ status: "done" })
         .where(eq(video.id, videoId));
+      await recordEvent(tx, { type: "video_done", actor: "system", videoId });
       return { done: true };
     });
     if (enqueue && "stepId" in enqueue)
@@ -248,6 +300,7 @@ export class PipelineService {
   }
 
   private async finish(after: After): Promise<string> {
+    if (after.stop) await this.jobs.stop(after.stop);
     if (after.enqueue) await this.jobs.enqueueStep(after.enqueue);
     if (after.advance) await this.advance(after.videoId);
     return after.videoId;
@@ -280,6 +333,21 @@ export class PipelineService {
       );
     return row;
   }
+}
+
+/** Records what the owner did with a step, and marks its notifications read. */
+async function ownerDid(
+  tx: Tx,
+  row: Pick<StepRow, "videoId" | "kind" | "version">,
+  type: EventType,
+): Promise<void> {
+  await settleNotifications(tx, row.videoId, row.kind);
+  await recordEvent(tx, {
+    type,
+    actor: "owner",
+    videoId: row.videoId,
+    step: { kind: row.kind, version: row.version },
+  });
 }
 
 /** The state machine's answer, or a 409 naming the step's state. */

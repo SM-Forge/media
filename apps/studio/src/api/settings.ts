@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, SettingsUpdate, type Settings } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
+import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { settings } from "../db/schema.js";
 import { RejectedError } from "../errors.js";
@@ -32,10 +33,20 @@ export function registerSettingsRoutes(
     const body = SettingsUpdate.safeParse(request.body);
     if (!body.success)
       throw new RejectedError("invalid settings", body.error.issues);
-    await db()
-      .insert(settings)
-      .values({ id: 1, ...body.data })
-      .onConflictDoUpdate({ target: settings.id, set: body.data });
+    const { globalAuto: on } = body.data;
+    const before = await read(db());
+    await db().transaction(async (tx) => {
+      await tx
+        .insert(settings)
+        .values({ id: 1, ...body.data })
+        .onConflictDoUpdate({ target: settings.id, set: body.data });
+      if (on !== before.globalAuto)
+        await recordEvent(tx, {
+          type: "global_auto_changed",
+          actor: "owner",
+          data: { on },
+        });
+    });
     return read(db());
   });
 }

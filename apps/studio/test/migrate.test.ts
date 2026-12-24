@@ -29,12 +29,15 @@ import { channelInput } from "./helpers/fixtures.js";
 const TABLES = [
   "asset",
   "channel",
+  "event",
+  "job_run",
   "library_item",
   "settings",
   "step",
   "trend_scan",
   "trend_topic",
   "video",
+  "worker",
 ];
 
 describe("V1-04 migrations", () => {

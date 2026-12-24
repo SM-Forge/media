@@ -1,0 +1,255 @@
+import type {
+  ActiveJob,
+  JobKind,
+  JobProgress,
+  StudioStatus,
+  TrendScanStatus,
+  WorkerInfo,
+  WorkerStatus,
+} from "@media/schema";
+import { and, asc, desc, eq, gt, inArray, or } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import {
+  channel,
+  event,
+  jobRun,
+  step,
+  trendScan,
+  video,
+  worker,
+} from "../db/schema.js";
+import type { Tx } from "../pipeline/steps.js";
+
+/** A worker asks for a job at least every 30 s, and sends heartbeats during one. */
+export const OFFLINE_AFTER_MS = 90_000;
+/** TRD §4.2: after this long without a heartbeat the job goes back to the queue. */
+const RUN_LOST_AFTER_MS = 120_000;
+/** Workers not heard from for this long are no longer listed. */
+const FORGET_WORKER_AFTER_MS = 7 * 86_400_000;
+
+/** A worker from before v1.2 does not say what it is. */
+const UNKNOWN_WORKER = "unknown";
+export const workerId = (info: WorkerInfo | undefined): string =>
+  info?.runtime ?? UNKNOWN_WORKER;
+
+type Subject = { stepId: string } | { scanId: string };
+const about = (s: Subject) =>
+  "stepId" in s ? eq(jobRun.stepId, s.stepId) : eq(jobRun.scanId, s.scanId);
+
+export async function workerSeen(
+  db: Db,
+  info: WorkerInfo | undefined,
+): Promise<void> {
+  const seen = {
+    runtime: info?.runtime ?? null,
+    commit: info?.commit ?? null,
+    lastSeenAt: new Date(),
+  };
+  await db
+    .insert(worker)
+    .values({ id: workerId(info), ...seen })
+    .onConflictDoUpdate({ target: worker.id, set: seen });
+}
+
+/** A worker takes the job: it replaces any earlier attempt. */
+export async function startRun(
+  tx: Tx,
+  run: Subject & {
+    jobId: string;
+    kind: JobKind;
+    workerId: string;
+    attempt: number;
+  },
+): Promise<void> {
+  const now = new Date();
+  await tx.delete(jobRun).where(or(eq(jobRun.jobId, run.jobId), about(run)));
+  await tx.insert(jobRun).values({ ...run, startedAt: now, seenAt: now });
+}
+
+/** A heartbeat: the job and its worker are alive; `progress` when the worker says it. */
+export async function runSeen(
+  db: Db,
+  jobId: string,
+  progress: JobProgress | undefined,
+): Promise<void> {
+  const now = new Date();
+  const [run] = await db
+    .update(jobRun)
+    .set({
+      seenAt: now,
+      ...(progress && {
+        phase: progress.phase,
+        percent: progress.percent ?? null,
+        // The agent that wrote the output stays known through the later phases.
+        ...(progress.agent && { agent: progress.agent }),
+      }),
+    })
+    .where(eq(jobRun.jobId, jobId))
+    .returning({ workerId: jobRun.workerId });
+  if (run)
+    await db
+      .update(worker)
+      .set({ lastSeenAt: now })
+      .where(eq(worker.id, run.workerId));
+}
+
+/** The attempt is over. Answers what it was, for the event and for a cancel. */
+export async function endRun(tx: Tx | Db, subject: Subject) {
+  const [run] = await tx.delete(jobRun).where(about(subject)).returning({
+    jobId: jobRun.jobId,
+    agent: jobRun.agent,
+    attempt: jobRun.attempt,
+  });
+  return run;
+}
+
+/** A finished scan has none of these. */
+export const ACTIVE_SCAN: TrendScanStatus[] = [
+  "queued",
+  "running",
+  "paused_usage_limit",
+];
+
+type RunRow = typeof jobRun.$inferSelect;
+
+/** The state of a job and what its worker says; a lost run counts as queued. */
+function live(run: RunRow | null, paused: boolean, now: number) {
+  const running =
+    !paused && run && now - run.seenAt.getTime() < RUN_LOST_AFTER_MS
+      ? run
+      : undefined;
+  const state: ActiveJob["state"] = paused
+    ? "paused"
+    : running
+      ? "running"
+      : "queued";
+  return {
+    state,
+    attempt: running?.attempt ?? null,
+    startedAt: running?.startedAt.toISOString() ?? null,
+    phase: running?.phase ?? null,
+    percent: running?.percent ?? null,
+    agent: running?.agent ?? null,
+  };
+}
+
+/** `GET /api/status`: the workers, and every job that has not finished (FR-UI-3, FR-PL-10). */
+export async function studioStatus(
+  db: Db,
+  now = Date.now(),
+): Promise<StudioStatus> {
+  const steps = await db
+    .select({
+      step: {
+        id: step.id,
+        kind: step.kind,
+        version: step.version,
+        status: step.status,
+      },
+      video: { id: video.id, title: video.title },
+      channel: { id: channel.id, name: channel.name },
+      run: jobRun,
+    })
+    .from(step)
+    .innerJoin(video, eq(video.id, step.videoId))
+    .innerJoin(channel, eq(channel.id, video.channelId))
+    .leftJoin(jobRun, eq(jobRun.stepId, step.id))
+    .where(
+      and(
+        eq(video.status, "in_progress"),
+        inArray(step.status, ["pending", "running", "paused_usage_limit"]),
+      ),
+    )
+    .orderBy(asc(step.createdAt));
+  const scans = await db
+    .select({
+      scan: { id: trendScan.id, status: trendScan.status },
+      channel: { id: channel.id, name: channel.name },
+      run: jobRun,
+    })
+    .from(trendScan)
+    .innerJoin(channel, eq(channel.id, trendScan.channelId))
+    .leftJoin(jobRun, eq(jobRun.scanId, trendScan.id))
+    .where(inArray(trendScan.status, ACTIVE_SCAN))
+    .orderBy(asc(trendScan.createdAt));
+  const jobs: ActiveJob[] = [];
+  for (const { step: s, video: v, channel: c, run } of steps) {
+    const paused = s.status === "paused_usage_limit";
+    jobs.push({
+      kind: s.kind as JobKind,
+      channelId: c.id,
+      channelName: c.name,
+      videoId: v.id,
+      videoTitle: v.title,
+      stepId: s.id,
+      stepVersion: s.version,
+      scanId: null,
+      ...live(run, paused, now),
+      retryAt: paused ? await resumesAt(db, v.id, s) : null,
+    });
+  }
+  for (const { scan, channel: c, run } of scans)
+    jobs.push({
+      kind: "trend_scan",
+      channelId: c.id,
+      channelName: c.name,
+      videoId: null,
+      videoTitle: null,
+      stepId: null,
+      stepVersion: null,
+      scanId: scan.id,
+      ...live(run, scan.status === "paused_usage_limit", now),
+      retryAt: null,
+    });
+  return { workers: await workers(db, now), jobs };
+}
+
+/** When a paused step comes back: the usage-limit event says it. */
+async function resumesAt(
+  db: Db,
+  videoId: string,
+  s: { kind: (typeof step.$inferSelect)["kind"]; version: number },
+): Promise<string | null> {
+  const [limit] = await db
+    .select({ data: event.data })
+    .from(event)
+    .where(
+      and(
+        eq(event.type, "usage_limit"),
+        eq(event.videoId, videoId),
+        eq(event.stepKind, s.kind),
+        eq(event.stepVersion, s.version),
+      ),
+    )
+    .orderBy(desc(event.id))
+    .limit(1);
+  return limit?.data.retryAt ?? null;
+}
+
+async function workers(db: Db, now: number): Promise<WorkerStatus[]> {
+  const rows = await db
+    .select()
+    .from(worker)
+    .where(gt(worker.lastSeenAt, new Date(now - FORGET_WORKER_AFTER_MS)))
+    .orderBy(desc(worker.lastSeenAt));
+  const busy = new Set(
+    (
+      await db
+        .select({ id: jobRun.workerId })
+        .from(jobRun)
+        .where(gt(jobRun.seenAt, new Date(now - RUN_LOST_AFTER_MS)))
+    ).map((r) => r.id),
+  );
+  return rows.map((w) => ({
+    id: w.id,
+    runtime: w.runtime,
+    commit: w.commit,
+    state:
+      now - w.lastSeenAt.getTime() > OFFLINE_AFTER_MS
+        ? "offline"
+        : busy.has(w.id)
+          ? "busy"
+          : "idle",
+    lastSeenAt: w.lastSeenAt.toISOString(),
+  }));
+}

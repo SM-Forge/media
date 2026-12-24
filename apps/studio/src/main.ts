@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { recordEvent } from "./activity/events.js";
 import { buildServer } from "./api/server.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
@@ -158,8 +159,14 @@ if (process.argv[2] === "storage-setup") {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
       const deleted = await assets.sweep();
       const capacity = await assets.capacity();
-      if (capacity.alert)
+      if (capacity.alert) {
         notifications.handle({ type: "storage", bytes: capacity.bytes });
+        await recordEvent(database!.db, {
+          type: "storage_high",
+          actor: "system",
+          data: { bytes: capacity.bytes },
+        });
+      }
       console.log(
         JSON.stringify({
           level: capacity.alert ? 40 : 30,
