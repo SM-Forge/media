@@ -415,7 +415,7 @@ export class TrendService {
         type: type[status] ?? "attempt_failed",
         actor: "worker",
         channelId: row.channelId,
-        data: { reason: failure.reason },
+        data: { reason: failure.reason, cause: failure.cause },
       });
       return { status: "recorded", scanStatus: status };
     });

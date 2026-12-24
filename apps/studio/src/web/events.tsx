@@ -8,7 +8,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons.js";
-import { AGENT_LABELS, FAILURE_LABELS } from "./labels.js";
+import { AGENT_LABELS, FAILURE_LABELS, whyFailed } from "./labels.js";
 import { clock, dayLabel, moment } from "./live.js";
 
 const ICONS: Partial<Record<EventType, IconName>> = {
@@ -82,7 +82,7 @@ export function sentence(e: StudioEvent): string {
   const { data } = e;
   const step = e.stepKind ? inSentence(e.stepKind) : "topic scan";
   const who = actorOf(e);
-  const why = data.reason ? `: ${FAILURE_LABELS[data.reason]}` : "";
+  const why = data.reason ? `: ${whyFailed(data.reason, data.cause)}` : "";
   const on = data.platforms?.map((p) => PLATFORM_LABELS[p]).join(", ") ?? "";
   const planned = data.plannedAt ? ` for ${moment(data.plannedAt)}` : "";
   const name = data.name ?? e.channelName ?? "";

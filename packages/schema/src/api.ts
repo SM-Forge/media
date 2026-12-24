@@ -2,7 +2,7 @@ import { z } from "zod";
 import { BrandKit, Channel } from "./channel.js";
 import { VideoComment } from "./comments.js";
 import { Id, Mode, StepKind, TtlClass, VideoStatus } from "./common.js";
-import { Step, TopicInput } from "./steps.js";
+import { appRepoProblem, Step, TopicInput } from "./steps.js";
 
 export const Settings = z.strictObject({
   globalAuto: z.boolean(),
@@ -91,7 +91,10 @@ export type VideoListQuery = z.infer<typeof VideoListQuery>;
 export const VideoCreate = z.strictObject({
   channelId: Id,
   title: z.string().min(1).max(120),
-  topic: TopicInput,
+  topic: TopicInput.superRefine((topic, ctx) => {
+    const message = topic.type === "app" && appRepoProblem(topic.repo);
+    if (message) ctx.addIssue({ code: "custom", path: ["repo"], message });
+  }),
 });
 export type VideoCreate = z.infer<typeof VideoCreate>;
 

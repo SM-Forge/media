@@ -142,6 +142,7 @@ export function registerCatalogRoutes(
               version: at.version,
               status: at.status,
               failure: at.failure?.reason ?? null,
+              ...(at.failure?.cause && { cause: at.failure.cause }),
               since: at.updatedAt.toISOString(),
             }
           : null,

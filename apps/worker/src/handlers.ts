@@ -1,6 +1,7 @@
 import type {
   ClaimedJob,
   CompleteRequest,
+  FailCause,
   JobKind,
   JobProgress,
 } from "@media/schema";
@@ -34,6 +35,31 @@ export class JobFailure extends Error {
     super(message);
     this.name = "JobFailure";
   }
+}
+
+/** A failure that trying again cannot fix (TRD §6): the Studio does not queue the job again. */
+export class LastingFailure extends JobFailure {
+  constructor(
+    readonly lasting: FailCause,
+    message: string,
+  ) {
+    super("error", message);
+    this.name = "LastingFailure";
+  }
+}
+
+type Parsed<T> =
+  | { success: true; data: T }
+  | { success: false; error: { issues: { message: string }[] } };
+
+/** The job's input, or a failure that says what is wrong with it. */
+export function validInput<T>(parsed: Parsed<T>, name: string): T {
+  if (!parsed.success)
+    throw new LastingFailure(
+      "bad_input",
+      `invalid ${name} input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
+    );
+  return parsed.data;
 }
 
 /**

@@ -58,6 +58,24 @@ describe("messages (FR-NT-1)", () => {
     ).toBe(`⚠️ Storage: 8.6 GB used of the 10 GB free tier.\n${URL_}/`);
   });
 
+  test("a failure that was not retried says its reason, from the fixed list", () => {
+    expect(
+      messageFor(
+        {
+          type: "failed",
+          videoId: id,
+          kind: "research",
+          reason: "error",
+          cause: "app_folder",
+        },
+        "My app",
+        URL_,
+      ),
+    ).toBe(
+      `❌ Research failed (the worker cannot read the folder of the app): “My app”\n${URL_}/videos/${id}`,
+    );
+  });
+
   test("an unknown reason or an unreadable time stays readable", () => {
     expect(
       messageFor(

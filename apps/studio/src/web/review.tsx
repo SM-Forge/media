@@ -24,7 +24,7 @@ import { Suspense, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
-import { Details, MODE_LABELS, modeOf } from "./details.js";
+import { Details, MODE_LABELS, modeOf, rejectedAt } from "./details.js";
 import { Editor, pretty } from "./editors.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
@@ -570,7 +570,7 @@ function Stage({
         note={`A sample: in your own videos you approve the ${nameOf(step.kind)} here, change it, or have it made again with a comment.`}
       />
     );
-  else if (video.status === "rejected" && step.status === "waiting_owner")
+  else if (rejectedAt(video, step))
     bar = (
       <Bar
         icon="x"
@@ -637,7 +637,9 @@ function Stage({
       </Bar>
     );
   else if (open && step.status === "failed")
-    bar = <Failed video={video} step={step} />;
+    bar = (
+      <Failed video={video} step={step} onDiscard={() => start("reject")} />
+    );
   else if (revisable)
     bar = (
       <Bar
@@ -677,7 +679,9 @@ function Stage({
         )}
       </div>
       {bar}
-      {doing === "reject" && <Reject act={act} onClose={stop} />}
+      {doing === "reject" && (
+        <Reject act={act} failed={step.status === "failed"} onClose={stop} />
+      )}
     </>
   );
 }
@@ -711,7 +715,7 @@ function said(step: Step, { action }: GateAction): string {
     case "regenerate":
       return `${name} v${step.version + 1} is being made`;
     case "reject":
-      return "Video rejected";
+      return step.status === "failed" ? "Video discarded" : "Video rejected";
   }
 }
 
@@ -835,7 +839,16 @@ function Regenerate({
   );
 }
 
-function Reject({ act, onClose }: { act: Act; onClose: () => void }) {
+function Reject({
+  act,
+  failed,
+  onClose,
+}: {
+  act: Act;
+  /** Its step did not work: the owner gives up on it, rather than refuses it. */
+  failed: boolean;
+  onClose: () => void;
+}) {
   const [reason, setReason] = useState("");
   return (
     <Modal labelledBy="reject" onClose={onClose}>
@@ -846,10 +859,13 @@ function Reject({ act, onClose }: { act: Act; onClose: () => void }) {
         }}
       >
         <div className="modal-body">
-          <h2 id="reject">Reject this video?</h2>
+          <h2 id="reject">
+            {failed ? "Discard this video?" : "Reject this video?"}
+          </h2>
           <p>
-            It stops here for good. Its steps stay readable, and you can start a
-            new video on the same topic.
+            It stops here for good
+            {failed && " and is listed as rejected"}. Its steps stay readable,
+            and you can start a new video on the same topic.
           </p>
           <label className="field prose">
             <span>Reason (optional)</span>
@@ -871,7 +887,7 @@ function Reject({ act, onClose }: { act: Act; onClose: () => void }) {
             className="btn danger-solid"
             disabled={act.isPending}
           >
-            Yes, reject it
+            {failed ? "Yes, discard it" : "Yes, reject it"}
           </button>
         </div>
       </form>
@@ -879,8 +895,17 @@ function Reject({ act, onClose }: { act: Act; onClose: () => void }) {
   );
 }
 
-/** TRD §6: a step that used up its retries waits for the owner to retry it. */
-function Failed({ video, step }: { video: VideoDetail; step: Step }) {
+/** TRD §6: a step that failed for good waits for the owner: retry it, or discard the video. */
+function Failed({
+  video,
+  step,
+  onDiscard,
+}: {
+  video: VideoDetail;
+  step: Step;
+  onDiscard: () => void;
+}) {
+  const lasting = step.failure?.cause !== undefined;
   const api = useApi();
   const queryClient = useQueryClient();
   const retry = useMutation({
@@ -897,12 +922,17 @@ function Failed({ video, step }: { video: VideoDetail; step: Step }) {
       note={
         step.failure?.reason === "cancelled"
           ? "You stopped it. Retry it when you want."
-          : "It failed after its automatic retries."
+          : lasting
+            ? "It was not tried again: that would not help."
+            : "It failed after its automatic retries."
       }
     >
+      <button type="button" className="btn ghost danger" onClick={onDiscard}>
+        Discard the video
+      </button>
       <button
         type="button"
-        className="btn primary"
+        className={lasting ? "btn" : "btn primary"}
         disabled={retry.isPending}
         onClick={() => retry.mutate()}
       >

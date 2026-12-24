@@ -355,6 +355,25 @@ describe("reject", () => {
     expect(after.json().error).toBe("the video is rejected");
     expect((await detail(videoId)).status).toBe("rejected");
   });
+
+  test("a video whose step failed is discarded the same way", async () => {
+    const { videoId, stepId } = await researched();
+    await db()
+      .update(step)
+      .set({ status: "failed", output: null })
+      .where(eq(step.id, stepId));
+    const r = await gate(stepId, { action: "reject", reason: null });
+    expect(r.statusCode).toBe(200);
+    const v = VideoDetail.parse(r.json());
+    expect(v.status).toBe("rejected");
+    expect(latest(v, "research").status).toBe("failed");
+    const again = await app.inject({
+      method: "POST",
+      url: `/api/steps/${stepId}/retry`,
+    });
+    expect(again.statusCode).toBe(409);
+    expect((await detail(videoId)).steps).toHaveLength(v.steps.length);
+  });
 });
 
 describe("retry (TRD §6)", () => {

@@ -2,7 +2,11 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ClaimedJob, FailRequest } from "@media/schema";
 import type { WorkerConfig } from "./config.js";
-import { JobFailure, type HandlerRegistry } from "./handlers.js";
+import {
+  JobFailure,
+  LastingFailure,
+  type HandlerRegistry,
+} from "./handlers.js";
 import type { Log } from "./log.js";
 import { Pulse } from "./pulse.js";
 import type { StudioClient } from "./studio-client.js";
@@ -84,8 +88,8 @@ export class Worker {
     try {
       const handler = this.handlers[job.kind];
       if (!handler)
-        throw new JobFailure(
-          "error",
+        throw new LastingFailure(
+          "worker_setup",
           `this worker has no handler for ${job.kind} jobs`,
         );
       const result = await handler(job, {
@@ -136,5 +140,9 @@ function failure(error: unknown): FailRequest {
       new Date(Date.now() + DEFAULT_USAGE_LIMIT_PAUSE_MS).toISOString();
     return { reason: "usage_limit", detail, retryAt };
   }
-  return { reason: error.reason, detail };
+  return {
+    reason: error.reason,
+    detail,
+    ...(error instanceof LastingFailure && { cause: error.lasting }),
+  };
 }

@@ -118,7 +118,11 @@ describe("Worker.runOnce", () => {
       await new Worker(config, studio, noopHandlers, silentLog).runOnce(),
     ).toBe("failed");
     expect(calls.fail).toEqual([
-      { reason: "error", detail: "this worker has no handler for final jobs" },
+      {
+        reason: "error",
+        detail: "this worker has no handler for final jobs",
+        cause: "worker_setup",
+      },
     ]);
   });
 

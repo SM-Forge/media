@@ -5,7 +5,7 @@ import {
   type CompleteRequest,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import { validInput, type JobContext } from "./handlers.js";
 import { scriptPrompt } from "./prompts/script.js";
 
 export const SCRIPT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -18,13 +18,7 @@ export const SCRIPT_TIMEOUT_MS = 10 * 60 * 1000;
  */
 export function scriptHandler(runners: Runners) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = ScriptInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid script input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
-    const input = parsed.data;
+    const input = validInput(ScriptInput.safeParse(job.input), "script");
     const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "script",
       prompt: withLastFailure(scriptPrompt(input), job),

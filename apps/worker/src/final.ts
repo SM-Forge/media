@@ -12,7 +12,7 @@ import {
 } from "@media/schema";
 import { checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
-import { JobFailure, type JobContext } from "./handlers.js";
+import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import type { Render } from "./render.js";
 
 export interface FinalTools {
@@ -51,14 +51,8 @@ async function renderWithRetry(
  */
 export function finalHandler(tools: FinalTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const parsed = FinalInput.safeParse(job.input);
-    if (!parsed.success)
-      throw new JobFailure(
-        "error",
-        `invalid final input: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
-      );
     const { plan, script, voice, brandKit, avatar, presenter, zone } =
-      parsed.data;
+      validInput(FinalInput.safeParse(job.input), "final");
     const { storyboard, issues } = composeStoryboard(
       plan,
       script,

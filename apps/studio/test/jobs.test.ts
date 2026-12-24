@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../src/index.js";
+import { listEvents } from "../src/activity/events.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { channel, settings, step, video } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
@@ -334,6 +335,54 @@ describe("failures and retries (TRD §6)", () => {
       { type: "failed", videoId: s.videoId, kind: "voice", reason: "error" },
     ]);
   }, 30_000);
+
+  test("a failure that cannot fix itself is not tried again, and says why by its code", async () => {
+    const s = await newStep("voice");
+    await jobs.enqueueStep(s.id);
+    const job = await claimFor(s.id);
+    const failure = {
+      reason: "error",
+      detail: "WHISPER_MODEL is not set on this worker",
+      cause: "worker_setup",
+    };
+    const r = await post(`/api/worker/jobs/${job.id}/fail`, failure);
+    expect(r.json()).toEqual({ status: "recorded", stepStatus: "failed" });
+    expect((await stepRow(s.id)).failure).toEqual(failure);
+    expect((await queue.getJob(job.id))!.state).toBe("completed");
+    expect(eventsFor(s.videoId)).toEqual([
+      {
+        type: "failed",
+        videoId: s.videoId,
+        kind: "voice",
+        reason: "error",
+        cause: "worker_setup",
+      },
+    ]);
+    // NFR-5: the event has the code, not the text.
+    const [failed] = (await listEvents(db(), { videoId: s.videoId, limit: 10 }))
+      .events;
+    expect(failed).toMatchObject({
+      type: "step_failed",
+      data: { reason: "error", attempt: 1, cause: "worker_setup" },
+    });
+    expect(JSON.stringify(failed)).not.toContain("WHISPER");
+  });
+
+  test("a cause this Studio does not know yet counts as an ordinary failure", async () => {
+    const s = await newStep("voice");
+    await jobs.enqueueStep(s.id);
+    const job = await claimFor(s.id);
+    const r = await post(`/api/worker/jobs/${job.id}/fail`, {
+      reason: "error",
+      detail: "new",
+      cause: "from_a_newer_worker",
+    });
+    expect(r.json()).toEqual({ status: "recorded", stepStatus: "running" });
+    expect((await stepRow(s.id)).failure).toEqual({
+      reason: "error",
+      detail: "new",
+    });
+  });
 
   test("a usage-limit failure pauses the step and resumes it at retryAt", async () => {
     const s = await newStep("script");
