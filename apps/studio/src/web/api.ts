@@ -12,6 +12,12 @@ import {
   Settings,
   StepDiff,
   Video,
+  Voice,
+  VoiceList,
+  VoiceSample,
+  VoiceSampleList,
+  VoiceTake,
+  VoiceTakeList,
   VideoDetail,
   VideoList,
   type VideoSummary,
@@ -29,6 +35,10 @@ import {
   type SettingsUpdate,
   type StepKind,
   type VideoCreate,
+  type VoiceConfig,
+  type VoiceCreate,
+  type VoiceSampleCreate,
+  type VoiceTakeCreate,
 } from "@media/schema";
 import { createContext, useContext } from "react";
 
@@ -77,6 +87,22 @@ export interface StudioApi {
   /** Stops a step's job (FR-PL-10); `retryStep` starts it again. */
   cancelStep(stepId: string): Promise<VideoDetail>;
   cancelScan(scanId: string): Promise<TrendScanSummary>;
+  /** The saved voices (FR-VO-8), by name. */
+  voices(): Promise<Voice[]>;
+  createVoice(input: VoiceCreate): Promise<Voice>;
+  /** Saves the next version; the channels keep the one they use. */
+  addVoiceVersion(id: string, voice: VoiceConfig): Promise<Voice>;
+  renameVoice(id: string, name: string): Promise<Voice>;
+  deleteVoice(id: string): Promise<void>;
+  /** The channel speaks with this version from its next video on. */
+  assignVoice(channelId: string, versionId: string): Promise<Channel>;
+  /** The recordings of the owner's voice (FR-VO-6). */
+  voiceSamples(): Promise<VoiceSample[]>;
+  addVoiceSample(input: VoiceSampleCreate): Promise<VoiceSample>;
+  deleteVoiceSample(id: string): Promise<void>;
+  /** The test takes of the last 14 days, the newest first (FR-VO-7). */
+  voiceTakes(): Promise<VoiceTake[]>;
+  createVoiceTake(input: VoiceTakeCreate): Promise<VoiceTake>;
   /** Deletes a test take of the Voice Lab; one that is not finished is stopped. */
   deleteVoiceTake(takeId: string): Promise<void>;
   /** The workers, and every job that has not finished (FR-UI-3). */
@@ -186,6 +212,7 @@ export function createApi(
     const query = params.toString();
     return query ? `?${query}` : "";
   };
+  const voicePath = (id: string) => `/api/voices/${encodeURIComponent(id)}`;
   const channelPath = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
 
   return {
@@ -288,6 +315,33 @@ export function createApi(
         TrendScanSummary,
         send("POST", {}),
       ),
+    voices: () => json("/api/voices", VoiceList),
+    createVoice: (input) => json("/api/voices", Voice, send("POST", input)),
+    addVoiceVersion: (id, voice) =>
+      json(`${voicePath(id)}/versions`, Voice, send("POST", { voice })),
+    renameVoice: (id, name) =>
+      json(voicePath(id), Voice, send("PATCH", { name })),
+    deleteVoice: async (id) => {
+      await call(voicePath(id), send("DELETE"));
+    },
+    assignVoice: (channelId, versionId) =>
+      json(
+        `${channelPath(channelId)}/voice`,
+        Channel,
+        send("PUT", { versionId }),
+      ),
+    voiceSamples: () => json("/api/voice-samples", VoiceSampleList),
+    addVoiceSample: (input) =>
+      json("/api/voice-samples", VoiceSample, send("POST", input)),
+    deleteVoiceSample: async (id) => {
+      await call(
+        `/api/voice-samples/${encodeURIComponent(id)}`,
+        send("DELETE"),
+      );
+    },
+    voiceTakes: () => json("/api/voice-takes", VoiceTakeList),
+    createVoiceTake: (input) =>
+      json("/api/voice-takes", VoiceTake, send("POST", input)),
     deleteVoiceTake: async (takeId) => {
       await call(
         `/api/voice-takes/${encodeURIComponent(takeId)}`,

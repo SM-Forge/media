@@ -21,8 +21,8 @@ function nameOf(e: KeyboardEvent): string {
 
 /**
  * Shortcuts while the component is on the page. They stay quiet under a
- * dialog and while the owner types; ⌘↵ and Escape work there too, because
- * they end the typing.
+ * dialog and while the owner types; ⌘↵, ⌘S and Escape work there too,
+ * because they end the typing.
  */
 export function useKeys(keys: Record<string, (() => void) | undefined>) {
   const latest = useRef(keys);
@@ -37,7 +37,7 @@ export function useKeys(keys: Record<string, (() => void) | undefined>) {
       const run = latest.current[name];
       if (!run) return;
       const at = e.target instanceof Element ? e.target : null;
-      const ends = name === "mod+enter" || name === "escape";
+      const ends = ["mod+enter", "mod+s", "escape"].includes(name);
       if (!ends && at?.closest(TYPING)) return;
       const own = OWN_KEYS[name];
       if (own && at?.closest(own)) return;
@@ -68,6 +68,13 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ["E", "Edit the step"],
       ["\\", "Show or hide the steps"],
       ["]", "Show or hide the details"],
+    ],
+  ],
+  [
+    "Voices",
+    [
+      ["⌘↵", "Make a take"],
+      ["⌘S", "Save the voice"],
     ],
   ],
   [

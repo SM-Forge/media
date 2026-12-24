@@ -40,6 +40,7 @@ const TABLES = [
   "video",
   "video_comment",
   "voice",
+  "voice_sample",
   "voice_take",
   "voice_version",
   "worker",

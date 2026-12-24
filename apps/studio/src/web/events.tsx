@@ -166,6 +166,8 @@ function EventLink({
     );
   if (e.channelId && /^(scan|topic)_/.test(e.type))
     return <Link {...props} to="/topics" search={{ channel: e.channelId }} />;
+  if (e.type.startsWith("voice_") && !e.channelId)
+    return <Link {...props} to="/voices" />;
   if (e.channelId)
     return (
       <Link

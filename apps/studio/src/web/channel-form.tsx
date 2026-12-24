@@ -15,6 +15,7 @@ import {
   type StepKind,
 } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, useApi, type Issue } from "./api.js";
 
@@ -403,6 +404,17 @@ export function ChannelForm({
           <p className="muted">
             This channel uses a voice you saved. A change here gives the channel
             its own voice; the saved one stays as it is.
+          </p>
+        )}
+        {channelId && (
+          <p>
+            {savedVoice ? (
+              <Link to="/voices">Tune or change it in Voices</Link>
+            ) : (
+              <Link to="/voices/new" search={{ channel: channelId }}>
+                Hear it and tune it in Voices
+              </Link>
+            )}
           </p>
         )}
         {libraryVoice ? (

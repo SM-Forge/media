@@ -2,23 +2,44 @@ import {
   VoiceAssign,
   VoiceCreate,
   VoiceRename,
+  VoiceSampleCreate,
   VoiceTakeCreate,
   VoiceVersionCreate,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
+import type { SampleService } from "../voices/samples.js";
 import type { VoiceService } from "../voices/service.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** The Voice Lab (PRD FR-VO-7, FR-VO-8): named voices, the voice of a channel, test takes. */
+/** The Voice Lab (PRD FR-VO-6 to FR-VO-8): samples, named voices, the voice of a channel, test takes. */
 export function registerVoiceRoutes(
   app: FastifyInstance,
-  deps: { voices: VoiceService | undefined },
+  deps: {
+    voices: VoiceService | undefined;
+    samples: SampleService | undefined;
+  },
 ): void {
   const voices = (): VoiceService =>
     need(deps.voices, "the database and the job queue");
   type ById = { Params: { id: string } };
   const opts = { preHandler: uuidParam };
+
+  const samples = (): SampleService => need(deps.samples, "the database");
+  app.get("/api/voice-samples", async () => samples().list());
+  app.post("/api/voice-samples", async (request, reply) =>
+    reply
+      .code(201)
+      .send(
+        await samples().add(
+          parse(VoiceSampleCreate, request.body, "invalid sample"),
+        ),
+      ),
+  );
+  app.delete<ById>("/api/voice-samples/:id", opts, async (request, reply) => {
+    await samples().remove(request.params.id);
+    return reply.code(204).send();
+  });
 
   app.get("/api/voices", async () => voices().list());
   app.post("/api/voices", async (request, reply) =>

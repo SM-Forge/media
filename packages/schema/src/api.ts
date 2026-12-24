@@ -41,6 +41,7 @@ export const ChannelSummary = Channel.pick({
   language: true,
   platforms: true,
   archivedAt: true,
+  voiceVersionId: true,
 });
 export type ChannelSummary = z.infer<typeof ChannelSummary>;
 export const ChannelList = z.array(ChannelSummary);

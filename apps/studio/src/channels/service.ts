@@ -11,7 +11,6 @@ import {
   type ExportedAsset,
   type EventType,
   voiceIssues,
-  type VoiceConfig,
 } from "@media/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
@@ -33,7 +32,7 @@ import {
 } from "../errors.js";
 import { PREFIX, type AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
-import { requireAssets, requireSamples } from "../voices/samples.js";
+import { requireAssets, requireSamples, samplesOf } from "../voices/samples.js";
 import { settingsOf, toChannel, type ChannelRow } from "./row.js";
 import { readTar, TarError, writeTar, type TarFile } from "./tar.js";
 
@@ -48,12 +47,6 @@ export function referencedAssets(input: ChannelInput): string[] {
     ...(input.brandKit.logoAssetId ? [input.brandKit.logoAssetId] : []),
     ...samplesOf(input.voice),
   ];
-}
-
-function samplesOf(config: VoiceConfig): string[] {
-  if (config.source === "library") return [];
-  const { reference } = config.settings ?? {};
-  return [...config.sampleAssetIds, ...(reference ? [reference] : [])];
 }
 
 /** Channels (PRD FR-CH-1) and their archive (FR-CH-2). */

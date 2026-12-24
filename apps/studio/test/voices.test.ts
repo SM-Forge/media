@@ -6,6 +6,8 @@ import {
   StudioStatus,
   Voice,
   VoiceList,
+  VoiceSample,
+  VoiceSampleList,
   VoiceTake,
   VoiceTakeList,
   VoiceTestInput,
@@ -224,6 +226,77 @@ describe("named voices (FR-VO-8)", () => {
         422,
         "sampleAssetIds must be uploaded voice_sample assets",
       ]);
+    }
+  });
+});
+
+describe("samples of the owner's voice (FR-VO-6)", () => {
+  const about = { name: "Quiet room", durationMs: 31_000, quality: "clean" };
+  const listed = async () =>
+    VoiceSampleList.parse(await ok("GET", "/api/voice-samples"));
+
+  test("named after the upload, listed with who needs it, removed with its recording", async () => {
+    const id = await upload("voice_sample", "a recording");
+    const added = VoiceSample.parse(
+      await ok("POST", "/api/voice-samples", { assetId: id, ...about }),
+    );
+    expect(added).toMatchObject({ id, ...about, usedBy: [] });
+
+    const v = await saveVoice("Sampled", clone([id]));
+    const c = await newChannel("sampled", { voice: clone([id]) });
+    expect((await listed()).find((s) => s.id === id)!.usedBy).toEqual([
+      "Sampled",
+      "Dev Shorts",
+    ]);
+    const refused = await call("DELETE", `/api/voice-samples/${id}`);
+    expect([refused.statusCode, refused.json().error]).toEqual([
+      409,
+      "the sample is used by Sampled, Dev Shorts",
+    ]);
+
+    await ok("DELETE", `/api/voices/${v.id}`);
+    await ok("PUT", `/api/channels/${c.id}`, {
+      ...channelInput("sampled"),
+      topicSources: [],
+      voice: HEART,
+    });
+    const [row] = await db().select().from(asset).where(eq(asset.id, id));
+    await ok("DELETE", `/api/voice-samples/${id}`);
+    expect((await listed()).some((s) => s.id === id)).toBe(false);
+    expect(await store.size(row!.objectKey)).toBeUndefined();
+    expect((await call("DELETE", `/api/voice-samples/${id}`)).statusCode).toBe(
+      404,
+    );
+  });
+
+  test("a sample from before the Voice Lab is listed without a name", async () => {
+    const id = await upload("voice_sample", "an older one");
+    await saveVoice("Older", clone([id]));
+    expect((await listed()).find((s) => s.id === id)).toMatchObject({
+      name: null,
+      durationMs: null,
+      quality: null,
+      usedBy: ["Older"],
+    });
+  });
+
+  test("refused: another kind of file, a short one, a file that never arrived", async () => {
+    const logo = await upload("brand", "another logo");
+    const { assetId: missing } = await ok("POST", "/api/assets", {
+      kind: "voice_sample",
+      bytes: 4,
+      sha256: "a".repeat(64),
+      mime: "audio/wav",
+    });
+    const id = await upload("voice_sample", "too short");
+    for (const body of [
+      { assetId: logo, ...about },
+      { assetId: randomUUID(), ...about },
+      { assetId: missing, ...about },
+      { assetId: id, ...about, durationMs: 5_000 },
+    ]) {
+      const r = await call("POST", "/api/voice-samples", body);
+      expect(r.statusCode, r.body).toBe(422);
     }
   });
 });
@@ -468,6 +541,31 @@ describe("test takes (FR-VO-7)", () => {
         assetIds: [audioAssetId],
       }),
     ).toEqual({ status: "ignored" });
+  });
+
+  test("the takes made before the voice had a name become its own", async () => {
+    const mine = await take();
+    const other = await take();
+    const v = Voice.parse(
+      await ok("POST", "/api/voices", {
+        name: "Tried first",
+        language: "en",
+        voice: HEART,
+        takeIds: [mine.id],
+      }),
+    );
+    expect(await listed(mine.id)).toMatchObject({ voiceId: v.id });
+    expect(await listed(other.id)).toMatchObject({ voiceId: null });
+    // Another voice cannot have them.
+    await ok("POST", "/api/voices", {
+      name: "Tried later",
+      language: "en",
+      voice: HEART,
+      takeIds: [mine.id],
+    });
+    expect(await listed(mine.id)).toMatchObject({ voiceId: v.id });
+    for (const { id } of [mine, other])
+      await ok("DELETE", `/api/voice-takes/${id}`);
   });
 
   test("changing only the tone reuses the speech; the speed or the text does not", async () => {

@@ -105,9 +105,15 @@ function StopJob({ job }: { job: ActiveJob }) {
   const name = jobName(job).toLowerCase();
   const refresh = () =>
     Promise.all(
-      ["status", "video", "videos", "topics", "notifications", "events"].map(
-        (key) => queryClient.invalidateQueries({ queryKey: [key] }),
-      ),
+      [
+        "status",
+        "video",
+        "videos",
+        "topics",
+        "voice-takes",
+        "notifications",
+        "events",
+      ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     );
   const again = useMutation({
     mutationFn: async () => {

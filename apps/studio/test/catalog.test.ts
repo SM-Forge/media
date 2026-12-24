@@ -34,6 +34,7 @@ describe("GET /api/channels", () => {
       language: "fr",
       platforms: ["youtube_shorts"],
       archivedAt: null,
+      voiceVersionId: null,
     });
   });
 
