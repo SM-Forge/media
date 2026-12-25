@@ -1,4 +1,4 @@
-import { findCue, type CaptionWord } from "@media/schema";
+import { cueWord, findCue, spokenWords, type CaptionWord } from "@media/schema";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import {
   Easing,
@@ -63,6 +63,9 @@ export function useDuration(): number {
   return useContext(SceneTimeContext).duration ?? durationInFrames / fps;
 }
 
+/** When the scene starts, in ms on the take's clock. */
+export const useStartMs = (): number => useContext(SceneTimeContext).startMs;
+
 export const useSeed = (): string => useContext(SceneTimeContext).seed;
 
 /** What lands on a word is there just before it is heard. */
@@ -113,6 +116,54 @@ export const useCue = (
   cue: string | null | undefined,
   fallback: number,
 ): number => useCues([cue], () => fallback)[0]!;
+
+/**
+ * When each word of a line is spoken, in seconds: a quote or a message is
+ * written as it is said (V12-26). A line the voice does not say is written
+ * at a reader's pace from `from`.
+ */
+export function useSpoken(line: string, from = 0.2, step = 0.16): number[] {
+  const { words, startMs } = useContext(SceneTimeContext);
+  const duration = useDuration();
+  return useMemo(
+    () => spokenTimes(spokenWords(line), words, startMs, duration, from, step),
+    [line, words, startMs, duration, from, step],
+  );
+}
+
+export function spokenTimes(
+  line: readonly string[],
+  words: readonly CaptionWord[],
+  startMs: number,
+  duration: number,
+  from = 0.2,
+  step = 0.16,
+): number[] {
+  const during = words.filter(
+    (w) => w.endMs > startMs && w.startMs < startMs + duration * 1000,
+  );
+  let next = 0;
+  const heard = line.map((word) => {
+    const i = during.findIndex(
+      (w, k) => k >= next && cueWord(w.text) === cueWord(word),
+    );
+    // Further than a few words ahead, it is the same word of another phrase.
+    if (i < 0 || (next > 0 && i > next + 3)) return null;
+    next = i + 1;
+    return Math.max(0, (during[i]!.startMs - startMs) / 1000 - LEAD_S);
+  });
+  const said = heard.filter((at) => at !== null).length * 2 >= line.length;
+  // Everything can be read before the scene ends.
+  const pace = Math.min(
+    step,
+    Math.max(0, duration - from - 0.9) / Math.max(1, line.length),
+  );
+  let last = Math.min(from, duration / 4);
+  return heard.map((at, i) => {
+    last = said ? (at ?? (i === 0 ? 0 : last + 0.12)) : from + i * pace;
+    return Math.min(last, Math.max(0, duration - 0.4));
+  });
+}
 
 /** 0 → 1 from `at`, over `d` seconds. */
 export const ease = (

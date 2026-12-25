@@ -21,6 +21,15 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
    * would only say the same.
    */
   shows?(props: z.infer<S>): string[];
+  /**
+   * V12-26: whether the captions are over the other side of the look at `t`
+   * seconds, for a scene that holds both. `when` gives a cue's moment.
+   */
+  captionsOnOther?(
+    props: z.infer<S>,
+    t: number,
+    when: (cue: string | null, fallback: number) => number,
+  ): boolean;
   /** Valid props used by previews, contract and snapshot tests (TS-2, TS-3). */
   defaultProps: z.infer<S>;
 }

@@ -7,7 +7,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { fade, useBrand } from "../brand.js";
-import { Grain, Ground, Vignette } from "../finish.js";
+import { Camera, Grain, Ground, Vignette } from "../finish.js";
 import { FULL_BOX, useLayout } from "../layout.js";
 import { useMaybeLook } from "../look.js";
 
@@ -40,6 +40,17 @@ export function Stage({ children }: { children: ReactNode }) {
   const shift = (frame * 0.4) % 60;
   const layout = useLayout();
   const look = useMaybeLook();
+  const content = (
+    <AbsoluteFill
+      style={{
+        padding: `${layout.top}px 90px ${layout.bottom}px`,
+        justifyContent: "center",
+        alignItems: "center",
+      }}
+    >
+      {children}
+    </AbsoluteFill>
+  );
   return (
     <AbsoluteFill
       style={{
@@ -65,15 +76,14 @@ export function Stage({ children }: { children: ReactNode }) {
         />
       )}
       {layout.scale === 1 ? (
-        <AbsoluteFill
-          style={{
-            padding: `${layout.top}px 90px ${layout.bottom}px`,
-            justifyContent: "center",
-            alignItems: "center",
-          }}
-        >
-          {children}
-        </AbsoluteFill>
+        // As large as the scenes made for the looks, under the same camera.
+        look ? (
+          <Camera from={1.12} to={1.17}>
+            {content}
+          </Camera>
+        ) : (
+          content
+        )
       ) : (
         // With a presenter (V11-02e): the same content box, as wide as the
         // frame allows once scaled, scaled into the area above the captions.

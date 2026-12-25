@@ -291,6 +291,24 @@ Every scene exports:
     that would be enlarged more than 1.9 times is framed as a print.
   - `shows(props)` lists the words a scene writes large: captions that would
     say the same leave.
+- **How much, where, in what order, who (V12-26):** `size-comparison@1`,
+  `crowd@1`, `timeline@1`, `journey@1`, `map@1`, `chain@1`, `grid@1`,
+  `before-after@1`, `versus@1`, `steps@1`, `labels@1`, `conversation@1`,
+  `app-screen@1`, `quote@1`, `presenter@1` (requires the avatar) and
+  `ending@1`. Drafts too, with the same cues, looks and finish.
+  - They are new keys, not new versions of `compare-split`, `bullet-list`,
+    `cta-end` and `avatar-talk`: their props say something else. Those four
+    stop being offered when the drafts are.
+  - **Map.** `src/countries.ts` is made by `scripts/map.mjs` from Natural Earth
+    1:50m (public domain), so no video waits for a map service. Borders,
+    disputed ones included, are drawn as that dataset draws them.
+  - **Small shapes** are data in `src/glyphs.ts`; a scene names one.
+  - **Two grounds in one scene.** `OtherSide` draws a part of a scene in the
+    look's other side, and `captionsOnOther(props, t, when)` says when the
+    captions stand on it.
+  - `ending@1` takes a keyword only in its `keyword` style (FR-SC-5).
+  - With a look, `Stage` (terminal, logo, code) draws its content larger, under
+    the same slow camera. Without one, nothing changes.
 - An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
   never the source code, and only the latest version of each scene. Older
   versions stay in the library so the videos that use them still render

@@ -10,6 +10,8 @@ export interface Look extends Tone {
 }
 
 const LookContext = createContext<Look | null>(null);
+/** The channel's own kit, before a look coloured it: what the other side starts from. */
+const KitContext = createContext<BrandKit | null>(null);
 
 /** The look of a scene; none for the videos from before. */
 export const useMaybeLook = (): Look | null => useContext(LookContext);
@@ -51,8 +53,38 @@ export function LookProvider({
     ];
   }, [name, side, sober, kit]);
   return (
-    <LookContext.Provider value={look}>
-      <BrandProvider kit={looked}>{children}</BrandProvider>
+    <KitContext.Provider value={kit}>
+      <LookContext.Provider value={look}>
+        <BrandProvider kit={looked}>{children}</BrandProvider>
+      </LookContext.Provider>
+    </KitContext.Provider>
+  );
+}
+
+/** The other side of the scene's look, for a shot that holds two worlds (V12-26). */
+export function OtherSide({ children }: { children: ReactNode }) {
+  const look = useLook();
+  const kit = useContext(KitContext);
+  const side: Side = look.side === "dark" ? "light" : "dark";
+  if (kit)
+    return (
+      <LookProvider name={look.name} side={side} sober={look.sober} kit={kit}>
+        {children}
+      </LookProvider>
+    );
+  return (
+    <LookContext.Provider value={{ ...swapped(look), side }}>
+      {children}
     </LookContext.Provider>
   );
 }
+
+/** Without a look there is one palette: its ink becomes the ground. */
+const swapped = (look: Look): Look => ({
+  ...look,
+  ground: look.ink,
+  glow: `color-mix(in srgb, ${look.ink} 78%, ${look.ground})`,
+  ink: look.ground,
+  dim: `color-mix(in srgb, ${look.ground} 66%, ${look.ink})`,
+  line: `color-mix(in srgb, ${look.ground} 24%, ${look.ink})`,
+});

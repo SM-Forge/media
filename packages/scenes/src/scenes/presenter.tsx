@@ -1,0 +1,139 @@
+import { Expression, PresenterPose } from "@media/schema";
+import { AbsoluteFill } from "remotion";
+import { z } from "zod";
+import { Avatar, AvatarProvider, useAvatar } from "../avatar/avatar.js";
+import { fade } from "../brand.js";
+import { Ground, Shot, Specks } from "../finish.js";
+import { useLook } from "../look.js";
+import { defineScene } from "../scene.js";
+import { back, ease, inOut, lerp, useCue, useStartMs, useT } from "../time.js";
+import { Backdrop } from "./picture.js";
+import { visual } from "./parts.js";
+import { text } from "./text.js";
+import {
+  AREA,
+  cue,
+  fitSize,
+  Label,
+  label,
+  Slam,
+  SourceNote,
+  useTypeShadow,
+} from "./type.js";
+
+const props = z.strictObject({
+  title: z
+    .strictObject({ text: text(22), on: cue })
+    .nullable()
+    .describe("a few words in large above the presenter, on their word"),
+  pose: PresenterPose.describe("what the arms do when the word comes"),
+  expression: Expression,
+  on: cue.describe("the word on which the pose comes"),
+  backdrop: visual
+    .nullable()
+    .describe("the assetId of an image behind the presenter, or null"),
+  label,
+});
+
+const HEIGHT = 840;
+/** The presenter's chest goes into the ground here, where the captions run. */
+const FLOOR = 1580;
+
+/** The presenter, close, for a moment of their own. */
+function Presenter({
+  title,
+  pose,
+  expression,
+  on,
+  backdrop,
+  label: tag,
+}: z.infer<typeof props>) {
+  const t = useT();
+  const look = useLook();
+  const shadow = useTypeShadow();
+  const avatar = useAvatar();
+  const startMs = useStartMs();
+  const at = useCue(on, 0.5);
+  const titleAt = useCue(title?.on, 0.35);
+  const enter = look.sober ? ease(t, 0, 0.6) : back(t, -0.1, 0.42);
+  const push = 0.05 * inOut(t, at, 0.5);
+  const beats = [
+    { startMs: 0, pose: "idle", expression: "neutral" } as const,
+    { startMs: Math.round(startMs + at * 1000), pose, expression },
+  ];
+  const size = title ? fitSize([title.text], 960, 200) : 0;
+  return (
+    <Shot
+      ground={backdrop ? <Backdrop visual={backdrop} /> : <Ground />}
+      zoom={1.03}
+      over={
+        <>
+          <AbsoluteFill
+            style={{
+              background: `linear-gradient(transparent 67%, ${fade(look.ground, 90)} 77%, ${look.ground} 84%)`,
+            }}
+          />
+          <Specks n={9} front />
+          <Label value={tag} x={540} y={AREA.bottom - 14} />
+          <SourceNote visuals={[backdrop]} />
+        </>
+      }
+    >
+      {/* A light behind the head, so the presenter stands off the ground. */}
+      <div
+        style={{
+          position: "absolute",
+          left: 540 - 470,
+          top: 520,
+          width: 940,
+          height: 940,
+          borderRadius: "50%",
+          background: `radial-gradient(closest-side, ${fade(look.accent, look.side === "dark" ? 62 : 44)}, ${fade(look.accent, 16)} 62%, transparent)`,
+          transform: `scale(${lerp(0.7, 1, enter) + 0.02 * Math.sin(t * 2)})`,
+        }}
+      />
+      {title && (
+        <div style={{ position: "absolute", left: 0, right: 0, top: AREA.top }}>
+          <Slam at={titleAt} size={size} style={{ textShadow: shadow }}>
+            {title.text}
+          </Slam>
+        </div>
+      )}
+      <AbsoluteFill
+        style={{
+          alignItems: "center",
+          top: FLOOR - HEIGHT,
+          transform: `translateY(${(1 - enter) * 420}px) scale(${1 + push})`,
+          transformOrigin: "50% 45%",
+          filter: `drop-shadow(0 30px 50px ${fade("black", 46)})`,
+        }}
+      >
+        <AvatarProvider look={avatar.look} cues={avatar.cues} beats={beats}>
+          <Avatar height={HEIGHT} />
+        </AvatarProvider>
+      </AbsoluteFill>
+    </Shot>
+  );
+}
+
+export const presenter = defineScene({
+  key: "presenter",
+  version: 1,
+  minMs: 1500,
+  maxMs: 8000,
+  draft: true,
+  requires: "avatar",
+  description:
+    "The channel's presenter, close, for a moment of their own: the hook, an opinion, a doubt, the question at the end. A pose and a face come on a word, a few words in large above, a real photo behind. Two or three times in a video at most.",
+  propsSchema: props,
+  component: Presenter,
+  shows: (p) => (p.title ? [p.title.text] : []),
+  defaultProps: {
+    title: { text: "Wait a second", on: null },
+    pose: "point-up",
+    expression: "surprised",
+    on: null,
+    backdrop: null,
+    label: null,
+  },
+});

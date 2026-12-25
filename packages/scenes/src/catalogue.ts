@@ -20,6 +20,22 @@ import { photo } from "./scenes/photo.js";
 import { silence } from "./scenes/silence.js";
 import { terminal } from "./scenes/terminal.js";
 import { titleCard } from "./scenes/title-card.js";
+import { appScreen } from "./scenes/app-screen.js";
+import { beforeAfter } from "./scenes/before-after.js";
+import { chain } from "./scenes/chain.js";
+import { conversation } from "./scenes/conversation.js";
+import { crowd } from "./scenes/crowd.js";
+import { ending } from "./scenes/ending.js";
+import { grid } from "./scenes/grid.js";
+import { journey } from "./scenes/journey.js";
+import { labels } from "./scenes/labels.js";
+import { map } from "./scenes/map.js";
+import { presenter } from "./scenes/presenter.js";
+import { quote } from "./scenes/quote.js";
+import { sizeComparison } from "./scenes/size-comparison.js";
+import { steps } from "./scenes/steps.js";
+import { timeline } from "./scenes/timeline.js";
+import { versus } from "./scenes/versus.js";
 import { sceneRef, type SceneRef } from "./ref.js";
 
 /**
@@ -47,6 +63,22 @@ export const SCENES: readonly SceneDefinition[] = [
   bigWords,
   date,
   silence,
+  sizeComparison,
+  crowd,
+  timeline,
+  journey,
+  map,
+  chain,
+  grid,
+  beforeAfter,
+  versus,
+  steps,
+  labels,
+  conversation,
+  appScreen,
+  quote,
+  presenter,
+  ending,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>
