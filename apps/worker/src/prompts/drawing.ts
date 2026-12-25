@@ -59,6 +59,7 @@ export function drawingPrompt(shot: DrawingShot): string {
     `- The video's colours on this side: accent ${tone.accent}, light text ${tone.ink}, background ${tone.ground}. Use the accent for what matters most; the rest of the palette is yours, and goes with it.`,
     "- Details that prove someone looked: rivets, seams, bricks, windows, keys, reflections, stains, screws, cables, whatever this subject has. 120 to 280 shapes. Curves for living things: thick limbs are filled shapes that taper, not lines of one width.",
     "- Two or three beats. Each beat changes the picture strongly on the word that means it: something fills, breaks, lights up, travels, or the camera goes there. Something new starts at least every 1.5 seconds, the first within half a second, and between beats nothing is frozen: loops, particles, a slow camera.",
+    "- Everything stands in the place, or is light in it. No panel, screen, card or chart that floats over the picture; a curve or a path that explains is drawn straight on the scene, and nothing on screen waits empty for its moment.",
     "- The story is clear without sound.",
     "",
     "You answer with data; a player does the rest:",
@@ -125,6 +126,6 @@ export function correctionPrompt(
         ]
       : []),
     "",
-    "Be a hard judge of it: what is wrong, broken, empty, too small, unclear, out of place, frozen, ugly or not true? What would a professional illustrator add? Then answer with the whole corrected and richer version, not only the changes.",
+    "Be a hard judge of it: what is wrong, broken, empty, too small, unclear, out of place, frozen, ugly or not true? What would a professional illustrator add? Keep what already works, the composition first: correct it, enrich it, and never lay something new over the subject or over the moment the line is about. Then answer with the whole version, not only the changes.",
   ].join("\n");
 }
