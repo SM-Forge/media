@@ -11,6 +11,7 @@ import {
   STORY_SHAPES,
   styleForStory,
   VARIETY,
+  type Ending,
   type Language,
   type RecentScript,
   type ScriptInput,
@@ -73,7 +74,11 @@ export function scriptPrompt(input: ScriptInput): string {
   const recent = input.comment === null ? (input.recent ?? []) : [];
   const shapes = resting(recent, VARIETY.shape, (v) => v.shape);
   const hooks = resting(recent, VARIETY.hook, (v) => v.hookKind);
-  const endings = resting(recent, VARIETY.ending, (v) => v.ending);
+  const endings = new Set<Ending>(
+    resting(recent, VARIETY.ending, (v) => v.ending),
+  );
+  // FR-SC-5: only the owner knows what they can send.
+  if (input.comment === null) endings.add("offer");
 
   const lines = [
     "You are the script step of a pipeline that makes one short vertical video (30–90 s) for a social-media channel.",
@@ -95,10 +100,13 @@ export function scriptPrompt(input: ScriptInput): string {
     `- \`hooks\`: 2 or 3 hooks of different kinds, at most ${SCRIPT_LIMITS.hookMaxWords} words each, 5 to 8 is better (count the words of every hook), each with \`why\` it works. Most viewers who leave do it in the second second: the hook says the most surprising thing in its plainest form, and someone who knows nothing of the subject understands it at once. A statement, not a question. Kinds:`,
     ...family(HOOK_KINDS, hooks, (h) => HOOKS[h].how),
     "- `chosenHook`: the index of the hook you recommend, and `rationale`: why you chose it. In both `why` and `rationale`, talk about the viewer, to someone who has not read these rules: quote a hook, never give its index or its word count.",
-    `- \`ending\`: how the call to action closes the story. It is the last 3–5 s (${ctaMin}–${ctaMax} words), it asks for a comment with the keyword ${input.ctaKeyword}, and it belongs to this story: it would make no sense under another video. Kinds:`,
+    `- \`ending\`: how the last 3–5 s (${ctaMin}–${ctaMax} words) turn the story to the viewer. It belongs to this story: it would make no sense under another video. It is said like the rest, by one person to one friend: a light question or a last thought that makes them want to answer, in words they would really use. Never ask for a like, a follow or a share. Kinds:`,
     ...family(ENDINGS, endings, (e) => ENDING_STYLES[e].how),
+    input.comment === null
+      ? "- There is nothing to send to viewers: never ask them to comment a keyword, and never promise them anything."
+      : `- Only an \`offer\` asks viewers to comment the keyword ${input.ctaKeyword}, in capitals; no other ending names it.`,
     "",
-    "Then write `sections`. The first is the chosen hook, word for word (kind `hook`); the last is the call to action (kind `cta`).",
+    "Then write `sections`. The first is the chosen hook, word for word (kind `hook`); the last is the ending (kind `cta`).",
     override
       ? "- Between them, follow the Structure section of the channel's STYLE.md. Pick for each part the kind that says what it does:"
       : `- Between them, the sections the story needs, ${minSections}–${maxSections} in all. Pick for each the kind that says what it does:`,
@@ -122,7 +130,7 @@ export function scriptPrompt(input: ScriptInput): string {
     "- Keep something back. What the hook opens is answered late, and it is answered.",
     "- Write for the ear: spoken words, most sentences under 10 words, some of 3, a longer one now and then. Say what happened the way it would be said across a table, not the way the source wrote it. No stage directions in the text.",
     `- None of these, nor their cousins: ${WORN_OUT.map((w) => `"${w}"`).join(", ")}. No rhetorical question followed by its answer.`,
-    "- On a death or a disaster, be sober: no joke, no wordplay.",
+    "- On a death or a disaster, be sober, to the last word: no joke, no wordplay, and an ending that never makes a game of it.",
     "- Use only facts from the brief. Every number you write, in digits or in words, must appear in one of its facts; write no other number. Never make a claim listed under `avoid`.",
     "- Then read it once as a stranger about to swipe, count its words, and cut what they would not miss.",
     "",
@@ -144,8 +152,8 @@ export function scriptPrompt(input: ScriptInput): string {
     lines.push(
       "",
       override
-        ? "The channel's STYLE.md (its rules win over the defaults above, except the language and the facts):"
-        : "The channel's STYLE.md. Its rules on the voice, the length and the call to action win over the defaults above, except the language and the facts; for a length, take the low end of its range. The order of the parts and the turns of phrase are the story's, never the guide's:",
+        ? "The channel's STYLE.md (its rules win over the defaults above, except the language, the facts and the ending):"
+        : "The channel's STYLE.md. Its rules on the voice and the length win over the defaults above, except the language and the facts; for a length, take the low end of its range. The order of the parts, the ending and the turns of phrase are the story's, never the guide's:",
       styleMd,
     );
   if (visuals.length > 0)

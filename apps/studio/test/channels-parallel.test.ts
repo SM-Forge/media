@@ -11,6 +11,7 @@ import {
   VoiceInput,
   type ChannelInput,
   type StepClaimedJob,
+  type ScriptOutput,
   type StepKind,
   type StoryboardOutput,
 } from "@media/schema";
@@ -172,17 +173,19 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
     case "research":
       return { output: worker("research/text-brief"), assetIds: [] };
     case "script": {
-      // In the channel's language, the CTA naming its keyword (the Studio checks both).
+      // In the channel's language; the English one ends with a question, the
+      // French one offers something for its keyword.
       const { ctaKeyword, language } = ScriptInput.parse(job.input);
-      return {
-        output: JSON.parse(
-          JSON.stringify(worker(`script/${language}-script`)).replaceAll(
-            "GIT",
-            ctaKeyword,
-          ),
-        ),
-        assetIds: [],
-      };
+      const output = structuredClone(
+        worker(`script/${language}-script`),
+      ) as ScriptOutput;
+      const last = output.sections.at(-1)!;
+      if (language === "fr") last.text = last.text.replace("GIT", ctaKeyword);
+      else {
+        output.ending = "vote";
+        last.text = "Which one would save you the most typing?";
+      }
+      return { output, assetIds: [] };
     }
     case "storyboard": {
       const input = StoryboardInput.parse(job.input);
@@ -318,6 +321,13 @@ describe("several channels at once (V11-03)", () => {
       });
     expect(ScriptInput.parse(inputs["en:script"]).ctaKeyword).toBe("SHELL");
     expect(ScriptInput.parse(inputs["fr:script"]).ctaKeyword).toBe("CODE");
+    // FR-SC-5: the texts get the keyword only from a script that asks for it.
+    expect(PublishPackInput.parse(inputs["en:publish_pack"]).ctaKeyword).toBe(
+      null,
+    );
+    expect(PublishPackInput.parse(inputs["fr:publish_pack"]).ctaKeyword).toBe(
+      "CODE",
+    );
     const sbEn = StoryboardInput.parse(inputs["en:storyboard"]);
     const sbFr = StoryboardInput.parse(inputs["fr:storyboard"]);
     expect(sbEn).toMatchObject({

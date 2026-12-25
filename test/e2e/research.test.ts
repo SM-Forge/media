@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { ClaudeCliRunner, type Exec } from "@media/agents";
-import { VideoDetail } from "@media/schema";
+import { VideoDetail, type ScriptOutput } from "@media/schema";
 import {
   buildServer,
   JobQueue,
@@ -139,10 +139,16 @@ test("the owner approves the brief and the worker writes the script, held to the
         "utf8",
       ),
     );
+  // Nothing to send, so the script ends with a question (FR-SC-5).
+  const asking = structuredClone(
+    await load("script/en-script"),
+  ) as ScriptOutput;
+  asking.ending = "vote";
+  asking.sections.at(-1)!.text = "Which one would save you the most typing?";
   const outputs = [
     await load("research/text-brief"),
     await load("script/mixed-language"),
-    await load("script/en-script"),
+    asking,
   ];
   const exec: Exec = async () => ({
     code: 0,
@@ -197,5 +203,5 @@ test("the owner approves the brief and the worker writes the script, held to the
   expect(outcome).toBe("completed");
   const script = (await video()).steps.find((s) => s.kind === "script")!;
   expect([script.version, script.status]).toEqual([1, "waiting_owner"]);
-  expect(script.output).toEqual(await load("script/en-script"));
+  expect(script.output).toEqual(asking);
 });

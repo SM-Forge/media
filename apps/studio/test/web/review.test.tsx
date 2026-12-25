@@ -212,7 +212,7 @@ const railLink = (name: string) =>
 const versions = () =>
   [...document.querySelectorAll(".version")].map((v) => v.textContent);
 
-/** This channel's CTA keyword is GATE. */
+/** This channel's CTA keyword is GATE, and this video offers something for it. */
 const script = (): ScriptOutput => {
   const output = fixture("script/en-script") as ScriptOutput;
   output.sections.at(-1)!.text =
@@ -758,7 +758,7 @@ test("the script is edited section by section, with its rules checked while typi
   await type(field("hooks.1.text"), "Type less today.");
   expect(checks()).not.toContain("a hook has at most");
   await type(field<HTMLTextAreaElement>("sections.6.text"), "Follow me now.");
-  expect(checks()).toContain("the CTA must name the keyword GATE");
+  expect(checks()).toContain("an offer must name the keyword GATE");
   await type(
     field<HTMLTextAreaElement>("sections.6.text"),
     "Comment GATE to get the list.",

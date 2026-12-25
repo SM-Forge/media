@@ -182,6 +182,12 @@ for it where §6 says so; do not build for it.
   of the last 2, the ending of the last one, or the opening words of a recent
   hook. The worker refuses such a script; the owner's comment or edit wins, and
   the Studio then shows what it repeats.
+- **FR-SC-5** MUST (v1.2, V12-23; owner decision, 2026-12-25): ask viewers to
+  comment the CTA keyword only when they are sent something for it, and only
+  the owner says so, in a comment on the script (until CTA products, #125).
+  Every other video ends in its own way: a natural question to the viewer, or a
+  last thought that asks for nothing. The scenes and the post texts follow the
+  script: no keyword in it, none in them.
 
 ### 3.6 Storyboard — Release v1
 
@@ -264,7 +270,7 @@ for it where §6 says so; do not build for it.
   - post text per platform in `channel.platforms`, within each platform's
     length limit
   - a hashtag set
-  - the CTA keyword
+  - the CTA keyword, when the script asks for it (FR-SC-5)
 
 ### 3.10 Notifications — Release v1
 

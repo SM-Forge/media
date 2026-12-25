@@ -153,7 +153,7 @@ export function BasicsFields({
         <Field
           label="CTA keyword"
           problem={problem("ctaKeyword")}
-          hint="The word the videos ask viewers to comment."
+          hint="The word viewers comment when a video has something to send them. Other videos do not use it."
         >
           <input
             name="ctaKeyword"

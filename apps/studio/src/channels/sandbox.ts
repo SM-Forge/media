@@ -40,7 +40,7 @@ export const SANDBOX_CHANNEL: ChannelInput = {
     "- Hook in the first 1.5 s, stated as a problem the viewer has.",
     "- Cut or change the visual every 1.5–2.5 s.",
     "- At most 3 caption words on screen at once.",
-    "- One idea per video; end with the CTA keyword.",
+    "- One idea per video.",
     "",
     "## Never do",
     "- Copy a reference video's script, visuals or wording.",

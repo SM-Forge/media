@@ -266,7 +266,7 @@ const undoScript: ScriptOutput = {
     shape: "rescue",
     why: "Something went wrong and can still be saved. How to do it came closest, but the fear is what holds the viewer.",
   },
-  ending: "offer",
+  ending: "your_story",
   sections: [
     { kind: "hook", text: "Committed too early? Take it back." },
     {
@@ -282,7 +282,10 @@ const undoScript: ScriptOutput = {
       text: "Only the message is wrong? git commit, dash dash amend.",
     },
     { kind: "outcome", text: "Fix it, commit again, and nobody ever knows." },
-    { kind: "cta", text: "Comment SHELL and I'll send you the full list." },
+    {
+      kind: "cta",
+      text: "What's the last commit you wished you could take back?",
+    },
   ],
 };
 

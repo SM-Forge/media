@@ -233,27 +233,27 @@ export type Ending = (typeof ENDINGS)[number];
 export const ENDING_STYLES: Record<Ending, { label: string; how: string }> = {
   offer: {
     label: "An offer",
-    how: "the keyword gets the viewer something that exists: the sources, or the steps written down. Never promise anything else",
+    how: "the viewer comments the keyword and is sent something. Only when the owner's comment names what is sent, and never promise anything else",
   },
   vote: {
     label: "A vote",
-    how: "the keyword is a side taken, or what the viewer would have done",
+    how: "a side to take, or what the viewer would have believed or done, so easy that one word answers it",
   },
   your_story: {
     label: "Their story",
-    how: "the keyword opens the viewer's own experience of it",
+    how: "a question about the viewer's own experience of it, that only they can answer",
   },
   dare: {
     label: "A dare",
-    how: "one small thing to try, and the keyword to say it was done",
+    how: "one small thing to try, or to look at with new eyes",
   },
   callback: {
     label: "Back to the start",
-    how: "returns to the hook's words or image, which now mean something else, and adds the keyword",
+    how: "returns to the hook's words or image, which now mean something else, and asks for nothing",
   },
   next: {
     label: "What comes next",
-    how: "the keyword asks for a subject this story opened. Say it as a wish, never as a video that already exists",
+    how: "wonders aloud about a subject this story opened, and whether the viewer wants it. Say it as a wish, never as a video that already exists",
   },
 };
 

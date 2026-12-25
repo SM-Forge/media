@@ -154,6 +154,25 @@ describe("post texts (FR-PP-1)", () => {
     ]);
   });
 
+  test("a video that asks for no keyword needs none in its texts, and its zip has no cta.txt", () => {
+    const plain = texts({
+      posts: {
+        instagram: { caption: "Which one would you type first?" },
+        tiktok: null,
+        youtube_shorts: null,
+      },
+    });
+    expect(
+      publishTextsFor({
+        platforms: ["instagram"],
+        ctaKeyword: null,
+      }).safeParse(plain).success,
+    ).toBe(true);
+    expect(
+      packTexts({ ...plain, ctaKeyword: null }).map((f) => f.path),
+    ).toEqual(["instagram/caption.txt", "hashtags.txt"]);
+  });
+
   test("3–5 different hashtags, each # then letters, digits or _", () => {
     expect(
       forAll.safeParse(texts({ hashtags: ["#git", "#dev"] })).success,
