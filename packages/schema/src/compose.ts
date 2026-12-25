@@ -294,7 +294,8 @@ function settled(
     if (tight < 0 || around.length === 0) return { kept, starts };
     const room = (k: number) =>
       lasts(wanted, k) / (bounds[kept[k]!]?.minMs ?? 1);
-    const out = around.reduce((a, k) => (room(k) < room(a) ? k : a));
+    const rooms = around.map(room);
+    const out = around[rooms.indexOf(Math.min(...rooms))];
     kept = kept.filter((_, k) => k !== out);
   }
 }

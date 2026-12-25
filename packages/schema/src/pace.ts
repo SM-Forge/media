@@ -68,10 +68,9 @@ export function paceIssues(
     if (!def.moves) {
       const at = [s.startMs, ...landed.map((w) => w.startMs), s.endMs];
       const names = ["it opens", ...landed.map((w) => `"${w.text}"`)];
-      const [still, k] = at
-        .slice(1)
-        .map((ms, n) => [ms - at[n]!, n] as const)
-        .reduce((a, b) => (b[0] > a[0] ? b : a));
+      const gaps = at.slice(1).map((ms, n) => ms - at[n]!);
+      const still = Math.max(...gaps);
+      const k = gaps.indexOf(still);
       if (still > MAX_STILL_MS + CHANGE_MS)
         issues.push(
           issue(
