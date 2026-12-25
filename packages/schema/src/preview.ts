@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AgentId } from "./common.js";
 import { StoryboardPlan } from "./plan.js";
-import { NoSounds, PlacedSound } from "./sounds.js";
+import { NoSounds, PlacedSound, SoundId } from "./sounds.js";
 import { ScriptOutput } from "./steps.js";
 import { Visual } from "./visuals.js";
 import { VoiceOutput } from "./voice.js";
@@ -26,6 +26,14 @@ export const PreviewInput = z.strictObject({
   styleMd: z.string(),
   agentOrder: z.array(AgentId).min(1),
   comment: z.string().min(1).nullable(),
+  /** Read when the job starts (FR-SD-4): never to be heard again. */
+  banned: z.array(SoundId).default([]),
+  /** Heard in the channel's last videos: others first. */
+  recent: z.array(SoundId).default([]),
+  /** Approved by the owner in earlier videos, and what they were heard as. */
+  kept: z
+    .array(z.strictObject({ sound: SoundId, heardAs: z.string() }))
+    .default([]),
 });
 export type PreviewInput = z.infer<typeof PreviewInput>;
 

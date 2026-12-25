@@ -91,7 +91,7 @@ for it where §6 says so; do not build for it.
   `(kind, key)`.
 - **FR-LIB-2** MUST: support these item kinds: `scene`, `font`, `icon`,
   `music`, `sfx`, `caption_style`, `palette`, `prompt`, `drawing` (added by a
-  finished video, FR-SB-6).
+  finished video, FR-SB-6). A finished video adds its `sfx` as well (FR-SD-4).
 - **FR-LIB-3** MUST: record `source` and `licence` for every non-code item.
   MUST reject `music`, `sfx` and `font` items whose licence does not allow
   commercial use.
@@ -325,6 +325,17 @@ owner on 2026-12-25; V12-25 to V12-28).
 - **FR-SD-3** MUST: play the same sounds in the preview and in the final video,
   at the same moments and levels, lower while the voice speaks. The whole
   stays inside the output spec (TRD §8).
+- **FR-SD-4** MUST: let the owner change each sound in the preview, and learn
+  from it.
+  - They swap it for another of the agent's choices, silence it, or say they
+    never want to hear it again. They hear the change at once, and the final
+    video follows it.
+  - A banned recording is never proposed again, in any video, until the owner
+    takes the ban back.
+  - Once a video is approved, its sounds join the library with their source and
+    licence. The agent then sees that the owner kept them, and for what.
+  - A video does not choose again what the channel's last videos played. The
+    small sounds of FR-SD-2 may, when there is no other left.
 
 ### 3.9 Publish pack — Release v1
 

@@ -51,6 +51,7 @@ import {
 } from "./playback.js";
 import { downloadName } from "./publish-pack.js";
 import { Skeleton } from "./skeleton.js";
+import { SoundList, type Sounds } from "./sounds.js";
 import { Facts, sceneName, sceneText } from "./step-views.js";
 import { useAssetUrl, useAssetUrls } from "./assets.js";
 
@@ -236,11 +237,14 @@ export function Preview({
   step,
   channel,
   playback,
+  chosen,
 }: {
   video: VideoDetail;
   step: Step;
   channel: Channel;
   playback: Playback;
+  /** Its sounds with the owner's choices (FR-SD-4). */
+  chosen: Sounds | null;
 }) {
   const composed = useMemo(() => composeFor(video, step), [video, step]);
   const [captions, toggleCaptions] = useRemembered("captions", true);
@@ -250,10 +254,24 @@ export function Preview({
   const audio = useAssetUrl(sb?.audio.assetId);
   // V12-25: the real pictures, clips and pages its scenes show.
   const visuals = "visuals" in composed ? composed.visuals : NO_VISUALS;
-  const sounds = "sounds" in composed ? composed.sounds : NO_EFFECTS;
+  const made = "sounds" in composed ? composed.sounds : NO_EFFECTS;
   const urls = useAssetUrls([
-    ...new Set([...visuals, ...sounds].map((file) => file.assetId)),
+    ...new Set([...visuals, ...made].map((file) => file.assetId)),
   ]);
+  // What a sound may be swapped for is loaded beside it: the video does not wait for it.
+  const placed = chosen?.placed;
+  const others = useAssetUrls(
+    useMemo(
+      () => [
+        ...new Set(placed?.flatMap((s) => s.choices.map((c) => c.assetId))),
+      ],
+      [placed],
+    ),
+  );
+  const sounds = useMemo(
+    () => (placed ? heardSounds(placed) : made),
+    [placed, made],
+  );
   const durationMs = sb?.audio.durationMs ?? 0;
   const zone = useMemo(
     () => safeZoneFor(channel.platforms),
@@ -273,11 +291,21 @@ export function Preview({
           return url ? [{ ...v, url }] : [];
         }),
         sounds: sounds.flatMap((s) => {
-          const url = urls.data?.[s.assetId];
+          const url = urls.data?.[s.assetId] ?? others.data?.[s.assetId];
           return url ? [{ ...s, url }] : [];
         }),
       },
-    [sb, captions, channel, audio.data, zone, visuals, sounds, urls.data],
+    [
+      sb,
+      captions,
+      channel,
+      audio.data,
+      zone,
+      visuals,
+      sounds,
+      urls.data,
+      others.data,
+    ],
   );
 
   useEffect(() => {
@@ -368,6 +396,8 @@ export function Preview({
         playback={playback}
         storyboard={storyboard}
       />
+      {chosen && <SoundList sounds={chosen} playback={playback} />}
+      <Problems error={others.error} />
       <Scenes playback={playback} storyboard={storyboard} />
       {composed.noSounds && <p className="muted">{composed.noSounds}</p>}
       {composed.leftOut.length > 0 && (

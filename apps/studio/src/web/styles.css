@@ -2265,10 +2265,19 @@ label.hook:has(input:enabled):hover {
 /* ── The player: preview, final and voice ── */
 .player-wrap {
   display: grid;
-  grid-template-columns: auto minmax(220px, 1fr);
-  gap: 28px;
+  grid-template-columns: auto minmax(190px, 1fr);
+  gap: 20px;
   max-width: 960px;
   margin: 0 auto;
+}
+@media (max-width: 900px) {
+  .player-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .player-wrap > .monitor {
+    position: static;
+    width: 100%;
+  }
 }
 /*
  * What plays stays still while the rest scrolls, and the title of each
@@ -2523,6 +2532,66 @@ input[type="range"] {
 .comments li.resolved .comment-time {
   background: rgb(var(--ink) / 0.06);
   color: var(--fg-3);
+}
+.sounds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sounds li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.sounds li p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sounds li.silent p {
+  color: var(--fg-3);
+}
+.sounds li small {
+  color: var(--fg-3);
+}
+.sound-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: 6px;
+}
+.sound-pick select {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+/* Its words line up with the list above it. */
+.sound-pick .btn {
+  margin-left: -4px;
+}
+.sound-banned {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.sound-banned > :is(s, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.small-sounds {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.small-sounds summary {
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.small-sounds > .btn {
+  margin: 10px 0;
 }
 .now-playing {
   display: grid;

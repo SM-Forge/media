@@ -178,6 +178,7 @@ The owner's side of the same facts:
 | `POST /api/notifications/clear`                    | Body `{upTo}`: every one up to that id leaves the centre, not the activity log. Answers the centre with `clearedAt`                                                                                      |
 | `POST /api/notifications/restore`                  | Body `{clearedAt}`: undoes that clear                                                                                                                                                                    |
 | `PUT /api/videos/:id/modes/:kind`                  | The video's own mode for one of its steps, started or not; `null` falls back to the channel's default (§6)                                                                                               |
+| `PUT /api/library/sounds/ban`                      | `{about, banned}`: a recording the owner never wants to hear again (FR-SD-4), or that taken back; `about` is what a preview says of it                                                                   |
 | `POST /api/steps/:id/comments`                     | A comment at a time of a preview or a final (FR-PL-9): `{atMs, text, context}`; `context` is the scene and the words the player had there. Answers with the video, as do the next two                    |
 | `PATCH /api/comments/:id`                          | `{text?, resolved?}`                                                                                                                                                                                     |
 | `DELETE /api/comments/:id`                         | Deletes it                                                                                                                                                                                               |
@@ -667,6 +668,17 @@ by 4.7 dB while the voice speaks. The preview plays each file by itself with
 these gains; `mixTrack` adds the same files with the same function for the
 final, then brings the whole to §8. Only a usage limit pauses the step; any
 other failure gives `noSounds` and a preview without effects.
+
+What the owner's choices teach (V12-32, FR-SD-4) is one global `library_item` of
+the kind `sfx` per recording: its key is the sound's id, its `meta` is
+`SoundMemory` (what it was heard as, whether it is banned), and it has no asset,
+as the recordings stay with the worker. `keepSounds` adds them when the final is
+approved. `inputAtStart` gives a `preview` job the bans, the channel's last 8
+videos' sounds and the kept ones: `sounds.py find` leaves out the first two and
+adds a kept one that is nearly as close as what it found; `pickMovements` puts
+recent ones last. A swap or a silence is the gate's `edit`, a new approved
+version; the Studio refuses one that changes more than `chosen` (`samePreview`).
+A ban is saved at once.
 
 The library is a folder of the worker (`SOUND_LIBRARY`, by default
 `~/media-sounds`), installed once with `install.py`: the files, what is known

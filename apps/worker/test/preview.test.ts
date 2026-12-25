@@ -226,8 +226,13 @@ describe("the recordings for them", () => {
     const first = choicePrompt(moments, found);
     expect(first).toContain("- m2-c2 (ear): sonniss-c | A set | 8.0 s");
     expect(first).toContain("other words for one more search");
-    expect(choicePrompt(moments, found, true)).toContain(
+    expect(choicePrompt(moments, found, { again: true })).toContain(
       "second and last search",
+    );
+    // What the owner kept before, and for what (FR-SD-4).
+    const kept = [{ sound: "sonniss-b", heardAs: "a safe shuts" }];
+    expect(choicePrompt(moments, found, { kept })).toContain(
+      "- m1-c2 (ear): sonniss-b | A set | 8.0 s | kept: a safe shuts",
     );
   });
 
@@ -304,8 +309,14 @@ describe("the small sounds of what moves (FR-SD-2)", () => {
       pickMovements(whips, sets, "video two").map((p) => p[0]),
     ).not.toEqual(first);
     expect(
-      pickMovements(whips, sets, "video one", ["w-1"]).flat(),
+      pickMovements(whips, sets, "video one", { banned: ["w-1"] }).flat(),
     ).not.toContain("w-1");
+    // The last videos' ones come last, and still play when there is nothing else.
+    const after = pickMovements(whips, sets, "video one", {
+      recent: first.slice(0, 4).map((id) => id!),
+    });
+    expect(after[0]![0]).toBe(first[4]);
+    expect(new Set(after.map((p) => p[0])).size).toBe(5);
   });
 
   test("the sets shipped with the worker are many enough to vary", async () => {
@@ -489,6 +500,25 @@ describe("the preview job", () => {
       gainDb: -4,
       choices: [{ sound: "sonniss-m2c" }],
     });
+  });
+
+  test("a banned sound and the last videos' are not proposed; kept ones are (FR-SD-4)", async () => {
+    const r = await run(
+      [two(), { choices: [pick("m1", ["m1-c1"]), pick("m2", ["m2-c1"])] }],
+      {
+        input: {
+          ...input,
+          banned: ["sonniss-x"],
+          recent: ["sonniss-y"],
+          kept: [{ sound: "sonniss-m1a", heardAs: "a typewriter" }],
+        },
+      },
+    );
+    expect(r.calls.find((c) => c.what === "find")!.ask).toMatchObject({
+      without: ["sonniss-x", "sonniss-y"],
+      kept: ["sonniss-m1a"],
+    });
+    expect(r.tasks[1]!.prompt).toContain("kept: a typewriter");
   });
 
   test("a video with no moment to hear keeps its small sounds", async () => {

@@ -135,6 +135,10 @@ export function previewInput({
     styleMd: channel.styleMd,
     agentOrder: channel.agentOrder,
     comment: null,
+    // Read when the job starts (`inputAtStart`).
+    banned: [],
+    recent: [],
+    kept: [],
   };
 }
 

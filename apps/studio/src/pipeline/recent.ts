@@ -1,4 +1,5 @@
 import {
+  PreviewInput,
   sceneKey,
   ScriptInput,
   ScriptOutput,
@@ -10,6 +11,7 @@ import {
 } from "@media/schema";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { step, video } from "../db/schema.js";
+import { soundMemory } from "./sounds.js";
 import type { StepRow, Tx } from "./steps.js";
 
 /** What a script used, as the next ones must know it (FR-SC-4). */
@@ -38,7 +40,7 @@ const looked = (
 async function lastOutputs(
   tx: Tx,
   videoId: string,
-  kind: "script" | "storyboard",
+  kind: "script" | "storyboard" | "preview",
 ): Promise<{ title: string; output: unknown }[]> {
   const [own] = await tx
     .select({ channelId: video.channelId })
@@ -65,7 +67,7 @@ async function lastOutputs(
 }
 
 /**
- * The input a job starts with. The memory of a script or a storyboard is read
+ * The input a job starts with. The memory of a script, a storyboard or a preview is read
  * now and not when the job was queued: those queued together must differ as well.
  */
 export async function inputAtStart(
@@ -91,6 +93,18 @@ export async function inputAtStart(
       return board ? [looked(title, board)] : [];
     });
     return { ...input, recent };
+  }
+  if (row.kind === "preview") {
+    const input = PreviewInput.safeParse(row.input).data;
+    if (!input) return row.input;
+    const last = await lastOutputs(tx, row.videoId, "preview");
+    return {
+      ...input,
+      ...(await soundMemory(
+        tx,
+        last.map((l) => l.output),
+      )),
+    };
   }
   return row.input;
 }

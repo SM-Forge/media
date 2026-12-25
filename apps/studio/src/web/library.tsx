@@ -1,6 +1,7 @@
 import {
   COMMERCIAL_LICENCE_KINDS,
   LICENCES,
+  SoundMemory,
   type ChannelSummary,
   type LibraryItem,
   type LibraryItemKind,
@@ -11,6 +12,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon, type IconName } from "./icons.js";
+import { useBan } from "./sounds.js";
 import { QueryState } from "./status.js";
 import { EmptyState, Modal, PageHead, useUi } from "./ui.js";
 import { lazyPart } from "./update.js";
@@ -230,8 +232,21 @@ function AddItem({
   );
 }
 
+/** What the Studio remembers of a recording (FR-SD-4); undefined for the owner's own effects. */
+const soundOf = (item: LibraryItem) =>
+  item.kind === "sfx" ? SoundMemory.safeParse(item.meta).data : undefined;
+
 /** What the item holds, in one line: its settings are free-form. */
-function details(meta: LibraryItem["meta"]): string {
+function details(item: LibraryItem): string {
+  const { meta } = item;
+  const sound = soundOf(item);
+  if (sound)
+    return [
+      sound.collection,
+      sound.heardAs.length > 0 && `heard as: ${sound.heardAs.join("; ")}`,
+    ]
+      .filter(Boolean)
+      .join(", ");
   return Object.entries(meta)
     .map(
       ([k, v]) =>
@@ -245,11 +260,14 @@ function Items({
   inUse,
   channels,
   onDelete,
+  onAllow,
 }: {
   items: readonly LibraryItem[];
   inUse: ReadonlySet<string>;
   channels: ReadonlyMap<string, string>;
   onDelete: (item: LibraryItem) => void;
+  /** Takes the ban of a sound back. */
+  onAllow: (item: LibraryItem, sound: SoundMemory) => void;
 }) {
   /** Why a channel does not use it: its own item, or a newer version. */
   const unused = (i: LibraryItem) =>
@@ -277,10 +295,28 @@ function Items({
       <tbody>
         {items.map((i) => {
           const why = unused(i);
+          const sound = soundOf(i);
           return (
             <tr key={i.id} className={why && "unused"}>
               <td>
-                <span className="mono">{i.key}</span>
+                {sound ? (
+                  <span title={i.key}>{sound.title}</span>
+                ) : (
+                  <span className="mono">{i.key}</span>
+                )}
+                {sound?.banned && (
+                  <small className="sound-banned">
+                    <span>Never again</span>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      aria-label={`Allow again: ${sound.title}`}
+                      onClick={() => onAllow(i, sound)}
+                    >
+                      Allow again
+                    </button>
+                  </small>
+                )}
                 {why && <small className="muted">{why}</small>}
               </td>
               <td className="mono">{i.version}</td>
@@ -291,10 +327,8 @@ function Items({
                     : "Every channel"}
                 </span>
               </td>
-              <td className="muted details-cell" title={details(i.meta)}>
-                {[i.assetId && "File", details(i.meta)]
-                  .filter(Boolean)
-                  .join(", ")}
+              <td className="muted details-cell" title={details(i)}>
+                {[i.assetId && "File", details(i)].filter(Boolean).join(", ")}
               </td>
               <td className="details-cell" title={licenceLabel(i.licence)}>
                 {licenceLabel(i.licence)}
@@ -357,10 +391,16 @@ export function LibraryPage() {
       });
     },
   });
+  const ban = useBan();
   const askToDelete = async (item: LibraryItem) => {
+    const sound = soundOf(item);
     const yes = await confirm({
-      title: `Delete ${item.key}@${item.version}?`,
-      body: "It is deleted for good, and videos that use this version cannot be rendered again.",
+      title: sound
+        ? `Forget the sound “${sound.title}”?`
+        : `Delete ${item.key}@${item.version}?`,
+      body: sound
+        ? "The Studio forgets that you kept or banned it. The recording itself stays, and may be chosen again."
+        : "It is deleted for good, and videos that use this version cannot be rendered again.",
       confirm: "Delete the item",
       danger: true,
     });
@@ -404,7 +444,7 @@ export function LibraryPage() {
           </select>
         </label>
       </div>
-      <Problems error={remove.error} />
+      <Problems error={remove.error ?? ban.error} />
       <div className="lib">
         <nav className="lib-nav" aria-label="Kinds of items">
           {ALL_KINDS.map((k) => (
@@ -449,7 +489,9 @@ export function LibraryPage() {
                 >
                   {kind === "drawing"
                     ? "When you approve a finished video, the drawings the agent made for it are kept here."
-                    : "“Add an item” adds the first one. An item with a file, such as a music track, is uploaded with it."}
+                    : kind === "sfx"
+                      ? "When you approve a finished video, its sounds are kept here, and so are the ones you never want to hear again."
+                      : "“Add an item” adds the first one. An item with a file, such as a music track, is uploaded with it."}
                 </EmptyState>
               )}
               {kind === "drawing" && shown.length > 0 && (
@@ -468,6 +510,18 @@ export function LibraryPage() {
                   inUse={new Set(used.data.map((i) => i.id))}
                   channels={new Map(channels.data?.map((c) => [c.id, c.name]))}
                   onDelete={(i) => void askToDelete(i)}
+                  onAllow={(
+                    { key, source, licence },
+                    { title, collection, credit, page },
+                  ) =>
+                    ban.mutate({
+                      about: {
+                        ...{ sound: key, title, collection, source, licence },
+                        ...{ credit, page },
+                      },
+                      banned: false,
+                    })
+                  }
                 />
               )}
               {(COMMERCIAL_LICENCE_KINDS as readonly string[]).includes(

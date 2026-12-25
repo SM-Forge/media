@@ -117,8 +117,15 @@ export const codeOf = (moment: string, i: number) => `${moment}-c${i + 1}`;
 export function choicePrompt(
   moments: readonly Moment[],
   found: Readonly<Record<string, readonly Candidate[]>>,
-  /** The second search, for what the first did not find. */
-  again = false,
+  {
+    again = false,
+    kept = [],
+  }: {
+    /** The second search, for what the first did not find. */
+    again?: boolean;
+    /** The owner approved these in earlier videos (FR-SD-4). */
+    kept?: PreviewInput["kept"];
+  } = {},
 ): string {
   const lines = [
     "You are the sound designer of a short video. For each moment below you asked for a sound, and the library proposes recordings. You cannot hear them: you read their titles, the way they were found, and their lengths. Choose the ones that will really sound like what was asked.",
@@ -134,6 +141,7 @@ export function choicePrompt(
           "- `instead`: null when you chose a sound. When none fits, other words for one more search: a sound that would tell the same moment and that a library is more likely to have. Say what makes the noise in it (a heavy metal impact and its ring, for a tank that bursts), not the same words again. Null too when the moment is better silent.",
         ]),
     "- Leave `sounds` empty when none fits. Silence is better than an approximate sound: the wrong material, the wrong size, a machine for an animal, a beep for an instrument.",
+    "- `kept` after a recording: the owner approved it in an earlier video, for what is said there. When it fits this moment as well as the others do, it comes first. It is no reason to choose one that does not fit.",
     "- Prefer a natural recording to one designed for horror, magic, science fiction or games, unless the moment is that.",
     "- No recording with people saying words, none of a person or a baby for something that is not one, and no music, unless a single instrument was asked for.",
     "- Some titles are only codes or numbers: choose one only when nothing named fits and the ear put it first or second.",
@@ -145,10 +153,12 @@ export function choicePrompt(
     lines.push(
       `## ${m.id}: ${m.hear} (${m.shape === "hit" ? "one event" : "goes on"}, ${m.seconds} s). ${m.why}`,
     );
-    for (const [i, c] of (found[m.id] ?? []).entries())
+    for (const [i, c] of (found[m.id] ?? []).entries()) {
+      const before = kept.find((k) => k.sound === c.sound);
       lines.push(
-        `- ${codeOf(m.id, i)} (${c.by}): ${c.title} | ${c.collection} | ${c.seconds.toFixed(1)} s`,
+        `- ${codeOf(m.id, i)} (${c.by}): ${c.title} | ${c.collection} | ${c.seconds.toFixed(1)} s${before ? ` | kept: ${before.heardAs}` : ""}`,
       );
+    }
   }
   return lines.join("\n");
 }

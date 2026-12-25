@@ -2,10 +2,12 @@
 
 usage:
   sounds.py find <ask.json> <found.json>
-      `ask.json` is {"moments": [{"id", "hear", "names"}], "without": [ids]}.
+      `ask.json` is {"moments": [{"id", "hear", "names"}],
+      "without": [ids], "kept": [ids]}.
       For each moment: the sounds that fit `hear` best by ear, then those whose
       titles do. The ear is a good filter, but its score does not tell "fits"
       from "almost" (the owner's listening tests, 2026-12-25): it only orders.
+      A sound the owner kept before is proposed too when it is nearly as close.
   sounds.py about <ids.json> <about.json>
       What the library knows of these sounds, by id, without hearing anything.
   sounds.py cut <cuts.json> <cut.json>
@@ -30,6 +32,8 @@ import numpy as np
 from library import RATE, Library, Words
 
 BY_EAR, BY_TITLE, PER_COLLECTION = 10, 8, 2
+# A kept sound this near to the last one picked by ear is proposed as well.
+KEPT, KEPT_WITHIN = 4, 0.05
 # Someone speaking would talk over the voice, whatever they say.
 SPEECH = ["This is a sound of a person speaking.", "This is a sound of a narrator reading words."]
 SPEECH_FROM = 0.3
@@ -65,7 +69,7 @@ def stems(text: str) -> set[str]:
 
 def find(ask: dict) -> dict:
     lib, words = Library(), Words()
-    without = set(ask["without"])
+    without, kept = set(ask["without"]), set(ask["kept"])
     allowed = np.array([i not in without for i in lib.ear_ids])
     speech = (lib.ears @ words(SPEECH).T).max(1)
     index = {sound: j for j, sound in enumerate(lib.ids)}
@@ -100,13 +104,19 @@ def find(ask: dict) -> dict:
                 by_collection[collection] += 1
                 picked.append((int(j), "ear"))
 
+        least = min((best[j] for j, _ in picked), default=1.0) - KEPT_WITHIN
+        already = {j for j, _ in picked}
+        known = [j for j in index.values() if lib.ids[j] in kept and best[j] >= least and j not in already]
+        picked += [(j, "ear") for j in sorted(known, key=lambda j: -best[j])[:KEPT]]
+
+        by_ear = len(picked)
         wanted = stems(" ".join(said))
         total = sum(rare(w) for w in wanted) or 1.0
         shared = np.array([sum(rare(w) for w in wanted & t) for t in titles]) / total
         named = shared + 0.5 * (lib.titles @ words(said).T).max(1)
         taken = {j for j, _ in picked}
         for j in np.argsort(-named):
-            if len(picked) == BY_EAR + BY_TITLE:
+            if len(picked) == by_ear + BY_TITLE:
                 break
             if best[j] >= HEARD_FROM and int(j) not in taken:
                 picked.append((int(j), "title"))

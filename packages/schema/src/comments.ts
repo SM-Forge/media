@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Id, SceneRef, StepKind } from "./common.js";
 import { isDrawing, type DrawingRequest } from "./drawing.js";
 import { StoryboardOutput } from "./plan.js";
+import { PreviewOutput } from "./preview.js";
 import { PublishPackOutput } from "./publish.js";
 import { ResearchBrief } from "./steps.js";
 import type { Storyboard } from "./storyboard.js";
@@ -140,6 +141,20 @@ export function agentAnswer(kind: StepKind, output: unknown): unknown {
           }),
         },
       };
+    }
+    case "preview": {
+      const sounds = PreviewOutput.safeParse(output).data?.sounds;
+      // The small movement sounds are the worker's, not the agent's.
+      return sounds
+        ?.filter((s) => s.by === "moment")
+        .map((s) => ({
+          atSeconds: s.atMs / 1000,
+          hear: s.hear,
+          plays:
+            s.chosen === null
+              ? "silenced by the owner"
+              : s.choices[s.chosen]!.title,
+        }));
     }
     case "publish_pack": {
       const pack = PublishPackOutput.safeParse(output).data;

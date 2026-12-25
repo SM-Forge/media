@@ -2,6 +2,7 @@ import {
   LibraryItemInput,
   LibraryQuery,
   LibraryResolveQuery,
+  SoundBan,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import type { LibraryService } from "../library/service.js";
@@ -24,6 +25,12 @@ export function registerLibraryRoutes(
   app.get("/api/library/resolve", async (request) => {
     const q = parse(LibraryResolveQuery, request.query, "invalid query");
     return library().resolve(q.channelId, q.kind, q.key, q.version);
+  });
+  // FR-SD-4: a sound the owner never wants to hear again.
+  app.put("/api/library/sounds/ban", async (request, reply) => {
+    const { about, banned } = parse(SoundBan, request.body, "invalid ban");
+    await library().ban(about, banned);
+    return reply.code(204).send();
   });
   app.post("/api/library", async (request, reply) =>
     reply

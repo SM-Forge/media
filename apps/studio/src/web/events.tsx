@@ -46,6 +46,8 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   voice_test_done: "mic",
   library_item_added: "layers",
   library_item_deleted: "layers",
+  sound_banned: "volume",
+  sound_unbanned: "volume",
   post_planned: "calendar",
   post_moved: "calendar",
   post_removed: "calendar",
@@ -174,6 +176,10 @@ export function sentence(e: StudioEvent): string {
       return `You added ${name} to the library`;
     case "library_item_deleted":
       return `You deleted ${name} from the library`;
+    case "sound_banned":
+      return `You never want to hear the sound “${name}” again`;
+    case "sound_unbanned":
+      return `You allowed the sound “${name}” again`;
     case "post_planned":
       return `You planned the post on ${on}${planned}`;
     case "post_moved":

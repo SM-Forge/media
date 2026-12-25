@@ -150,6 +150,35 @@ describe("timecoded comments (FR-PL-9)", () => {
     };
     expect(agentAnswer("publish_pack", pack)).toEqual(texts);
 
+    // Of a preview, the agent's moments: the small sounds are not its own.
+    const placed = {
+      ...{ id: "m1", by: "moment", atMs: 4_500, hear: "a door shuts" },
+      ...{ why: "", gainDb: -8, chosen: 0 },
+      choices: [
+        {
+          ...{ sound: "cc0-a", title: "Door", collection: "", source: "x" },
+          ...{ licence: "CC0-1.0", credit: null, page: null },
+          assetId: "6f1c1b7e-0000-4000-8000-0000000000e1",
+          ...{ durationMs: 900, leadMs: 50 },
+        },
+      ],
+    };
+    const versions = { storyboardStepVersion: 1, voiceStepVersion: 1 };
+    expect(
+      agentAnswer("preview", {
+        ...versions,
+        sounds: [
+          placed,
+          { ...placed, id: "m2", chosen: null },
+          { ...placed, id: "s1", by: "movement" },
+        ],
+      }),
+    ).toEqual([
+      { atSeconds: 4.5, hear: "a door shuts", plays: "Door" },
+      { atSeconds: 4.5, hear: "a door shuts", plays: "silenced by the owner" },
+    ]);
+    expect(agentAnswer("preview", versions)).toBeUndefined();
+
     expect(agentAnswer("script", { sections: [] })).toEqual({ sections: [] });
     // No agent, or a version that has no answer.
     expect(agentAnswer("voice", { words: [] })).toBeUndefined();

@@ -85,24 +85,33 @@ function spread<T>(all: readonly T[], most: number): T[] {
 
 /**
  * A sound for each movement: another one each time, in an order that is the
- * video's own, so that two videos do not sound alike.
+ * video's own, so that two videos do not sound alike. The sets are small: the
+ * ones of the last videos come last, a banned one never.
  */
 export function pickMovements(
   moves: readonly Movement[],
   sets: Readonly<Record<MovementKind, readonly string[]>>,
   seed: string,
-  without: readonly string[] = [],
+  {
+    banned = [],
+    recent = [],
+  }: { banned?: readonly string[]; recent?: readonly string[] } = {},
   each = 3,
 ): string[][] {
-  const out = new Set(without);
   const orders = Object.fromEntries(
-    Object.entries(sets).map(([kind, ids]) => [
-      kind,
-      shuffled(
-        ids.filter((id) => !out.has(id)),
+    Object.entries(sets).map(([kind, ids]) => {
+      const order = shuffled(
+        ids.filter((id) => !banned.includes(id)),
         `${seed}${kind}`,
-      ),
-    ]),
+      );
+      return [
+        kind,
+        [
+          ...order.filter((id) => !recent.includes(id)),
+          ...order.filter((id) => recent.includes(id)),
+        ],
+      ];
+    }),
   ) as Record<MovementKind, string[]>;
   const used: Partial<Record<MovementKind, number>> = {};
   return moves.map(({ kind }) => {

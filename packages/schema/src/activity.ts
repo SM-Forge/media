@@ -213,6 +213,8 @@ export const EventType = z.enum([
   "voice_test_done",
   "library_item_added",
   "library_item_deleted",
+  "sound_banned",
+  "sound_unbanned",
   "post_planned",
   "post_moved",
   "post_removed",

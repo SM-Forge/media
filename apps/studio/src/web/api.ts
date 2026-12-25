@@ -49,6 +49,7 @@ import {
   type NotificationsRead,
   type ReferenceCreate,
   type SettingsUpdate,
+  type SoundBan,
   type StepKind,
   BlindTest,
   BlindTestList,
@@ -199,6 +200,8 @@ export interface StudioApi {
   libraryResolved(query: LibraryQuery): Promise<LibraryItem[]>;
   createLibraryItem(input: LibraryItemInput): Promise<LibraryItem>;
   deleteLibraryItem(id: string): Promise<void>;
+  /** Never this sound again, or that taken back (FR-SD-4). */
+  banSound(ban: SoundBan): Promise<void>;
   /** The channel's latest scan and the topics of its newest finished one (FR-TP-2). */
   topics(channelId: string): Promise<ChannelTopics>;
   /** Starts a trend scan now. */
@@ -366,6 +369,9 @@ export function createApi(
       json("/api/library", LibraryItem, send("POST", input)),
     deleteLibraryItem: async (id) => {
       await call(`/api/library/${encodeURIComponent(id)}`, send("DELETE"));
+    },
+    banSound: async (ban) => {
+      await call("/api/library/sounds/ban", send("PUT", ban));
     },
     videos: (channelId) =>
       json(
