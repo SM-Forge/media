@@ -11,6 +11,7 @@ import {
   type ClaimedJob,
   type JobPhase,
   type ScriptOutput,
+  type StoryboardPlan,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -196,6 +197,51 @@ const ctx = (client: StudioClient): JobContext => ({
 });
 
 describe("the final job", () => {
+  test("gives the scenes the pictures they show, and no others (V12-25)", async () => {
+    const visual = (assetId: string) => ({
+      kind: "image",
+      assetId,
+      shows: "The tank",
+      source: "https://commons.wikimedia.org/wiki/File:Tank.jpg",
+      licence: "CC0",
+      credit: null,
+      width: 1600,
+      height: 2400,
+    });
+    const shown = "6f1c1b7e-0000-4000-8000-0000000000b1";
+    const plan = structuredClone(input.plan) as StoryboardPlan;
+    plan.scenes[0] = {
+      ...plan.scenes[0]!,
+      scene: "photo@1",
+      props: {
+        visual: shown,
+        cutout: false,
+        focus: null,
+        title: null,
+        label: null,
+        stamp: null,
+      },
+    };
+    const requests: RenderRequest[] = [];
+    await finalHandler({
+      exec: tools(),
+      render: async (r) => void requests.push(r),
+    })(
+      job({
+        ...input,
+        plan,
+        visuals: [
+          visual(shown),
+          visual("6f1c1b7e-0000-4000-8000-0000000000b2"),
+        ],
+      }),
+      ctx(studio().client),
+    );
+    expect(requests[0]!.inputProps.visuals).toEqual([
+      { ...visual(shown), url: `http://storage/${shown}` },
+    ]);
+  });
+
   test("composes the preview's storyboard, renders, remuxes, checks, then uploads the MP4", async () => {
     phases = [];
     const requests: RenderRequest[] = [];

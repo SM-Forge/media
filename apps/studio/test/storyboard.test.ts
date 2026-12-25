@@ -144,6 +144,7 @@ describe("storyboard step (FR-SB-1, FR-SB-2)", () => {
       comment: null,
       avatar: false,
       presenter: false,
+      visuals: [],
     });
 
     // The Studio holds the plan to the script: a section with no scene is refused.

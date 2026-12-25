@@ -88,6 +88,31 @@ describe("step inputs and the channel's avatar (V11-02c)", () => {
     expect(storyboardInput(context(AVATAR)).presenter).toBe(false);
   });
 
+  test("the research's pictures reach the storyboard and the final render (V12-25)", () => {
+    const brief = worker("research/text-brief") as object;
+    const photo = {
+      kind: "image",
+      assetId: "6f1c1b7e-0000-4000-8000-0000000000b1",
+      shows: "The tank",
+      source: "https://commons.wikimedia.org/wiki/File:Tank.jpg",
+      licence: "CC0",
+      credit: null,
+      width: 1600,
+      height: 2400,
+    };
+    const ctx = context(null);
+    expect(storyboardInput(ctx).visuals).toEqual([]);
+    ctx.approved.research = {
+      version: 1,
+      output: { ...brief, visuals: [photo] },
+    };
+    expect(storyboardInput(ctx).visuals).toEqual([photo]);
+    expect(finalInput(ctx).visuals).toEqual([photo]);
+    // A brief from before has none.
+    ctx.approved.research = { version: 1, output: brief };
+    expect(finalInput(ctx).visuals).toEqual([]);
+  });
+
   test("without one: none of it", () => {
     const ctx = context(null);
     expect(storyboardInput(ctx).avatar).toBe(false);

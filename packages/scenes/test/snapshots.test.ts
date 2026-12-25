@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { refOf, SCENES } from "../src/index.js";
 import { decodePng, diffRatio } from "./png.js";
 import { OUTFIT_IDS, POSE_IDS, RICH_IDS } from "./snapshot/poses.js";
+import { LOOK_IDS } from "./snapshot/looks.js";
 
 // TRD TS-3: each scene rendered with renderStill at fixed frames, compared
 // with the stored PNG in test/__snapshots__ within a pixel-diff tolerance.
@@ -34,8 +35,9 @@ const cases = [
         file: `${file}-f${frame}`,
         frame,
       })),
-      // V11-02e: settled, in the area above a presenter (not for avatar scenes).
-      ...(s.requires === "avatar"
+      // V11-02e: settled, in the area above a presenter (not for avatar scenes,
+      // nor drafts, which are not laid out for one yet).
+      ...(s.requires === "avatar" || s.draft
         ? []
         : [
             {
@@ -52,6 +54,8 @@ const cases = [
     file: `${id}-f30`,
     frame: 30,
   })),
+  // V12-25: whole frames of a video with a look, on each of its sides.
+  ...LOOK_IDS.map((id) => ({ id, file: `${id}-f40`, frame: 40 })),
   // V11-02f, V12-09: the presenter's poses, expressions and outfits, settled (500 ms in).
   ...[...POSE_IDS, ...RICH_IDS, ...OUTFIT_IDS].map((id) => ({
     id,

@@ -13,6 +13,7 @@ import {
   safeZoneFor,
   StoryboardInput,
   StoryboardOutput,
+  visualsShown,
   VoiceOutput,
   type Channel,
   type Composition,
@@ -21,6 +22,7 @@ import {
   type Storyboard,
   type VideoComment,
   type VideoDetail,
+  type Visual,
 } from "@media/schema";
 import { Player, type PlayerRef } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
@@ -47,7 +49,7 @@ import {
 import { downloadName } from "./publish-pack.js";
 import { Skeleton } from "./skeleton.js";
 import { Facts, sceneName, sceneText } from "./step-views.js";
-import { useAssetUrl } from "./assets.js";
+import { useAssetUrl, useAssetUrls } from "./assets.js";
 
 // Loaded only at the preview and the final, in their own chunk: Remotion and
 // the scenes are the heaviest code of the Studio.
@@ -60,22 +62,29 @@ import { useAssetUrl } from "./assets.js";
 export function composeFor(
   video: VideoDetail,
   step: Step,
-): Composition | { problem: string } {
+): (Composition & { visuals: Visual[] }) | { problem: string } {
   const versions = PreviewOutput.safeParse(step.output).data;
   const find = (kind: Step["kind"], version: number | undefined) =>
     video.steps.find((s) => s.kind === kind && s.version === version);
   const planned = find("storyboard", versions?.storyboardStepVersion);
   const voiced = find("voice", versions?.voiceStepVersion);
   const plan = StoryboardOutput.safeParse(planned?.output).data?.plan;
-  const script = StoryboardInput.safeParse(planned?.input).data?.script;
+  const input = StoryboardInput.safeParse(planned?.input).data;
+  const script = input?.script;
   const voice = VoiceOutput.safeParse(voiced?.output).data;
   if (!plan || !script || !voice)
     return {
       problem:
         "The approved storyboard or voice this preview names is missing.",
     };
-  return composeStoryboard(plan, script, voice, resolveScene);
+  const shown = visualsShown(plan.scenes);
+  return {
+    ...composeStoryboard(plan, script, voice, resolveScene),
+    visuals: input!.visuals.filter((v) => shown.includes(v.assetId)),
+  };
 }
+
+const NO_VISUALS: Visual[] = [];
 
 /** The same video without its words on screen; the lips still follow them. */
 function withoutCaptions(sb: Storyboard): Storyboard {
@@ -225,6 +234,9 @@ export function Preview({
   const rate = usePlayback(playback, (s) => s.rate);
   const sb = "storyboard" in composed ? composed.storyboard : null;
   const audio = useAssetUrl(sb?.audio.assetId);
+  // V12-25: the real pictures, clips and pages its scenes show.
+  const visuals = "visuals" in composed ? composed.visuals : NO_VISUALS;
+  const urls = useAssetUrls(visuals.map((v) => v.assetId));
   const durationMs = sb?.audio.durationMs ?? 0;
   const zone = useMemo(
     () => safeZoneFor(channel.platforms),
@@ -239,8 +251,12 @@ export function Preview({
         presenter: channel.avatar?.presence === "always",
         audioSrc: audio.data ?? null,
         zone,
+        visuals: visuals.flatMap((v) => {
+          const url = urls.data?.[v.assetId];
+          return url ? [{ ...v, url }] : [];
+        }),
       },
-    [sb, captions, channel, audio.data, zone],
+    [sb, captions, channel, audio.data, zone, visuals, urls.data],
   );
 
   useEffect(() => {
@@ -291,13 +307,15 @@ export function Preview({
         </ul>
       </div>
     );
-  if (audio.error)
+  const missing = audio.error ?? urls.error;
+  if (missing)
     return (
       <div className="stage-pad">
-        <Problems error={audio.error} />
+        <Problems error={missing} />
       </div>
     );
-  if (!audio.data || !inputProps) return <Skeleton shape="player" />;
+  if (!audio.data || !urls.data || !inputProps)
+    return <Skeleton shape="player" />;
   const { storyboard } = composed;
   return (
     <Monitor

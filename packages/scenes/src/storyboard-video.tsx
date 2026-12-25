@@ -5,8 +5,8 @@ import {
   type SafeZone,
   type Storyboard,
 } from "@media/schema";
-import type { FC } from "react";
-import { AbsoluteFill, Html5Audio, Sequence } from "remotion";
+import { useMemo, type FC } from "react";
+import { AbsoluteFill, Html5Audio, Sequence, useCurrentFrame } from "remotion";
 import { Avatar, AvatarProvider, SceneStart } from "./avatar/avatar.js";
 import { cuesFromWords } from "./avatar/mouth.js";
 import { BrandProvider } from "./brand.js";
@@ -17,6 +17,11 @@ import {
   PRESENTER_CAPTION_BOTTOM,
   PRESENTER_HEIGHT,
 } from "./layout.js";
+import { LookCaptions } from "./look-captions.js";
+import { LookProvider } from "./look.js";
+import { SceneTimeProvider } from "./time.js";
+import { Entrance, OVERLAP_MS, transitions } from "./transitions.js";
+import { VisualsProvider, type SceneVisual } from "./visuals.js";
 
 export interface StoryboardVideoProps extends Record<string, unknown> {
   storyboard: Storyboard;
@@ -29,7 +34,11 @@ export interface StoryboardVideoProps extends Record<string, unknown> {
   avatar?: AvatarLook | null;
   /** V11-02e: the avatar on screen for the whole video, the scenes above it. */
   presenter?: boolean;
+  /** The research's pictures, clips and pages, with where they play from (V12-25). */
+  visuals?: readonly SceneVisual[];
 }
+
+const NO_VISUALS: readonly SceneVisual[] = [];
 
 const frameAt = (ms: number, fps: number) => Math.round((ms / 1000) * fps);
 
@@ -51,29 +60,69 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
   zone,
   avatar,
   presenter = false,
+  visuals = NO_VISUALS,
 }) => {
   // A presenter needs the channel's look; without one there is none to draw.
   const withPresenter = presenter && !!avatar;
   // Headline captions take the top band (V11-02g).
-  const headline = captionStyle(storyboard.captions.style).position === "top";
-  const { fps } = storyboard;
+  const headline =
+    !storyboard.look &&
+    captionStyle(storyboard.captions.style).position === "top";
+  const { fps, look, sober = false } = storyboard;
+  const words = storyboard.captions.words;
+  const into = useMemo(
+    () => transitions(storyboard.scenes, sober),
+    [storyboard.scenes, sober],
+  );
+  const captionZone =
+    withPresenter && !headline
+      ? { ...zone, bottom: Math.max(zone.bottom, PRESENTER_CAPTION_BOTTOM) }
+      : zone;
   const scenes = (
     <LayoutProvider presenter={withPresenter} headline={headline}>
-      {storyboard.scenes.map((s) => {
+      {storyboard.scenes.map((s, i) => {
         const scene = sceneByRef(s.scene);
         if (!scene) return null; // refused before it gets here (storyboardIssues)
         const Scene = scene.component as FC<unknown>;
         const from = frameAt(s.startMs, fps);
+        const frames = Math.max(1, frameAt(s.endMs, fps) - from);
+        const last = i === storyboard.scenes.length - 1;
+        const shot = (
+          <SceneTimeProvider
+            id={s.id}
+            startMs={(from / fps) * 1000}
+            endMs={((from + frames) / fps) * 1000}
+            words={words}
+          >
+            <SceneStart ms={(from / fps) * 1000}>
+              <Scene {...(s.props as object)} />
+            </SceneStart>
+          </SceneTimeProvider>
+        );
         return (
           <Sequence
             key={s.id}
             name={`${s.id} ${s.scene}`}
             from={from}
-            durationInFrames={Math.max(1, frameAt(s.endMs, fps) - from)}
+            // With a look, a shot stays under the next one as it comes in.
+            durationInFrames={
+              frames + (look && !last ? frameAt(OVERLAP_MS, fps) : 0)
+            }
           >
-            <SceneStart ms={(from / fps) * 1000}>
-              <Scene {...(s.props as object)} />
-            </SceneStart>
+            {look ? (
+              <LookProvider
+                name={look}
+                side={s.side ?? "dark"}
+                sober={sober}
+                kit={brandKit}
+              >
+                <Entrance into={into[i]!} way={i % 2 ? 1 : -1}>
+                  {shot}
+                </Entrance>
+              </LookProvider>
+            ) : (
+              shot
+            )}
           </Sequence>
         );
       })}
@@ -81,48 +130,82 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
   );
   return (
     <BrandProvider kit={brandKit}>
-      <AbsoluteFill style={{ background: brandKit.palette.bg }}>
-        {avatar ? (
-          // Rhubarb's cues when the take has them (V11-02b); else the words.
-          <AvatarProvider
-            look={avatar}
-            cues={
-              storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
-            }
-            // V11-02f: poses and expressions, for the presenter only.
-            {...(withPresenter && storyboard.presenterBeats
-              ? { beats: storyboard.presenterBeats }
-              : {})}
-          >
-            {scenes}
-            {withPresenter && (
-              <AbsoluteFill
-                data-presenter=""
-                style={{ justifyContent: "flex-end", alignItems: "center" }}
-              >
-                <Avatar height={PRESENTER_HEIGHT} />
-              </AbsoluteFill>
-            )}
-          </AvatarProvider>
-        ) : (
-          scenes
-        )}
-        <Captions
-          words={storyboard.captions.words}
-          style={storyboard.captions.style}
-          sections={storyboard.captions.sections}
-          language={storyboard.language}
-          zone={
-            withPresenter && !headline
-              ? {
-                  ...zone,
-                  bottom: Math.max(zone.bottom, PRESENTER_CAPTION_BOTTOM),
-                }
-              : zone
-          }
-        />
-        {audioSrc && <Html5Audio src={audioSrc} />}
-      </AbsoluteFill>
+      <VisualsProvider visuals={visuals}>
+        <AbsoluteFill style={{ background: brandKit.palette.bg }}>
+          {avatar ? (
+            // Rhubarb's cues when the take has them (V11-02b); else the words.
+            <AvatarProvider
+              look={avatar}
+              cues={
+                storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
+              }
+              // V11-02f: poses and expressions, for the presenter only.
+              {...(withPresenter && storyboard.presenterBeats
+                ? { beats: storyboard.presenterBeats }
+                : {})}
+            >
+              {scenes}
+              {withPresenter && (
+                <AbsoluteFill
+                  data-presenter=""
+                  style={{ justifyContent: "flex-end", alignItems: "center" }}
+                >
+                  <Avatar height={PRESENTER_HEIGHT} />
+                </AbsoluteFill>
+              )}
+            </AvatarProvider>
+          ) : (
+            scenes
+          )}
+          {look ? (
+            <CaptionsOnLook
+              storyboard={storyboard}
+              brandKit={brandKit}
+              zone={captionZone}
+            />
+          ) : (
+            <Captions
+              words={words}
+              style={storyboard.captions.style}
+              sections={storyboard.captions.sections}
+              language={storyboard.language}
+              zone={captionZone}
+            />
+          )}
+          {audioSrc && <Html5Audio src={audioSrc} />}
+        </AbsoluteFill>
+      </VisualsProvider>
     </BrandProvider>
   );
 };
+
+/** Captions in the tone of the scene under them, silent while it says the same in large. */
+function CaptionsOnLook({
+  storyboard: { captions, scenes, look, sober = false, fps },
+  brandKit,
+  zone,
+}: Pick<StoryboardVideoProps, "storyboard" | "brandKit" | "zone">) {
+  const ms = (useCurrentFrame() / fps) * 1000;
+  const current = scenes.findLast((s) => s.startMs <= ms) ?? scenes[0]!;
+  const cuts = useMemo(() => scenes.map((s) => s.startMs), [scenes]);
+  const shown = useMemo(
+    () => sceneByRef(current.scene)?.shows?.(current.props) ?? [],
+    [current],
+  );
+  return (
+    <LookProvider
+      name={look!}
+      side={current.side ?? "dark"}
+      sober={sober}
+      kit={brandKit}
+    >
+      <LookCaptions
+        words={captions.words}
+        style={captions.style}
+        zone={zone}
+        cuts={cuts}
+        shown={shown}
+      />
+    </LookProvider>
+  );
+}

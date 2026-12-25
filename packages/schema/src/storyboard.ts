@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MouthCue, PresenterBeat } from "./avatar.js";
 import { Language, SceneRef } from "./common.js";
+import { LookName, Side } from "./looks.js";
 import { SECTION_KINDS } from "./stories.js";
 
 /** Bumped on breaking changes; old storyboards keep validating (packages/schema AGENTS.md). */
@@ -20,6 +21,8 @@ export const SceneUse = z.strictObject({
   startMs: z.number().int().min(0),
   endMs: z.number().int().min(1),
   props: z.unknown(),
+  /** The side of the video's look this scene is on (V12-25). */
+  side: Side.optional(),
 });
 export type SceneUse = z.infer<typeof SceneUse>;
 
@@ -49,6 +52,10 @@ export const StoryboardShape = z.strictObject({
       .optional(),
   }),
   scenes: z.array(SceneUse).min(1),
+  /** V12-25: the video's look; without one, the scenes take the brand kit's colours as they are. */
+  look: LookName.optional(),
+  /** Deaths and disasters: nothing shakes, slams or gets stamped. */
+  sober: z.boolean().optional(),
   /** The take's lip-sync cues, for avatar scenes (V11-02b); without them the mouth follows the words. */
   mouthCues: z.array(MouthCue).optional(),
   /** V11-02f: the presenter's pose and expression from each scene's start; without them it stands still. */

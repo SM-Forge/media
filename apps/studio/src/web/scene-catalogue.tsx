@@ -1,7 +1,7 @@
 import {
+  currentScenes,
   DEFAULT_BRAND_KIT,
   refOf,
-  SCENES,
   StoryboardVideo,
   type SceneDefinition,
 } from "@media/scenes";
@@ -24,9 +24,7 @@ import { QueryState } from "./status.js";
 const FPS = 30;
 
 /** The latest version of each scene: what a new video can use. */
-const LATEST = SCENES.filter(
-  (s) => !SCENES.some((o) => o.key === s.key && o.version > s.version),
-);
+const LATEST = currentScenes();
 
 /** A scene with its example text, once its entrance is over. */
 function Still({

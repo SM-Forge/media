@@ -19,6 +19,7 @@ import {
   type PublishPackInput,
   type PreviewOutput,
   type TopicInput,
+  type Visual,
   type VoiceInput,
 } from "@media/schema";
 import type { channel } from "../db/schema.js";
@@ -60,7 +61,11 @@ export function scriptInput({
   };
 }
 
-/** TRD §7: the storyboard job gets the approved script and the channel's style and caption style. */
+/** What the research found to show; none in the briefs from before (V12-22). */
+const visualsOf = (approved: InputContext["approved"]): Visual[] =>
+  ResearchBrief.safeParse(approved.research?.output).data?.visuals ?? [];
+
+/** TRD §7: the storyboard job gets the approved script, the research's visuals, and the channel's style and caption style. */
 export function storyboardInput({
   video,
   channel,
@@ -76,6 +81,7 @@ export function storyboardInput({
     comment: null,
     avatar: channel.avatar !== null,
     presenter: channel.avatar?.presence === "always",
+    visuals: visualsOf(approved),
   };
 }
 
@@ -123,6 +129,7 @@ export function finalInput({ channel, approved }: InputContext): FinalInput {
     brandKit: channel.brandKit,
     avatar: channel.avatar?.look ?? null,
     presenter: channel.avatar?.presence === "always",
+    visuals: visualsOf(approved),
     zone: safeZoneFor(channel.platforms),
   };
 }

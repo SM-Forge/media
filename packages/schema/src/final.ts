@@ -4,6 +4,7 @@ import { BrandKit } from "./channel.js";
 import { Id } from "./common.js";
 import { StoryboardPlan } from "./plan.js";
 import { ScriptOutput } from "./steps.js";
+import { Visual } from "./visuals.js";
 import { VoiceOutput } from "./voice.js";
 
 /** TRD §8: what every final MP4 must be. */
@@ -37,6 +38,8 @@ export const FinalInput = z.strictObject({
   avatar: AvatarLook.nullable().default(null),
   /** The avatar is on screen for the whole video (V11-02e). */
   presenter: z.boolean().default(false),
+  /** The research's pictures, clips and pages the scenes may show (V12-25). */
+  visuals: z.array(Visual).default([]),
   zone: z.strictObject({
     top: z.number().int().min(0),
     bottom: z.number().int().min(0),

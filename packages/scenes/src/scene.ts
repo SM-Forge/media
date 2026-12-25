@@ -14,6 +14,13 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   description: string;
   /** Only for channels that have it: `avatar` scenes need the channel's avatar (FR-AV-2). */
   requires?: "avatar";
+  /** Not offered to agents yet, nor shown in the Library: it can only be named by hand. */
+  draft?: true;
+  /**
+   * V12-25: the words the scene writes large. The captions leave while they
+   * would only say the same.
+   */
+  shows?(props: z.infer<S>): string[];
   /** Valid props used by previews, contract and snapshot tests (TS-2, TS-3). */
   defaultProps: z.infer<S>;
 }

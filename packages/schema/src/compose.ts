@@ -1,5 +1,5 @@
 import type { Platform } from "./common.js";
-import type { StoryboardPlan } from "./plan.js";
+import { sceneWordStarts, type StoryboardPlan } from "./plan.js";
 import type { ScriptOutput } from "./steps.js";
 import {
   STORYBOARD_SCHEMA_VERSION,
@@ -135,16 +135,120 @@ export function fitDurations(
   return result;
 }
 
+/** A shot changes a little before the word it starts on, so the word lands on the new one. */
+export const CUT_LEAD_MS = 70;
+
+/**
+ * V12-25: scene starts moved as little as possible so that each scene lasts
+ * within its bounds. Unlike `fitDurations`, a scene that is too short or too
+ * long only moves its neighbours: the others stay on their words. What cannot
+ * fit is left to the storyboard check, which says so.
+ */
+export function fitStarts(
+  starts: readonly number[],
+  bounds: readonly ({ minMs: number; maxMs: number } | undefined)[],
+  total: number,
+): number[] {
+  const at = [...starts];
+  at[0] = 0;
+  for (let i = 1; i < at.length; i += 1) {
+    const b = bounds[i - 1];
+    at[i] = Math.max(at[i]!, at[i - 1]! + (b?.minMs ?? 1));
+    if (b) at[i] = Math.min(at[i]!, at[i - 1]! + b.maxMs);
+  }
+  let end = total;
+  for (let i = at.length - 1; i > 0; i -= 1) {
+    const b = bounds[i];
+    at[i] = Math.min(at[i]!, end - (b?.minMs ?? 1));
+    if (b) at[i] = Math.max(at[i]!, end - b.maxMs);
+    end = at[i]!;
+  }
+  return at.map(Math.round);
+}
+
+/**
+ * When each scene starts, before its bounds: on its word when it names one,
+ * else at its section's start, and in between by the planned lengths.
+ */
+function wordStarts(
+  plan: StoryboardPlan,
+  script: ScriptOutput,
+  words: readonly CaptionWord[],
+  sections: readonly number[],
+  total: number,
+): number[] {
+  const inSection = sceneWordStarts(plan.scenes, script);
+  // The captions are the script's words in order: a section's words follow its first.
+  const first = sections.map((ms, k) =>
+    k === 0 ? 0 : words.findIndex((w) => w.startMs === ms),
+  );
+  const anchor = plan.scenes.map((s, i) => {
+    if (i === 0) return 0;
+    const n = inSection[i];
+    const word =
+      n !== null && n !== undefined && n >= 0
+        ? words[first[s.section]! + n]?.startMs
+        : undefined;
+    const at =
+      word ??
+      (plan.scenes[i - 1]!.section === s.section
+        ? undefined
+        : sections[s.section]);
+    return at === undefined ? undefined : Math.max(0, at - CUT_LEAD_MS);
+  });
+  const starts: number[] = [];
+  for (let i = 0; i < anchor.length;) {
+    let to = i + 1;
+    while (to < anchor.length && anchor[to] === undefined) to += 1;
+    const from = anchor[i]!;
+    const span = (anchor[to] ?? total) - from;
+    const planned = plan.scenes.slice(i, to).map((s) => s.durationMs);
+    const sum = planned.reduce((a, b) => a + b, 0);
+    let before = 0;
+    for (const d of planned) {
+      starts.push(from + (span * before) / sum);
+      before += d;
+    }
+    i = to;
+  }
+  return starts;
+}
+
 export interface Composition {
   storyboard: Storyboard;
   issues: { path: (string | number)[]; message: string }[];
+}
+
+/** When each scene ends when none starts on a word: a section's scenes share its time by their planned lengths. */
+function sharedEnds(
+  plan: StoryboardPlan,
+  starts: readonly number[],
+  bounds: Parameters<typeof fitDurations>[1],
+  total: number,
+): number[] {
+  const end = (k: number) => starts[k + 1] ?? total;
+  const planned = new Map<number, number>();
+  for (const s of plan.scenes)
+    planned.set(s.section, (planned.get(s.section) ?? 0) + s.durationMs);
+  const targets = plan.scenes.map(
+    (s) =>
+      ((end(s.section) - starts[s.section]!) * s.durationMs) /
+      planned.get(s.section)!,
+  );
+  let exact = 0;
+  return fitDurations(targets, bounds, total).map((d, i) => {
+    exact += d;
+    return i === targets.length - 1 ? total : Math.round(exact);
+  });
 }
 
 /**
  * ADR-M10: the Storyboard (TRD §4.3) from the approved plan, script and
  * voice. Each section lasts from its first word to the next section's;
  * its scenes share that time in proportion to their planned lengths, then
- * fit their bounds (with `resolve`). Captions are the voice's words.
+ * fit their bounds (with `resolve`). With a look, or a scene that starts on a
+ * word, scenes start on their words instead (V12-25). Captions are the voice's
+ * words.
  * `issues` holds every broken Storyboard rule (empty = it can play).
  */
 export function composeStoryboard(
@@ -154,36 +258,26 @@ export function composeStoryboard(
   resolve?: SceneResolver,
 ): Composition {
   const starts = sectionStarts(script, voice.words);
-  const end = (k: number) => starts[k + 1] ?? voice.durationMs;
-  const planned = new Map<number, number>();
-  for (const s of plan.scenes)
-    planned.set(s.section, (planned.get(s.section) ?? 0) + s.durationMs);
-  const targets = plan.scenes.map(
-    (s) =>
-      ((end(s.section) - starts[s.section]!) * s.durationMs) /
-      planned.get(s.section)!,
-  );
-  const durations = fitDurations(
-    targets,
-    plan.scenes.map((s) => resolve?.(s.scene)),
-    voice.durationMs,
-  );
-  const scenes: Storyboard["scenes"] = [];
-  let at = 0;
-  let exact = 0;
-  for (const [i, s] of plan.scenes.entries()) {
-    exact += durations[i]!;
-    const next =
-      i === plan.scenes.length - 1 ? voice.durationMs : Math.round(exact);
-    scenes.push({
-      id: s.id,
-      scene: s.scene,
-      startMs: at,
-      endMs: next,
-      props: s.props,
-    });
-    at = next;
-  }
+  const bounds = plan.scenes.map((s) => resolve?.(s.scene));
+  const ends =
+    plan.look || plan.scenes.some((s) => s.from !== undefined)
+      ? [
+          ...fitStarts(
+            wordStarts(plan, script, voice.words, starts, voice.durationMs),
+            bounds,
+            voice.durationMs,
+          ).slice(1),
+          voice.durationMs,
+        ]
+      : sharedEnds(plan, starts, bounds, voice.durationMs);
+  const scenes: Storyboard["scenes"] = plan.scenes.map((s, i) => ({
+    id: s.id,
+    scene: s.scene,
+    startMs: i === 0 ? 0 : ends[i - 1]!,
+    endMs: ends[i]!,
+    props: s.props,
+    ...(s.side ? { side: s.side } : {}),
+  }));
   const storyboard: Storyboard = {
     schemaVersion: STORYBOARD_SCHEMA_VERSION,
     channelId: plan.channelId,
@@ -201,6 +295,8 @@ export function composeStoryboard(
       })),
     },
     scenes,
+    ...(plan.look ? { look: plan.look } : {}),
+    ...(plan.sober ? { sober: true } : {}),
     ...(voice.mouthCues ? { mouthCues: voice.mouthCues } : {}),
     ...(plan.scenes.some((s) => s.presenter)
       ? {
