@@ -262,7 +262,12 @@ describe("timecoded comments (FR-PL-9)", () => {
     await send("POST", `/api/steps/${v2.id}/cancel`);
     const retried = await send("POST", `/api/steps/${v2.id}/retry`);
     const v3 = latest(VideoDetail.parse(retried.json()), "storyboard");
-    expect([v3.version, v3.input]).toEqual([3, v2.input]);
+    expect(v3.version).toBe(3);
+    // The memory was read when the job started (FR-SB-7); the rest is the same.
+    expect({ ...StoryboardInput.parse(v3.input), recent: undefined }).toEqual({
+      ...input,
+      recent: undefined,
+    });
   });
 
   test("the owner's own words come first, and the steps after a revised script get the open comments too", async () => {

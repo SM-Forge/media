@@ -37,15 +37,9 @@ const props = z.strictObject({
     .min(0)
     .max(1)
     .nullable()
-    .describe(
-      "dial: how full the ring ends, 0.66 for two thirds; null otherwise",
-    ),
+    .describe("dial: how full the ring ends, 0.66 for two thirds"),
   on: cue,
-  backdrop: z
-    .string()
-    .min(1)
-    .nullable()
-    .describe("the assetId of an image behind it, or null"),
+  backdrop: z.string().min(1).nullable().describe("an image behind it"),
   source: text(60).nullable().describe("where the number comes from"),
   label,
   stamp,
@@ -252,7 +246,6 @@ export const bigNumber2 = defineScene({
   version: 2,
   minMs: 1000,
   maxMs: 6000,
-  draft: true,
   description:
     "One number, huge: it slams in, climbs to its value or fills a dial, on the word that says it. A real photo can stand behind it. The number is in the script.",
   propsSchema: props,

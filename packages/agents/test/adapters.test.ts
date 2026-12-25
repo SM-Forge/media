@@ -128,6 +128,42 @@ describe.each(["claude", "codex"] as const)(
   },
 );
 
+describe("what a run took of the limits (V12-28)", () => {
+  const withUsage = (
+    agent: "claude" | "codex",
+    type: string,
+    usage: object,
+  ) => {
+    const f = fixture(`${agent}/success.json`);
+    const lines = f.stdout.split("\n").map((line) => {
+      const event = line ? (JSON.parse(line) as { type: string }) : undefined;
+      return event?.type === type ? JSON.stringify({ ...event, usage }) : line;
+    });
+    return replay({ ...f, stdout: lines.join("\n") });
+  };
+  test("claude: what it wrote to its cache was read for the first time", async () => {
+    const exec = withUsage("claude", "result", {
+      input_tokens: 10,
+      cache_creation_input_tokens: 200,
+      cache_read_input_tokens: 3000,
+      output_tokens: 40,
+    });
+    expect(await runners.claude(exec).run(task())).toMatchObject({
+      usage: { input: 210, cached: 3000, output: 40 },
+    });
+  });
+  test("codex: its input counts the cached tokens too", async () => {
+    const exec = withUsage("codex", "turn.completed", {
+      input_tokens: 3210,
+      cached_input_tokens: 3000,
+      output_tokens: 40,
+    });
+    expect(await runners.codex(exec).run(task())).toMatchObject({
+      usage: { input: 210, cached: 3000, output: 40 },
+    });
+  });
+});
+
 describe("what an agent says it does (V12-14)", () => {
   const said = async (
     agent: "claude" | "codex",

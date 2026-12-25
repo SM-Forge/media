@@ -21,6 +21,10 @@ const SceneCatalogue = lazyPart(() =>
   import("./scene-catalogue.js").then((m) => m.SceneCatalogue),
 );
 
+const Drawings = lazyPart(() =>
+  import("./scene-catalogue.js").then((m) => m.Drawings),
+);
+
 const KINDS = {
   scene: ["Scenes", "clapper"],
   font: ["Fonts", "type"],
@@ -30,10 +34,13 @@ const KINDS = {
   caption_style: ["Caption styles", "captions"],
   palette: ["Palettes", "palette"],
   prompt: ["Prompts", "message"],
+  drawing: ["Drawings", "pencil"],
 } as const satisfies Record<LibraryItemKind, readonly [string, IconName]>;
 const ALL_KINDS = Object.keys(KINDS) as LibraryItemKind[];
-/** Scenes are code of the Studio: they come with a new version, not from this form. */
-const ADDED = ALL_KINDS.filter((k) => k !== "scene");
+/** Scenes are code of the Studio, and drawings come from its videos: not from this form. */
+const ADDED: LibraryItemKind[] = ALL_KINDS.filter(
+  (k) => k !== "scene" && k !== "drawing",
+);
 const OTHER = "__other__";
 
 /** Adds a version of an item; a file (font, track, icon) is uploaded first. */
@@ -53,7 +60,7 @@ function AddItem({
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<"global" | "channel">("global");
   const [kind, setKind] = useState<LibraryItemKind>(
-    startKind === "scene" ? "music" : startKind,
+    ADDED.includes(startKind) ? startKind : "music",
   );
   const [key, setKey] = useState("");
   const [version, setVersion] = useState("1");
@@ -440,11 +447,22 @@ export function LibraryPage() {
                   icon={KINDS[kind][1]}
                   title={`No ${KINDS[kind][0].toLowerCase()} yet.`}
                 >
-                  “Add an item” adds the first one. An item with a file, such as
-                  a music track, is uploaded with it.
+                  {kind === "drawing"
+                    ? "When you approve a finished video, the drawings the agent made for it are kept here."
+                    : "“Add an item” adds the first one. An item with a file, such as a music track, is uploaded with it."}
                 </EmptyState>
               )}
-              {used.data && shown.length > 0 && (
+              {kind === "drawing" && shown.length > 0 && (
+                <Suspense
+                  fallback={<QueryState shape="scenes" pending error={null} />}
+                >
+                  <Drawings
+                    items={shown}
+                    onDelete={(i) => void askToDelete(i)}
+                  />
+                </Suspense>
+              )}
+              {kind !== "drawing" && used.data && shown.length > 0 && (
                 <Items
                   items={shown}
                   inUse={new Set(used.data.map((i) => i.id))}

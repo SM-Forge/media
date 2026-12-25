@@ -23,9 +23,7 @@ import {
 const place = z.strictObject({
   name: text(18),
   icon: glyph.nullable(),
-  visual: visual
-    .nullable()
-    .describe("the assetId of an image or a logo, or null"),
+  visual: visual.nullable().describe("an image or a logo"),
 });
 const props = z.strictObject({
   from: place,
@@ -242,7 +240,7 @@ export const journey = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 7000,
-  draft: true,
+  moves: true,
   description:
     "Something travels from A to B: a message, a ship, money, an idea. It leaves and arrives on words. For places on Earth where the countries matter, use the map.",
   propsSchema: props,

@@ -16,8 +16,17 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   description: string;
   /** Only for channels that have it: `avatar` scenes need the channel's avatar (FR-AV-2). */
   requires?: "avatar";
-  /** Not offered to agents yet, nor shown in the Library: it can only be named by hand. */
-  draft?: true;
+  /**
+   * V12-28: no new video uses it, because a newer scene does its work better.
+   * It stays for the videos that have it (ADR-M3).
+   */
+  retired?: true;
+  /** It shows real things: a photo, a clip, a page. They come first, in every video (FR-SB-7). */
+  real?: true;
+  /** It moves by itself all the time, so it needs no word to change on (FR-SB-7). */
+  moves?: true;
+  /** Nothing is on screen until its first cue (FR-SB-7). */
+  bare?: true;
   /**
    * V12-25: the words the scene writes large. The captions leave while they
    * would only say the same.

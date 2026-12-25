@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { Id, SceneRef, StepKind } from "./common.js";
+import { isDrawing, type DrawingRequest } from "./drawing.js";
+import { StoryboardOutput } from "./plan.js";
 import { PublishPackOutput } from "./publish.js";
 import { ResearchBrief } from "./steps.js";
 import type { Storyboard } from "./storyboard.js";
@@ -116,8 +118,24 @@ export function agentAnswer(kind: StepKind, output: unknown): unknown {
       };
     }
     case "script":
-    case "storyboard":
       return output ?? undefined;
+    case "storyboard": {
+      const board = StoryboardOutput.safeParse(output).data;
+      if (!board) return output ?? undefined;
+      const { scenes, ...plan } = board.plan;
+      return {
+        ...board,
+        plan: {
+          ...plan,
+          // What each drawing was to show, not the picture: it is drawn anew.
+          scenes: scenes.map((s) => {
+            if (!isDrawing(s.scene)) return s;
+            const { brief, instead } = s.props as DrawingRequest;
+            return { ...s, props: { brief, instead } };
+          }),
+        },
+      };
+    }
     case "publish_pack": {
       const pack = PublishPackOutput.safeParse(output).data;
       return (

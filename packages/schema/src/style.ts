@@ -225,3 +225,24 @@ export function styleForStory(styleMd: string): string {
     .filter((line) => !STORY_RULE.test(line))
     .join("\n");
 }
+
+const { visuals, pacing } = STYLE_AREA_LABELS;
+const PICTURE_RULE = new RegExp(
+  String.raw`^\d+\. \*\*(${visuals}|${pacing}):\*\*`,
+);
+const MEASURED = " _(Measured: ";
+
+/**
+ * STYLE.md as the storyboard step reads it (V12-28): of the measured rules,
+ * the ones on pictures and pace, without their proof; and what the owner wrote
+ * themselves. The voice, the captions and the order are decided elsewhere.
+ */
+export function styleForPictures(styleMd: string): string {
+  const [text] = styleMd.split("\n## How the references differ");
+  return text!
+    .split("\n")
+    .filter((line) => !/^\d+\. \*\*/.test(line) || PICTURE_RULE.test(line))
+    .map((line) => line.split(MEASURED)[0]!)
+    .join("\n")
+    .trim();
+}

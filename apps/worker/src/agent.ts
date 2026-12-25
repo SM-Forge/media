@@ -3,6 +3,7 @@ import {
   type AgentActivity,
   type AgentRunner,
   type AgentTask,
+  type AgentUsage,
 } from "@media/agents";
 import { SiteName, type AgentId, type JobProgress } from "@media/schema";
 import { JobFailure, type JobContext } from "./handlers.js";
@@ -37,6 +38,38 @@ export async function runAgent<T>(
       result.resetsAt,
     );
   throw new JobFailure(result.reason, `${result.agent}: ${result.detail}`);
+}
+
+/** What a run cost, for the worker's log (V12-28). */
+export interface RunReport {
+  kind: string;
+  agent: AgentId;
+  ok: boolean;
+  seconds: number;
+  usage?: AgentUsage;
+}
+
+/** The same agents, that tell how long each run took and what it used of the limits. */
+export function measured(
+  runners: Runners,
+  say: (report: RunReport) => void,
+): Runners {
+  const all = Object.values(runners).map((runner): AgentRunner => ({
+    id: runner.id,
+    async run(task) {
+      const started = Date.now();
+      const result = await runner.run(task);
+      say({
+        kind: task.kind,
+        agent: result.agent,
+        ok: result.ok,
+        seconds: Math.round((Date.now() - started) / 1000),
+        ...(result.ok && result.usage && { usage: result.usage }),
+      });
+      return result;
+    },
+  }));
+  return Object.fromEntries(all.map((r) => [r.id, r]));
 }
 
 /** After this long without news, the last search or page is over: the agent thinks. */

@@ -2,7 +2,6 @@ import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import {
-  asFigure,
   brandTone,
   DEFAULT_BRAND_KIT,
   drawingRests,
@@ -13,11 +12,10 @@ import {
   checkDrawing,
   Drawing,
   DrawingRequest,
+  figuresIn,
   isDrawing,
-  numbersIn,
   readSvg,
   safeZoneFor,
-  spokenWords,
   wordsDuring,
   type AgentId,
   type CaptionWord,
@@ -28,7 +26,7 @@ import {
 } from "@media/schema";
 import { runAgent, type Runners } from "./agent.js";
 import { runTool } from "./audio/tools.js";
-import type { JobContext } from "./handlers.js";
+import { inPhase, type JobContext } from "./handlers.js";
 import {
   correctionPrompt,
   drawingPrompt,
@@ -53,16 +51,6 @@ export interface DrawingTools {
   stills: Stills;
   /** Told how each drawing went, for the worker's log. */
   say?: (report: DrawingReport) => void;
-}
-
-/** The numbers a drawing may write: the script's, in figures or in letters. */
-export function figuresOf(text: string): Set<string> {
-  return new Set([
-    ...numbersIn(text),
-    ...spokenWords(text)
-      .map(asFigure)
-      .filter((w) => /^\d+$/.test(w)),
-  ]);
 }
 
 /** About when each word is spoken, before the voice exists: longer words take longer. */
@@ -202,7 +190,7 @@ async function draw(
   };
   const rules = {
     text: shot.text,
-    figures: figuresOf(shot.script),
+    figures: figuresIn(shot.script),
     side: shot.tone.side,
   };
   const restsOf = (drawing: Drawing) =>
@@ -248,9 +236,10 @@ export async function withDrawings(
   runners: Runners,
   input: StoryboardInput,
   plan: StoryboardPlan,
-  ctx: JobContext,
+  job: JobContext,
   tools: DrawingTools | undefined,
 ): Promise<StoryboardPlan> {
+  const ctx = inPhase(job, "drawing");
   const script = input.script.sections.map((s) => s.text).join("\n");
   const brandKit = input.brandKit ?? DEFAULT_BRAND_KIT;
   const say = tools?.say ?? (() => {});

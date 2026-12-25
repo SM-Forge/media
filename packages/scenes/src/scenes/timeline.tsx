@@ -14,7 +14,7 @@ import { useBrand } from "../brand.js";
 const point = z.strictObject({
   when: text(12).describe("a year, a date or a delay: 1919, 3 years later"),
   what: text(44),
-  visual: visual.nullable().describe("the assetId of an image, or null"),
+  visual: visual.nullable().describe("an image"),
   on: cue,
 });
 const props = z.strictObject({
@@ -228,7 +228,6 @@ export const timeline = defineScene({
   version: 1,
   minMs: 2000,
   maxMs: 10_000,
-  draft: true,
   description:
     "Two to five moments on one line: the camera travels from each to the next as the voice gets there; a real photo can go with a moment. For a story that takes years, or hours.",
   propsSchema: props,

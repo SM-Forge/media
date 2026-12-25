@@ -1,4 +1,5 @@
 import {
+  CUE_KEYS,
   ENDING_STYLES,
   HOOKS,
   numbersIn,
@@ -13,6 +14,7 @@ import {
   STORIES,
   type TopicOutput,
   libraryVoice,
+  VISUAL_KEYS,
   VOICE_TARGETS,
   type VoiceConfig,
   VoiceInput,
@@ -359,12 +361,25 @@ export function sceneName(ref: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** Every text in a scene's data, in order; its colours are not text. */
-export function sceneText(props: unknown): string {
+/** The parts of a scene's data that say when or how, not what is on screen. */
+const NOT_SEEN = new Set<string>([
+  ...CUE_KEYS,
+  ...VISUAL_KEYS,
+  ...["style", "how", "end", "keep", "mark", "part", "icon", "traveller"],
+  ...["from", "which", "winner", "pose", "expression", "language"],
+  ...["instead", "drawing"],
+]);
+
+/** Every text a scene shows, in order; a drawing, what it was asked to show. */
+export function sceneText(props: unknown, key = ""): string {
   if (typeof props === "string")
-    return /^#[\da-f]{3,8}$/i.test(props) ? "" : props;
+    return NOT_SEEN.has(key) || /^#[\da-f]{3,8}$/i.test(props) ? "" : props;
   if (typeof props !== "object" || props === null) return "";
-  return Object.values(props).map(sceneText).filter(Boolean).join(" · ");
+  if (key === "instead" || key === "drawing") return "";
+  return Object.entries(props)
+    .map(([k, v]) => sceneText(v, Array.isArray(props) ? key : k))
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function Lane({

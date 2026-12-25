@@ -1,11 +1,22 @@
 import { LOOK_NAMES, type LookName, type Side } from "@media/schema";
 
-/** One snapshot for each side of each look (V12-25). */
-export const LOOK_IDS = LOOK_NAMES.flatMap((name) =>
-  (["dark", "light"] as const).map((side) => `look-${name}-${side}`),
-);
+/** One snapshot for each side of each look (V12-25), and one with a presenter in front (V12-28). */
+export const LOOK_IDS = [
+  ...LOOK_NAMES.flatMap((name) =>
+    (["dark", "light"] as const).map((side) => `look-${name}-${side}`),
+  ),
+  "look-night-dark-presenter",
+];
 
-export function lookOf(id: string): { look: LookName; side: Side } {
-  const [, look, side] = id.split("-");
-  return { look: look as LookName, side: side as Side };
+export function lookOf(id: string): {
+  look: LookName;
+  side: Side;
+  presenter: boolean;
+} {
+  const [, look, side, presenter] = id.split("-");
+  return {
+    look: look as LookName,
+    side: side as Side,
+    presenter: presenter !== undefined,
+  };
 }

@@ -11,6 +11,7 @@ export {
 } from "./brand.js";
 export {
   catalogueForAgent,
+  completeProps,
   currentScenes,
   refOf,
   resolveScene,
@@ -28,12 +29,13 @@ export {
 } from "./avatar/avatar.js";
 export { cuesFromWords, mouthAt } from "./avatar/mouth.js";
 export { parseSceneRef, sceneRef, type SceneRef } from "./ref.js";
+export { SHARED_PROPS } from "./signature.js";
 export { defineScene, type SceneDefinition } from "./scene.js";
 export { ICON_PATHS } from "./scenes/icon-callout.js";
 export { LOGO_SLUGS, LOGOS, type LogoSlug } from "./logos.js";
 export { contrast } from "./colour.js";
 export { logoColour } from "./scenes/logo-callout.js";
-export { alreadyShown, asFigure, captionGroups } from "./look-captions.js";
+export { alreadyShown, captionGroups } from "./look-captions.js";
 export { brandTone, toneFor, type Tone } from "./looks.js";
 export { cueTime } from "./time.js";
 export { transitions } from "./transitions.js";

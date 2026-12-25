@@ -270,4 +270,9 @@ export const VARIETY = {
   openingWords: 3,
   /** How many videos the memory holds. */
   memory: 8,
+  /** V12-28 (FR-SB-7): a look that the last videos had, and the scene they opened with. */
+  look: 2,
+  opening: 1,
+  /** How many of the last video's scenes the next one may use again; real pictures do not count. */
+  sharedScenes: 3,
 } as const;

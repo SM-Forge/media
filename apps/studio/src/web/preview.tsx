@@ -347,6 +347,13 @@ export function Preview({
         storyboard={storyboard}
       />
       <Scenes playback={playback} storyboard={storyboard} />
+      {composed.leftOut.length > 0 && (
+        <p className="muted">
+          The voice is faster than planned: {composed.leftOut.length} of the
+          storyboard’s scenes had no time left, and the ones around them take
+          their place.
+        </p>
+      )}
       <p className="muted">
         Caption style:{" "}
         {CAPTION_STYLE_LABELS[storyboard.captions.style]?.split(":")[0] ??

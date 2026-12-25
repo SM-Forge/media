@@ -29,9 +29,7 @@ const props = z.strictObject({
   pose: PresenterPose.describe("what the arms do when the word comes"),
   expression: Expression,
   on: cue.describe("the word on which the pose comes"),
-  backdrop: visual
-    .nullable()
-    .describe("the assetId of an image behind the presenter, or null"),
+  backdrop: visual.nullable().describe("an image behind the presenter"),
   label,
 });
 
@@ -121,7 +119,6 @@ export const presenter = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 8000,
-  draft: true,
   requires: "avatar",
   description:
     "The channel's presenter, close, for a moment of their own: the hook, an opinion, a doubt, the question at the end. A pose and a face come on a word, a few words in large above, a real photo behind. Two or three times in a video at most.",

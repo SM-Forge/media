@@ -12,9 +12,7 @@ import { AREA, cue, SourceNote } from "./type.js";
 const props = z.strictObject({
   name: text(22).describe("who the viewer is talking to, at the top"),
   icon: glyph.nullable(),
-  visual: visual
-    .nullable()
-    .describe("the assetId of an image or a logo, or null"),
+  visual: visual.nullable().describe("an image or a logo"),
   messages: z
     .array(
       z.strictObject({
@@ -215,7 +213,7 @@ export const conversation = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 9000,
-  draft: true,
+  moves: true,
   description:
     "A chat of one to five messages that arrive as the voice tells them, with somebody typing in between. For a bot, a scam, a question and its answer. Only for messages made up to explain; for real words, use the quote.",
   propsSchema: props,

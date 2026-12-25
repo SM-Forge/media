@@ -62,6 +62,7 @@ export const bulletList = defineScene({
   version: 1,
   minMs: 3000,
   maxMs: 6000,
+  retired: true,
   description:
     "A heading and 2 to 4 short bullet points that appear one by one.",
   propsSchema: props,

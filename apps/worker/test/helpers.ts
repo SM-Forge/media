@@ -1,5 +1,10 @@
 import { readFile } from "node:fs/promises";
-import type { Exec, ProcessRequest } from "@media/agents";
+import type {
+  AgentRunner,
+  AgentTask,
+  Exec,
+  ProcessRequest,
+} from "@media/agents";
 
 /** A fixture from test/fixtures, e.g. `research/text-brief`. */
 export async function fixture(name: string): Promise<unknown> {
@@ -30,4 +35,23 @@ export function claudeReplay(
     };
   };
   return Object.assign(exec, { calls });
+}
+
+export type Answer = object | "limit" | Error;
+/** An agent that gives these answers, one after the other; `tasks` keeps what it was asked. */
+export function artist(...answers: Answer[]) {
+  const tasks: AgentTask<unknown>[] = [];
+  const runner: AgentRunner = {
+    id: "claude-cli",
+    run: async (task) => {
+      tasks.push(task as AgentTask<unknown>);
+      const answer = answers[tasks.length - 1];
+      if (answer instanceof Error) throw answer;
+      if (answer === "limit")
+        return { ok: false, reason: "usage_limit", agent: "claude-cli" };
+      const output = task.outputSchema.parse(answer);
+      return { ok: true, output, agent: "claude-cli", durationMs: 1 };
+    },
+  };
+  return { runners: { "claude-cli": runner }, tasks };
 }

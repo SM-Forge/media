@@ -1,17 +1,12 @@
 import { z } from "zod";
 import { Expression, PresenterPose } from "./avatar.js";
 import { AgentId, Id, Language, SceneRef } from "./common.js";
-import {
-  findCue,
-  propsHave,
-  propsNamed,
-  shownBy,
-  spokenWords,
-} from "./cues.js";
+import { cuesOf, findCue, propsHave, shownBy, spokenWords } from "./cues.js";
 import { DrawingRequest, isDrawing, MAX_DRAWINGS } from "./drawing.js";
 import { BrandKit } from "./channel.js";
 import { LookName, MAX_SAME_SIDE, Side } from "./looks.js";
 import { ScriptOutput } from "./steps.js";
+import { VARIETY } from "./stories.js";
 import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
 import { Visual } from "./visuals.js";
 
@@ -69,6 +64,15 @@ export const StoryboardPlan = z.strictObject({
 });
 export type StoryboardPlan = z.infer<typeof StoryboardPlan>;
 
+/** How a video of the channel looked, for the next one not to look the same (FR-SB-7). */
+export const RecentStoryboard = z.strictObject({
+  title: z.string().min(1),
+  look: LookName.optional(),
+  /** Its scenes in order, without their versions: `photo`, `chain`. */
+  scenes: z.array(z.string().min(1)).min(1),
+});
+export type RecentStoryboard = z.infer<typeof RecentStoryboard>;
+
 /** What the storyboard job gets (TRD §7): the approved script, the channel's style and caption style. */
 export const StoryboardInput = z.strictObject({
   channelId: Id,
@@ -86,8 +90,10 @@ export const StoryboardInput = z.strictObject({
   visuals: z.array(Visual).default([]),
   /** The research's facts, so that a drawing is true (V12-27, FR-SB-6). */
   facts: z.array(z.string()).default([]),
-  /** The channel's colours and fonts, for the pictures an agent checks its drawing on. */
+  /** The channel's colours and fonts, for the pictures an agent checks its work on. */
   brandKit: BrandKit.optional(),
+  /** FR-SB-7: the channel's last videos, newest first, as they stood when the job started. */
+  recent: z.array(RecentStoryboard).max(VARIETY.memory).optional(),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 
@@ -342,7 +348,7 @@ function timingIssues(plan: StoryboardPlan, script: ScriptOutput): PlanIssue[] {
         },
       ];
     const words = wordsDuring(plan, script, i);
-    return propsNamed(s.props, "on")
+    return cuesOf(s.props)
       .filter((cue) => findCue(words, cue) < 0)
       .map((cue) => ({
         path: [...at, "props"],
@@ -389,48 +395,6 @@ export const StoryboardOutput = z.strictObject({
   sceneRequests: z.array(SceneRequest),
 });
 export type StoryboardOutput = z.infer<typeof StoryboardOutput>;
-
-/**
- * What the storyboard agent answers. The CLIs' strict structured-output mode
- * makes every property required (`cliJsonSchema`), so an optional field there
- * is one the agent must fill. This schema keeps only the fields it should:
- * the presenter's pose and expression on every scene when the presenter is on
- * screen, and none otherwise; no music, which the prompt leaves out. The
- * answer is a StoryboardOutput, and passes `storyboardOutputFor` too.
- *
- * `sceneProps`: the props JSON Schema of each scene the agent may use. Codex
- * refuses a schema with a field of no type, which `props` is without them. A
- * scene with another scene's props is caught by the plan rules, which say so.
- */
-export function storyboardAgentOutputFor(
-  input: StoryboardInput,
-  resolve?: SceneResolver,
-  sceneProps: readonly unknown[] = [],
-) {
-  const planned =
-    sceneProps.length === 0
-      ? PlannedScene
-      : PlannedScene.extend({ props: z.unknown().meta({ anyOf: sceneProps }) });
-  // V12-25: word starts, looks and sides are offered to the agent with the
-  // scenes that need them (quality pass, step 4, part d).
-  const today = planned.omit({ from: true, side: true });
-  const scene = input.presenter
-    ? today.extend({
-        presenter: z.strictObject({
-          pose: PresenterPose,
-          expression: Expression,
-        }),
-      })
-    : today.omit({ presenter: true });
-  return StoryboardOutput.extend({
-    plan: StoryboardPlan.omit({ music: true, look: true, sober: true }).extend({
-      scenes: z.array(scene).min(1),
-    }),
-  }).superRefine((output, ctx) => {
-    for (const issue of planIssues(output, input, resolve))
-      ctx.addIssue({ code: "custom", ...issue });
-  });
-}
 
 /** The storyboard schema for this input: the shape plus every plan rule (scene checks need the resolver). */
 export function storyboardOutputFor(

@@ -112,6 +112,7 @@ export const LibraryItemKind = z.enum([
   "caption_style",
   "palette",
   "prompt",
+  "drawing",
 ]);
 export type LibraryItemKind = z.infer<typeof LibraryItemKind>;
 

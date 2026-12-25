@@ -44,7 +44,7 @@ const props = z.strictObject({
   each: text(40)
     .nullable()
     .describe(
-      'what one mark stands for when it is more than one: "1 dot = 100 million phones"; null: one for each',
+      'what one mark stands for when it is more than one: "1 dot = 100 million phones"; left out: one for each',
     ),
   lit: z
     .strictObject({
@@ -240,7 +240,7 @@ export const crowd = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 7000,
-  draft: true,
+  moves: true,
   description:
     "One small mark for each: people, phones, coins, that multiply until they fill the screen, then some of them can light up. For an amount that must be felt, not read. The number of marks is true: one for each, or one for so many, said on screen.",
   propsSchema: props,
