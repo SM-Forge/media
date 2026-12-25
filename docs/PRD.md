@@ -107,8 +107,9 @@ for it where §6 says so; do not build for it.
 - **FR-PL-3** MUST: offer these gate actions:
   - `approve`
   - `edit`: the owner edits the output inline; the edit is saved as a new version
-  - `regenerate`: takes a comment, which is passed to the agent; it is required
-    unless timecoded comments are open (FR-PL-9)
+  - `regenerate`: takes a comment, which is passed to the agent with its
+    previous version; the agent changes what the comment asks for and keeps the
+    rest. It is required unless timecoded comments are open (FR-PL-9)
   - `reject`: ends the video with status `rejected`; also offered, as
     "Discard the video", when a step failed or was stopped
 - **FR-PL-4** MUST: resolve a step's effective mode as follows:

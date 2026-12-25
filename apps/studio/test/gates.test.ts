@@ -325,7 +325,15 @@ describe("regenerate", () => {
     ]);
     const job = await claimFor(v2.id);
     expect(job.stepVersion).toBe(2);
-    expect(job.input).toMatchObject({ comment: "Focus on beginners." });
+    // V12-24: with the version it is about, to change only that.
+    const { comment } = job.input as { comment: string };
+    expect(comment.startsWith("Focus on beginners.\n\nYour previous")).toBe(
+      true,
+    );
+    expect(JSON.parse(comment.slice(comment.indexOf("\n{") + 1))).toEqual({
+      ...brief,
+      visualIdeas: [],
+    });
     await complete(job, brief);
     expect(latest(await detail(videoId), "research").status).toBe(
       "waiting_owner",

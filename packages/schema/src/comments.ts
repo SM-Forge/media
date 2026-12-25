@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { Id, SceneRef, StepKind } from "./common.js";
+import { PublishPackOutput } from "./publish.js";
+import { ResearchBrief } from "./steps.js";
 import type { Storyboard } from "./storyboard.js";
+import type { VisualIdea } from "./visuals.js";
 
 // PRD FR-PL-9: comments the owner leaves on the preview, each at a time of
 // the video. The ones still open go to the agent with the next revision.
@@ -91,10 +94,50 @@ export function commentContext(
 }
 
 /**
- * What the agent reads as the owner's comment on a revision (FR-PL-9). An
- * agent sees neither the video nor its earlier answer, so each comment says
- * what was on screen and being said there, and `previous` is the answer to
- * change. Null when there is nothing to say.
+ * A step's output as its agent wrote it, to be changed in a revision
+ * (FR-PL-3): without the files the worker made from it, which the agent cannot
+ * name. Undefined for a step with no agent, or an output that is not one.
+ */
+export function agentAnswer(kind: StepKind, output: unknown): unknown {
+  switch (kind) {
+    case "research": {
+      const brief = ResearchBrief.safeParse(output).data;
+      if (!brief) return undefined;
+      const { visuals = [], ...rest } = brief;
+      return {
+        ...rest,
+        leftOut: undefined,
+        visualIdeas: visuals.map((v): VisualIdea => ({
+          kind: v.kind,
+          shows: v.shows,
+          url: v.kind === "logo" ? null : v.source,
+          quote: v.quote ?? null,
+        })),
+      };
+    }
+    case "script":
+    case "storyboard":
+      return output ?? undefined;
+    case "publish_pack": {
+      const pack = PublishPackOutput.safeParse(output).data;
+      return (
+        pack && {
+          coverTitle: pack.coverTitle,
+          posts: pack.posts,
+          hashtags: pack.hashtags,
+        }
+      );
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * What the agent reads as the owner's comment on a revision (FR-PL-3,
+ * FR-PL-9). An agent sees neither the video nor its earlier answer, so each
+ * timecoded comment says what was on screen and being said there, and
+ * `previous` is the answer to change. Null when there is nothing to say.
  */
 export function revisionComment({
   comment,
@@ -106,24 +149,27 @@ export function revisionComment({
   /** The output being revised; left out when it no longer fits its input. */
   previous?: unknown;
 }): string | null {
-  if (open.length === 0) return comment;
-  const lines = comment ? [comment, ""] : [];
-  lines.push(
-    "The owner watched the video made from the previous version and left these comments. Each has its time in that video, and what was shown and said there. Follow every comment that concerns what you write; leave the others to the other steps.",
-  );
-  for (const c of [...open].sort((a, b) => a.atMs - b.atMs)) {
-    const where = [
-      c.context.scene && `scene ${c.context.scene}`,
-      c.context.words && `the voice says "${c.context.words}"`,
-    ].filter(Boolean);
+  if (!comment && open.length === 0) return null;
+  const lines = comment ? [comment] : [];
+  if (open.length > 0) {
+    if (comment) lines.push("");
     lines.push(
-      `- At ${timecode(c.atMs)}${where.length > 0 ? ` (${where.join("; ")})` : ""}: ${c.text.replace(/\s*\n\s*/g, " ")}`,
+      "The owner watched the video made from the previous version and left these comments. Each has its time in that video, and what was shown and said there. Follow every comment that concerns what you write; leave the others to the other steps.",
     );
+    for (const c of [...open].sort((a, b) => a.atMs - b.atMs)) {
+      const where = [
+        c.context.scene && `scene ${c.context.scene}`,
+        c.context.words && `the voice says "${c.context.words}"`,
+      ].filter(Boolean);
+      lines.push(
+        `- At ${timecode(c.atMs)}${where.length > 0 ? ` (${where.join("; ")})` : ""}: ${c.text.replace(/\s*\n\s*/g, " ")}`,
+      );
+    }
   }
   if (previous !== undefined && previous !== null)
     lines.push(
       "",
-      "Your previous version (JSON). Keep what no comment asks to change:",
+      "Your previous version (JSON). Change only what the owner asks for, and what that makes necessary; keep everything else word for word:",
       JSON.stringify(previous, null, 2),
     );
   return lines.join("\n");

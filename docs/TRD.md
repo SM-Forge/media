@@ -435,6 +435,9 @@ Every scene exports:
 - A video can have its own mode for a step (`video.modes`). It can be set
   before the step starts and holds for all its versions; it does not pass a
   gate that is already open.
+- The owner's comment on `regenerate` reaches the agent in its input's
+  `comment`, followed by the version to change, as the agent wrote it, without
+  the worker's files (`agentAnswer`).
 - Timecoded comments (FR-PL-9): a new version of `research`, `script` or
   `storyboard` gets every open comment in its input's `comment`, each with its
   time, the scene and the words there, then the version to change
