@@ -244,6 +244,17 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     );
   });
 
+  test("a limit during the last corrections keeps the plan, before them it waits", async () => {
+    const s = studio();
+    const kept = await run([recorded[0]!, recorded[1]!, "limit"], { s });
+    expect(kept.tasks).toHaveLength(3);
+    expect(kept.output!.plan.scenes.map((x) => x.scene)).toEqual(
+      recorded[1]!.scenes.map((x) => x.scene),
+    );
+    const { why } = await run([recorded[1]!, "limit"], { s: studio() });
+    expect(why!.reason).toBe("usage_limit");
+  });
+
   test("what the look made better is not lost for a slip on the way", async () => {
     const bad = changed((a) => (a.scenes[1]!.scene = "nope@1"));
     const slip = changed((a) => (a.scenes[0]!.props = '{"words":42}'));

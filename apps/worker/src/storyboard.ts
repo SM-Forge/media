@@ -106,11 +106,19 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
         });
         if (sheets.length === 0 && problems.length === 0) break;
       }
-      [answer, read] = await ask(
-        storyboardCorrection(prompt, { previous: answer, problems, sheets }),
-        sheets,
-        inPhase(ctx, "reviewing"),
-      );
+      try {
+        [answer, read] = await ask(
+          storyboardCorrection(prompt, { previous: answer, problems, sheets }),
+          sheets,
+          inPhase(ctx, "reviewing"),
+        );
+      } catch (error) {
+        ctx.signal.throwIfAborted();
+        // A plan that can be shown is not paid for twice, because a limit or
+        // an error came during its last corrections.
+        if (usable && !look) break;
+        throw error;
+      }
       if (read.broken.length === 0) usable = read;
     }
     // A correction that broke something never takes the place of what worked.
