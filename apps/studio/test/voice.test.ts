@@ -360,6 +360,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       brandKit: expect.objectContaining({ captionStyle: "pop" }),
       zone: { top: 260, bottom: 420, left: 90, right: 150 },
       comment: null,
+      credits: [],
     });
     const packJob = await claimFor(pack.id);
     const cover = await upload(packJob, "publish_pack", "image/png");

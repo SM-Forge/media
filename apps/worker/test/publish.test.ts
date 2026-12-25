@@ -77,6 +77,7 @@ const input = (over: Partial<PublishPackInput> = {}): PublishPackInput => ({
   brandKit: DEFAULT_BRAND_KIT,
   zone: { top: 260, bottom: 420, left: 90, right: 150 },
   comment: null,
+  credits: [],
   ...over,
 });
 const texts = (over: Partial<PublishTexts> = {}): PublishTexts => ({
@@ -283,6 +284,31 @@ describe("the publish_pack job (FR-PP-1)", () => {
       "tiktok/caption.txt",
       "hashtags.txt",
     ]);
+  });
+
+  test("the makers of its sounds are named under each text (FR-SD-5)", async () => {
+    const credit = "Sound: “Door creak”, Ann Foley, CC BY 4.0";
+    const { result, studio: st } = await run(
+      texts(),
+      input({ credits: [credit] }),
+    );
+    expect(result).toMatchObject({
+      r: {
+        output: {
+          posts: {
+            tiktok: { caption: `Comment GIT for the aliases\n\n${credit}` },
+          },
+        },
+      },
+    });
+    const zipped = readZip(st.uploaded[1]!.body);
+    for (const name of [
+      "instagram/caption.txt",
+      "youtube_shorts/description.txt",
+    ])
+      expect(
+        zipped.find((e) => e.name === name)!.data.toString("utf8"),
+      ).toContain(`\n\n${credit}\n\n#git`);
   });
 
   test("texts off the rules are invalid output, before any render or upload", async () => {

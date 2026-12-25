@@ -21,6 +21,7 @@ import {
   type Moment,
 } from "./moments.js";
 import { movements, pickMovements } from "./movement.js";
+import { onlineSounds, type OnlineTools } from "./online.js";
 
 /** Per run. */
 export const SOUNDS_TIMEOUT_MS = 8 * 60 * 1000;
@@ -63,13 +64,18 @@ export function chosenFor(
   return chosen;
 }
 
-/** The sounds of the agent's moments (FR-SD-1): what to hear, then which recordings; a second search for what the first did not find. */
+/**
+ * The sounds of the agent's moments (FR-SD-1): what to hear, then which
+ * recordings. What the first search did not find is searched once more, in
+ * other words, and online as well (FR-SD-5).
+ */
 async function momentSounds(
   runners: Runners,
   library: SoundLibrary,
   input: PreviewInput,
   storyboard: Storyboard,
   ctx: JobContext,
+  online?: OnlineTools,
 ): Promise<Wanted[]> {
   const ask = <T extends MomentsAnswer | ChoiceAnswer>(
     kind: string,
@@ -92,11 +98,33 @@ async function momentSounds(
   if (moments.length === 0) return [];
   ctx.report({ phase: "listening" });
   const chosen: Chosen = new Map();
+  const downloaded: string[] = [];
   const choose = async (among: readonly Moment[], again: boolean) => {
+    const without = [...input.banned, ...input.recent];
     const found = await library.find(among, {
-      without: [...input.banned, ...input.recent],
+      without,
       kept: input.kept.map((k) => k.sound),
     });
+    if (again && online) {
+      const more = await onlineSounds(
+        online,
+        library,
+        among,
+        without,
+        ctx.workdir,
+        ctx.signal,
+      );
+      for (const { id } of among) {
+        const known = found[id] ?? [];
+        found[id] = [
+          ...known,
+          ...(more[id] ?? []).filter(
+            (m) => !known.some((k) => k.sound === m.sound),
+          ),
+        ];
+        downloaded.push(...(more[id] ?? []).map((m) => m.sound));
+      }
+    }
     const { output } = await ask(
       "sound choice",
       choicePrompt(among, found, { again, kept: input.kept }),
@@ -113,6 +141,14 @@ async function momentSounds(
   };
   const others = secondSearch(moments, await choose(moments, false));
   if (others.length > 0) await choose(others, true);
+  if (downloaded.length > 0) {
+    const used = [...chosen.values()].flatMap((c) =>
+      c.candidates.map((s) => s.sound),
+    );
+    await settle(library, input, {
+      unused: downloaded.filter((s) => !used.includes(s)),
+    });
+  }
   return moments.flatMap((m, i): Wanted[] => {
     const choice = chosen.get(m.id);
     if (!choice) return [];
@@ -138,6 +174,13 @@ async function momentSounds(
     ];
   });
 }
+
+/** What was found online stays only when the owner approved it; meanwhile, only what a preview uses. */
+const settle = (
+  library: SoundLibrary,
+  { kept, banned }: PreviewInput,
+  { unused }: { unused: readonly string[] } = { unused: [] },
+) => library.settle({ kept: kept.map((k) => k.sound), banned, unused });
 
 /** Cuts every recording to its moment and uploads it, once for all who play the same cut. */
 async function made(
@@ -214,8 +257,17 @@ export async function placeSounds(
   storyboard: Storyboard,
   jobId: string,
   ctx: JobContext,
+  online?: OnlineTools,
 ): Promise<{ sounds: PlacedSound[]; assetIds: string[] }> {
-  const moments = await momentSounds(runners, library, input, storyboard, ctx);
+  await settle(library, input);
+  const moments = await momentSounds(
+    runners,
+    library,
+    input,
+    storyboard,
+    ctx,
+    online,
+  );
   const moves = movements(
     storyboard,
     moments.map((m) => m.atMs),

@@ -336,6 +336,15 @@ owner on 2026-12-25; V12-25 to V12-28).
     licence. The agent then sees that the owner kept them, and for what.
   - A video does not choose again what the channel's last videos played. The
     small sounds of FR-SD-2 may, when there is no other left.
+- **FR-SD-5** MUST: when no sound of the library fits a moment, look for one
+  online, on Wikimedia Commons, before the moment stays silent.
+  - Only a recording whose licence, stated by the source, allows commercial
+    use: public domain, CC0 or CC BY. Never a share-alike one.
+  - It is downloaded and heard before the agent may choose it.
+  - One the owner approves is kept for the next videos. Any other is deleted.
+  - When its licence asks to name its maker, the posts of the publish pack do.
+  - The search never holds a preview up: a source that is too busy means
+    silence.
 
 ### 3.9 Publish pack — Release v1
 

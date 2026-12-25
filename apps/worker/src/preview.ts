@@ -16,11 +16,14 @@ import {
   type JobContext,
 } from "./handlers.js";
 import { soundLibrary, type SoundTools } from "./sounds/library.js";
+import type { OnlineTools } from "./sounds/online.js";
 import { placeSounds } from "./sounds/place.js";
 
 export interface PreviewTools extends SoundTools {
   /** Told why a video has no effects, for the worker's log. */
   say?: (report: { why: NoSounds; detail: string }) => void;
+  /** Where to look for what the library lacks (FR-SD-5); without it, only the library. */
+  online?: OnlineTools;
 }
 
 /**
@@ -59,6 +62,7 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
         storyboard,
         job.id,
         ctx,
+        tools.online,
       );
       const output: PreviewOutput = { ...versions, sounds };
       return { output, assetIds };

@@ -18,6 +18,7 @@ import {
   type FinalInput,
   type PublishPackInput,
   heardSounds,
+  soundCredits,
   PreviewOutput,
   type PreviewInput,
   type TopicInput,
@@ -183,6 +184,9 @@ export function publishPackInput({
     brandKit: channel.brandKit,
     zone: safeZoneFor(channel.platforms),
     comment: null,
+    credits: soundCredits(
+      PreviewOutput.safeParse(approved.preview?.output).data?.sounds,
+    ),
   };
 }
 

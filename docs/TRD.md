@@ -680,6 +680,22 @@ recent ones last. A swap or a silence is the gate's `edit`, a new approved
 version; the Studio refuses one that changes more than `chosen` (`samePreview`).
 A ban is saved at once.
 
+What the library lacks (V12-33, FR-SD-5): the moments of the second search, four
+at most, are also looked for on Wikimedia Commons (`sounds/online.ts`), within
+the limits of §10.2: four searches and eight downloads a moment, one at a time, 2
+min in all. `usable` keeps free, short recordings, and leaves out scores and
+words read aloud. `sounds.py add` hears each one and refuses what is silent, is
+speech or music, or is not close to the words asked for; the agent then chooses
+among them and the library's. The agent gives plain titles for it, as the
+names it asks a library for are too precise. Only titles are searched
+(`intitle:`): the search of
+whole pages nearly always answers that it is too busy. When this one does too,
+it is asked again twice, then the moments stay silent. A download waits in the library's `online` folder, as a clean copy
+of 20 s at most, and no other video is offered it. `sounds.py settle`, at each
+preview, keeps those the owner approved and deletes the banned ones, those no
+preview uses, and those not approved within 30 days. `soundCredits` gives the
+publish pack who to name; `withCredits` writes it under each text.
+
 The library is a folder of the worker (`SOUND_LIBRARY`, by default
 `~/media-sounds`), installed once with `install.py`: the files, what is known
 of each (source, licence, page) and what the model heard. The sounds are free
@@ -863,6 +879,9 @@ The same code runs on local files, without the Studio, as
   - **Images, videos and page pictures only,** known by their first bytes, at
     most 40 MB and 300 MB, and re-encoded by FFmpeg, which may open that one
     file only (`-protocol_whitelist file`).
+  - **Sounds from Wikimedia Commons only (V12-33, FR-SD-5),** through the same
+    `PublicWeb`: 15 MB at most, known by their first bytes, under a licence its
+    API states, and copied by FFmpeg under the same rule.
 - **The daemon (V1-26b, ADR-M11):** `apps/worker/launchd/` holds the plist,
   `start.sh` and `install.sh`. launchd runs the worker as `media-worker` at
   boot (`com.sm-forge.media-worker`). With no Keychain, it signs in to

@@ -219,6 +219,7 @@ describe.runIf(RUN)("the publish-pack cover with Remotion", () => {
           brandKit: DEFAULT_BRAND_KIT,
           zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
           comment: null,
+          credits: [],
         },
         "Stop typing git twice",
       );

@@ -139,6 +139,7 @@ export function choicePrompt(
       ? ["- This is the second and last search: `instead` is null."]
       : [
           "- `instead`: null when you chose a sound. When none fits, other words for one more search: a sound that would tell the same moment and that a library is more likely to have. Say what makes the noise in it (a heavy metal impact and its ring, for a tank that bursts), not the same words again. Null too when the moment is better silent.",
+          '- In `instead`, `hear` and `names` are as you wrote them for the moments. `titles` are for a public collection of plain recordings whose titles name the thing and little else: 3 or 4 of them, in English, one or two common words each, from the closest to the widest: "brake squeal", "train brakes", "tram".',
         ]),
     "- Leave `sounds` empty when none fits. Silence is better than an approximate sound: the wrong material, the wrong size, a machine for an animal, a beep for an instrument.",
     "- `kept` after a recording: the owner approved it in an earlier video, for what is said there. When it fits this moment as well as the others do, it comes first. It is no reason to choose one that does not fit.",

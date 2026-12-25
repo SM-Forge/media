@@ -31,7 +31,12 @@ export const ChoiceAnswer = z.strictObject({
       sounds: z.array(z.string()),
       /** Other words for a second search, when nothing fits. */
       instead: z
-        .strictObject({ hear: z.string(), names: z.array(z.string()) })
+        .strictObject({
+          hear: z.string(),
+          names: z.array(z.string()),
+          /** Plain titles, for the search online (FR-SD-5). */
+          titles: z.array(z.string()),
+        })
         .nullable(),
       why: z.string(),
     }),
@@ -44,6 +49,8 @@ export interface Moment {
   atMs: number;
   hear: string;
   names: string[];
+  /** What to look for online; only a second search has some. */
+  titles?: string[];
   shape: "hit" | "stretch";
   seconds: number;
   level: SoundLevel;
@@ -131,6 +138,12 @@ export const secondSearch = (
     const answer = choices.find((c) => c.moment === m.id);
     const words = answer?.instead && inWords(answer.instead);
     return answer?.sounds.length === 0 && words?.hear
-      ? [{ ...m, ...words }]
+      ? [
+          {
+            ...m,
+            ...words,
+            titles: inWords({ hear: "", names: answer!.instead!.titles }).names,
+          },
+        ]
       : [];
   });

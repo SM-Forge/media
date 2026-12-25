@@ -32,6 +32,7 @@ import {
   type StudioClient,
 } from "../src/index.js";
 import type { Cut } from "../src/sounds/library.js";
+import type { OnlineTools } from "../src/sounds/online.js";
 import { artist, fixture, type Answer } from "./helpers.js";
 
 // V12-31 (PRD FR-SD-1…2): the preview job. The agents and the library are
@@ -120,7 +121,7 @@ const candidate = (sound: string, title = sound): Candidate => ({
   at: 1.5,
   seconds: 8,
 });
-type Words = { hear: string; names: string[] };
+type Words = { hear: string; names: string[]; titles: string[] };
 const pick = (id: string, sounds: string[], instead: Words | null = null) => ({
   moment: id,
   sounds,
@@ -257,7 +258,11 @@ describe("the recordings for them", () => {
   });
 
   test("only what nothing fitted is searched again, in its other words", () => {
-    const other = { hear: "a metal lever clacks", names: ["lever"] };
+    const other = {
+      hear: "a metal lever clacks",
+      names: ["lever"],
+      titles: ["lever"],
+    };
     expect(
       secondSearch(moments, {
         choices: [pick("m1", ["m1-c1"], other), pick("m2", [], other)],
@@ -363,6 +368,24 @@ describe("the preview job", () => {
               ["a", "b", "c", "d"].map((x) => candidate(`sonniss-${id}${x}`)),
             ]),
           ),
+        settle: () => ({ deleted: [] }),
+        add: () => {
+          const { moments, sounds } = given as {
+            moments: { id: string; sounds: string[] }[];
+            sounds: Candidate[];
+          };
+          return {
+            found: Object.fromEntries(
+              moments.map((m) => [
+                m.id,
+                sounds
+                  .filter((s) => m.sounds.includes(s.sound))
+                  .map((s) => ({ ...candidate(s.sound), title: s.title })),
+              ]),
+            ),
+            refused: {},
+          };
+        },
         about: () =>
           Object.fromEntries((given as string[]).map((s) => [s, candidate(s)])),
         cut: () =>
@@ -393,6 +416,7 @@ describe("the preview job", () => {
       installed?: boolean;
       folder?: string;
       signal?: AbortSignal;
+      online?: OnlineTools;
     } = {},
   ) {
     const { runners, tasks } = artist(...answers);
@@ -427,6 +451,7 @@ describe("the preview job", () => {
             exec: over.exec ?? lib.exec,
             folder: over.folder ?? workdir,
             say: (r) => said.push(r),
+            ...(over.online && { online: over.online }),
           },
     );
     const { output, assetIds } = await handler(job(over.input ?? input), ctx);
@@ -484,7 +509,11 @@ describe("the preview job", () => {
   });
 
   test("searches once more, in other words, for what nothing fitted", async () => {
-    const instead = { hear: "a metal lever clacks", names: ["lever"] };
+    const instead = {
+      hear: "a metal lever clacks",
+      names: ["lever"],
+      titles: ["lever"],
+    };
     const r = await run([
       two(),
       { choices: [pick("m1", ["m1-c1"]), pick("m2", [], instead)] },
@@ -493,13 +522,61 @@ describe("the preview job", () => {
     const finds = r.calls.filter((c) => c.what === "find");
     expect(finds).toHaveLength(2);
     expect(finds[1]!.ask).toMatchObject({
-      moments: [{ id: "m2", ...instead }],
+      moments: [{ id: "m2", hear: instead.hear, names: instead.names }],
     });
     expect(r.output.sounds!.find((s) => s.id === "m2")).toMatchObject({
       hear: instead.hear,
       gainDb: -4,
       choices: [{ sound: "sonniss-m2c" }],
     });
+  });
+
+  test("what the library lacks is looked for online; what is not used is deleted (FR-SD-5)", async () => {
+    const page = (pageid: number) => ({
+      pageid,
+      title: `File:Lever ${pageid}.ogg`,
+      imageinfo: [
+        {
+          url: `https://upload.wikimedia.org/${pageid}.ogg`,
+          descriptionurl: "https://commons.wikimedia.org/wiki/File:Lever.ogg",
+          ...{ mime: "application/ogg", size: 900, duration: 2 },
+          extmetadata: { License: { value: "cc0" } },
+        },
+      ],
+    });
+    const web = {
+      json: async () => ({ query: { pages: [page(1), page(2)] } }),
+      save: async (_: string, file: string) =>
+        writeFile(file, "OggS and what follows"),
+    } as unknown as OnlineTools["web"];
+    const instead = {
+      hear: "a metal lever clacks",
+      names: ["lever"],
+      titles: ["lever"],
+    };
+    const r = await run(
+      [
+        two(),
+        { choices: [pick("m1", ["m1-c1"]), pick("m2", [], instead)] },
+        // After the library's own four.
+        { choices: [pick("m2", ["m2-c6"])] },
+      ],
+      {
+        input: { ...input, banned: ["cc0-b"] },
+        online: { web, pauseMs: 0 },
+      },
+    );
+    expect(r.tasks[2]!.prompt).toContain("- m2-c5 (ear): Lever 1");
+    expect(r.output.sounds!.find((s) => s.id === "m2")!.choices).toMatchObject([
+      { sound: "commons-2", title: "Lever 2" },
+    ]);
+    // First what the owner decided since, then what this preview does not use.
+    expect(
+      r.calls.filter((c) => c.what === "settle").map((c) => c.ask),
+    ).toEqual([
+      { kept: [], banned: ["cc0-b"], unused: [] },
+      { kept: [], banned: ["cc0-b"], unused: ["commons-1"] },
+    ]);
   });
 
   test("a banned sound and the last videos' are not proposed; kept ones are (FR-SD-4)", async () => {

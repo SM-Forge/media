@@ -7,6 +7,8 @@ sounds allow them in a video, not passed on as sounds. It holds:
   ears.npz            what the model heard: `e` one fingerprint per window of
                       5 s, `id` its sound, `at` its start in seconds
   titles.npy          a fingerprint per title, in the order of sounds.json
+  online/<id>.*       a sound found online (V12-33, `online.py`): its file, what
+                      is known of it, and its fingerprints
 """
 
 import json
@@ -38,9 +40,10 @@ def model_dir() -> Path:
 
 
 class Library:
-    """The sounds and what the model heard of them."""
+    """The sounds and what the model heard of them; of those found online, the
+    ones the owner approved, or every one (`waiting`)."""
 
-    def __init__(self) -> None:
+    def __init__(self, waiting: bool = False) -> None:
         root = folder()
         if not (root / "sounds.json").exists():
             print("the sound library is not installed on this worker", file=sys.stderr)
@@ -51,14 +54,28 @@ class Library:
         self.ears = ears["e"].astype(np.float32)
         self.ear_ids = ears["id"].astype(str)
         self.ear_at = ears["at"].astype(np.float32)
-        self.ids = list(self.sounds)
         self.titles = np.load(root / "titles.npy", allow_pickle=False).astype(np.float32)
+        for about in sorted((root / "online").glob("*.json")):
+            known = json.loads(about.read_text("utf8"))
+            if waiting or known["kept"]:
+                self._add(about.stem, known, about.with_suffix(".npz"))
+        self.ids = list(self.sounds)
+
+    def _add(self, sound: str, known: dict, fingerprints: Path) -> None:
+        self.sounds[sound] = {k: v for k, v in known.items() if k not in ("kept", "added")}
+        with np.load(fingerprints, allow_pickle=False) as heard:
+            self.ears = np.concatenate([self.ears, heard["e"].astype(np.float32)])
+            self.ear_ids = np.concatenate([self.ear_ids, [sound] * len(heard["at"])])
+            self.ear_at = np.concatenate([self.ear_at, heard["at"].astype(np.float32)])
+            self.titles = np.concatenate([self.titles, heard["title"].astype(np.float32)])
 
     def file(self, sound: str) -> Path:
         """A sound's file, by its id; exits on one the library does not have."""
         if sound not in self.sounds:
             sys.exit(f"{sound} is not in the sound library")
-        return self.root / "sounds" / Path(self.sounds[sound]["file"]).name
+        name = Path(self.sounds[sound]["file"]).name
+        online = self.root / "online" / name
+        return online if online.exists() else self.root / "sounds" / name
 
 
 class Words:
@@ -88,5 +105,17 @@ class Words:
                     texts[i : i + 128], padding=True, truncation=True, return_tensors="pt"
                 )
                 out = self.model.get_text_features(**tokens)
+                parts.append(getattr(out, "pooler_output", out))
+            return self.torch.nn.functional.normalize(self.torch.cat(parts), dim=-1).numpy()
+
+    def hear(self, windows: list[np.ndarray]) -> np.ndarray:
+        """Recordings as the model hears them: mono, 5 s at most each."""
+        parts = []
+        with self.torch.no_grad():
+            for i in range(0, len(windows), 16):
+                given = self.processor.feature_extractor(
+                    windows[i : i + 16], sampling_rate=RATE, return_tensors="pt"
+                )
+                out = self.model.get_audio_features(**given)
                 parts.append(getattr(out, "pooler_output", out))
             return self.torch.nn.functional.normalize(self.torch.cat(parts), dim=-1).numpy()

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Exec } from "@media/agents";
-import { SoundChoice, SoundId } from "@media/schema";
+import { SoundChoice, SoundId, type SoundAbout } from "@media/schema";
 import { z } from "zod";
 import { runTool } from "../audio/tools.js";
 import { LastingFailure } from "../handlers.js";
@@ -43,6 +43,12 @@ export const Candidate = SoundChoice.pick({
 });
 export type Candidate = z.infer<typeof Candidate>;
 
+/** A sound found online, downloaded into the job's folder. */
+export interface Download extends SoundAbout {
+  /** A bare name. */
+  file: string;
+}
+
 /** `hit`: one event, whose attack falls on the moment. `stretch`: a sound that goes on, from the moment. */
 export type SoundShape = "hit" | "stretch";
 
@@ -63,6 +69,13 @@ const Made = z.record(
 );
 export type Made = z.infer<typeof Made>;
 
+const Added = z.object({
+  found: z.record(z.string(), z.array(Candidate)),
+  /** Why, by sound. */
+  refused: z.record(z.string(), z.string()),
+});
+export type Added = z.infer<typeof Added>;
+
 /** The worker's sound library, for one job. */
 export function soundLibrary(
   {
@@ -72,7 +85,7 @@ export function soundLibrary(
   }: SoundTools,
   cwd: string,
 ) {
-  const ask = async (what: "find" | "about" | "cut", given: unknown) => {
+  const ask = async (what: string, given: unknown) => {
     const [asked, answer] = [`${what}-ask.json`, `${what}-answer.json`];
     await writeFile(join(cwd, asked), JSON.stringify(given));
     await runTool(
@@ -114,6 +127,20 @@ export function soundLibrary(
     /** Cuts sounds to their moments, each into its own file of the job's folder. */
     cut: async (cuts: readonly Cut[]): Promise<Made> =>
       cuts.length === 0 ? {} : Made.parse(await ask("cut", cuts)),
+    /** Hears what was downloaded, and proposes what fits its moment; the rest is refused. */
+    add: async (
+      moments: readonly {
+        id: string;
+        hear: string;
+        names: string[];
+        sounds: string[];
+      }[],
+      sounds: readonly Download[],
+    ): Promise<Added> => Added.parse(await ask("add", { moments, sounds })),
+    /** Of the sounds found online, keeps the approved ones and deletes the banned, the unused and the old ones. */
+    settle: async (
+      known: Record<"kept" | "banned" | "unused", readonly string[]>,
+    ): Promise<void> => void (await ask("settle", known)),
     /** The small sounds of movements, by family. */
     movement: async (): Promise<Record<MovementKind, string[]>> =>
       Movement.parse(
