@@ -36,7 +36,8 @@ import {
 } from "./prompts/drawing.js";
 import type { Stills } from "./render.js";
 
-export const DRAWING_TIMEOUT_MS = 12 * 60 * 1000;
+/** Per run. Real ones took 3 to 10 minutes, and one was cut off at 12. */
+export const DRAWING_TIMEOUT_MS = 20 * 60 * 1000;
 /** The pictures an agent sees of its own drawing: 12 moments, 6 by 2. */
 export const DRAWING_SHEET = { moments: 12, across: 6, scale: 0.36 };
 /** What a drawing needs to be shown: enough to see, enough that moves, hardly anything left out. */
