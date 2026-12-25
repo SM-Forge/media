@@ -17,6 +17,7 @@ import {
   catalogueForAgent,
   sceneByRef,
   StoryboardVideo,
+  resolveScene,
 } from "../src/index.js";
 import { spokenTimes } from "../src/time.js";
 
@@ -243,4 +244,20 @@ test("the map has the countries the world counts, each with a place on land", ()
 
 test("every small shape is drawn", () => {
   for (const name of GLYPH_NAMES) expect(GLYPHS[name]).toMatch(/^[Mm]/);
+});
+
+test("a grid cannot change more parts than it has (V12-28)", () => {
+  const { untrue } = resolveScene("grid@1")!;
+  const change = (parts: number, how: string) => ({
+    parts,
+    how,
+    title: null,
+    on: null,
+  });
+  const of = (...changes: object[]) =>
+    untrue!({ columns: 8, rows: 1, changes });
+  expect(of(change(1, "light"), change(7, "fade"))).toBeUndefined();
+  expect(of(change(8, "light"), change(7, "fade"))).toContain(
+    "take 15 parts and it has 8",
+  );
 });

@@ -216,6 +216,19 @@ export function readStoryboard(
       }),
     ),
     ...planIssues(output, input, resolve),
+    ...scenes.flatMap((s, i): PlanIssue[] => {
+      const scene = resolve(s.scene);
+      const read = scene?.propsSchema.safeParse(s.props);
+      const why = read?.success ? scene?.untrue?.(read.data) : undefined;
+      return why
+        ? [
+            {
+              path: ["plan", "scenes", i, "props"],
+              message: `scene ${s.id} (${s.scene}): ${why}`,
+            },
+          ]
+        : [];
+    }),
     ...truthIssues(output, input),
   ];
   const weak = paceIssues(composed.storyboard, resolve);

@@ -27,6 +27,8 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   moves?: true;
   /** Nothing is on screen until its first cue (FR-SB-7). */
   bare?: true;
+  /** What valid props can still get wrong: the picture would not say what it means to (FR-SB-7). */
+  untrue?(props: z.infer<S>): string | undefined;
   /**
    * V12-25: the words the scene writes large. The captions leave while they
    * would only say the same.

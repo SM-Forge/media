@@ -199,6 +199,22 @@ describe("what the agent writes", () => {
     expect(broken.join("\n")).toContain("shows v9, which is not one of");
   });
 
+  test("valid props that would show something untrue are named by the scene", () => {
+    const strict: SceneResolver = (ref) => {
+      const scene = library(ref);
+      return ref === "chain@1" && scene
+        ? { ...scene, untrue: () => "it has too few parts" }
+        : scene;
+    };
+    const { broken } = readStoryboard(good(), input, {
+      ...lib,
+      resolve: strict,
+    });
+    expect(broken.map((i) => i.message)).toEqual([
+      "scene s3 (chain@1): it has too few parts",
+    ]);
+  });
+
   test("a scene nobody would see is named, with the time it needs", () => {
     const a = good();
     a.scenes.splice(

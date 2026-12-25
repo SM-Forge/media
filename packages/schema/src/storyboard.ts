@@ -79,6 +79,8 @@ export interface SceneBounds {
   moves?: true;
   /** Nothing is on screen until its first cue (FR-SB-7). */
   bare?: true;
+  /** What valid props can still get wrong: told to the agent, never a reason not to play (FR-SB-7). */
+  untrue?(props: unknown): string | undefined;
 }
 export type SceneResolver = (ref: string) => SceneBounds | undefined;
 
