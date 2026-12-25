@@ -10,6 +10,7 @@ import type { ObjectStore } from "../../src/storage/object-store.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { freshDatabase } from "../helpers/db.js";
+import { soundChoice } from "../helpers/sounds.js";
 import { freshStore } from "../helpers/storage.js";
 import {
   alert,
@@ -253,4 +254,26 @@ test("the drawings of the channel's videos, each as it was in its video", async 
   expect(
     [...field<HTMLSelectElement>("kind").options].map((o) => o.value),
   ).not.toContain("drawing");
+});
+
+test("the sounds the owner never wants to hear again are listed, and can be allowed again (FR-SD-4)", async () => {
+  await render(api, "/library?kind=sfx");
+  await until(() =>
+    expect(text()).toContain("its sounds are kept here, and so are the ones"),
+  );
+  await cleanup();
+  const { sound, title, collection, source, licence, credit, page } =
+    soundChoice("cc0-door", { title: "Door slam" });
+  const about = { sound, title, collection, source, licence, credit, page };
+  await api.banSound({ about, banned: true });
+  await render(api, "/library?kind=sfx");
+  await until(() => expect(text()).toContain("Door slam"));
+  expect(text()).toContain("Never again");
+  await click(button("Delete cc0-door, version 1"));
+  await until(() =>
+    expect(dialog()?.textContent).toContain("Forget the sound “Door slam”?"),
+  );
+  await click(button("Cancel"));
+  await click(button("Allow again: Door slam"));
+  await until(() => expect(text()).not.toContain("Door slam"));
 });

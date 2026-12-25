@@ -37,6 +37,7 @@ import { useRemembered } from "./player.js";
 import { PublishPack } from "./publish-pack.js";
 import { useIsSample } from "./sample.js";
 import { Skeleton } from "./skeleton.js";
+import { useSounds, type Sounds } from "./sounds.js";
 import { QueryState } from "./status.js";
 import {
   ResearchView,
@@ -504,6 +505,10 @@ function Stage({
   const editable =
     changeable && isEditable(step.kind) && step.kind !== "preview";
   const picked = script && hook !== script.chosenHook ? hook : null;
+  const sounds = useSounds(step, { atGate, changeable });
+  // What the owner changed on the page itself: approving saves it as a new version.
+  const edited =
+    script && picked !== null ? withHook(script, picked) : sounds?.edited;
 
   const start = (what: typeof doing) => {
     act.reset();
@@ -524,9 +529,7 @@ function Stage({
     )
       return;
     act.mutate(
-      script && picked !== null
-        ? { action: "edit", output: withHook(script, picked) }
-        : { action: "approve" },
+      edited ? { action: "edit", output: edited } : { action: "approve" },
     );
   };
   useKeys(
@@ -634,7 +637,11 @@ function Stage({
           disabled={act.isPending}
           onClick={() => void approve()}
         >
-          {picked === null ? "Approve" : `Approve with hook ${picked + 1}`}
+          {picked !== null
+            ? `Approve with hook ${picked + 1}`
+            : edited
+              ? "Approve with your sounds"
+              : "Approve"}
           <kbd>⌘↵</kbd>
         </button>
       </Bar>
@@ -656,14 +663,14 @@ function Stage({
           editable={editable}
           onStart={start}
         />
-        {picked !== null && (
+        {edited && (
           <button
             type="button"
             className="btn primary"
             disabled={act.isPending}
             onClick={() => void approve()}
           >
-            Use hook {picked + 1}
+            {picked !== null ? `Use hook ${picked + 1}` : "Use these sounds"}
           </button>
         )}
       </Bar>
@@ -683,6 +690,7 @@ function Stage({
             playback={playback}
             hook={hook}
             onHook={atGate || revisable ? setPick : undefined}
+            sounds={sounds}
           />
         )}
       </div>
@@ -962,6 +970,7 @@ function StepBody({
   playback,
   hook,
   onHook,
+  sounds,
 }: {
   video: VideoDetail;
   step: Step;
@@ -970,6 +979,7 @@ function StepBody({
   playback: Playback;
   hook: number;
   onHook: ((hook: number) => void) | undefined;
+  sounds: Sounds | null;
 }) {
   if (step.output === null) return <Making step={step} channel={channel} />;
   return (
@@ -989,6 +999,7 @@ function StepBody({
         playback={playback}
         hook={hook}
         onHook={onHook}
+        sounds={sounds}
       />
     </>
   );
@@ -1003,6 +1014,7 @@ function Output({
   playback,
   hook,
   onHook,
+  sounds,
 }: Parameters<typeof StepBody>[0]) {
   const loading = <Skeleton shape="player" />;
   switch (step.kind) {
@@ -1050,6 +1062,7 @@ function Output({
               step={step}
               channel={channel}
               playback={playback}
+              chosen={sounds}
             />
           ) : (
             loading

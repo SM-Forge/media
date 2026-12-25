@@ -21,6 +21,7 @@ import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { placedSound, soundChoice } from "./helpers/sounds.js";
 import { freshStore } from "./helpers/storage.js";
 
 // V1-22 (PRD FR-PL-4…6): global auto runs a video through the publish pack
@@ -147,7 +148,7 @@ const plan = () => {
     Object.assign(p.plan.scenes[1]!, { scene: "drawing@1", props: drawn });
   return p;
 };
-/** The drawing the next storyboards carry. */
+/** The drawing the next storyboards carry; their previews then have a sound. */
 let drawn: object | undefined;
 
 /** What each job returns: the recorded outputs, with uploaded assets where the step has files. */
@@ -175,11 +176,15 @@ async function resultFor(
         assetIds: [a],
       };
     }
-    case "preview":
-      return {
-        output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
-        assetIds: [],
-      };
+    case "preview": {
+      const versions = { storyboardStepVersion: 1, voiceStepVersion: 1 };
+      if (!drawn) return { output: versions, assetIds: [] };
+      const a = await upload(job, "sound", "audio/flac");
+      const sounds = [
+        placedSound("m1", [soundChoice("cc0-door", { assetId: a })]),
+      ];
+      return { output: { ...versions, sounds }, assetIds: [a] };
+    }
     case "final": {
       const a = await upload(job, "final", "video/mp4");
       return {
@@ -325,7 +330,7 @@ describe("global auto (FR-PL-5)", () => {
   });
 });
 
-test("the drawings of a finished video join its channel's library (FR-SB-6)", async () => {
+test("the drawings and the sounds of a finished video join the library (FR-SB-6, FR-SD-4)", async () => {
   await app.inject({
     method: "PUT",
     url: "/api/settings",
@@ -354,8 +359,13 @@ test("the drawings of a finished video join its channel's library (FR-SB-6)", as
     "preview",
   ] as const)
     await work(id, kind);
+  const sounds = async () =>
+    (
+      await app.inject({ method: "GET", url: "/api/library?kind=sfx" })
+    ).json() as object[];
   // Not before the video itself is approved.
   expect(await drawings()).toEqual([]);
+  expect(await sounds()).toEqual([]);
   await work(id, "final");
   drawn = undefined;
   expect(await drawings()).toMatchObject([
@@ -367,6 +377,14 @@ test("the drawings of a finished video join its channel's library (FR-SB-6)", as
       licence: "own",
       source: "agent",
       meta: { video: "With a drawing", scene: "drawing@1", props },
+    },
+  ]);
+  expect(await sounds()).toMatchObject([
+    {
+      scope: "global",
+      key: "cc0-door",
+      licence: "Sonniss-GDC",
+      meta: { heardAs: ["a door shuts"], banned: false },
     },
   ]);
   // What comes after the video adds nothing.

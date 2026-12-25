@@ -3,6 +3,7 @@ import type {
   LibraryItemInput,
   LibraryItemKind,
   LibraryQuery,
+  SoundAbout,
 } from "@media/schema";
 import { and, asc, desc, eq, ne, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
@@ -14,6 +15,7 @@ import {
   resolveLibrary,
 } from "../domain/index.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import { banSound } from "../pipeline/sounds.js";
 import type { AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
 
@@ -136,6 +138,11 @@ export class LibraryService {
         );
       throw error;
     }
+  }
+
+  /** FR-SD-4. */
+  async ban(about: SoundAbout, banned: boolean): Promise<void> {
+    await banSound(this.db, about, banned);
   }
 
   /**

@@ -95,14 +95,17 @@ export function soundLibrary(
           "the sound library is not installed (apps/worker/sounds/install.py)",
         );
       }),
-    /** For each moment, the sounds that may fit: by ear, then by title. */
+    /** For each moment, the sounds that may fit: by ear, then by title. A `kept` one that is close is always among them. */
     find: async (
       moments: readonly { id: string; hear: string; names: string[] }[],
-      without: readonly string[] = [],
+      {
+        without,
+        kept,
+      }: { without: readonly string[]; kept: readonly string[] },
     ): Promise<Record<string, Candidate[]>> =>
       z
         .record(z.string(), z.array(Candidate))
-        .parse(await ask("find", { moments, without })),
+        .parse(await ask("find", { moments, without, kept })),
     /** What the library knows of these sounds; one it does not have is left out. */
     about: async (
       sounds: readonly string[],

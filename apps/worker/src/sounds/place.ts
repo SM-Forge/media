@@ -93,10 +93,13 @@ async function momentSounds(
   ctx.report({ phase: "listening" });
   const chosen: Chosen = new Map();
   const choose = async (among: readonly Moment[], again: boolean) => {
-    const found = await library.find(among);
+    const found = await library.find(among, {
+      without: [...input.banned, ...input.recent],
+      kept: input.kept.map((k) => k.sound),
+    });
     const { output } = await ask(
       "sound choice",
-      choicePrompt(among, found, again),
+      choicePrompt(among, found, { again, kept: input.kept }),
       ChoiceAnswer,
     );
     for (const [id, choice] of chosenFor(
@@ -224,7 +227,7 @@ export async function placeSounds(
     all: ReturnType<typeof movements>,
   ): Promise<Wanted[]> {
     const sets = await library.movement();
-    const picks = pickMovements(all, sets, storyboard.audio.assetId);
+    const picks = pickMovements(all, sets, storyboard.audio.assetId, input);
     const known = await library.about([...new Set(picks.flat())]);
     return all.flatMap((m, i): Wanted[] => {
       const from = picks[i]!.flatMap((sound) => {

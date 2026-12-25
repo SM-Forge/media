@@ -46,7 +46,7 @@ const STEPS: Record<StepKind, { makes: string; you: string }> = {
   preview: {
     makes:
       "The whole video with its sound effects, played in the browser. Nothing is rendered yet, so a change costs little.",
-    you: "Watch it all. Leave comments on a moment, then approve it or send it back.",
+    you: "Watch it all. Swap, silence or ban a sound beside it, leave comments on a moment, then approve it or send it back.",
   },
   final: {
     makes: "The finished MP4, rendered, with its loudness checked.",

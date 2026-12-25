@@ -6,6 +6,7 @@ import {
   ClaimedJob,
   narration,
   PRODUCT_NAME,
+  type PlacedSound,
   type ScriptOutput,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
@@ -22,6 +23,7 @@ import { createApi, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { REFRESH_MS } from "../../src/web/live.js";
 import { freshDatabase } from "../helpers/db.js";
+import { placedSound, soundChoice } from "../helpers/sounds.js";
 import { freshStore } from "../helpers/storage.js";
 import {
   alert,
@@ -279,15 +281,26 @@ async function take(id: string): Promise<void> {
 }
 
 /** Approves the voice; the worker then has the preview ready, with these sounds. */
-async function previewed(id: string, over: object = {}): Promise<void> {
+async function previewed(
+  id: string,
+  over: object | ((job: ClaimedJob) => Promise<object>) = {},
+): Promise<void> {
   await approve(id, "voice");
   const { steps } = await api.video(id);
   const version = (kind: string) =>
     steps.filter((s) => s.kind === kind).at(-1)!.version;
-  await work((await latest(id, "preview")).id, {
-    storyboardStepVersion: version("storyboard"),
-    voiceStepVersion: version("voice"),
-    ...over,
+  await work((await latest(id, "preview")).id, null, async (job) => {
+    const made: { sounds?: PlacedSound[] } =
+      typeof over === "function" ? await over(job) : over;
+    return {
+      output: {
+        storyboardStepVersion: version("storyboard"),
+        voiceStepVersion: version("voice"),
+        ...made,
+      },
+      assetIds:
+        made.sounds?.flatMap((s) => s.choices.map((c) => c.assetId)) ?? [],
+    };
   });
 }
 
@@ -1086,6 +1099,91 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   );
   await until(() => expect(link("Download the pack")).toBeTruthy());
   expect(document.querySelector(".gatebar")).toBeNull();
+}, 30_000);
+
+test("the owner swaps, silences and bans the sounds of a preview; what they hear is what is approved (FR-SD-4)", async () => {
+  const id = await atVoice("With sounds");
+  await previewed(id, async (job) => {
+    const choice = async (sound: string) =>
+      soundChoice(sound, {
+        assetId: await upload(job, "sound", "audio/flac", Buffer.from(sound)),
+      });
+    const [door, gate, lid, whip, slide] = await Promise.all(
+      ["cc0-door", "cc0-gate", "cc0-lid", "cc0-whip", "cc0-slide"].map(choice),
+    );
+    return {
+      sounds: [
+        placedSound("m1", [door!, gate!, lid!], { hear: "a door shuts" }),
+        placedSound("s1", [whip!], { by: "movement", hear: "It whips in" }),
+        placedSound("s2", [slide!], {
+          ...{ by: "movement", hear: "It slides up", atMs: 9_000 },
+        }),
+      ],
+    };
+  });
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("2 small movement sounds"));
+  const picked = (name: string) =>
+    [...field<HTMLSelectElement>(`sound-${name}`).options].find(
+      (o) => o.selected,
+    )!.textContent;
+  expect(picked("m1")).toBe("Title of cc0-door");
+  expect(button("Approve")).toBeTruthy();
+
+  // Heard at once: it plays from just before the moment.
+  await type(field<HTMLSelectElement>("sound-m1"), "2");
+  expect(picked("m1")).toBe("Title of cc0-lid");
+  await until(() => expect(time()).toMatch(/^0:0[2-9]/));
+  expect(button("Approve with your sounds")).toBeTruthy();
+  await type(field<HTMLSelectElement>("sound-m1"), "0");
+  expect(button("Approve")).toBeTruthy();
+
+  // A banned one gives way to the next, and can be allowed again.
+  await click(button("Never play again: Title of cc0-door"));
+  await until(() => expect(picked("m1")).toBe("Title of cc0-gate"));
+  expect(field<HTMLSelectElement>("sound-m1").options[0]!.disabled).toBe(true);
+  await click(button("Allow again: Title of cc0-door"));
+  await until(() => expect(picked("m1")).toBe("Title of cc0-door"));
+  await click(button("Never play again: Title of cc0-door"));
+  await until(() => expect(picked("m1")).toBe("Title of cc0-gate"));
+
+  // The small ones, all at once.
+  await click(button("Silence them all"));
+  expect([picked("s1"), picked("s2")]).toEqual(["Silent", "Silent"]);
+  await click(button("Play them again"));
+  expect(picked("s1")).toBe("Title of cc0-whip");
+  await type(field<HTMLSelectElement>("sound-s2"), "silent");
+
+  await click(button("Approve with your sounds"));
+  await until(async () => {
+    const saved = await latest(id, "preview");
+    expect([saved.version, saved.status]).toEqual([2, "approved"]);
+    const { sounds } = saved.output as {
+      sounds: { id: string; chosen: number | null }[];
+    };
+    expect(sounds.map((s) => [s.id, s.chosen])).toEqual([
+      ["m1", 1],
+      ["s1", 0],
+      ["s2", null],
+    ]);
+  });
+  // The final gets the two that play, and nothing else.
+  const { input } = await latest(id, "final");
+  expect((input as { sounds: object[] }).sounds).toHaveLength(2);
+
+  // Once approved it stays as it is, and can still be changed.
+  await cleanup();
+  await render(api, `/videos/${id}?step=preview`);
+  await until(() => expect(text()).toContain("2 small movement sounds"));
+  expect(button("Use these sounds")).toBeFalsy();
+  await type(field<HTMLSelectElement>("sound-m1"), "silent");
+  expect(button("Use these sounds")).toBeTruthy();
+
+  // The version from before is to look at: nothing to pick.
+  await cleanup();
+  await render(api, `/videos/${id}?step=preview&v=1`);
+  await until(() => expect(text()).toContain("Title of cc0-door"));
+  expect(document.querySelector('[name="sound-m1"]')).toBeNull();
 }, 30_000);
 
 test("the preview shows the research's own picture, from the store, with its source (FR-SB-5)", async () => {

@@ -30,8 +30,8 @@ export const SoundLevel = z.enum(["big", "strong", "normal", "quiet"]);
 /** The small sounds of what moves on screen: a scene that comes in, something that lands. */
 export const MOVEMENT_DB = { enters: -11, lands: -16 } as const;
 
-/** A sound cut for one moment, and where it comes from (FR-LIB-3). */
-export const SoundChoice = z.strictObject({
+/** A recording, and where it comes from (FR-LIB-3). */
+export const SoundAbout = z.strictObject({
   sound: SoundId,
   title: z.string().min(1).max(200),
   /** Who made it, or the set it is in. */
@@ -41,6 +41,11 @@ export const SoundChoice = z.strictObject({
   licence: z.string().min(1).max(60),
   credit: z.string().min(1).max(300).nullable(),
   page: z.url({ protocol: /^https$/ }).nullable(),
+});
+export type SoundAbout = z.infer<typeof SoundAbout>;
+
+/** A sound cut for one moment. */
+export const SoundChoice = SoundAbout.extend({
   assetId: Id,
   durationMs: z.number().int().positive(),
   /** How far into the file its attack is: that is what falls on the moment. */
@@ -68,6 +73,26 @@ export const PlacedSound = z
     path: ["chosen"],
   });
 export type PlacedSound = z.infer<typeof PlacedSound>;
+
+/** What the library remembers of a recording (FR-SD-4): one item per sound, whose key is its id. */
+export const SoundMemory = z.object({
+  title: z.string(),
+  collection: z.string(),
+  credit: z.string().nullable(),
+  page: z.string().nullable(),
+  /** What it was heard as in the videos the owner approved, the last ones first. */
+  heardAs: z.array(z.string()),
+  /** The owner never wants to hear it again. */
+  banned: z.boolean(),
+});
+export type SoundMemory = z.infer<typeof SoundMemory>;
+
+/** `PUT /api/library/sounds/ban`: bans a recording, or takes that back. */
+export const SoundBan = z.strictObject({
+  about: SoundAbout,
+  banned: z.boolean(),
+});
+export type SoundBan = z.infer<typeof SoundBan>;
 
 /** Why a preview has no effects, when it should have had some. */
 export const NO_SOUNDS = {

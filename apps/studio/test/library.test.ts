@@ -10,6 +10,7 @@ import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { soundChoice } from "./helpers/sounds.js";
 import { freshStore } from "./helpers/storage.js";
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
@@ -86,6 +87,32 @@ const get = async (url: string) => {
   const res = await app.inject({ method: "GET", url });
   return { status: res.statusCode, body: res.json() };
 };
+
+test("a sound is banned, then allowed again (FR-SD-4)", async () => {
+  const ban = (banned: boolean, over: object = {}) => {
+    const { assetId, durationMs, leadMs, ...about } = soundChoice("cc0-door");
+    void [assetId, durationMs, leadMs];
+    return app.inject({
+      method: "PUT",
+      url: "/api/library/sounds/ban",
+      payload: { about: { ...about, ...over }, banned },
+    });
+  };
+  const sounds = async () => (await get("/api/library?kind=sfx")).body;
+  expect((await ban(true)).statusCode).toBe(204);
+  expect(await sounds()).toMatchObject([
+    {
+      scope: "global",
+      key: "cc0-door",
+      licence: "Sonniss-GDC",
+      meta: { title: "Title of cc0-door", banned: true },
+    },
+  ]);
+  expect((await ban(false)).statusCode).toBe(204);
+  expect(await sounds()).toEqual([]);
+  expect((await ban(true, { licence: "unknown" })).statusCode).toBe(422);
+  expect((await ban(true, { sound: "Not An Id" })).statusCode).toBe(422);
+});
 
 describe("licence rule (FR-LIB-3)", () => {
   test.each([

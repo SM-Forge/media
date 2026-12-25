@@ -119,6 +119,11 @@ export class Playback {
     this.#engine.seek(to);
     this.#set({ ms: to });
   };
+  /** Plays from there, whatever it was doing. */
+  playFrom = (ms: number) => {
+    this.seek(ms);
+    if (!this.state.playing) this.#engine?.play();
+  };
   nudge = (ms: number) => this.seek(this.state.ms + ms);
   /** To the start of a frame before or after the one on screen. */
   stepFrames = (frames: number) => {

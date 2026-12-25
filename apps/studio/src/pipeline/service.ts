@@ -35,6 +35,7 @@ import {
 import type { JobService } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
 import { keepDrawings } from "./drawings.js";
+import { keepSounds, samePreview } from "./sounds.js";
 import {
   INPUT_BUILDERS,
   type InputBuilder,
@@ -99,6 +100,10 @@ export class PipelineService {
             throw new RejectedError(
               `the edit does not match the ${row.kind} schema`,
               output.error.issues,
+            );
+          if (row.kind === "preview" && !samePreview(row.output, output.data))
+            throw new RejectedError(
+              "an edit of a preview can only choose among its own sounds",
             );
           const [edited] = await tx
             .insert(step)
@@ -255,7 +260,10 @@ export class PipelineService {
         const row = latest.get(kind);
         if (row?.status === "approved") {
           approved[kind] = { version: row.version, output: row.output };
-          if (kind === "final") await keepDrawings(tx, v, approved);
+          if (kind === "final") {
+            await keepDrawings(tx, v, approved);
+            await keepSounds(tx, v, approved);
+          }
           continue;
         }
         // Running, waiting for the owner, failed or paused: nothing to start.
