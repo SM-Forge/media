@@ -36,7 +36,7 @@ const change = z.strictObject({
     .describe(
       "light: they light up; break: they crack and fall; fade: they go dark; leave: they fly off",
     ),
-  title: text(22).nullable().describe("what the title becomes, or null"),
+  title: text(22).nullable().describe("what the title becomes"),
   on: cue,
 });
 const props = z.strictObject({
@@ -48,7 +48,9 @@ const props = z.strictObject({
     .array(change)
     .min(1)
     .max(3)
-    .describe("what happens to some of the parts, one after the other"),
+    .describe(
+      "what happens to some of the parts, one after the other; each part once, so the second change takes parts the first one left",
+    ),
   source: text(60).nullable(),
   stamp,
 });
@@ -218,11 +220,17 @@ export const grid = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 8000,
-  draft: true,
   description:
     "A whole made of parts: on their words some of them light up, break and fall, go dark or leave. For a share (2 in 3), a loss, a part that fails. Count the parts so that the picture is true.",
   propsSchema: props,
   component: Grid,
+  untrue: ({ columns, rows, changes }) => {
+    const all = columns * rows;
+    const changed = changes.reduce((n, c) => n + c.parts, 0);
+    return changed > all
+      ? `its changes take ${changed} parts and it has ${all}: each part changes once, so the last ones would not happen`
+      : undefined;
+  },
   shows: (p) => [
     ...(p.title ? [p.title.text] : []),
     ...p.changes.flatMap((c) => (c.title ? [c.title] : [])),

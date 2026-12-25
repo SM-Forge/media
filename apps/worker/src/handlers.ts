@@ -19,6 +19,15 @@ export interface JobContext {
   studio: StudioClient;
 }
 
+/** The same job, whose every progress is one phase: what matters to the owner is not which tool is at work. */
+export const inPhase = (
+  ctx: JobContext,
+  phase: JobProgress["phase"],
+): JobContext => ({
+  ...ctx,
+  report: (progress) => ctx.report({ ...progress, phase }),
+});
+
 export type JobHandler = (
   job: ClaimedJob,
   ctx: JobContext,

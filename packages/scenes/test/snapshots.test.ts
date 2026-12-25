@@ -24,6 +24,13 @@ const UPDATE = process.env.UPDATE_SNAPSHOTS === "1";
 /** Share of pixels allowed to differ; rendering on the reference platform is deterministic. */
 const MAX_DIFF_RATIO = 0.001;
 
+/** The scenes from before the looks, which make room for a presenter themselves. */
+const STAGED = [
+  ...["title-card", "kinetic-text", "big-number", "bullet-list"],
+  ...["code-snippet", "compare-split", "icon-callout", "cta-end"],
+  ...["terminal", "logo-callout"],
+].map((key) => `${key}-v1`);
+
 const cases = [
   ...SCENES.flatMap((s) => {
     const settled = Math.round((s.minMs / 1000) * 30) - 1;
@@ -35,9 +42,9 @@ const cases = [
         file: `${file}-f${frame}`,
         frame,
       })),
-      // V11-02e: settled, in the area above a presenter (not for avatar scenes,
-      // nor drafts, which are not laid out for one yet).
-      ...(s.requires === "avatar" || s.draft
+      // V11-02e: settled, in the area above a presenter. The scenes of a look
+      // play in a window there instead (V12-28): see LOOK_IDS.
+      ...(!STAGED.includes(id)
         ? []
         : [
             {

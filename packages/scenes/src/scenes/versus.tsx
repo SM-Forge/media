@@ -15,9 +15,7 @@ const side = z.strictObject({
   name: text(18),
   fact: text(34).nullable().describe("the one thing that sets it apart"),
   icon: glyph.nullable(),
-  visual: visual
-    .nullable()
-    .describe("the assetId of an image or a logo, or null"),
+  visual: visual.nullable().describe("an image or a logo"),
   on: cue,
 });
 const props = z.strictObject({
@@ -26,7 +24,7 @@ const props = z.strictObject({
   winner: z
     .strictObject({ which: z.enum(["first", "second"]), on: cue })
     .nullable()
-    .describe("the one that takes the frame over, on a word; null: a draw"),
+    .describe("the one that takes the frame over, on a word; left out: a draw"),
 });
 
 /** The two halves meet on a slope. */
@@ -233,7 +231,6 @@ export const versus = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 8000,
-  draft: true,
   description:
     "Two sides against each other, one above and one below, dark against light: each with a name and the one fact that sets it apart, on its word; one can win at the end. For a choice, a myth against the fact, two ways to do it.",
   propsSchema: props,

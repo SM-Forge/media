@@ -10,12 +10,32 @@ import {
   tryJson,
   validated,
 } from "./result.js";
-import type { AgentResult, AgentRunner, AgentTask } from "./types.js";
+import type {
+  AgentResult,
+  AgentRunner,
+  AgentTask,
+  AgentUsage,
+} from "./types.js";
 
 interface CodexEvent {
   type?: string;
   message?: string;
   error?: { message?: string };
+  usage?: Partial<
+    Record<"input_tokens" | "cached_input_tokens" | "output_tokens", number>
+  >;
+}
+
+/** Codex counts the cached tokens in its input. */
+function usageOf(events: readonly CodexEvent[]): AgentUsage | undefined {
+  const u = events.findLast((e) => e.type === "turn.completed")?.usage;
+  if (!u) return undefined;
+  const cached = u.cached_input_tokens ?? 0;
+  return {
+    input: Math.max(0, (u.input_tokens ?? 0) - cached),
+    cached,
+    output: u.output_tokens ?? 0,
+  };
 }
 
 /**
@@ -122,7 +142,13 @@ export class CodexCliRunner implements AgentRunner {
         };
       const last = await readFile(lastFile, "utf8").catch(() => "");
       task.onActivity?.({ doing: "checking" });
-      return validated(this.id, task.outputSchema, tryJson(last), r.durationMs);
+      return validated(
+        this.id,
+        task.outputSchema,
+        tryJson(last),
+        r.durationMs,
+        usageOf(events),
+      );
     } finally {
       await rm(io, { recursive: true, force: true });
     }

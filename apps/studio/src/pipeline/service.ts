@@ -33,6 +33,7 @@ import {
 } from "../errors.js";
 import type { JobService } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
+import { keepDrawings } from "./drawings.js";
 import {
   INPUT_BUILDERS,
   type InputBuilder,
@@ -253,6 +254,7 @@ export class PipelineService {
         const row = latest.get(kind);
         if (row?.status === "approved") {
           approved[kind] = { version: row.version, output: row.output };
+          if (kind === "final") await keepDrawings(tx, v, approved);
           continue;
         }
         // Running, waiting for the owner, failed or paused: nothing to start.

@@ -39,8 +39,10 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
       ["Checking the timing", ["checking"]],
     ],
     storyboard: [
-      ["Arranging the scenes", AGENT_WORKS],
-      ["Checking that they fit", ["checking"]],
+      ["Looking at the pictures", ["collecting"]],
+      ["Arranging the scenes", [...AGENT_WORKS, "checking"]],
+      ["Judging its own shots", ["reviewing"]],
+      ["Drawing what no picture shows", ["drawing"]],
     ],
     voice: [
       ["Speaking the script", ["speaking", "cloning"]],

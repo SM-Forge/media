@@ -1,0 +1,278 @@
+[
+  {
+    "rationale": "The research had no pictures, so the video shows Git itself: the config line being typed, and real terminal windows running each alias with its output. The 30-a-day number and the chain of lost seconds explain the problem. After that, each alias gets its own shot: the config, the letter count, the old command wiped into the new one, and the log graph. It ends with full commands losing to two-letter aliases, then the GIT keyword.",
+    "look": "bold",
+    "sober": false,
+    "scenes": [
+      {
+        "section": 0,
+        "from": "Three",
+        "scene": "big-words@1",
+        "side": "dark",
+        "props": "{\"lines\":[{\"text\":\"Three aliases\",\"on\":\"Three\",\"accent\":false},{\"text\":\"One minute\",\"on\":\"one\",\"accent\":false},{\"text\":\"Less typing\",\"on\":\"less\",\"accent\":true}],\"style\":\"slam\"}"
+      },
+      {
+        "section": 1,
+        "from": "A developer",
+        "scene": "big-number@2",
+        "side": "light",
+        "props": "{\"value\":\"30\",\"unit\":\"times a day\",\"line\":\"git status\",\"style\":\"count\",\"on\":\"30\"}"
+      },
+      {
+        "section": 1,
+        "from": "Every full",
+        "scene": "chain@1",
+        "side": "dark",
+        "props": "{\"links\":[{\"text\":\"The full command\",\"icon\":\"clock\",\"on\":\"type\"},{\"text\":\"A few seconds each\",\"on\":\"seconds,\"},{\"text\":\"They add up\",\"on\":\"add\"},{\"text\":\"A whole week of work\",\"on\":\"week\"}],\"end\":\"alarm\"}"
+      },
+      {
+        "section": 2,
+        "from": "First,",
+        "scene": "code-snippet@1",
+        "side": "light",
+        "props": "{\"language\":\"text\",\"code\":\"[alias]\\n    st = status\",\"caption\":\"~/.gitconfig\"}"
+      },
+      {
+        "section": 2,
+        "from": "and git st",
+        "scene": "size-comparison@1",
+        "side": "dark",
+        "props": "{\"items\":[{\"name\":\"git status\",\"value\":\"6 letters\",\"amount\":6,\"on\":\"same\"},{\"name\":\"git st\",\"value\":\"2 letters\",\"amount\":2,\"on\":\"two\"}],\"style\":\"bars\"}"
+      },
+      {
+        "section": 3,
+        "from": "Second,",
+        "scene": "before-after@1",
+        "side": "light",
+        "props": "{\"before\":{\"name\":\"Before\",\"text\":\"git checkout\"},\"after\":{\"name\":\"After\",\"text\":\"git co\"},\"on\":\"co\",\"keep\":\"both\"}"
+      },
+      {
+        "section": 3,
+        "from": "Switching branches",
+        "scene": "terminal@1",
+        "side": "dark",
+        "props": "{\"folder\":\"my-app\",\"branch\":\"main\",\"lines\":[{\"kind\":\"command\",\"text\":\"git co feature/login\"},{\"kind\":\"output\",\"text\":\"Switched to branch 'feature/login'\"},{\"kind\":\"command\",\"text\":\"git co main\"},{\"kind\":\"output\",\"text\":\"Switched to branch 'main'\"}],\"caption\":\"co = checkout\"}"
+      },
+      {
+        "section": 4,
+        "from": "Third,",
+        "scene": "logo-callout@1",
+        "side": "light",
+        "props": "{\"logo\":\"git\",\"text\":\"lg = log --oneline --graph\"}"
+      },
+      {
+        "section": 4,
+        "from": "One short alias",
+        "scene": "terminal@1",
+        "side": "dark",
+        "props": "{\"folder\":\"my-app\",\"branch\":\"main\",\"lines\":[{\"kind\":\"command\",\"text\":\"git lg\"},{\"kind\":\"output\",\"text\":\"* a1f3c2e Add login form\"},{\"kind\":\"output\",\"text\":\"*   9b8d7e1 Merge branch 'fix/header'\"},{\"kind\":\"output\",\"text\":\"|\\\\\"},{\"kind\":\"output\",\"text\":\"| * 4c2e9a0 Fix header spacing\"},{\"kind\":\"output\",\"text\":\"* | 7d1b3f5 Update README\"}],\"caption\":\"A readable graph in two letters\"}"
+      },
+      {
+        "section": 5,
+        "from": "With these aliases",
+        "scene": "versus@1",
+        "side": "light",
+        "props": "{\"first\":{\"name\":\"Full commands\",\"fact\":\"status · checkout · log\",\"icon\":\"clock\",\"on\":\"commands\"},\"second\":{\"name\":\"Aliases\",\"fact\":\"st · co · lg\",\"icon\":\"bolt\",\"on\":\"shrink\"},\"winner\":{\"which\":\"second\",\"on\":\"letters,\"}}"
+      },
+      {
+        "section": 5,
+        "from": "and your terminal",
+        "scene": "big-words@1",
+        "side": "dark",
+        "props": "{\"lines\":[{\"text\":\"Your terminal\",\"on\":\"terminal\",\"accent\":false},{\"text\":\"keeps up\",\"on\":\"keeps\",\"accent\":true}],\"style\":\"serif\"}"
+      },
+      {
+        "section": 6,
+        "from": "Comment",
+        "scene": "ending@1",
+        "side": "light",
+        "props": "{\"style\":\"keyword\",\"text\":\"The full alias list\",\"keyword\":\"GIT\",\"on\":\"GIT\"}"
+      }
+    ],
+    "missing": []
+  },
+  {
+    "rationale": "The research had no pictures, so the video shows Git itself: the config line being typed, then real terminal windows where each alias runs and prints its result, with the commit graph last. The 30-a-day count and the chain of lost seconds set up the problem. The ending puts full commands against two-letter aliases, lands on 'your terminal keeps up', and closes on the GIT keyword.",
+    "look": "bold",
+    "sober": false,
+    "scenes": [
+      {
+        "section": 0,
+        "from": "Three",
+        "scene": "big-words@1",
+        "side": "dark",
+        "props": "{\"lines\":[{\"text\":\"Three aliases\",\"on\":\"Three\",\"accent\":false},{\"text\":\"One minute\",\"on\":\"one\",\"accent\":false},{\"text\":\"Less typing\",\"on\":\"less\",\"accent\":true}],\"style\":\"slam\"}"
+      },
+      {
+        "section": 1,
+        "from": "A developer",
+        "scene": "big-number@2",
+        "side": "light",
+        "props": "{\"value\":\"30\",\"unit\":\"times a day\",\"line\":\"git status\",\"style\":\"count\",\"on\":\"30\",\"label\":{\"text\":\"per developer\",\"on\":\"busy\"}}"
+      },
+      {
+        "section": 1,
+        "from": "Every full",
+        "scene": "chain@1",
+        "side": "dark",
+        "props": "{\"links\":[{\"text\":\"The full command\",\"icon\":\"clock\",\"on\":\"type\"},{\"text\":\"A few seconds each\",\"on\":\"seconds,\"},{\"text\":\"They add up\",\"on\":\"seconds\"},{\"text\":\"A week of work\",\"on\":\"week\"}],\"end\":\"alarm\"}"
+      },
+      {
+        "section": 2,
+        "from": "First,",
+        "scene": "code-snippet@1",
+        "side": "light",
+        "props": "{\"language\":\"text\",\"code\":\"[alias]\\n    st = status\",\"caption\":\"~/.gitconfig\"}"
+      },
+      {
+        "section": 2,
+        "from": "and git st",
+        "scene": "before-after@1",
+        "side": "dark",
+        "props": "{\"before\":{\"name\":\"Before\",\"text\":\"git status\"},\"after\":{\"name\":\"After\",\"text\":\"git st\"},\"on\":\"same\",\"keep\":\"both\"}"
+      },
+      {
+        "section": 3,
+        "from": "Second,",
+        "scene": "terminal@1",
+        "side": "light",
+        "props": "{\"folder\":\"my-app\",\"branch\":\"main\",\"lines\":[{\"kind\":\"command\",\"text\":\"git config --global alias.co checkout\"},{\"kind\":\"command\",\"text\":\"git co feature/login\"},{\"kind\":\"output\",\"text\":\"Switched to branch 'feature/login'\"},{\"kind\":\"command\",\"text\":\"git co main\"},{\"kind\":\"output\",\"text\":\"Switched to branch 'main'\"}],\"caption\":\"co = checkout\"}"
+      },
+      {
+        "section": 4,
+        "from": "Third,",
+        "scene": "steps@1",
+        "side": "dark",
+        "props": "{\"style\":\"list\",\"title\":\"Your aliases\",\"steps\":[{\"text\":\"st = status\"},{\"text\":\"co = checkout\"},{\"text\":\"lg = log --oneline --graph\",\"on\":\"lg\"}]}"
+      },
+      {
+        "section": 4,
+        "from": "One short alias",
+        "scene": "terminal@1",
+        "side": "light",
+        "props": "{\"folder\":\"my-app\",\"branch\":\"main\",\"lines\":[{\"kind\":\"command\",\"text\":\"git lg\"},{\"kind\":\"output\",\"text\":\"* a1f3c2e Add login form\"},{\"kind\":\"output\",\"text\":\"*   9b8d7e1 Merge branch 'fix/header'\"},{\"kind\":\"output\",\"text\":\"|\\\\\"},{\"kind\":\"output\",\"text\":\"| * 4c2e9a0 Fix header spacing\"},{\"kind\":\"output\",\"text\":\"* | 7d1b3f5 Update README\"}],\"caption\":\"Recent commits, one line each\"}"
+      },
+      {
+        "section": 5,
+        "from": "With these aliases",
+        "scene": "big-number@2",
+        "side": "dark",
+        "props": "{\"value\":\"3\",\"unit\":\"aliases\",\"line\":\"in your git config\",\"style\":\"slam\",\"on\":\"aliases\"}"
+      },
+      {
+        "section": 5,
+        "from": "the commands",
+        "scene": "versus@1",
+        "side": "light",
+        "props": "{\"first\":{\"name\":\"Full commands\",\"fact\":\"status · checkout · log\",\"icon\":\"clock\",\"on\":\"commands\"},\"second\":{\"name\":\"Aliases\",\"fact\":\"st · co · lg\",\"icon\":\"bolt\",\"on\":\"shrink\"},\"winner\":{\"which\":\"second\",\"on\":\"letters,\"}}"
+      },
+      {
+        "section": 5,
+        "from": "and your terminal",
+        "scene": "big-words@1",
+        "side": "dark",
+        "props": "{\"lines\":[{\"text\":\"Your terminal\",\"on\":\"terminal\",\"accent\":false},{\"text\":\"keeps up\",\"on\":\"keeps\",\"accent\":true}],\"style\":\"serif\"}"
+      },
+      {
+        "section": 6,
+        "from": "Comment",
+        "scene": "ending@1",
+        "side": "light",
+        "props": "{\"style\":\"keyword\",\"text\":\"The full alias list\",\"keyword\":\"GIT\",\"on\":\"GIT\"}"
+      }
+    ],
+    "missing": []
+  },
+  {
+    "rationale": "The research had no pictures, so the video shows Git itself. First the config line is typed, then real terminal windows run each alias and print what it returns, with the commit graph last. The count of 30 a day and the chain of lost seconds set up the problem, and the ending puts full commands against two-letter aliases, lands on 'your terminal keeps up' and closes on the GIT keyword.",
+    "look": "bold",
+    "sober": false,
+    "scenes": [
+      {
+        "section": 0,
+        "from": "Three",
+        "scene": "big-words@1",
+        "side": "dark",
+        "props": "{\"lines\":[{\"text\":\"Three aliases\",\"on\":\"Three\",\"accent\":false},{\"text\":\"One minute\",\"on\":\"one\",\"accent\":false},{\"text\":\"Less typing\",\"on\":\"less\",\"accent\":true}],\"style\":\"slam\"}"
+      },
+      {
+        "section": 1,
+        "from": "A developer",
+        "scene": "big-number@2",
+        "side": "light",
+        "props": "{\"value\":\"30\",\"unit\":\"times a day\",\"line\":\"git status\",\"style\":\"count\",\"on\":\"30\",\"label\":{\"text\":\"per developer\",\"on\":\"busy\"}}"
+      },
+      {
+        "section": 1,
+        "from": "Every full",
+        "scene": "chain@1",
+        "side": "dark",
+        "props": "{\"links\":[{\"text\":\"The full command\",\"icon\":\"clock\",\"on\":\"type\"},{\"text\":\"A few seconds each\",\"on\":\"seconds,\"},{\"text\":\"Those seconds add up\",\"on\":\"those\"},{\"text\":\"Across a week of work\",\"on\":\"across\"}],\"end\":\"alarm\"}"
+      },
+      {
+        "section": 2,
+        "from": "First,",
+        "scene": "code-snippet@1",
+        "side": "light",
+        "props": "{\"language\":\"text\",\"code\":\"[alias]\\n    st = status\",\"caption\":\"~/.gitconfig\"}"
+      },
+      {
+        "section": 2,
+        "from": "and git st",
+        "scene": "before-after@1",
+        "side": "dark",
+        "props": "{\"before\":{\"name\":\"Before\",\"text\":\"git status\"},\"after\":{\"name\":\"After\",\"text\":\"git st\"},\"on\":\"same\",\"keep\":\"both\"}"
+      },
+      {
+        "section": 3,
+        "from": "Second,",
+        "scene": "terminal@1",
+        "side": "light",
+        "props": "{\"folder\":\"my-app\",\"branch\":\"main\",\"lines\":[{\"kind\":\"command\",\"text\":\"git config --global alias.co checkout\"},{\"kind\":\"command\",\"text\":\"git co feature/login\"},{\"kind\":\"output\",\"text\":\"Switched to branch 'feature/login'\"},{\"kind\":\"command\",\"text\":\"git co main\"},{\"kind\":\"output\",\"text\":\"Switched to branch 'main'\"}],\"caption\":\"co = checkout\"}"
+      },
+      {
+        "section": 4,
+        "from": "Third,",
+        "scene": "steps@1",
+        "side": "dark",
+        "props": "{\"style\":\"list\",\"title\":\"Your aliases\",\"steps\":[{\"text\":\"st = status\"},{\"text\":\"co = checkout\"},{\"text\":\"lg = log --oneline --graph\",\"on\":\"lg\"}]}"
+      },
+      {
+        "section": 4,
+        "from": "One short alias",
+        "scene": "terminal@1",
+        "side": "light",
+        "props": "{\"folder\":\"my-app\",\"branch\":\"main\",\"lines\":[{\"kind\":\"command\",\"text\":\"git lg\"},{\"kind\":\"output\",\"text\":\"* a1f3c2e Add login form\"},{\"kind\":\"output\",\"text\":\"*   9b8d7e1 Merge branch 'fix/header'\"},{\"kind\":\"output\",\"text\":\"|\\\\\"},{\"kind\":\"output\",\"text\":\"| * 4c2e9a0 Fix header spacing\"},{\"kind\":\"output\",\"text\":\"* | 7d1b3f5 Update README\"}],\"caption\":\"Recent commits, one line each\"}"
+      },
+      {
+        "section": 5,
+        "from": "With these aliases",
+        "scene": "big-number@2",
+        "side": "dark",
+        "props": "{\"value\":\"3\",\"unit\":\"aliases\",\"line\":\"in your git config\",\"style\":\"slam\",\"on\":\"aliases\"}"
+      },
+      {
+        "section": 5,
+        "from": "the commands",
+        "scene": "versus@1",
+        "side": "light",
+        "props": "{\"first\":{\"name\":\"Full commands\",\"fact\":\"status · checkout · log\",\"icon\":\"clock\",\"on\":\"commands\"},\"second\":{\"name\":\"Aliases\",\"fact\":\"st · co · lg\",\"icon\":\"bolt\",\"on\":\"shrink\"},\"winner\":{\"which\":\"second\",\"on\":\"letters,\"}}"
+      },
+      {
+        "section": 5,
+        "from": "and your terminal",
+        "scene": "big-words@1",
+        "side": "dark",
+        "props": "{\"lines\":[{\"text\":\"Your terminal\",\"on\":\"terminal\",\"accent\":false},{\"text\":\"keeps up\",\"on\":\"keeps\",\"accent\":true}],\"style\":\"serif\"}"
+      },
+      {
+        "section": 6,
+        "from": "Comment",
+        "scene": "ending@1",
+        "side": "light",
+        "props": "{\"style\":\"keyword\",\"text\":\"The full alias list\",\"keyword\":\"GIT\",\"on\":\"GIT\"}"
+      }
+    ],
+    "missing": []
+  }
+]

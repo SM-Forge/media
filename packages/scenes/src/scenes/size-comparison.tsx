@@ -12,7 +12,9 @@ const props = z.strictObject({
   items: z
     .array(
       z.strictObject({
-        name: text(20),
+        name: text(20).describe(
+          "short: names longer than 12 run into each other under the bars",
+        ),
         value: text(14).describe("the amount as it is written: 35 mph"),
         amount: z
           .number()
@@ -210,7 +212,6 @@ export const sizeComparison = defineScene({
   version: 1,
   minMs: 2000,
   maxMs: 8000,
-  draft: true,
   description:
     "Two to four amounts drawn to scale, side by side: each grows on its word, and the camera pulls back when a bigger one comes in. For a difference that must be seen: how much more, how much thinner. Only amounts from the script or the research.",
   propsSchema: props,

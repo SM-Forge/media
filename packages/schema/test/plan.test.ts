@@ -8,7 +8,6 @@ import {
   STEP_OUTPUTS,
   StoryboardInput,
   StoryboardOutput,
-  storyboardAgentOutputFor,
   storyboardOutputFor,
   wordsDuring,
   type SceneResolver,
@@ -188,71 +187,6 @@ describe("storyboard plan rules", () => {
     expect(r.error?.issues.map((i) => i.message)).toEqual([
       "no scene covers section 5 (outcome)",
     ]);
-  });
-});
-
-describe("the agent's answer (V11-02f fix)", () => {
-  const full = StoryboardInput.parse({
-    ...input,
-    styleMd: "",
-    agentOrder: ["claude-cli"],
-    comment: null,
-  });
-  const withPresenter = { ...full, avatar: true, presenter: true };
-  /** The scene and plan objects of the JSON Schema the agent is given. */
-  const shape = (i: StoryboardInput) => {
-    const json = z.toJSONSchema(storyboardAgentOutputFor(i), {
-      io: "output",
-      unrepresentable: "any",
-    }) as unknown as {
-      properties: {
-        plan: {
-          properties: Record<string, unknown> & {
-            scenes: {
-              items: { properties: object; required: string[] };
-            };
-          };
-        };
-      };
-    };
-    const plan = json.properties.plan.properties;
-    return { plan, scene: plan.scenes.items };
-  };
-
-  test("the agent is given no field it should leave out", () => {
-    // The CLIs' strict mode requires every property: an optional field would be filled.
-    const none = shape(full);
-    expect(Object.keys(none.scene.properties)).not.toContain("presenter");
-    expect(Object.keys(none.plan)).not.toContain("music");
-    const posed = shape(withPresenter);
-    expect(posed.scene.required).toContain("presenter");
-    expect(Object.keys(posed.plan)).not.toContain("music");
-  });
-
-  test("its answer is a storyboard output, with the same rules", () => {
-    const p = plan();
-    expect(storyboardAgentOutputFor(full, library).safeParse(p).success).toBe(
-      true,
-    );
-    expect(storyboardOutputFor(full, library).safeParse(p).success).toBe(true);
-    // Without a presenter, a pose is not part of the answer at all.
-    const stray = structuredClone(p);
-    stray.plan.scenes[0]!.presenter = { pose: "shrug", expression: "worried" };
-    expect(storyboardAgentOutputFor(full).safeParse(stray).success).toBe(false);
-    // With one, every scene needs its pose.
-    expect(storyboardAgentOutputFor(withPresenter).safeParse(p).success).toBe(
-      false,
-    );
-    const posed = structuredClone(p);
-    for (const s of posed.plan.scenes)
-      s.presenter = { pose: "present", expression: "smile" };
-    expect(
-      storyboardAgentOutputFor(withPresenter, library).safeParse(posed).success,
-    ).toBe(true);
-    // Music is never asked for.
-    const music = structuredClone(p);
-    music.plan.music = { item: "", gainDb: -12 };
-    expect(storyboardAgentOutputFor(full).safeParse(music).success).toBe(false);
   });
 });
 

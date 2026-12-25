@@ -9,6 +9,7 @@ import {
 } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import { composeFor } from "../../src/web/preview.js";
+import { sceneText } from "../../src/web/step-views.js";
 
 // V1-19: what the preview gate composes (ADR-M10).
 const fixture = (name: string) =>
@@ -107,4 +108,23 @@ describe("the preview's composition", () => {
         "The approved storyboard or voice this preview names is missing.",
     });
   });
+});
+
+test("a scene's text is what it shows, not its cues, pictures or drawing", () => {
+  expect(
+    sceneText({
+      visual: "6f1c1b7e-0000-4000-8000-0000000000a1",
+      title: { text: "The tank", on: "tank" },
+      links: [{ text: "It leaked", icon: "drop", on: "leaked" }],
+      style: "slam",
+      colour: "#ff0000",
+    }),
+  ).toBe("The tank · It leaked");
+  expect(
+    sceneText({
+      brief: "A clock",
+      instead: { scene: "photo@1", props: { label: { text: "x" } } },
+      drawing: { idea: "y" },
+    }),
+  ).toBe("A clock");
 });

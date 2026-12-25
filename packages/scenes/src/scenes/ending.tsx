@@ -37,13 +37,9 @@ const props = z
     text: text(90).describe(
       "the question or the last line, as it is spoken; for a keyword, what the viewer gets",
     ),
-    keyword: text(16)
-      .nullable()
-      .describe("keyword: the word to comment; else null"),
+    keyword: text(16).nullable().describe("keyword: the word to comment"),
     on: cue.describe("keyword: the word on which it is typed"),
-    backdrop: visual
-      .nullable()
-      .describe("the assetId of an image behind it, or null"),
+    backdrop: visual.nullable().describe("an image behind it"),
   })
   .refine((p) => (p.style === "keyword") === (p.keyword !== null), {
     message: "a keyword ending names its keyword, and only that one does",
@@ -345,7 +341,7 @@ export const ending = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 8000,
-  draft: true,
+  moves: true,
   description:
     "The last shot: a question to the viewer over an empty comment box, a last thought on its own, or a word to comment to receive something. Follow the script's own ending: a keyword only when it asks for one.",
   propsSchema: props,

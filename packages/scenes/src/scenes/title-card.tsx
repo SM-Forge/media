@@ -49,6 +49,7 @@ export const titleCard = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 4000,
+  retired: true,
   description: "Opening title with an optional subtitle. Use for the hook.",
   propsSchema: props,
   component: TitleCard,

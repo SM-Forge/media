@@ -74,6 +74,7 @@ export const compareSplit = defineScene({
   version: 1,
   minMs: 2500,
   maxMs: 6000,
+  retired: true,
   description: "Two columns compared side by side (before/after, A vs B).",
   propsSchema: props,
   component: CompareSplit,

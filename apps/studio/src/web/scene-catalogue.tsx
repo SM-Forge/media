@@ -2,6 +2,7 @@ import {
   currentScenes,
   DEFAULT_BRAND_KIT,
   refOf,
+  sceneByRef,
   StoryboardVideo,
   type SceneDefinition,
 } from "@media/scenes";
@@ -10,6 +11,9 @@ import {
   type AvatarLook,
   type BrandKit,
   type ChannelAvatar,
+  type LibraryItem,
+  type LookName,
+  type Side,
 } from "@media/schema";
 import { Thumbnail } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
@@ -33,6 +37,9 @@ function Still({
   look = null,
   presenter = false,
   caption = "",
+  props = scene.defaultProps,
+  on,
+  atMs = scene.minMs,
 }: {
   scene: SceneDefinition;
   brandKit?: BrandKit | undefined;
@@ -41,8 +48,14 @@ function Still({
   presenter?: boolean;
   /** Words shown as a video's captions. */
   caption?: string;
+  /** What is in it, instead of its example. */
+  props?: unknown;
+  /** The look it is seen in; the channel's own colours without one. */
+  on?: { look: LookName; side: Side } | undefined;
+  /** The moment shown, in ms. */
+  atMs?: number;
 }) {
-  const frames = Math.round((scene.minMs / 1_000) * FPS);
+  const frames = Math.round((atMs / 1_000) * FPS);
   return (
     <Thumbnail
       component={StoryboardVideo}
@@ -54,7 +67,7 @@ function Still({
           width: 1080,
           height: 1920,
           fps: FPS,
-          audio: { assetId: "library", durationMs: scene.minMs },
+          audio: { assetId: "library", durationMs: atMs },
           captions: {
             style: brandKit.captionStyle,
             words: caption
@@ -63,7 +76,7 @@ function Still({
               .map((text, i) => ({
                 text,
                 startMs: 0,
-                endMs: scene.minMs,
+                endMs: atMs,
                 highlight: i === 0,
               })),
           },
@@ -72,10 +85,12 @@ function Still({
               id: "s1",
               scene: refOf(scene),
               startMs: 0,
-              endMs: scene.minMs,
-              props: scene.defaultProps as Record<string, unknown>,
+              endMs: atMs,
+              props,
+              ...(on && { side: on.side }),
             },
           ],
+          ...(on && { look: on.look }),
         },
         brandKit,
         avatar: look,
@@ -96,8 +111,6 @@ function Still({
   );
 }
 
-const latest = (key: string) => LATEST.find((s) => s.key === key)!;
-
 /** How a video of the channel looks: with its presenter if it has one. */
 export function BrandStill({
   brandKit,
@@ -110,7 +123,8 @@ export function BrandStill({
   useEffect(loadSceneFonts, []);
   return (
     <Still
-      scene={latest(avatar && !presenter ? "avatar-talk" : "title-card")}
+      scene={sceneByRef(avatar && !presenter ? "presenter@1" : "big-words@1")!}
+      on={{ look: "night", side: "dark" }}
       brandKit={brandKit}
       look={avatar?.look}
       presenter={presenter}
@@ -176,5 +190,61 @@ export function SceneCatalogue({
         from them; the text shown here is an example.
       </p>
     </>
+  );
+}
+
+/** What an approved video's drawing kept of itself (see the pipeline's `keepDrawings`). */
+interface DrawingMeta {
+  video?: string;
+  scene?: string;
+  props?: { brief?: string };
+  durationMs?: number;
+  look?: LookName;
+  side?: Side;
+}
+
+/** The drawings agents made for the videos the owner approved (FR-SB-6), as they end. */
+export function Drawings({
+  items,
+  onDelete,
+}: {
+  items: readonly LibraryItem[];
+  onDelete: (item: LibraryItem) => void;
+}) {
+  useEffect(loadSceneFonts, []);
+  return (
+    <ul className="scenes">
+      {items.map((i) => {
+        const { video, props, scene, durationMs, look, side } =
+          i.meta as DrawingMeta;
+        const drawn = sceneByRef(scene ?? "");
+        return (
+          <li key={i.id} className="scene-card">
+            <div className="scene-still">
+              {drawn && (
+                <Still
+                  scene={drawn}
+                  props={props}
+                  on={look && { look, side: side ?? "dark" }}
+                  atMs={durationMs ?? drawn.maxMs}
+                />
+              )}
+            </div>
+            <div className="scene-text">
+              <b>{video}</b>
+              <p>{props?.brief}</p>
+              <button
+                type="button"
+                className="btn ghost sm"
+                aria-label={`Delete ${i.key}, version ${i.version}`}
+                onClick={() => onDelete(i)}
+              >
+                Delete
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

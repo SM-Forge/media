@@ -1,8 +1,12 @@
 import {
+  sceneKey,
   ScriptInput,
   ScriptOutput,
+  StoryboardInput,
+  StoryboardOutput,
   VARIETY,
   type RecentScript,
+  type RecentStoryboard,
 } from "@media/schema";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { step, video } from "../db/schema.js";
@@ -20,17 +24,28 @@ function used(title: string, script: ScriptOutput): RecentScript {
   };
 }
 
-/** The latest script of each of the channel's other videos, newest video first (FR-SC-4). */
-export async function recentScripts(
+/** How a video looked, as the next ones must know it (FR-SB-7). */
+const looked = (
+  title: string,
+  { plan }: StoryboardOutput,
+): RecentStoryboard => ({
+  title,
+  ...(plan.look && { look: plan.look }),
+  scenes: plan.scenes.map((s) => sceneKey(s.scene)),
+});
+
+/** The latest output of a step in each of the channel's other videos, newest video first. */
+async function lastOutputs(
   tx: Tx,
   videoId: string,
-): Promise<RecentScript[]> {
+  kind: "script" | "storyboard",
+): Promise<{ title: string; output: unknown }[]> {
   const [own] = await tx
     .select({ channelId: video.channelId })
     .from(video)
     .where(eq(video.id, videoId));
   if (!own) return [];
-  const rows = await tx
+  return tx
     .selectDistinctOn([video.createdAt, video.id], {
       title: video.title,
       output: step.output,
@@ -41,28 +56,41 @@ export async function recentScripts(
       and(
         eq(video.channelId, own.channelId),
         ne(video.id, videoId),
-        eq(step.kind, "script"),
+        eq(step.kind, kind),
         isNotNull(step.output),
       ),
     )
     .orderBy(desc(video.createdAt), desc(video.id), desc(step.version))
     .limit(VARIETY.memory);
-  return rows.flatMap(({ title, output }) => {
-    const script = ScriptOutput.safeParse(output);
-    return script.success ? [used(title, script.data)] : [];
-  });
 }
 
 /**
- * The input a job starts with. A script's memory is read now and not when
- * the job was queued: scripts queued together must differ as well.
+ * The input a job starts with. The memory of a script or a storyboard is read
+ * now and not when the job was queued: those queued together must differ as well.
  */
 export async function inputAtStart(
   tx: Tx,
   row: Pick<StepRow, "kind" | "videoId" | "input">,
 ): Promise<unknown> {
-  if (row.kind !== "script") return row.input;
-  const input = ScriptInput.safeParse(row.input);
-  if (!input.success) return row.input;
-  return { ...input.data, recent: await recentScripts(tx, row.videoId) };
+  if (row.kind === "script") {
+    const input = ScriptInput.safeParse(row.input).data;
+    if (!input) return row.input;
+    const last = await lastOutputs(tx, row.videoId, "script");
+    const recent = last.flatMap(({ title, output }) => {
+      const script = ScriptOutput.safeParse(output).data;
+      return script ? [used(title, script)] : [];
+    });
+    return { ...input, recent };
+  }
+  if (row.kind === "storyboard") {
+    const input = StoryboardInput.safeParse(row.input).data;
+    if (!input) return row.input;
+    const last = await lastOutputs(tx, row.videoId, "storyboard");
+    const recent = last.flatMap(({ title, output }) => {
+      const board = StoryboardOutput.safeParse(output).data;
+      return board ? [looked(title, board)] : [];
+    });
+    return { ...input, recent };
+  }
+  return row.input;
 }

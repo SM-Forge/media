@@ -14,7 +14,7 @@ import { AREA, cue, SourceNote, Stamp, stamp, useTypeShadow } from "./type.js";
 const state = z.strictObject({
   name: text(16).describe("Before, 1919, The plan"),
   text: text(40).nullable().describe("large, where there is no picture"),
-  visual: visual.nullable().describe("the assetId of an image, or null"),
+  visual: visual.nullable().describe("an image"),
 });
 const props = z.strictObject({
   before: state,
@@ -190,7 +190,6 @@ export const beforeAfter = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 7000,
-  draft: true,
   description:
     "The same thing before and after: two real photos, or two short texts, and a bright edge that wipes one into the other on its word. For a repair, a change of mind, a place years later.",
   propsSchema: props,

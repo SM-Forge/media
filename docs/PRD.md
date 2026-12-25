@@ -90,7 +90,8 @@ for it where §6 says so; do not build for it.
   an item, a channel item overrides the global item with the same
   `(kind, key)`.
 - **FR-LIB-2** MUST: support these item kinds: `scene`, `font`, `icon`,
-  `music`, `sfx`, `caption_style`, `palette`, `prompt`.
+  `music`, `sfx`, `caption_style`, `palette`, `prompt`, `drawing` (added by a
+  finished video, FR-SB-6).
 - **FR-LIB-3** MUST: record `source` and `licence` for every non-code item.
   MUST reject `music`, `sfx` and `font` items whose licence does not allow
   commercial use.
@@ -201,8 +202,7 @@ for it where §6 says so; do not build for it.
   ad-hoc scene code during a video run.
 
 The rules below come from step 4 of the quality pass (#134, approved by the
-owner on 2026-12-25). The scenes they need are drafts until the storyboard
-agent is taught them (V12-25 and the parts after it).
+owner on 2026-12-25; V12-25 to V12-28).
 
 - **FR-SB-3** MUST: start a scene on a spoken word, and land what is in it (a
   number, a line, a photo, a highlight) on a spoken word. The word is the
@@ -223,6 +223,23 @@ agent is taught them (V12-25 and the parts after it).
     drawing and corrects it once.
   - The plan names the scene that takes its place. A drawing that fails, for
     whatever reason, is replaced by it, and the video goes on.
+  - When the owner approves the finished video, its drawings join the
+    channel's library.
+- **FR-SB-7** MUST: let the agent choose the scenes by itself, and check its
+  choice instead of trusting it.
+  - It sees the research's pictures before it places a label, a focus or a
+    highlight on them.
+  - The Studio checks: something changes at least every 1.5 s, unless the shot
+    moves by itself; what lands is seen before the cut; the same scene comes at
+    most twice; every number on screen is in the script or in the research;
+    a quote is somebody's exact words.
+  - It looks at stills of its own plan once and corrects it.
+  - It knows the look and the scenes of the channel's last videos. A video
+    never takes the look of the last two, nor opens like the last one, nor
+    shares more than three of its scenes (photos, clips and pages do not
+    count). The owner's comment on a new version wins over this.
+  - When the real voice leaves a scene no time, the scenes around it take its
+    place, and the preview says so. The first and the last scene always stay.
 
 ### 3.7 Voice — Release v1
 

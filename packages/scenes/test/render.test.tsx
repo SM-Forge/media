@@ -102,7 +102,7 @@ describe.each(SCENES.map((s) => [refOf(s), s] as const))("%s", (_ref, s) => {
       const el = await render(s, frame, DEFAULT_BRAND_KIT);
       expect(el.querySelectorAll("*").length).toBeGreaterThan(3);
       // V12-25: what a scene shows may wait for its word.
-      if (frame === last || !s.draft)
+      if (frame === last || s.retired)
         expect(el.textContent?.length ?? 0).toBeGreaterThan(0);
     },
   );

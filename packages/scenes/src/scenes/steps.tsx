@@ -243,7 +243,6 @@ export const steps = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 10_000,
-  draft: true,
   description:
     "Two to five steps on their words: a list that stacks up, the one being said lit and the ones before ticked; or a countdown, one at a time, with the best last.",
   propsSchema: props,

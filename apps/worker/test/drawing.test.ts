@@ -1,12 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  ClaudeCliRunner,
-  type AgentRunner,
-  type AgentTask,
-  type Exec,
-} from "@media/agents";
+import type { Exec } from "@media/agents";
 import { DEFAULT_BRAND_KIT, resolveScene } from "@media/scenes";
 import {
   StoryboardInput,
@@ -26,10 +21,8 @@ import {
 import {
   correctionPrompt,
   drawingPrompt,
-  figuresOf,
   guessedWords,
   JobFailure,
-  storyboardHandler,
   withDrawings,
   type DrawingReport,
   type DrawingTools,
@@ -37,7 +30,7 @@ import {
   type StillsRequest,
   type StudioClient,
 } from "../src/index.js";
-import { claudeReplay, fixture } from "./helpers.js";
+import { artist, fixture, type Answer } from "./helpers.js";
 
 // V12-27 (FR-SB-6): the agent draws, looks at its own drawing and corrects it
 // once; whatever goes wrong, the scene planned instead takes its place.
@@ -97,25 +90,6 @@ const drawing = (over: Partial<Drawing> = {}, shapes = 60): Drawing => ({
   camera: [],
   ...over,
 });
-
-type Answer = Drawing | "limit" | Error;
-/** An agent that gives these answers, one after the other. */
-function artist(...answers: Answer[]) {
-  const tasks: AgentTask<unknown>[] = [];
-  const runner: AgentRunner = {
-    id: "claude-cli",
-    run: async (task) => {
-      tasks.push(task as AgentTask<unknown>);
-      const answer = answers[tasks.length - 1];
-      if (answer instanceof Error) throw answer;
-      if (answer === "limit")
-        return { ok: false, reason: "usage_limit", agent: "claude-cli" };
-      const output = task.outputSchema.parse(answer);
-      return { ok: true, output, agent: "claude-cli", durationMs: 1 };
-    },
-  };
-  return { runners: { "claude-cli": runner }, tasks };
-}
 
 function studio(over: Partial<DrawingTools> = {}) {
   const pictures: StillsRequest[] = [];
@@ -309,32 +283,6 @@ test("a cancelled job stops: nothing takes the place", async () => {
   const a = artist(new Error("killed"));
   stop.abort(new JobFailure("error", "cancelled"));
   await expect(make(a, studio(), stop.signal)).rejects.toThrow("cancelled");
-});
-
-test("the storyboard job leaves a plan without drawings alone", async () => {
-  const plain = await fixture("storyboard/plan");
-  const s = studio();
-  const { output } = await storyboardHandler(
-    { "claude-cli": new ClaudeCliRunner(claudeReplay(plain)) },
-    s.tools,
-  )(
-    {
-      id: "6f1c1b7e-0000-4000-8000-000000000021",
-      kind: "storyboard",
-      stepId: "6f1c1b7e-0000-4000-8000-000000000022",
-      stepVersion: 1,
-      attempt: 1,
-      input,
-    },
-    context(),
-  );
-  expect(output).toEqual(plain);
-  expect(s.pictures).toEqual([]);
-});
-
-test("the numbers a drawing may write are the script's, in figures or in letters", () => {
-  const f = figuresOf("In 1996, seventy-two of 2,300 clocks at two.");
-  expect([...f].sort()).toEqual(["1996", "2", "2300", "72"]);
 });
 
 test("the guessed words fill the time of the scene", () => {

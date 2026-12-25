@@ -20,7 +20,12 @@ export {
   type ProcessRequest,
   type ProcessResult,
 } from "./process.js";
-export type { AgentResult, AgentRunner, AgentTask } from "./types.js";
+export type {
+  AgentResult,
+  AgentRunner,
+  AgentTask,
+  AgentUsage,
+} from "./types.js";
 export {
   USAGE_LIMIT_PATTERNS,
   detectUsageLimit,

@@ -7,6 +7,17 @@ import { createContext, useContext, type ReactNode } from "react";
 export const PRESENTER_HEIGHT = 660;
 /** The captions' bottom edge, from the frame's bottom, with a presenter. */
 export const PRESENTER_CAPTION_BOTTOM = 640;
+/**
+ * V12-28: the window the scenes of a look play in, in px of the frame. `from`:
+ * the first line of the scene in it, under the edge that apps cover.
+ */
+export const PRESENTER_WINDOW = {
+  left: 140,
+  top: 200,
+  width: 800,
+  height: 930,
+  from: 225,
+} as const;
 /** Room for two caption lines above that. */
 const CAPTION_BAND = 260;
 const TOP = 220;

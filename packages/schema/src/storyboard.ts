@@ -73,6 +73,14 @@ export interface SceneBounds {
   propsSchema: z.ZodType;
   /** "avatar": the scene draws the channel's avatar (FR-AV-2). */
   requires?: "avatar";
+  /** It shows real things: a photo, a clip, a page (FR-SB-7). */
+  real?: true;
+  /** It moves by itself all the time, so it needs no word to change on (FR-SB-7). */
+  moves?: true;
+  /** Nothing is on screen until its first cue (FR-SB-7). */
+  bare?: true;
+  /** What valid props can still get wrong: told to the agent, never a reason not to play (FR-SB-7). */
+  untrue?(props: unknown): string | undefined;
 }
 export type SceneResolver = (ref: string) => SceneBounds | undefined;
 

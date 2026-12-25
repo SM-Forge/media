@@ -14,8 +14,10 @@ import { COUNTRIES } from "../src/countries.js";
 import { GLYPH_NAMES, GLYPHS } from "../src/glyphs.js";
 import {
   DEFAULT_BRAND_KIT,
+  catalogueForAgent,
   sceneByRef,
   StoryboardVideo,
+  resolveScene,
 } from "../src/index.js";
 import { spokenTimes } from "../src/time.js";
 
@@ -148,8 +150,10 @@ describe.each(REFS)("%s", (ref) => {
     const marks = el.querySelectorAll("svg path").length;
     expect((el.textContent ?? "").length + marks).toBeGreaterThan(1);
   });
-  test("is a draft: no agent is offered it yet", () => {
-    expect(sceneByRef(ref)?.draft).toBe(true);
+  test("is offered to agents (V12-28)", () => {
+    expect(
+      catalogueForAgent(undefined, { avatar: true }).map((c) => c.scene),
+    ).toContain(ref);
   });
 });
 
@@ -240,4 +244,20 @@ test("the map has the countries the world counts, each with a place on land", ()
 
 test("every small shape is drawn", () => {
   for (const name of GLYPH_NAMES) expect(GLYPHS[name]).toMatch(/^[Mm]/);
+});
+
+test("a grid cannot change more parts than it has (V12-28)", () => {
+  const { untrue } = resolveScene("grid@1")!;
+  const change = (parts: number, how: string) => ({
+    parts,
+    how,
+    title: null,
+    on: null,
+  });
+  const of = (...changes: object[]) =>
+    untrue!({ columns: 8, rows: 1, changes });
+  expect(of(change(1, "light"), change(7, "fade"))).toBeUndefined();
+  expect(of(change(8, "light"), change(7, "fade"))).toContain(
+    "take 15 parts and it has 8",
+  );
 });

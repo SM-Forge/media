@@ -192,7 +192,7 @@ function Headlines() {
 /** V12-25: each side of each look, with the new captions and big type. */
 function Looks() {
   return LOOK_IDS.map((id) => {
-    const { look, side } = lookOf(id);
+    const { look, side, presenter } = lookOf(id);
     return (
       <Composition
         key={id}
@@ -228,6 +228,7 @@ function Looks() {
             ],
           },
           brandKit: DEFAULT_BRAND_KIT,
+          ...(presenter && { presenter, avatar: LOOK }),
           audioSrc: null,
           zone: { top: 260, bottom: 420, left: 90, right: 150 },
         }}

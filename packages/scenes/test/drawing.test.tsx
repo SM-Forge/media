@@ -271,15 +271,9 @@ describe("the scene", () => {
   });
 
   test("an agent is asked for the brief, never for the drawing", () => {
-    expect(catalogueForAgent().some((c) => c.scene === "drawing@1")).toBe(
-      false,
-    );
-    const ready = { ...scene };
-    delete ready.draft;
-    const [entry] = catalogueForAgent([ready]);
-    expect(
-      Object.keys((entry!.props as { properties: object }).properties),
-    ).toEqual(["brief", "instead"]);
+    const entry = catalogueForAgent().find((c) => c.scene === "drawing@1")!;
+    expect(entry.props).toMatch(/^\{brief: text≤500 .*, instead\?: \{scene/);
+    expect(entry.props).not.toContain("svg");
     expect(SCENES).toContain(scene);
   });
 });

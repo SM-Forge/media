@@ -40,13 +40,13 @@ const props = z.strictObject({
   from: year
     .nullable()
     .describe("years: the year they start rolling from, today's to go back"),
-  note: text(28).nullable().describe("a few words under it: Around lunchtime"),
-  on: cue,
-  backdrop: z
-    .string()
-    .min(1)
+  note: text(28)
     .nullable()
-    .describe("the assetId of an image behind it, or null"),
+    .describe(
+      "a few words under it: Around lunchtime; there is no room for a label then",
+    ),
+  on: cue,
+  backdrop: z.string().min(1).nullable().describe("an image behind it"),
   label,
   stamp,
 });
@@ -357,7 +357,6 @@ export const date = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 6000,
-  draft: true,
   description:
     "When it happened: a calendar whose pages tear off until the day, or years that roll back (or on) to the right one, landing on the word that says it.",
   propsSchema: props,

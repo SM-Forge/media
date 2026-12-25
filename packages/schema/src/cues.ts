@@ -52,7 +52,12 @@ export function propsNamed(props: unknown, key: string): string[] {
   );
 }
 
+/** The keys of a scene's props that hold the word something waits for. */
+export const CUE_KEYS = ["on", "leaves", "arrives"] as const;
+export const cuesOf = (props: unknown): string[] =>
+  CUE_KEYS.flatMap((key) => propsNamed(props, key));
+
 /** The keys of a scene's props that name a visual: `backdrop` is one behind the words. */
-const VISUAL_KEYS = ["visual", "backdrop"] as const;
+export const VISUAL_KEYS = ["visual", "backdrop"] as const;
 export const shownBy = (props: unknown): string[] =>
   VISUAL_KEYS.flatMap((key) => propsNamed(props, key));

@@ -4,10 +4,12 @@ import { storyboardIssues, type Storyboard } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import {
   catalogueForAgent,
+  completeProps,
   refOf,
   resolveScene,
   sceneByRef,
   SCENES,
+  SHARED_PROPS,
 } from "../src/index.js";
 
 // TRD TS-2: every scene meets the contract of TRD §4.4.
@@ -43,50 +45,93 @@ test("scene references are unique and resolve", () => {
   expect(resolveScene("nope@1")).toBeUndefined();
 });
 
-test("the catalogue gives agents refs, bounds and JSON Schema, never code", () => {
+test("the catalogue gives agents the scenes of today, in short, never code", () => {
   const catalogue = catalogueForAgent();
+  const offered = catalogue.map((c) => c.scene);
   // Avatar scenes only for a channel with an avatar (FR-AV-2).
-  expect(catalogue.map((c) => c.scene)).toEqual(
-    SCENES.filter((s) => s.requires !== "avatar" && !s.draft).map(refOf),
+  expect(offered).toEqual(
+    SCENES.filter(
+      (s) =>
+        s.requires !== "avatar" && !s.retired && refOf(s) !== "big-number@1",
+    ).map(refOf),
   );
-  // V12-25: a draft is in the library, but no agent is offered it, and the
-  // version before it stays the one they get.
-  expect(SCENES.filter((s) => s.draft).map(refOf)).toContain("big-number@2");
-  expect(catalogue.map((c) => c.scene)).toContain("big-number@1");
-  expect(catalogue.map((c) => c.scene)).not.toContain("avatar-talk@2");
-  // With an avatar: the latest version of each scene. avatar-talk@1 stays
-  // in the library, so the videos that use it still render, but is not offered.
-  const withAvatar = catalogueForAgent(undefined, { avatar: true }).map(
-    (c) => c.scene,
-  );
-  expect(withAvatar).toEqual(
-    SCENES.filter((s) => !s.draft)
-      .map(refOf)
-      .filter((r) => r !== "avatar-talk@1"),
-  );
-  expect(withAvatar).toContain("avatar-talk@2");
-  expect(sceneByRef("avatar-talk@1")).toBeDefined();
+  // V12-28: newer scenes do their work; they stay for the videos that use them.
+  for (const old of [
+    "compare-split",
+    "bullet-list",
+    "cta-end",
+    "avatar-talk",
+  ]) {
+    expect(offered.join()).not.toContain(old);
+    expect(sceneByRef(`${old}@1`)?.retired).toBe(true);
+  }
+  expect(offered).toContain("big-number@2");
+  expect(sceneByRef("big-number@1")).toBeDefined();
+  const withAvatar = catalogueForAgent(undefined, { avatar: true });
+  expect(withAvatar.map((c) => c.scene)).toContain("presenter@1");
+  // The owner approved 28 scenes (V12-25).
+  expect(withAvatar).toHaveLength(28);
   // A presenter on screen for the whole video replaces the avatar scenes (V11-02e).
   expect(
-    catalogueForAgent(undefined, { avatar: true, presenter: true }).map(
-      (c) => c.scene,
-    ),
-  ).toEqual(catalogue.map((c) => c.scene));
-  for (const entry of catalogue) {
+    catalogueForAgent(undefined, { avatar: true, presenter: true }),
+  ).toEqual(catalogue);
+  for (const entry of withAvatar) {
     expect(Object.keys(entry).sort()).toEqual([
       "description",
       "maxMs",
       "minMs",
+      "moves",
       "props",
       "scene",
     ]);
-    expect(entry.props).toMatchObject({ type: "object" });
+    expect(entry.props).toMatch(/^\{.+\}$/);
     expect(JSON.stringify(entry)).not.toMatch(/function|=>|useBrand/);
   }
-  const title = catalogue.find((c) => c.scene === "title-card@1")!;
-  expect(title.props).toMatchObject({
-    additionalProperties: false,
-    required: ["title", "subtitle"],
+  // Short enough to go with every run (V12-28).
+  expect(JSON.stringify(withAvatar).length).toBeLessThan(18_000);
+});
+
+describe("props in short (V12-28)", () => {
+  const props = (ref: string) =>
+    catalogueForAgent(undefined, { avatar: true }).find((c) => c.scene === ref)!
+      .props;
+
+  test("say what may be left out, the limits, and the shared types by name", () => {
+    expect(props("silence@1")).toBe(
+      "{text: text≤60 (the few words that matter, from the script), on?: Word}",
+    );
+    expect(props("photo@1")).toContain("visual: Visual");
+    expect(props("photo@1")).toContain(
+      'focus?: {box: Box, on?: Word, how: "light"|"circle"|"zoom"}',
+    );
+    expect(props("photo@1")).toContain("label?: Label, stamp?: Stamp}");
+    expect(props("journey@1")).toContain("leaves?: Word, arrives?: Word");
+    expect(props("crowd@1")).toContain("marks: integer 5–1000");
+    expect(props("crowd@1")).toContain("mark: Icon");
+    expect(SHARED_PROPS.Icon).toContain("person");
+  });
+
+  test("what an agent leaves out comes back as null, in the lists and in a drawing's other scene too", () => {
+    expect(completeProps("silence@1", { text: "Nobody came." })).toEqual({
+      text: "Nobody came.",
+      on: null,
+    });
+    const chain = completeProps("chain@1", {
+      links: [{ text: "Rain" }, { text: "Flood", on: "flood" }],
+      end: "alarm",
+    });
+    expect(resolveScene("chain@1")!.propsSchema.safeParse(chain).success).toBe(
+      true,
+    );
+    const drawing = completeProps("drawing@1", {
+      brief: "The inside of a lock while its key turns",
+      instead: { scene: "silence@1", props: { text: "It turns." } },
+    });
+    expect(drawing).toMatchObject({ instead: { props: { on: null } } });
+    // Nothing is made up: what must be there stays missing, and is refused.
+    expect(completeProps("silence@1", {})).toEqual({ on: null });
+    expect(completeProps("nope@1", { a: 1 })).toEqual({ a: 1 });
+    expect(completeProps("silence@1", undefined)).toBeUndefined();
   });
 });
 

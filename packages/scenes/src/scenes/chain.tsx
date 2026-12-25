@@ -14,7 +14,7 @@ const props = z.strictObject({
       z.strictObject({
         text: text(34),
         icon: glyph.nullable(),
-        visual: visual.nullable().describe("the assetId of an image, or null"),
+        visual: visual.nullable().describe("an image"),
         on: cue,
       }),
     )
@@ -178,7 +178,6 @@ export const chain = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 9000,
-  draft: true,
   description:
     "Two to four links: each one causes the next, and lands on its word with an arrow from the one before. For a cause and what followed, a plan that went wrong, a reaction.",
   propsSchema: props,

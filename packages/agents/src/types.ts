@@ -32,8 +32,22 @@ export interface AgentTask<T> {
   onActivity?: ((activity: AgentActivity) => void) | undefined;
 }
 
+/** What a run took from the subscription's limits, as its CLI counts it. */
+export interface AgentUsage {
+  /** Tokens read, without those the CLI had cached. */
+  input: number;
+  cached: number;
+  output: number;
+}
+
 export type AgentResult<T> =
-  | { ok: true; output: T; agent: AgentId; durationMs: number }
+  | {
+      ok: true;
+      output: T;
+      agent: AgentId;
+      durationMs: number;
+      usage?: AgentUsage;
+    }
   | { ok: false; reason: "usage_limit"; agent: AgentId; resetsAt?: string }
   | {
       ok: false;

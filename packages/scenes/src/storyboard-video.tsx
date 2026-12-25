@@ -5,20 +5,22 @@ import {
   type SafeZone,
   type Storyboard,
 } from "@media/schema";
-import { useMemo, type FC } from "react";
+import { useMemo, type FC, type ReactNode } from "react";
 import { AbsoluteFill, Html5Audio, Sequence, useCurrentFrame } from "remotion";
 import { Avatar, AvatarProvider, SceneStart } from "./avatar/avatar.js";
 import { cuesFromWords } from "./avatar/mouth.js";
-import { BrandProvider } from "./brand.js";
+import { BrandProvider, fade } from "./brand.js";
 import { Captions } from "./captions.js";
 import { sceneByRef } from "./catalogue.js";
+import { Ground } from "./finish.js";
 import {
   LayoutProvider,
   PRESENTER_CAPTION_BOTTOM,
   PRESENTER_HEIGHT,
+  PRESENTER_WINDOW,
 } from "./layout.js";
 import { LookCaptions } from "./look-captions.js";
-import { LookProvider } from "./look.js";
+import { LookProvider, useLook } from "./look.js";
 import { cueTime, SceneTimeProvider } from "./time.js";
 import { Entrance, OVERLAP_MS, transitions } from "./transitions.js";
 import { VisualsProvider, type SceneVisual } from "./visuals.js";
@@ -79,7 +81,8 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
       ? { ...zone, bottom: Math.max(zone.bottom, PRESENTER_CAPTION_BOTTOM) }
       : zone;
   const scenes = (
-    <LayoutProvider presenter={withPresenter} headline={headline}>
+    // With a look, a presenter stands in front of the shots' own window.
+    <LayoutProvider presenter={withPresenter && !look} headline={headline}>
       {storyboard.scenes.map((s, i) => {
         const scene = sceneByRef(s.scene);
         if (!scene) return null; // refused before it gets here (storyboardIssues)
@@ -116,9 +119,17 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
                 sober={sober}
                 kit={brandKit}
               >
-                <Entrance into={into[i]!} way={i % 2 ? 1 : -1}>
-                  {shot}
-                </Entrance>
+                {withPresenter ? (
+                  <PresenterWindow>
+                    <Entrance into={into[i]!} way={i % 2 ? 1 : -1}>
+                      {shot}
+                    </Entrance>
+                  </PresenterWindow>
+                ) : (
+                  <Entrance into={into[i]!} way={i % 2 ? 1 : -1}>
+                    {shot}
+                  </Entrance>
+                )}
               </LookProvider>
             ) : (
               shot
@@ -178,6 +189,48 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
     </BrandProvider>
   );
 };
+
+/**
+ * V12-28: with a presenter on screen for the whole video, a scene that fills
+ * the frame plays in a window above it, whole but for its empty edges, on the
+ * ground of its own side.
+ */
+function PresenterWindow({ children }: { children: ReactNode }) {
+  const { ink } = useLook();
+  const { left, top, width, height, from } = PRESENTER_WINDOW;
+  const scale = width / 1080;
+  return (
+    <AbsoluteFill>
+      <Ground />
+      <div
+        data-presenter-window=""
+        style={{
+          position: "absolute",
+          left,
+          top,
+          width,
+          height,
+          overflow: "hidden",
+          borderRadius: 44,
+          boxShadow: `0 40px 90px ${fade("black", 45)}, 0 0 0 6px ${fade(ink, 22)}`,
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            top: -from * scale,
+            width: 1080,
+            height: 1920,
+            transform: `scale(${scale})`,
+            transformOrigin: "0 0",
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+}
 
 /** Captions in the tone of the scene under them, silent while it says the same in large. */
 function CaptionsOnLook({

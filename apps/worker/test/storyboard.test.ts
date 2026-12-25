@@ -1,55 +1,85 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ClaudeCliRunner } from "@media/agents";
-import { catalogueForAgent, resolveScene } from "@media/scenes";
+import type { Exec } from "@media/agents";
+import {
+  catalogueForAgent,
+  DEFAULT_BRAND_KIT,
+  resolveScene,
+} from "@media/scenes";
 import {
   planIssues,
+  StoryboardInput,
   StoryboardOutput,
   type ClaimedJob,
-  type ScriptOutput,
-  type StoryboardInput,
+  type JobProgress,
+  type StoryboardAnswer,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
-  JobFailure,
-  STORYBOARD_TIMEOUT_MS,
   createHandlers,
+  measured,
+  STORYBOARD_RUNS,
+  STORYBOARD_TIMEOUT_MS,
   storyboardHandler,
   storyboardPrompt,
   withLastFailure,
+  type DrawingTools,
   type JobContext,
+  type JobFailure,
+  type RunReport,
+  type StillsRequest,
   type StudioClient,
 } from "../src/index.js";
-import { claudeReplay, fixture } from "./helpers.js";
+import { artist, fixture, type Answer } from "./helpers.js";
 
-// V1-16: the storyboard plan (ADR-M10) uses library scenes only, within
-// their bounds and with valid props; an invalid plan fails the attempt, and
-// the next attempt is told why.
+// V12-28 (FR-SB-7): the agent says which scene comes on which word, is held to
+// the rules, looks at stills of its plan once and corrects it. The answers are
+// a recorded run on the test script.
 
-const CHANNEL = "6f1c1b7e-0000-4000-8000-0000000000c1";
-let script: ScriptOutput;
+let input: StoryboardInput;
 let workdir: string;
+let recorded: StoryboardAnswer[];
 beforeAll(async () => {
-  script = (await fixture("script/en-script")) as ScriptOutput;
+  input = StoryboardInput.parse({
+    channelId: "6f1c1b7e-0000-4000-8000-0000000000c1",
+    language: "en",
+    script: await fixture("script/en-script"),
+    styleMd: "",
+    captionStyle: "pop",
+    agentOrder: ["claude-cli"],
+    comment: null,
+    brandKit: DEFAULT_BRAND_KIT,
+  });
+  recorded = (await fixture("storyboard/answers")) as StoryboardAnswer[];
   workdir = await mkdtemp(join(tmpdir(), "storyboard-job-"));
 });
 afterAll(() => rm(workdir, { recursive: true, force: true }));
 
-const input = (over: Partial<StoryboardInput> = {}): StoryboardInput => ({
-  channelId: CHANNEL,
-  language: "en",
-  script,
-  styleMd: "",
-  captionStyle: "pop",
-  agentOrder: ["claude-cli"],
-  avatar: false,
-  presenter: false,
-  visuals: [],
-  facts: [],
-  comment: null,
+const PHOTO = "6f1c1b7e-0000-4000-8000-0000000000b1";
+const CLIP = "6f1c1b7e-0000-4000-8000-0000000000b2";
+const LOGO = "6f1c1b7e-0000-4000-8000-0000000000b3";
+const visual = (assetId: string, kind: string, over: object = {}) => ({
+  kind,
+  assetId,
+  shows: `the ${kind}`,
+  source: "https://example.com/a",
+  licence: "CC0",
+  credit: null,
+  width: 1200,
+  height: 1600,
   ...over,
 });
+const withPictures = () =>
+  StoryboardInput.parse({
+    ...input,
+    visuals: [
+      visual(PHOTO, "image"),
+      visual(CLIP, "video", { durationMs: 12_000 }),
+      visual(LOGO, "logo"),
+    ],
+  });
+
 const job = (payload: unknown, lastFailure?: string): ClaimedJob => ({
   id: "6f1c1b7e-0000-4000-8000-000000000021",
   kind: "storyboard",
@@ -59,184 +89,312 @@ const job = (payload: unknown, lastFailure?: string): ClaimedJob => ({
   input: payload,
   ...(lastFailure ? { lastFailure } : {}),
 });
-const ctx = (): JobContext => ({
-  workdir,
-  runtime: "linux-cpu",
-  signal: new AbortController().signal,
-  report: () => {},
-  studio: {} as StudioClient,
-});
 
-async function run(output: unknown, claimed: ClaimedJob) {
-  const exec = claudeReplay(output);
-  const result = await storyboardHandler({
-    "claude-cli": new ClaudeCliRunner(exec),
-  })(claimed, ctx()).then(
-    (r) => ({ ok: true as const, r }),
-    (e: unknown) => ({ ok: false as const, e: e as JobFailure }),
-  );
-  return { result, exec };
+function studio(over: Partial<DrawingTools> = {}) {
+  const stills: StillsRequest[] = [];
+  const ffmpeg: string[][] = [];
+  const exec: Exec = async (r) => {
+    ffmpeg.push(r.args);
+    return { code: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1 };
+  };
+  const tools: DrawingTools = {
+    exec,
+    stills: async (r) => void stills.push(r),
+    ...over,
+  };
+  return { tools, stills, ffmpeg };
 }
 
-describe("storyboard job (FR-SB-1, FR-SB-2)", () => {
-  test("a plan of library scenes that follows the script comes back, with its scene request", async () => {
-    const expected = await fixture("storyboard/plan");
-    const { result, exec } = await run(expected, job(input()));
-    expect(result.ok && result.r).toEqual({ output: expected, assetIds: [] });
-    const out = StoryboardOutput.parse(expected);
-    expect(planIssues(out, input(), resolveScene)).toEqual([]);
-    expect(out.sceneRequests).toHaveLength(1);
-    const call = exec.calls[0]!;
-    expect(call.timeoutMs).toBe(STORYBOARD_TIMEOUT_MS);
-    expect(call.args[call.args.indexOf("--tools") + 1]).toBe("");
+async function run(
+  answers: Answer[],
+  {
+    payload = input as unknown,
+    lastFailure,
+    s,
+    signal = new AbortController().signal,
+    download = async () => new Uint8Array([1, 2, 3]),
+  }: {
+    payload?: unknown;
+    lastFailure?: string;
+    s?: ReturnType<typeof studio>;
+    signal?: AbortSignal;
+    download?: () => Promise<Uint8Array>;
+  } = {},
+) {
+  const a = artist(...answers);
+  const phases: JobProgress["phase"][] = [];
+  const ctx: JobContext = {
+    workdir,
+    runtime: "linux-cpu",
+    signal,
+    report: ({ phase }) => {
+      if (phases.at(-1) !== phase) phases.push(phase);
+    },
+    studio: {
+      assetUrl: async (id: string) => `https://studio.test/${id}`,
+      download,
+    } as unknown as StudioClient,
+  };
+  const result = await storyboardHandler(a.runners, s?.tools)(
+    job(payload, lastFailure),
+    ctx,
+  ).then(
+    ({ output }) => ({ output: output as StoryboardOutput, why: undefined }),
+    (e: JobFailure) => ({ output: undefined, why: e }),
+  );
+  return { ...result, tasks: a.tasks, prompt: a.tasks[0]?.prompt, phases };
+}
+/** The recorded plan, with one thing changed. */
+const changed = (change: (a: StoryboardAnswer) => void): StoryboardAnswer => {
+  const copy = structuredClone(recorded[2]!);
+  change(copy);
+  return copy;
+};
+
+describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
+  test("a recorded run: planned, seen, corrected twice", async () => {
+    const s = studio();
+    const { output, tasks, phases } = await run(recorded, { s });
+    expect(tasks).toHaveLength(3);
+    expect(StoryboardOutput.safeParse(output).error).toBeUndefined();
+    expect(planIssues(output!, input, resolveScene)).toEqual([]);
+    expect(output!.plan.look).toBe("bold");
+    expect(output!.plan.scenes.map((x) => x.scene)).toEqual(
+      recorded[2]!.scenes.map((x) => x.scene),
+    );
+
+    const [first, second, third] = tasks;
+    expect(first!.timeoutMs).toBe(STORYBOARD_TIMEOUT_MS);
+    expect(first!.web).toBeUndefined();
+    expect(first!.images).toEqual([]);
     // The catalogue, never the code (TRD §4.4).
-    expect(call.stdin).toContain('"scene": "code-snippet@1"');
-    expect(call.stdin).not.toContain("useCurrentFrame");
-    // No avatar: its scenes are not offered (FR-AV-2).
-    expect(call.stdin).not.toContain("avatar-talk@");
+    expect(first!.prompt).toContain("code-snippet@1 (");
+    expect(first!.prompt).not.toContain("useCurrentFrame");
+    // Once, it sees two moments of each scene, and hears what breaks a rule.
+    const board = s.stills[0]!;
+    expect(s.stills).toHaveLength(1);
+    expect(board.frames).toHaveLength(24);
+    expect(board.scale).toBe(0.34);
+    expect(second!.images).toHaveLength(2);
+    expect(second!.prompt).toContain(second!.images![0]!);
+    expect(second!.prompt).toContain("shows the number 6");
+    expect(second!.prompt).toContain(JSON.stringify(recorded[0]));
+    // The last run is about the problems only.
+    expect(third!.images).toEqual([]);
+    expect(third!.prompt).toContain("Change only what these problems need");
+    expect(phases).toEqual(["working", "reviewing"]);
   });
 
-  test("the answer's format names the props of every scene offered, so Codex takes it", async () => {
-    const { exec } = await run(await fixture("storyboard/plan"), job(input()));
-    const { args } = exec.calls[0]!;
-    const format = JSON.parse(args[args.indexOf("--json-schema") + 1]!);
-    expect(
-      format.properties.plan.properties.scenes.items.properties.props.anyOf,
-    ).toHaveLength(catalogueForAgent().length);
+  test("without a worker that draws, it is still held to the rules", async () => {
+    const { output, tasks } = await run(recorded);
+    expect(output).toBeDefined();
+    expect(tasks).toHaveLength(3);
+    expect(tasks[1]!.images).toEqual([]);
+    expect(tasks[1]!.prompt).not.toContain("Read them first");
   });
 
-  test("a channel with an avatar is offered its scenes (FR-AV-2, V11-02c)", async () => {
-    const { exec } = await run(
-      await fixture("storyboard/plan"),
-      job(input({ avatar: true })),
-    );
-    const prompt = exec.calls[0]!.stdin;
-    // The latest version only (V11-02d): @1 let the captions cover the mouth.
-    expect(prompt).toContain('"scene": "avatar-talk@2"');
-    expect(prompt).not.toContain("avatar-talk@1");
-    expect(prompt).toContain("The channel has an avatar, its presenter");
-  });
-
-  test("with a presenter for the whole video, no avatar scenes (V11-02e)", async () => {
-    const { exec } = await run(
-      await fixture("storyboard/plan"),
-      job(input({ avatar: true, presenter: true })),
-    );
-    const prompt = exec.calls[0]!.stdin;
-    expect(prompt).not.toContain("avatar-talk@");
-    expect(prompt).toContain("presenter is on screen for the whole video");
-    expect(prompt).not.toContain("The channel has an avatar, its presenter");
-    // V11-02f: a pose and an expression for every scene, from the lists.
-    expect(prompt).toContain(
-      "Give every scene `presenter: {pose, expression}`",
-    );
-    expect(prompt).toContain("point-content, present, hands-up");
-    expect(prompt).toContain("neutral, smile, excited, thinking");
-  });
-
-  test("without a presenter on screen, the prompt asks for no pose (V11-02f)", async () => {
-    const { exec } = await run(
-      await fixture("storyboard/plan"),
-      job(input({ avatar: true })),
-    );
-    expect(exec.calls[0]!.stdin).not.toContain("presenter: {pose");
-  });
-
-  test("the CLI's schema asks for a pose only with a presenter, and never for music (V11-02f fix)", async () => {
-    // Strict structured output requires every property it is given.
-    type Schema = {
-      properties: {
-        plan: {
-          properties: Record<string, unknown> & {
-            scenes: { items: { properties: object; required: string[] } };
-          };
-          required: string[];
-        };
-      };
-    };
-    const schemaFor = async (over: Partial<StoryboardInput>) => {
-      const posed = (await fixture("storyboard/plan")) as StoryboardOutput;
-      if (over.presenter)
-        for (const s of posed.plan.scenes)
-          s.presenter = { pose: "present", expression: "smile" };
-      const { result, exec } = await run(posed, job(input(over)));
-      expect(result.ok).toBe(true);
-      const args = exec.calls[0]!.args;
-      return JSON.parse(args[args.indexOf("--json-schema") + 1]!) as Schema;
-    };
-    const none = (await schemaFor({ avatar: true })).properties.plan;
-    expect(Object.keys(none.properties.scenes.items.properties)).not.toContain(
-      "presenter",
-    );
-    expect(none.required).not.toContain("music");
-    const posed = (await schemaFor({ avatar: true, presenter: true }))
-      .properties.plan;
-    expect(posed.properties.scenes.items.required).toContain("presenter");
-    expect(Object.keys(posed.properties)).not.toContain("music");
-  });
-
-  for (const [name, message] of [
-    ["unknown-scene", "uses terminal-graph@1, which is not in the library"],
-    ["out-of-bounds", "lasts 1000 ms, allowed 3000–6000 ms"],
-    ["missing-section", "no scene covers section 5 (outcome)"],
-  ] as const)
-    test(`${name}: invalid output`, async () => {
-      const { result } = await run(
-        await fixture(`storyboard/${name}`),
-        job(input()),
-      );
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.e.reason).toBe("invalid_output");
-        expect(result.e.message).toContain(message);
-      }
+  test("when its stills cannot be made, the rules are enough", async () => {
+    const s = studio({
+      stills: async () => Promise.reject(new Error("no browser")),
     });
+    const { output, tasks } = await run([recorded[2]!, recorded[2]!], { s });
+    expect(output).toBeDefined();
+    expect(tasks.at(-1)!.images).toEqual([]);
+  });
 
-  test("invalid props are invalid output", async () => {
-    const plan = structuredClone(
-      (await fixture("storyboard/plan")) as StoryboardOutput,
+  test.each<[string, (a: StoryboardAnswer) => void, string]>([
+    [
+      "a scene that does not exist",
+      (a) => (a.scenes[1]!.scene = "terminal-graph@1"),
+      "terminal-graph@1, which is not in the library",
+    ],
+    [
+      "a section without a scene",
+      (a) => (a.scenes = a.scenes.filter((x) => x.section !== 5)),
+      "no scene covers section 5 (outcome)",
+    ],
+    [
+      "props of another scene",
+      (a) => (a.scenes[0]!.props = '{"words":42}'),
+      "big-words@1) props are invalid",
+    ],
+    [
+      "a number nobody said",
+      (a) =>
+        (a.scenes[0]!.props = a.scenes[0]!.props.replace(
+          "Less typing",
+          "77 fewer",
+        )),
+      "the number 77",
+    ],
+  ])("%s, answered every time: invalid output", async (_, change, message) => {
+    const bad = changed(change);
+    const { why, tasks } = await run(Array(STORYBOARD_RUNS).fill(bad));
+    expect(tasks).toHaveLength(STORYBOARD_RUNS);
+    expect(why!.reason).toBe("invalid_output");
+    expect(why!.message).toContain(message);
+    expect(tasks[1]!.prompt).toContain(message);
+  });
+
+  test("a correction that broke something never takes the place of what worked", async () => {
+    const bad = changed((a) => (a.scenes[1]!.scene = "nope@1"));
+    const { output } = await run([recorded[1]!, bad, bad, bad, bad]);
+    expect(output!.plan.scenes.map((x) => x.scene)).toEqual(
+      recorded[1]!.scenes.map((x) => x.scene),
     );
-    plan.plan.scenes[0]!.props = { words: 42 };
-    const { result } = await run(plan, job(input()));
-    expect(result.ok).toBe(false);
-    if (!result.ok)
-      expect(result.e.message).toContain("kinetic-text@1) props are invalid");
+  });
+
+  test("a limit during the last corrections keeps the plan, before them it waits", async () => {
+    const s = studio();
+    const kept = await run([recorded[0]!, recorded[1]!, "limit"], { s });
+    expect(kept.tasks).toHaveLength(3);
+    expect(kept.output!.plan.scenes.map((x) => x.scene)).toEqual(
+      recorded[1]!.scenes.map((x) => x.scene),
+    );
+    const { why } = await run([recorded[1]!, "limit"], { s: studio() });
+    expect(why!.reason).toBe("usage_limit");
+  });
+
+  test("what the look made better is not lost for a slip on the way", async () => {
+    const bad = changed((a) => (a.scenes[1]!.scene = "nope@1"));
+    const slip = changed((a) => (a.scenes[0]!.props = '{"words":42}'));
+    const s = studio();
+    const { output, tasks } = await run(
+      [bad, bad, recorded[0]!, slip, recorded[2]!],
+      { s },
+    );
+    // Looked at as soon as it could be drawn, and corrected after that.
+    expect(tasks[3]!.images).toHaveLength(2);
+    expect(output!.plan.scenes.map((x) => x.scene)).toEqual(
+      recorded[2]!.scenes.map((x) => x.scene),
+    );
+  });
+
+  test("a cancelled job stops while its stills are made", async () => {
+    const stop = new AbortController();
+    const s = studio({
+      stills: async () => {
+        stop.abort(new Error("cancelled"));
+        throw new Error("killed");
+      },
+    });
+    const { why } = await run(recorded, { s, signal: stop.signal });
+    expect(why!.message).toBe("cancelled");
   });
 
   test("on a retry the agent is told why the previous answer was refused", async () => {
-    const expected = await fixture("storyboard/plan");
-    const { exec } = await run(
-      expected,
-      job(input(), "scene s10 (bullet-list@1) lasts 1000 ms"),
-    );
-    expect(exec.calls[0]!.stdin).toContain(
-      "Your previous answer was refused for this reason; fix it:\nscene s10 (bullet-list@1) lasts 1000 ms",
+    const { prompt } = await run(recorded, { lastFailure: "s10 is unknown" });
+    expect(prompt).toContain(
+      "Your previous answer was refused for this reason; fix it:\ns10 is unknown",
     );
   });
 
   test("invalid input fails before any agent runs", async () => {
-    const { result, exec } = await run({}, job({ script: "none" }));
-    expect(result.ok).toBe(false);
-    if (!result.ok)
-      expect(result.e.message).toMatch(/^invalid storyboard input/);
-    expect(exec.calls).toHaveLength(0);
+    const { why, tasks } = await run([], { payload: { script: "none" } });
+    expect(why!.message).toMatch(/^invalid storyboard input/);
+    expect(tasks).toHaveLength(0);
+  });
+});
+
+describe("the research's pictures", () => {
+  test("are files the agent opens, a clip as its moments, a logo as its name", async () => {
+    const s = studio();
+    const { tasks, prompt, phases } = await run(recorded, {
+      payload: withPictures(),
+      s,
+    });
+    expect(phases[0]).toBe("collecting");
+    const [photo, clip, ...rest] = tasks[0]!.images!;
+    expect(rest).toEqual([]);
+    expect(prompt).toContain(
+      `v1: the image (image, 1200×1600). Picture: ${photo}.`,
+    );
+    expect(prompt).toContain(`Picture: ${clip}, its frames at 0.0, 2.0, 4.0`);
+    expect(prompt).toContain("v3: the logo (logo).");
+    expect(s.ffmpeg[0]!.join(" ")).toContain("drawgrid");
+    expect([...(await readFile(photo!.replace(".jpg", ".raw")))]).toEqual([
+      1, 2, 3,
+    ]);
+    // It keeps them in front of it while it corrects.
+    expect(tasks[1]!.images!.slice(0, 2)).toEqual([photo, clip]);
+  });
+
+  test("one that cannot be had is only described", async () => {
+    const { prompt, tasks } = await run(recorded, {
+      payload: withPictures(),
+      s: studio(),
+      download: async () => Promise.reject(new Error("gone")),
+    });
+    expect(tasks[0]!.images).toEqual([]);
+    expect(prompt).toContain("v1: the image (image, 1200×1600).\n");
+    expect(prompt).not.toContain("Read every picture file");
   });
 });
 
 describe("storyboard prompt", () => {
-  test("sections with their estimates, the catalogue, the channel's values, STYLE.md and the comment", () => {
-    const text = storyboardPrompt(
-      input({ styleMd: "Cut every 2 s.", comment: "More code on screen." }),
-      catalogueForAgent(),
-    );
-    expect(text).toContain('"kind": "context"');
-    expect(text).toContain('"estimatedMs": 12400');
-    expect(text).toContain(`\`plan.channelId\` is "${CHANNEL}"`);
-    expect(text).toContain('`plan.captions.style` is "pop"');
-    expect(text).toContain('"scene": "cta-end@1"');
+  const about = (over: Partial<StoryboardInput> = {}) =>
+    storyboardPrompt({ ...input, ...over }, catalogueForAgent());
+
+  test("the script with its seconds, the scenes, STYLE.md and the comment", () => {
+    const text = about({
+      styleMd: "Cut every 2 s.",
+      comment: "More code on screen.",
+      facts: ["Git is from 2005."],
+    });
+    expect(text).toContain("0 hook: Three(0.0) aliases,(");
+    expect(text).toMatch(/It ends at \d\d\.\d s\./);
+    expect(text).toContain("ending@1 (");
     expect(text).toContain("Cut every 2 s.");
+    expect(text).toContain("- Git is from 2005.");
     expect(text).toContain("More code on screen.");
-    expect(storyboardPrompt(input(), [])).not.toContain("STYLE.md");
+    expect(about()).not.toContain("style guide");
+    expect(about()).toContain("The research found no visuals");
+  });
+
+  test("the scenes that were replaced are no longer offered", () => {
+    for (const old of [
+      "avatar-talk",
+      "bullet-list",
+      "compare-split",
+      "cta-end",
+      "icon-callout",
+      "kinetic-text",
+      "title-card",
+    ])
+      expect(about()).not.toContain(`${old}@`);
+  });
+
+  test("the last videos: what this one leaves alone, unless the owner comments", () => {
+    const recent: StoryboardInput["recent"] = [
+      { title: "One", look: "print", scenes: ["clip", "chain"] },
+      { title: "Two", look: "bold", scenes: ["photo"] },
+    ];
+    const text = about({ recent });
+    expect(text).toContain("- One: print; clip, chain");
+    expect(text).toContain("Do not open with `clip` again");
+    expect(text).not.toContain("- print: ");
+    expect(text).not.toContain("- bold: ");
+    expect(text).toContain("- night: ");
+    const asked = about({ recent, comment: "Like the last one." });
+    expect(asked).toContain("- print: ");
+    expect(asked).not.toContain("Do not open with");
+  });
+
+  test("the presenter: none, for a moment, or for the whole video (FR-AV-2)", () => {
+    const offered = (avatar: boolean, presenter: boolean) =>
+      storyboardPrompt(
+        { ...input, avatar, presenter },
+        catalogueForAgent(undefined, { avatar, presenter }),
+      );
+    expect(offered(false, false)).not.toContain("presenter@1 (");
+    expect(offered(true, false)).toContain("presenter@1 (");
+    expect(offered(true, false)).toContain("The channel has a presenter.");
+    expect(offered(true, false)).not.toContain("presenter: {pose");
+    const whole = offered(true, true);
+    expect(whole).not.toContain("presenter@1 (");
+    expect(whole).toContain("on screen for the whole video");
+    expect(whole).toContain("Give every scene `presenter: {pose, expression}`");
+    expect(whole).toContain("neutral, smile, excited, thinking");
   });
 
   test("withLastFailure leaves a first attempt's prompt alone", () => {
@@ -250,4 +408,32 @@ describe("storyboard prompt", () => {
       "storyboard",
     ]);
   });
+});
+
+test("each run says what it took of the limits", async () => {
+  const said: RunReport[] = [];
+  const usage = { input: 10, cached: 5, output: 3 };
+  const answers = [
+    { ok: true, output: {}, agent: "claude-cli", durationMs: 1, usage },
+    { ok: false, reason: "usage_limit", agent: "claude-cli" },
+  ] as const;
+  let turn = 0;
+  const runners = measured(
+    {
+      "claude-cli": {
+        id: "claude-cli",
+        run: async () => answers[turn++] as never,
+      },
+    },
+    (r) => said.push(r),
+  );
+  const task = { kind: "storyboard" } as Parameters<
+    NonNullable<(typeof runners)["claude-cli"]>["run"]
+  >[0];
+  await runners["claude-cli"]!.run(task);
+  await runners["claude-cli"]!.run(task);
+  expect(said).toEqual([
+    { kind: "storyboard", agent: "claude-cli", ok: true, seconds: 0, usage },
+    { kind: "storyboard", agent: "claude-cli", ok: false, seconds: 0 },
+  ]);
 });

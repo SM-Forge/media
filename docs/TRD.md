@@ -263,11 +263,6 @@ Every scene exports:
 - **Scenes that show real things (V12-25, FR-SB-3 to FR-SB-5):** `photo@1`,
   `clip@1`, `page@1`, `photo-cards@1`, `big-number@2`, `big-words@1`,
   `date@1` and `silence@1`.
-  - They are `draft: true`: in the library, so a storyboard can name them, but
-    not in the agent's catalogue nor in the Studio's Library, where the version
-    before stays current (`currentScenes`). `storyboardAgentOutputFor` leaves
-    out the plan's new fields for the same reason. A presenter for the whole
-    video is not laid out with them yet.
   - **Cues.** A prop named `on` is a word of the script (`"burst"`,
     `"the #2"`), at any depth. `findCue` finds it in the caption words, so the
     plan is still made before the voice (ADR-M10). `planIssues` refuses a cue
@@ -295,10 +290,11 @@ Every scene exports:
   `crowd@1`, `timeline@1`, `journey@1`, `map@1`, `chain@1`, `grid@1`,
   `before-after@1`, `versus@1`, `steps@1`, `labels@1`, `conversation@1`,
   `app-screen@1`, `quote@1`, `presenter@1` (requires the avatar) and
-  `ending@1`. Drafts too, with the same cues, looks and finish.
+  `ending@1`. The same cues, looks and finish.
   - They are new keys, not new versions of `compare-split`, `bullet-list`,
     `cta-end` and `avatar-talk`: their props say something else. Those four
-    stop being offered when the drafts are.
+    are `retired` since V12-28, like `title-card`, `kinetic-text` and
+    `icon-callout`: they still render, and nobody is offered them.
   - **Map.** `src/countries.ts` is made by `scripts/map.mjs` from Natural Earth
     1:50m (public domain), so no video waits for a map service. Borders,
     disputed ones included, are drawn as that dataset draws them.
@@ -310,7 +306,7 @@ Every scene exports:
   - With a look, `Stage` (terminal, logo, code) draws its content larger, under
     the same slow camera. Without one, nothing changes.
 - **Drawings (V12-27, FR-SB-6, [ADR-M14](adr/0014-drawings-are-data.md)):**
-  `drawing@1`, a draft too.
+  `drawing@1`.
   - `svg.ts` in the schema is the only reader of an agent's SVG; `drawing.ts`
     holds the shape and `checkDrawing`. The scene's props refuse a drawing
     that has anything left to refuse.
@@ -325,8 +321,30 @@ Every scene exports:
     and checks again against `DRAWING_BAR`. The word times are guesses from
     the script then, since the voice comes later (ADR-M10). The worker's log
     says how each one went and how long it took.
-- An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
-  never the source code, and only the latest version of each scene. Older
+  - `pipeline/drawings.ts` in the Studio adds them to the channel's library
+    when `final` is approved, with the props that play them.
+- **The agent chooses the scenes (V12-28, FR-SB-7).**
+  - **The answer** (`storyboard-answer.ts`) is short: a look, and per scene its
+    section, the word it starts on, its side and its props. The props are JSON
+    written as text, so the format stays small and closed whatever the number
+    of scenes, and Codex takes it. Pictures are named `v1`, `v2`.
+    `readStoryboard` fills in the rest and gives the plan, what is `broken`
+    (it cannot be shown so) and what is `weak` (worth another try).
+  - **The guess.** `guessedTake` times the script before there is a voice,
+    from the length of its words and its pauses. The rules are checked by
+    composing the plan on it: `paceIssues`, `varietyIssues`, `truthIssues`.
+  - **What a scene says about itself:** `real` (shows the research's
+    pictures), `moves` (needs no word to change on), `bare` (empty until its
+    first word).
+  - **On the real voice** `composeStoryboard` drops a scene that is left no
+    time (`leftOut`, never the first or the last) and holds a cut until what
+    landed last was seen (`LANDED_MS`).
+  - **A presenter for the whole video:** with a look, the scenes play full
+    size inside a window above the presenter (`PresenterWindow`).
+- An agent gets the catalogue `{key@version, description, bounds, props}`, with
+  the props as a short signature (`signatureOf`, `text≤22`, `a?` for optional)
+  and not as JSON Schema: 28 scenes in about 16 KB. Never the source code, and
+  only the latest version of each scene that is not retired. Older
   versions stay in the library so the videos that use them still render
   (ADR-M3).
 - **Avatar scenes (V11-02a, FR-AV-2)** declare `requires: "avatar"`. The
@@ -380,11 +398,10 @@ Every scene exports:
   screen. `composeStoryboard` turns them into the Storyboard's
   `presenterBeats`, one at each scene's start, and only the presenter acts
   them out. Avatar scenes keep a still avatar. The agent's own schema
-  (`storyboardAgentOutputFor`) has `presenter` on every scene only with a
+  (`storyboardAnswerFor`) has `presenter` on every scene only with a
   presenter, and no `music`: the CLIs' strict structured output requires
   every property it is given, so an optional field would always be filled.
-  It also names the props of every scene offered: Codex refuses a schema with
-  a field of no type. A test holds every agent job's schema to these rules
+  Codex also refuses a schema with a field of no type. A test holds every agent job's schema to these rules
   (`answer-formats.test.ts`), because recorded answers never meet them.
 - **The rich style (V11-02f):** `AvatarLook.style` is `flat` (or absent, as
   in looks stored before) or `rich`. Rich adds, all in the look's colours:
@@ -526,16 +543,16 @@ Every scene exports:
 
 ## 7. Worker pipeline per job kind
 
-| Job kind            | Does                                                                                                                                                                                                                                                                                                                                                                                   | Output                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                                                                                                                                             | Brief, with source URLs                                                                      |
-| `script`            | AgentRunner, no tools, with the families of `stories.ts` (story shapes, hooks, endings) and what the channel's last videos used. The Studio reads that memory from their latest scripts when the job starts, not when it is queued, so scripts queued together differ too (PRD FR-SC-4). The CTA keyword is used only for an `offer` ending, which needs the owner's comment (FR-SC-5) | Script plus 2–3 hooks, with its story, the kind of each hook and its ending                  |
-| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md; then two runs for each drawing the plan asks for (FR-SB-6)                                                                                                                                                                                                                                                                         | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
-| `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b)                                                                                                                   | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
-| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                        | MP4 asset                                                                                    |
-| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                             | Zip asset                                                                                    |
-| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                                                                                                                                            | Topic list                                                                                   |
-| `style` (v1.2)      | FFmpeg and whisper.cpp measure each reference video, then AgentRunner writes the rules from the measures and contact sheets                                                                                                                                                                                                                                                            | A style guide, and what each reference measured                                              |
+| Job kind            | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Output                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                                                                                                                                                                                                                                             | Brief, with source URLs                                                                      |
+| `script`            | AgentRunner, no tools, with the families of `stories.ts` (story shapes, hooks, endings) and what the channel's last videos used. The Studio reads that memory from their latest scripts when the job starts, not when it is queued, so scripts queued together differ too (PRD FR-SC-4). The CTA keyword is used only for an `offer` ending, which needs the owner's comment (FR-SC-5)                                                                                                 | Script plus 2–3 hooks, with its story, the kind of each hook and its ending                  |
+| `storyboard`        | AgentRunner, with the scene catalogue, STYLE.md, the research's pictures (lines on every tenth, to place things) and the look and scenes of the channel's last videos, read when the job starts. The plan is checked on a guess of the voice, the agent looks at stills of it once, and corrects it: 5 runs at most, mostly 3, and the last plan that breaks no rule is kept (FR-SB-7). Then two runs for each drawing it asks for (FR-SB-6). The worker's log says what each run used | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
+| `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b)                                                                                                                                                                                                                   | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
+| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                                                                                                                        | MP4 asset                                                                                    |
+| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                                                                                                                             | Zip asset                                                                                    |
+| `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                                                                                                                                                                                                                                            | Topic list                                                                                   |
+| `style` (v1.2)      | FFmpeg and whisper.cpp measure each reference video, then AgentRunner writes the rules from the measures and contact sheets                                                                                                                                                                                                                                                                                                                                                            | A style guide, and what each reference measured                                              |
 
 Every job runs in its own temporary working directory, deleted afterwards.
 

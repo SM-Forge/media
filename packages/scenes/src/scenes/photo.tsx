@@ -30,7 +30,7 @@ import {
 } from "./type.js";
 
 const props = z.strictObject({
-  visual: z.string().min(1).describe("the assetId of an image"),
+  visual: z.string().min(1).describe("an image"),
   cutout: z
     .boolean()
     .describe(
@@ -235,7 +235,7 @@ export const photo = defineScene({
   version: 1,
   minMs: 1000,
   maxMs: 8000,
-  draft: true,
+  real: true,
   description:
     "A real photo that fills the frame on a dark side, or lies on the ground as a print on a light side. The camera moves over it and can go to one detail on a word: `light` dims the rest, `circle` draws around it, `zoom` goes close. Real pictures carry a video: use them first.",
   propsSchema: props,

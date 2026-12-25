@@ -1,6 +1,7 @@
 import { homedir, tmpdir } from "node:os";
 import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
+import { measured } from "./agent.js";
 import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
@@ -19,10 +20,13 @@ import { photographer } from "./visuals/page.js";
 import { PublicWeb } from "./visuals/web.js";
 import { Worker } from "./worker.js";
 
-const runners = {
-  "claude-cli": new ClaudeCliRunner(),
-  "codex-cli": new CodexCliRunner(),
-};
+const runners = measured(
+  {
+    "claude-cli": new ClaudeCliRunner(),
+    "codex-cli": new CodexCliRunner(),
+  },
+  ({ usage, ...run }) => jsonLog("info", "agent run", { ...run, ...usage }),
+);
 
 // `style`: STYLE.md from local reference videos (FR-CH-3), then exit.
 if (process.argv[2] === "style") {

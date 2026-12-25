@@ -23,14 +23,14 @@ import {
 } from "./type.js";
 
 const props = z.strictObject({
-  visual: z.string().min(1).describe("the assetId of a video"),
+  visual: z.string().min(1).describe("a video"),
   startMs: z
     .number()
     .int()
     .min(0)
     .describe("where in the clip to start: at the moment worth seeing"),
   crop: PictureBox.nullable().describe(
-    "the part of the clip to keep, from 0 to 1 of its sides: without its black bars, for example; null: all of it",
+    "the part of the clip to keep, from 0 to 1 of its sides: without its black bars, for example; left out: all of it",
   ),
   title: z.strictObject({ text: text(26), on: cue }).nullable(),
   label,
@@ -214,7 +214,8 @@ export const clip = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 10_000,
-  draft: true,
+  real: true,
+  moves: true,
   description:
     "Real footage, without its sound: the thing itself, moving. As large as the file allows. Start it at the moment worth seeing.",
   propsSchema: props,
