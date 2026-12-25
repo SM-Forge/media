@@ -37,7 +37,12 @@ owner.
   may also open the public pages the research names and download images and
   videos from them (V12-22), within the owner's limits of 2026-12-24: public
   addresses only, never a private network; images, videos and page pictures
-  only, with a size limit; a fresh, empty browser each time, with no account.
+  only, with a size limit; a fresh, empty browser each time, with no account;
+  worker code may also search Wikimedia Commons for a sound effect its library
+  lacks, and download it (V12-33): public addresses only, no account, sound
+  files only, with a size limit, and only under a licence the source itself
+  states and that allows commercial use without share-alike (public domain,
+  CC0, CC BY). One the owner does not approve is deleted.
   Everything else processes trusted inputs only. Until CP-1, use the stand-ins: MinIO,
   dev defaults, stock voices, the sandbox channel, recorded fixtures.
 
