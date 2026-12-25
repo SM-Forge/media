@@ -426,7 +426,9 @@ export function VoiceFields({
   draft,
   set,
   own,
-}: Pick<PartProps, "draft" | "set"> & {
+}: {
+  draft: Pick<ChannelDraft, "language" | "voice" | "voiceVersionId">;
+  set: (voice: Pick<ChannelDraft, "voice" | "voiceVersionId">) => void;
   /** The voice the channel had, when it was tuned or cloned but never saved. */
   own?: VoiceConfig | undefined;
 }) {

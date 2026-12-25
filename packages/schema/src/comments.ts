@@ -73,6 +73,13 @@ const READERS: readonly StepKind[] = [
 export const readsComments = (kind: StepKind): boolean =>
   READERS.includes(kind);
 
+/**
+ * The steps an agent makes: it reads what the owner asks for when one is made
+ * again (FR-PL-3). The voice and the render have no agent to read it.
+ */
+export const hasAgent = (kind: StepKind): boolean =>
+  kind === "publish_pack" || readsComments(kind);
+
 /** `0:07.4` */
 export function timecode(ms: number): string {
   const tenths = Math.floor(ms / 100);

@@ -178,6 +178,7 @@ The owner's side of the same facts:
 | `POST /api/notifications/clear`                    | Body `{upTo}`: every one up to that id leaves the centre, not the activity log. Answers the centre with `clearedAt`                                                                                      |
 | `POST /api/notifications/restore`                  | Body `{clearedAt}`: undoes that clear                                                                                                                                                                    |
 | `PUT /api/videos/:id/modes/:kind`                  | The video's own mode for one of its steps, started or not; `null` falls back to the channel's default (§6)                                                                                               |
+| `PUT /api/videos/:id/voice`                        | `{choice}`: `{versionId}` of a saved voice, `{libraryVoice}`, or `null` for the channel's (FR-VO-11). A voice step that runs with another voice starts again (§6)                                        |
 | `PUT /api/library/sounds/ban`                      | `{about, banned}`: a recording the owner never wants to hear again (FR-SD-4), or that taken back; `about` is what a preview says of it                                                                   |
 | `POST /api/steps/:id/comments`                     | A comment at a time of a preview or a final (FR-PL-9): `{atMs, text, context}`; `context` is the scene and the words the player had there. Answers with the video, as do the next two                    |
 | `PATCH /api/comments/:id`                          | `{text?, resolved?}`                                                                                                                                                                                     |
@@ -446,7 +447,7 @@ Every scene exports:
 | `channel`           | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null` (a copy of the approved `avatar_version`), `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `sample bool`, `archived_at` |
 | `avatar_version`    | `id`, `channel_id`, `version`, `avatar jsonb`, `approved_at null` (the latest one is in use), `created_at`. Unique on `(channel_id, version)`                                                                                                                                                                                                                                        |
 | `library_item`      | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                                                                                |
-| `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `created_at`                                                                                                                                                                                                                                     |
+| `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `voice jsonb null` and `voice_version_id null` (a voice of its own, FR-VO-11), `created_at`                                                                                                                                                      |
 | `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                                                                                  |
 | `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted)                                                                                                                                                                                                                                     |
 | `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                                                                                                                                            |
@@ -506,13 +507,13 @@ Every scene exports:
 | `paused_usage_limit`            | resetsAt reached                             | `running`                    |
 | `running`, `paused_usage_limit` | owner cancels                                | `failed`, reason `cancelled` |
 | `waiting_owner`                 | approve or edit                              | `approved`                   |
-| `waiting_owner`                 | regenerate (comment)                         | `pending` (new version)      |
+| `waiting_owner`                 | regenerate                                   | `pending` (new version)      |
 | `waiting_owner`                 | reject                                       | video becomes `rejected`     |
 | `failed`                        | owner retries                                | `pending`                    |
 | `failed`                        | reject (the owner discards the video)        | video becomes `rejected`     |
 | `approved`                      | an upstream step gets a new approved version | `stale`, then `pending`      |
 | `approved`                      | owner revises: edit (video in progress)      | `approved` (new version)     |
-| `approved`                      | owner revises: regenerate (comment)          | `pending` (new version)      |
+| `approved`                      | owner revises: regenerate                    | `pending` (new version)      |
 
 - Revising an approved step is how a step gets a new approved version once
   later steps exist (FR-PL-6). A stale step re-runs when the pipeline reaches
@@ -534,6 +535,15 @@ Every scene exports:
   exhaustively.
 - Retries: 2 automatic retries with exponential backoff, then `failed`. A
   cancelled job is not retried; the owner's retry starts a new version.
+- The input of a retry or a `regenerate` is built anew, from the video and the
+  channel as they are now and the same approved steps (V12-34). A retry keeps
+  the `comment` of the version before.
+- The voice (FR-VO-11): `video.voice`, or the channel's. Choosing another one
+  while the step runs cancels its job and starts a new version; otherwise the
+  choice only counts for the next version. Made again in the same voice, a take
+  gets the next `seed` when the voice has one (`voiceAgain`), as the same seed
+  gives the same take. A saved voice cannot be deleted while a video in
+  progress uses it.
 - A failure that cannot fix itself has a `cause` and is not retried:
   `app_folder` (the worker cannot read the app's folder), `bad_input` (the input
   does not fit its schema), `worker_setup` (the worker misses a handler or a
@@ -543,7 +553,7 @@ Every scene exports:
 - `topic` is the only gate with no job. The `preview` job names the storyboard
   and voice versions the browser composes (ADR-M10) and places the sound
   effects on them (§7, ADR-M15). A preview from before V12-31 has none; it
-  still plays and renders, and cannot be regenerated.
+  still plays and renders, and gets them when it is regenerated.
 
 ## 7. Worker pipeline per job kind
 

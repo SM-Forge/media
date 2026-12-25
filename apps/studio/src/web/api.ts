@@ -60,6 +60,7 @@ import {
   type VoiceCreate,
   type VoiceSampleCreate,
   type VoiceTakeCreate,
+  type VideoVoiceChoice,
 } from "@media/schema";
 import { createContext, useContext } from "react";
 
@@ -171,6 +172,11 @@ export interface StudioApi {
     videoId: string,
     kind: StepKind,
     mode: Mode | null,
+  ): Promise<VideoDetail>;
+  /** The video's own voice; null: the channel's (FR-VO-11). */
+  setVoice(
+    videoId: string,
+    choice: VideoVoiceChoice | null,
   ): Promise<VideoDetail>;
   /** Titles, topics and script lines with every word of `q` (FR-UI-6). */
   search(q: string): Promise<SearchResults>;
@@ -513,6 +519,12 @@ export function createApi(
         `/api/videos/${encodeURIComponent(videoId)}/modes/${kind}`,
         VideoDetail,
         send("PUT", { mode }),
+      ),
+    setVoice: (videoId, choice) =>
+      json(
+        `/api/videos/${encodeURIComponent(videoId)}/voice`,
+        VideoDetail,
+        send("PUT", { choice }),
       ),
     topics: (channelId) =>
       json(

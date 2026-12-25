@@ -6,7 +6,7 @@ import {
   VideoDetail,
   type StepKind,
 } from "@media/schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../src/index.js";
@@ -301,7 +301,7 @@ describe("timecoded comments (FR-PL-9)", () => {
     expect(input.comment).not.toContain("previous version (JSON)");
   });
 
-  test("a step whose agent reads no comments, or a video with none open, still needs one", async () => {
+  test("a step with an agent and no open comment needs one; the voice has no agent to read any (FR-VO-11)", async () => {
     const { id, preview } = await previewed();
     const regenerate = async (kind: StepKind) =>
       send("POST", `/api/steps/${latest(await detail(id), kind).id}/gate`, {
@@ -314,11 +314,9 @@ describe("timecoded comments (FR-PL-9)", () => {
       "a regeneration needs a comment",
     ]);
     await comment(preview, 5_000, "Too loud");
-    expect((await regenerate("voice")).statusCode).toBe(422);
-    const [row] = await db()
-      .select()
-      .from(step)
-      .where(and(eq(step.videoId, id), eq(step.kind, "voice")));
-    expect(row!.version).toBe(1);
+    expect((await regenerate("voice")).statusCode).toBe(200);
+    const voice = latest(await detail(id), "voice");
+    expect([voice.version, voice.comment]).toEqual([2, null]);
+    expect(voice.input).toMatchObject({ comment: null });
   });
 });

@@ -13,10 +13,8 @@ import {
   type StoryboardOutput,
   STORIES,
   type TopicOutput,
-  libraryVoice,
   VISUAL_KEYS,
   VOICE_TARGETS,
-  type VoiceConfig,
   VoiceInput,
   type VoiceOutput,
   timecode,
@@ -28,6 +26,7 @@ import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useMedia, type Playback } from "./playback.js";
+import { useVoiceName } from "./video-voice.js";
 import { LeftOut, VisualGrid } from "./visuals.js";
 import { placed, Scrub, Transport, Words, type Segment } from "./player.js";
 
@@ -524,11 +523,6 @@ export function StoryboardView({
 
 /* ── Voice ── */
 
-export const voiceName = (voice: VoiceConfig) =>
-  voice.source === "clone"
-    ? "A cloned voice"
-    : `AI voice, ${libraryVoice(voice.voice)?.name ?? voice.voice}`;
-
 /** The take: listen, follow its words (FR-VO-5), read its measurements (FR-VO-2). */
 export function VoiceView({
   take,
@@ -542,6 +536,7 @@ export function VoiceView({
   const url = useAssetUrl(take.audioAssetId);
   const media = useMedia(playback, take.durationMs);
   const asked = VoiceInput.safeParse(input).data;
+  const nameOf = useVoiceName();
   const words = take.words.map((w) => ({
     startMs: w.startMs,
     endMs: w.endMs,
@@ -570,7 +565,12 @@ export function VoiceView({
       <Facts
         rows={[
           ...(asked
-            ? [["Voice", voiceName(asked.voice)] as [string, ReactNode]]
+            ? [
+                ["Voice", nameOf(asked.voice, asked.language)] as [
+                  string,
+                  ReactNode,
+                ],
+              ]
             : []),
           ["Length", seconds(take.durationMs)],
           [

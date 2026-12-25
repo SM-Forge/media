@@ -3,6 +3,7 @@ import {
   commentContext,
   CommentCreate,
   CommentUpdate,
+  hasAgent,
   isCommentable,
   readsComments,
   agentAnswer,
@@ -215,4 +216,14 @@ describe("timecoded comments (FR-PL-9)", () => {
         }),
       ).not.toContain("previous version (JSON)");
   });
+});
+
+test("only a step an agent makes has someone to read what the owner asks for (FR-PL-3)", () => {
+  expect(STEP_KINDS.filter(hasAgent)).toEqual([
+    "research",
+    "script",
+    "storyboard",
+    "preview",
+    "publish_pack",
+  ]);
 });

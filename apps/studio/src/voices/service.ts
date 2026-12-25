@@ -28,6 +28,7 @@ import type { Db } from "../db/client.js";
 import {
   asset,
   channel,
+  video,
   voice,
   voiceTake,
   voiceVersion,
@@ -157,7 +158,7 @@ export class VoiceService {
     return this.one(id);
   }
 
-  /** Deletes a voice no channel uses, with its versions. Its samples stay. */
+  /** Deletes a voice no channel and no video in progress uses, with its versions. Its samples stay. */
   async remove(id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       const row = await lockVoice(tx, id);
@@ -170,6 +171,18 @@ export class VoiceService {
       if (users.length > 0)
         throw new ConflictError(
           `the voice is used by ${users.map((u) => u.name).join(", ")}: give them another voice first`,
+        );
+      const videos = await tx
+        .select({ title: video.title })
+        .from(video)
+        .innerJoin(voiceVersion, eq(voiceVersion.id, video.voiceVersionId))
+        .where(
+          and(eq(voiceVersion.voiceId, id), eq(video.status, "in_progress")),
+        )
+        .orderBy(asc(video.title));
+      if (videos.length > 0)
+        throw new ConflictError(
+          `the voice speaks in ${videos.map((v) => `“${v.title}”`).join(", ")}: give that video another voice first`,
         );
       await tx.delete(voice).where(eq(voice.id, id));
       await ownerDid(tx, "voice_deleted", { name: row.name });

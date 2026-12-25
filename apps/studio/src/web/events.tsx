@@ -44,6 +44,7 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   voice_deleted: "mic",
   voice_assigned: "mic",
   voice_test_done: "mic",
+  video_voice_changed: "mic",
   library_item_added: "layers",
   library_item_deleted: "layers",
   sound_banned: "volume",
@@ -119,6 +120,10 @@ export function sentence(e: StudioEvent): string {
       return `The ${step} failed${why}`;
     case "step_mode_changed":
       return `You set the ${step} to ${data.mode ?? "the channel's own mode"}`;
+    case "video_voice_changed":
+      return data.name
+        ? `You gave this video the voice ${name}${data.version ? `, version ${data.version}` : ""}`
+        : "You gave this video its channel's voice";
     case "usage_limit":
     case "scan_paused":
       return `The ${step} is paused${data.retryAt ? ` until ${moment(data.retryAt)}` : ""}: ${FAILURE_LABELS.usage_limit}`;

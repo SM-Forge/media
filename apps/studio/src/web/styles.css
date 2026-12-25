@@ -1077,6 +1077,21 @@ td:last-child:has(.btn) {
   padding: 12px 18px;
   border-top: 1px solid var(--line);
 }
+.voice-choice {
+  width: 680px;
+}
+/* The voices scroll; the button and what it does stay in sight. */
+.voice-choice .modal-body {
+  min-height: 0;
+  overflow: auto;
+}
+.voice-choice .modal-foot {
+  flex: none;
+  align-items: center;
+}
+.voice-choice .gate-note p {
+  margin: 0;
+}
 .confirm {
   width: 440px;
 }
@@ -1663,6 +1678,11 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   margin: 0;
   color: var(--fg-2);
   text-align: right;
+}
+.rail-foot dd > :is(small, button) {
+  display: block;
+  margin: 2px 0 0 auto;
+  font-size: inherit;
 }
 
 .stage {
