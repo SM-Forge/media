@@ -1,5 +1,6 @@
 import {
   readsComments,
+  agentAnswer,
   revisionComment,
   STEP_KINDS,
   STEP_OUTPUTS,
@@ -133,7 +134,11 @@ export class PipelineService {
             comment,
             withComment(
               row.input,
-              revisionComment({ comment, open, previous: row.output }),
+              revisionComment({
+                comment,
+                open,
+                previous: agentAnswer(row.kind, row.output),
+              }),
             ),
           );
           await record("step_regenerated", row.version + 1);

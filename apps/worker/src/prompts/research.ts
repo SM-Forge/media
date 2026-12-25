@@ -64,7 +64,7 @@ export function researchPrompt(
   if (input.comment)
     lines.push(
       "",
-      "The owner asked for a new version with this comment; follow it:",
+      "The owner asked for a new version with this comment; follow it. A fact or an address kept from your previous version needs no new visit:",
       input.comment,
     );
   lines.push("", "Answer with the JSON object only.");

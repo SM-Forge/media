@@ -5,6 +5,7 @@ import {
   CommentUpdate,
   isCommentable,
   readsComments,
+  agentAnswer,
   revisionComment,
   STEP_KINDS,
   timecode,
@@ -78,9 +79,81 @@ describe("timecoded comments (FR-PL-9)", () => {
 
   test("a revision without comments sends the owner's words alone", () => {
     expect(
-      revisionComment({ comment: "Shorter.", open: [], previous: { a: 1 } }),
+      revisionComment({ comment: "Shorter.", open: [], previous: undefined }),
     ).toBe("Shorter.");
+    // V12-24: the agent gets the version the comment is about.
+    const sent = revisionComment({
+      comment: "Shorter.",
+      open: [],
+      previous: { a: 1 },
+    })!;
+    expect(sent.startsWith("Shorter.\n\nYour previous version (JSON).")).toBe(
+      true,
+    );
+    expect(sent).toContain("keep everything else word for word");
+    expect(sent).toContain('"a": 1');
+    expect(sent).not.toContain("The owner watched");
     expect(revisionComment({ comment: null, open: [] })).toBeNull();
+  });
+
+  test("a revision starts from what the agent wrote, not from the worker's files", () => {
+    const brief = {
+      topic: "The flood",
+      angle: "Painted over",
+      facts: [{ claim: "A tank burst.", source: "https://example.org/a" }],
+      avoid: [],
+    };
+    const file = {
+      assetId: "6f1c1b7e-0000-4000-8000-0000000000aa",
+      source: "https://example.org/page",
+      licence: "CC0",
+      credit: null,
+      width: 1200,
+      height: 800,
+    };
+    const answer = agentAnswer("research", {
+      ...brief,
+      visuals: [
+        { ...file, kind: "page", shows: "the report", quote: "it leaked" },
+        { ...file, kind: "logo", shows: "Example" },
+      ],
+      leftOut: [{ kind: "image", shows: "the tank", why: "no licence" }],
+    });
+    expect(answer).toEqual({
+      ...brief,
+      visualIdeas: [
+        {
+          kind: "page",
+          shows: "the report",
+          url: "https://example.org/page",
+          quote: "it leaked",
+        },
+        { kind: "logo", shows: "Example", url: null, quote: null },
+      ],
+    });
+
+    const texts = {
+      coverTitle: "The flood",
+      posts: {
+        instagram: { caption: "Would you have said something?" },
+        tiktok: null,
+        youtube_shorts: null,
+      },
+      hashtags: ["#boston", "#history", "#molasses"],
+    };
+    const pack = {
+      ...texts,
+      ctaKeyword: null,
+      zipAssetId: file.assetId,
+      coverAssetId: file.assetId,
+    };
+    expect(agentAnswer("publish_pack", pack)).toEqual(texts);
+
+    expect(agentAnswer("script", { sections: [] })).toEqual({ sections: [] });
+    // No agent, or a version that has no answer.
+    expect(agentAnswer("voice", { words: [] })).toBeUndefined();
+    for (const kind of STEP_KINDS)
+      expect(agentAnswer(kind, null)).toBeUndefined();
   });
 
   test("a revision sends every open comment in order, with its time and context, and the version to change", () => {

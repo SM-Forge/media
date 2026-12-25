@@ -386,7 +386,9 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       version: 2,
       status: "running",
       comment: "Shorter",
-      input: expect.objectContaining({ comment: "Shorter" }),
+      input: expect.objectContaining({
+        comment: expect.stringMatching(/^Shorter\n\nYour previous version/),
+      }),
     });
     // Until the new script is approved, the later steps keep their state.
     expect(latest(v, "storyboard").status).toBe("approved");
