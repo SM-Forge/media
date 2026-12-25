@@ -127,14 +127,28 @@ describe("the story and its sections (FR-SC-2)", () => {
     const noCta = clone(fixture("en-script"));
     noCta.sections.at(-1)!.kind = "outcome";
     expect(messages(noCta)).toContain("the script must close with the CTA");
+  });
 
-    const noKeyword = clone(fixture("en-script"));
-    noKeyword.sections.at(-1)!.text = "Follow for more tips like these ones.";
-    expect(messages(noKeyword)).toEqual(["the CTA must name the keyword GIT"]);
-    // Case does not matter.
-    expect(
-      messages(fixture("en-script"), { ...en, ctaKeyword: "git" }),
-    ).toEqual([]);
+  test("only an offer asks for the keyword, and it must (FR-SC-5)", () => {
+    const ends = (ending: ScriptOutput["ending"], text: string) => {
+      const s = clone(fixture("en-script"));
+      s.ending = ending;
+      s.sections.at(-1)!.text = text;
+      return messages(s);
+    };
+    const offer = "Comment GIT and I will send you the list.";
+    expect(ends("offer", offer)).toEqual([]);
+    expect(ends("vote", offer)).toEqual([
+      "only an offer asks for the keyword GIT",
+    ]);
+    expect(ends("offer", "Which one would you type first?")).toEqual([
+      "an offer must name the keyword GIT",
+    ]);
+    // The plain word is not the keyword, nor is a longer one.
+    expect(ends("vote", "Which git alias would you type first?")).toEqual([]);
+    expect(ends("vote", "Would you put yours on GITHUB?")).toEqual([]);
+    // A script from before the families is left as it was.
+    expect(ends(undefined, offer)).toEqual([]);
   });
 
   test("a STYLE.md Structure section overrides the middle, not the hook and the CTA", () => {
@@ -277,7 +291,10 @@ describe("variety (FR-SC-4)", () => {
 
   test("the worker refuses a repeat, the Studio does not, and a comment of the owner wins", () => {
     const again = { ...input, recent: [other({ shape: "how_to" })] };
-    const script = fixture("en-script");
+    const script = clone(fixture("en-script"));
+    script.ending = "vote";
+    script.sections.at(-1)!.text = "Which one would you type first?";
+    expect(freshScriptFor(input).safeParse(script).success).toBe(true);
     expect(freshScriptFor(again).safeParse(script).success).toBe(false);
     expect(scriptOutputFor(again).safeParse(script).success).toBe(true);
     expect(
@@ -285,6 +302,22 @@ describe("variety (FR-SC-4)", () => {
         script,
       ).success,
     ).toBe(true);
+  });
+
+  test("the worker refuses an offer unless a comment of the owner asked for the version", () => {
+    const script = fixture("en-script");
+    expect(
+      freshScriptFor(input)
+        .safeParse(script)
+        .error?.issues.map((i) => i.message),
+    ).toEqual(["there is nothing to send: choose another ending"]);
+    expect(
+      freshScriptFor({ ...input, comment: "Offer my alias list." }).safeParse(
+        script,
+      ).success,
+    ).toBe(true);
+    // The owner's own edit may offer something.
+    expect(scriptOutputFor(input).safeParse(script).success).toBe(true);
   });
 
   test("a script made with a memory names its story, its ending and different hooks", () => {

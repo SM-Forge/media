@@ -37,7 +37,8 @@ export const ctaEnd = defineScene({
   version: 1,
   minMs: 2500,
   maxMs: 5000,
-  description: "Closing call to action: comment the keyword to get something.",
+  description:
+    "Closing offer: comment the keyword to get something. Only when the script asks for a keyword.",
   propsSchema: props,
   component: CtaEnd,
   defaultProps: { keyword: "GIT", line: "and get my alias cheat sheet" },

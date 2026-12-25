@@ -115,7 +115,7 @@ function namesKeyword(text: string, keyword: string): boolean {
 /** The rules every set of texts must meet, whatever the channel. */
 function textIssues(
   t: PublishTexts,
-  ctaKeyword: string,
+  ctaKeyword: string | null,
 ): { path: (string | number)[]; message: string }[] {
   const issues: ReturnType<typeof textIssues> = [];
   const seen = new Set<string>();
@@ -141,7 +141,11 @@ function textIssues(
         path: ["posts", platform, field],
         message: `the youtube_shorts ${field} has < or >, which YouTube refuses`,
       });
-    if (field !== "title" && !namesKeyword(body, ctaKeyword))
+    if (
+      ctaKeyword !== null &&
+      field !== "title" &&
+      !namesKeyword(body, ctaKeyword)
+    )
       issues.push({
         path: ["posts", platform, field],
         message: `the ${platform} ${field} must name the CTA keyword ${ctaKeyword}`,
@@ -159,7 +163,8 @@ export const PublishPackInput = z.strictObject({
   title: z.string().min(1),
   script: ScriptOutput,
   platforms: z.array(Platform).min(1),
-  ctaKeyword: CtaKeyword,
+  /** Null when the script asks for no keyword (FR-SC-5). */
+  ctaKeyword: CtaKeyword.nullable(),
   styleMd: z.string(),
   agentOrder: z.array(AgentId).min(1),
   brandKit: BrandKit,
@@ -193,13 +198,13 @@ export function publishTextsFor(
   });
 }
 
-/** PRD FR-PP-1: the zip holds the cover, the texts, the hashtags and the CTA; never the MP4. */
+/** PRD FR-PP-1: the zip holds the cover, the texts, the hashtags and the CTA keyword, if any; never the MP4. */
 export const PublishPackOutput = z
   .strictObject({
     ...PublishTextsShape.shape,
     zipAssetId: Id,
     coverAssetId: Id,
-    ctaKeyword: CtaKeyword,
+    ctaKeyword: CtaKeyword.nullable(),
   })
   .superRefine((o, ctx) => {
     if (Object.values(o.posts).every((p) => p === null))
@@ -215,7 +220,7 @@ export type PublishPackOutput = z.infer<typeof PublishPackOutput>;
 
 /**
  * Every file of the zip but the cover, from the output: what the owner
- * pastes on each platform, the hashtags and the CTA keyword.
+ * pastes on each platform, the hashtags and the CTA keyword, if any.
  */
 export function packTexts(
   o: Pick<PublishPackOutput, "posts" | "hashtags" | "ctaKeyword">,
@@ -223,6 +228,6 @@ export function packTexts(
   return [
     ...postTexts(o.posts, o.hashtags).map((p) => p.file),
     { path: "hashtags.txt", text: o.hashtags.join(" ") },
-    { path: "cta.txt", text: o.ctaKeyword },
+    ...(o.ctaKeyword === null ? [] : [{ path: "cta.txt", text: o.ctaKeyword }]),
   ];
 }

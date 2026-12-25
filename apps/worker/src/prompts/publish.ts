@@ -41,14 +41,16 @@ export function publishPrompt(input: PublishPackInput): string {
     `- \`hashtags\`: ${HASHTAG_COUNT.min}–${HASHTAG_COUNT.max} different hashtags (\`#\` then letters, digits or _, no spaces), from broad to niche. They are added after every caption and description; do not write them in the texts.`,
     ...input.platforms.map((p) => PLATFORM_RULES[p]),
     `- Write a post only for these platforms: ${input.platforms.join(", ")}.`,
-    `- Each caption and description names the keyword ${input.ctaKeyword}, as in the video's CTA (for example "Comment ${input.ctaKeyword} …").`,
+    input.ctaKeyword === null
+      ? "- The video has nothing to send: no text asks viewers to comment a keyword or promises them anything. Where it feels natural, a text ends on the video's own question or thought."
+      : `- Each caption and description names the keyword ${input.ctaKeyword}, as in the video's CTA (for example "Comment ${input.ctaKeyword} …").`,
     `- Keep each caption under ${captionMax - 200} characters, and each description under ${POST_LIMITS.youtube_shorts.description - 200}.`,
     "- Say only what the script says: no new facts and no new numbers.",
   ];
   if (input.styleMd.trim())
     lines.push(
       "",
-      "The channel's STYLE.md (its rules win over the defaults above, except the language, the facts and the limits):",
+      "The channel's STYLE.md (its rules win over the defaults above, except the language, the facts, the keyword and the limits):",
       input.styleMd.trim(),
     );
   lines.push(

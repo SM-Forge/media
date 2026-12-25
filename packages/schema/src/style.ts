@@ -209,18 +209,19 @@ export const ChannelReferences = z.strictObject({
 });
 export type ChannelReferences = z.infer<typeof ChannelReferences>;
 
-const ORDER_RULE = new RegExp(
-  String.raw`^\d+\. \*\*${STYLE_AREA_LABELS.structure}:\*\*`,
+const STORY_RULE = new RegExp(
+  String.raw`^\d+\. \*\*(${STYLE_AREA_LABELS.structure}|${STYLE_AREA_LABELS.cta}):\*\*`,
 );
 
 /**
- * STYLE.md as the script step reads it: without its rules on the order of the
- * parts, which would tell every video the same way. The order is the story's
- * (FR-SC-2), unless a `Structure` section fixes it on purpose.
+ * STYLE.md as the script step reads it: without its measured rules on the
+ * order of the parts and on the call to action, which would tell and end every
+ * video the same way. Both are the story's (FR-SC-2, FR-SC-5), unless a
+ * `Structure` section fixes the order on purpose.
  */
 export function styleForStory(styleMd: string): string {
   return styleMd
     .split("\n")
-    .filter((line) => !ORDER_RULE.test(line))
+    .filter((line) => !STORY_RULE.test(line))
     .join("\n");
 }

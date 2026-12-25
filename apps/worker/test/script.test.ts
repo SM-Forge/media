@@ -74,9 +74,20 @@ async function run(output: unknown, payload: unknown) {
   return { result, exec };
 }
 
+/** A fixture that ends with a question: with nothing to send, no keyword (FR-SC-5). */
+async function asking(name: "en-script" | "fr-script"): Promise<ScriptOutput> {
+  const script = ScriptOutput.parse(await fixture(`script/${name}`));
+  script.ending = "vote";
+  script.sections.at(-1)!.text =
+    name === "en-script"
+      ? "Which one would save you the most typing?"
+      : "Et toi, lequel te ferait gagner le plus de temps ?";
+  return script;
+}
+
 describe("script job (FR-SC-1…3)", () => {
   test("an English script that follows its story comes back as is", async () => {
-    const expected = await fixture("script/en-script");
+    const expected = await asking("en-script");
     const { result, exec } = await run(expected, input());
     expect(result.ok && result.r).toEqual({ output: expected, assetIds: [] });
     const script = ScriptOutput.parse(expected);
@@ -97,7 +108,7 @@ describe("script job (FR-SC-1…3)", () => {
   });
 
   test("a French channel gets a French script", async () => {
-    const expected = await fixture("script/fr-script");
+    const expected = await asking("fr-script");
     const { result, exec } = await run(expected, input({ language: "fr" }));
     expect(result.ok).toBe(true);
     expect(exec.calls[0]!.stdin).toContain(
@@ -121,7 +132,7 @@ describe("script job (FR-SC-1…3)", () => {
   });
 
   test("a script like the channel's last video is invalid output, unless the owner asked", async () => {
-    const script = await fixture("script/en-script");
+    const script = await asking("en-script");
     const recent = [
       { title: "Git undo", hook: "Undo it.", shape: "how_to" as const },
     ];
@@ -132,6 +143,16 @@ describe("script job (FR-SC-1…3)", () => {
         "the same kind of story as “Git undo”",
       );
     const asked = await run(script, input({ recent, comment: "Shorter." }));
+    expect(asked.result.ok).toBe(true);
+  });
+
+  test("an offer nobody asked for is invalid output (FR-SC-5)", async () => {
+    const offer = await fixture("script/en-script");
+    const { result } = await run(offer, input());
+    expect(result.ok).toBe(false);
+    if (!result.ok)
+      expect(result.e.message).toContain("there is nothing to send");
+    const asked = await run(offer, input({ comment: "Offer my alias list." }));
     expect(asked.result.ok).toBe(true);
   });
 
@@ -172,11 +193,22 @@ describe("script prompt", () => {
       expect(text).toContain(`  - \`${shape}\`: for when`);
     expect(text).toContain("  - `rescue`: event, turn, outcome");
     expect(text).toContain("at most 10 words");
-    expect(text).toContain("a comment with the keyword GIT");
+    expect(text).toContain("comment the keyword GIT, in capitals");
+    expect(text).toContain("  - `offer`:");
     expect(text).toContain("75–225 words");
     expect(text).toContain('"claim": "A developer runs git status');
     expect(text).toContain("Shorter points.");
     expect(text).not.toContain("STYLE.md (its rules");
+  });
+
+  test("with no word from the owner there is no offer and no keyword (FR-SC-5)", () => {
+    const text = scriptPrompt(
+      input({ styleMd: "20. **CTA:** Ask for 1 keyword of 7 letters. _(4)_" }),
+    );
+    expect(text).not.toContain("`offer`");
+    expect(text).not.toContain("GIT,");
+    expect(text).not.toContain("7 letters");
+    expect(text).toContain("There is nothing to send to viewers");
   });
 
   test("a STYLE.md with a Structure section fixes the order", () => {

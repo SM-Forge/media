@@ -34,6 +34,7 @@ export function storyboardPrompt(
     "- Each scene's `props` must validate against that scene's props JSON Schema. Write all on-screen text in the script's language and take it from the script; never add a number that is not in the script.",
     `- \`plan.schemaVersion\` is 1, \`plan.channelId\` is "${input.channelId}", \`plan.language\` is "${input.language}", \`plan.captions.style\` is "${input.captionStyle}". Leave out \`music\`.`,
     "- Scene ids are unique, for example `s1`, `s2`.",
+    "- Show a keyword, a comment box or a message being sent only when the last section asks viewers to comment a keyword in capitals. Otherwise the last scene carries its question or its thought, whatever the channel's style says about the call to action.",
     "- When no scene fits a moment, use the closest one in that section and add a `sceneRequests` entry: a description of the scene that is missing (what it shows and how it moves), the `closestScene` you used and its `section`. Otherwise `sceneRequests` is empty.",
     "- `rationale`: why these scenes tell this script well.",
   ];

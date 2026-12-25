@@ -260,6 +260,31 @@ describe("the publish_pack job (FR-PP-1)", () => {
     );
   });
 
+  test("a video that asks for no keyword gets none in its texts or its zip (FR-SC-5)", async () => {
+    const plain = texts({
+      posts: {
+        instagram: null,
+        tiktok: { caption: "Which one would you type first?" },
+        youtube_shorts: null,
+      },
+    });
+    const {
+      result,
+      exec,
+      studio: st,
+    } = await run(plain, input({ platforms: ["tiktok"], ctaKeyword: null }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.r.output).toMatchObject({ ctaKeyword: null });
+    expect(exec.calls[0]!.stdin).toContain("The video has nothing to send");
+    expect(exec.calls[0]!.stdin).not.toContain("names the keyword");
+    expect(readZip(st.uploaded[1]!.body).map((e) => e.name)).toEqual([
+      "cover.png",
+      "tiktok/caption.txt",
+      "hashtags.txt",
+    ]);
+  });
+
   test("texts off the rules are invalid output, before any render or upload", async () => {
     const tooLong = "Comment GIT. " + "x".repeat(2200);
     const {

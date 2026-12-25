@@ -1,4 +1,5 @@
 import {
+  asksForKeyword,
   DEFAULT_PACE,
   narration,
   narrationBeats,
@@ -132,12 +133,15 @@ export function publishPackInput({
   channel,
   approved,
 }: InputContext): PublishPackInput {
+  const script = ScriptOutput.parse(approved.script?.output);
   return {
     language: channel.language,
     title: video.title,
-    script: ScriptOutput.parse(approved.script?.output),
+    script,
     platforms: channel.platforms,
-    ctaKeyword: channel.ctaKeyword,
+    ctaKeyword: asksForKeyword(script, channel.ctaKeyword)
+      ? channel.ctaKeyword
+      : null,
     styleMd: channel.styleMd,
     agentOrder: channel.agentOrder,
     brandKit: channel.brandKit,

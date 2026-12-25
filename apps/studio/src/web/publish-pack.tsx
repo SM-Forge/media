@@ -176,8 +176,8 @@ export function PublishPack({
                 )
               </>
             )}
-            . The pack is a zip with the cover, the texts, the hashtags and the
-            call to action; the MP4 is on its own.
+            . The pack is a zip with the cover, the texts and the hashtags; the
+            MP4 is on its own.
           </p>
         </section>
         <section className="sub">
@@ -194,7 +194,7 @@ export function PublishPack({
           )}
         </section>
         <section className="sub">
-          <h3>Hashtags and keyword</h3>
+          <h3>{pack.ctaKeyword ? "Hashtags and keyword" : "Hashtags"}</h3>
           <ul className="checks">
             {pack.hashtags.map((h) => (
               <li key={h} className="chip">
@@ -202,9 +202,12 @@ export function PublishPack({
               </li>
             ))}
           </ul>
-          <p>
-            People comment <strong>{pack.ctaKeyword}</strong> to get the link.
-          </p>
+          {pack.ctaKeyword && (
+            <p>
+              People comment <strong>{pack.ctaKeyword}</strong> to get what the
+              video offers.
+            </p>
+          )}
         </section>
       </div>
     </div>

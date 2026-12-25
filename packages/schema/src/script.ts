@@ -105,6 +105,17 @@ const LANGUAGE_NAMES: Record<Language, string> = {
   fr: "French",
 };
 
+/**
+ * Whether the script asks viewers to comment the channel's keyword: only when
+ * something is sent in return (FR-SC-5). Keywords are in capitals, so the
+ * plain word (`git`) in a question is not one.
+ */
+export function asksForKeyword(script: ScriptOutput, keyword: string): boolean {
+  const text = script.sections.at(-1)?.text ?? "";
+  const words: string[] = text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  return words.includes(keyword.toUpperCase());
+}
+
 export interface ScriptIssue {
   path: (string | number)[];
   message: string;
@@ -122,8 +133,8 @@ function follows(
 
 /**
  * The rules a script must meet beyond its schema (PRD FR-SC-1…3, FR-RS-1):
- * the hook opens with the chosen variant, the CTA closes with the channel's
- * keyword, the sections its story cannot do without (unless STYLE.md fixes
+ * the hook opens with the chosen variant, the CTA closes, with the channel's
+ * keyword only for an offer (FR-SC-5), the sections its story cannot do without (unless STYLE.md fixes
  * the order), the timing budgets, one language throughout, and every number taken from the brief.
  */
 export function scriptIssues(
@@ -150,11 +161,17 @@ export function scriptIssues(
       path: ["sections", sections.length - 1],
       message: "the script must close with the CTA",
     });
-  else if (!last.text.toLowerCase().includes(input.ctaKeyword.toLowerCase()))
-    issues.push({
-      path: ["sections", sections.length - 1, "text"],
-      message: `the CTA must name the keyword ${input.ctaKeyword}`,
-    });
+  else if (script.ending) {
+    // A script from before the families (V12-23) is left as it was.
+    const offers = script.ending === "offer";
+    if (offers !== asksForKeyword(script, input.ctaKeyword))
+      issues.push({
+        path: ["sections", sections.length - 1, "text"],
+        message: offers
+          ? `an offer must name the keyword ${input.ctaKeyword}`
+          : `only an offer asks for the keyword ${input.ctaKeyword}`,
+      });
+  }
 
   const { story } = script;
   if (story && !hasStructureOverride(input.styleMd)) {
@@ -314,13 +331,20 @@ export function scriptOutputFor(input: ScriptInput) {
 }
 
 /**
- * What the worker asks of the agent: `scriptOutputFor`, and nothing the last
- * videos used, unless the owner's comment asked for this version: then their
- * wish wins, and the Studio flags the repeat.
+ * What the worker asks of the agent: `scriptOutputFor`, nothing the last
+ * videos used, and no offer: only the owner knows what they can send
+ * (FR-SC-5). When their comment asked for this version, their wish wins, and
+ * the Studio flags a repeat.
  */
 export function freshScriptFor(input: ScriptInput) {
   return scriptOutputFor(input).superRefine((script, ctx) => {
     if (input.comment !== null) return;
+    if (script.ending === "offer")
+      ctx.addIssue({
+        code: "custom",
+        path: ["ending"],
+        message: "there is nothing to send: choose another ending",
+      });
     for (const issue of repeatIssues(script, input.recent ?? []))
       ctx.addIssue({ code: "custom", ...issue });
   });
