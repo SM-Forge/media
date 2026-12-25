@@ -132,6 +132,22 @@ export const heardSounds = (
     })
     .sort((a, b) => a.startMs - b.startMs);
 
+/** The lines that name who made the sounds that play, for the licences that ask for it (CC BY). */
+export const soundCredits = (
+  sounds: readonly PlacedSound[] | undefined,
+): string[] => [
+  ...new Set(
+    (sounds ?? []).flatMap(({ choices, chosen }) => {
+      const s = chosen === null ? undefined : choices[chosen];
+      return s?.credit && s.licence.startsWith("CC-BY-")
+        ? [
+            `Sound: “${s.title}”, ${s.credit}, ${s.licence.replace(/^CC-BY-/, "CC BY ")}`,
+          ]
+        : [];
+    }),
+  ),
+];
+
 /** How much of the effects stays under the voice, as in the approved pilot: −4.7 dB. */
 const UNDER_VOICE = 0.58;
 /** A pause this short is still the voice speaking. */

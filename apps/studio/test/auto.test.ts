@@ -181,7 +181,11 @@ async function resultFor(
       if (!drawn) return { output: versions, assetIds: [] };
       const a = await upload(job, "sound", "audio/flac");
       const sounds = [
-        placedSound("m1", [soundChoice("cc0-door", { assetId: a })]),
+        placedSound("m1", [
+          soundChoice("cc0-door", {
+            ...{ assetId: a, licence: "CC-BY-4.0", credit: "Ann Foley" },
+          }),
+        ]),
       ];
       return { output: { ...versions, sounds }, assetIds: [a] };
     }
@@ -383,10 +387,14 @@ test("the drawings and the sounds of a finished video join the library (FR-SB-6,
     {
       scope: "global",
       key: "cc0-door",
-      licence: "Sonniss-GDC",
+      licence: "CC-BY-4.0",
       meta: { heardAs: ["a door shuts"], banned: false },
     },
   ]);
+  // Its posts name who made the sound, as its licence asks (FR-SD-5).
+  expect(latest(await detail(id), "publish_pack").input).toMatchObject({
+    credits: ["Sound: “Title of cc0-door”, Ann Foley, CC BY 4.0"],
+  });
   // What comes after the video adds nothing.
   await work(id, "publish_pack");
   expect(await drawings()).toHaveLength(1);

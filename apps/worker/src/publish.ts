@@ -13,6 +13,7 @@ import {
   PublishPackOutput,
   publishTextsFor,
   storyboardSchema,
+  withCredits,
   type AssetKind,
   type ClaimedJob,
   type CompleteRequest,
@@ -105,13 +106,18 @@ export function publishPackHandler(runners: Runners, still: Still) {
       PublishPackInput.safeParse(job.input),
       "publish_pack",
     );
-    const { output: texts } = await runAgent(runners, input.agentOrder, ctx, {
+    const { output: written } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "publish_pack",
       prompt: withLastFailure(publishPrompt(input), job),
       cwd: ctx.workdir,
       outputSchema: publishTextsFor(input),
       timeoutMs: PUBLISH_TIMEOUT_MS,
     });
+
+    const texts = {
+      ...written,
+      posts: withCredits(written.posts, written.hashtags, input.credits),
+    };
 
     ctx.report({ phase: "cover" });
     const coverFile = join(ctx.workdir, "cover.png");

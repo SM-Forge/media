@@ -60,6 +60,32 @@ function commonsTitle(url: URL): string | undefined {
   return undefined;
 }
 
+/** The files of an answer of the Commons API, with what it states of each. */
+export function commonsFiles(answer: unknown) {
+  return list(object(object(answer).query).pages).map((value) => {
+    const page = object(value);
+    const info = object(list(page.imageinfo)[0]);
+    const meta = object(info.extmetadata);
+    const stated = (key: string) => string(object(meta[key]).value);
+    return {
+      id: Number(page.pageid),
+      /** Its place in a search. */
+      rank: Number(page.index ?? 0),
+      title: string(page.title),
+      address: string(info.url),
+      page: string(info.descriptionurl),
+      mime: string(info.mime),
+      bytes: Number(info.size ?? 0),
+      seconds: Number(info.duration ?? 0),
+      /** The code of its licence (`cc-by-4.0`), then its short name; none when it says it is not free. */
+      licences: stated("NonFree")
+        ? []
+        : [stated("License"), stated("LicenseShortName")],
+      credit: credit(stated("Artist")),
+    };
+  });
+}
+
 async function commons(
   web: PublicWeb,
   title: string,

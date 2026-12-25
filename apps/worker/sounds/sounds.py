@@ -15,6 +15,14 @@ usage:
       Writes each `file` (FLAC, 48 kHz stereo) at the reference level, and to
       `cut.json` its length and where its attack is.
 
+  sounds.py add <new.json> <added.json>
+      `new.json` is {"moments": [{"id", "hear", "names", "sounds": [ids]}],
+      "sounds": [{"file", "sound", "title", ...}]}: downloads, to hear before
+      they may be chosen (`online.py`).
+  sounds.py settle <known.json> <settled.json>
+      `known.json` is {"kept": [ids], "banned": [ids], "unused": [ids]}: which
+      sounds found online stay.
+
 Every file argument is a bare name in the current directory (the job's private
 folder). Offline: the library and the model were installed before.
 """
@@ -29,6 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
+import online
 from library import RATE, Library, Words
 
 BY_EAR, BY_TITLE, PER_COLLECTION = 10, 8, 2
@@ -37,6 +46,7 @@ KEPT, KEPT_WITHIN = 4, 0.05
 # Someone speaking would talk over the voice, whatever they say.
 SPEECH = ["This is a sound of a person speaking.", "This is a sound of a narrator reading words."]
 SPEECH_FROM = 0.3
+MUSIC = ["This is a sound of a song.", "This is a sound of music played by instruments."]
 # Below this, not even its title makes a sound worth proposing.
 HEARD_FROM = 0.25
 
@@ -132,13 +142,14 @@ def candidate(lib: Library, sound: str, by: str, at: float) -> dict:
 
 
 def about(sounds: list[str]) -> dict:
-    lib = Library()
+    lib = Library(waiting=True)
     return {s: candidate(lib, s, "title", 0.0) for s in sounds if s in lib.sounds}
 
 
-def decode(file: Path) -> np.ndarray:
+def decode(file: Path, most_s: float | None = None) -> np.ndarray:
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-protocol_whitelist", "file,pipe", "-i", str(file)]
+        + (["-t", str(most_s)] if most_s else [])
         + ["-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
         capture_output=True,
         check=True,
@@ -210,7 +221,7 @@ def event(x: np.ndarray, most: int) -> tuple[np.ndarray, int]:
 
 
 def cut(cuts: list[dict]) -> dict:
-    lib = Library()
+    lib = Library(waiting=True)
     made = {}
     for c in cuts:
         x = decode(lib.file(c["sound"]))
@@ -243,11 +254,18 @@ def cut(cuts: list[dict]) -> dict:
     return made
 
 
+def add(ask: dict) -> dict:
+    return online.add(ask, in_job, decode, [*SPEECH, *MUSIC], HEARD_FROM)
+
+
+WHAT = {"find": find, "about": about, "cut": cut, "add": add, "settle": online.settle}
+
+
 def main() -> None:
     match sys.argv[1:]:
-        case ["find" | "about" | "cut" as what, asked, answer]:
+        case [what, asked, answer] if what in WHAT:
             given = json.loads(in_job(asked).read_text("utf8"))
-            result = {"find": find, "about": about, "cut": cut}[what](given)
+            result = WHAT[what](given)
             in_job(answer).write_text(json.dumps(result, ensure_ascii=False), "utf8")
         case _:
             sys.exit(__doc__)

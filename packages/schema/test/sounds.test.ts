@@ -4,6 +4,7 @@ import {
   heardSounds,
   PlacedSound,
   PreviewOutput,
+  soundCredits,
   SoundId,
   spokenSpans,
   underVoice,
@@ -42,6 +43,21 @@ describe("the sounds of a preview", () => {
     expect(SoundId.safeParse("sonniss-01ab").success).toBe(true);
     for (const wrong of ["sonniss", "../a-b", "Sonniss-1", "a-b/c", "a-b.wav"])
       expect(SoundId.safeParse(wrong).success).toBe(false);
+  });
+
+  test("only a sound that plays under CC BY has its maker named, once (FR-SD-5)", () => {
+    const by = { credit: "Ann Foley", licence: "CC-BY-4.0" };
+    const ann = placed({ choices: [choice(1, by)] });
+    expect(
+      soundCredits([
+        ann,
+        placed({ ...ann, id: "m2" }),
+        placed({ ...ann, id: "m3", chosen: null }),
+        placed({ choices: [choice(2, { ...by, licence: "public-domain" })] }),
+        placed(),
+      ]),
+    ).toEqual(["Sound: “Door, heavy”, Ann Foley, CC BY 4.0"]);
+    expect(soundCredits(undefined)).toEqual([]);
   });
 
   test("the chosen one is one of the choices, or silence", () => {

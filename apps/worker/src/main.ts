@@ -82,6 +82,10 @@ const worker = new Worker(
         {
           exec: execProcess,
           say: (report) => jsonLog("warn", "no sound effects", { ...report }),
+          online: {
+            web: new PublicWeb(),
+            say: (report) => jsonLog("info", "sounds online", { ...report }),
+          },
         },
       ),
   jsonLog,

@@ -240,7 +240,13 @@ export class PublicWeb {
   async save(
     address: string,
     file: string,
-    limits: { maxBytes: number; timeoutMs: number; types: RegExp },
+    limits: {
+      maxBytes: number;
+      timeoutMs: number;
+      types: RegExp;
+      /** What to say of another type of file. */
+      otherwise?: string;
+    },
     signal: AbortSignal,
   ): Promise<void> {
     const timed = AbortSignal.any([
@@ -251,7 +257,9 @@ export class PublicWeb {
     const type = response.headers["content-type"] ?? "";
     if (!limits.types.test(type)) {
       response.destroy();
-      throw new VisualProblem("the file is not an image or a video");
+      throw new VisualProblem(
+        limits.otherwise ?? "the file is not an image or a video",
+      );
     }
     let size = Number(response.headers["content-length"] ?? 0);
     const tooLarge = () => new VisualProblem("the file is too large");

@@ -103,6 +103,40 @@ export function postTexts(
   return out;
 }
 
+/**
+ * The posts with the credits their sounds' licences ask for, under each text
+ * that has room for them. An answer to a change may hold them already.
+ */
+export function withCredits(
+  posts: Posts,
+  hashtags: readonly string[],
+  credits: readonly string[],
+): Posts {
+  if (credits.length === 0) return posts;
+  const lines = credits.map((c) => c.replaceAll(/[<>]/g, "")).join("\n");
+  const tags = hashtags.join(" ").length + 2;
+  const add = (text: string, limit: number) =>
+    text.includes(lines)
+      ? text
+      : `${text.trim().slice(0, limit - tags - lines.length - 2)}\n\n${lines}`;
+  const { instagram, tiktok, youtube_shorts: youtube } = posts;
+  return {
+    instagram: instagram && {
+      caption: add(instagram.caption, POST_LIMITS.instagram.caption),
+    },
+    tiktok: tiktok && {
+      caption: add(tiktok.caption, POST_LIMITS.tiktok.caption),
+    },
+    youtube_shorts: youtube && {
+      ...youtube,
+      description: add(
+        youtube.description,
+        POST_LIMITS.youtube_shorts.description,
+      ),
+    },
+  };
+}
+
 /** The keyword as a word of its own, in any case, and not as a hashtag. */
 function namesKeyword(text: string, keyword: string): boolean {
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -170,6 +204,8 @@ export const PublishPackInput = z.strictObject({
   brandKit: BrandKit,
   zone: FinalInput.shape.zone,
   comment: z.string().min(1).nullable(),
+  /** Who the licences of its sounds ask to name (FR-SD-5). */
+  credits: z.array(z.string()).default([]),
 });
 export type PublishPackInput = z.infer<typeof PublishPackInput>;
 

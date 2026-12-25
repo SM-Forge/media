@@ -8,6 +8,7 @@ import {
   PublishPackOutput,
   publishTextsFor,
   STEP_KINDS,
+  withCredits,
   type PublishTexts,
 } from "../src/index.js";
 
@@ -90,6 +91,35 @@ describe("post texts (FR-PP-1)", () => {
     expect(messages(forAll.safeParse(over))).toEqual([
       "the instagram caption is 2201 characters with the hashtags; at most 2200",
     ]);
+  });
+
+  test("the credits come under each text, once, and it stays within its limit (FR-SD-5)", () => {
+    const { posts } = texts();
+    expect(withCredits(posts, tags, [])).toBe(posts);
+    const credits = ["Sound: “Door” <1>, Ann", "Sound: “Rain”, Bo"];
+    const lines = "Sound: “Door” 1, Ann\nSound: “Rain”, Bo";
+    const named = withCredits(posts, tags, credits);
+    expect(named.tiktok!.caption).toBe(
+      `Comment GIT for the aliases\n\n${lines}`,
+    );
+    expect(named.youtube_shorts).toEqual({
+      title: posts.youtube_shorts!.title,
+      description: `${posts.youtube_shorts!.description}\n\n${lines}`,
+    });
+    expect(withCredits(named, tags, credits)).toEqual(named);
+    const long = withCredits(
+      {
+        instagram: { caption: "x".repeat(2_180) },
+        tiktok: null,
+        youtube_shorts: null,
+      },
+      tags,
+      credits,
+    );
+    expect(postTexts(long, tags)[0]!.file.text).toHaveLength(
+      POST_LIMITS.instagram.caption,
+    );
+    expect(long.instagram!.caption.endsWith(lines)).toBe(true);
   });
 
   test("each platform has its own limits", () => {
