@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { withSignal, type Exec } from "@media/agents";
 import { resolveScene } from "@media/scenes";
@@ -10,7 +10,9 @@ import {
   visualsShown,
   type ClaimedJob,
   type CompleteRequest,
+  type HeardSound,
 } from "@media/schema";
+import { mixTrack } from "./audio/mix.js";
 import { checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
@@ -47,13 +49,23 @@ async function renderWithRetry(
 /**
  * The `final` job (TRD §7, §8; PRD FR-RD-2): the worker composes the same
  * Storyboard the preview played (ADR-M10, with the scene library), renders
- * it with Remotion, remuxes it for `+faststart` with AAC 48 kHz stereo, and
- * checks the MP4 with ffprobe and EBU R128 before uploading it.
+ * it with Remotion, mixes the voice with the preview's sound effects
+ * (FR-SD-3), puts both in one MP4 for `+faststart` with AAC 48 kHz stereo, and
+ * checks it with ffprobe and EBU R128 before uploading it.
  */
 export function finalHandler(tools: FinalTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const { plan, script, voice, brandKit, avatar, presenter, visuals, zone } =
-      validInput(FinalInput.safeParse(job.input), "final");
+    const {
+      plan,
+      script,
+      voice,
+      brandKit,
+      avatar,
+      presenter,
+      visuals,
+      sounds,
+      zone,
+    } = validInput(FinalInput.safeParse(job.input), "final");
     const { storyboard, issues } = composeStoryboard(
       plan,
       script,
@@ -71,6 +83,16 @@ export function finalHandler(tools: FinalTools) {
     const cwd = ctx.workdir;
     const exec = withSignal(tools.exec, ctx.signal);
     ctx.report({ phase: "rendering" });
+    // Before the long part, and one after the other: they are small.
+    const file = async (assetId: string, name: string) => {
+      const url = await ctx.studio.assetUrl(assetId);
+      await writeFile(join(cwd, name), await ctx.studio.download(url));
+      return name;
+    };
+    const take = await file(voice.audioAssetId, "voice");
+    const effects: { sound: HeardSound; file: string }[] = [];
+    for (const [i, sound] of sounds.entries())
+      effects.push({ sound, file: await file(sound.assetId, `sound-${i}`) });
     await renderWithRetry(tools.render, {
       inputProps: {
         storyboard,
@@ -86,12 +108,20 @@ export function finalHandler(tools: FinalTools) {
               url: await ctx.studio.assetUrl(v.assetId),
             })),
         ),
-        audioSrc: await ctx.studio.assetUrl(voice.audioAssetId),
+        // The film's sound is mixed on its own, after the pictures.
+        audioSrc: null,
       },
       output: join(cwd, "render.mp4"),
       runtime: ctx.runtime,
       signal: ctx.signal,
       onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
+    });
+    ctx.report({ phase: "mixing" });
+    await mixTrack(exec, cwd, {
+      voice: take,
+      sounds: effects,
+      words: voice.words,
+      output: "mix.wav",
     });
     ctx.report({ phase: "checking" });
     await runTool(
@@ -104,6 +134,12 @@ export function finalHandler(tools: FinalTools) {
         "-y",
         "-i",
         "render.mp4",
+        "-i",
+        "mix.wav",
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
         "-c:v",
         "copy",
         "-c:a",

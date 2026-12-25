@@ -278,6 +278,19 @@ async function take(id: string): Promise<void> {
   });
 }
 
+/** Approves the voice; the worker then has the preview ready, with these sounds. */
+async function previewed(id: string, over: object = {}): Promise<void> {
+  await approve(id, "voice");
+  const { steps } = await api.video(id);
+  const version = (kind: string) =>
+    steps.filter((s) => s.kind === kind).at(-1)!.version;
+  await work((await latest(id, "preview")).id, {
+    storyboardStepVersion: version("storyboard"),
+    voiceStepVersion: version("voice"),
+    ...over,
+  });
+}
+
 /** A video whose voice take waits at its gate. */
 async function atVoice(title: string): Promise<string> {
   const id = await atStoryboard(title);
@@ -920,16 +933,14 @@ test("the voice is played, sped up, looped and moved by keys and words", async (
 
 test("the preview plays in the browser; the final is watched, downloaded and rendered again; the pack is ready to post", async () => {
   const id = await atVoice("Last steps");
-  // Approving the voice opens the preview gate: the Storyboard is composed
-  // in the browser and plays in Remotion Player (FR-RD-1, ADR-M10).
-  await approve(id, "voice");
+  // After the voice comes the preview: the Storyboard is composed in the
+  // browser and plays in Remotion Player (FR-RD-1, ADR-M10). A worker with no
+  // sound library says so (FR-SD-1).
+  await previewed(id, { noSounds: "not_installed" });
   await render(api, `/videos/${id}`);
   await until(() => expect(stage()).toContain("Previewv1Waiting for you"));
-  expect((await latest(id, "preview")).output).toEqual({
-    storyboardStepVersion: 1,
-    voiceStepVersion: 1,
-  });
   await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
+  expect(text()).toContain("The worker has no sound library yet.");
   expect(document.querySelectorAll(".segments li")).toHaveLength(12);
   // The video stays still; each of these titles stays until its part is over.
   const parts = () =>
@@ -955,9 +966,11 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   ).toBe("true");
   await click(button("Safe zones"));
   expect(text()).toContain("Safe on every platform");
-  // No agent behind a preview: it changes through the storyboard.
+  // Its sounds can be made again; the pictures change through the storyboard.
   expect(button("Edit")).toBeFalsy();
-  expect(button("Regenerate")).toBeFalsy();
+  await click(button("Redo the sounds"));
+  expect(text()).toContain("What should change in the sounds of v2?");
+  await click(button("Cancel"));
   await click(button("Revise the storyboard"));
   await until(() => expect(stage()).toContain("Storyboardv1Approved"));
 
@@ -1118,7 +1131,7 @@ test("the preview shows the research's own picture, from the store, with its sou
   });
   await work((await latest(id, "storyboard")).id, storyboard);
   await take(id);
-  await approve(id, "voice");
+  await previewed(id);
 
   await render(api, `/videos/${id}`);
   await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
@@ -1137,7 +1150,7 @@ test("the preview shows the research's own picture, from the store, with its sou
 
 test("the owner comments on a moment of the preview, and the next storyboard gets it (FR-PL-9)", async () => {
   const id = await atVoice("Comments");
-  await approve(id, "voice");
+  await previewed(id);
   await render(api, `/videos/${id}`);
   await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
   expect(text()).toContain("Pause where something is off and press C.");
@@ -1242,7 +1255,7 @@ test("the owner comments on a moment of the preview, and the next storyboard get
   plan.plan.channelId = channelId;
   await work((await latest(id, "storyboard")).id, plan);
   await take(id);
-  await approve(id, "voice");
+  await previewed(id);
   await cleanup();
   await render(api, `/videos/${id}`);
   await until(() => expect(stage()).toContain("Previewv2Waiting for you"));

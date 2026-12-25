@@ -500,7 +500,9 @@ function Stage({
   const atGate = open && step.status === "waiting_owner";
   const revisable = open && step.status === "approved" && hasJob(step.kind);
   const changeable = (atGate || revisable) && hasJob(step.kind);
-  const editable = changeable && isEditable(step.kind);
+  // A preview changes in its player, not in a form.
+  const editable =
+    changeable && isEditable(step.kind) && step.kind !== "preview";
   const picked = script && hook !== script.chosenHook ? hook : null;
 
   const start = (what: typeof doing) => {
@@ -621,6 +623,7 @@ function Stage({
           </button>
         )}
         <ChangeButtons
+          kind={step.kind}
           changeable={changeable}
           editable={editable}
           onStart={start}
@@ -647,7 +650,12 @@ function Stage({
         error={act.error}
         note="Approved. If you change it, every later step runs again."
       >
-        <ChangeButtons changeable editable={editable} onStart={start} />
+        <ChangeButtons
+          kind={step.kind}
+          changeable
+          editable={editable}
+          onStart={start}
+        />
         {picked !== null && (
           <button
             type="button"
@@ -754,10 +762,12 @@ function Bar({
 }
 
 function ChangeButtons({
+  kind,
   changeable,
   editable,
   onStart,
 }: {
+  kind: StepKind;
   changeable: boolean;
   editable: boolean;
   onStart: (what: "edit" | "regenerate") => void;
@@ -770,7 +780,7 @@ function ChangeButtons({
           className="btn"
           onClick={() => onStart("regenerate")}
         >
-          Regenerate
+          {kind === "preview" ? "Redo the sounds" : "Regenerate"}
           <kbd>R</kbd>
         </button>
       )}
@@ -807,7 +817,9 @@ function Regenerate({
     <div className="gatebar regenerate">
       <label className="field prose">
         <span>
-          What should change in v{step.version + 1}? The agent reads this.
+          What should change in{" "}
+          {step.kind === "preview" ? "the sounds of " : ""}v{step.version + 1}?
+          The agent reads this.
           {comments > 0 &&
             ` It also gets your ${openCount(comments)}, each with its time, so you can leave this empty.`}
           {revising && " Once you approve it, every later step runs again."}

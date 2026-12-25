@@ -214,13 +214,6 @@ export const ScriptOutput = z
   });
 export type ScriptOutput = z.infer<typeof ScriptOutput>;
 
-/** `preview` is a gate with no job (TRD §6): its output is the approved storyboard plus the voice. */
-export const PreviewOutput = z.strictObject({
-  storyboardStepVersion: z.number().int().min(1),
-  voiceStepVersion: z.number().int().min(1),
-});
-export type PreviewOutput = z.infer<typeof PreviewOutput>;
-
 /**
  * Why a failure cannot fix itself (TRD §6): such a job is not tried again. A
  * fixed list and never free text, so events and messages may carry it (NFR-5).

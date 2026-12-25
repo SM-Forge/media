@@ -511,6 +511,59 @@ function Voice({ phase }: { phase: JobPhase | null }) {
   return <Microphone polishing={phase === "polishing"} />;
 }
 
+/** The film above, the voice under it, and the sounds it lays on their moments. */
+function Sounds({ agent }: { agent: AgentId }) {
+  return (
+    <>
+      <rect
+        className="t-card"
+        x="230"
+        y="46"
+        width="266"
+        height="158"
+        rx="10"
+      />
+      {times(5, (i) => (
+        <g key={i} transform={`translate(${244 + i * 49} 58)`}>
+          <rect className="t-paper t-edge" width="42" height="56" rx="5" />
+          <g transform="translate(3 2)">{MINI[i]}</g>
+        </g>
+      ))}
+      {times(24, (i) => {
+        const h = 8 + BARS[i % BARS.length]! / 5;
+        return (
+          <rect
+            key={i}
+            className="t-fill t-wave"
+            style={delay(-i * 0.13)}
+            x={246 + i * 10}
+            y={136 - h / 2}
+            width="4"
+            height={h}
+            rx="2"
+          />
+        );
+      })}
+      <path className="t-ln" d="M244 178h238" />
+      {[250, 322, 398, 452].map((x, i) => (
+        <g key={x} className="t-pop" style={delay(i * 1.33 - 1.4)}>
+          <rect
+            className="t-fill"
+            x={x}
+            y="166"
+            width={[42, 58, 34, 26][i]}
+            height="24"
+            rx="6"
+          />
+        </g>
+      ))}
+      <g transform="translate(108 111)">
+        <Character agent={agent} right={{ pose: "up", move: "put" }} />
+      </g>
+    </>
+  );
+}
+
 const Snore = () => (
   <>
     {times(3, (i) => (
@@ -641,6 +694,7 @@ const AT_WORK: Partial<
   research: Research,
   script: Script,
   storyboard: Storyboard,
+  preview: Sounds,
   publish_pack: PublishPack,
 };
 /** The steps an agent makes; the voice and the render are made by tools. */

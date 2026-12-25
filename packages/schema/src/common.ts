@@ -45,11 +45,8 @@ export const STEP_LABELS: Record<StepKind, string> = {
   publish_pack: "Publish pack",
 };
 
-/** Steps that are a gate with no worker job (TRD §6): `preview` plays in the browser. */
-export const GATE_ONLY_STEPS: ReadonlySet<StepKind> = new Set([
-  "topic",
-  "preview",
-]);
+/** Steps that are a gate with no worker job (TRD §6). */
+export const GATE_ONLY_STEPS: ReadonlySet<StepKind> = new Set(["topic"]);
 
 export function hasJob(kind: StepKind): boolean {
   return !GATE_ONLY_STEPS.has(kind);
@@ -125,6 +122,8 @@ export const ASSET_TTL = {
   channel_export: "keep",
   /** Real things a video shows (FR-RS-2); as long as the video itself. */
   visual: "60d",
+  /** A sound effect cut for one moment of a video (FR-SD-1). */
+  sound: "60d",
   /** Files of library items: fonts, music, sound effects, icons (FR-LIB-2). */
   library: "keep",
   voice_take: "14d",

@@ -233,17 +233,20 @@ describe("launchd/update.sh", () => {
     expect(recorded()).toBe("npm ci\nnpm run\nuv sync\nuv run\n");
   });
 
-  test("syncs the directed voice's environment only where it is installed", () => {
-    merge({ "apps/worker/directed/uv.lock": "1" });
-    expect(update().status).toBe(0);
-    expect(recorded()).toBe("npm ci\nnpm run\n");
-    mkdirSync(join(checkout, "apps/worker/directed/.venv"));
-    merge({ "apps/worker/directed/uv.lock": "2" });
-    expect(update().status).toBe(0);
-    expect(recorded()).toBe(
-      "npm ci\nnpm run\nnpm ci\nnpm run\nuv sync\nuv run\n",
-    );
-  });
+  test.each(["directed", "sounds"])(
+    "syncs the %s environment only where it is installed",
+    (project) => {
+      merge({ [`apps/worker/${project}/uv.lock`]: "1" });
+      expect(update().status).toBe(0);
+      expect(recorded()).toBe("npm ci\nnpm run\n");
+      mkdirSync(join(checkout, `apps/worker/${project}/.venv`));
+      merge({ [`apps/worker/${project}/uv.lock`]: "2" });
+      expect(update().status).toBe(0);
+      expect(recorded()).toBe(
+        "npm ci\nnpm run\nnpm ci\nnpm run\nuv sync\nuv run\n",
+      );
+    },
+  );
 
   test("a build that fails goes back to the commit that worked, and is not tried again", () => {
     const good = head();

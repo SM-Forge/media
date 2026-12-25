@@ -1,0 +1,136 @@
+import { cueTime } from "@media/scenes";
+import { SoundLevel, type Storyboard } from "@media/schema";
+import { z } from "zod";
+import { APART_MS } from "./movement.js";
+
+// What the agents answer when they place sounds (FR-SD-1), and how the worker
+// reads it. Strict formats have no optional field, and no limits: the limits
+// are applied here, so a small slip never costs another run.
+
+export const MomentsAnswer = z.strictObject({
+  rationale: z.string(),
+  moments: z.array(
+    z.strictObject({
+      scene: z.string(),
+      on: z.string().nullable(),
+      hear: z.string().min(1),
+      names: z.array(z.string()),
+      shape: z.enum(["hit", "stretch"]),
+      seconds: z.number(),
+      level: SoundLevel,
+      why: z.string(),
+    }),
+  ),
+});
+export type MomentsAnswer = z.infer<typeof MomentsAnswer>;
+
+export const ChoiceAnswer = z.strictObject({
+  choices: z.array(
+    z.strictObject({
+      moment: z.string(),
+      sounds: z.array(z.string()),
+      /** Other words for a second search, when nothing fits. */
+      instead: z
+        .strictObject({ hear: z.string(), names: z.array(z.string()) })
+        .nullable(),
+      why: z.string(),
+    }),
+  ),
+});
+export type ChoiceAnswer = z.infer<typeof ChoiceAnswer>;
+
+export interface Moment {
+  id: string;
+  atMs: number;
+  hear: string;
+  names: string[];
+  shape: "hit" | "stretch";
+  seconds: number;
+  level: SoundLevel;
+  why: string;
+}
+
+/** The most moments an agent may ask for. */
+export const mostMoments = ({
+  audio,
+  sober,
+}: Pick<Storyboard, "audio" | "sober">): number =>
+  Math.max(2, Math.round(audio.durationMs / (sober ? 15_000 : 7_000)));
+
+/** What to look for, as short as the library can use it. */
+const inWords = ({ hear, names }: { hear: string; names: string[] }) => ({
+  hear: hear.trim().slice(0, 300),
+  names: names
+    .map((n) => n.trim().slice(0, 60))
+    .filter(Boolean)
+    .slice(0, 4),
+});
+
+const SECONDS = { hit: [0.2, 3.5], stretch: [1, 6] } as const;
+/** From the loudest: what gives way when two moments are too close. */
+const WEIGHT = { big: 3, strong: 2, normal: 1, quiet: 0 } as const;
+/** A death or a disaster: its sounds are there, and nothing hits. */
+const SOBER = {
+  big: "normal",
+  strong: "normal",
+  normal: "normal",
+  quiet: "quiet",
+} as const satisfies Record<SoundLevel, SoundLevel>;
+
+/** The answer as moments of the video: on its real timing, few enough, far enough apart. */
+export function readMoments(
+  answer: MomentsAnswer,
+  storyboard: Storyboard,
+): Moment[] {
+  const { scenes, captions, audio, sober } = storyboard;
+  const placed = answer.moments.flatMap((m) => {
+    const scene = scenes.find((s) => s.id === m.scene);
+    if (!scene) return [];
+    const cue = m.on
+      ? cueTime(captions.words, m.on, scene.startMs, scene.endMs)
+      : 0;
+    // A word that is not spoken there: the start of the scene is a fair guess.
+    const atMs = scene.startMs + Math.round((cue ?? 0) * 1000);
+    if (atMs > audio.durationMs - 300) return [];
+    const [min, max] = SECONDS[m.shape];
+    return [
+      {
+        atMs,
+        ...inWords(m),
+        shape: m.shape,
+        seconds: Math.min(max, Math.max(min, m.seconds)),
+        level: sober ? SOBER[m.level] : m.level,
+        why: m.why.trim().slice(0, 400),
+      },
+    ];
+  });
+  const kept: typeof placed = [];
+  for (const m of [...placed].sort(
+    (a, b) => WEIGHT[b.level] - WEIGHT[a.level] || a.atMs - b.atMs,
+  )) {
+    if (kept.length === mostMoments(storyboard)) break;
+    if (kept.some((k) => Math.abs(k.atMs - m.atMs) < APART_MS)) continue;
+    // One big hit: a second one is only strong.
+    const level =
+      m.level === "big" && kept.some((k) => k.level === "big")
+        ? "strong"
+        : m.level;
+    kept.push({ ...m, level });
+  }
+  return kept
+    .sort((a, b) => a.atMs - b.atMs)
+    .map((m, i) => ({ id: `m${i + 1}`, ...m }));
+}
+
+/** The moments nothing fits, in the other words the agent gave for them. */
+export const secondSearch = (
+  moments: readonly Moment[],
+  { choices }: ChoiceAnswer,
+): Moment[] =>
+  moments.flatMap((m) => {
+    const answer = choices.find((c) => c.moment === m.id);
+    const words = answer?.instead && inWords(answer.instead);
+    return answer?.sounds.length === 0 && words?.hear
+      ? [{ ...m, ...words }]
+      : [];
+  });

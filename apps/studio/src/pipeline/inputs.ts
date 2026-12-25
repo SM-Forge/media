@@ -17,7 +17,9 @@ import {
   type StepKind,
   type FinalInput,
   type PublishPackInput,
-  type PreviewOutput,
+  heardSounds,
+  PreviewOutput,
+  type PreviewInput,
   type TopicInput,
   type Visual,
   type VoiceInput,
@@ -113,13 +115,26 @@ export function voiceInput({ channel, approved }: InputContext): VoiceInput {
 }
 
 /**
- * TRD §6: the preview is a gate with no job; its input, which is also its
- * output, names the storyboard and voice versions to compose (ADR-M10).
+ * TRD §7 `preview`: the storyboard and voice versions to compose (ADR-M10),
+ * and what they hold, so the worker places the sound effects on the real
+ * timing (FR-SD-1).
  */
-export function previewInput({ approved }: InputContext): PreviewOutput {
+export function previewInput({
+  video,
+  channel,
+  approved,
+}: InputContext): PreviewInput {
   return {
     storyboardStepVersion: approved.storyboard!.version,
     voiceStepVersion: approved.voice!.version,
+    title: video.title,
+    plan: StoryboardOutput.parse(approved.storyboard?.output).plan,
+    script: ScriptOutput.parse(approved.script?.output),
+    voice: VoiceOutput.parse(approved.voice?.output),
+    visuals: visualsOf(approved),
+    styleMd: channel.styleMd,
+    agentOrder: channel.agentOrder,
+    comment: null,
   };
 }
 
@@ -137,6 +152,9 @@ export function finalInput({ channel, approved }: InputContext): FinalInput {
     avatar: channel.avatar?.look ?? null,
     presenter: channel.avatar?.presence === "always",
     visuals: visualsOf(approved),
+    sounds: heardSounds(
+      PreviewOutput.safeParse(approved.preview?.output).data?.sounds,
+    ),
     zone: safeZoneFor(channel.platforms),
   };
 }

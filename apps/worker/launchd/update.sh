@@ -18,24 +18,25 @@ log() {
   printf '{"level":%s,"time":%s000,"msg":"self-update: %s"}\n' "$1" "$(date +%s)" "$2"
 }
 
-# A voice environment (the clone's, the directed voice's) that is installed
-# and changed since `built_from`, the commit it was last synced for: only
-# then, because it is large.
-sync_voice() {
+# A Python environment (the clone's, the directed voice's, the sounds') that
+# is installed and changed since `built_from`, the commit it was last synced
+# for: only then, because it is large. Its script fetches a new model.
+sync_python() {
   if [ ! -d "$1/.venv" ] || git diff --quiet "$built_from" HEAD -- "$1"; then
     return 0
   fi
   uv sync --frozen --no-build --quiet --project "$1" &&
     uv run --frozen --no-build --quiet --project "$1" \
-      python "$1/fetch_models.py"
+      python "$1/$2"
 }
 
 build() {
   # As in the images: no install script of a dependency runs.
   npm ci --ignore-scripts --no-audit --no-fund --loglevel=error &&
     npm run build --silent &&
-    sync_voice apps/worker/clone &&
-    sync_voice apps/worker/directed
+    sync_python apps/worker/clone fetch_models.py &&
+    sync_python apps/worker/directed fetch_models.py &&
+    sync_python apps/worker/sounds install.py
 }
 
 head="$(git rev-parse HEAD)"

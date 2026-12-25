@@ -1,0 +1,144 @@
+import { z } from "zod";
+import { Id } from "./common.js";
+import type { CaptionWord } from "./storyboard.js";
+
+// V12-31 (FR-SD-1…3): the sound effects of a video. The preview job places
+// them on the finished timing; the preview and the final film play the same
+// ones, at the same moments, at the same levels (ADR-M10, ADR-M15).
+
+/** A sound of the worker's library: where it comes from, then an id of that source. */
+export const SoundId = z
+  .string()
+  .max(60)
+  .regex(/^[a-z][a-z0-9]*-[a-z0-9-]+$/, "expected source-id");
+
+/**
+ * How loud a sound is, by what it does. Its file is at the reference level of
+ * the worker's `sounds.py`: its loudest 0.4 s at −12 LUFS, or less when its
+ * peaks reach the ceiling first. These only turn it down. Measured on the
+ * pilot the owner approved (2026-12-24): under the voice, its one big hit was
+ * 3 dB below it, its strong ones 6, its ordinary ones 11, its small ones 17.
+ */
+export const SOUND_LEVELS = {
+  big: 0,
+  strong: -4,
+  normal: -8,
+  quiet: -14,
+} as const;
+export type SoundLevel = keyof typeof SOUND_LEVELS;
+export const SoundLevel = z.enum(["big", "strong", "normal", "quiet"]);
+/** The small sounds of what moves on screen: a scene that comes in, something that lands. */
+export const MOVEMENT_DB = { enters: -11, lands: -16 } as const;
+
+/** A sound cut for one moment, and where it comes from (FR-LIB-3). */
+export const SoundChoice = z.strictObject({
+  sound: SoundId,
+  title: z.string().min(1).max(200),
+  /** Who made it, or the set it is in. */
+  collection: z.string().max(200),
+  source: z.string().min(1).max(120),
+  /** A key of `LICENCES`. */
+  licence: z.string().min(1).max(60),
+  credit: z.string().min(1).max(300).nullable(),
+  page: z.url({ protocol: /^https$/ }).nullable(),
+  assetId: Id,
+  durationMs: z.number().int().positive(),
+  /** How far into the file its attack is: that is what falls on the moment. */
+  leadMs: z.number().int().min(0),
+});
+export type SoundChoice = z.infer<typeof SoundChoice>;
+
+export const PlacedSound = z
+  .strictObject({
+    id: z.string().min(1).max(40),
+    /** `moment`: the agent asked for it; `movement`: a fixed rule did. */
+    by: z.enum(["moment", "movement"]),
+    atMs: z.number().int().min(0),
+    /** What is heard, in words. */
+    hear: z.string().min(1).max(300),
+    why: z.string().max(400),
+    gainDb: z.number().min(-40).max(0),
+    /** The best first. */
+    choices: z.array(SoundChoice).min(1).max(4),
+    /** The one that plays; null: silence. */
+    chosen: z.number().int().min(0).nullable(),
+  })
+  .refine((s) => s.chosen === null || s.chosen < s.choices.length, {
+    message: "chosen must point to one of the choices",
+    path: ["chosen"],
+  });
+export type PlacedSound = z.infer<typeof PlacedSound>;
+
+/** Why a preview has no effects, when it should have had some. */
+export const NO_SOUNDS = {
+  not_installed: "The worker has no sound library yet.",
+  failed: "The sounds could not be made. The video itself is complete.",
+} as const;
+export const NoSounds = z.enum(["not_installed", "failed"]);
+export type NoSounds = z.infer<typeof NoSounds>;
+
+/** A sound as it plays: the final render needs nothing more. */
+export const HeardSound = z.strictObject({
+  assetId: Id,
+  /** When the file starts; before 0, its start is cut. */
+  startMs: z.number().int(),
+  durationMs: z.number().int().positive(),
+  gainDb: z.number().min(-40).max(0),
+});
+export type HeardSound = z.infer<typeof HeardSound>;
+
+/** The sounds that play, in order. */
+export const heardSounds = (
+  sounds: readonly PlacedSound[] | undefined,
+): HeardSound[] =>
+  (sounds ?? [])
+    .flatMap(({ atMs, gainDb, choices, chosen }) => {
+      const choice = chosen === null ? undefined : choices[chosen];
+      return choice
+        ? [
+            {
+              assetId: choice.assetId,
+              startMs: atMs - choice.leadMs,
+              durationMs: choice.durationMs,
+              gainDb,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => a.startMs - b.startMs);
+
+/** How much of the effects stays under the voice, as in the approved pilot: −4.7 dB. */
+const UNDER_VOICE = 0.58;
+/** A pause this short is still the voice speaking. */
+const BREATH_MS = 250;
+/** How long the effects take to step back, and to return. */
+const RAMP_MS = 90;
+
+/** When the voice speaks, its short pauses included. */
+export function spokenSpans(
+  words: readonly Pick<CaptionWord, "startMs" | "endMs">[],
+): { startMs: number; endMs: number }[] {
+  const spans: { startMs: number; endMs: number }[] = [];
+  for (const { startMs, endMs } of words) {
+    const last = spans.at(-1);
+    if (last && startMs - last.endMs <= BREATH_MS)
+      last.endMs = Math.max(last.endMs, endMs);
+    else spans.push({ startMs, endMs });
+  }
+  return spans;
+}
+
+/** What the effects are multiplied by at `ms`, so that the voice stays clear: 1 in a silence. */
+export function underVoice(
+  spans: ReturnType<typeof spokenSpans>,
+  ms: number,
+): number {
+  const near = Math.min(
+    ...spans.map((s) => Math.max(s.startMs - ms, ms - s.endMs, 0)),
+  );
+  const spoken = Math.max(0, 1 - near / RAMP_MS);
+  return 1 - (1 - UNDER_VOICE) * spoken;
+}
+
+/** A level in dB as a factor. */
+export const fromDb = (db: number): number => 10 ** (db / 20);

@@ -175,6 +175,11 @@ async function resultFor(
         assetIds: [a],
       };
     }
+    case "preview":
+      return {
+        output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
+        assetIds: [],
+      };
     case "final": {
       const a = await upload(job, "final", "video/mp4");
       return {
@@ -291,6 +296,7 @@ describe("global auto (FR-PL-5)", () => {
       "script",
       "storyboard",
       "voice",
+      "preview",
       "final",
       "publish_pack",
     ] as const) {
@@ -312,11 +318,6 @@ describe("global auto (FR-PL-5)", () => {
     ]);
     // FR-NT-1: no gate to announce, one "done" message.
     expect(eventsFor(id)).toEqual([{ type: "done", videoId: id }]);
-    // The preview has no job: in auto it is passed as soon as it is ready.
-    expect(latest(v, "preview").output).toEqual({
-      storyboardStepVersion: 1,
-      voiceStepVersion: 1,
-    });
     // FR-PL-8: the agent's choices are on record with no one at a gate.
     expect(latest(v, "script").output).toMatchObject({
       rationale: expect.any(String),
@@ -345,7 +346,13 @@ test("the drawings of a finished video join its channel's library (FR-SB-6)", as
         url: `/api/library?channelId=${channelId}&kind=drawing`,
       })
     ).json() as object[];
-  for (const kind of ["research", "script", "storyboard", "voice"] as const)
+  for (const kind of [
+    "research",
+    "script",
+    "storyboard",
+    "voice",
+    "preview",
+  ] as const)
     await work(id, kind);
   // Not before the video itself is approved.
   expect(await drawings()).toEqual([]);
@@ -374,7 +381,7 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       (await gate(latest(await detail(id), "voice").id, { action: "approve" }))
         .statusCode,
     ).toBe(200);
-    expect(latest(await detail(id), "preview").status).toBe("waiting_owner");
+    expect(await work(id, "preview")).toBe("waiting_owner");
     expect(eventsFor(id)).toEqual(
       (["research", "script", "storyboard", "voice", "preview"] as const).map(
         (kind) => ({ type: "gate", videoId: id, kind }),

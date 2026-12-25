@@ -1,0 +1,154 @@
+import {
+  SOUND_LEVELS,
+  type PreviewInput,
+  type Storyboard,
+} from "@media/schema";
+import type { Candidate } from "../sounds/library.js";
+import type { Moment } from "../sounds/moments.js";
+
+const seconds = (ms: number) => (ms / 1000).toFixed(1);
+
+/** What a scene shows, in words: its texts and what its pictures show. */
+function shown(
+  props: unknown,
+  pictures: ReadonlyMap<string, string>,
+  key = "",
+): string[] {
+  if (typeof props === "string") {
+    const picture = pictures.get(props);
+    if (picture) return [`[${picture}]`];
+    return /^#[\da-f]{3,8}$/i.test(props) ? [] : [`${key}: ${props}`];
+  }
+  if (typeof props !== "object" || props === null) return [];
+  return Object.entries(props).flatMap(([k, v]) =>
+    // What a drawing is of says more than its lines.
+    k === "drawing" || k === "instead"
+      ? []
+      : shown(v, pictures, Array.isArray(props) ? key : k),
+  );
+}
+
+/** The levels, in the words an agent chooses by. */
+const LEVELS: Record<keyof typeof SOUND_LEVELS, string> = {
+  big: "the one strongest hit of the video, one at most",
+  strong: "a turn of the story",
+  normal: "most moments",
+  quiet: "a texture, a place, a small gesture",
+};
+
+/**
+ * First run (FR-SD-1): which few moments get a sound, and what is heard, in
+ * words. The agent never sees the library here, so that it asks for what the
+ * moment needs and not for what there is.
+ */
+export function momentsPrompt(
+  input: PreviewInput,
+  storyboard: Storyboard,
+  most: number,
+): string {
+  const pictures = new Map(input.visuals.map((v) => [v.assetId, v.shows]));
+  const sober = storyboard.sober ?? false;
+  const { words } = storyboard.captions;
+  const lines = [
+    "You are the sound designer of one short vertical video for social media. The voice and the pictures are finished. You decide the few moments where the viewer also hears something, and what.",
+    "The bar: every sound belongs to something seen or told at that very moment, and makes it more real. A video with four right sounds beats one with twelve approximate ones. The voice carries the story: a sound never competes with it, and never decorates.",
+    "",
+    "How to work:",
+    "1. Read the whole video below as a viewer who hears it. First, the sounds the voice itself names or tells: what screeches, groans, knocks, rings, is poured, torn or switched on. A viewer who hears the word expects the sound. Then what a film editor would not leave silent: a thing that breaks, falls, starts, stops or arrives; a place that has its own sound; the turn of the story; the very first scene, when it shows a thing that makes a sound.",
+    `2. Keep the best ones: ${Math.ceil(most * 0.6)} to ${most} for this video, spread over it and at least 2 s apart. Fewer only when nothing else in it makes a sound.`,
+    '3. Say what is heard as if you asked a sound recordist for it: the material, the action, its size and its speed. "thin glass cracking slowly under pressure", never "tension", "a dramatic effect" or "innovation". An idea, a feeling or a number has no sound: find the real thing behind it, or leave it silent.',
+    "",
+    "Rules:",
+    "- `scene` is the id of the scene, and `on` the exact word (or words) of its voice the sound falls on, as written below. When the sound belongs to what is seen as the scene starts, `on` is null.",
+    "- `hear`: in English, 4 to 12 words, one sound only: the sound itself, not the story. No music, no voices that say words.",
+    '- `names`: 2 to 4 short names, in English, that such a recording could have in a library of sounds: "glass crack", "ice break".',
+    "- `shape`: `hit` for one event whose attack falls on the word; `stretch` for something that goes on from there: rain, an engine, a crowd.",
+    "- `seconds`: how long we hear it: 0.3 to 2 for a hit, 1.5 to 5 for a stretch.",
+    `- \`level\`: ${Object.entries(LEVELS)
+      .map(([k, v]) => `\`${k}\`, ${v}`)
+      .join("; ")}.`,
+    "- Prefer a real, natural recording to an effect made for films. A cartoon sound is only for a video that is meant to be funny.",
+    "- Scenes that whip or slide in, and words that land, get their small sounds from the Studio: do not ask for whooshes, clicks or pops of the interface.",
+    "- Vary them: no two moments with the same kind of sound, unless the second one answers the first.",
+    "- `why`: one short, plain sentence for the owner.",
+    "- `rationale`: one or two plain sentences on what the sounds bring to this video. No code names.",
+  ];
+  if (sober)
+    lines.push(
+      "- This video is about a death or a disaster. The sounds are those of places, machines and things, real and held back, like in a good documentary: they make it true, they do not dramatise it. Never the sound of people being hurt, never a hit made for films.",
+    );
+  const styleMd = input.styleMd.trim();
+  if (styleMd)
+    lines.push(
+      "",
+      "The channel's style guide. Take from it only what it says about sound effects and tone:",
+      "<style>",
+      styleMd,
+      "</style>",
+    );
+  lines.push("", `The video: ${input.title}`);
+  for (const s of storyboard.scenes) {
+    const said = words
+      .filter((w) => w.startMs >= s.startMs - 80 && w.startMs < s.endMs - 80)
+      .map((w) => w.text)
+      .join(" ");
+    const seen = shown(s.props, pictures).join("; ").slice(0, 500);
+    lines.push(
+      `- ${s.id}, ${seconds(s.startMs)} to ${seconds(s.endMs)} s, ${s.scene.split("@")[0]}. Voice: "${said}". On screen: ${seen || "nothing written"}`,
+    );
+  }
+  if (input.comment !== null)
+    lines.push(
+      "",
+      "The owner asks for this change. It wins over the rules above:",
+      input.comment,
+    );
+  return lines.join("\n");
+}
+
+/** The code an agent names a candidate by: `m2-c5`. */
+export const codeOf = (moment: string, i: number) => `${moment}-c${i + 1}`;
+
+/**
+ * Second run: the agent chooses among what the library proposes, or leaves
+ * the moment silent. What a title says may be wrong either way (the owner's
+ * listening tests, 2026-12-25).
+ */
+export function choicePrompt(
+  moments: readonly Moment[],
+  found: Readonly<Record<string, readonly Candidate[]>>,
+  /** The second search, for what the first did not find. */
+  again = false,
+): string {
+  const lines = [
+    "You are the sound designer of a short video. For each moment below you asked for a sound, and the library proposes recordings. You cannot hear them: you read their titles, the way they were found, and their lengths. Choose the ones that will really sound like what was asked.",
+    "",
+    "How the lists were made: `ear` is a program that listened to every recording and compared it with your words, the closest first. It is a good filter, but it confuses sounds that are alike: rain and a flood, a buzz and an engine. `title` were found by their names.",
+    "",
+    "Rules:",
+    "- `sounds`: the codes of up to 3 recordings, the best first. They must all fit: the owner may take the second one instead.",
+    "- What counts is what will be heard. A recording of another thing may be right when it makes the same sound: a wet tomato being crushed for an octopus. A title that names the very thing and action asked for is a strong sign.",
+    ...(again
+      ? ["- This is the second and last search: `instead` is null."]
+      : [
+          "- `instead`: null when you chose a sound. When none fits, other words for one more search: a sound that would tell the same moment and that a library is more likely to have. Say what makes the noise in it (a heavy metal impact and its ring, for a tank that bursts), not the same words again. Null too when the moment is better silent.",
+        ]),
+    "- Leave `sounds` empty when none fits. Silence is better than an approximate sound: the wrong material, the wrong size, a machine for an animal, a beep for an instrument.",
+    "- Prefer a natural recording to one designed for horror, magic, science fiction or games, unless the moment is that.",
+    "- No recording with people saying words, none of a person or a baby for something that is not one, and no music, unless a single instrument was asked for.",
+    "- Some titles are only codes or numbers: choose one only when nothing named fits and the ear put it first or second.",
+    "- Never choose the same recording for two moments.",
+    "- `why`: a few plain words for the owner: what is heard, or why it stays silent.",
+    "",
+  ];
+  for (const m of moments) {
+    lines.push(
+      `## ${m.id}: ${m.hear} (${m.shape === "hit" ? "one event" : "goes on"}, ${m.seconds} s). ${m.why}`,
+    );
+    for (const [i, c] of (found[m.id] ?? []).entries())
+      lines.push(
+        `- ${codeOf(m.id, i)} (${c.by}): ${c.title} | ${c.collection} | ${c.seconds.toFixed(1)} s`,
+      );
+  }
+  return lines.join("\n");
+}

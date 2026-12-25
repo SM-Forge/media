@@ -84,10 +84,10 @@ const video = (
       }),
     ],
   }) as unknown as VideoDetail;
-const preview = (storyboardStepVersion: number) =>
+const preview = (storyboardStepVersion: number, over: object = {}) =>
   step("preview", 1, {
     status: "waiting_owner",
-    output: { storyboardStepVersion, voiceStepVersion: 1 },
+    output: { storyboardStepVersion, voiceStepVersion: 1, ...over },
   });
 
 describe("the preview's composition", () => {
@@ -101,6 +101,42 @@ describe("the preview's composition", () => {
       preview(1),
     );
     expect("issues" in composed && composed.issues.length).toBeGreaterThan(0);
+  });
+  test("its sounds are the chosen ones; without any, it says why (FR-SD-1)", () => {
+    const take = video(words(140), 42_000);
+    expect(composeFor(take, preview(1))).toMatchObject({ sounds: [] });
+    expect(composeFor(take, preview(1, { noSounds: "failed" }))).toMatchObject({
+      noSounds: expect.stringContaining("could not be made"),
+    });
+    const assetId = "6f1c1b7e-0000-4000-8000-0000000000e1";
+    const sounds = [
+      {
+        id: "m1",
+        by: "moment",
+        atMs: 4_000,
+        hear: "a door shuts",
+        why: "",
+        gainDb: -8,
+        choices: [
+          {
+            sound: "sonniss-0123456789ab",
+            title: "Door",
+            collection: "",
+            source: "Sonniss GDC",
+            licence: "Sonniss-GDC",
+            credit: null,
+            page: null,
+            assetId,
+            durationMs: 900,
+            leadMs: 50,
+          },
+        ],
+        chosen: 0,
+      },
+    ];
+    expect(composeFor(take, preview(1, { sounds }))).toMatchObject({
+      sounds: [{ assetId, startMs: 3_950, durationMs: 900, gainDb: -8 }],
+    });
   });
   test("a version the preview names but the video lacks", () => {
     expect(composeFor(video(words(140), 42_000), preview(2))).toEqual({

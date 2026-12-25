@@ -1,0 +1,546 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import type { Exec } from "@media/agents";
+import { resolveScene } from "@media/scenes";
+import {
+  composeStoryboard,
+  narration,
+  PreviewInput,
+  PreviewOutput,
+  StoryboardOutput,
+  type ClaimedJob,
+  type JobPhase,
+  type ScriptOutput,
+  type Storyboard,
+} from "@media/schema";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  APART_MS,
+  choicePrompt,
+  chosenFor,
+  momentsPrompt,
+  mostMoments,
+  movements,
+  pickMovements,
+  previewHandler,
+  readMoments,
+  secondSearch,
+  type Candidate,
+  type JobContext,
+  type MomentsAnswer,
+  type StudioClient,
+} from "../src/index.js";
+import type { Cut } from "../src/sounds/library.js";
+import { artist, fixture, type Answer } from "./helpers.js";
+
+// V12-31 (PRD FR-SD-1…2): the preview job. The agents and the library are
+// played here; the library's own script is Python (apps/worker/sounds).
+
+let workdir: string;
+let input: PreviewInput;
+let storyboard: Storyboard;
+beforeAll(async () => {
+  workdir = await mkdtemp(join(tmpdir(), "preview-job-"));
+  await writeFile(join(workdir, "sounds.json"), "{}");
+  const { plan } = StoryboardOutput.parse(await fixture("storyboard/plan"));
+  const script = (await fixture("script/en-script")) as ScriptOutput;
+  const heard = (
+    (await fixture("voice/whisper-en")) as {
+      transcription: { text: string; offsets: { from: number; to: number } }[];
+    }
+  ).transcription.filter((t) => /\w/.test(t.text));
+  input = PreviewInput.parse({
+    storyboardStepVersion: 2,
+    voiceStepVersion: 3,
+    title: "Git aliases",
+    plan: {
+      ...plan,
+      look: "night",
+      scenes: plan.scenes.map((s, i) => ({
+        ...s,
+        side: i % 2 === 0 ? "dark" : "light",
+      })),
+    },
+    script,
+    voice: {
+      audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
+      durationMs: 42_106,
+      integratedLufs: -14.3,
+      longestGapMs: 357,
+      words: narration(script)
+        .split(" ")
+        .map((text, i) => ({
+          text,
+          startMs: heard[i]!.offsets.from,
+          endMs: heard[i]!.offsets.to,
+          highlight: false,
+        })),
+    },
+    visuals: [],
+    styleMd: "",
+    agentOrder: ["claude-cli"],
+    comment: null,
+  });
+  storyboard = composeStoryboard(
+    input.plan,
+    input.script,
+    input.voice,
+    resolveScene,
+  ).storyboard;
+});
+afterAll(() => rm(workdir, { recursive: true, force: true }));
+
+const moment = (
+  over: Partial<MomentsAnswer["moments"][number]> = {},
+): MomentsAnswer["moments"][number] => ({
+  scene: "s1",
+  on: null,
+  hear: "one mechanical key pressed hard",
+  names: ["key press"],
+  shape: "hit",
+  seconds: 0.5,
+  level: "normal",
+  why: "The first alias is typed.",
+  ...over,
+});
+const asked = (...moments: MomentsAnswer["moments"]): MomentsAnswer => ({
+  rationale: "Keys you can hear.",
+  moments,
+});
+const candidate = (sound: string, title = sound): Candidate => ({
+  sound,
+  title,
+  collection: "A set",
+  source: "Sonniss GDC",
+  licence: "Sonniss-GDC",
+  credit: null,
+  page: null,
+  by: "ear",
+  at: 1.5,
+  seconds: 8,
+});
+type Words = { hear: string; names: string[] };
+const pick = (id: string, sounds: string[], instead: Words | null = null) => ({
+  moment: id,
+  sounds,
+  instead,
+  why: "Right material.",
+});
+
+describe("the moments an agent asks for (FR-SD-1)", () => {
+  test("fall on their word, on the real timing", () => {
+    const { words } = storyboard.captions;
+    const [first, second] = storyboard.scenes;
+    const said = words.find(
+      (w) => w.startMs > second!.startMs + 500 && w.startMs < second!.endMs,
+    )!;
+    const read = readMoments(
+      asked(
+        moment({ scene: second!.id, on: said.text }),
+        moment({ scene: first!.id }),
+        moment({ scene: "nowhere" }),
+      ),
+      storyboard,
+    );
+    expect(read.map((m) => [m.id, m.atMs])).toEqual([
+      ["m1", 0],
+      // Just before the word is heard, as what lands on it.
+      ["m2", said.startMs - 40],
+    ]);
+  });
+
+  test("are few, apart, with one big hit at most and lengths that hold", () => {
+    const many = storyboard.scenes.flatMap((s) => [
+      moment({ scene: s.id, level: "big", seconds: 40 }),
+      moment({ scene: s.id, level: "quiet" }),
+    ]);
+    const read = readMoments(asked(...many), storyboard);
+    expect(read.length).toBeLessThanOrEqual(mostMoments(storyboard));
+    expect(read.filter((m) => m.level === "big")).toHaveLength(1);
+    expect(Math.max(...read.map((m) => m.seconds))).toBe(3.5);
+    for (const [i, m] of read.entries())
+      if (i > 0)
+        expect(m.atMs - read[i - 1]!.atMs).toBeGreaterThanOrEqual(APART_MS);
+  });
+
+  test("in a sober video there are fewer, and nothing hits", () => {
+    const sober = { ...storyboard, sober: true };
+    expect(mostMoments(sober)).toBeLessThan(mostMoments(storyboard));
+    expect(readMoments(asked(moment({ level: "big" })), sober)[0]!.level).toBe(
+      "normal",
+    );
+    expect(momentsPrompt(input, sober, 3)).toContain("a death or a disaster");
+    expect(momentsPrompt(input, storyboard, 6)).not.toContain("a disaster");
+  });
+
+  test("the agent reads what each scene says and shows, the style and the owner's change", () => {
+    const visual = "6f1c1b7e-0000-4000-8000-0000000000b1";
+    const shown = structuredClone(storyboard);
+    shown.scenes[0]!.props = {
+      visual,
+      title: "Three keys",
+      colour: "#ff0044",
+      drawing: { idea: "hidden" },
+    };
+    const prompt = momentsPrompt(
+      {
+        ...input,
+        visuals: [
+          {
+            kind: "image",
+            assetId: visual,
+            shows: "An old keyboard",
+            source: "https://example.com/k",
+            licence: "CC0",
+            credit: null,
+            width: 800,
+            height: 600,
+          } as PreviewInput["visuals"][number],
+        ],
+        styleMd: "Dry, no jokes.",
+        comment: "No keyboard sounds",
+      },
+      shown,
+      6,
+    );
+    expect(prompt).toContain("[An old keyboard]; title: Three keys");
+    expect(prompt).not.toMatch(/#ff0044|hidden/);
+    expect(prompt).toContain("Dry, no jokes.");
+    expect(prompt).toContain("No keyboard sounds");
+    expect(prompt).toContain('Voice: "Three');
+  });
+});
+
+describe("the recordings for them", () => {
+  const moments = [
+    { ...moment(), id: "m1", atMs: 0 },
+    { ...moment(), id: "m2", atMs: 5_000 },
+  ];
+  const found = {
+    m1: [candidate("sonniss-a"), candidate("sonniss-b")],
+    m2: [candidate("sonniss-a"), candidate("sonniss-c")],
+  };
+
+  test("the agent reads their titles and codes; the second search is the last", () => {
+    const first = choicePrompt(moments, found);
+    expect(first).toContain("- m2-c2 (ear): sonniss-c | A set | 8.0 s");
+    expect(first).toContain("other words for one more search");
+    expect(choicePrompt(moments, found, true)).toContain(
+      "second and last search",
+    );
+  });
+
+  test("unknown codes are left out, and no recording plays twice", () => {
+    const chosen = chosenFor(moments, found, {
+      choices: [
+        pick("m1", ["m1-c1", "m1-c9", "m1-c1"]),
+        pick("m2", ["m2-c1", "m2-c2"]),
+      ],
+    });
+    expect(
+      [...chosen].map(([id, c]) => [id, c.candidates.map((x) => x.sound)]),
+    ).toEqual([
+      ["m1", ["sonniss-a"]],
+      ["m2", ["sonniss-c"]],
+    ]);
+    expect(
+      chosenFor(moments, found, { choices: [pick("m1", ["m1-c1"])] }, [
+        "sonniss-a",
+      ]).size,
+    ).toBe(0);
+  });
+
+  test("only what nothing fitted is searched again, in its other words", () => {
+    const other = { hear: "a metal lever clacks", names: ["lever"] };
+    expect(
+      secondSearch(moments, {
+        choices: [pick("m1", ["m1-c1"], other), pick("m2", [], other)],
+      }),
+    ).toEqual([{ ...moments[1], ...other }]);
+    expect(
+      secondSearch(moments, { choices: [pick("m1", []), pick("m2", [])] }),
+    ).toEqual([]);
+  });
+});
+
+describe("the small sounds of what moves (FR-SD-2)", () => {
+  test("keep away from the moments and from one another, and are few", () => {
+    const all = movements(storyboard, []);
+    expect(all.length).toBeGreaterThan(2);
+    expect(all.length).toBeLessThanOrEqual(7);
+    for (const [i, m] of all.entries())
+      if (i > 0)
+        expect(m.atMs - all[i - 1]!.atMs).toBeGreaterThanOrEqual(APART_MS);
+    const taken = all[0]!.atMs + 100;
+    for (const m of movements(storyboard, [taken]))
+      expect(Math.abs(m.atMs - taken)).toBeGreaterThanOrEqual(APART_MS);
+  });
+
+  test("a sober video has none, nor one from before the looks", () => {
+    expect(movements({ ...storyboard, sober: true }, [])).toEqual([]);
+    expect(movements({ ...storyboard, look: undefined }, [])).toEqual([]);
+  });
+
+  test("another recording each time, in an order that is the video's own", () => {
+    const sets = {
+      whip: ["w-1", "w-2", "w-3", "w-4", "w-5"],
+      zoom: ["z-1"],
+      slide: ["s-1"],
+      land: ["l-1"],
+    };
+    const whips = Array.from({ length: 5 }, (_, i) => ({
+      atMs: i * 2_000,
+      kind: "whip" as const,
+      gainDb: -11,
+      hear: "",
+    }));
+    const first = pickMovements(whips, sets, "video one").map((p) => p[0]);
+    expect(new Set(first).size).toBe(5);
+    expect(pickMovements(whips, sets, "video one").map((p) => p[0])).toEqual(
+      first,
+    );
+    expect(
+      pickMovements(whips, sets, "video two").map((p) => p[0]),
+    ).not.toEqual(first);
+    expect(
+      pickMovements(whips, sets, "video one", ["w-1"]).flat(),
+    ).not.toContain("w-1");
+  });
+
+  test("the sets shipped with the worker are many enough to vary", async () => {
+    const sets = JSON.parse(
+      await readFile(
+        new URL("../sounds/movement.json", import.meta.url),
+        "utf8",
+      ),
+    ) as Record<string, string[]>;
+    expect(Object.keys(sets).sort()).toEqual(["land", "slide", "whip", "zoom"]);
+    for (const ids of Object.values(sets)) {
+      expect(ids.length).toBeGreaterThanOrEqual(8);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+});
+
+describe("the preview job", () => {
+  const job = (payload: unknown): ClaimedJob => ({
+    id: "6f1c1b7e-0000-4000-8000-000000000041",
+    kind: "preview",
+    stepId: "6f1c1b7e-0000-4000-8000-000000000042",
+    stepVersion: 1,
+    attempt: 1,
+    input: payload,
+  });
+
+  /** The library's script, played: what it finds, knows and cuts. */
+  function library(over: { code?: number } = {}) {
+    const calls: { what: string; ask: unknown }[] = [];
+    const exec: Exec = async ({ args, cwd }) => {
+      const [what, ask, answer] = args.slice(-3) as [string, string, string];
+      const given = JSON.parse(
+        await readFile(join(cwd, ask), "utf8"),
+      ) as unknown;
+      calls.push({ what, ask: given });
+      const out = { stdout: "", stderr: "", timedOut: false, durationMs: 1 };
+      if (over.code) return { ...out, code: over.code };
+      const answers = {
+        find: () =>
+          Object.fromEntries(
+            (given as { moments: { id: string }[] }).moments.map(({ id }) => [
+              id,
+              ["a", "b", "c", "d"].map((x) => candidate(`sonniss-${id}${x}`)),
+            ]),
+          ),
+        about: () =>
+          Object.fromEntries((given as string[]).map((s) => [s, candidate(s)])),
+        cut: () =>
+          Object.fromEntries(
+            (given as Cut[]).map((c) => [
+              c.file,
+              { durationMs: c.maxMs, leadMs: 40 },
+            ]),
+          ),
+      };
+      if (what === "cut")
+        for (const { file } of given as Cut[])
+          await writeFile(join(cwd, basename(file)), file);
+      await writeFile(
+        join(cwd, answer),
+        JSON.stringify(answers[what as keyof typeof answers]()),
+      );
+      return { ...out, code: 0 };
+    };
+    return { exec, calls };
+  }
+
+  async function run(
+    answers: Answer[],
+    over: {
+      input?: unknown;
+      exec?: Exec;
+      installed?: boolean;
+      folder?: string;
+      signal?: AbortSignal;
+    } = {},
+  ) {
+    const { runners, tasks } = artist(...answers);
+    const lib = library();
+    const phases: JobPhase[] = [];
+    const uploads: { kind: string; mime: string }[] = [];
+    const said: { why: string }[] = [];
+    const ctx: JobContext = {
+      workdir,
+      runtime: "linux-cpu",
+      signal: over.signal ?? new AbortController().signal,
+      report: ({ phase }) => {
+        if (phases.at(-1) !== phase) phases.push(phase);
+      },
+      studio: {
+        createAsset: async (r: { kind: string; mime: string }) => {
+          uploads.push(r);
+          const n = String(uploads.length).padStart(12, "0");
+          return {
+            assetId: `6f1c1b7e-0000-4000-8000-${n}`,
+            uploadUrl: "http://storage/put",
+          };
+        },
+        upload: async () => undefined,
+      } as unknown as StudioClient,
+    };
+    const handler = previewHandler(
+      runners,
+      over.installed === false
+        ? undefined
+        : {
+            exec: over.exec ?? lib.exec,
+            folder: over.folder ?? workdir,
+            say: (r) => said.push(r),
+          },
+    );
+    const { output, assetIds } = await handler(job(over.input ?? input), ctx);
+    return {
+      output: PreviewOutput.parse(output),
+      assetIds,
+      tasks,
+      phases,
+      uploads,
+      said,
+      calls: lib.calls,
+    };
+  }
+
+  const versions = { storyboardStepVersion: 2, voiceStepVersion: 3 };
+  const scene = (i: number) => storyboard.scenes[i]!.id;
+  const two = () =>
+    asked(
+      moment({ scene: scene(0) }),
+      moment({
+        scene: scene(4),
+        level: "strong",
+        shape: "stretch",
+        seconds: 3,
+      }),
+    );
+
+  test("places the agent's sounds, then the small ones; a moment nothing fits stays silent", async () => {
+    const r = await run([
+      two(),
+      { choices: [pick("m1", ["m1-c2", "m1-c1"]), pick("m2", [])] },
+    ]);
+    expect(r.output).toMatchObject(versions);
+    expect(r.output.noSounds).toBeUndefined();
+    const moments = r.output.sounds!.filter((s) => s.by === "moment");
+    expect(moments).toHaveLength(1);
+    expect(moments[0]).toMatchObject({
+      id: "m1",
+      atMs: 0,
+      gainDb: -8,
+      chosen: 0,
+      choices: [{ sound: "sonniss-m1b" }, { sound: "sonniss-m1a" }],
+    });
+    const small = r.output.sounds!.filter((s) => s.by === "movement");
+    expect(small.length).toBeGreaterThan(0);
+    // Every choice can be heard at once: it is cut and in the store.
+    const ids = r.output.sounds!.flatMap((s) =>
+      s.choices.map((c) => c.assetId),
+    );
+    expect(new Set(ids)).toEqual(new Set(r.assetIds));
+    expect(r.uploads.every((u) => u.kind === "sound")).toBe(true);
+    expect(r.phases).toContain("listening");
+    expect(r.phases.at(-1)).toBe("uploading");
+    expect(r.tasks).toHaveLength(2);
+  });
+
+  test("searches once more, in other words, for what nothing fitted", async () => {
+    const instead = { hear: "a metal lever clacks", names: ["lever"] };
+    const r = await run([
+      two(),
+      { choices: [pick("m1", ["m1-c1"]), pick("m2", [], instead)] },
+      { choices: [pick("m2", ["m2-c3"])] },
+    ]);
+    const finds = r.calls.filter((c) => c.what === "find");
+    expect(finds).toHaveLength(2);
+    expect(finds[1]!.ask).toMatchObject({
+      moments: [{ id: "m2", ...instead }],
+    });
+    expect(r.output.sounds!.find((s) => s.id === "m2")).toMatchObject({
+      hear: instead.hear,
+      gainDb: -4,
+      choices: [{ sound: "sonniss-m2c" }],
+    });
+  });
+
+  test("a video with no moment to hear keeps its small sounds", async () => {
+    const r = await run([asked()]);
+    expect(r.tasks).toHaveLength(1);
+    expect(r.output.sounds!.every((s) => s.by === "movement")).toBe(true);
+  });
+
+  test("without a library, or when something fails, the preview comes without sounds and says why", async () => {
+    const none = await run([], { installed: false });
+    expect(none.output).toEqual({ ...versions, noSounds: "not_installed" });
+    // Before an agent works for nothing.
+    const empty = await run([], { folder: join(workdir, "nowhere") });
+    expect(empty.output).toEqual({ ...versions, noSounds: "not_installed" });
+    expect(empty.tasks).toHaveLength(0);
+    const missing = await run([two()], { exec: library({ code: 3 }).exec });
+    expect(missing.output).toEqual({ ...versions, noSounds: "not_installed" });
+    expect(missing.said).toMatchObject([{ why: "not_installed" }]);
+    const broken = await run([two()], { exec: library({ code: 1 }).exec });
+    expect(broken.output).toEqual({ ...versions, noSounds: "failed" });
+    const crashed = await run([new Error("the agent crashed")]);
+    expect(crashed.output).toEqual({ ...versions, noSounds: "failed" });
+  });
+
+  test("a usage limit pauses the step, and a cancelled job stops", async () => {
+    await expect(run(["limit"])).rejects.toMatchObject({
+      reason: "usage_limit",
+    });
+    const stop = new AbortController();
+    const exec: Exec = async () => {
+      stop.abort();
+      throw new Error("killed");
+    };
+    await expect(run([two()], { exec, signal: stop.signal })).rejects.toThrow(
+      /abort/i,
+    );
+  });
+
+  test("a storyboard that does not fit its take gets no sounds: the preview says why", async () => {
+    const short = {
+      ...input,
+      plan: StoryboardOutput.parse(await fixture("storyboard/plan")).plan,
+      voice: {
+        ...input.voice,
+        durationMs: 5_000,
+        words: input.voice.words.slice(0, 1),
+      },
+    };
+    const r = await run([], { input: short });
+    expect(r.output).toEqual(versions);
+    await expect(run([], { input: {} })).rejects.toThrow(
+      /^invalid preview input/,
+    );
+  });
+});

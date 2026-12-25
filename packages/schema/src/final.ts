@@ -4,6 +4,7 @@ import { BrandKit } from "./channel.js";
 import { Id } from "./common.js";
 import { StoryboardPlan } from "./plan.js";
 import { ScriptOutput } from "./steps.js";
+import { HeardSound } from "./sounds.js";
 import { Visual } from "./visuals.js";
 import { VoiceOutput } from "./voice.js";
 
@@ -40,6 +41,8 @@ export const FinalInput = z.strictObject({
   presenter: z.boolean().default(false),
   /** The research's pictures, clips and pages the scenes may show (V12-25). */
   visuals: z.array(Visual).default([]),
+  /** The preview's sound effects, as they play (FR-SD-1). */
+  sounds: z.array(HeardSound).default([]),
   zone: z.strictObject({
     top: z.number().int().min(0),
     bottom: z.number().int().min(0),

@@ -20,3 +20,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M12 | [0012](0012-real-logos-simple-icons.md)              | Real project logos from Simple Icons (CC0), a curated list                                         | Accepted (V1-29c)       |
 | ADR-M13 | [0013](0013-worker-self-update.md)                   | The native worker updates itself from `main`                                                       | Accepted (V12-12)       |
 | ADR-M14 | [0014](0014-drawings-are-data.md)                    | An agent's drawing is data that the scene library plays                                            | Accepted (V12-27)       |
+| ADR-M15 | [0015](0015-sounds-are-placed-at-the-preview.md)     | The sound effects are placed by the preview job and mixed by the final                             | Accepted (V12-31)       |

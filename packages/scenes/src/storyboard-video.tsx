@@ -1,7 +1,11 @@
 import {
   captionStyle,
+  fromDb,
+  spokenSpans,
+  underVoice,
   type AvatarLook,
   type BrandKit,
+  type HeardSound,
   type SafeZone,
   type Storyboard,
 } from "@media/schema";
@@ -38,6 +42,8 @@ export interface StoryboardVideoProps extends Record<string, unknown> {
   presenter?: boolean;
   /** The research's pictures, clips and pages, with where they play from (V12-25). */
   visuals?: readonly SceneVisual[];
+  /** The video's sound effects, with where they play from (FR-SD-3). */
+  sounds?: readonly (HeardSound & { url: string })[];
 }
 
 const NO_VISUALS: readonly SceneVisual[] = [];
@@ -63,6 +69,7 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
   avatar,
   presenter = false,
   visuals = NO_VISUALS,
+  sounds,
 }) => {
   // A presenter needs the channel's look; without one there is none to draw.
   const withPresenter = presenter && !!avatar;
@@ -184,11 +191,50 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
             />
           )}
           {audioSrc && <Html5Audio src={audioSrc} />}
+          {sounds && <Effects sounds={sounds} words={words} fps={fps} />}
         </AbsoluteFill>
       </VisualsProvider>
     </BrandProvider>
   );
 };
+
+/** Loaded this long ahead, so that a sound starts on its frame. */
+const AHEAD_S = 3;
+
+/** The sound effects, each at its moment and level, lower while the voice speaks (FR-SD-3). */
+function Effects({
+  sounds,
+  words,
+  fps,
+}: {
+  sounds: NonNullable<StoryboardVideoProps["sounds"]>;
+  words: Storyboard["captions"]["words"];
+  fps: number;
+}) {
+  const spans = useMemo(() => spokenSpans(words), [words]);
+  return sounds.map((s, i) => {
+    const from = frameAt(s.startMs, fps);
+    const cut = Math.max(0, -from);
+    return (
+      <Sequence
+        key={`${i}-${s.assetId}`}
+        name={`sound ${i + 1}`}
+        from={from + cut}
+        durationInFrames={Math.max(1, frameAt(s.durationMs, fps) - cut)}
+        premountFor={AHEAD_S * fps}
+      >
+        <Html5Audio
+          src={s.url}
+          trimBefore={cut}
+          volume={(frame) =>
+            fromDb(s.gainDb) *
+            underVoice(spans, ((from + cut + frame) / fps) * 1000)
+          }
+        />
+      </Sequence>
+    );
+  });
+}
 
 /**
  * V12-28: with a presenter on screen for the whole video, a scene that fills

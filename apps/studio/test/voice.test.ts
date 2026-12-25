@@ -6,6 +6,7 @@ import {
   DEFAULT_PACE,
   narration,
   narrationBeats,
+  PreviewInput,
   VideoDetail,
   type ScriptOutput,
   type StepKind,
@@ -141,8 +142,9 @@ async function upload(
   job: ClaimedJob,
   kind = "voice_take",
   mime = "audio/wav",
+  text = "some bytes",
 ): Promise<string> {
-  const audio = Buffer.from(`${kind}: some bytes`);
+  const audio = Buffer.from(`${kind}: ${text}`);
   const created = await post("/api/worker/assets", {
     kind,
     bytes: audio.length,
@@ -236,16 +238,60 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       200,
     );
     expect((await approve(voice.id)).statusCode).toBe(200);
+    // FR-SD-1: the preview's job gets all that the sounds are placed on.
+    const plan = worker("storyboard/plan") as StoryboardOutput;
     const preview = latest(await detail(id), "preview");
-    expect([preview.status, preview.output]).toEqual([
-      "waiting_owner",
-      { storyboardStepVersion: 1, voiceStepVersion: 1 },
-    ]);
+    expect(preview.status).toBe("running");
+    const previewJob = await claimFor(preview.id);
+    expect(PreviewInput.parse(previewJob.input)).toMatchObject({
+      storyboardStepVersion: 1,
+      voiceStepVersion: 1,
+      title: "Git aliases",
+      plan: { ...plan.plan, channelId },
+      script: worker("script/en-script"),
+      voice: take(assetId),
+      comment: null,
+    });
+    const effect = await upload(previewJob, "sound", "audio/flac");
+    const other = await upload(previewJob, "sound", "audio/flac", "another");
+    const choice = (assetId: string) => ({
+      sound: "sonniss-0123456789ab",
+      title: "Keyboard, one key",
+      collection: "A set",
+      source: "Sonniss GDC",
+      licence: "Sonniss-GDC",
+      credit: null,
+      page: null,
+      assetId,
+      durationMs: 400,
+      leadMs: 30,
+    });
+    const placed = (chosen: number | null, atMs: number) => ({
+      id: `m${atMs}`,
+      by: "moment",
+      atMs,
+      hear: "one key pressed",
+      why: "The first alias",
+      gainDb: -8,
+      choices: [choice(effect), choice(other)],
+      chosen,
+    });
+    const heard = {
+      storyboardStepVersion: 1,
+      voiceStepVersion: 1,
+      sounds: [placed(1, 9_000), placed(null, 5_000), placed(0, 2_000)],
+    };
+    expect(
+      (await complete(previewJob, heard, [effect, other])).statusCode,
+    ).toBe(200);
+    expect(latest(await detail(id), "preview")).toMatchObject({
+      status: "waiting_owner",
+      output: heard,
+    });
     expect((await approve(preview.id)).statusCode).toBe(200);
 
     const final = latest(await detail(id), "final");
     expect(final.status).toBe("running");
-    const plan = worker("storyboard/plan") as StoryboardOutput;
     expect(final.input).toEqual({
       plan: { ...plan.plan, channelId },
       script: worker("script/en-script"),
@@ -255,6 +301,11 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       presenter: false,
       zone: { top: 260, bottom: 420, left: 90, right: 150 },
       visuals: [],
+      // FR-SD-3: the sounds the preview played, silenced ones left out.
+      sounds: [
+        { assetId: effect, startMs: 1_970, durationMs: 400, gainDb: -8 },
+        { assetId: other, startMs: 8_970, durationMs: 400, gainDb: -8 },
+      ],
     });
 
     const render = await claimFor(final.id);

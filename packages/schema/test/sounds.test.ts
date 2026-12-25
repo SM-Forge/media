@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+import {
+  fromDb,
+  heardSounds,
+  PlacedSound,
+  PreviewOutput,
+  SoundId,
+  spokenSpans,
+  underVoice,
+  type SoundChoice,
+} from "../src/index.js";
+import { uuid } from "./fixtures.js";
+
+// V12-31 (FR-SD-1…3): the preview and the final film read the same sounds.
+const choice = (n: number, over: Partial<SoundChoice> = {}): SoundChoice => ({
+  sound: `sonniss-${n}`,
+  title: "Door, heavy",
+  collection: "Doors",
+  source: "Sonniss GDC",
+  licence: "Sonniss-GDC",
+  credit: null,
+  page: null,
+  assetId: uuid(n),
+  durationMs: 900,
+  leadMs: 50,
+  ...over,
+});
+const placed = (over: Partial<PlacedSound> = {}): PlacedSound => ({
+  id: "m1",
+  by: "moment",
+  atMs: 4_000,
+  hear: "a heavy door shuts",
+  why: "",
+  gainDb: -8,
+  choices: [choice(1), choice(2, { leadMs: 200 })],
+  chosen: 0,
+  ...over,
+});
+
+describe("the sounds of a preview", () => {
+  test("a sound's id names its source, and never a path", () => {
+    expect(SoundId.safeParse("sonniss-01ab").success).toBe(true);
+    for (const wrong of ["sonniss", "../a-b", "Sonniss-1", "a-b/c", "a-b.wav"])
+      expect(SoundId.safeParse(wrong).success).toBe(false);
+  });
+
+  test("the chosen one is one of the choices, or silence", () => {
+    expect(PlacedSound.safeParse(placed({ chosen: 1 })).success).toBe(true);
+    expect(PlacedSound.safeParse(placed({ chosen: null })).success).toBe(true);
+    expect(PlacedSound.safeParse(placed({ chosen: 2 })).success).toBe(false);
+    // Files are at the reference level: a gain only turns them down.
+    expect(PlacedSound.safeParse(placed({ gainDb: 3 })).success).toBe(false);
+  });
+
+  test("a preview from before the sounds still reads", () => {
+    const old = { storyboardStepVersion: 1, voiceStepVersion: 2 };
+    expect(PreviewOutput.parse(old)).toEqual(old);
+    expect(heardSounds(PreviewOutput.parse(old).sounds)).toEqual([]);
+  });
+
+  test("what plays: each attack on its moment, in order, silence left out", () => {
+    expect(
+      heardSounds([
+        placed({ id: "m2", atMs: 9_000, chosen: 1 }),
+        placed({ id: "m3", chosen: null }),
+        placed({ atMs: 20 }),
+      ]),
+    ).toEqual([
+      { assetId: uuid(1), startMs: -30, durationMs: 900, gainDb: -8 },
+      { assetId: uuid(2), startMs: 8_800, durationMs: 900, gainDb: -8 },
+    ]);
+  });
+});
+
+describe("under the voice (FR-SD-3)", () => {
+  const said = (...times: [number, number][]) =>
+    spokenSpans(times.map(([startMs, endMs]) => ({ startMs, endMs })));
+
+  test("a breath is still the voice; a pause is not", () => {
+    expect(said([0, 300], [550, 900], [1_400, 1_600])).toEqual([
+      { startMs: 0, endMs: 900 },
+      { startMs: 1_400, endMs: 1_600 },
+    ]);
+  });
+
+  test("the effects step back while it speaks, and return without a jump", () => {
+    const spans = said([1_000, 2_000]);
+    expect(underVoice(spans, 1_500)).toBeCloseTo(0.58);
+    expect(underVoice(spans, 2_045)).toBeCloseTo(0.79);
+    expect(underVoice(spans, 2_500)).toBe(1);
+    expect(underVoice([], 1_500)).toBe(1);
+  });
+
+  test("decibels as a factor", () => {
+    expect(fromDb(0)).toBe(1);
+    expect(fromDb(-20)).toBeCloseTo(0.1);
+  });
+});

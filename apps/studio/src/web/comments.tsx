@@ -294,7 +294,8 @@ export function Comments({
       {writable && video.comments.length === 0 && at === null && (
         <p className="muted">
           Pause where something is off and press C. Open comments go to the
-          agent when you regenerate the script or the storyboard.
+          agent when you regenerate the script or the storyboard, or redo the
+          sounds.
         </p>
       )}
     </section>
