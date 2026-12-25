@@ -93,6 +93,34 @@ describe("reading a drawing", () => {
   });
 });
 
+describe("a hostile text is read in one pass", () => {
+  const n = 9000;
+  test.each([
+    ["transforms", `<g transform="${"scale(1) ".repeat(n)}x"/>`],
+    ["spaces in a transform", `<g transform="scale(1)${" ".repeat(n * 8)}x"/>`],
+    ["a long number", `<rect x="${"1".repeat(n * 8)}x"/>`],
+    ["spaces in a tag", `<rect ${" ".repeat(n * 8)}x/>`],
+    ["a long name", `<rect ${"a".repeat(n * 8)}/>`],
+    ["comments left open", "<!--".repeat(n * 2)],
+    ["tags left open", "<g a".repeat(n * 2)],
+    ["quotes left open", `<g ${"a='1' ".repeat(n)}"`],
+  ])("%s", (_, inside) => {
+    const started = performance.now();
+    try {
+      readSvg(svg(inside));
+    } catch (error) {
+      expect(error).toBeInstanceOf(UnreadableDrawing);
+    }
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("a comment holds anything, and attributes are whole", () => {
+    expect(readSvg(svg(`<!-- <script> " -->${BOX}`)).refused).toEqual([]);
+    expect(() => readSvg("<svg><rect x=1/></svg>")).toThrow("well-formed");
+    expect(() => readSvg("<svg><g></g x='1'></svg>")).toThrow("well-formed");
+  });
+});
+
 const drawing = (over: Partial<Drawing> = {}): Drawing => ({
   idea: "A box.",
   ground: "night",

@@ -28,11 +28,12 @@ const ELEMENTS = new Set([
 const COLOUR =
   /^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\([\d\s.,%/-]{1,40}\)|[a-z]{3,22})$/i;
 const REFERENCE = /^url\(\s*['"]?#([\w-]{1,60})['"]?\s*\)$/;
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:px|%)?$/i;
+const NUMBER =
+  /^[+-]?(?:\d{1,12}(?:\.\d{0,20})?|\.\d{1,20})(?:e[+-]?\d{1,3})?(?:px|%)?$/i;
 const NUMBERS = /^[\d\s.,e+%-]{1,20000}$/i;
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz\d\s.,e+-]{1,20000}$/;
 const TRANSFORM =
-  /^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\([\d\s.,e+-]{1,120}\)\s*,?)+$/i;
+  /(?:translate|scale|rotate|skewX|skewY|matrix)\([\d\s.,e+-]{1,120}\)/gi;
 const WORD = /^[a-z][\w-]{0,30}(?:\s[a-z][\w-]{0,30})?$/i;
 
 type Check = (value: string) => string | null;
@@ -40,6 +41,9 @@ const like =
   (pattern: RegExp): Check =>
   (v) =>
     pattern.test(v) ? v : null;
+/** Nothing but transforms, with spaces or commas between them. */
+const transform: Check = (v) =>
+  /^[\s,]*$/.test(v.replace(TRANSFORM, "")) ? v : null;
 const reference: Check = (v) => {
   const id = REFERENCE.exec(v)?.[1];
   return id ? `url(#${id})` : v === "none" ? v : null;
@@ -54,9 +58,9 @@ const each = (names: string, check: Check) =>
 const ATTRIBUTES = new Map<string, Check>([
   ["id", like(/^[\w-]{1,60}$/)],
   ["d", like(PATH)],
-  ["transform", like(TRANSFORM)],
-  ["gradientTransform", like(TRANSFORM)],
-  ["patternTransform", like(TRANSFORM)],
+  ["transform", transform],
+  ["gradientTransform", transform],
+  ["patternTransform", transform],
   ["font-family", font],
   ...each("points viewBox stroke-dasharray", like(NUMBERS)),
   ...each("fill stroke", paint),
@@ -87,16 +91,32 @@ const decode = (text: string) =>
   text.replace(/&(#x[\da-f]{1,5}|#\d{1,6}|\w{2,5});/gi, (all, code: string) => {
     if (!code.startsWith("#")) return ENTITIES[code] ?? "";
     const n = /^#x/i.test(code)
-      ? parseInt(code.slice(2), 16)
+      ? Number.parseInt(code.slice(2), 16)
       : Number(code.slice(1));
     return n >= 32 && n <= 0xffff && (n < 0xd800 || n > 0xdfff)
       ? String.fromCharCode(n)
       : all.slice(0, 0);
   });
 
-const TAG =
-  /<!--[\s\S]*?-->|<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
-const ATTRIBUTE = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+// Each part of these can match in one way only, and an attribute's name is
+// short: a hostile text is read in one pass too.
+const TAG = /<(\/?)([A-Za-z][\w:-]{0,40})((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
+const ATTRIBUTE =
+  /(?<![\w:-])([\w:-]{1,60})\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/g;
+
+/** The text without its comments. */
+function withoutComments(source: string): string {
+  const [first = "", ...rest] = source.split("<!--");
+  return (
+    first +
+    rest
+      .map((part) => {
+        const end = part.indexOf("-->");
+        return end < 0 ? `<!--${part}` : part.slice(end + 3);
+      })
+      .join("")
+  );
+}
 
 /**
  * Reads a drawing. `refused` names what was left out; a text that is not one
@@ -127,11 +147,17 @@ export function readSvg(source: string): {
     else if (text.trim() && into !== null)
       refused.add("text outside a <text> element");
   };
-  for (const tag of source.matchAll(TAG)) {
-    say(source.slice(end, tag.index));
+  const text = withoutComments(source);
+  for (const tag of text.matchAll(TAG)) {
+    say(text.slice(end, tag.index));
     end = tag.index + tag[0].length;
-    const [, closing, name, attributes, empty] = tag;
-    if (!name) continue;
+    const closing = tag[1] !== "";
+    const name = tag[2]!;
+    const inside = tag[3]!.trim();
+    const empty = inside.endsWith("/");
+    const attributes = empty ? inside.slice(0, -1) : inside;
+    if (attributes.replace(ATTRIBUTE, "").trim() || (closing && inside))
+      bad(`is not well-formed near "${tag[0].slice(0, 60)}"`);
     if (closing) {
       const last = open.pop();
       if (last?.tag !== name)
@@ -152,7 +178,7 @@ export function readSvg(source: string): {
     if (node) {
       if (SHAPES.has(name) && (shapes += 1) > MAX_SHAPES)
         bad(`has more than ${MAX_SHAPES} shapes`);
-      for (const [, key, double, single] of attributes!.matchAll(ATTRIBUTE)) {
+      for (const [, key, double, single] of attributes.matchAll(ATTRIBUTE)) {
         if (IGNORED.test(key!)) continue;
         const value = decode(double ?? single ?? "").trim();
         const kept = ATTRIBUTES.get(key!)?.(value) ?? null;
@@ -164,7 +190,7 @@ export function readSvg(source: string): {
     }
     if (!empty) open.push({ tag: name, node });
   }
-  say(source.slice(end));
+  say(text.slice(end));
   if (open.length > 0) bad(`never closes <${open.at(-1)!.tag}>`);
   if (!root) return bad("is empty");
   return { root, shapes, refused: [...refused] };

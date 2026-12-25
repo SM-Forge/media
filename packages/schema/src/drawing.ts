@@ -166,10 +166,10 @@ function* textSizes(
         : Math.abs(Number(a))),
     scale,
   );
-  const now = parseFloat(node.attrs["font-size"] ?? "") || size;
+  const now = Number.parseFloat(node.attrs["font-size"] ?? "") || size;
   if (node.name === "text") {
     const inside = [...nodesOf(node)].map(
-      (c) => parseFloat(c.attrs["font-size"] ?? "") || now,
+      (c) => Number.parseFloat(c.attrs["font-size"] ?? "") || now,
     );
     yield { parent: null, node, px: Math.min(...inside) * own };
     return;
