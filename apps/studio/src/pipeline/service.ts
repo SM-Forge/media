@@ -1,6 +1,7 @@
 import {
   readsComments,
   agentAnswer,
+  PreviewInput,
   revisionComment,
   STEP_KINDS,
   STEP_OUTPUTS,
@@ -39,12 +40,7 @@ import {
   type InputBuilder,
   type InputContext,
 } from "./inputs.js";
-import {
-  markDownstreamStale,
-  modeFor,
-  type StepRow,
-  type Tx,
-} from "./steps.js";
+import { markDownstreamStale, type StepRow, type Tx } from "./steps.js";
 
 /** What to do once the transaction has committed. */
 interface After {
@@ -61,9 +57,8 @@ interface After {
  * is approved (FR-PL-1, FR-PL-6). Every change goes through the domain state
  * machine inside one transaction that locks the step and its video.
  */
-/** What `advance` did: queued a job, opened a gate with no job, or finished the video. */
-type Advanced =
-  { stepId: string } | { gate: StepKind } | { done: true } | undefined;
+/** What `advance` did: queued a job, or finished the video. */
+type Advanced = { stepId: string } | { done: true } | undefined;
 
 export class PipelineService {
   constructor(
@@ -124,6 +119,13 @@ export class PipelineService {
           if (!hasJob(row.kind))
             throw new RejectedError(
               `the ${row.kind} step has no job to run again`,
+            );
+          if (
+            row.kind === "preview" &&
+            !PreviewInput.safeParse(row.input).success
+          )
+            throw new RejectedError(
+              "this preview was made before the sound effects; regenerate the voice to get them",
             );
           const open = await openComments(tx, row);
           if (!action.comment && open.length === 0)
@@ -231,8 +233,7 @@ export class PipelineService {
 
   /**
    * FR-PL-1: start the first step that is not approved yet, if it has not
-   * started (or went stale, FR-PL-6). A step with no job (`preview`) goes
-   * straight to its gate. Once `publish_pack` is approved the video is done.
+   * started (or went stale, FR-PL-6). Once `publish_pack` is approved the video is done.
    */
   async advance(videoId: string): Promise<void> {
     const enqueue = await this.db.transaction(async (tx): Promise<Advanced> => {
@@ -286,24 +287,7 @@ export class PipelineService {
             input,
           })
           .returning();
-        if (hasJob(kind)) return { stepId: created!.id };
-        // A gate with no job: its output is its input (TRD §6, `preview`).
-        const next = transition("pending", {
-          type: "prepared",
-          mode: await modeFor(tx, created!),
-        });
-        await tx
-          .update(step)
-          .set({ status: next.to, output: input })
-          .where(eq(step.id, created!.id));
-        await recordEvent(tx, {
-          type: next.to === "approved" ? "step_auto_approved" : "gate_opened",
-          actor: "system",
-          videoId,
-          step: { kind, version: created!.version },
-        });
-        if (next.to !== "approved") return { gate: kind };
-        approved[kind] = { version: created!.version, output: input };
+        return { stepId: created!.id };
       }
       await tx
         .update(video)
@@ -314,8 +298,6 @@ export class PipelineService {
     });
     if (enqueue && "stepId" in enqueue)
       await this.jobs.enqueueStep(enqueue.stepId);
-    else if (enqueue && "gate" in enqueue)
-      this.jobs.emit({ type: "gate", videoId, kind: enqueue.gate });
     else if (enqueue) this.jobs.emit({ type: "done", videoId });
   }
 

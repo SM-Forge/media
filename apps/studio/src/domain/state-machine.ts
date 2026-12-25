@@ -6,8 +6,6 @@ import type { Mode, StepStatus } from "@media/schema";
 export type StepEvent =
   /** A job was queued for the step (steps with a job). */
   | { type: "queued" }
-  /** A gate-only step (topic, preview) has its output ready, with no job. */
-  | { type: "prepared"; mode: Mode }
   /** The worker completed the job; `mode` is the step's effective mode (FR-PL-4). */
   | { type: "completed"; mode: Mode }
   /** The job failed; `retry` comes from retryDecision(). */
@@ -66,7 +64,6 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
   switch (from) {
     case "pending":
       if (event.type === "queued") return { to: "running" };
-      if (event.type === "prepared") return gate(event.mode);
       // Nothing to invalidate yet: a pending step stays pending.
       if (event.type === "upstream_approved") return { to: "pending" };
       break;

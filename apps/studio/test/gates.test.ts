@@ -559,47 +559,23 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
     return v!.id;
   }
 
-  test("a step with no job (preview) goes straight to its gate, built from the approved versions", async () => {
-    const pipeline = new PipelineService(db(), jobs, {
-      preview: ({ approved }) => ({
-        storyboardStepVersion: approved.storyboard!.version,
-        voiceStepVersion: approved.voice!.version,
-      }),
-    });
+  test("a preview from before the sound effects cannot be made again: its job was never described", async () => {
+    const pipeline = new PipelineService(db(), jobs);
     const videoId = await approvedUpTo("voice");
-    await pipeline.advance(videoId);
-    const preview = latest(await detail(videoId), "preview");
-    expect(preview).toMatchObject({
-      version: 1,
-      status: "waiting_owner",
-      output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
-    });
-    const r = await pipeline
-      .gate(preview.id, { action: "regenerate", comment: "again" })
-      .catch((e: Error) => e.message);
-    expect(r).toBe("the preview step has no job to run again");
-  });
-
-  test("an auto gate with no job is approved and the pipeline goes on", async () => {
-    const [auto] = await db()
-      .insert(channel)
+    const [preview] = await db()
+      .insert(step)
       .values({
-        ...channelInput("auto-preview"),
-        defaultModes: { preview: "auto" },
+        videoId,
+        kind: "preview",
+        version: 1,
+        status: "waiting_owner",
+        input: { storyboardStepVersion: 1, voiceStepVersion: 1 },
+        output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
       })
-      .returning({ id: channel.id });
-    const pipeline = new PipelineService(db(), jobs, {
-      preview: () => ({ storyboardStepVersion: 1, voiceStepVersion: 1 }),
-    });
-    const videoId = await approvedUpTo("voice");
-    await db()
-      .update(video)
-      .set({ channelId: auto!.id })
-      .where(eq(video.id, videoId));
-    await pipeline.advance(videoId);
-    const v = await detail(videoId);
-    expect(latest(v, "preview").status).toBe("approved");
-    expect(v.steps.some((s) => s.kind === "final")).toBe(false);
+      .returning();
+    await expect(
+      pipeline.gate(preview!.id, { action: "regenerate", comment: "again" }),
+    ).rejects.toThrow(/made before the sound effects/);
   });
 
   test("once the publish pack is approved the video is done; a finished video does not move", async () => {

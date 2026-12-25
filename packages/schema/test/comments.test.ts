@@ -53,12 +53,13 @@ describe("timecoded comments (FR-PL-9)", () => {
     expect(CommentUpdate.safeParse({}).success).toBe(false);
   });
 
-  test("they are left where the video plays, and read by the agents that decide what it says and shows", () => {
+  test("they are left where the video plays, and read by the agents that decide what is said, seen and heard", () => {
     expect(STEP_KINDS.filter(isCommentable)).toEqual(["preview", "final"]);
     expect(STEP_KINDS.filter(readsComments)).toEqual([
       "research",
       "script",
       "storyboard",
+      "preview",
     ]);
   });
 

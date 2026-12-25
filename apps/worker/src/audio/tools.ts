@@ -5,6 +5,7 @@ import { JobFailure, LastingFailure } from "../handlers.js";
 const TOOL_ENV = [
   "HF_HOME",
   "HF_HUB_OFFLINE",
+  "SOUND_LIBRARY",
   "UV_CACHE_DIR",
   "UV_NO_SYNC",
   "UV_OFFLINE",

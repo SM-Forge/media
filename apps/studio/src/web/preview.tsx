@@ -6,6 +6,8 @@ import {
 } from "@media/scenes";
 import {
   composeStoryboard,
+  heardSounds,
+  NO_SOUNDS,
   FINAL_SPEC,
   FinalInput,
   FinalOutput,
@@ -17,6 +19,7 @@ import {
   VoiceOutput,
   type Channel,
   type Composition,
+  type HeardSound,
   type SafeZone,
   type Step,
   type Storyboard,
@@ -62,7 +65,13 @@ import { useAssetUrl, useAssetUrls } from "./assets.js";
 export function composeFor(
   video: VideoDetail,
   step: Step,
-): (Composition & { visuals: Visual[] }) | { problem: string } {
+):
+  | (Composition & {
+      visuals: Visual[];
+      sounds: HeardSound[];
+      noSounds?: string;
+    })
+  | { problem: string } {
   const versions = PreviewOutput.safeParse(step.output).data;
   const find = (kind: Step["kind"], version: number | undefined) =>
     video.steps.find((s) => s.kind === kind && s.version === version);
@@ -81,10 +90,15 @@ export function composeFor(
   return {
     ...composeStoryboard(plan, script, voice, resolveScene),
     visuals: input!.visuals.filter((v) => shown.includes(v.assetId)),
+    sounds: heardSounds(versions!.sounds),
+    ...(versions!.noSounds && { noSounds: NO_SOUNDS[versions!.noSounds] }),
   };
 }
 
 const NO_VISUALS: Visual[] = [];
+const NO_EFFECTS: HeardSound[] = [];
+/** The voice, and the sounds that are loaded ahead or still ring (FR-SD-3). */
+const AUDIO_TAGS = 12;
 
 /** The same video without its words on screen; the lips still follow them. */
 function withoutCaptions(sb: Storyboard): Storyboard {
@@ -236,7 +250,10 @@ export function Preview({
   const audio = useAssetUrl(sb?.audio.assetId);
   // V12-25: the real pictures, clips and pages its scenes show.
   const visuals = "visuals" in composed ? composed.visuals : NO_VISUALS;
-  const urls = useAssetUrls(visuals.map((v) => v.assetId));
+  const sounds = "sounds" in composed ? composed.sounds : NO_EFFECTS;
+  const urls = useAssetUrls([
+    ...new Set([...visuals, ...sounds].map((file) => file.assetId)),
+  ]);
   const durationMs = sb?.audio.durationMs ?? 0;
   const zone = useMemo(
     () => safeZoneFor(channel.platforms),
@@ -255,8 +272,12 @@ export function Preview({
           const url = urls.data?.[v.assetId];
           return url ? [{ ...v, url }] : [];
         }),
+        sounds: sounds.flatMap((s) => {
+          const url = urls.data?.[s.assetId];
+          return url ? [{ ...s, url }] : [];
+        }),
       },
-    [sb, captions, channel, audio.data, zone, visuals, urls.data],
+    [sb, captions, channel, audio.data, zone, visuals, sounds, urls.data],
   );
 
   useEffect(() => {
@@ -334,6 +355,7 @@ export function Preview({
           compositionHeight={storyboard.height}
           fps={storyboard.fps}
           playbackRate={rate}
+          numberOfSharedAudioTags={AUDIO_TAGS}
           allowFullscreen
           acknowledgeRemotionLicense
           style={{ width: "100%", height: "100%" }}
@@ -347,6 +369,7 @@ export function Preview({
         storyboard={storyboard}
       />
       <Scenes playback={playback} storyboard={storyboard} />
+      {composed.noSounds && <p className="muted">{composed.noSounds}</p>}
       {composed.leftOut.length > 0 && (
         <p className="muted">
           The voice is faster than planned: {composed.leftOut.length} of the

@@ -1,0 +1,9 @@
+[project]
+name = "media-worker-sounds"
+version = "0.0.0"
+description = "The worker's sound library: finds a sound by ear (CLAP, Apache-2.0) and by title, and cuts it to its moment (V12-31)."
+requires-python = ">=3.11,<3.13"
+dependencies = ["numpy>=2", "torch==2.15.0", "transformers>=5.25.0", "huggingface-hub>=1"]
+
+[tool.uv]
+package = false

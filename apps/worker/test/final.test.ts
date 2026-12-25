@@ -139,6 +139,7 @@ describe("TRD §8 checks", () => {
 
 const MP4 = new TextEncoder().encode("....ftyp....moov....mdat....");
 const ASSET = "6f1c1b7e-0000-4000-8000-0000000000f1";
+const SOUND = "6f1c1b7e-0000-4000-8000-0000000000e1";
 const job = (payload: unknown): ClaimedJob => ({
   id: "6f1c1b7e-0000-4000-8000-000000000041",
   kind: "final",
@@ -160,10 +161,17 @@ function tools(over: { probe?: Probe; ebur?: string } = {}) {
       timedOut: false,
       durationMs: 5,
     };
+    if (request.args.at(-1) === "mix.wav" && request.command === "ffprobe")
+      return { ...out, stdout: "42.1" };
     if (request.command === "ffprobe")
       return { ...out, stdout: JSON.stringify(over.probe ?? probe) };
-    if (request.args.includes("ebur128=peak=true"))
+    if (request.args.some((a) => a.includes("ebur128=peak=true")))
       return { ...out, stderr: over.ebur ?? ebur };
+    const made = request.args.at(-1)!;
+    // The voice and the sounds as samples: a second of silence.
+    if (made.endsWith(".f32"))
+      await writeFile(join(request.cwd, made), new Uint8Array(48_000 * 2 * 4));
+    if (made === "louder.wav") await writeFile(join(request.cwd, made), "");
     if (request.args.at(-1) === "final.mp4")
       await writeFile(join(request.cwd, "final.mp4"), MP4);
     return out;
@@ -171,9 +179,17 @@ function tools(over: { probe?: Probe; ebur?: string } = {}) {
   return Object.assign(exec, { calls });
 }
 function studio() {
-  const calls = { create: [] as unknown[], upload: [] as unknown[] };
+  const calls = {
+    create: [] as unknown[],
+    upload: [] as unknown[],
+    download: [] as string[],
+  };
   const client = {
     assetUrl: async (id: string) => `http://storage/${id}`,
+    download: async (url: string) => {
+      calls.download.push(url);
+      return new Uint8Array(4);
+    },
     createAsset: async (r: unknown) => {
       calls.create.push(r);
       return { assetId: ASSET, uploadUrl: "http://storage/put" };
@@ -252,22 +268,30 @@ describe("the final job", () => {
     const exec = tools();
     const { client, calls } = studio();
     const result = await finalHandler({ exec, render })(
-      job(input),
+      job({
+        ...input,
+        sounds: [{ assetId: SOUND, startMs: 900, durationMs: 400, gainDb: -8 }],
+      }),
       ctx(client),
     );
 
-    expect(phases).toEqual(["rendering", "checking", "uploading"]);
+    expect(phases).toEqual(["rendering", "mixing", "checking", "uploading"]);
     expect(requests).toHaveLength(1);
     const props = requests[0]!.inputProps;
-    expect(props.audioSrc).toBe(
+    // The pictures are rendered silent; the voice and the sounds are mixed apart.
+    expect(props.audioSrc).toBeNull();
+    expect(calls.download).toEqual([
       "http://storage/6f1c1b7e-0000-4000-8000-0000000000a1",
-    );
+      `http://storage/${SOUND}`,
+    ]);
     expect(props.storyboard.scenes).toHaveLength(12);
     expect(props.storyboard.scenes.at(-1)!.endMs).toBe(42_106);
     expect(props.zone).toEqual(input.zone);
     expect(props.avatar).toBeNull();
     expect(requests[0]!.output).toBe(join(workdir, "render.mp4"));
-    expect(exec.calls[0]!.args).toEqual(
+    const joined = exec.calls.find((c) => c.args.at(-1) === "final.mp4")!;
+    expect(joined.args.join(" ")).toContain("-map 0:v:0 -map 1:a:0");
+    expect(joined.args).toEqual(
       expect.arrayContaining([
         "-movflags",
         "+faststart",

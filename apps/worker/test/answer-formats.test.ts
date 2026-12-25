@@ -12,6 +12,7 @@ import {
 } from "@media/schema";
 import { z } from "zod";
 import { describe, expect, test } from "vitest";
+import { ChoiceAnswer, MomentsAnswer } from "../src/index.js";
 
 // Codex sends the answer's schema to an API that takes only part of JSON
 // Schema, and refuses the whole run otherwise. The recorded answers the other
@@ -67,6 +68,8 @@ describe("every agent job's answer format is one Codex takes", () => {
       () => storyboardAnswerFor({ presenter: true }),
     ],
     ["a drawing", () => Drawing],
+    ["the moments to hear", () => MomentsAnswer],
+    ["the sounds for them", () => ChoiceAnswer],
   ])("%s", (_, schema) => {
     const json = cliJsonSchema(schema());
     expect(json.type).toBe("object");

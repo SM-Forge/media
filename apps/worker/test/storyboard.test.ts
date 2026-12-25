@@ -406,6 +406,7 @@ describe("storyboard prompt", () => {
       "research",
       "script",
       "storyboard",
+      "preview",
     ]);
   });
 });

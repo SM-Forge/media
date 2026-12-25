@@ -106,6 +106,13 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   uv run --frozen --no-build --project apps/worker/directed python apps/worker/directed/fetch_models.py   # prints ok, at the pinned revision
   ```
 
+- **Sound effects** (V12-31, ADR-M15): the library is a folder of recordings that never enters Git. As the user the worker runs as, sync its uv project once, then give the installer a copy of the library; it copies it into that user's home (`~/media-sounds`, or `SOUND_LIBRARY`) and fetches the model that hears it (about 600 MB, once). Until then, previews come without effects and say so:
+
+  ```sh
+  uv sync --frozen --no-build --project apps/worker/sounds
+  uv run --frozen --no-build --project apps/worker/sounds python apps/worker/sounds/install.py <folder>   # prints ok, with the number of sounds
+  ```
+
 - **Lip sync** (a channel with an avatar): the worker needs `rhubarb` on its `PATH`. Build it once from its pinned source (`brew install cmake boost` first), then add `~/.local/opt/rhubarb` to `PATH`. The launchd daemon already has `~media-worker/.local/opt/rhubarb` on its `PATH`: build it there, as `media-worker`. The worker image builds it the same way:
 
   ```sh

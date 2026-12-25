@@ -212,6 +212,11 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
         assetIds: [a],
       };
     }
+    case "preview":
+      return {
+        output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
+        assetIds: [],
+      };
     case "final": {
       const a = await upload(job, "final", "video/mp4");
       return {
@@ -282,7 +287,7 @@ describe("several channels at once (V11-03)", () => {
     };
     const order: string[] = [];
     const inputs: Record<string, Record<string, unknown>> = {};
-    for (let i = 0; i < 40 && order.length < 12; i += 1) {
+    for (let i = 0; i < 40 && order.length < 14; i += 1) {
       const r = await app.inject({
         method: "POST",
         url: "/api/worker/jobs/claim",
@@ -309,7 +314,7 @@ describe("several channels at once (V11-03)", () => {
     // Both videos are done; neither waited for the other to finish.
     for (const key of ["en", "fr"] as const)
       expect((await detail(video[key])).status).toBe("done");
-    expect(order).toHaveLength(12);
+    expect(order).toHaveLength(14);
     const firstFr = order.findIndex((x) => x.startsWith("fr:"));
     const lastEn = order.findLastIndex((x) => x.startsWith("en:"));
     expect(firstFr).toBeLessThan(lastEn);

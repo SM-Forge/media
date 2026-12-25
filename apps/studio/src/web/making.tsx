@@ -51,8 +51,14 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
       ["Shaping the mouth", ["mouth"]],
       ["Uploading", ["uploading"]],
     ],
+    preview: [
+      ["Finding the moments to hear", [...AGENT_WORKS, "checking"]],
+      ["Listening for the right sounds", ["listening"]],
+      ["Uploading", ["uploading"]],
+    ],
     final: [
       ["Rendering the video", ["rendering"]],
+      ["Mixing the voice and the sounds", ["mixing"]],
       ["Checking the file", ["checking"]],
       ["Uploading", ["uploading"]],
     ],

@@ -2,12 +2,8 @@ import type { z } from "zod";
 import type { StepKind } from "./common.js";
 import { StoryboardOutput } from "./plan.js";
 import { FinalOutput } from "./final.js";
-import {
-  PreviewOutput,
-  ResearchBrief,
-  ScriptOutput,
-  TopicOutput,
-} from "./steps.js";
+import { PreviewOutput } from "./preview.js";
+import { ResearchBrief, ScriptOutput, TopicOutput } from "./steps.js";
 import { PublishPackOutput } from "./publish.js";
 import { VoiceOutput } from "./voice.js";
 

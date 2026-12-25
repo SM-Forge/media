@@ -103,6 +103,31 @@ export {
   restInPauses,
 } from "./audio/rhubarb.js";
 export { finalHandler, type FinalTools } from "./final.js";
+export { previewHandler, type PreviewTools } from "./preview.js";
+export {
+  SOUNDS_PROJECT,
+  soundLibrary,
+  type Candidate,
+  type SoundLibrary,
+  type SoundTools,
+} from "./sounds/library.js";
+export {
+  APART_MS,
+  movements,
+  pickMovements,
+  type Movement,
+} from "./sounds/movement.js";
+export {
+  ChoiceAnswer,
+  MomentsAnswer,
+  mostMoments,
+  readMoments,
+  secondSearch,
+  type Moment,
+} from "./sounds/moments.js";
+export { chosenFor } from "./sounds/place.js";
+export { choicePrompt, momentsPrompt } from "./prompts/sounds.js";
+export { mixed, mixTrack } from "./audio/mix.js";
 export {
   chromeModeFor,
   FRAME_TIMEOUT_MS,

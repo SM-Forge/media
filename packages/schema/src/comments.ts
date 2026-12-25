@@ -58,10 +58,15 @@ const COMMENTABLE: readonly StepKind[] = ["preview", "final"];
 export const isCommentable = (kind: StepKind): boolean =>
   COMMENTABLE.includes(kind);
 
-const READERS: readonly StepKind[] = ["research", "script", "storyboard"];
+const READERS: readonly StepKind[] = [
+  "research",
+  "script",
+  "storyboard",
+  "preview",
+];
 /**
  * The steps whose agent gets the open comments: those that decide what the
- * video says and shows. The voice and the render have no agent, and the
+ * video says, shows and sounds like. The voice and the render have no agent, and the
  * publish pack writes about the video, it does not change it.
  */
 export const readsComments = (kind: StepKind): boolean =>

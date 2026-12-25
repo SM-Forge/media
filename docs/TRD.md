@@ -50,6 +50,7 @@ Pin exact versions in the lockfile. Renovate bumps them.
 | Logos          | `simple-icons` (CC0-1.0): real project logos as SVG data, a curated list in `packages/scenes`                                                                                                                                                                                                                                                                                                    | V1-29c; [ADR-M12](adr/0012-real-logos-simple-icons.md)                                                                  |
 | Voice          | Kokoro-82M (Apache-2.0) for library voices on every runtime; Qwen3-TTS 1.7B CustomVoice (Apache-2.0) through `mlx-audio` (MIT) for the directed library voice, `macos-gpu` only (V12-21); Chatterbox (MIT) for the owner's clone, `macos-gpu` only: EN by voice conversion of a Kokoro take, FR by the Multilingual model with a respelling lexicon (T1/T2). OpenVoice v2 dropped (Phase 0, T1a) | [ADR-M7](adr/0007-voice-stack.md), final after T1/T2 (V1-27)                                                            |
 | Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)                                                                                                                                                                                                                                                                                  |                                                                                                                         |
+| Sound effects  | CLAP (`laion/clap-htsat-unfused`, Apache-2.0) through `transformers` and `torch`, both already in the voice projects, in its own uv project (V12-31); numpy for the cuts                                                                                                                                                                                                                         |
 | Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                                                                                                                                                                                                                                                                                               | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
 | Notifications  | Telegram Bot API over HTTPS                                                                                                                                                                                                                                                                                                                                                                      | No SDK; use `fetch`                                                                                                     |
 
@@ -521,8 +522,8 @@ Every scene exports:
 - The owner's comment on `regenerate` reaches the agent in its input's
   `comment`, followed by the version to change, as the agent wrote it, without
   the worker's files (`agentAnswer`).
-- Timecoded comments (FR-PL-9): a new version of `research`, `script` or
-  `storyboard` gets every open comment in its input's `comment`, each with its
+- Timecoded comments (FR-PL-9): a new version of `research`, `script`,
+  `storyboard` or `preview` gets every open comment in its input's `comment`, each with its
   time, the scene and the words there, then the version to change
   (`revisionComment`). With one open, the owner's own comment may be empty. When
   a stale step re-runs, it gets them too, without its old version. They stay
@@ -538,8 +539,10 @@ Every scene exports:
   model). It is a fixed list (`FailCause`), so events and Telegram may say it in
   plain words (NFR-5); the error text stays on the step's page. The Studio drops
   a cause it does not know and counts an ordinary failure.
-- `preview` is a gate with no job. The output is the approved storyboard plus
-  the voice, and it renders in the browser.
+- `topic` is the only gate with no job. The `preview` job names the storyboard
+  and voice versions the browser composes (ADR-M10) and places the sound
+  effects on them (§7, ADR-M15). A preview from before V12-31 has none; it
+  still plays and renders, and cannot be regenerated.
 
 ## 7. Worker pipeline per job kind
 
@@ -549,7 +552,8 @@ Every scene exports:
 | `script`            | AgentRunner, no tools, with the families of `stories.ts` (story shapes, hooks, endings) and what the channel's last videos used. The Studio reads that memory from their latest scripts when the job starts, not when it is queued, so scripts queued together differ too (PRD FR-SC-4). The CTA keyword is used only for an `offer` ending, which needs the owner's comment (FR-SC-5)                                                                                                 | Script plus 2–3 hooks, with its story, the kind of each hook and its ending                  |
 | `storyboard`        | AgentRunner, with the scene catalogue, STYLE.md, the research's pictures (lines on every tenth, to place things) and the look and scenes of the channel's last videos, read when the job starts. The plan is checked on a guess of the voice, the agent looks at stills of it once, and corrects it: 5 runs at most, mostly 3, and the last plan that breaks no rule is kept (FR-SB-7). Then two runs for each drawing it asks for (FR-SB-6). The worker's log says what each run used | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
 | `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b)                                                                                                                                                                                                                   | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
-| `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                                                                                                                        | MP4 asset                                                                                    |
+| `preview`           | The sound effects (V12-31): AgentRunner chooses the moments, the worker's sound library proposes recordings, AgentRunner chooses among them; 2 runs, 3 when it searches again                                                                                                                                                                                                                                                                                                          | The versions to compose, and the placed sounds                                               |
+| `final`             | `@remotion/renderer` renderMedia without sound, then the mix of the voice and the preview's effects, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                                                     | MP4 asset                                                                                    |
 | `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                                                                                                                             | Zip asset                                                                                    |
 | `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                                                                                                                                                                                                                                            | Topic list                                                                                   |
 | `style` (v1.2)      | FFmpeg and whisper.cpp measure each reference video, then AgentRunner writes the rules from the measures and contact sheets                                                                                                                                                                                                                                                                                                                                                            | A style guide, and what each reference measured                                              |
@@ -642,6 +646,34 @@ worker without the model, or a `linux-cpu` one, fails the job as
 `worker_setup`. About 3 min per 60 s of audio on the Mac, up to 6 when lines
 are spoken again; 7 GB of memory at the peak.
 
+The sound effects (V12-31, FR-SD-1 to FR-SD-3, ADR-M15): the `preview` job
+composes the Storyboard as the browser will, so every time is real.
+`momentsPrompt` asks for a few moments (one per 7 s at most, one per 15 s in a
+sober video), each on a spoken word; `readMoments` keeps them 1.2 s apart, with
+one big hit at most. `apps/worker/sounds` (its own uv project, offline) then
+proposes up to 18 recordings for each: the 10 a listening model (CLAP, at a
+pinned revision) hears closest to the words, two per collection at most, and 8
+by title. Its score only orders them, it never refuses or accepts one: in the
+owner's listening tests it did not tell "fits" from "almost". The agent chooses
+up to three, the best first, or gives other words for one second search.
+`movements` places the small sounds of transitions and landings, at most 9 a
+minute, from the sets in `movement.json`, in an order that is the video's own.
+
+`sounds.py cut` writes each recording from its attack to where it dies away, at
+one reference level (its loudest 0.4 s at −12 LUFS, peaks at −1 dBFS), so a
+level in dB means the same for every file. `SOUND_LEVELS` and `MOVEMENT_DB` are
+measured on the pilot the owner approved. `underVoice` turns the effects down
+by 4.7 dB while the voice speaks. The preview plays each file by itself with
+these gains; `mixTrack` adds the same files with the same function for the
+final, then brings the whole to §8. Only a usage limit pauses the step; any
+other failure gives `noSounds` and a preview without effects.
+
+The library is a folder of the worker (`SOUND_LIBRARY`, by default
+`~/media-sounds`), installed once with `install.py`: the files, what is known
+of each (source, licence, page) and what the model heard. The sounds are free
+for commercial videos but may not be passed on as sounds: they are never in
+Git, in an image or in a page, and never used to train a model.
+
 Voice settings (V12-07a, FR-VO-7): `VoiceConfig.settings` in
 `packages/schema/src/voice-settings.ts`, all optional. A voice without one
 sounds as it did before. The Studio and the worker refuse a setting the voice
@@ -730,7 +762,7 @@ The same code runs on local files, without the Studio, as
 | ---------------------------------------------------- | ---------------------- | ----------------- |
 | `voice_sample`, `brand`, `library`, `channel_export` | `keep` (owner deletes) | `keep/`           |
 | `reference`, `voice_take`, `frames`                  | `14d`                  | `ttl-14d/`        |
-| `final`, `publish_pack`, `visual`                    | `60d`                  | `ttl-60d/`        |
+| `final`, `publish_pack`, `visual`, `sound`           | `60d`                  | `ttl-60d/`        |
 
 - **Location:** Cloudflare R2. Use one private bucket per environment:
   `media-staging` and `media-prod` (❓ OWNER may rename). Object key:
@@ -957,18 +989,19 @@ database `true`, memory `256Mi / 384Mi`.
 
 ## 13. ADR backlog (project ADRs go in `docs/adr/`; platform ones in the `platform` repo)
 
-| ID      | Decision                                                                                                                                                                                                                        | Status                                                             |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| ADR-M1  | LLMs through the CLIs on subscriptions, behind AgentRunner. ⏳ Verify the terms for commercial use; assume API keys are needed if the product is sold                                                                           | Accepted: [0001](adr/0001-llm-through-cli-subscriptions.md)        |
-| ADR-M2  | Worker: pull-only, no DB access; native `macos-gpu` in the local stage; in production, the homelab K3s through the other org's process, with the image shared (not a fork)                                                      | Accepted: [0002](adr/0002-pull-only-worker.md) (and PC-3)          |
-| ADR-M3  | Storyboards are data, scenes are versioned code; no ad-hoc scene code during runs                                                                                                                                               | Accepted: [0003](adr/0003-storyboards-are-data-scenes-are-code.md) |
-| ADR-M4  | React over Angular, because Remotion Player is React-only                                                                                                                                                                       | Accepted: [0004](adr/0004-react-for-the-studio-web.md)             |
-| ADR-M5  | Media in Cloudflare R2 (free tier), with TTL through lifecycle rules and presigned URLs only; never in Git, never on a cluster volume; channel export as the backup                                                             | Accepted: [0005](adr/0005-media-in-r2.md)                          |
-| ADR-M6  | Job queue in Postgres (pg-boss), no Redis                                                                                                                                                                                       | Accepted: [0006](adr/0006-job-queue-in-postgres.md)                |
-| ADR-M7  | Voice stack: Kokoro for library voices, Qwen3-TTS for the directed one, the owner's clone with Chatterbox on `macos-gpu`                                                                                                        | Accepted: [0007](adr/0007-voice-stack.md) (V1-27, T1/T2)           |
-| ADR-M8  | Mono-repo. Revisit triggers: a part needs different visibility (for example private paid features), its own owner or team, or becomes its own product. Extraction with `git filter-repo`, made cheap by the enforced boundaries | Accepted: [0008](adr/0008-mono-repo.md)                            |
-| ADR-M9  | Local-first stage on the owner's Mac (not production-identical, on purpose); production when 24/7 auto mode is needed                                                                                                           | Accepted: [0009](adr/0009-local-first-stage.md)                    |
-| ADR-M10 | The storyboard job outputs a plan (scenes, sections, durations, props); timings and captions come from the voice, and the Storyboard (§4.3) is composed at preview                                                              | Proposed: [0010](adr/0010-storyboard-plan-before-voice.md)         |
+| ID      | Decision                                                                                                                                                                                                                        | Status                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| ADR-M1  | LLMs through the CLIs on subscriptions, behind AgentRunner. ⏳ Verify the terms for commercial use; assume API keys are needed if the product is sold                                                                           | Accepted: [0001](adr/0001-llm-through-cli-subscriptions.md)             |
+| ADR-M2  | Worker: pull-only, no DB access; native `macos-gpu` in the local stage; in production, the homelab K3s through the other org's process, with the image shared (not a fork)                                                      | Accepted: [0002](adr/0002-pull-only-worker.md) (and PC-3)               |
+| ADR-M3  | Storyboards are data, scenes are versioned code; no ad-hoc scene code during runs                                                                                                                                               | Accepted: [0003](adr/0003-storyboards-are-data-scenes-are-code.md)      |
+| ADR-M4  | React over Angular, because Remotion Player is React-only                                                                                                                                                                       | Accepted: [0004](adr/0004-react-for-the-studio-web.md)                  |
+| ADR-M5  | Media in Cloudflare R2 (free tier), with TTL through lifecycle rules and presigned URLs only; never in Git, never on a cluster volume; channel export as the backup                                                             | Accepted: [0005](adr/0005-media-in-r2.md)                               |
+| ADR-M6  | Job queue in Postgres (pg-boss), no Redis                                                                                                                                                                                       | Accepted: [0006](adr/0006-job-queue-in-postgres.md)                     |
+| ADR-M7  | Voice stack: Kokoro for library voices, Qwen3-TTS for the directed one, the owner's clone with Chatterbox on `macos-gpu`                                                                                                        | Accepted: [0007](adr/0007-voice-stack.md) (V1-27, T1/T2)                |
+| ADR-M8  | Mono-repo. Revisit triggers: a part needs different visibility (for example private paid features), its own owner or team, or becomes its own product. Extraction with `git filter-repo`, made cheap by the enforced boundaries | Accepted: [0008](adr/0008-mono-repo.md)                                 |
+| ADR-M9  | Local-first stage on the owner's Mac (not production-identical, on purpose); production when 24/7 auto mode is needed                                                                                                           | Accepted: [0009](adr/0009-local-first-stage.md)                         |
+| ADR-M10 | The storyboard job outputs a plan (scenes, sections, durations, props); timings and captions come from the voice, and the Storyboard (§4.3) is composed at preview                                                              | Proposed: [0010](adr/0010-storyboard-plan-before-voice.md)              |
+| ADR-M15 | The preview is a job: the worker places the sound effects, the browser plays them, and the final mixes the same files itself                                                                                                    | Accepted: [0015](adr/0015-sounds-are-placed-at-the-preview.md) (V12-31) |
 
 ## 14. Testing requirements
 

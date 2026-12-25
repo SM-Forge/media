@@ -79,6 +79,10 @@ const worker = new Worker(
           say: (report) =>
             jsonLog(report.drawn ? "info" : "warn", "drawing", { ...report }),
         },
+        {
+          exec: execProcess,
+          say: (report) => jsonLog("warn", "no sound effects", { ...report }),
+        },
       ),
   jsonLog,
   update?.waits,

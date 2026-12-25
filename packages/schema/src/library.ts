@@ -16,6 +16,11 @@ export const LICENCES = {
   "OFL-1.1": { label: "SIL Open Font License 1.1", commercial: true },
   "Apache-2.0": { label: "Apache 2.0", commercial: true },
   MIT: { label: "MIT", commercial: true },
+  "Sonniss-GDC": {
+    label: "Sonniss GameAudioGDC (in videos, never as sounds)",
+    commercial: true,
+  },
+  "public-domain": { label: "Public domain", commercial: true },
   Pixabay: { label: "Pixabay Content License", commercial: true },
   "CC-BY-NC-4.0": { label: "CC BY-NC 4.0 (non-commercial)", commercial: false },
   "CC-BY-NC-SA-4.0": {

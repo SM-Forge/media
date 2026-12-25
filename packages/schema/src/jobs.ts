@@ -10,6 +10,7 @@ export const JobKind = z.enum([
   "script",
   "storyboard",
   "voice",
+  "preview",
   "final",
   "publish_pack",
   "trend_scan",

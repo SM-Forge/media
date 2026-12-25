@@ -307,6 +307,25 @@ owner on 2026-12-25; V12-25 to V12-28).
   or into the next scene, and it leaves when the scene writes the same words
   large.
 
+#### Sound effects — Release v1.2
+
+- **FR-SD-1** MUST: let the agent choose the few moments of a video where the
+  viewer also hears something real, on the finished voice and pictures.
+  - It says what is heard, in concrete words, before it sees any library.
+  - The worker proposes several recordings for each moment, by ear and by
+    title. The agent chooses among them, and may ask once more in other words.
+  - When nothing fits, the moment stays silent.
+  - A video about a death or a disaster gets only real, held-back sounds.
+  - A preview is never held up by its sounds: without a library, or when the
+    search fails, it comes without them and says so.
+- **FR-SD-2** MUST: give what moves on screen its small sounds by fixed rules,
+  not by the agent: a scene that comes in, something that lands on its word.
+  They keep away from the agent's moments and from one another, and vary
+  within a video and between videos.
+- **FR-SD-3** MUST: play the same sounds in the preview and in the final video,
+  at the same moments and levels, lower while the voice speaks. The whole
+  stays inside the output spec (TRD §8).
+
 ### 3.9 Publish pack — Release v1
 
 - **FR-PP-1** MUST: offer two downloads, so the MP4 is not stored twice:
@@ -437,13 +456,13 @@ closely, except where this file says otherwise.
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                                                                                                                                      |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                     |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                 |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                  |
-| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-10, FR-NT-2, FR-AV-3, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
-| v2      | The non-goals marked v2                                                                                                                                                                                                                                                    |
+| Release | Requirements in scope                                                                                                                                                                                                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                            |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                             |
+| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-10, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v2      | The non-goals marked v2                                                                                                                                                                                                                                                               |
 
 ## 8. Success metrics
 

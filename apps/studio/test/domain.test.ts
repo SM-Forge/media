@@ -82,13 +82,14 @@ describe("pipeline order (FR-PL-1)", () => {
     ]);
     expect(downstreamOf("publish_pack")).toEqual([]);
   });
-  test("topic and preview are gates with no job; every other step has one", () => {
+  test("the topic is a gate with no job; every other step has one", () => {
     const withJob = STEP_KINDS.filter(hasJob);
     expect(withJob).toEqual([
       "research",
       "script",
       "storyboard",
       "voice",
+      "preview",
       "final",
       "publish_pack",
     ] satisfies StepKind[]);
@@ -113,8 +114,6 @@ describe("retries (TRD §6): 2 automatic retries with exponential backoff", () =
 describe("step state machine (TRD §6), every status × event", () => {
   const events: StepEvent[] = [
     { type: "queued" },
-    { type: "prepared", mode: "manual" },
-    { type: "prepared", mode: "auto" },
     { type: "completed", mode: "manual" },
     { type: "completed", mode: "auto" },
     { type: "failed", retry: true },
@@ -141,8 +140,6 @@ describe("step state machine (TRD §6), every status × event", () => {
   const expected: Record<string, Record<string, Transition>> = {
     pending: {
       queued: { to: "running" },
-      "prepared:manual": { to: "waiting_owner" },
-      "prepared:auto": { to: "approved", staleDownstream: true },
       upstream_approved: { to: "pending" },
     },
     running: {

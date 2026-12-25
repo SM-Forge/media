@@ -82,7 +82,7 @@ async function newVideo() {
     .returning();
   return v!.id;
 }
-type Kind = "script" | "storyboard" | "voice" | "preview";
+type Kind = "topic" | "script" | "storyboard" | "voice" | "preview";
 async function newStep(
   kind: Kind,
   status: "pending" | "approved" = "pending",
@@ -303,8 +303,8 @@ describe("claim, heartbeat, complete (V1-06)", () => {
   });
 
   test("a gate-only step cannot be queued", async () => {
-    const preview = await newStep("preview");
-    await expect(jobs.enqueueStep(preview.id)).rejects.toThrow(/has no job/);
+    const topic = await newStep("topic");
+    await expect(jobs.enqueueStep(topic.id)).rejects.toThrow(/has no job/);
     await expect(jobs.enqueueStep(randomUUID())).rejects.toThrow(
       /unknown step/,
     );

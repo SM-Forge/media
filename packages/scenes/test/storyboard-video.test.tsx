@@ -6,10 +6,10 @@ import {
   type CaptionWord,
   type Storyboard,
 } from "@media/schema";
-import { Thumbnail } from "@remotion/player";
+import { Player, Thumbnail } from "@remotion/player";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { PRESENTER_CAPTION_BOTTOM, PRESENTER_LAYOUT } from "../src/layout.js";
 import { CAPTION_CLEARANCE } from "../src/scenes/avatar-talk.js";
 import {
@@ -20,6 +20,7 @@ import {
   DEFAULT_BRAND_KIT,
   StoryboardVideo,
   storyboardFrames,
+  type StoryboardVideoProps,
 } from "../src/index.js";
 
 // V1-19: a Storyboard plays as one video: scenes in sequence, the take, and
@@ -76,7 +77,10 @@ const storyboard = (style = "pop"): Storyboard => ({
 });
 
 let container: HTMLDivElement | undefined;
-afterEach(() => container?.remove());
+afterEach(() => {
+  container?.remove();
+  vi.unstubAllEnvs();
+});
 
 async function frame(
   sb: Storyboard,
@@ -133,6 +137,59 @@ describe("the storyboard video", () => {
     const zone = el.querySelector<HTMLElement>("[data-caption-zone]")!;
     expect(zone.style.padding).toBe("260px 150px 420px 90px");
     expect(el.textContent).toContain("Threealiases,oneminute,less");
+  });
+});
+
+describe("the sound effects (FR-SD-3, V12-31)", () => {
+  const sound = (n: number, startMs: number) => ({
+    assetId: `6f1c1b7e-0000-4000-8000-0000000000e${n}`,
+    url: `http://storage/sound-${n}`,
+    startMs,
+    durationMs: 500,
+    gainDb: -8,
+  });
+  /** The files the browser has at a frame: sounds need the real player. */
+  async function playing(
+    at: number,
+    sounds?: StoryboardVideoProps["sounds"],
+  ): Promise<string[]> {
+    container = document.createElement("div");
+    document.body.append(container);
+    // Remotion lists its media for its own tests, which a player has no place for.
+    vi.stubEnv("NODE_ENV", "development");
+    await act(async () => {
+      createRoot(container!).render(
+        <Player
+          component={StoryboardVideo}
+          compositionWidth={1080}
+          compositionHeight={1920}
+          durationInFrames={storyboardFrames(storyboard())}
+          fps={30}
+          initialFrame={at}
+          numberOfSharedAudioTags={0}
+          acknowledgeRemotionLicense
+          inputProps={{
+            storyboard: storyboard(),
+            brandKit: DEFAULT_BRAND_KIT,
+            audioSrc: null,
+            zone: safeZoneFor(["instagram", "tiktok"]),
+            ...(sounds && { sounds }),
+          }}
+        />,
+      );
+    });
+    return [...container.querySelectorAll("audio")].map((a) =>
+      a.src.replace(/#.*/, ""),
+    );
+  }
+
+  test("each one is ready ahead of its moment and gone after it", async () => {
+    const [early, late] = [sound(1, -100), sound(2, 2000)];
+    // One that starts before the video plays from there.
+    expect(await playing(3, [early, late])).toEqual([early.url, late.url]);
+    expect(await playing(65, [early, late])).toEqual([late.url]);
+    expect(await playing(110, [early, late])).toEqual([]);
+    expect(await playing(65)).toEqual([]);
   });
 });
 
