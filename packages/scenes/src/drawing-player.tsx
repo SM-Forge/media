@@ -60,17 +60,18 @@ type Timed<T> = T & { at: number; end: number };
 /** Beats with no word to land on follow each other. */
 const SPREAD = 0.8;
 
-/** Each beat with its start and its end, in seconds of the scene. */
+/**
+ * Each beat with its start and its end, in seconds of the scene. A long glide
+ * that lands on a word may start before the scene does: it is then under way
+ * as the scene opens, and still lands on time.
+ */
 export function timed<T extends Beat>(
   beats: readonly T[],
   starts: readonly number[],
 ): Timed<T>[] {
   return beats
     .map((b, i) => {
-      const at = Math.max(
-        0,
-        starts[i]! + clamp(b.delayMs, -1500, 12_000) / 1000,
-      );
+      const at = starts[i]! + clamp(b.delayMs, -15_000, 15_000) / 1000;
       return { ...b, at, end: at + clamp(b.forMs, 30, 15_000) / 1000 };
     })
     .sort((a, b) => a.at - b.at);

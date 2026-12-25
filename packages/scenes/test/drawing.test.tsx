@@ -221,6 +221,14 @@ describe("the parts", () => {
     expect(valueAt(moves, 3.5)).toBe(27.5);
   });
 
+  test("a long glide lands on its word, even when it starts before the scene", () => {
+    const glide = { ...move, from: -600, to: 0, delayMs: -6000, forMs: 6000 };
+    expect(valueAt(timed([glide], [7]), 4)).toBe(-300);
+    expect(valueAt(timed([glide], [7]), 7)).toBe(0);
+    expect(valueAt(timed([glide], [4]), 0)).toBeCloseTo(-400);
+    expect(valueAt(timed([glide], [4]), 4)).toBe(0);
+  });
+
   test("the camera opens on its first stop, travels to the next, and never stands still", () => {
     const stop = { x: 200, y: 300, zoom: 2, shake: 0, ...now };
     const stops = timed(
