@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useApi } from "./api.js";
 
 const MINUTE = 60_000;
@@ -26,4 +26,31 @@ export function useAssetUrl(id: string | undefined) {
       if (Date.now() - dataUpdatedAt > MINUTE) void refetch();
     },
   };
+}
+
+/**
+ * Where several stored files play from, by asset id: undefined until every
+ * one is known, so a preview never starts with a hole in it.
+ */
+export function useAssetUrls(ids: readonly string[]): {
+  data: Readonly<Record<string, string>> | undefined;
+  error: Error | null;
+} {
+  const api = useApi();
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["asset-url", id],
+      queryFn: () => api.assetUrl(id),
+      staleTime: 10 * MINUTE,
+      refetchOnWindowFocus: false,
+    })),
+    combine: (urls) => ({
+      data: urls.every((u) => u.data !== undefined)
+        ? // A plain object: the query client then keeps the same one while
+          // nothing changed, and the player is not handed new props.
+          Object.fromEntries(urls.map((u, i) => [ids[i]!, u.data!]))
+        : undefined,
+      error: urls.find((u) => u.error)?.error ?? null,
+    }),
+  });
 }

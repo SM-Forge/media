@@ -56,6 +56,7 @@ beforeAll(async () => {
     agentOrder: ["codex-cli"],
     avatar: false,
     presenter: false,
+    visuals: [],
     comment: null,
   };
 });

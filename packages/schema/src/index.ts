@@ -6,6 +6,8 @@ export * from "./jobs.js";
 export * from "./steps.js";
 export * from "./stories.js";
 export * from "./visuals.js";
+export * from "./cues.js";
+export * from "./looks.js";
 export * from "./storyboard.js";
 export * from "./library.js";
 export * from "./script.js";

@@ -11,6 +11,7 @@ import {
 } from "remotion";
 import { generateLook, type AvatarLook, type Storyboard } from "@media/schema";
 import { beatsOf, OUTFIT_IDS, outfitOf, POSE_IDS, RICH_IDS } from "./poses.js";
+import { LOOK_IDS, lookOf } from "./looks.js";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
@@ -114,6 +115,7 @@ function Root() {
         ];
       })}
       <Headlines />
+      <Looks />
       <Poses />
     </>
   );
@@ -185,6 +187,53 @@ function Headlines() {
       }}
     />
   ));
+}
+
+/** V12-25: each side of each look, with the new captions and big type. */
+function Looks() {
+  return LOOK_IDS.map((id) => {
+    const { look, side } = lookOf(id);
+    return (
+      <Composition
+        key={id}
+        id={id}
+        component={StoryboardVideo as FC<StoryboardVideoProps>}
+        width={1080}
+        height={1920}
+        fps={30}
+        durationInFrames={180}
+        defaultProps={{
+          storyboard: {
+            ...HEADLINE_STORYBOARD,
+            captions: { ...HEADLINE_STORYBOARD.captions, style: "pop" },
+            look,
+            scenes: [
+              {
+                id: "s1",
+                scene: "big-words@1",
+                startMs: 0,
+                endMs: 6000,
+                side,
+                props: {
+                  lines: [
+                    { text: "Six keys", on: null, accent: false },
+                    { text: "or two", on: null, accent: true },
+                  ],
+                  style: "slam",
+                  backdrop: null,
+                  label: { text: "every day", on: null },
+                  stamp: null,
+                },
+              },
+            ],
+          },
+          brandKit: DEFAULT_BRAND_KIT,
+          audioSrc: null,
+          zone: { top: 260, bottom: 420, left: 90, right: 150 },
+        }}
+      />
+    );
+  });
 }
 
 /** V11-02f: the rich style, with glasses and a beard so every part shows. */

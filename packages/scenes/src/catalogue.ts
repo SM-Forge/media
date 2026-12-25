@@ -2,14 +2,22 @@ import type { SceneBounds, SceneResolver } from "@media/schema";
 import { z } from "zod";
 import type { SceneDefinition } from "./scene.js";
 import { avatarTalk, avatarTalk2 } from "./scenes/avatar-talk.js";
+import { bigNumber2 } from "./scenes/big-number-2.js";
 import { bigNumber } from "./scenes/big-number.js";
+import { bigWords } from "./scenes/big-words.js";
 import { bulletList } from "./scenes/bullet-list.js";
+import { clip } from "./scenes/clip.js";
 import { codeSnippet } from "./scenes/code-snippet.js";
 import { compareSplit } from "./scenes/compare-split.js";
 import { ctaEnd } from "./scenes/cta-end.js";
+import { date } from "./scenes/date.js";
 import { iconCallout } from "./scenes/icon-callout.js";
 import { kineticText } from "./scenes/kinetic-text.js";
 import { logoCallout } from "./scenes/logo-callout.js";
+import { page } from "./scenes/page.js";
+import { photoCards } from "./scenes/photo-cards.js";
+import { photo } from "./scenes/photo.js";
+import { silence } from "./scenes/silence.js";
 import { terminal } from "./scenes/terminal.js";
 import { titleCard } from "./scenes/title-card.js";
 import { sceneRef, type SceneRef } from "./ref.js";
@@ -31,6 +39,14 @@ export const SCENES: readonly SceneDefinition[] = [
   terminal,
   logoCallout,
   avatarTalk2,
+  photo,
+  clip,
+  page,
+  photoCards,
+  bigNumber2,
+  bigWords,
+  date,
+  silence,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>
@@ -47,6 +63,19 @@ export function sceneByRef(ref: string): SceneDefinition | undefined {
 /** For storyboard validation (TRD §4.3): bounds and props schema of a scene. */
 export const resolveScene: SceneResolver = (ref): SceneBounds | undefined =>
   sceneByRef(ref);
+
+/**
+ * The latest version of each scene a new video can use. Older versions stay
+ * for the videos that use them; drafts wait until agents are taught them.
+ */
+export function currentScenes(
+  scenes: readonly SceneDefinition[] = SCENES,
+): SceneDefinition[] {
+  const ready = scenes.filter((s) => !s.draft);
+  return ready.filter(
+    (s) => !ready.some((o) => o.key === s.key && o.version > s.version),
+  );
+}
 
 /** One catalogue entry, as an agent sees it: never the code (TRD §4.4). */
 export interface CatalogueEntry {
@@ -68,13 +97,8 @@ export function catalogueForAgent(
     presenter = false,
   }: { avatar?: boolean; presenter?: boolean } = {},
 ): CatalogueEntry[] {
-  // Older versions stay for the videos that use them; agents get the latest.
-  const latest = new Map<string, number>();
-  for (const s of scenes)
-    latest.set(s.key, Math.max(s.version, latest.get(s.key) ?? 0));
   return (
-    scenes
-      .filter((s) => s.version === latest.get(s.key))
+    currentScenes(scenes)
       // A presenter on screen for the whole video (V11-02e) replaces the avatar scenes.
       .filter((s) => s.requires !== "avatar" || (avatar && !presenter))
       .map((s) => ({

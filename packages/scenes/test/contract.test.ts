@@ -47,8 +47,12 @@ test("the catalogue gives agents refs, bounds and JSON Schema, never code", () =
   const catalogue = catalogueForAgent();
   // Avatar scenes only for a channel with an avatar (FR-AV-2).
   expect(catalogue.map((c) => c.scene)).toEqual(
-    SCENES.filter((s) => s.requires !== "avatar").map(refOf),
+    SCENES.filter((s) => s.requires !== "avatar" && !s.draft).map(refOf),
   );
+  // V12-25: a draft is in the library, but no agent is offered it, and the
+  // version before it stays the one they get.
+  expect(SCENES.filter((s) => s.draft).map(refOf)).toContain("big-number@2");
+  expect(catalogue.map((c) => c.scene)).toContain("big-number@1");
   expect(catalogue.map((c) => c.scene)).not.toContain("avatar-talk@2");
   // With an avatar: the latest version of each scene. avatar-talk@1 stays
   // in the library, so the videos that use it still render, but is not offered.
@@ -56,7 +60,9 @@ test("the catalogue gives agents refs, bounds and JSON Schema, never code", () =
     (c) => c.scene,
   );
   expect(withAvatar).toEqual(
-    SCENES.map(refOf).filter((r) => r !== "avatar-talk@1"),
+    SCENES.filter((s) => !s.draft)
+      .map(refOf)
+      .filter((r) => r !== "avatar-talk@1"),
   );
   expect(withAvatar).toContain("avatar-talk@2");
   expect(sceneByRef("avatar-talk@1")).toBeDefined();

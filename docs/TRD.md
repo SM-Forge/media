@@ -230,6 +230,7 @@ Storyboard = {
   audio: { assetId: string, durationMs: number },
   captions: { style: string /* library key */, words: { text: string, startMs: number, endMs: number, highlight: boolean }[] },
   scenes: { id: string, scene: `${string}@${number}` /* key@version */, startMs: number, endMs: number, props: unknown /* validated by the scene's propsSchema */ }[],
+  look?: "night" | "paper" | "bold" | "print", sober?: boolean, // V12-25; each scene then has side: "dark" | "light"
   music?: { item: string, gainDb: number },
 }
 ```
@@ -259,6 +260,37 @@ Every scene exports:
   branch). Commands are typed one by one, each followed by its output.
   `logo-callout@1` shows a tool's real logo (ADR-M12). `code-snippet@1` stays
   for source code, and `icon-callout@1` for generic icons.
+- **Scenes that show real things (V12-25, FR-SB-3 to FR-SB-5):** `photo@1`,
+  `clip@1`, `page@1`, `photo-cards@1`, `big-number@2`, `big-words@1`,
+  `date@1` and `silence@1`.
+  - They are `draft: true`: in the library, so a storyboard can name them, but
+    not in the agent's catalogue nor in the Studio's Library, where the version
+    before stays current (`currentScenes`). `storyboardAgentOutputFor` leaves
+    out the plan's new fields for the same reason. A presenter for the whole
+    video is not laid out with them yet.
+  - **Cues.** A prop named `on` is a word of the script (`"burst"`,
+    `"the #2"`), at any depth. `findCue` finds it in the caption words, so the
+    plan is still made before the voice (ADR-M10). `planIssues` refuses a cue
+    that is not spoken while its scene is on screen.
+  - **Starts.** `PlannedScene.from` is the word a scene starts on.
+    `composeStoryboard` puts the cut 70 ms before it, and `fitStarts` moves
+    only a neighbour when a scene breaks its bounds. A plan with no `from` and
+    no look is timed exactly as before.
+  - **Looks.** The colours are data in `packages/scenes/src/looks.ts`.
+    `toneFor(look, side, palette)` takes the brand's accent where it can be
+    read on that ground, and the look's own where it cannot. `LookProvider`
+    also gives the tone as a brand palette, so older scenes follow the look.
+    Without a look a scene takes the brand kit's colours as they are.
+  - **Finish.** `finish.tsx` gives every shot a moving ground, a slow camera,
+    a vignette and grain. `transitions` picks how a shot comes in: never the
+    same twice in a row, one flash at most, cuts and dissolves when sober.
+  - **Pictures.** `StoryboardInput` and `FinalInput` carry the research's
+    `visuals`. A prop named `visual` or `backdrop` is an asset id, and must be
+    one of them. The preview and the final render resolve only the ones shown,
+    and `SourceNote` writes the credit and the licence from the data. A picture
+    that would be enlarged more than 1.9 times is framed as a print.
+  - `shows(props)` lists the words a scene writes large: captions that would
+    say the same leave.
 - An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
   never the source code, and only the latest version of each scene. Older
   versions stay in the library so the videos that use them still render

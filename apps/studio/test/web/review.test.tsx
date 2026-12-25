@@ -69,6 +69,9 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// jsdom loads no pictures: Remotion waits for each one to be decoded.
+HTMLImageElement.prototype.decode ??= () => Promise.resolve();
+
 // Remotion has a hook for its own tests, on when NODE_ENV is "test": it makes
 // audio ask for a timeline that only Remotion Studio has.
 vi.stubEnv("NODE_ENV", "development");
@@ -135,7 +138,7 @@ async function work(
       headers: auth,
       payload: make ? await make(job) : { output, assetIds: [] },
     });
-    expect(done.statusCode).toBe(200);
+    expect(done.statusCode, done.body).toBe(200);
     return;
   }
   throw new Error(`no job for ${stepId}`);
@@ -1071,6 +1074,66 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   await until(() => expect(link("Download the pack")).toBeTruthy());
   expect(document.querySelector(".gatebar")).toBeNull();
 }, 30_000);
+
+test("the preview shows the research's own picture, from the store, with its source (FR-SB-5)", async () => {
+  const { id } = await api.createVideo({
+    channelId,
+    title: "With a photo",
+    topic: { type: "text", text: "git aliases that save typing" },
+  });
+  let photo = "";
+  await work((await research(id)).id, null, async (job) => {
+    photo = await upload(job, "visual", "image/jpeg", Buffer.from("a photo"));
+    const visual = {
+      assetId: photo,
+      kind: "image",
+      shows: "A terminal",
+      source: "https://commons.wikimedia.org/wiki/File:Terminal.jpg",
+      width: 1920,
+      height: 1528,
+      licence: "CC BY 4.0",
+      licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
+      credit: "A museum",
+    };
+    return { output: { ...brief, visuals: [visual] }, assetIds: [photo] };
+  });
+  await approve(id, "research");
+  await work((await latest(id, "script")).id, script());
+  await approve(id, "script");
+  const storyboard = fixture("storyboard/plan");
+  storyboard.plan.channelId = channelId;
+  storyboard.plan.look = "night";
+  for (const [i, scene] of storyboard.plan.scenes.entries())
+    scene.side = i % 2 === 0 ? "dark" : "light";
+  Object.assign(storyboard.plan.scenes[0], {
+    scene: "photo@1",
+    props: {
+      visual: photo,
+      cutout: false,
+      focus: null,
+      title: null,
+      label: null,
+      stamp: null,
+    },
+  });
+  await work((await latest(id, "storyboard")).id, storyboard);
+  await take(id);
+  await approve(id, "voice");
+
+  await render(api, `/videos/${id}`);
+  await until(() => expect(time()).toBe("0:00.0 / 0:42.1"));
+  const stored = new URL(await api.assetUrl(photo)).pathname;
+  await until(() =>
+    expect(
+      [...document.querySelectorAll<HTMLImageElement>(".screen img")].map(
+        (i) => new URL(i.src).pathname,
+      ),
+    ).toContain(stored),
+  );
+  expect(document.querySelector(".screen")!.textContent).toContain(
+    "Photo: A museum, CC BY 4.0",
+  );
+});
 
 test("the owner comments on a moment of the preview, and the next storyboard gets it (FR-PL-9)", async () => {
   const id = await atVoice("Comments");

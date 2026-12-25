@@ -45,6 +45,7 @@ const input = (over: Partial<StoryboardInput> = {}): StoryboardInput => ({
   agentOrder: ["claude-cli"],
   avatar: false,
   presenter: false,
+  visuals: [],
   comment: null,
   ...over,
 });

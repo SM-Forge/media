@@ -100,7 +100,10 @@ describe.each(SCENES.map((s) => [refOf(s), s] as const))("%s", (_ref, s) => {
     "renders frame %i",
     async (frame) => {
       const el = await render(s, frame, DEFAULT_BRAND_KIT);
-      expect(el.textContent?.length ?? 0).toBeGreaterThan(0);
+      expect(el.querySelectorAll("*").length).toBeGreaterThan(3);
+      // V12-25: what a scene shows may wait for its word.
+      if (frame === last || !s.draft)
+        expect(el.textContent?.length ?? 0).toBeGreaterThan(0);
     },
   );
 
@@ -109,7 +112,8 @@ describe.each(SCENES.map((s) => [refOf(s), s] as const))("%s", (_ref, s) => {
     const css = styles(el);
     expect(css).toContain(rgb(OTHER_KIT.palette.bg));
     expect(css).not.toContain(rgb(DEFAULT_BRAND_KIT.palette.bg));
-    expect(css).toContain("Space Grotesk");
+    // Or its mono; the italic serif goes with every brand (V11-02g).
+    expect(css).toMatch(/Space Grotesk|Fira Code|Instrument Serif/);
   });
 });
 

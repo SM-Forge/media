@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { Expression, PresenterPose } from "./avatar.js";
 import { AgentId, Id, Language, SceneRef } from "./common.js";
+import {
+  findCue,
+  propsHave,
+  propsNamed,
+  shownBy,
+  spokenWords,
+} from "./cues.js";
+import { LookName, MAX_SAME_SIDE, Side } from "./looks.js";
 import { ScriptOutput } from "./steps.js";
 import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
+import { Visual } from "./visuals.js";
 
 // ADR-M10: the storyboard step runs before the voice exists, so it plans
 // scenes against the script's sections with estimated durations. The §4.3
@@ -18,6 +27,13 @@ export const PlannedScene = z.strictObject({
   /** Estimated duration; the voice timings set the real one. */
   durationMs: z.number().int().positive(),
   props: z.unknown(),
+  /**
+   * V12-25: the spoken word the scene starts on (see `findCue`). Without it,
+   * the scene shares its section's time by its planned length.
+   */
+  from: z.string().min(1).max(60).optional(),
+  /** The side of the plan's look; only with a look. */
+  side: Side.optional(),
   /**
    * V11-02f: what the presenter does during the scene, when it is on screen
    * for the whole video; left out otherwise.
@@ -42,6 +58,9 @@ export const StoryboardPlan = z.strictObject({
   language: Language,
   captions: z.strictObject({ style: z.string().min(1) }),
   scenes: z.array(PlannedScene).min(1),
+  /** V12-25: how the whole video looks; plans from before have none. */
+  look: LookName.optional(),
+  sober: z.boolean().optional(),
   music: z
     .strictObject({ item: z.string().min(1), gainDb: z.number().max(0) })
     .optional(),
@@ -61,6 +80,8 @@ export const StoryboardInput = z.strictObject({
   avatar: z.boolean().default(false),
   /** The avatar is on screen for the whole video (V11-02e): no avatar scenes then. */
   presenter: z.boolean().default(false),
+  /** The research's pictures, clips and pages: the only ones a scene may show (V12-25). */
+  visuals: z.array(Visual).default([]),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 
@@ -82,7 +103,11 @@ export function planIssues(
   input: Pick<
     StoryboardInput,
     "channelId" | "language" | "script" | "captionStyle"
-  > & { avatar?: boolean; presenter?: boolean },
+  > & {
+    avatar?: boolean;
+    presenter?: boolean;
+    visuals?: readonly Visual[];
+  },
   resolve?: SceneResolver,
 ): PlanIssue[] {
   const { plan, sceneRequests } = output;
@@ -170,6 +195,15 @@ export function planIssues(
           .join("; ")}`,
       });
   });
+  issues.push(...timingIssues(plan, input.script), ...lookIssues(plan));
+  plan.scenes.forEach((s, i) => {
+    for (const id of shownBy(s.props))
+      if (!input.visuals?.some((v) => v.assetId === id))
+        issues.push({
+          path: ["plan", "scenes", i, "props"],
+          message: `scene ${s.id} shows ${id}, which is not one of the research's visuals`,
+        });
+  });
   for (let section = 0; section < sections; section += 1)
     if (!covered.has(section))
       issues.push({
@@ -185,6 +219,91 @@ export function planIssues(
       issues.push({
         path: ["sceneRequests", i],
         message: `the request's closest scene ${r.closestScene} must be used in section ${r.section}`,
+      });
+  });
+  return issues;
+}
+
+/**
+ * V12-25: where each scene starts among its section's words, when it says so
+ * (`from`): null for a scene that does not, -1 when the word is not there or
+ * comes before the scene ahead of it.
+ */
+export function sceneWordStarts(
+  scenes: readonly Pick<PlannedScene, "section" | "from">[],
+  script: ScriptOutput,
+): (number | null)[] {
+  let section = -1;
+  let next = 0;
+  return scenes.map((s) => {
+    if (s.section !== section) next = 0;
+    section = s.section;
+    if (s.from === undefined) return null;
+    const words = spokenWords(script.sections[s.section]?.text ?? "");
+    const at = findCue(words.slice(next), s.from);
+    if (at < 0) return -1;
+    next += at + 1;
+    return next - 1;
+  });
+}
+
+/** The words a scene waits for are spoken while it is on screen. */
+function timingIssues(plan: StoryboardPlan, script: ScriptOutput): PlanIssue[] {
+  const starts = sceneWordStarts(plan.scenes, script);
+  return plan.scenes.flatMap((s, i) => {
+    const text = script.sections[s.section]?.text;
+    if (text === undefined) return [];
+    const at = ["plan", "scenes", i];
+    const from = starts[i]!;
+    if (from === -1)
+      return [
+        {
+          path: [...at, "from"],
+          message: `scene ${s.id} starts on "${s.from}", which is not spoken in section ${s.section} after the scene before it: use the script's exact words`,
+        },
+      ];
+    const until = plan.scenes.findIndex(
+      (n, k) => k > i && n.section === s.section && (starts[k] ?? -1) >= 0,
+    );
+    const words = spokenWords(text).slice(
+      from ?? 0,
+      until < 0 ? undefined : starts[until]!,
+    );
+    return propsNamed(s.props, "on")
+      .filter((cue) => findCue(words, cue) < 0)
+      .map((cue) => ({
+        path: [...at, "props"],
+        message: `scene ${s.id} waits for "${cue}", which is not spoken while it is on screen ("${words.join(" ")}"): use the script's exact words`,
+      }));
+  });
+}
+
+/** A look needs a side for every scene, changes sides, and stays sober when asked. */
+function lookIssues(plan: StoryboardPlan): PlanIssue[] {
+  const issues: PlanIssue[] = [];
+  let same = 0;
+  plan.scenes.forEach((s, i) => {
+    const at = ["plan", "scenes", i];
+    if (plan.look && !s.side)
+      issues.push({
+        path: [...at, "side"],
+        message: `scene ${s.id} needs a side, dark or light: the video has a look`,
+      });
+    else if (!plan.look && s.side)
+      issues.push({
+        path: [...at, "side"],
+        message: `scene ${s.id} has a side, but the video has no look`,
+      });
+    same = s.side && s.side === plan.scenes[i - 1]?.side ? same + 1 : 1;
+    if (s.side && same === MAX_SAME_SIDE + 1)
+      issues.push({
+        path: [...at, "side"],
+        message: `more than ${MAX_SAME_SIDE} scenes in a row are ${s.side}: change sides`,
+      });
+    if (plan.sober && propsHave(s.props, "stamp"))
+      issues.push({
+        path: [...at, "props"],
+        message: `scene ${s.id} has a stamp; a sober video has none`,
       });
   });
   return issues;
@@ -219,16 +338,19 @@ export function storyboardAgentOutputFor(
     sceneProps.length === 0
       ? PlannedScene
       : PlannedScene.extend({ props: z.unknown().meta({ anyOf: sceneProps }) });
+  // V12-25: word starts, looks and sides are offered to the agent with the
+  // scenes that need them (quality pass, step 4, part d).
+  const today = planned.omit({ from: true, side: true });
   const scene = input.presenter
-    ? planned.extend({
+    ? today.extend({
         presenter: z.strictObject({
           pose: PresenterPose,
           expression: Expression,
         }),
       })
-    : planned.omit({ presenter: true });
+    : today.omit({ presenter: true });
   return StoryboardOutput.extend({
-    plan: StoryboardPlan.omit({ music: true }).extend({
+    plan: StoryboardPlan.omit({ music: true, look: true, sober: true }).extend({
       scenes: z.array(scene).min(1),
     }),
   }).superRefine((output, ctx) => {

@@ -200,6 +200,21 @@ for it where §6 says so; do not build for it.
   description that becomes a separate code task and PR. MUST NOT generate
   ad-hoc scene code during a video run.
 
+The rules below come from step 4 of the quality pass (#134, approved by the
+owner on 2026-12-25). The scenes they need are drafts until the storyboard
+agent is taught them (V12-25 and the parts after it).
+
+- **FR-SB-3** MUST: start a scene on a spoken word, and land what is in it (a
+  number, a line, a photo, a highlight) on a spoken word. The word is the
+  script's own, spoken while the scene is on screen.
+- **FR-SB-4** MUST: give a video one look out of `night`, `paper`, `bold` and
+  `print`, each with a dark and a light side in the channel's colours. Never
+  more than three scenes in a row on the same side. A **sober** video (deaths,
+  disasters) has no shake, no slam and no stamp.
+- **FR-SB-5** MUST: show the research's real pictures, clips and pages
+  (FR-RS-2) first, and only those. The Studio writes their source on screen
+  for as long as they show; no agent can leave it out.
+
 ### 3.7 Voice — Release v1
 
 - **FR-VO-1** MUST: support two voice sources: a library AI voice, and the
@@ -261,7 +276,10 @@ for it where §6 says so; do not build for it.
 - **FR-RD-2** MUST: render the final video to the output spec in TRD §8.
 - **FR-RD-3** MUST: show captions word by word, with the current word
   highlighted. The maximum number of words on screen comes from the channel's
-  caption style. Captions stay inside the platform safe zones (TRD §8).
+  caption style. Captions stay inside the platform safe zones (TRD §8). In a
+  video with a look (FR-SB-4), a group never runs across the end of a sentence
+  or into the next scene, and it leaves when the scene writes the same words
+  large.
 
 ### 3.9 Publish pack — Release v1
 

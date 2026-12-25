@@ -7,6 +7,7 @@ import {
   composeStoryboard,
   FinalInput,
   FinalOutput,
+  visualsShown,
   type ClaimedJob,
   type CompleteRequest,
 } from "@media/schema";
@@ -51,7 +52,7 @@ async function renderWithRetry(
  */
 export function finalHandler(tools: FinalTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const { plan, script, voice, brandKit, avatar, presenter, zone } =
+    const { plan, script, voice, brandKit, avatar, presenter, visuals, zone } =
       validInput(FinalInput.safeParse(job.input), "final");
     const { storyboard, issues } = composeStoryboard(
       plan,
@@ -65,6 +66,8 @@ export function finalHandler(tools: FinalTools) {
         `the storyboard does not fit the take: ${issues.map((i) => i.message).join("; ")}`,
       );
 
+    // Only what the scenes show, so a page nobody sees cannot fail the render.
+    const shown = visualsShown(storyboard.scenes);
     const cwd = ctx.workdir;
     const exec = withSignal(tools.exec, ctx.signal);
     ctx.report({ phase: "rendering" });
@@ -75,6 +78,14 @@ export function finalHandler(tools: FinalTools) {
         avatar,
         presenter,
         zone,
+        visuals: await Promise.all(
+          visuals
+            .filter((v) => shown.includes(v.assetId))
+            .map(async (v) => ({
+              ...v,
+              url: await ctx.studio.assetUrl(v.assetId),
+            })),
+        ),
         audioSrc: await ctx.studio.assetUrl(voice.audioAssetId),
       },
       output: join(cwd, "render.mp4"),

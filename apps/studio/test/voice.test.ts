@@ -254,6 +254,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       avatar: null,
       presenter: false,
       zone: { top: 260, bottom: 420, left: 90, right: 150 },
+      visuals: [],
     });
 
     const render = await claimFor(final.id);

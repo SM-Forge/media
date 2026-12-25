@@ -7,7 +7,9 @@ import {
   useVideoConfig,
 } from "remotion";
 import { fade, useBrand } from "../brand.js";
+import { Grain, Ground, Vignette } from "../finish.js";
 import { FULL_BOX, useLayout } from "../layout.js";
+import { useMaybeLook } from "../look.js";
 
 /** 0 → 1 spring, starting `delay` frames into the scene. */
 export function useEnter(delay = 0): number {
@@ -37,6 +39,7 @@ export function Stage({ children }: { children: ReactNode }) {
   const frame = useCurrentFrame();
   const shift = (frame * 0.4) % 60;
   const layout = useLayout();
+  const look = useMaybeLook();
   return (
     <AbsoluteFill
       style={{
@@ -45,13 +48,22 @@ export function Stage({ children }: { children: ReactNode }) {
         color: b.palette.fg,
       }}
     >
-      <AbsoluteFill
-        style={{
-          backgroundImage: `linear-gradient(${b.palette.grid} 2px, transparent 2px), linear-gradient(90deg, ${b.palette.grid} 2px, transparent 2px)`,
-          backgroundSize: "60px 60px",
-          backgroundPosition: `${shift}px ${shift}px`,
-        }}
-      />
+      {look ? (
+        // V12-25: a video with a look has its ground under every scene.
+        <>
+          <Ground />
+          <Vignette />
+          <Grain />
+        </>
+      ) : (
+        <AbsoluteFill
+          style={{
+            backgroundImage: `linear-gradient(${b.palette.grid} 2px, transparent 2px), linear-gradient(90deg, ${b.palette.grid} 2px, transparent 2px)`,
+            backgroundSize: "60px 60px",
+            backgroundPosition: `${shift}px ${shift}px`,
+          }}
+        />
+      )}
       {layout.scale === 1 ? (
         <AbsoluteFill
           style={{
