@@ -1,0 +1,265 @@
+import { AbsoluteFill } from "remotion";
+import { z } from "zod";
+import { fade } from "../brand.js";
+import { Shot } from "../finish.js";
+import type { GlyphName } from "../glyphs.js";
+import { useLook } from "../look.js";
+import { defineScene } from "../scene.js";
+import { back, ease, inOut, lerp, useCue, useDuration, useT } from "../time.js";
+import { Disc, Glyph, glyph, Heavy, visual } from "./parts.js";
+import { text } from "./text.js";
+import {
+  cue,
+  fitSize,
+  Label,
+  label,
+  Slam,
+  SourceNote,
+  Stamp,
+  stamp,
+  useTypeShadow,
+} from "./type.js";
+
+const place = z.strictObject({
+  name: text(18),
+  icon: glyph.nullable(),
+  visual: visual
+    .nullable()
+    .describe("the assetId of an image or a logo, or null"),
+});
+const props = z.strictObject({
+  from: place,
+  to: place,
+  traveller: glyph.describe("what goes from one to the other"),
+  leaves: cue,
+  arrives: cue,
+  distance: z
+    .strictObject({ text: text(20), on: cue })
+    .nullable()
+    .describe("how far or how long, large, on the way"),
+  label,
+  stamp,
+});
+
+type Point = readonly [number, number];
+const A: Point = [250, 1130];
+const B: Point = [830, 560];
+const C1: Point = [330, 640];
+const C2: Point = [620, 420];
+
+const along = (p: number): Point => {
+  const q = 1 - p;
+  return [0, 1].map(
+    (k) =>
+      q ** 3 * A[k]! +
+      3 * q * q * p * C1[k]! +
+      3 * q * p * p * C2[k]! +
+      p ** 3 * B[k]!,
+  ) as unknown as Point;
+};
+/** Which way a shape points as it is drawn, in degrees; the others stay upright. */
+const HEADING: Partial<Record<GlyphName, number>> = { plane: -45, rocket: -90 };
+
+const PATH = `M${A.join(" ")} C${C1.join(" ")} ${C2.join(" ")} ${B.join(" ")}`;
+
+/** Something travels from A to B. */
+function Journey({
+  from,
+  to,
+  traveller,
+  leaves,
+  arrives,
+  distance,
+  label: tag,
+  stamp: mark,
+}: z.infer<typeof props>) {
+  const t = useT();
+  const look = useLook();
+  const shadow = useTypeShadow();
+  const duration = useDuration();
+  const start = useCue(leaves, 0.3);
+  const end = Math.max(
+    start + 0.5,
+    useCue(arrives, Math.max(start + 0.9, duration * 0.62)),
+  );
+  const farAt = useCue(distance?.on, (start + end) / 2);
+  const p = inOut(t, start, end - start);
+  const [x, y] = along(p);
+  const [ax, ay] = along(Math.max(0, p - 0.01));
+  const [bx, by] = along(Math.min(1, p + 0.01));
+  const turn = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+  const heading = HEADING[traveller];
+  const there = t >= end - 0.05;
+  const land = look.sober ? 0 : 1 - ease(t, end - 0.05, 0.5);
+  // The camera leans towards what travels.
+  const lean = look.sober ? 0.02 : 0.05;
+  return (
+    <Shot
+      over={
+        <>
+          <Label value={tag} x={540} y={1330} />
+          <Stamp value={mark} y={900} />
+          <SourceNote visuals={[from.visual, to.visual]} />
+        </>
+      }
+    >
+      <AbsoluteFill
+        style={{
+          transform: `translate(${(540 - x) * lean * 2}px, ${(850 - y) * lean * 2}px)`,
+        }}
+      >
+        <svg width={1080} height={1920} style={{ position: "absolute" }}>
+          <path
+            d={PATH}
+            fill="none"
+            stroke={fade(look.ink, 34)}
+            strokeWidth={9}
+            strokeLinecap="round"
+            strokeDasharray="2 30"
+          />
+          <path
+            d={PATH}
+            fill="none"
+            stroke={look.accent}
+            strokeWidth={13}
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray={`${p} 2`}
+            opacity={p > 0.004 ? 1 : 0}
+            style={{ filter: `drop-shadow(0 0 18px ${fade(look.accent, 60)})` }}
+          />
+        </svg>
+        {(
+          [
+            [from, A, true, 1],
+            [
+              to,
+              B,
+              there,
+              there ? 1 + 0.2 * land : 0.9 + 0.02 * Math.sin(t * 4),
+            ],
+          ] as const
+        ).map(([value, at, lit, scale], i) => (
+          <div
+            key={i}
+            style={{
+              position: "absolute",
+              left: at[0],
+              top: at[1],
+              transform: `translate(-50%, -115px) scale(${scale})`,
+              transformOrigin: "50% 115px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 22,
+              opacity: lit ? 1 : 0.72,
+            }}
+          >
+            <Disc
+              visual={value.visual}
+              icon={value.icon}
+              size={230}
+              lit={i === 1 && there}
+            />
+            <div style={{ textShadow: shadow }}>
+              <Heavy width={390} max={66}>
+                {value.name}
+              </Heavy>
+            </div>
+          </div>
+        ))}
+        {!look.sober && there && (
+          <div
+            style={{
+              position: "absolute",
+              left: B[0],
+              top: B[1],
+              width: lerp(230, 760, 1 - land),
+              aspectRatio: 1,
+              transform: "translate(-50%, -50%)",
+              borderRadius: "50%",
+              border: `10px solid ${look.accent}`,
+              opacity: land,
+            }}
+          />
+        )}
+        <div
+          style={{
+            position: "absolute",
+            left: x,
+            top: y,
+            transform: `translate(-50%, -50%) scale(${there ? 1 - ease(t, end, 0.25) : back(t, 0, 0.4)})`,
+          }}
+        >
+          <div
+            style={{
+              width: 128,
+              height: 128,
+              borderRadius: "50%",
+              display: "grid",
+              placeItems: "center",
+              background: look.accent,
+              boxShadow: `0 18px 40px ${fade("black", 44)}, 0 0 0 10px ${fade(look.accent, 26)}`,
+            }}
+          >
+            <Glyph
+              name={traveller}
+              size={74}
+              colour={look.onAccent}
+              style={
+                heading === undefined
+                  ? {}
+                  : { transform: `rotate(${turn - heading}deg)` }
+              }
+            />
+          </div>
+        </div>
+      </AbsoluteFill>
+      {distance && (
+        <div
+          style={{
+            position: "absolute",
+            left: 460,
+            width: 560,
+            top: 1000,
+          }}
+        >
+          <Slam
+            at={farAt}
+            size={fitSize([distance.text], 540, 150)}
+            style={{ color: look.accent, textShadow: shadow }}
+          >
+            {distance.text}
+          </Slam>
+        </div>
+      )}
+    </Shot>
+  );
+}
+
+export const journey = defineScene({
+  key: "journey",
+  version: 1,
+  minMs: 1800,
+  maxMs: 7000,
+  draft: true,
+  description:
+    "Something travels from A to B: a message, a ship, money, an idea. It leaves and arrives on words. For places on Earth where the countries matter, use the map.",
+  propsSchema: props,
+  component: Journey,
+  shows: (p) => [
+    p.from.name,
+    p.to.name,
+    ...(p.distance ? [p.distance.text] : []),
+  ],
+  defaultProps: {
+    from: { name: "The probe", icon: "rocket", visual: null },
+    to: { name: "Earth", icon: "house", visual: null },
+    traveller: "envelope",
+    leaves: null,
+    arrives: null,
+    distance: { text: "22 hours", on: null },
+    label: null,
+    stamp: null,
+  },
+});

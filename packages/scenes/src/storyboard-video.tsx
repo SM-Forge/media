@@ -19,7 +19,7 @@ import {
 } from "./layout.js";
 import { LookCaptions } from "./look-captions.js";
 import { LookProvider } from "./look.js";
-import { SceneTimeProvider } from "./time.js";
+import { cueTime, SceneTimeProvider } from "./time.js";
 import { Entrance, OVERLAP_MS, transitions } from "./transitions.js";
 import { VisualsProvider, type SceneVisual } from "./visuals.js";
 
@@ -192,10 +192,19 @@ function CaptionsOnLook({
     () => sceneByRef(current.scene)?.shows?.(current.props) ?? [],
     [current],
   );
+  const side = current.side ?? "dark";
+  const flipped = sceneByRef(current.scene)?.captionsOnOther?.(
+    current.props,
+    (ms - current.startMs) / 1000,
+    (cue, fallback) =>
+      (cue
+        ? cueTime(captions.words, cue, current.startMs, current.endMs)
+        : null) ?? fallback,
+  );
   return (
     <LookProvider
       name={look!}
-      side={current.side ?? "dark"}
+      side={flipped ? (side === "dark" ? "light" : "dark") : side}
       sober={sober}
       kit={brandKit}
     >
