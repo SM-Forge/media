@@ -1,11 +1,19 @@
 import { execFileSync } from "node:child_process";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execProcess, type Exec } from "@media/agents";
-import { DEFAULT_BRAND_KIT } from "@media/scenes";
+import { DEFAULT_BRAND_KIT, EXAMPLE_DRAWING } from "@media/scenes";
 import {
   FinalOutput,
   narration,
@@ -24,6 +32,7 @@ import {
   polish,
   remotionRender,
   remotionStill,
+  remotionStills,
   type JobContext,
   type StudioClient,
 } from "../src/index.js";
@@ -229,6 +238,57 @@ describe.runIf(RUN)("the publish-pack cover with Remotion", () => {
       });
       if (process.env.RECORD)
         await copyFile(file, join(process.env.RECORD, "cover.png"));
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+  }, 300_000);
+
+  // V12-27: what an agent sees of its own drawing.
+  test("moments of a drawing, small, with one browser", async () => {
+    const out = await mkdtemp(join(tmpdir(), "stills-"));
+    try {
+      const words = { text: "now", startMs: 0, endMs: 400, highlight: false };
+      await remotionStills({
+        inputProps: {
+          storyboard: {
+            schemaVersion: 1,
+            channelId: "drawing",
+            language: "en",
+            width: 1080,
+            height: 1920,
+            fps: 30,
+            look: "night",
+            audio: { assetId: "none", durationMs: 4000 },
+            captions: { style: "pop", words: [words] },
+            scenes: [
+              {
+                id: "a",
+                scene: "drawing@1",
+                startMs: 0,
+                endMs: 4000,
+                side: "dark",
+                props: {
+                  brief: EXAMPLE_DRAWING.idea,
+                  instead: null,
+                  drawing: EXAMPLE_DRAWING,
+                },
+              },
+            ],
+          },
+          brandKit: DEFAULT_BRAND_KIT,
+          zone: safeZoneFor([]),
+          audioSrc: null,
+        },
+        frames: [5, 40, 80, 115],
+        scale: 0.36,
+        dir: out,
+      });
+      const files = (await readdir(out)).sort();
+      expect(files).toEqual(["00.jpg", "01.jpg", "02.jpg", "03.jpg"]);
+      const sizes = await Promise.all(
+        files.map(async (f) => (await stat(join(out, f))).size),
+      );
+      expect(Math.min(...sizes)).toBeGreaterThan(5_000);
     } finally {
       await rm(out, { recursive: true, force: true });
     }

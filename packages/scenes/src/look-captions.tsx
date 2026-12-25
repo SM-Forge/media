@@ -58,7 +58,7 @@ const UNITS =
   );
 const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 /** A word to compare: a small number is the same in letters and in figures. */
-function same(word: string): string {
+export function asFigure(word: string): string {
   const w = cueWord(word);
   if (w === "hundred") return "100";
   if (UNITS.includes(w)) return String(UNITS.indexOf(w));
@@ -80,9 +80,9 @@ export function alreadyShown(
   shown: readonly string[],
 ): boolean {
   const big = new Set(
-    shown.flatMap((s) => s.split(/\s+/).map(same)).filter(Boolean),
+    shown.flatMap((s) => s.split(/\s+/).map(asFigure)).filter(Boolean),
   );
-  const words = group.map((w) => same(w.text));
+  const words = group.map((w) => asFigure(w.text));
   const there = words.filter((w) => big.has(w)).length;
   return (
     there * 2 >= words.length &&

@@ -48,6 +48,17 @@ export { RESEARCH_TIMEOUT_MS, researchHandler } from "./research.js";
 export { scriptPrompt } from "./prompts/script.js";
 export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
 export { storyboardPrompt } from "./prompts/storyboard.js";
+export { correctionPrompt, drawingPrompt } from "./prompts/drawing.js";
+export {
+  DRAWING_BAR,
+  DRAWING_SHEET,
+  DRAWING_TIMEOUT_MS,
+  figuresOf,
+  guessedWords,
+  withDrawings,
+  type DrawingReport,
+  type DrawingTools,
+} from "./drawing.js";
 export { STORYBOARD_TIMEOUT_MS, storyboardHandler } from "./storyboard.js";
 export { StudioClient, StudioError } from "./studio-client.js";
 export { sentenceLines, type VoiceTools } from "./speak.js";
@@ -82,10 +93,13 @@ export {
   FRAME_TIMEOUT_MS,
   remotionRender,
   remotionStill,
+  remotionStills,
   type Render,
   type RenderRequest,
   type Still,
   type StillRequest,
+  type Stills,
+  type StillsRequest,
 } from "./render.js";
 export {
   COVER,

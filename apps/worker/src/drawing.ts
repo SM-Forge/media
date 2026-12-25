@@ -1,0 +1,313 @@
+import { mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
+import type { Exec } from "@media/agents";
+import {
+  asFigure,
+  brandTone,
+  DEFAULT_BRAND_KIT,
+  drawingRests,
+  toneFor,
+  type StoryboardVideoProps,
+} from "@media/scenes";
+import {
+  checkDrawing,
+  Drawing,
+  DrawingRequest,
+  isDrawing,
+  numbersIn,
+  readSvg,
+  safeZoneFor,
+  spokenWords,
+  wordsDuring,
+  type AgentId,
+  type CaptionWord,
+  type CheckedDrawing,
+  type PlannedScene,
+  type StoryboardInput,
+  type StoryboardPlan,
+} from "@media/schema";
+import { runAgent, type Runners } from "./agent.js";
+import { runTool } from "./audio/tools.js";
+import type { JobContext } from "./handlers.js";
+import {
+  correctionPrompt,
+  drawingPrompt,
+  type DrawingShot,
+} from "./prompts/drawing.js";
+import type { Stills } from "./render.js";
+
+/** Per run. Real ones took 3 to 10 minutes, and one was cut off at 12. */
+export const DRAWING_TIMEOUT_MS = 20 * 60 * 1000;
+/** The pictures an agent sees of its own drawing: 12 moments, 6 by 2. */
+export const DRAWING_SHEET = { moments: 12, across: 6, scale: 0.36 };
+/** What a drawing needs to be shown: enough to see, enough that moves, hardly anything left out. */
+export const DRAWING_BAR = {
+  shapes: 40,
+  moves: 4,
+  leftOut: 3,
+  restS: 3,
+} as const;
+
+export interface DrawingTools {
+  exec: Exec;
+  stills: Stills;
+  /** Told how each drawing went, for the worker's log. */
+  say?: (report: DrawingReport) => void;
+}
+
+/** The numbers a drawing may write: the script's, in figures or in letters. */
+export function figuresOf(text: string): Set<string> {
+  return new Set([
+    ...numbersIn(text),
+    ...spokenWords(text)
+      .map(asFigure)
+      .filter((w) => /^\d+$/.test(w)),
+  ]);
+}
+
+/** About when each word is spoken, before the voice exists: longer words take longer. */
+export function guessedWords(
+  words: readonly string[],
+  durationMs: number,
+): CaptionWord[] {
+  const weight = (w: string) => w.length + 2;
+  const all = words.reduce((sum, w) => sum + weight(w), 0);
+  let spoken = 0;
+  return words.map((text) => {
+    const startMs = Math.round((spoken / all) * durationMs);
+    spoken += weight(text);
+    return {
+      text,
+      startMs,
+      endMs: Math.round((spoken / all) * durationMs),
+      highlight: false,
+    };
+  });
+}
+
+interface Shot extends DrawingShot {
+  /** The scene as planned, to draw the pictures the way the video will. */
+  scene: PlannedScene;
+  plan: Pick<StoryboardPlan, "look" | "sober" | "language" | "captions">;
+  brandKit: StoryboardVideoProps["brandKit"];
+  words: CaptionWord[];
+}
+
+const propsWith = (shot: Shot, drawing: Drawing): StoryboardVideoProps => ({
+  storyboard: {
+    schemaVersion: 1,
+    channelId: "drawing",
+    language: shot.plan.language,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    audio: { assetId: "none", durationMs: shot.durationMs },
+    captions: { style: shot.plan.captions.style, words: shot.words },
+    ...(shot.plan.look && { look: shot.plan.look }),
+    ...(shot.plan.sober && { sober: true }),
+    scenes: [
+      {
+        id: shot.scene.id,
+        scene: shot.scene.scene,
+        startMs: 0,
+        endMs: shot.durationMs,
+        props: { brief: shot.brief, instead: null, drawing },
+        ...(shot.scene.side && { side: shot.scene.side }),
+      },
+    ],
+  },
+  brandKit: shot.brandKit,
+  zone: safeZoneFor([]),
+  audioSrc: null,
+});
+
+const momentsOf = (durationMs: number, count: number): number[] =>
+  Array.from({ length: count }, (_, i) =>
+    Math.floor((((i + 0.5) / count) * durationMs * 30) / 1000),
+  );
+
+/** Moments of the drawing in one picture, as the video will show them. */
+async function sheetOf(
+  shot: Shot,
+  drawing: Drawing,
+  { exec, stills }: DrawingTools,
+  ctx: Pick<JobContext, "workdir" | "signal">,
+): Promise<string> {
+  const dir = await mkdtemp(join(ctx.workdir, "drawing-"));
+  await stills({
+    inputProps: propsWith(shot, drawing),
+    frames: momentsOf(shot.durationMs, DRAWING_SHEET.moments),
+    scale: DRAWING_SHEET.scale,
+    dir,
+    signal: ctx.signal,
+  });
+  const { across, moments } = DRAWING_SHEET;
+  await runTool(
+    exec,
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-y",
+      "-i",
+      "%02d.jpg",
+      "-vf",
+      `tile=${across}x${moments / across}`,
+      "-frames:v",
+      "1",
+      "-q:v",
+      "3",
+      "sheet.jpg",
+    ],
+    { cwd: dir, timeoutMs: 60_000 },
+  );
+  return join(dir, "sheet.jpg");
+}
+
+/** Why a corrected drawing is still not shown, or undefined. */
+function stillWrong(
+  { drawing, problems }: CheckedDrawing,
+  rests: readonly { from: number; to: number }[],
+): string | undefined {
+  const { shapes } = readSvg(drawing.svg);
+  if (problems.length > DRAWING_BAR.leftOut)
+    return `${problems.length} things in it break a rule: ${problems.slice(0, 5).join("; ")}`;
+  if (shapes < DRAWING_BAR.shapes) return `it has only ${shapes} shapes`;
+  if (drawing.moves.length < DRAWING_BAR.moves)
+    return `only ${drawing.moves.length} things in it move`;
+  const long = rests.find((r) => r.to - r.from > DRAWING_BAR.restS);
+  return (
+    long &&
+    `nothing new starts from ${long.from.toFixed(1)} s to ${long.to.toFixed(1)} s`
+  );
+}
+
+/**
+ * One drawing (FR-SB-6, ADR-M14): the agent draws, the checks leave out what
+ * breaks a rule, the agent looks at pictures of its own drawing and corrects
+ * it, once. Returns why when it still is not good enough.
+ */
+async function draw(
+  runners: Runners,
+  order: readonly AgentId[],
+  ctx: JobContext,
+  shot: Shot,
+  tools: DrawingTools,
+): Promise<{ drawing: Drawing } | { why: string }> {
+  const task = {
+    kind: "drawing",
+    cwd: ctx.workdir,
+    outputSchema: Drawing,
+    timeoutMs: DRAWING_TIMEOUT_MS,
+  };
+  const rules = {
+    text: shot.text,
+    figures: figuresOf(shot.script),
+    side: shot.tone.side,
+  };
+  const restsOf = (drawing: Drawing) =>
+    drawingRests(drawing, shot.words, shot.durationMs / 1000);
+  const { output: first } = await runAgent(runners, order, ctx, {
+    ...task,
+    prompt: drawingPrompt(shot),
+  });
+  const seen = checkDrawing(first, rules);
+  const sheet = await sheetOf(shot, seen.drawing, tools, ctx);
+  const { output: second } = await runAgent(runners, order, ctx, {
+    ...task,
+    prompt: correctionPrompt(shot, {
+      previous: first,
+      sheet,
+      problems: seen.problems,
+      rests: restsOf(seen.drawing),
+    }),
+    images: [sheet],
+  });
+  const checked = checkDrawing(second, rules);
+  const why = stillWrong(checked, restsOf(checked.drawing));
+  if (why) return { why };
+  // It plays from start to end, or it is not shown.
+  await sheetOf(shot, checked.drawing, tools, ctx);
+  return { drawing: checked.drawing };
+}
+
+/** What happened to a drawing, for the log. */
+export interface DrawingReport {
+  scene: string;
+  drawn: boolean;
+  seconds: number;
+  why?: string;
+}
+
+/**
+ * Makes the drawings a plan asks for. One that fails gives its place to the
+ * scene planned instead, whatever the reason: a video never waits for a
+ * drawing. Only a cancelled job stops here.
+ */
+export async function withDrawings(
+  runners: Runners,
+  input: StoryboardInput,
+  plan: StoryboardPlan,
+  ctx: JobContext,
+  tools: DrawingTools | undefined,
+): Promise<StoryboardPlan> {
+  const script = input.script.sections.map((s) => s.text).join("\n");
+  const brandKit = input.brandKit ?? DEFAULT_BRAND_KIT;
+  const say = tools?.say ?? (() => {});
+  const scenes = await Promise.all(
+    plan.scenes.map(async (scene, i): Promise<PlannedScene> => {
+      if (!isDrawing(scene.scene)) return scene;
+      const { brief, instead } = DrawingRequest.parse({
+        brief: (scene.props as DrawingRequest).brief,
+        instead: (scene.props as DrawingRequest).instead,
+      });
+      const started = Date.now();
+      const words = wordsDuring(plan, input.script, i);
+      const palette = brandKit.palette;
+      const made = tools
+        ? await draw(
+            runners,
+            input.agentOrder,
+            ctx,
+            {
+              brief,
+              text: words.join(" "),
+              script,
+              facts: input.facts,
+              durationMs: scene.durationMs,
+              sober: plan.sober ?? false,
+              tone: plan.look
+                ? toneFor(plan.look, scene.side ?? "dark", palette)
+                : brandTone(palette),
+              scene,
+              plan,
+              brandKit,
+              words: guessedWords(words, scene.durationMs),
+            },
+            tools,
+          ).catch((error: unknown) => {
+            ctx.signal.throwIfAborted();
+            return { why: (error as Error).message };
+          })
+        : { why: "this worker does not draw" };
+      const seconds = Math.round((Date.now() - started) / 1000);
+      if ("drawing" in made) {
+        say({ scene: scene.id, drawn: true, seconds });
+        return {
+          ...scene,
+          props: { brief, instead: null, drawing: made.drawing },
+        };
+      }
+      say({
+        scene: scene.id,
+        drawn: false,
+        seconds,
+        why: made.why.slice(0, 400),
+      });
+      return instead
+        ? { ...scene, scene: instead.scene, props: instead.props }
+        : scene;
+    }),
+  );
+  return { ...plan, scenes };
+}

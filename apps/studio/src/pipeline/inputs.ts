@@ -65,6 +65,11 @@ export function scriptInput({
 const visualsOf = (approved: InputContext["approved"]): Visual[] =>
   ResearchBrief.safeParse(approved.research?.output).data?.visuals ?? [];
 
+const factsOf = (approved: InputContext["approved"]): string[] =>
+  ResearchBrief.safeParse(approved.research?.output).data?.facts.map(
+    (f) => f.claim,
+  ) ?? [];
+
 /** TRD §7: the storyboard job gets the approved script, the research's visuals, and the channel's style and caption style. */
 export function storyboardInput({
   video,
@@ -82,6 +87,8 @@ export function storyboardInput({
     avatar: channel.avatar !== null,
     presenter: channel.avatar?.presence === "always",
     visuals: visualsOf(approved),
+    facts: factsOf(approved),
+    brandKit: channel.brandKit,
   };
 }
 

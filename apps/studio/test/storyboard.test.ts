@@ -145,6 +145,8 @@ describe("storyboard step (FR-SB-1, FR-SB-2)", () => {
       avatar: false,
       presenter: false,
       visuals: [],
+      facts: expect.arrayContaining([expect.any(String)]),
+      brandKit: expect.objectContaining({ palette: expect.any(Object) }),
     });
 
     // The Studio holds the plan to the script: a section with no scene is refused.

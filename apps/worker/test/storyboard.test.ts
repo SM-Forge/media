@@ -46,6 +46,7 @@ const input = (over: Partial<StoryboardInput> = {}): StoryboardInput => ({
   avatar: false,
   presenter: false,
   visuals: [],
+  facts: [],
   comment: null,
   ...over,
 });
