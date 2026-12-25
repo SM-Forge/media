@@ -110,7 +110,8 @@ for it where §6 says so; do not build for it.
   - `edit`: the owner edits the output inline; the edit is saved as a new version
   - `regenerate`: takes a comment, which is passed to the agent with its
     previous version; the agent changes what the comment asks for and keeps the
-    rest. It is required unless timecoded comments are open (FR-PL-9)
+    rest. It is required unless timecoded comments are open (FR-PL-9). The
+    voice and the final have no agent to read one: they need none
   - `reject`: ends the video with status `rejected`; also offered, as
     "Discard the video", when a step failed or was stopped
 - **FR-PL-4** MUST: resolve a step's effective mode as follows:
@@ -119,6 +120,8 @@ for it where §6 says so; do not build for it.
   no gate.
 - **FR-PL-6** MUST: when step N gets a new approved version, mark every step
   after N as `stale`. Stale steps re-run; in auto mode they re-run on their own.
+  A step that is retried or regenerated uses the channel's settings as they are
+  then, and keeps what the owner asked for. Finished videos do not change.
 - **FR-PL-7** MUST: when the owner opens a gate in manual mode, show the
   inputs, the output, and a diff against the previous version.
 - **FR-PL-8** MUST: in auto mode, record the rationale for every choice the
@@ -294,6 +297,14 @@ owner on 2026-12-25; V12-25 to V12-28).
     out. A generated voice has no noise to reduce.
   - Speak each line several times. Keep the takes that say the right words,
     then the calmest and most even one.
+- **FR-VO-11** MUST (v1.2, #134): a video can have a voice of its own, a saved
+  voice or an AI voice; without one it has its channel's.
+  - The owner can choose it at any time until the video is finished. A take that
+    is being spoken in another voice starts again with the new one.
+  - Having the voice spoken again takes no comment. The script and the
+    storyboard stay. The same voice then says it in another way, if it can.
+  - Show which voice made the take. When the video's voice has changed since,
+    say so and offer to speak it again; nothing is made again without a click.
 
 ### 3.8 Preview, final and captions — Release v1
 
@@ -481,7 +492,7 @@ closely, except where this file says otherwise.
 | Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                |
 | v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                            |
 | v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                             |
-| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-10, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
 | v2      | The non-goals marked v2                                                                                                                                                                                                                                                               |
 
 ## 8. Success metrics

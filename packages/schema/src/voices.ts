@@ -64,6 +64,25 @@ export const VoiceRename = z.strictObject({ name: VoiceName });
 /** `PUT /api/channels/:id/voice` */
 export const VoiceAssign = z.strictObject({ versionId: Id });
 
+/** The voice a video has of its own (FR-VO-11): the settings of a saved version, or an AI voice as it is. */
+export const VideoVoice = z.strictObject({
+  config: VoiceConfig,
+  /** Null for an AI voice, and once a finished video's voice is deleted. */
+  versionId: Id.nullable(),
+});
+export type VideoVoice = z.infer<typeof VideoVoice>;
+
+export const VideoVoiceChoice = z.union([
+  z.strictObject({ versionId: Id }),
+  /** The id of a library voice. */
+  z.strictObject({ libraryVoice: z.string().min(1) }),
+]);
+export type VideoVoiceChoice = z.infer<typeof VideoVoiceChoice>;
+/** `PUT /api/videos/:id/voice`; `null`: the channel's voice. */
+export const VideoVoiceUpdate = z.strictObject({
+  choice: VideoVoiceChoice.nullable(),
+});
+
 export const TEST_TEXT_MAX_LENGTH = 400;
 /** `POST /api/voice-takes`: a short text in a voice that need not be saved. */
 export const VoiceTakeCreate = z

@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  asLibraryConfig,
   ClaimedJob,
   narration,
   PRODUCT_NAME,
   type PlacedSound,
   type ScriptOutput,
+  type VoiceInput,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -263,21 +265,7 @@ function takeWords() {
 /** Approves the storyboard and plays the worker: the take waits at its gate. */
 async function take(id: string): Promise<void> {
   await approve(id, "storyboard");
-  await work((await latest(id, "voice")).id, null, async (job) => {
-    const audio = Buffer.from("RIFF....WAVEfmt a polished take");
-    const assetId = await upload(job, "voice_take", "audio/wav", audio);
-    return {
-      output: {
-        audioAssetId: assetId,
-        durationMs: 42_106,
-        integratedLufs: -14.3,
-        longestGapMs: 357,
-        wordsPerMinute: 198,
-        words: takeWords(),
-      },
-      assetIds: [assetId],
-    };
-  });
+  await speak(id);
 }
 
 /** Approves the voice; the worker then has the preview ready, with these sounds. */
@@ -300,6 +288,25 @@ async function previewed(
       },
       assetIds:
         made.sounds?.flatMap((s) => s.choices.map((c) => c.assetId)) ?? [],
+    };
+  });
+}
+
+/** Plays the worker: the voice is spoken, and waits at its gate. */
+async function speak(id: string): Promise<void> {
+  await work((await latest(id, "voice")).id, null, async (job) => {
+    const audio = Buffer.from("RIFF....WAVEfmt a polished take");
+    const assetId = await upload(job, "voice_take", "audio/wav", audio);
+    return {
+      output: {
+        audioAssetId: assetId,
+        durationMs: 42_106,
+        integratedLufs: -14.3,
+        longestGapMs: 357,
+        wordsPerMinute: 198,
+        words: takeWords(),
+      },
+      assetIds: [assetId],
     };
   });
 }
@@ -944,6 +951,97 @@ test("the voice is played, sped up, looped and moved by keys and words", async (
   expect(button("Loop: start here")).toBeTruthy();
 });
 
+test("the owner picks who speaks the video: before its voice, while it is spoken and after a take (FR-VO-11)", async () => {
+  const id = await atStoryboard("Who speaks");
+  const spoken = async () =>
+    ((await latest(id, "voice")).input as VoiceInput).voice;
+  const foot = () => document.querySelector(".rail-foot")?.textContent ?? "";
+  const pick = async (name: string) => {
+    await until(() => expect(dialog()).toBeTruthy());
+    const card = [...dialog()!.querySelectorAll("[aria-pressed] b")].find(
+      (b) => b.textContent === name,
+    );
+    await click(card?.closest("button"));
+  };
+
+  // Before the step: it is only noted.
+  await render(api, `/videos/${id}?step=voice`);
+  await until(() =>
+    expect(text()).toContain("spoken by Heart (AI voice), the channel's voice"),
+  );
+  await click(button("Change the voice"));
+  await pick("Bella");
+  expect(dialog()!.textContent).toContain("when the video gets to its voice");
+  await click(button("Use this voice"));
+  await until(() =>
+    expect(text()).toContain("Bella (AI voice), your choice for this"),
+  );
+  expect(dialog()).toBeNull();
+  expect(foot()).toContain("VoiceBella (AI voice)");
+
+  // While it is spoken: that take is dropped.
+  await approve(id, "storyboard");
+  expect(await spoken()).toEqual(asLibraryConfig("af_bella"));
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Voicev1Running"));
+  await until(() => expect(button("Change the voice")).toBeTruthy());
+  await click(button("Change the voice"));
+  await pick("Aiden");
+  await click(button("Stop and speak it again"));
+  await until(() => expect(stage()).toContain("Voicev2Running"));
+  await speak(id);
+
+  // The same voice again, with no comment to write: in another way.
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(text()).toContain("VoiceAiden (AI voice)Length"));
+  // The channel comes from its own query: until then, no voice can be picked.
+  await until(() => expect(button("Change the voice")).toBeTruthy());
+  expect(text()).not.toContain("This take was spoken by");
+  await press("r");
+  await until(() =>
+    expect(dialog()?.textContent).toContain("says it in another way"),
+  );
+  await click(dialog()!.querySelector(".btn.primary"));
+  await until(() => expect(stage()).toContain("Voicev3Running"));
+  expect(await spoken()).toMatchObject({ settings: { seed: 1 } });
+  await speak(id);
+
+  // The video follows its channel again, whose voice was not the take's.
+  await api.setVoice(id, null);
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() =>
+    expect(text()).toContain(
+      "This take was spoken by Aiden (AI voice). The channel's voice is now Heart (AI voice).",
+    ),
+  );
+  expect(foot()).toContain("Next take: Heart (AI voice)");
+  expect((await latest(id, "voice")).version).toBe(3);
+
+  // A step that was stopped: the voice changes there as well.
+  await api.gate((await latest(id, "voice")).id, {
+    action: "regenerate",
+    comment: "",
+  });
+  await api.cancelStep((await latest(id, "voice")).id);
+  await cleanup();
+  await render(api, `/videos/${id}`);
+  await until(() => expect(bar()).toContain("You stopped it"));
+  const change = () =>
+    [...document.querySelectorAll(".gatebar button")].find(
+      (b) => b.textContent === "Change the voice",
+    );
+  await until(() => expect(change()).toBeTruthy());
+  await click(change());
+  await pick("Bella");
+  await click(dialog()!.querySelector(".btn.primary"));
+  await until(() => expect(stage()).toContain("Voicev5Running"));
+  expect(await spoken()).toEqual(asLibraryConfig("af_bella"));
+  await speak(id);
+});
+
 test("the preview plays in the browser; the final is watched, downloaded and rendered again; the pack is ready to post", async () => {
   const id = await atVoice("Last steps");
   // After the voice comes the preview: the Storyboard is composed in the
@@ -1030,7 +1128,11 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   );
   // The MP4 changes only by rendering again (V1-21).
   expect(button("Edit")).toBeFalsy();
-  expect(button("Regenerate")).toBeTruthy();
+  // Nobody reads a comment there: it asks only whether to do it.
+  await click(button("Render it again"));
+  expect(bar()).toContain("with the channel's settings as they are now");
+  expect(document.querySelector("textarea[name=comment]")).toBeNull();
+  await click(button("Cancel"));
 
   // Approving the final starts the publish pack (FR-PP-1).
   await click(button("Approve"));
@@ -1167,7 +1269,8 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
       ["s2", null],
     ]);
   });
-  // The final gets the two that play, and nothing else.
+  // The final gets the two that play, and nothing else. It is made just after.
+  await until(async () => expect(await latest(id, "final")).toBeTruthy());
   const { input } = await latest(id, "final");
   expect((input as { sounds: object[] }).sounds).toHaveLength(2);
 

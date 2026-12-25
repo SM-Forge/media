@@ -3,6 +3,7 @@ import { BrandKit, Channel } from "./channel.js";
 import { VideoComment } from "./comments.js";
 import { Id, Mode, StepKind, TtlClass, VideoStatus } from "./common.js";
 import { appRepoProblem, Step, TopicInput } from "./steps.js";
+import { VideoVoice } from "./voices.js";
 
 export const Settings = z.strictObject({
   globalAuto: z.boolean(),
@@ -103,6 +104,8 @@ export const VideoDetail = Video.extend({
   steps: z.array(Step),
   /** The video's own modes (FR-PL-4), also for steps that have not started. */
   modes: z.partialRecord(StepKind, Mode),
+  /** The voice chosen for this video only (FR-VO-11); null: the channel's. */
+  voice: VideoVoice.nullable(),
   /** The owner's timecoded comments (FR-PL-9), in the order of the video. */
   comments: z.array(VideoComment),
 });

@@ -319,7 +319,10 @@ describe("foreign keys (TRD §5)", () => {
       "asset_id->asset",
       "channel_id->channel",
     ]);
-    expect(refs(video)).toEqual(["channel_id->channel"]);
+    expect(refs(video)).toEqual([
+      "channel_id->channel",
+      "voice_version_id->voice_version",
+    ]);
     expect(refs(step)).toEqual(["video_id->video"]);
   });
 });

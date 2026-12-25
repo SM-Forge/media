@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   ClaimedJob,
+  type AgentId,
   type StepClaimedJob,
   StepDiff,
   VideoDetail,
@@ -420,6 +421,35 @@ describe("retry (TRD §6)", () => {
     );
   });
 
+  test("it follows the channel as it is now, and keeps what the owner asked for (V12-34)", async () => {
+    const { stepId } = await researched();
+    const again = await gate(stepId, {
+      action: "regenerate",
+      comment: "Shorter.",
+    });
+    const v2 = latest(VideoDetail.parse(again.json()), "research");
+    await claimFor(v2.id);
+    await db().update(step).set({ status: "failed" }).where(eq(step.id, v2.id));
+    const order = (agentOrder: AgentId[]) =>
+      db().update(channel).set({ agentOrder }).where(eq(channel.id, channelId));
+    await order(["codex-cli"]);
+    try {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/steps/${v2.id}/retry`,
+      });
+      const v3 = latest(VideoDetail.parse(r.json()), "research");
+      expect(v3.input).toEqual({
+        ...(v2.input as object),
+        agentOrder: ["codex-cli"],
+      });
+      expect((v3.input as { comment: string }).comment).toContain("Shorter.");
+      await claimFor(v3.id);
+    } finally {
+      await order(["claude-cli", "codex-cli"]);
+    }
+  });
+
   test("only a failed step can be retried", async () => {
     const { stepId } = await researched();
     const r = await app.inject({
@@ -559,7 +589,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
     return v!.id;
   }
 
-  test("a preview from before the sound effects cannot be made again: its job was never described", async () => {
+  test("a step whose earlier steps are in an older format cannot be made again, and says why", async () => {
     const pipeline = new PipelineService(db(), jobs);
     const videoId = await approvedUpTo("voice");
     const [preview] = await db()
@@ -575,7 +605,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
       .returning();
     await expect(
       pipeline.gate(preview!.id, { action: "regenerate", comment: "again" }),
-    ).rejects.toThrow(/made before the sound effects/);
+    ).rejects.toThrow(/format of an older Studio/);
   });
 
   test("once the publish pack is approved the video is done; a finished video does not move", async () => {

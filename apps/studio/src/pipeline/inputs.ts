@@ -21,15 +21,17 @@ import {
   soundCredits,
   PreviewOutput,
   type PreviewInput,
-  type TopicInput,
   type Visual,
   type VoiceInput,
 } from "@media/schema";
-import type { channel } from "../db/schema.js";
+import type { channel, video } from "../db/schema.js";
 
 /** What a step's input is built from: the video, its channel, and the approved output of every earlier step. */
 export interface InputContext {
-  video: { id: string; channelId: string; title: string; topic: TopicInput };
+  video: Pick<
+    typeof video.$inferSelect,
+    "id" | "channelId" | "title" | "topic" | "voice"
+  >;
   channel: typeof channel.$inferSelect;
   approved: Partial<Record<StepKind, { version: number; output: unknown }>>;
 }
@@ -95,19 +97,24 @@ export function storyboardInput({
   };
 }
 
-/** TRD §7: the voice job reads the approved script (with its chosen hook) in the channel's voice. */
-export function voiceInput({ channel, approved }: InputContext): VoiceInput {
+/** TRD §7: the voice job reads the approved script (with its chosen hook) in the video's own voice (FR-VO-11), or the channel's. */
+export function voiceInput({
+  video,
+  channel,
+  approved,
+}: InputContext): VoiceInput {
   const script = ScriptOutput.parse(approved.script?.output);
+  const voice = video.voice ?? channel.voice;
   return {
     language: channel.language,
     text: narration(script),
-    voice: channel.voice,
+    voice,
     comment: null,
     // V1-29a: the STYLE.md pace, and a beat at each section change.
     pace: paceFromStyle(channel.styleMd) ?? DEFAULT_PACE,
     beats: narrationBeats(script),
     // FR-VO-10: who speaks line by line gets each line's mood.
-    ...(speakingOf(channel.voice, channel.language) === "directed"
+    ...(speakingOf(voice, channel.language) === "directed"
       ? { lines: scriptLines(script) }
       : {}),
     // V11-02c: mouth shapes for the avatar scenes, only when there is an avatar.

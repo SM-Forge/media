@@ -1,17 +1,26 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   readsComments,
   agentAnswer,
-  PreviewInput,
+  asLibraryConfig,
+  hasAgent,
+  libraryVoice,
   revisionComment,
+  sameSpeaker,
   STEP_KINDS,
   STEP_OUTPUTS,
+  voiceAgain,
+  voiceIssues,
+  VoiceInput,
   type EventType,
   type GateAction,
+  type Language,
   type Mode,
   type StepDiff,
   type StepKind,
+  type VideoVoiceChoice,
 } from "@media/schema";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { recordEvent, settleNotifications } from "../activity/events.js";
 import { endRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
@@ -34,6 +43,7 @@ import {
 } from "../errors.js";
 import type { JobService } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
+import { versionFor } from "../voices/versions.js";
 import { keepDrawings } from "./drawings.js";
 import { keepSounds, samePreview } from "./sounds.js";
 import {
@@ -125,15 +135,8 @@ export class PipelineService {
             throw new RejectedError(
               `the ${row.kind} step has no job to run again`,
             );
-          if (
-            row.kind === "preview" &&
-            !PreviewInput.safeParse(row.input).success
-          )
-            throw new RejectedError(
-              "this preview was made before the sound effects; regenerate the voice to get them",
-            );
           const open = await openComments(tx, row);
-          if (!action.comment && open.length === 0)
+          if (hasAgent(row.kind) && !action.comment && open.length === 0)
             throw new RejectedError("a regeneration needs a comment");
           const comment = action.comment || null;
           const id = await newVersion(
@@ -141,7 +144,7 @@ export class PipelineService {
             row,
             comment,
             withComment(
-              row.input,
+              await this.freshInput(tx, row, { another: true }),
               revisionComment({
                 comment,
                 open,
@@ -168,13 +171,15 @@ export class PipelineService {
     return this.finish(after);
   }
 
-  /** TRD §6: the owner retries a failed step; it runs again as a new version. */
+  /**
+   * TRD §6: the owner retries a failed step; it runs again as a new version,
+   * with the settings as they are now and what the owner asked for before.
+   */
   async retry(stepId: string): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId);
       apply(row, { type: "retry" });
-      // The same input: it still holds what the owner asked for.
-      const id = await newVersion(tx, row, row.comment, row.input);
+      const id = await this.startAgain(tx, row);
       await ownerDid(tx, { ...row, version: row.version + 1 }, "step_retried");
       return { videoId: row.videoId, enqueue: id };
     });
@@ -189,14 +194,9 @@ export class PipelineService {
   async cancel(stepId: string): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId);
-      const next = apply(row, { type: "cancel" });
-      await tx
-        .update(step)
-        .set({ status: next.to, failure: CANCELLED })
-        .where(eq(step.id, row.id));
-      const run = await endRun(tx, { stepId: row.id });
+      const stop = await stopJob(tx, row);
       await ownerDid(tx, row, "step_cancelled");
-      return { videoId: row.videoId, stop: run?.jobId };
+      return { videoId: row.videoId, stop };
     });
     return this.finish(after);
   }
@@ -234,6 +234,57 @@ export class PipelineService {
         data: { mode },
       });
     });
+  }
+
+  /**
+   * FR-VO-11: the video's own voice; null: the channel's. A take that exists
+   * stays until the owner has it made again. One that another voice is
+   * speaking now is stopped, and starts again with this one.
+   */
+  async setVoice(
+    videoId: string,
+    choice: VideoVoiceChoice | null,
+  ): Promise<void> {
+    const after = await this.db.transaction(async (tx): Promise<After> => {
+      const known = await latestVoice(tx, videoId);
+      const row = known && (await this.current(tx, known.id));
+      const { v, c } = await this.open(tx, videoId);
+      if (!known && (await latestVoice(tx, videoId)))
+        throw new ConflictError("the voice has just started: try again");
+      const chosen = choice && (await chosenVoice(tx, choice, c.language));
+      const config = chosen?.config ?? null;
+      const versionId = chosen?.versionId ?? null;
+      const voice = config ?? c.voice;
+      if (
+        !isDeepStrictEqual([v.voice, v.voiceVersionId], [config, versionId])
+      ) {
+        await tx
+          .update(video)
+          .set({ voice: config, voiceVersionId: versionId })
+          .where(eq(video.id, videoId));
+        await recordEvent(tx, {
+          type: "video_voice_changed",
+          actor: "owner",
+          videoId,
+          data: chosen ? { name: chosen.name, version: chosen.version } : {},
+        });
+      }
+      const spoken = VoiceInput.safeParse(row?.input).data?.voice;
+      const active = row?.status === "pending" || row?.status === "running";
+      if (!active || (spoken && sameSpeaker(spoken, voice, c.language)))
+        return { videoId };
+      // Not in the queue yet: its job reads the input when it starts.
+      if (row.status === "pending") {
+        await tx
+          .update(step)
+          .set({ input: await this.freshInput(tx, row) })
+          .where(eq(step.id, row.id));
+        return { videoId };
+      }
+      const stop = await stopJob(tx, row);
+      return { videoId, stop, enqueue: await this.startAgain(tx, row) };
+    });
+    await this.finish(after);
   }
 
   /**
@@ -331,11 +382,73 @@ export class PipelineService {
     };
   }
 
+  /** A new version of a step that is not running any more, with what the owner asked for. */
+  private async startAgain(tx: Tx, row: StepRow): Promise<string> {
+    const input = await this.freshInput(tx, row);
+    return newVersion(tx, row, row.comment, withComment(input, askedIn(row)));
+  }
+
+  /**
+   * The step's input, built from the video and its channel as they are now,
+   * and from the same approved steps: a newer approval would have made this
+   * one stale (FR-PL-6).
+   */
+  private async freshInput(
+    tx: Tx,
+    row: StepRow,
+    { another = false } = {},
+  ): Promise<unknown> {
+    const build = this.builders[row.kind];
+    if (!build) return row.input;
+    const [now] = await tx
+      .select({ video, channel })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(eq(video.id, row.videoId));
+    const before = STEP_KINDS.slice(0, STEP_KINDS.indexOf(row.kind));
+    const approved: InputContext["approved"] = {};
+    for (const { kind, version, output } of await tx
+      .select()
+      .from(step)
+      .where(
+        and(
+          eq(step.videoId, row.videoId),
+          eq(step.status, "approved"),
+          inArray(step.kind, before),
+        ),
+      )
+      .orderBy(asc(step.version)))
+      approved[kind] = { version, output };
+    try {
+      const input = build({ ...now!, approved });
+      return row.kind === "voice" ? respoken(row.input, input, another) : input;
+    } catch (error) {
+      if ((error as Error).name !== "ZodError") throw error;
+      throw new RejectedError(
+        `the ${row.kind} cannot be made again: an earlier step is in the format of an older Studio. Make that one again first`,
+      );
+    }
+  }
+
   private async finish(after: After): Promise<string> {
     if (after.stop) await this.jobs.stop(after.stop);
     if (after.enqueue) await this.jobs.enqueueStep(after.enqueue);
     if (after.advance) await this.advance(after.videoId);
     return after.videoId;
+  }
+
+  /** Locks a video that can still change; its channel comes with it. */
+  private async open(tx: Tx, videoId: string) {
+    const [found] = await tx
+      .select({ v: video, c: channel })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(eq(video.id, videoId))
+      .for("update", { of: video });
+    if (!found) throw new NotFoundError(`unknown video ${videoId}`);
+    notInSample(found.c);
+    if (found.v.status !== "in_progress") throw closed(found.v.status);
+    return found;
   }
 
   /** Locks the step and its video; only the latest version of a video in progress can change. */
@@ -346,14 +459,7 @@ export class PipelineService {
       .where(eq(step.id, stepId))
       .for("update");
     if (!row) throw new NotFoundError(`unknown step ${stepId}`);
-    const [v] = await tx
-      .select({ status: video.status, sample: channel.sample })
-      .from(video)
-      .innerJoin(channel, eq(channel.id, video.channelId))
-      .where(eq(video.id, row.videoId))
-      .for("update", { of: video });
-    notInSample(v!);
-    if (v!.status !== "in_progress") throw closed(v!.status);
+    await this.open(tx, row.videoId);
     const [newest] = await tx
       .select({ version: step.version })
       .from(step)
@@ -369,6 +475,44 @@ export class PipelineService {
 }
 
 const closed = (status: string) => new ConflictError(`the video is ${status}`);
+
+async function latestVoice(tx: Tx, videoId: string) {
+  const [row] = await tx
+    .select({ id: step.id })
+    .from(step)
+    .where(and(eq(step.videoId, videoId), eq(step.kind, "voice")))
+    .orderBy(desc(step.version))
+    .limit(1);
+  return row;
+}
+
+/** The settings of the voice the owner picked for a video, and what it is called. */
+async function chosenVoice(
+  tx: Tx,
+  choice: VideoVoiceChoice,
+  language: Language,
+) {
+  if ("versionId" in choice) {
+    const { versionId } = choice;
+    const { v, name } = await versionFor(tx, versionId, language);
+    return { config: v.config, versionId, name, version: v.version };
+  }
+  const config = asLibraryConfig(choice.libraryVoice);
+  const issues = voiceIssues(config, language);
+  if (issues.length > 0) throw new RejectedError("invalid voice", issues);
+  const { name } = libraryVoice(choice.libraryVoice)!;
+  return { config, versionId: null, name, version: undefined };
+}
+
+/** Ends a running step as `cancelled`; returns the job its worker must drop. */
+async function stopJob(tx: Tx, row: StepRow): Promise<string | undefined> {
+  const next = apply(row, { type: "cancel" });
+  await tx
+    .update(step)
+    .set({ status: next.to, failure: CANCELLED })
+    .where(eq(step.id, row.id));
+  return (await endRun(tx, { stepId: row.id }))?.jobId;
+}
 
 /** Records what the owner did with a step, and marks its notifications read. */
 async function ownerDid(
@@ -422,6 +566,21 @@ const withComment = (input: unknown, comment: string | null): unknown =>
   input && typeof input === "object" && "comment" in input
     ? { ...input, comment }
     : input;
+
+/** What the owner asked the step's agent for, as `withComment` put it in its input. */
+const askedIn = ({ input }: StepRow): string | null =>
+  (input as { comment?: string | null } | null)?.comment ?? null;
+
+/** The voice step's new input, in the variation that comes after the one before. */
+function respoken(before: unknown, input: unknown, another: boolean): unknown {
+  const [was, now] = [before, input].map((i) => VoiceInput.safeParse(i).data);
+  if (!was || !now) return input;
+  const { language } = now;
+  return {
+    ...now,
+    voice: voiceAgain(was.voice, now.voice, { language, another }),
+  };
+}
 
 /** A new pending version; `comment` is the owner's own words, for the page. */
 async function newVersion(

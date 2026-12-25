@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  asLibraryConfig,
   DEFAULT_PACE,
   DEFAULT_VOICE_SETTINGS,
   LIBRARY_VOICES,
@@ -10,6 +11,8 @@ import {
   sameVoice,
   speechKey,
   tidyVoice,
+  VOICE_RANGES,
+  voiceAgain,
   VoiceConfig,
   voiceIssues,
   VoiceSettings,
@@ -215,5 +218,32 @@ describe("speechKey: what the generated speech depends on", () => {
       key(direct(), { language: "fr" }),
     ];
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("speaking a text again (FR-VO-11)", () => {
+  const aiden = asLibraryConfig("aiden");
+  const seeded = (seed: number) => ({ ...aiden, settings: { seed } });
+  const next = (before: VoiceConfig, voice: VoiceConfig, another = true) =>
+    voiceAgain(before, voice, { language: "en", another });
+
+  test("the same voice says it in its next variation, and a retry keeps the one it had", () => {
+    expect(next(aiden, aiden)).toEqual(seeded(1));
+    expect(next(seeded(1), aiden)).toEqual(seeded(2));
+    expect(next(seeded(1), aiden, false)).toEqual(seeded(1));
+    expect(next(aiden, aiden, false)).toEqual(aiden);
+    // Past the last variation comes the first.
+    expect(next(seeded(VOICE_RANGES.seed.max), aiden)).toEqual(aiden);
+  });
+
+  test("a variation the owner set since is heard first", () => {
+    expect(next(seeded(1), seeded(5))).toEqual(seeded(5));
+  });
+
+  test("another voice, or one with no variations, speaks as it is", () => {
+    const heart = asLibraryConfig("af_heart");
+    expect(next(seeded(3), heart)).toEqual(heart);
+    expect(next(heart, heart)).toEqual(heart);
+    expect(next(heart, aiden)).toEqual(aiden);
   });
 });

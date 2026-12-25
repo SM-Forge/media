@@ -266,6 +266,12 @@ export const video = pgTable(
       .$type<Partial<Record<StepKindT, ModeT>>>()
       .notNull()
       .default({}),
+    /** A voice for this video only (FR-VO-11); null: the channel's. */
+    voice: jsonb("voice").$type<VoiceConfig>(),
+    /** The saved version `voice` is a copy of; null for an AI voice, or once it is deleted. */
+    voiceVersionId: uuid("voice_version_id").references(() => voiceVersion.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

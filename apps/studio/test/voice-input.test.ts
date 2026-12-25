@@ -24,9 +24,10 @@ const script: ScriptOutput = {
     { kind: "cta", text: "What would you say to it?", moods: ["warm"] },
   ],
 };
-const inputFor = (voice: VoiceConfig) =>
+const inputFor = (voice: VoiceConfig, own: VoiceConfig | null = null) =>
   VoiceInput.parse(
     voiceInput({
+      video: { voice: own },
       channel: { language: "en", voice, styleMd: "", avatar: null },
       approved: { script: { version: 1, output: script } },
     } as unknown as InputContext),
@@ -41,4 +42,10 @@ test("a directed voice gets each line with its mood (FR-VO-10); another voice ge
     ],
   });
   expect(inputFor(asLibraryConfig("af_heart"))).not.toHaveProperty("lines");
+});
+
+test("a video's own voice speaks instead of the channel's (FR-VO-11)", () => {
+  const input = inputFor(asLibraryConfig("af_heart"), asLibraryConfig("aiden"));
+  expect(input.voice).toEqual(asLibraryConfig("aiden"));
+  expect(input.lines).toHaveLength(2);
 });

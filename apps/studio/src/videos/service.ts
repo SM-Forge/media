@@ -169,6 +169,10 @@ export class VideoService {
     return {
       ...toVideo(row),
       modes: row.modes,
+      voice: row.voice && {
+        config: row.voice,
+        versionId: row.voiceVersionId,
+      },
       steps: steps.map(toStep),
       comments: comments.map(({ comment: c, kind, version }) => ({
         id: c.id,

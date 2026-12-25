@@ -45,6 +45,7 @@ function context(avatar: ChannelAvatar | null): InputContext {
       channelId: CHANNEL,
       title: "Git aliases",
       topic: { type: "text", text: "git aliases" },
+      voice: null,
     },
     channel: row,
     approved: {

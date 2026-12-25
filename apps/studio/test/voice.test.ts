@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
+  asLibraryConfig,
   ClaimedJob,
   type StepClaimedJob,
   DEFAULT_PACE,
@@ -10,17 +11,22 @@ import {
   VideoDetail,
   type ScriptOutput,
   type StepKind,
+  type VideoVoiceChoice,
+  type VoiceConfig,
+  type VoiceInput,
   type StoryboardOutput,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../src/index.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { channel } from "../src/db/schema.js";
+import { eq } from "drizzle-orm";
+import { channel, video } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
+import { VoiceService } from "../src/voices/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
@@ -55,11 +61,13 @@ beforeAll(async () => {
     expireInSeconds: 60,
     retryDelaySeconds: 1,
   });
+  const voices = new VoiceService(fresh.database.db, queue, assets);
   const jobs = new JobService(fresh.database.db, queue, assets);
   await jobs.start();
   app = buildServer({
     db: fresh.database.db,
     jobs,
+    voices,
     assets,
     workerToken: TOKEN,
     claimWaitMs: 1_500,
@@ -410,5 +418,183 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
     expect(packEdit.statusCode).toBe(422);
     expect((await approve(pack.id)).statusCode).toBe(200);
     expect((await detail(id)).status).toBe("done");
+  });
+});
+
+describe("the voice of a video (FR-VO-11)", () => {
+  const setVoice = (id: string, choice: VideoVoiceChoice | null) =>
+    app.inject({
+      method: "PUT",
+      url: `/api/videos/${id}/voice`,
+      payload: { choice },
+    });
+  const act = async (stepId: string, what: string, payload: object = {}) => {
+    const r = await post(`/api/steps/${stepId}/${what}`, payload);
+    expect(r.statusCode, r.body).toBe(200);
+    return latest(VideoDetail.parse(r.json()), "voice");
+  };
+  const again = (stepId: string) =>
+    act(stepId, "gate", { action: "regenerate", comment: "" });
+  const input = (s: { input: unknown }) => s.input as VoiceInput;
+  const voiceOf = async (id: string) => latest(await detail(id), "voice");
+  /** The worker speaks the voice step that waits for it. */
+  const speak = async (id: string) => {
+    const job = await claimFor((await voiceOf(id)).id);
+    const assetId = await upload(job);
+    expect((await complete(job, take(assetId), [assetId])).statusCode).toBe(
+      200,
+    );
+    return voiceOf(id);
+  };
+  /** The channel's settings, put back after `run`. */
+  async function withChannel(
+    set: { voice?: VoiceConfig; styleMd?: string },
+    run: () => Promise<void>,
+  ) {
+    const own = eq(channel.id, channelId);
+    const { db } = fresh.database;
+    const [before] = await db.select().from(channel).where(own);
+    await db.update(channel).set(set).where(own);
+    try {
+      await run();
+    } finally {
+      const { voice, styleMd } = before!;
+      await db.update(channel).set({ voice, styleMd }).where(own);
+    }
+  }
+  const aiden = asLibraryConfig("aiden");
+  const heart = asLibraryConfig("af_heart");
+
+  test("a voice that is retried speaks with the channel's voice of now, line by line if it can", async () => {
+    const id = await storyboarded();
+    const v1 = await voiceOf(id);
+    expect(input(v1)).not.toHaveProperty("lines");
+    await act(v1.id, "cancel");
+    await withChannel(
+      { voice: aiden, styleMd: "Speak at 150–170 words per minute." },
+      async () => {
+        const v2 = await act(v1.id, "retry");
+        expect([v2.version, v2.status]).toEqual([2, "running"]);
+        expect(input(v2)).toMatchObject({
+          voice: aiden,
+          pace: { minWpm: 150, maxWpm: 170 },
+        });
+        expect(input(v2).lines!.length).toBeGreaterThan(3);
+      },
+    );
+  });
+
+  test("a voice of its own: before the step, while it is spoken, and after a take", async () => {
+    const id = await storyboarded();
+    expect((await detail(id)).voice).toBeNull();
+    const v1 = await voiceOf(id);
+
+    // The voice that speaks already goes on; another one takes over.
+    expect((await setVoice(id, { libraryVoice: "af_heart" })).statusCode).toBe(
+      200,
+    );
+    expect((await voiceOf(id)).id).toBe(v1.id);
+    const job = await claimFor(v1.id);
+    const r = await setVoice(id, { libraryVoice: "aiden" });
+    const v = VideoDetail.parse(r.json());
+    expect(v.voice).toEqual({ config: aiden, versionId: null });
+    const v2 = latest(v, "voice");
+    expect([v2.version, v2.status, input(v2).voice]).toEqual([
+      2,
+      "running",
+      aiden,
+    ]);
+    expect(v.steps.find((s) => s.id === v1.id)).toMatchObject({
+      status: "failed",
+      failure: { reason: "cancelled" },
+    });
+    const late = await post(`/api/worker/jobs/${job.id}/heartbeat`, {});
+    expect(late.statusCode).toBe(409);
+
+    // A take stays until the owner has it made again.
+    await speak(id);
+    await setVoice(id, null);
+    expect((await voiceOf(id)).id).toBe(v2.id);
+    await setVoice(id, { libraryVoice: "aiden" });
+
+    // The same voice says it in another way, and a retry says it that way too.
+    const v3 = await again(v2.id);
+    expect(input(v3).voice).toEqual({ ...aiden, settings: { seed: 1 } });
+    await act(v3.id, "cancel");
+    const v4 = await act(v3.id, "retry");
+    expect(input(v4).voice).toEqual(input(v3).voice);
+
+    // Back to the channel's voice, once it was approved: the steps after it follow.
+    await speak(id);
+    expect((await approve(v4.id)).statusCode).toBe(200);
+    expect(latest(await detail(id), "preview").status).toBe("running");
+    await setVoice(id, null);
+    const v5 = await again(v4.id);
+    expect(input(v5).voice).toEqual(heart);
+    await speak(id);
+    expect((await approve(v5.id)).statusCode).toBe(200);
+    const done = await detail(id);
+    expect(latest(done, "preview")).toMatchObject({
+      version: 2,
+      status: "running",
+      input: { voiceStepVersion: 5 },
+    });
+    expect(latest(done, "storyboard").version).toBe(1);
+
+    const events = (
+      await app.inject({ method: "GET", url: `/api/events?videoId=${id}` })
+    ).json().events as { type: string; data: { name?: string } }[];
+    expect(
+      events
+        .filter((e) => e.type === "video_voice_changed")
+        .map((e) => e.data.name ?? null),
+    ).toEqual([null, "Aiden", null, "Aiden", "Heart"]);
+  });
+
+  test("a saved voice speaks as it was saved, and stays while the video needs it", async () => {
+    const saved = await post("/api/voices", {
+      name: "Slow Heart",
+      language: "en",
+      voice: { ...heart, settings: { speed: 0.9 } },
+    });
+    const { id: voiceId, versions } = saved.json();
+    const id = await storyboarded();
+    const versionId = versions[0].id as string;
+    const v = VideoDetail.parse((await setVoice(id, { versionId })).json());
+    expect(v.voice).toEqual({ config: versions[0].config, versionId });
+    expect(input(latest(v, "voice")).voice).toEqual(versions[0].config);
+
+    const remove = () =>
+      app.inject({ method: "DELETE", url: `/api/voices/${voiceId}` });
+    const kept = await remove();
+    expect(kept.statusCode).toBe(409);
+    expect(kept.json().error).toContain("“Git aliases”");
+    await fresh.database.db
+      .update(video)
+      .set({ status: "done" })
+      .where(eq(video.id, id));
+    expect((await remove()).statusCode).toBe(204);
+    expect((await detail(id)).voice).toEqual({
+      config: versions[0].config,
+      versionId: null,
+    });
+    // A finished video does not change.
+    expect((await setVoice(id, null)).statusCode).toBe(409);
+  });
+
+  test("a voice that cannot speak the video is refused", async () => {
+    const id = await storyboarded();
+    const refused: [VideoVoiceChoice, string][] = [
+      [{ libraryVoice: "ff_siwis" }, "invalid voice"],
+      [{ libraryVoice: "nobody" }, "invalid voice"],
+      [{ versionId: id }, `unknown voice version ${id}`],
+      [{ libraryVoice: "" }, "invalid voice"],
+    ];
+    for (const [choice, error] of refused) {
+      const r = await setVoice(id, choice);
+      expect([r.statusCode, r.json().error]).toEqual([422, error]);
+    }
+    expect((await setVoice(channelId, null)).statusCode).toBe(404);
+    expect((await detail(id)).voice).toBeNull();
   });
 });

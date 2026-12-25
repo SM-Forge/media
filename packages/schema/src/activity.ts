@@ -183,6 +183,7 @@ export const EventType = z.enum([
   "step_cancelled",
   "step_failed",
   "step_mode_changed",
+  "video_voice_changed",
   "usage_limit",
   "scan_started",
   "scan_done",

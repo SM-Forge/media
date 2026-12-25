@@ -1,12 +1,17 @@
-import { GateAction, StepKind, StepModeUpdate } from "@media/schema";
+import {
+  GateAction,
+  StepKind,
+  StepModeUpdate,
+  VideoVoiceUpdate,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
 import type { VideoService } from "../videos/service.js";
-import { need } from "./errors.js";
+import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** Gate actions (FR-PL-3), retries of failed steps, cancelling a job (FR-PL-10), a video's own mode for a step (FR-PL-4), and version diffs (FR-PL-7). Each action answers with the updated video. */
+/** Gate actions (FR-PL-3), retries of failed steps, cancelling a job (FR-PL-10), a video's own mode for a step (FR-PL-4) and voice (FR-VO-11), and version diffs (FR-PL-7). Each action answers with the updated video. */
 export function registerStepRoutes(
   app: FastifyInstance,
   deps: {
@@ -55,6 +60,16 @@ export function registerStepRoutes(
           (kind.error ?? body.error)?.issues,
         );
       await pipeline().setMode(id, kind.data, body.data.mode);
+      return videos().get(id);
+    },
+  );
+  app.put<{ Params: { id: string } }>(
+    "/api/videos/:id/voice",
+    opts,
+    async (request) => {
+      const { id } = request.params;
+      const body = parse(VideoVoiceUpdate, request.body, "invalid voice");
+      await pipeline().setVoice(id, body.choice);
       return videos().get(id);
     },
   );

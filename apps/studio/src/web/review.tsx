@@ -1,4 +1,5 @@
 import {
+  hasAgent,
   hasJob,
   isCommentable,
   isEditable,
@@ -44,12 +45,17 @@ import {
   ScriptView,
   StoryboardView,
   TopicView,
-  voiceName,
   VoiceView,
   withHook,
 } from "./step-views.js";
 import { EmptyState, Modal, usePageHead, useUi } from "./ui.js";
 import { lazyPart } from "./update.js";
+import {
+  VoiceChanged,
+  VoiceChoice,
+  VoiceRow,
+  VoiceToCome,
+} from "./video-voice.js";
 
 // PRD FR-UI-5: one page to review a video. The steps on the left, what the
 // selected one made in the middle with its gate below, the details on the
@@ -137,6 +143,7 @@ function Review({ video }: { video: VideoDetail }) {
   const [rail, toggleRail] = useRemembered("review-steps", true);
   const [details, toggleDetails] = useRemembered("review-details", true);
   const [playback] = useState(() => new Playback());
+  const [choosingVoice, setChoosingVoice] = useState(false);
 
   const versions = versionsByKind(video);
   const kind = search.step ?? currentStep(versions);
@@ -152,6 +159,10 @@ function Review({ video }: { video: VideoDetail }) {
       params: { videoId: video.id },
       search: to ? { step: to } : {},
     });
+  const changeVoice =
+    video.status === "in_progress" && !sample && channel.data
+      ? () => setChoosingVoice(true)
+      : undefined;
   const move = (by: number) => {
     const to = STEP_KINDS[STEP_KINDS.indexOf(kind) + by];
     if (to) show(to);
@@ -198,7 +209,13 @@ function Review({ video }: { video: VideoDetail }) {
             </li>
           ))}
         </ol>
-        {channel.data && <RailFoot video={video} channel={channel.data} />}
+        {channel.data && (
+          <RailFoot
+            video={video}
+            channel={channel.data}
+            onVoice={changeVoice}
+          />
+        )}
       </aside>
       <section className="stage" aria-labelledby="stage-title">
         <header className="stage-head">
@@ -256,11 +273,26 @@ function Review({ video }: { video: VideoDetail }) {
             sample={sample}
             onDone={() => show(undefined)}
             onShow={show}
+            onVoice={changeVoice}
           />
         ) : (
-          <NotStarted video={video} kind={kind} mode={mode(kind)?.mode} />
+          <NotStarted
+            video={video}
+            kind={kind}
+            mode={mode(kind)?.mode}
+            channel={channel.data}
+            onVoice={changeVoice}
+          />
         )}
       </section>
+      {choosingVoice && channel.data && (
+        <VoiceChoice
+          video={video}
+          channel={channel.data}
+          onClose={() => setChoosingVoice(false)}
+          onSpeaking={() => show("voice")}
+        />
+      )}
       <aside className="details" aria-label="Details">
         {step && (
           <Details video={video} step={step} versions={all} mode={mode(kind)} />
@@ -325,14 +357,15 @@ function RailStep({
 function RailFoot({
   video,
   channel,
+  onVoice,
 }: {
   video: VideoDetail;
   channel: Channel;
+  onVoice: (() => void) | undefined;
 }) {
   const created = video.steps[0]?.createdAt;
   const rows: [string, string][] = [
     ["Agents", channel.agentOrder.map((a) => AGENT_LABELS[a]).join(", then ")],
-    ["Voice", voiceName(channel.voice)],
     [
       "Captions",
       CAPTION_STYLE_LABELS[channel.brandKit.captionStyle]?.split(":")[0] ??
@@ -342,6 +375,7 @@ function RailFoot({
   ];
   return (
     <dl className="rail-foot">
+      <VoiceRow video={video} channel={channel} onChange={onVoice} />
       {rows.map(([name, value]) => (
         <div key={name}>
           <dt>{name}</dt>
@@ -420,14 +454,21 @@ function NotStarted({
   video,
   kind,
   mode,
+  channel,
+  onVoice,
 }: {
   video: VideoDetail;
   kind: StepKind;
   mode: Mode | undefined;
+  channel: Channel | undefined;
+  onVoice: (() => void) | undefined;
 }) {
   const before = STEP_KINDS[STEP_KINDS.indexOf(kind) - 1]!;
   return (
     <div className="stage-body">
+      {kind === "voice" && channel && onVoice && (
+        <VoiceToCome video={video} channel={channel} onChange={onVoice} />
+      )}
       {video.status === "rejected" ? (
         <EmptyState icon="x" title="This step never started">
           You rejected the video before it got here.
@@ -456,6 +497,7 @@ function Stage({
   sample,
   onDone,
   onShow,
+  onVoice,
 }: {
   video: VideoDetail;
   step: Step;
@@ -469,6 +511,8 @@ function Stage({
   /** After an action the page follows the video again. */
   onDone: () => void;
   onShow: (kind: StepKind) => void;
+  /** Opens the choice of the video's voice. */
+  onVoice: (() => void) | undefined;
 }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -511,6 +555,8 @@ function Stage({
     script && picked !== null ? withHook(script, picked) : sounds?.edited;
 
   const start = (what: typeof doing) => {
+    // Nobody reads a comment on a voice: another one speaks, or it again.
+    if (what === "regenerate" && step.kind === "voice") return onVoice?.();
     act.reset();
     setDoing(what);
   };
@@ -648,7 +694,12 @@ function Stage({
     );
   else if (open && step.status === "failed")
     bar = (
-      <Failed video={video} step={step} onDiscard={() => start("reject")} />
+      <Failed
+        video={video}
+        step={step}
+        onDiscard={() => start("reject")}
+        onVoice={step.kind === "voice" ? onVoice : undefined}
+      />
     );
   else if (revisable)
     bar = (
@@ -679,6 +730,9 @@ function Stage({
   return (
     <>
       <div className="stage-body">
+        {step.kind === "voice" && open && channel && onVoice && (
+          <VoiceChanged video={video} channel={channel} onChange={onVoice} />
+        )}
         {sample && NEEDS_FILES.includes(step.kind) ? (
           <SampleFiles kind={step.kind} />
         ) : (
@@ -769,6 +823,12 @@ function Bar({
   );
 }
 
+const CHANGE_LABELS: Partial<Record<StepKind, string>> = {
+  voice: "Speak it again",
+  preview: "Redo the sounds",
+  final: "Render it again",
+};
+
 function ChangeButtons({
   kind,
   changeable,
@@ -788,7 +848,7 @@ function ChangeButtons({
           className="btn"
           onClick={() => onStart("regenerate")}
         >
-          {kind === "preview" ? "Redo the sounds" : "Regenerate"}
+          {CHANGE_LABELS[kind] ?? "Regenerate"}
           <kbd>R</kbd>
         </button>
       )}
@@ -821,6 +881,27 @@ function Regenerate({
     if (!act.isPending) act.mutate({ action: "regenerate", comment });
   };
   useKeys({ "mod+enter": send, escape: onCancel });
+  if (!hasAgent(step.kind))
+    return (
+      <Bar
+        icon="refresh"
+        error={act.error}
+        note={`v${step.version + 1} is made from the same approved steps, with the channel's settings as they are now.${revising ? " Once you approve it, every later step runs again." : ""}`}
+      >
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={act.isPending}
+          onClick={send}
+        >
+          Yes, make it again
+          <kbd>⌘↵</kbd>
+        </button>
+      </Bar>
+    );
   return (
     <div className="gatebar regenerate">
       <label className="field prose">
@@ -920,10 +1001,12 @@ function Failed({
   video,
   step,
   onDiscard,
+  onVoice,
 }: {
   video: VideoDetail;
   step: Step;
   onDiscard: () => void;
+  onVoice: (() => void) | undefined;
 }) {
   const lasting = step.failure?.cause !== undefined;
   const api = useApi();
@@ -950,6 +1033,11 @@ function Failed({
       <button type="button" className="btn ghost danger" onClick={onDiscard}>
         Discard the video
       </button>
+      {onVoice && (
+        <button type="button" className="btn" onClick={onVoice}>
+          Change the voice
+        </button>
+      )}
       <button
         type="button"
         className={lasting ? "btn" : "btn primary"}

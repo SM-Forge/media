@@ -224,6 +224,45 @@ export function sameVoice(
   return x === y;
 }
 
+/** Whether a voice can say the same text in another way: its settings have a `seed`. */
+export const canVary = (voice: VoiceConfig, language: Language): boolean =>
+  SETTINGS_OF[speakingOf(voice, language)].includes("seed");
+
+const unseeded = (voice: VoiceConfig): VoiceConfig => ({
+  ...voice,
+  settings: { ...voice.settings, seed: undefined },
+});
+
+/** The same voice, whichever of its variations speaks. */
+export const sameSpeaker = (
+  a: VoiceConfig,
+  b: VoiceConfig,
+  language: Language,
+): boolean => sameVoice(unseeded(a), unseeded(b), language);
+
+/**
+ * `voice` when its step runs again after `before` spoke (FR-VO-11). If that
+ * was the same voice, it keeps its variation, or gets the next one when the
+ * owner wants `another` take: with the same one it would come out the same.
+ */
+export function voiceAgain(
+  before: VoiceConfig,
+  voice: VoiceConfig,
+  { language, another }: { language: Language; another: boolean },
+): VoiceConfig {
+  if (!canVary(voice, language) || !sameSpeaker(before, voice, language))
+    return voice;
+  const [was, set] = [before, voice].map(
+    (v) => v.settings?.seed ?? DEFAULT_VOICE_SETTINGS.seed,
+  ) as [number, number];
+  // A variation the owner set since then has not been heard yet.
+  const next = Math.max(set, another ? was + 1 : was);
+  const seed = next > VOICE_RANGES.seed.max ? VOICE_RANGES.seed.min : next;
+  return seed === set
+    ? voice
+    : { ...voice, settings: { ...voice.settings, seed } };
+}
+
 export interface VoiceIssue {
   path: (string | number)[];
   message: string;
