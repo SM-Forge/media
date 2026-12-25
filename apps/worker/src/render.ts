@@ -1,6 +1,8 @@
+import { join } from "node:path";
 import {
   ensureBrowser,
   makeCancelSignal,
+  openBrowser,
   renderMedia,
   renderStill,
   selectComposition,
@@ -114,4 +116,63 @@ export const remotionStill: Still = async ({ inputProps, frame, output }) => {
     output,
     timeoutInMilliseconds: FRAME_TIMEOUT_MS,
   });
+};
+
+export interface StillsRequest {
+  inputProps: StoryboardVideoProps;
+  frames: readonly number[];
+  /** The part of the full size, e.g. 0.36. */
+  scale: number;
+  /** The folder that gets `00.jpg`, `01.jpg`, … in the order of `frames`. */
+  dir: string;
+  signal?: AbortSignal | undefined;
+}
+export type Stills = (request: StillsRequest) => Promise<void>;
+
+/** Pages that draw stills at the same time: the Mac may be rendering too. */
+const STILL_PAGES = 3;
+
+/** Several moments of one composition, small, with one browser (V12-27). */
+export const remotionStills: Stills = async ({
+  inputProps,
+  frames,
+  scale,
+  dir,
+  signal,
+}) => {
+  const serveUrl = renderBundleDir();
+  const chromeMode = chromeModeFor(process.platform);
+  const browser = await openBrowser("chrome", { chromeMode });
+  try {
+    const shared = {
+      serveUrl,
+      inputProps,
+      chromeMode,
+      puppeteerInstance: browser,
+      timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+    };
+    const composition = await selectComposition({
+      ...shared,
+      id: STORYBOARD_COMPOSITION_ID,
+    });
+    const waiting = [...frames.entries()];
+    await Promise.all(
+      Array.from({ length: STILL_PAGES }, async () => {
+        for (let next = waiting.shift(); next; next = waiting.shift()) {
+          signal?.throwIfAborted();
+          const [i, frame] = next;
+          await renderStill({
+            ...shared,
+            composition,
+            frame,
+            scale,
+            imageFormat: "jpeg",
+            output: join(dir, `${String(i).padStart(2, "0")}.jpg`),
+          });
+        }
+      }),
+    );
+  } finally {
+    await browser.close({ silent: true });
+  }
 };

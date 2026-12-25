@@ -10,6 +10,7 @@ import {
   StoryboardOutput,
   storyboardAgentOutputFor,
   storyboardOutputFor,
+  wordsDuring,
   type SceneResolver,
 } from "../src/index.js";
 
@@ -252,5 +253,63 @@ describe("the agent's answer (V11-02f fix)", () => {
     const music = structuredClone(p);
     music.plan.music = { item: "", gainDb: -12 };
     expect(storyboardAgentOutputFor(full).safeParse(music).success).toBe(false);
+  });
+});
+
+describe("drawings in a plan (V12-27, FR-SB-6)", () => {
+  const BRIEF = "The inside of a lock while its key turns";
+  const planned = (instead: unknown, more: object = {}) => {
+    const p = plan();
+    const at = p.plan.scenes.findIndex((s) => s.scene !== "bullet-list@1");
+    Object.assign(p.plan.scenes[at]!, {
+      scene: "drawing@1",
+      durationMs: 3000,
+      props: { brief: BRIEF, instead, ...more },
+    });
+    return p;
+  };
+  const card = { scene: "kinetic-text@1", props: { words: "a lock" } };
+
+  test("one with a scene to take its place is fine", () => {
+    expect(messages(planned(card), library)).toEqual([]);
+    // Drawn: the other scene is no longer needed.
+    expect(messages(planned(null, { drawing: {} }), library)).toEqual([]);
+  });
+
+  test.each([
+    ["none", null, "name the scene that is shown"],
+    ["unknown", { ...card, scene: "terminal-graph@1" }, "is not a scene"],
+    ["a drawing", { ...card, scene: "drawing@2" }, "is not a scene"],
+    ["wrong props", { ...card, props: {} }, "props that are not valid"],
+    ["too long", { scene: "short@1", props: {} }, "cannot last 3000 ms"],
+  ])("the scene instead: %s", (_, instead, why) => {
+    const found = messages(planned(instead), (ref) =>
+      ref === "short@1"
+        ? { minMs: 500, maxMs: 2000, propsSchema: z.unknown() }
+        : library(ref),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain(why);
+  });
+
+  test("at most two in a video", () => {
+    const p = plan();
+    for (const s of p.plan.scenes.slice(0, 3))
+      Object.assign(s, {
+        scene: "drawing@1",
+        props: { brief: BRIEF, instead: card },
+      });
+    expect(messages(p)).toContain("3 drawings: a video has at most 2");
+  });
+
+  test("the words of a scene go from its own to the next one's", () => {
+    const p = plan().plan;
+    const text = script.sections[p.scenes[0]!.section]!.text.split(/\s+/);
+    p.scenes = [
+      { ...p.scenes[0]!, from: text[1]! },
+      { ...p.scenes[0]!, id: "b", from: text[3]! },
+    ];
+    expect(wordsDuring(p, script, 0)).toEqual(text.slice(1, 3));
+    expect(wordsDuring(p, script, 1)).toEqual(text.slice(3));
   });
 });

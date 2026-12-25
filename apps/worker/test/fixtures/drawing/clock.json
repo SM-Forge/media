@@ -1,0 +1,821 @@
+{
+  "text": "In most of America, one Sunday in March, at two in the morning, the clocks jump straight to three. A whole hour, gone.",
+  "answers": [
+    {
+      "idea": "A warm brass twin-bell alarm clock on a lamplit nightstand at 2:00: the luminous hour hand snaps from two to three, the bells rattle, and the slice of dial between two and three cracks loose and falls away, leaving a dark gap onto the gears.",
+      "ground": "lamplight",
+      "light": "#ffc27a",
+      "svg": "<svg viewBox=\"0 0 1080 1920\" xmlns=\"http://www.w3.org/2000/svg\">\n<defs>\n<linearGradient id=\"caseG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0.3\"><stop offset=\"0\" stop-color=\"#f6cf8e\"/><stop offset=\"0.3\" stop-color=\"#d08c45\"/><stop offset=\"0.65\" stop-color=\"#8a4d22\"/><stop offset=\"1\" stop-color=\"#3a1c0b\"/></linearGradient>\n<radialGradient id=\"caseShine\" cx=\"0.3\" cy=\"0.28\" r=\"0.6\"><stop offset=\"0\" stop-color=\"#fff1d0\" stop-opacity=\"0.55\"/><stop offset=\"0.5\" stop-color=\"#fff1d0\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"bezelG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffe3b0\"/><stop offset=\"0.4\" stop-color=\"#b8763a\"/><stop offset=\"0.8\" stop-color=\"#5a3015\"/><stop offset=\"1\" stop-color=\"#2a1408\"/></linearGradient>\n<radialGradient id=\"dialG\" gradientUnits=\"userSpaceOnUse\" cx=\"430\" cy=\"720\" r=\"420\"><stop offset=\"0\" stop-color=\"#fff8ea\"/><stop offset=\"0.5\" stop-color=\"#f3e4c8\"/><stop offset=\"0.85\" stop-color=\"#d6bb92\"/><stop offset=\"1\" stop-color=\"#b8986c\"/></radialGradient>\n<radialGradient id=\"holeG\" gradientUnits=\"userSpaceOnUse\" cx=\"720\" cy=\"780\" r=\"220\"><stop offset=\"0\" stop-color=\"#3a2414\"/><stop offset=\"1\" stop-color=\"#0e0804\"/></radialGradient>\n<radialGradient id=\"gearG\" gradientUnits=\"userSpaceOnUse\" cx=\"720\" cy=\"820\" r=\"170\"><stop offset=\"0\" stop-color=\"#c08a4a\"/><stop offset=\"0.6\" stop-color=\"#6a4020\"/><stop offset=\"1\" stop-color=\"#2a170a\"/></radialGradient>\n<radialGradient id=\"bellG\" cx=\"0.35\" cy=\"0.32\" r=\"0.75\"><stop offset=\"0\" stop-color=\"#fff0c8\"/><stop offset=\"0.25\" stop-color=\"#f0b664\"/><stop offset=\"0.6\" stop-color=\"#b06a2c\"/><stop offset=\"0.9\" stop-color=\"#5a2e10\"/><stop offset=\"1\" stop-color=\"#2e1607\"/></radialGradient>\n<linearGradient id=\"handleG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffdca0\"/><stop offset=\"0.5\" stop-color=\"#b8722f\"/><stop offset=\"1\" stop-color=\"#4a2610\"/></linearGradient>\n<linearGradient id=\"lumeG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffd6a3\"/><stop offset=\"0.5\" stop-color=\"#ff9d4d\"/><stop offset=\"1\" stop-color=\"#d06a22\"/></linearGradient>\n<linearGradient id=\"legG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#e7b06a\"/><stop offset=\"0.6\" stop-color=\"#8a4d22\"/><stop offset=\"1\" stop-color=\"#3a1c0b\"/></linearGradient>\n<radialGradient id=\"hubG\" cx=\"0.35\" cy=\"0.35\" r=\"0.7\"><stop offset=\"0\" stop-color=\"#fff0c8\"/><stop offset=\"0.5\" stop-color=\"#c4813c\"/><stop offset=\"1\" stop-color=\"#4a2610\"/></radialGradient>\n<linearGradient id=\"reflG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.4\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"glintG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0\"/><stop offset=\"0.5\" stop-color=\"#ffffff\" stop-opacity=\"0.45\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient>\n<radialGradient id=\"contactG\"><stop offset=\"0\" stop-color=\"#000000\" stop-opacity=\"0.7\"/><stop offset=\"1\" stop-color=\"#000000\" stop-opacity=\"0\"/></radialGradient>\n<radialGradient id=\"wallShadowG\"><stop offset=\"0\" stop-color=\"#000000\" stop-opacity=\"0.45\"/><stop offset=\"0.7\" stop-color=\"#000000\" stop-opacity=\"0.2\"/><stop offset=\"1\" stop-color=\"#000000\" stop-opacity=\"0\"/></radialGradient>\n<radialGradient id=\"lampPoolG\"><stop offset=\"0\" stop-color=\"#ffb768\" stop-opacity=\"0.55\"/><stop offset=\"0.45\" stop-color=\"#ff9d4d\" stop-opacity=\"0.16\"/><stop offset=\"1\" stop-color=\"#ff9d4d\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"shadeG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff4d6\"/><stop offset=\"0.35\" stop-color=\"#ffcf86\"/><stop offset=\"0.75\" stop-color=\"#f09a4a\"/><stop offset=\"1\" stop-color=\"#a8541c\"/></linearGradient>\n<linearGradient id=\"coneG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffd08e\" stop-opacity=\"0.22\"/><stop offset=\"1\" stop-color=\"#ffd08e\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"stemG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffe1a8\"/><stop offset=\"0.5\" stop-color=\"#9a5a26\"/><stop offset=\"1\" stop-color=\"#3a1c0b\"/></linearGradient>\n<radialGradient id=\"lampBaseG\" cx=\"0.3\" cy=\"0.3\" r=\"0.8\"><stop offset=\"0\" stop-color=\"#f2c07a\"/><stop offset=\"0.6\" stop-color=\"#8a4d22\"/><stop offset=\"1\" stop-color=\"#2e1607\"/></radialGradient>\n<linearGradient id=\"topG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5e3519\"/><stop offset=\"1\" stop-color=\"#9c6236\"/></linearGradient>\n<linearGradient id=\"topLight\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffc98a\" stop-opacity=\"0.4\"/><stop offset=\"0.6\" stop-color=\"#ffc98a\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"lipG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#b27443\"/><stop offset=\"0.5\" stop-color=\"#6a3a1c\"/><stop offset=\"1\" stop-color=\"#2a1408\"/></linearGradient>\n<linearGradient id=\"frontG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#6e3d1e\"/><stop offset=\"0.5\" stop-color=\"#4a2711\"/><stop offset=\"1\" stop-color=\"#24120a\"/></linearGradient>\n<linearGradient id=\"drawerG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7a4524\"/><stop offset=\"1\" stop-color=\"#3a1e0d\"/></linearGradient>\n<linearGradient id=\"windowG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#16243f\"/><stop offset=\"0.7\" stop-color=\"#263756\"/><stop offset=\"1\" stop-color=\"#34344c\"/></linearGradient>\n<linearGradient id=\"frameG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#5a3a22\"/><stop offset=\"1\" stop-color=\"#2a1a0e\"/></linearGradient>\n<linearGradient id=\"curtainG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#3a2216\"/><stop offset=\"0.2\" stop-color=\"#6a3f26\"/><stop offset=\"0.4\" stop-color=\"#2e1a10\"/><stop offset=\"0.6\" stop-color=\"#5e3820\"/><stop offset=\"0.8\" stop-color=\"#24140b\"/><stop offset=\"1\" stop-color=\"#4a2c1a\"/></linearGradient>\n<linearGradient id=\"glassG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.3\"/><stop offset=\"0.5\" stop-color=\"#ffe6c4\" stop-opacity=\"0.07\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0.18\"/></linearGradient>\n<linearGradient id=\"waterG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffcf96\" stop-opacity=\"0.35\"/><stop offset=\"1\" stop-color=\"#7a5a40\" stop-opacity=\"0.35\"/></linearGradient>\n<linearGradient id=\"bookAG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#3a5a56\"/><stop offset=\"1\" stop-color=\"#1c2e2c\"/></linearGradient>\n<linearGradient id=\"bookBG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#7a3a2c\"/><stop offset=\"1\" stop-color=\"#3a1a12\"/></linearGradient>\n<linearGradient id=\"sheetG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#f4e6cc\"/><stop offset=\"0.5\" stop-color=\"#c8a882\"/><stop offset=\"1\" stop-color=\"#6a5038\"/></linearGradient>\n<linearGradient id=\"tintG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffc48a\"/><stop offset=\"1\" stop-color=\"#ff9d4d\"/></linearGradient>\n<clipPath id=\"dialClip\"><circle cx=\"540\" cy=\"840\" r=\"300\"/></clipPath>\n<clipPath id=\"wedgeClip\"><path d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\"/></clipPath>\n</defs>\n\n<g id=\"bg\" data-depth=\"0.1\">\n<circle id=\"lampGlow\" cx=\"60\" cy=\"380\" r=\"900\" fill=\"url(#lampPoolG)\"/>\n<line x1=\"60\" y1=\"-40\" x2=\"60\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.05\" stroke-width=\"2\"/>\n<line x1=\"150\" y1=\"-40\" x2=\"150\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.05\" stroke-width=\"2\"/>\n<line x1=\"240\" y1=\"-40\" x2=\"240\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.05\" stroke-width=\"2\"/>\n<line x1=\"330\" y1=\"-40\" x2=\"330\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.04\" stroke-width=\"2\"/>\n<line x1=\"420\" y1=\"-40\" x2=\"420\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.04\" stroke-width=\"2\"/>\n<line x1=\"510\" y1=\"-40\" x2=\"510\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.035\" stroke-width=\"2\"/>\n<line x1=\"600\" y1=\"-40\" x2=\"600\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.03\" stroke-width=\"2\"/>\n<rect x=\"660\" y=\"40\" width=\"520\" height=\"1000\" fill=\"url(#frameG)\"/>\n<rect x=\"690\" y=\"70\" width=\"220\" height=\"440\" fill=\"url(#windowG)\"/>\n<rect x=\"940\" y=\"70\" width=\"220\" height=\"440\" fill=\"url(#windowG)\"/>\n<rect x=\"690\" y=\"540\" width=\"220\" height=\"470\" fill=\"url(#windowG)\"/>\n<rect x=\"940\" y=\"540\" width=\"220\" height=\"470\" fill=\"url(#windowG)\"/>\n<path d=\"M690 1010 L690 900 L740 900 L740 860 L790 860 L805 838 L820 860 L870 860 L870 920 L960 920 L960 870 L985 848 L1010 870 L1010 830 L1060 830 L1060 900 L1160 900 L1160 1010 Z\" fill=\"#0c111c\"/>\n<rect x=\"1028\" y=\"852\" width=\"14\" height=\"18\" fill=\"#ffb35c\" fill-opacity=\"0.7\" id=\"litWin\"/>\n<rect x=\"1100\" y=\"925\" width=\"12\" height=\"14\" fill=\"#ffb35c\" fill-opacity=\"0.35\"/>\n<circle cx=\"720\" cy=\"120\" r=\"2.5\" fill=\"#e8eefc\"/>\n<circle id=\"star1\" cx=\"790\" cy=\"200\" r=\"3\" fill=\"#e8eefc\"/>\n<circle cx=\"860\" cy=\"110\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"980\" cy=\"150\" r=\"2.5\" fill=\"#e8eefc\"/>\n<circle id=\"star2\" cx=\"1050\" cy=\"95\" r=\"3\" fill=\"#e8eefc\"/>\n<circle id=\"star3\" cx=\"1110\" cy=\"230\" r=\"3\" fill=\"#e8eefc\"/>\n<circle cx=\"1000\" cy=\"320\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"880\" cy=\"300\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"760\" cy=\"380\" r=\"2.5\" fill=\"#e8eefc\"/>\n<circle cx=\"1090\" cy=\"410\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"1010\" cy=\"640\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"1120\" cy=\"700\" r=\"2.5\" fill=\"#e8eefc\"/>\n<rect x=\"910\" y=\"40\" width=\"30\" height=\"1000\" fill=\"url(#frameG)\"/>\n<rect x=\"660\" y=\"510\" width=\"520\" height=\"30\" fill=\"url(#frameG)\"/>\n<rect x=\"660\" y=\"40\" width=\"7\" height=\"1000\" fill=\"#c48a52\" fill-opacity=\"0.45\"/>\n<rect x=\"910\" y=\"40\" width=\"5\" height=\"1000\" fill=\"#c48a52\" fill-opacity=\"0.35\"/>\n<rect x=\"660\" y=\"510\" width=\"520\" height=\"4\" fill=\"#c48a52\" fill-opacity=\"0.35\"/>\n<rect x=\"640\" y=\"1030\" width=\"560\" height=\"30\" fill=\"#6a4428\"/>\n<rect x=\"640\" y=\"1030\" width=\"560\" height=\"5\" fill=\"#c48a52\" fill-opacity=\"0.5\"/>\n<rect x=\"620\" y=\"18\" width=\"620\" height=\"14\" rx=\"7\" fill=\"url(#handleG)\"/>\n<circle cx=\"630\" cy=\"25\" r=\"15\" fill=\"url(#hubG)\"/>\n<g id=\"curtain\">\n<path d=\"M1075 20 C1055 300 1100 700 1045 1120 L1220 1120 L1220 20 Z\" fill=\"url(#curtainG)\"/>\n<path d=\"M1110 30 C1100 400 1125 800 1090 1110\" stroke=\"#1a0e07\" stroke-opacity=\"0.5\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M1150 30 C1145 400 1160 800 1140 1110\" stroke=\"#8a5a36\" stroke-opacity=\"0.4\" stroke-width=\"3\" fill=\"none\"/>\n<path d=\"M1085 30 C1068 400 1105 800 1060 1110\" stroke=\"#c48a52\" stroke-opacity=\"0.35\" stroke-width=\"3\" fill=\"none\"/>\n</g>\n<ellipse cx=\"730\" cy=\"830\" rx=\"370\" ry=\"390\" fill=\"url(#wallShadowG)\"/>\n</g>\n\n<g id=\"lampG\" data-depth=\"0.4\">\n<path d=\"M-235 380 L215 380 L520 1240 L-200 1240 Z\" fill=\"url(#coneG)\"/>\n<rect x=\"10\" y=\"380\" width=\"18\" height=\"830\" fill=\"url(#stemG)\"/>\n<circle cx=\"19\" cy=\"720\" r=\"13\" fill=\"url(#hubG)\"/>\n<path d=\"M-75 1238 C-70 1182 110 1182 115 1238 Z\" fill=\"url(#lampBaseG)\"/>\n<ellipse cx=\"20\" cy=\"1238\" rx=\"96\" ry=\"12\" fill=\"url(#lampBaseG)\"/>\n<g id=\"shade\">\n<path d=\"M-150 160 L140 160 L215 380 L-235 380 Z\" fill=\"url(#shadeG)\"/>\n<line x1=\"-60\" y1=\"160\" x2=\"-95\" y2=\"380\" stroke=\"#c06a2a\" stroke-opacity=\"0.3\" stroke-width=\"3\"/>\n<line x1=\"40\" y1=\"160\" x2=\"62\" y2=\"380\" stroke=\"#c06a2a\" stroke-opacity=\"0.3\" stroke-width=\"3\"/>\n<line x1=\"105\" y1=\"160\" x2=\"150\" y2=\"380\" stroke=\"#8a3a10\" stroke-opacity=\"0.35\" stroke-width=\"3\"/>\n<rect x=\"-150\" y=\"156\" width=\"290\" height=\"8\" fill=\"#a8541c\"/>\n<ellipse cx=\"-10\" cy=\"380\" rx=\"225\" ry=\"16\" fill=\"#ffe8b8\"/>\n<ellipse cx=\"-10\" cy=\"384\" rx=\"150\" ry=\"9\" fill=\"#fffaf0\"/>\n</g>\n</g>\n\n<g id=\"stand\" data-depth=\"0.6\">\n<path d=\"M-60 1228 L1140 1228 L1140 1300 L-60 1300 Z\" fill=\"url(#topG)\"/>\n<path d=\"M-60 1228 L1140 1228 L1140 1300 L-60 1300 Z\" fill=\"url(#topLight)\"/>\n<path d=\"M-40 1240 C200 1236 400 1246 620 1240 S900 1234 1120 1242\" stroke=\"#3a1d0c\" stroke-opacity=\"0.3\" stroke-width=\"2\" fill=\"none\"/>\n<path d=\"M-40 1258 C180 1262 380 1252 600 1260 S920 1266 1120 1256\" stroke=\"#3a1d0c\" stroke-opacity=\"0.25\" stroke-width=\"2\" fill=\"none\"/>\n<path d=\"M-40 1280 C220 1276 460 1286 700 1280 S960 1274 1120 1284\" stroke=\"#3a1d0c\" stroke-opacity=\"0.25\" stroke-width=\"2\" fill=\"none\"/>\n<path d=\"M300 1270 C340 1262 380 1268 420 1264\" stroke=\"#d99a5c\" stroke-opacity=\"0.3\" stroke-width=\"2\" fill=\"none\"/>\n<rect x=\"-60\" y=\"1300\" width=\"1200\" height=\"40\" fill=\"url(#lipG)\"/>\n<line x1=\"-60\" y1=\"1301.5\" x2=\"1140\" y2=\"1301.5\" stroke=\"#f0b474\" stroke-opacity=\"0.55\" stroke-width=\"3\"/>\n<rect x=\"-60\" y=\"1340\" width=\"1200\" height=\"620\" fill=\"url(#frontG)\"/>\n<rect x=\"-60\" y=\"1340\" width=\"1200\" height=\"24\" fill=\"#000000\" fill-opacity=\"0.35\"/>\n<path d=\"M-40 1420 C200 1430 420 1410 640 1424 S940 1432 1120 1418\" stroke=\"#1a0c05\" stroke-opacity=\"0.25\" stroke-width=\"2\" fill=\"none\"/>\n<rect x=\"70\" y=\"1385\" width=\"940\" height=\"300\" rx=\"8\" fill=\"url(#drawerG)\" stroke=\"#1e0f06\" stroke-width=\"3\"/>\n<path d=\"M74 1681 V1389 H1006\" stroke=\"#c48a52\" stroke-opacity=\"0.35\" stroke-width=\"3\" fill=\"none\"/>\n<rect x=\"70\" y=\"1710\" width=\"940\" height=\"300\" rx=\"8\" fill=\"url(#drawerG)\" stroke=\"#1e0f06\" stroke-width=\"3\"/>\n<path d=\"M74 2000 V1714 H1006\" stroke=\"#c48a52\" stroke-opacity=\"0.35\" stroke-width=\"3\" fill=\"none\"/>\n<ellipse cx=\"540\" cy=\"1535\" rx=\"40\" ry=\"16\" fill=\"#2a1508\"/>\n<circle cx=\"540\" cy=\"1530\" r=\"24\" fill=\"url(#hubG)\"/>\n<circle cx=\"532\" cy=\"1522\" r=\"7\" fill=\"#fff1d0\" fill-opacity=\"0.6\"/>\n<circle cx=\"540\" cy=\"1860\" r=\"24\" fill=\"url(#hubG)\"/>\n<circle cx=\"532\" cy=\"1852\" r=\"7\" fill=\"#fff1d0\" fill-opacity=\"0.6\"/>\n<path d=\"M100 1234 C160 1250 220 1268 250 1296 C268 1314 262 1360 256 1420 C250 1480 262 1560 240 1960\" stroke=\"#1a0e07\" stroke-width=\"7\" fill=\"none\"/>\n<path d=\"M98 1231 C158 1247 218 1265 247 1293 C265 1311 259 1360 253 1420\" stroke=\"#c48a52\" stroke-opacity=\"0.4\" stroke-width=\"2\" fill=\"none\"/>\n<g id=\"glassW\">\n<ellipse cx=\"150\" cy=\"1262\" rx=\"62\" ry=\"8\" fill=\"url(#contactG)\"/>\n<path d=\"M74 1098 L162 1098 L153 1258 L83 1258 Z\" fill=\"url(#glassG)\" stroke=\"#fff3dd\" stroke-opacity=\"0.35\" stroke-width=\"2\"/>\n<path d=\"M77 1152 L159 1152 L153 1256 L83 1256 Z\" fill=\"url(#waterG)\"/>\n<ellipse cx=\"118\" cy=\"1152\" rx=\"41\" ry=\"6\" fill=\"#ffd9a8\" fill-opacity=\"0.45\"/>\n<ellipse cx=\"118\" cy=\"1098\" rx=\"44\" ry=\"7\" fill=\"none\" stroke=\"#fff6e6\" stroke-opacity=\"0.6\" stroke-width=\"2\"/>\n<ellipse cx=\"118\" cy=\"1253\" rx=\"35\" ry=\"5\" fill=\"#ffffff\" fill-opacity=\"0.2\"/>\n<path id=\"waterShine\" d=\"M84 1108 L90 1108 L96 1246 L91 1246 Z\" fill=\"#ffffff\" fill-opacity=\"0.55\"/>\n<ellipse cx=\"128\" cy=\"1266\" rx=\"30\" ry=\"4\" fill=\"#ffc27a\" fill-opacity=\"0.45\"/>\n</g>\n<g id=\"books\">\n<ellipse cx=\"1050\" cy=\"1252\" rx=\"170\" ry=\"10\" fill=\"url(#contactG)\"/>\n<rect x=\"905\" y=\"1200\" width=\"260\" height=\"52\" rx=\"4\" fill=\"url(#bookBG)\"/>\n<line x1=\"935\" y1=\"1202\" x2=\"935\" y2=\"1250\" stroke=\"#d9a45a\" stroke-opacity=\"0.7\" stroke-width=\"3\"/>\n<line x1=\"1135\" y1=\"1202\" x2=\"1135\" y2=\"1250\" stroke=\"#d9a45a\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>\n<line x1=\"960\" y1=\"1226\" x2=\"1100\" y2=\"1226\" stroke=\"#d9a45a\" stroke-opacity=\"0.4\" stroke-width=\"4\"/>\n<path d=\"M930 1160 L945 1148 L1170 1148 L1155 1160 Z\" fill=\"#2a403e\"/>\n<rect x=\"925\" y=\"1160\" width=\"230\" height=\"40\" rx=\"3\" fill=\"url(#bookAG)\"/>\n<line x1=\"950\" y1=\"1162\" x2=\"950\" y2=\"1198\" stroke=\"#d9a45a\" stroke-opacity=\"0.7\" stroke-width=\"3\"/>\n<line x1=\"1130\" y1=\"1162\" x2=\"1130\" y2=\"1198\" stroke=\"#d9a45a\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>\n<ellipse cx=\"990\" cy=\"1136\" rx=\"34\" ry=\"13\" fill=\"#ffffff\" fill-opacity=\"0.08\" stroke=\"#2a1a10\" stroke-width=\"4\"/>\n<ellipse cx=\"1075\" cy=\"1136\" rx=\"34\" ry=\"13\" fill=\"#ffffff\" fill-opacity=\"0.08\" stroke=\"#2a1a10\" stroke-width=\"4\"/>\n<path d=\"M1024 1134 Q1032 1126 1041 1134\" stroke=\"#2a1a10\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M1109 1134 L1165 1147\" stroke=\"#2a1a10\" stroke-width=\"4\" fill=\"none\"/>\n<line x1=\"972\" y1=\"1131\" x2=\"986\" y2=\"1128\" stroke=\"#fff4dc\" stroke-opacity=\"0.7\" stroke-width=\"2\"/>\n<line x1=\"1057\" y1=\"1131\" x2=\"1071\" y2=\"1128\" stroke=\"#fff4dc\" stroke-opacity=\"0.6\" stroke-width=\"2\"/>\n</g>\n</g>\n\n<g id=\"clock\" data-depth=\"0.62\">\n<ellipse cx=\"610\" cy=\"1256\" rx=\"320\" ry=\"18\" fill=\"url(#contactG)\"/>\n<path d=\"M330 1120 L356 1136 L301 1250 L277 1250 Z\" fill=\"url(#legG)\"/>\n<ellipse cx=\"289\" cy=\"1251\" rx=\"24\" ry=\"9\" fill=\"url(#hubG)\"/>\n<path d=\"M750 1120 L724 1136 L779 1250 L803 1250 Z\" fill=\"url(#legG)\"/>\n<ellipse cx=\"791\" cy=\"1251\" rx=\"24\" ry=\"9\" fill=\"url(#hubG)\"/>\n<path d=\"M410 432 C430 318 650 318 670 432\" stroke=\"url(#handleG)\" stroke-width=\"22\" fill=\"none\"/>\n<path d=\"M418 420 C438 330 642 330 662 420\" stroke=\"#fff0c8\" stroke-opacity=\"0.5\" stroke-width=\"5\" fill=\"none\"/>\n<g id=\"bellL\">\n<circle cx=\"390\" cy=\"540\" r=\"125\" fill=\"url(#bellG)\"/>\n<circle cx=\"390\" cy=\"540\" r=\"119\" fill=\"none\" stroke=\"#3a1c0b\" stroke-opacity=\"0.45\" stroke-width=\"7\"/>\n<ellipse cx=\"363\" cy=\"486\" rx=\"42\" ry=\"40\" fill=\"none\" stroke=\"#fff0c8\" stroke-opacity=\"0.25\" stroke-width=\"3\"/>\n<circle cx=\"363\" cy=\"486\" r=\"13\" fill=\"url(#hubG)\"/>\n<path d=\"M300 470 C320 440 350 430 380 428\" stroke=\"#ffffff\" stroke-opacity=\"0.55\" stroke-width=\"6\" fill=\"none\"/>\n</g>\n<g id=\"bellR\">\n<circle cx=\"690\" cy=\"540\" r=\"125\" fill=\"url(#bellG)\"/>\n<circle cx=\"690\" cy=\"540\" r=\"119\" fill=\"none\" stroke=\"#3a1c0b\" stroke-opacity=\"0.45\" stroke-width=\"7\"/>\n<ellipse cx=\"717\" cy=\"486\" rx=\"42\" ry=\"40\" fill=\"none\" stroke=\"#fff0c8\" stroke-opacity=\"0.2\" stroke-width=\"3\"/>\n<circle cx=\"717\" cy=\"486\" r=\"13\" fill=\"url(#hubG)\"/>\n<path d=\"M640 440 C660 428 690 424 712 428\" stroke=\"#ffffff\" stroke-opacity=\"0.4\" stroke-width=\"5\" fill=\"none\"/>\n</g>\n<g id=\"hammer\">\n<circle cx=\"540\" cy=\"530\" r=\"78\" fill=\"#000000\" fill-opacity=\"0\"/>\n<rect x=\"536\" y=\"458\" width=\"8\" height=\"72\" fill=\"url(#legG)\"/>\n<circle cx=\"540\" cy=\"455\" r=\"17\" fill=\"url(#hubG)\"/>\n<circle cx=\"534\" cy=\"449\" r=\"5\" fill=\"#fff4d6\" fill-opacity=\"0.8\"/>\n</g>\n<circle cx=\"558\" cy=\"846\" r=\"350\" fill=\"#2a160a\"/>\n<circle cx=\"540\" cy=\"840\" r=\"350\" fill=\"url(#caseG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"350\" fill=\"url(#caseShine)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"344\" fill=\"none\" stroke=\"#fff0c8\" stroke-opacity=\"0.25\" stroke-width=\"3\"/>\n<circle cx=\"540\" cy=\"840\" r=\"322\" fill=\"url(#bezelG)\"/>\n<circle cx=\"304\" cy=\"604\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"299\" y1=\"609\" x2=\"309\" y2=\"599\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"776\" cy=\"604\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"771\" y1=\"609\" x2=\"781\" y2=\"599\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"304\" cy=\"1076\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"299\" y1=\"1071\" x2=\"309\" y2=\"1081\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"776\" cy=\"1076\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"771\" y1=\"1071\" x2=\"781\" y2=\"1081\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"540\" cy=\"840\" r=\"305\" fill=\"#3a1d0b\"/>\n<circle cx=\"540\" cy=\"840\" r=\"300\" fill=\"url(#dialG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"228\" fill=\"none\" stroke=\"#a88a62\" stroke-opacity=\"0.6\" stroke-width=\"2\"/>\n<circle cx=\"540\" cy=\"840\" r=\"277.5\" fill=\"none\" stroke=\"#3a2a1c\" stroke-width=\"14\" stroke-dasharray=\"3.6 25.46\" stroke-dashoffset=\"1.8\"/>\n<g id=\"hole\">\n<path d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"url(#holeG)\"/>\n<g clip-path=\"url(#wedgeClip)\">\n<circle cx=\"770\" cy=\"880\" r=\"112\" fill=\"url(#gearG)\" stroke=\"#7a4a22\" stroke-width=\"18\" stroke-dasharray=\"14 10\"/>\n<circle cx=\"770\" cy=\"880\" r=\"78\" fill=\"none\" stroke=\"#2a170a\" stroke-width=\"5\"/>\n<line x1=\"770\" y1=\"880\" x2=\"700\" y2=\"820\" stroke=\"#9a6430\" stroke-width=\"10\"/>\n<line x1=\"770\" y1=\"880\" x2=\"790\" y2=\"790\" stroke=\"#9a6430\" stroke-width=\"10\"/>\n<circle cx=\"660\" cy=\"772\" r=\"46\" fill=\"url(#gearG)\" stroke=\"#8a5428\" stroke-width=\"12\" stroke-dasharray=\"9 7\"/>\n<circle cx=\"660\" cy=\"772\" r=\"10\" fill=\"#1a0e06\"/>\n<path d=\"M700 760 C730 730 770 735 780 770 C788 800 760 815 745 800\" stroke=\"#c49052\" stroke-opacity=\"0.6\" stroke-width=\"3\" fill=\"none\"/>\n<path d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"none\" stroke=\"#000000\" stroke-opacity=\"0.6\" stroke-width=\"34\"/>\n</g>\n</g>\n<g id=\"wedge\">\n<path d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"url(#dialG)\"/>\n<path id=\"wedgeTint\" d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"url(#tintG)\" fill-opacity=\"0.6\"/>\n<circle cx=\"540\" cy=\"840\" r=\"228\" fill=\"none\" stroke=\"#a88a62\" stroke-opacity=\"0.6\" stroke-width=\"2\" clip-path=\"url(#wedgeClip)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"277.5\" fill=\"none\" stroke=\"#3a2a1c\" stroke-width=\"14\" stroke-dasharray=\"3.6 25.46\" stroke-dashoffset=\"1.8\" clip-path=\"url(#wedgeClip)\"/>\n<path d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"none\" stroke=\"#fff8ea\" stroke-opacity=\"0.35\" stroke-width=\"2\"/>\n</g>\n<path id=\"crack\" d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"none\" stroke=\"#1e130b\" stroke-width=\"3\"/>\n<path id=\"holeEdge\" d=\"M600.6 805 L799.8 690 A300 300 0 0 1 840 840 L610 840 A70 70 0 0 0 600.6 805 Z\" fill=\"none\" stroke=\"#ff9d4d\" stroke-opacity=\"0.85\" stroke-width=\"3\"/>\n<path d=\"M540 555V600 M682.5 593.2L660 632.2 M786.8 697.5L747.8 720 M825 840H780 M786.8 982.5L747.8 960 M682.5 1086.8L660 1047.8 M540 1125V1080 M397.5 1086.8L420 1047.8 M293.2 982.5L332.2 960 M255 840H300 M293.2 697.5L332.2 720 M397.5 593.2L420 632.2\" stroke=\"#2e2014\" stroke-width=\"13\" fill=\"none\"/>\n<line x1=\"505\" y1=\"690\" x2=\"575\" y2=\"690\" stroke=\"#6a5038\" stroke-width=\"5\"/>\n<line x1=\"518\" y1=\"704\" x2=\"562\" y2=\"704\" stroke=\"#6a5038\" stroke-opacity=\"0.7\" stroke-width=\"3\"/>\n<g id=\"hourHand\">\n<circle cx=\"540\" cy=\"840\" r=\"180\" fill=\"#000000\" fill-opacity=\"0\"/>\n<path d=\"M530 872 L533 762 C512 744 516 714 540 674 C564 714 568 744 547 762 L550 872 Z\" fill=\"#2b1b10\"/>\n<path d=\"M540 694 C556 718 555 740 542 752 L538 752 C525 740 524 718 540 694 Z\" fill=\"url(#lumeG)\"/>\n<rect x=\"537\" y=\"762\" width=\"6\" height=\"56\" fill=\"url(#lumeG)\"/>\n</g>\n<g id=\"minuteHand\">\n<circle cx=\"540\" cy=\"840\" r=\"266\" fill=\"#000000\" fill-opacity=\"0\"/>\n<path d=\"M535 878 L536 640 L540 576 L544 640 L545 878 Z\" fill=\"#2b1b10\"/>\n<rect x=\"538.2\" y=\"645\" width=\"3.6\" height=\"170\" fill=\"url(#lumeG)\"/>\n</g>\n<g id=\"secondHand\">\n<circle cx=\"540\" cy=\"840\" r=\"272\" fill=\"#000000\" fill-opacity=\"0\"/>\n<rect x=\"538.5\" y=\"572\" width=\"3\" height=\"330\" fill=\"#b23a1a\"/>\n<circle cx=\"540\" cy=\"884\" r=\"10\" fill=\"#b23a1a\"/>\n</g>\n<circle cx=\"540\" cy=\"840\" r=\"24\" fill=\"url(#hubG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"8\" fill=\"#2a170a\"/>\n<circle cx=\"533\" cy=\"833\" r=\"5\" fill=\"#fff2d2\" fill-opacity=\"0.7\"/>\n<path d=\"M330 660 C400 570 520 535 625 548 C520 575 420 620 362 710 Z\" fill=\"url(#reflG)\"/>\n<ellipse cx=\"385\" cy=\"640\" rx=\"26\" ry=\"10\" fill=\"#ffffff\" fill-opacity=\"0.35\"/>\n<path d=\"M235.2 813.3 A306 306 0 0 1 410.7 562.7\" stroke=\"#fff7e2\" stroke-opacity=\"0.5\" stroke-width=\"4\" fill=\"none\"/>\n<g clip-path=\"url(#dialClip)\">\n<polygon id=\"glint\" points=\"380,500 440,500 330,1180 270,1180\" fill=\"url(#glintG)\"/>\n</g>\n</g>\n\n<g id=\"fg\" data-depth=\"1\">\n<path d=\"M700 1960 C740 1780 880 1660 1160 1615 L1180 1960 Z\" fill=\"url(#sheetG)\"/>\n<path d=\"M820 1960 C850 1840 940 1740 1160 1700\" stroke=\"#8a6a48\" stroke-opacity=\"0.45\" stroke-width=\"5\" fill=\"none\"/>\n<path d=\"M940 1960 C960 1880 1030 1810 1160 1790\" stroke=\"#8a6a48\" stroke-opacity=\"0.4\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M760 1960 C790 1800 900 1700 1160 1660\" stroke=\"#fff4dc\" stroke-opacity=\"0.4\" stroke-width=\"2\" stroke-dasharray=\"10 8\" fill=\"none\"/>\n<path d=\"M726 1900 C760 1760 880 1670 1060 1638\" stroke=\"#ffffff\" stroke-opacity=\"0.35\" stroke-width=\"4\" fill=\"none\"/>\n</g>\n</svg>",
+      "moves": [
+        {
+          "id": "lampGlow",
+          "prop": "opacity",
+          "from": 0.5,
+          "to": 1,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 700,
+          "ease": "out"
+        },
+        {
+          "id": "secondHand",
+          "prop": "rotate",
+          "from": -24,
+          "to": 0,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 3800,
+          "ease": "linear"
+        },
+        {
+          "id": "secondHand",
+          "prop": "rotate",
+          "from": 0,
+          "to": 20,
+          "on": "jump",
+          "delayMs": 0,
+          "forMs": 3400,
+          "ease": "linear"
+        },
+        {
+          "id": "glint",
+          "prop": "x",
+          "from": -250,
+          "to": 560,
+          "on": "March",
+          "delayMs": 0,
+          "forMs": 1000,
+          "ease": "inout"
+        },
+        {
+          "id": "wedgeTint",
+          "prop": "opacity",
+          "from": 0,
+          "to": 1,
+          "on": "two",
+          "delayMs": 0,
+          "forMs": 500,
+          "ease": "out"
+        },
+        {
+          "id": "minuteHand",
+          "prop": "rotate",
+          "from": -4,
+          "to": 0,
+          "on": "jump",
+          "delayMs": -120,
+          "forMs": 120,
+          "ease": "out"
+        },
+        {
+          "id": "hourHand",
+          "prop": "rotate",
+          "from": 60,
+          "to": 63,
+          "on": "jump",
+          "delayMs": -250,
+          "forMs": 200,
+          "ease": "out"
+        },
+        {
+          "id": "hourHand",
+          "prop": "rotate",
+          "from": 63,
+          "to": 90,
+          "on": "jump",
+          "delayMs": 0,
+          "forMs": 300,
+          "ease": "bounce"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": 0,
+          "to": 34,
+          "on": "jump",
+          "delayMs": 20,
+          "forMs": 70,
+          "ease": "out"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": 34,
+          "to": -34,
+          "on": "jump",
+          "delayMs": 90,
+          "forMs": 90,
+          "ease": "inout"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": -34,
+          "to": 30,
+          "on": "jump",
+          "delayMs": 180,
+          "forMs": 90,
+          "ease": "inout"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": 30,
+          "to": -20,
+          "on": "jump",
+          "delayMs": 270,
+          "forMs": 90,
+          "ease": "inout"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": -20,
+          "to": 0,
+          "on": "jump",
+          "delayMs": 360,
+          "forMs": 140,
+          "ease": "out"
+        },
+        {
+          "id": "crack",
+          "prop": "draw",
+          "from": 0,
+          "to": 1,
+          "on": "three",
+          "delayMs": -100,
+          "forMs": 300,
+          "ease": "out"
+        },
+        {
+          "id": "wedge",
+          "prop": "rotate",
+          "from": 0,
+          "to": 4,
+          "on": "three",
+          "delayMs": 100,
+          "forMs": 200,
+          "ease": "bounce"
+        },
+        {
+          "id": "wedge",
+          "prop": "y",
+          "from": 0,
+          "to": 10,
+          "on": "three",
+          "delayMs": 100,
+          "forMs": 200,
+          "ease": "bounce"
+        },
+        {
+          "id": "wedge",
+          "prop": "y",
+          "from": 10,
+          "to": 1150,
+          "on": "hour",
+          "delayMs": 0,
+          "forMs": 1000,
+          "ease": "in"
+        },
+        {
+          "id": "wedge",
+          "prop": "rotate",
+          "from": 4,
+          "to": 40,
+          "on": "hour",
+          "delayMs": 0,
+          "forMs": 1000,
+          "ease": "in"
+        },
+        {
+          "id": "wedge",
+          "prop": "opacity",
+          "from": 1,
+          "to": 0,
+          "on": "gone",
+          "delayMs": 150,
+          "forMs": 500,
+          "ease": "in"
+        },
+        {
+          "id": "holeEdge",
+          "prop": "opacity",
+          "from": 0,
+          "to": 1,
+          "on": "hour",
+          "delayMs": 150,
+          "forMs": 600,
+          "ease": "out"
+        }
+      ],
+      "loops": [
+        {
+          "id": "lampGlow",
+          "prop": "opacity",
+          "amount": 0.06,
+          "everyMs": 2400
+        },
+        { "id": "curtain", "prop": "x", "amount": 6, "everyMs": 4200 },
+        { "id": "star1", "prop": "opacity", "amount": 0.6, "everyMs": 1300 },
+        { "id": "star2", "prop": "opacity", "amount": 0.5, "everyMs": 1700 },
+        { "id": "star3", "prop": "opacity", "amount": 0.6, "everyMs": 2100 },
+        { "id": "litWin", "prop": "opacity", "amount": 0.2, "everyMs": 3000 },
+        {
+          "id": "waterShine",
+          "prop": "opacity",
+          "amount": 0.3,
+          "everyMs": 1600
+        },
+        { "id": "fg", "prop": "y", "amount": 4, "everyMs": 5200 }
+      ],
+      "finish": [
+        { "id": "clock", "kind": "shadow", "amount": 26 },
+        { "id": "shade", "kind": "glow", "amount": 50 },
+        { "id": "hourHand", "kind": "glow", "amount": 12 },
+        { "id": "minuteHand", "kind": "glow", "amount": 6 },
+        { "id": "wedgeTint", "kind": "glow", "amount": 24 },
+        { "id": "holeEdge", "kind": "glow", "amount": 18 },
+        { "id": "books", "kind": "shadow", "amount": 12 },
+        { "id": "glassW", "kind": "shadow", "amount": 8 },
+        { "id": "fg", "kind": "soft", "amount": 7 },
+        { "id": "bg", "kind": "soft", "amount": 2 }
+      ],
+      "particles": [
+        {
+          "kind": "dust",
+          "x": 0,
+          "y": 380,
+          "width": 600,
+          "height": 820,
+          "colour": "#ffd7a0",
+          "count": 26,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 7300
+        },
+        {
+          "kind": "sparks",
+          "x": 470,
+          "y": 420,
+          "width": 140,
+          "height": 70,
+          "colour": "#ffd59a",
+          "count": 16,
+          "on": "jump",
+          "delayMs": 30,
+          "forMs": 450
+        },
+        {
+          "kind": "dust",
+          "x": 600,
+          "y": 690,
+          "width": 240,
+          "height": 160,
+          "colour": "#e9cfa6",
+          "count": 22,
+          "on": "hour",
+          "delayMs": 0,
+          "forMs": 900
+        }
+      ],
+      "words": [],
+      "camera": [
+        {
+          "x": 540,
+          "y": 900,
+          "zoom": 1,
+          "shake": 0,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 0
+        },
+        {
+          "x": 560,
+          "y": 860,
+          "zoom": 1.15,
+          "shake": 0,
+          "on": null,
+          "delayMs": 100,
+          "forMs": 2400
+        },
+        {
+          "x": 640,
+          "y": 800,
+          "zoom": 1.35,
+          "shake": 0,
+          "on": "two",
+          "delayMs": 0,
+          "forMs": 900
+        },
+        {
+          "x": 640,
+          "y": 800,
+          "zoom": 1.42,
+          "shake": 14,
+          "on": "jump",
+          "delayMs": 0,
+          "forMs": 250
+        },
+        {
+          "x": 690,
+          "y": 880,
+          "zoom": 1.3,
+          "shake": 6,
+          "on": "hour",
+          "delayMs": 0,
+          "forMs": 700
+        },
+        {
+          "x": 560,
+          "y": 860,
+          "zoom": 1.12,
+          "shake": 0,
+          "on": "gone",
+          "delayMs": 100,
+          "forMs": 1100
+        }
+      ]
+    },
+    {
+      "idea": "A brass twin-bell alarm clock on a lamplit nightstand at 2:00: the hour between two and three lights up in orange, the hour hand snaps to three with a ring of the bells, and that orange slice cracks loose and drops out of the dial, leaving a dark gap onto the turning gears.",
+      "ground": "lamplight",
+      "light": "#ffc27a",
+      "svg": "<svg viewBox=\"0 0 1080 1920\" xmlns=\"http://www.w3.org/2000/svg\">\n<defs>\n<linearGradient id=\"caseG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0.3\"><stop offset=\"0\" stop-color=\"#f6cf8e\"/><stop offset=\"0.3\" stop-color=\"#d08c45\"/><stop offset=\"0.65\" stop-color=\"#8a4d22\"/><stop offset=\"1\" stop-color=\"#3a1c0b\"/></linearGradient>\n<radialGradient id=\"caseShine\" cx=\"0.3\" cy=\"0.28\" r=\"0.6\"><stop offset=\"0\" stop-color=\"#fff1d0\" stop-opacity=\"0.55\"/><stop offset=\"0.5\" stop-color=\"#fff1d0\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"bezelG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffe3b0\"/><stop offset=\"0.4\" stop-color=\"#b8763a\"/><stop offset=\"0.8\" stop-color=\"#5a3015\"/><stop offset=\"1\" stop-color=\"#2a1408\"/></linearGradient>\n<radialGradient id=\"dialG\" gradientUnits=\"userSpaceOnUse\" cx=\"430\" cy=\"720\" r=\"420\"><stop offset=\"0\" stop-color=\"#fff8ea\"/><stop offset=\"0.5\" stop-color=\"#f3e4c8\"/><stop offset=\"0.85\" stop-color=\"#d6bb92\"/><stop offset=\"1\" stop-color=\"#b8986c\"/></radialGradient>\n<radialGradient id=\"holeG\" gradientUnits=\"userSpaceOnUse\" cx=\"720\" cy=\"780\" r=\"220\"><stop offset=\"0\" stop-color=\"#3a2414\"/><stop offset=\"1\" stop-color=\"#0e0804\"/></radialGradient>\n<radialGradient id=\"gearG\" cx=\"0.4\" cy=\"0.35\" r=\"0.7\"><stop offset=\"0\" stop-color=\"#e2b06a\"/><stop offset=\"0.6\" stop-color=\"#8a5428\"/><stop offset=\"1\" stop-color=\"#3a200c\"/></radialGradient>\n<radialGradient id=\"bellG\" cx=\"0.35\" cy=\"0.32\" r=\"0.75\"><stop offset=\"0\" stop-color=\"#fff0c8\"/><stop offset=\"0.25\" stop-color=\"#f0b664\"/><stop offset=\"0.6\" stop-color=\"#b06a2c\"/><stop offset=\"0.9\" stop-color=\"#5a2e10\"/><stop offset=\"1\" stop-color=\"#2e1607\"/></radialGradient>\n<linearGradient id=\"handleG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffdca0\"/><stop offset=\"0.5\" stop-color=\"#b8722f\"/><stop offset=\"1\" stop-color=\"#4a2610\"/></linearGradient>\n<linearGradient id=\"lumeG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffd6a3\"/><stop offset=\"0.5\" stop-color=\"#ff9d4d\"/><stop offset=\"1\" stop-color=\"#d06a22\"/></linearGradient>\n<linearGradient id=\"legG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#e7b06a\"/><stop offset=\"0.6\" stop-color=\"#8a4d22\"/><stop offset=\"1\" stop-color=\"#3a1c0b\"/></linearGradient>\n<radialGradient id=\"hubG\" cx=\"0.35\" cy=\"0.35\" r=\"0.7\"><stop offset=\"0\" stop-color=\"#fff0c8\"/><stop offset=\"0.5\" stop-color=\"#c4813c\"/><stop offset=\"1\" stop-color=\"#4a2610\"/></radialGradient>\n<linearGradient id=\"reflG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.4\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"glintG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0\"/><stop offset=\"0.5\" stop-color=\"#ffffff\" stop-opacity=\"0.45\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient>\n<radialGradient id=\"contactG\"><stop offset=\"0\" stop-color=\"#000000\" stop-opacity=\"0.7\"/><stop offset=\"1\" stop-color=\"#000000\" stop-opacity=\"0\"/></radialGradient>\n<radialGradient id=\"wallShadowG\"><stop offset=\"0\" stop-color=\"#000000\" stop-opacity=\"0.45\"/><stop offset=\"0.7\" stop-color=\"#000000\" stop-opacity=\"0.2\"/><stop offset=\"1\" stop-color=\"#000000\" stop-opacity=\"0\"/></radialGradient>\n<radialGradient id=\"lampPoolG\"><stop offset=\"0\" stop-color=\"#ffb768\" stop-opacity=\"0.55\"/><stop offset=\"0.45\" stop-color=\"#ff9d4d\" stop-opacity=\"0.16\"/><stop offset=\"1\" stop-color=\"#ff9d4d\" stop-opacity=\"0\"/></radialGradient>\n<linearGradient id=\"shadeG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff4d6\"/><stop offset=\"0.35\" stop-color=\"#ffcf86\"/><stop offset=\"0.75\" stop-color=\"#f09a4a\"/><stop offset=\"1\" stop-color=\"#a8541c\"/></linearGradient>\n<linearGradient id=\"coneG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffd08e\" stop-opacity=\"0.22\"/><stop offset=\"1\" stop-color=\"#ffd08e\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"stemG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffe1a8\"/><stop offset=\"0.5\" stop-color=\"#9a5a26\"/><stop offset=\"1\" stop-color=\"#3a1c0b\"/></linearGradient>\n<radialGradient id=\"lampBaseG\" cx=\"0.3\" cy=\"0.3\" r=\"0.8\"><stop offset=\"0\" stop-color=\"#f2c07a\"/><stop offset=\"0.6\" stop-color=\"#8a4d22\"/><stop offset=\"1\" stop-color=\"#2e1607\"/></radialGradient>\n<linearGradient id=\"topG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5e3519\"/><stop offset=\"1\" stop-color=\"#9c6236\"/></linearGradient>\n<linearGradient id=\"topLight\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffc98a\" stop-opacity=\"0.4\"/><stop offset=\"0.6\" stop-color=\"#ffc98a\" stop-opacity=\"0\"/></linearGradient>\n<linearGradient id=\"lipG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#b27443\"/><stop offset=\"0.5\" stop-color=\"#6a3a1c\"/><stop offset=\"1\" stop-color=\"#2a1408\"/></linearGradient>\n<linearGradient id=\"frontG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#6e3d1e\"/><stop offset=\"0.5\" stop-color=\"#4a2711\"/><stop offset=\"1\" stop-color=\"#24120a\"/></linearGradient>\n<linearGradient id=\"drawerG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7a4524\"/><stop offset=\"1\" stop-color=\"#3a1e0d\"/></linearGradient>\n<linearGradient id=\"windowG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#16243f\"/><stop offset=\"0.7\" stop-color=\"#263756\"/><stop offset=\"1\" stop-color=\"#34344c\"/></linearGradient>\n<linearGradient id=\"frameG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#5a3a22\"/><stop offset=\"1\" stop-color=\"#2a1a0e\"/></linearGradient>\n<linearGradient id=\"curtainG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#3a2216\"/><stop offset=\"0.2\" stop-color=\"#6a3f26\"/><stop offset=\"0.4\" stop-color=\"#2e1a10\"/><stop offset=\"0.6\" stop-color=\"#5e3820\"/><stop offset=\"0.8\" stop-color=\"#24140b\"/><stop offset=\"1\" stop-color=\"#4a2c1a\"/></linearGradient>\n<linearGradient id=\"glassG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.3\"/><stop offset=\"0.5\" stop-color=\"#ffe6c4\" stop-opacity=\"0.07\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0.18\"/></linearGradient>\n<linearGradient id=\"waterG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffcf96\" stop-opacity=\"0.35\"/><stop offset=\"1\" stop-color=\"#7a5a40\" stop-opacity=\"0.35\"/></linearGradient>\n<linearGradient id=\"bookAG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#3a5a56\"/><stop offset=\"1\" stop-color=\"#1c2e2c\"/></linearGradient>\n<linearGradient id=\"bookBG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#7a3a2c\"/><stop offset=\"1\" stop-color=\"#3a1a12\"/></linearGradient>\n<linearGradient id=\"sheetG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#f4e6cc\"/><stop offset=\"0.5\" stop-color=\"#c8a882\"/><stop offset=\"1\" stop-color=\"#6a5038\"/></linearGradient>\n<linearGradient id=\"tintG\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffc48a\"/><stop offset=\"1\" stop-color=\"#ff9d4d\"/></linearGradient>\n<radialGradient id=\"moonG\" cx=\"0.35\" cy=\"0.35\" r=\"0.7\"><stop offset=\"0\" stop-color=\"#fff8e6\"/><stop offset=\"0.7\" stop-color=\"#e8dcc0\"/><stop offset=\"1\" stop-color=\"#b8ac94\"/></radialGradient>\n<radialGradient id=\"moonHalo\"><stop offset=\"0\" stop-color=\"#dfe6ff\" stop-opacity=\"0.35\"/><stop offset=\"1\" stop-color=\"#dfe6ff\" stop-opacity=\"0\"/></radialGradient>\n<clipPath id=\"dialClip\"><circle cx=\"540\" cy=\"840\" r=\"300\"/></clipPath>\n<clipPath id=\"wedgeClip\"><path d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\"/></clipPath>\n</defs>\n\n<g id=\"bg\" data-depth=\"0.1\">\n<circle id=\"lampGlow\" cx=\"60\" cy=\"380\" r=\"900\" fill=\"url(#lampPoolG)\"/>\n<line x1=\"60\" y1=\"-40\" x2=\"60\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.05\" stroke-width=\"2\"/>\n<line x1=\"150\" y1=\"-40\" x2=\"150\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.05\" stroke-width=\"2\"/>\n<line x1=\"240\" y1=\"-40\" x2=\"240\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.05\" stroke-width=\"2\"/>\n<line x1=\"330\" y1=\"-40\" x2=\"330\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.04\" stroke-width=\"2\"/>\n<line x1=\"420\" y1=\"-40\" x2=\"420\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.04\" stroke-width=\"2\"/>\n<line x1=\"510\" y1=\"-40\" x2=\"510\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.035\" stroke-width=\"2\"/>\n<line x1=\"600\" y1=\"-40\" x2=\"600\" y2=\"1300\" stroke=\"#ffdcb0\" stroke-opacity=\"0.03\" stroke-width=\"2\"/>\n<rect x=\"-80\" y=\"1060\" width=\"740\" height=\"10\" fill=\"#6a4428\" fill-opacity=\"0.5\"/>\n<rect x=\"-80\" y=\"1060\" width=\"740\" height=\"3\" fill=\"#c48a52\" fill-opacity=\"0.35\"/>\n<rect x=\"660\" y=\"40\" width=\"520\" height=\"1000\" fill=\"url(#frameG)\"/>\n<rect x=\"690\" y=\"70\" width=\"220\" height=\"440\" fill=\"url(#windowG)\"/>\n<rect x=\"940\" y=\"70\" width=\"220\" height=\"440\" fill=\"url(#windowG)\"/>\n<rect x=\"690\" y=\"540\" width=\"220\" height=\"470\" fill=\"url(#windowG)\"/>\n<rect x=\"940\" y=\"540\" width=\"220\" height=\"470\" fill=\"url(#windowG)\"/>\n<circle cx=\"1040\" cy=\"270\" r=\"110\" fill=\"url(#moonHalo)\"/>\n<circle cx=\"1040\" cy=\"270\" r=\"44\" fill=\"url(#moonG)\"/>\n<circle cx=\"1028\" cy=\"258\" r=\"8\" fill=\"#c8bca2\" fill-opacity=\"0.6\"/>\n<circle cx=\"1056\" cy=\"286\" r=\"6\" fill=\"#c8bca2\" fill-opacity=\"0.5\"/>\n<path d=\"M690 1010 L690 900 L740 900 L740 860 L790 860 L805 838 L820 860 L870 860 L870 920 L960 920 L960 870 L985 848 L1010 870 L1010 830 L1060 830 L1060 900 L1160 900 L1160 1010 Z\" fill=\"#0c111c\"/>\n<rect x=\"1028\" y=\"852\" width=\"14\" height=\"18\" fill=\"#ffb35c\" fill-opacity=\"0.7\" id=\"litWin\"/>\n<rect x=\"1100\" y=\"925\" width=\"12\" height=\"14\" fill=\"#ffb35c\" fill-opacity=\"0.35\"/>\n<rect x=\"750\" y=\"880\" width=\"10\" height=\"12\" fill=\"#ffb35c\" fill-opacity=\"0.4\"/>\n<circle cx=\"720\" cy=\"120\" r=\"2.5\" fill=\"#e8eefc\"/>\n<circle id=\"star1\" cx=\"790\" cy=\"200\" r=\"3\" fill=\"#e8eefc\"/>\n<circle cx=\"860\" cy=\"110\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"980\" cy=\"150\" r=\"2.5\" fill=\"#e8eefc\"/>\n<circle id=\"star2\" cx=\"1120\" cy=\"110\" r=\"3\" fill=\"#e8eefc\"/>\n<circle id=\"star3\" cx=\"790\" cy=\"420\" r=\"3\" fill=\"#e8eefc\"/>\n<circle cx=\"880\" cy=\"300\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"1090\" cy=\"410\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"1010\" cy=\"640\" r=\"2\" fill=\"#e8eefc\"/>\n<circle cx=\"1120\" cy=\"700\" r=\"2.5\" fill=\"#e8eefc\"/>\n<circle cx=\"740\" cy=\"660\" r=\"2\" fill=\"#e8eefc\"/>\n<rect x=\"910\" y=\"40\" width=\"30\" height=\"1000\" fill=\"url(#frameG)\"/>\n<rect x=\"660\" y=\"510\" width=\"520\" height=\"30\" fill=\"url(#frameG)\"/>\n<rect x=\"660\" y=\"40\" width=\"7\" height=\"1000\" fill=\"#c48a52\" fill-opacity=\"0.45\"/>\n<rect x=\"910\" y=\"40\" width=\"5\" height=\"1000\" fill=\"#c48a52\" fill-opacity=\"0.35\"/>\n<rect x=\"660\" y=\"510\" width=\"520\" height=\"4\" fill=\"#c48a52\" fill-opacity=\"0.35\"/>\n<rect x=\"640\" y=\"1030\" width=\"560\" height=\"30\" fill=\"#6a4428\"/>\n<rect x=\"640\" y=\"1030\" width=\"560\" height=\"5\" fill=\"#c48a52\" fill-opacity=\"0.5\"/>\n<rect x=\"620\" y=\"18\" width=\"620\" height=\"14\" rx=\"7\" fill=\"url(#handleG)\"/>\n<circle cx=\"630\" cy=\"25\" r=\"15\" fill=\"url(#hubG)\"/>\n<g id=\"curtain\">\n<path d=\"M1075 20 C1055 300 1100 700 1045 1120 L1220 1120 L1220 20 Z\" fill=\"url(#curtainG)\"/>\n<path d=\"M1110 30 C1100 400 1125 800 1090 1110\" stroke=\"#1a0e07\" stroke-opacity=\"0.5\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M1150 30 C1145 400 1160 800 1140 1110\" stroke=\"#8a5a36\" stroke-opacity=\"0.4\" stroke-width=\"3\" fill=\"none\"/>\n<path d=\"M1085 30 C1068 400 1105 800 1060 1110\" stroke=\"#c48a52\" stroke-opacity=\"0.35\" stroke-width=\"3\" fill=\"none\"/>\n<circle cx=\"1062\" cy=\"40\" r=\"7\" fill=\"url(#hubG)\"/>\n<circle cx=\"1110\" cy=\"40\" r=\"7\" fill=\"url(#hubG)\"/>\n</g>\n<ellipse cx=\"730\" cy=\"830\" rx=\"370\" ry=\"390\" fill=\"url(#wallShadowG)\"/>\n</g>\n\n<g id=\"lampG\" data-depth=\"0.4\">\n<path d=\"M-235 380 L215 380 L520 1240 L-200 1240 Z\" fill=\"url(#coneG)\"/>\n<rect x=\"10\" y=\"380\" width=\"18\" height=\"830\" fill=\"url(#stemG)\"/>\n<circle cx=\"19\" cy=\"720\" r=\"13\" fill=\"url(#hubG)\"/>\n<path d=\"M-75 1238 C-70 1182 110 1182 115 1238 Z\" fill=\"url(#lampBaseG)\"/>\n<ellipse cx=\"20\" cy=\"1238\" rx=\"96\" ry=\"12\" fill=\"url(#lampBaseG)\"/>\n<g id=\"shade\">\n<path d=\"M-150 160 L140 160 L215 380 L-235 380 Z\" fill=\"url(#shadeG)\"/>\n<line x1=\"-60\" y1=\"160\" x2=\"-95\" y2=\"380\" stroke=\"#c06a2a\" stroke-opacity=\"0.3\" stroke-width=\"3\"/>\n<line x1=\"40\" y1=\"160\" x2=\"62\" y2=\"380\" stroke=\"#c06a2a\" stroke-opacity=\"0.3\" stroke-width=\"3\"/>\n<line x1=\"105\" y1=\"160\" x2=\"150\" y2=\"380\" stroke=\"#8a3a10\" stroke-opacity=\"0.35\" stroke-width=\"3\"/>\n<rect x=\"-150\" y=\"156\" width=\"290\" height=\"8\" fill=\"#a8541c\"/>\n<ellipse cx=\"-10\" cy=\"380\" rx=\"225\" ry=\"16\" fill=\"#ffe8b8\"/>\n<ellipse cx=\"-10\" cy=\"384\" rx=\"150\" ry=\"9\" fill=\"#fffaf0\"/>\n</g>\n</g>\n\n<g id=\"stand\" data-depth=\"0.6\">\n<path d=\"M-60 1228 L1140 1228 L1140 1300 L-60 1300 Z\" fill=\"url(#topG)\"/>\n<path d=\"M-60 1228 L1140 1228 L1140 1300 L-60 1300 Z\" fill=\"url(#topLight)\"/>\n<path d=\"M-40 1240 C200 1236 400 1246 620 1240 S900 1234 1120 1242\" stroke=\"#3a1d0c\" stroke-opacity=\"0.3\" stroke-width=\"2\" fill=\"none\"/>\n<path d=\"M-40 1258 C180 1262 380 1252 600 1260 S920 1266 1120 1256\" stroke=\"#3a1d0c\" stroke-opacity=\"0.25\" stroke-width=\"2\" fill=\"none\"/>\n<path d=\"M-40 1280 C220 1276 460 1286 700 1280 S960 1274 1120 1284\" stroke=\"#3a1d0c\" stroke-opacity=\"0.25\" stroke-width=\"2\" fill=\"none\"/>\n<path d=\"M300 1270 C340 1262 380 1268 420 1264\" stroke=\"#d99a5c\" stroke-opacity=\"0.3\" stroke-width=\"2\" fill=\"none\"/>\n<ellipse cx=\"860\" cy=\"1278\" rx=\"34\" ry=\"6\" fill=\"none\" stroke=\"#2a1408\" stroke-opacity=\"0.35\" stroke-width=\"2\"/>\n<rect x=\"-60\" y=\"1300\" width=\"1200\" height=\"40\" fill=\"url(#lipG)\"/>\n<line x1=\"-60\" y1=\"1301.5\" x2=\"1140\" y2=\"1301.5\" stroke=\"#f0b474\" stroke-opacity=\"0.55\" stroke-width=\"3\"/>\n<rect x=\"-60\" y=\"1340\" width=\"1200\" height=\"620\" fill=\"url(#frontG)\"/>\n<rect x=\"-60\" y=\"1340\" width=\"1200\" height=\"24\" fill=\"#000000\" fill-opacity=\"0.35\"/>\n<path d=\"M-40 1420 C200 1430 420 1410 640 1424 S940 1432 1120 1418\" stroke=\"#1a0c05\" stroke-opacity=\"0.25\" stroke-width=\"2\" fill=\"none\"/>\n<rect x=\"70\" y=\"1385\" width=\"940\" height=\"300\" rx=\"8\" fill=\"url(#drawerG)\" stroke=\"#1e0f06\" stroke-width=\"3\"/>\n<path d=\"M74 1681 V1389 H1006\" stroke=\"#c48a52\" stroke-opacity=\"0.35\" stroke-width=\"3\" fill=\"none\"/>\n<rect x=\"70\" y=\"1710\" width=\"940\" height=\"300\" rx=\"8\" fill=\"url(#drawerG)\" stroke=\"#1e0f06\" stroke-width=\"3\"/>\n<path d=\"M74 2000 V1714 H1006\" stroke=\"#c48a52\" stroke-opacity=\"0.35\" stroke-width=\"3\" fill=\"none\"/>\n<ellipse cx=\"540\" cy=\"1535\" rx=\"40\" ry=\"16\" fill=\"#2a1508\"/>\n<circle cx=\"540\" cy=\"1530\" r=\"24\" fill=\"url(#hubG)\"/>\n<circle cx=\"532\" cy=\"1522\" r=\"7\" fill=\"#fff1d0\" fill-opacity=\"0.6\"/>\n<circle cx=\"540\" cy=\"1860\" r=\"24\" fill=\"url(#hubG)\"/>\n<circle cx=\"532\" cy=\"1852\" r=\"7\" fill=\"#fff1d0\" fill-opacity=\"0.6\"/>\n<circle cx=\"110\" cy=\"1400\" r=\"5\" fill=\"url(#hubG)\"/>\n<circle cx=\"970\" cy=\"1400\" r=\"5\" fill=\"url(#hubG)\"/>\n<circle cx=\"110\" cy=\"1670\" r=\"5\" fill=\"url(#hubG)\"/>\n<circle cx=\"970\" cy=\"1670\" r=\"5\" fill=\"url(#hubG)\"/>\n<path d=\"M60 1236 C120 1250 200 1268 230 1296 C248 1314 242 1360 236 1420 C230 1480 242 1560 220 1960\" stroke=\"#1a0e07\" stroke-width=\"7\" fill=\"none\"/>\n<path d=\"M58 1233 C118 1247 198 1265 227 1293 C245 1311 239 1360 233 1420\" stroke=\"#c48a52\" stroke-opacity=\"0.4\" stroke-width=\"2\" fill=\"none\"/>\n<g id=\"glassW\">\n<ellipse cx=\"150\" cy=\"1262\" rx=\"62\" ry=\"8\" fill=\"url(#contactG)\"/>\n<path d=\"M74 1098 L162 1098 L153 1258 L83 1258 Z\" fill=\"url(#glassG)\" stroke=\"#fff3dd\" stroke-opacity=\"0.35\" stroke-width=\"2\"/>\n<path d=\"M77 1152 L159 1152 L153 1256 L83 1256 Z\" fill=\"url(#waterG)\"/>\n<ellipse cx=\"118\" cy=\"1152\" rx=\"41\" ry=\"6\" fill=\"#ffd9a8\" fill-opacity=\"0.45\"/>\n<ellipse cx=\"118\" cy=\"1098\" rx=\"44\" ry=\"7\" fill=\"none\" stroke=\"#fff6e6\" stroke-opacity=\"0.6\" stroke-width=\"2\"/>\n<ellipse cx=\"118\" cy=\"1253\" rx=\"35\" ry=\"5\" fill=\"#ffffff\" fill-opacity=\"0.2\"/>\n<path id=\"waterShine\" d=\"M84 1108 L90 1108 L96 1246 L91 1246 Z\" fill=\"#ffffff\" fill-opacity=\"0.55\"/>\n<ellipse cx=\"128\" cy=\"1266\" rx=\"30\" ry=\"4\" fill=\"#ffc27a\" fill-opacity=\"0.45\"/>\n</g>\n<g id=\"books\">\n<ellipse cx=\"1050\" cy=\"1252\" rx=\"170\" ry=\"10\" fill=\"url(#contactG)\"/>\n<rect x=\"905\" y=\"1200\" width=\"260\" height=\"52\" rx=\"4\" fill=\"url(#bookBG)\"/>\n<rect x=\"912\" y=\"1204\" width=\"6\" height=\"44\" fill=\"#efe0c0\" fill-opacity=\"0.5\"/>\n<line x1=\"935\" y1=\"1202\" x2=\"935\" y2=\"1250\" stroke=\"#d9a45a\" stroke-opacity=\"0.7\" stroke-width=\"3\"/>\n<line x1=\"1135\" y1=\"1202\" x2=\"1135\" y2=\"1250\" stroke=\"#d9a45a\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>\n<line x1=\"960\" y1=\"1226\" x2=\"1100\" y2=\"1226\" stroke=\"#d9a45a\" stroke-opacity=\"0.4\" stroke-width=\"4\"/>\n<path d=\"M930 1160 L945 1148 L1170 1148 L1155 1160 Z\" fill=\"#2a403e\"/>\n<rect x=\"925\" y=\"1160\" width=\"230\" height=\"40\" rx=\"3\" fill=\"url(#bookAG)\"/>\n<line x1=\"950\" y1=\"1162\" x2=\"950\" y2=\"1198\" stroke=\"#d9a45a\" stroke-opacity=\"0.7\" stroke-width=\"3\"/>\n<line x1=\"1130\" y1=\"1162\" x2=\"1130\" y2=\"1198\" stroke=\"#d9a45a\" stroke-opacity=\"0.5\" stroke-width=\"3\"/>\n<path d=\"M1040 1160 L1040 1214 L1048 1206 L1056 1214 L1056 1160 Z\" fill=\"#c0402a\"/>\n<ellipse cx=\"990\" cy=\"1136\" rx=\"34\" ry=\"13\" fill=\"#ffffff\" fill-opacity=\"0.08\" stroke=\"#2a1a10\" stroke-width=\"4\"/>\n<ellipse cx=\"1075\" cy=\"1136\" rx=\"34\" ry=\"13\" fill=\"#ffffff\" fill-opacity=\"0.08\" stroke=\"#2a1a10\" stroke-width=\"4\"/>\n<path d=\"M1024 1134 Q1032 1126 1041 1134\" stroke=\"#2a1a10\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M1109 1134 L1165 1147\" stroke=\"#2a1a10\" stroke-width=\"4\" fill=\"none\"/>\n<line x1=\"972\" y1=\"1131\" x2=\"986\" y2=\"1128\" stroke=\"#fff4dc\" stroke-opacity=\"0.7\" stroke-width=\"2\"/>\n<line x1=\"1057\" y1=\"1131\" x2=\"1071\" y2=\"1128\" stroke=\"#fff4dc\" stroke-opacity=\"0.6\" stroke-width=\"2\"/>\n</g>\n</g>\n\n<g id=\"clock\" data-depth=\"0.62\">\n<ellipse cx=\"610\" cy=\"1256\" rx=\"320\" ry=\"18\" fill=\"url(#contactG)\"/>\n<path d=\"M330 1120 L356 1136 L301 1250 L277 1250 Z\" fill=\"url(#legG)\"/>\n<ellipse cx=\"289\" cy=\"1251\" rx=\"24\" ry=\"9\" fill=\"url(#hubG)\"/>\n<path d=\"M750 1120 L724 1136 L779 1250 L803 1250 Z\" fill=\"url(#legG)\"/>\n<ellipse cx=\"791\" cy=\"1251\" rx=\"24\" ry=\"9\" fill=\"url(#hubG)\"/>\n<path d=\"M410 432 C430 318 650 318 670 432\" stroke=\"url(#handleG)\" stroke-width=\"22\" fill=\"none\"/>\n<path d=\"M418 420 C438 330 642 330 662 420\" stroke=\"#fff0c8\" stroke-opacity=\"0.5\" stroke-width=\"5\" fill=\"none\"/>\n<rect x=\"452\" y=\"470\" width=\"14\" height=\"70\" fill=\"url(#legG)\"/>\n<rect x=\"614\" y=\"470\" width=\"14\" height=\"70\" fill=\"url(#legG)\"/>\n<g id=\"bellL\">\n<circle cx=\"390\" cy=\"540\" r=\"125\" fill=\"url(#bellG)\"/>\n<circle cx=\"390\" cy=\"540\" r=\"119\" fill=\"none\" stroke=\"#3a1c0b\" stroke-opacity=\"0.45\" stroke-width=\"7\"/>\n<ellipse cx=\"363\" cy=\"486\" rx=\"42\" ry=\"40\" fill=\"none\" stroke=\"#fff0c8\" stroke-opacity=\"0.25\" stroke-width=\"3\"/>\n<circle cx=\"363\" cy=\"486\" r=\"13\" fill=\"url(#hubG)\"/>\n<path d=\"M300 470 C320 440 350 430 380 428\" stroke=\"#ffffff\" stroke-opacity=\"0.55\" stroke-width=\"6\" fill=\"none\"/>\n</g>\n<g id=\"bellR\">\n<circle cx=\"690\" cy=\"540\" r=\"125\" fill=\"url(#bellG)\"/>\n<circle cx=\"690\" cy=\"540\" r=\"119\" fill=\"none\" stroke=\"#3a1c0b\" stroke-opacity=\"0.45\" stroke-width=\"7\"/>\n<ellipse cx=\"717\" cy=\"486\" rx=\"42\" ry=\"40\" fill=\"none\" stroke=\"#fff0c8\" stroke-opacity=\"0.2\" stroke-width=\"3\"/>\n<circle cx=\"717\" cy=\"486\" r=\"13\" fill=\"url(#hubG)\"/>\n<path d=\"M640 440 C660 428 690 424 712 428\" stroke=\"#ffffff\" stroke-opacity=\"0.4\" stroke-width=\"5\" fill=\"none\"/>\n</g>\n<g id=\"hammer\">\n<circle cx=\"540\" cy=\"530\" r=\"78\" fill=\"#000000\" fill-opacity=\"0\"/>\n<rect x=\"536\" y=\"458\" width=\"8\" height=\"72\" fill=\"url(#legG)\"/>\n<circle cx=\"540\" cy=\"455\" r=\"17\" fill=\"url(#hubG)\"/>\n<circle cx=\"534\" cy=\"449\" r=\"5\" fill=\"#fff4d6\" fill-opacity=\"0.8\"/>\n</g>\n<circle cx=\"558\" cy=\"846\" r=\"350\" fill=\"#2a160a\"/>\n<circle cx=\"540\" cy=\"840\" r=\"350\" fill=\"url(#caseG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"350\" fill=\"url(#caseShine)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"344\" fill=\"none\" stroke=\"#fff0c8\" stroke-opacity=\"0.25\" stroke-width=\"3\"/>\n<circle cx=\"540\" cy=\"840\" r=\"322\" fill=\"url(#bezelG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"314\" fill=\"none\" stroke=\"#2a1408\" stroke-opacity=\"0.4\" stroke-width=\"2\"/>\n<circle cx=\"304\" cy=\"604\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"299\" y1=\"609\" x2=\"309\" y2=\"599\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"776\" cy=\"604\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"771\" y1=\"609\" x2=\"781\" y2=\"599\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"304\" cy=\"1076\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"299\" y1=\"1071\" x2=\"309\" y2=\"1081\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"776\" cy=\"1076\" r=\"8\" fill=\"url(#hubG)\"/>\n<line x1=\"771\" y1=\"1071\" x2=\"781\" y2=\"1081\" stroke=\"#2a1408\" stroke-width=\"2\"/>\n<circle cx=\"540\" cy=\"840\" r=\"305\" fill=\"#3a1d0b\"/>\n<circle cx=\"540\" cy=\"840\" r=\"300\" fill=\"url(#dialG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"228\" fill=\"none\" stroke=\"#a88a62\" stroke-opacity=\"0.6\" stroke-width=\"2\"/>\n<circle cx=\"540\" cy=\"840\" r=\"277.5\" fill=\"none\" stroke=\"#3a2a1c\" stroke-width=\"14\" stroke-dasharray=\"3.6 25.46\" stroke-dashoffset=\"1.8\"/>\n<g id=\"hole\">\n<path d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"url(#holeG)\"/>\n<g clip-path=\"url(#wedgeClip)\">\n<g id=\"gearBig\">\n<circle cx=\"790\" cy=\"860\" r=\"120\" fill=\"url(#gearG)\" stroke=\"#8a5428\" stroke-width=\"16\" stroke-dasharray=\"12 9\"/>\n<circle cx=\"790\" cy=\"860\" r=\"88\" fill=\"#1e1208\" fill-opacity=\"0.55\" stroke=\"#c49052\" stroke-opacity=\"0.6\" stroke-width=\"4\"/>\n<line x1=\"790\" y1=\"860\" x2=\"790\" y2=\"772\" stroke=\"#b07a3c\" stroke-width=\"12\"/>\n<line x1=\"790\" y1=\"860\" x2=\"728\" y2=\"798\" stroke=\"#b07a3c\" stroke-width=\"12\"/>\n<line x1=\"790\" y1=\"860\" x2=\"702\" y2=\"860\" stroke=\"#b07a3c\" stroke-width=\"12\"/>\n<line x1=\"790\" y1=\"860\" x2=\"852\" y2=\"798\" stroke=\"#b07a3c\" stroke-width=\"12\"/>\n</g>\n<g id=\"gearSmall\">\n<circle cx=\"672\" cy=\"800\" r=\"40\" fill=\"url(#gearG)\" stroke=\"#9a6430\" stroke-width=\"10\" stroke-dasharray=\"8 6\"/>\n<circle cx=\"672\" cy=\"800\" r=\"12\" fill=\"#1a0e06\"/>\n<circle cx=\"672\" cy=\"800\" r=\"5\" fill=\"#c0283a\"/>\n</g>\n<g id=\"balance\">\n<circle cx=\"762\" cy=\"742\" r=\"28\" fill=\"none\" stroke=\"#e2b06a\" stroke-width=\"5\"/>\n<line x1=\"734\" y1=\"742\" x2=\"790\" y2=\"742\" stroke=\"#e2b06a\" stroke-width=\"3\"/>\n<path d=\"M762 742 m-4 0 a4 4 0 1 1 8 0 a8 8 0 1 1 -16 0 a12 12 0 1 1 24 0\" stroke=\"#f4d49a\" stroke-width=\"1.5\" fill=\"none\"/>\n<circle cx=\"762\" cy=\"742\" r=\"5\" fill=\"#c0283a\"/>\n</g>\n<circle cx=\"818\" cy=\"790\" r=\"4\" fill=\"#c0283a\"/>\n<path d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"none\" stroke=\"#000000\" stroke-opacity=\"0.5\" stroke-width=\"16\"/>\n</g>\n</g>\n<g id=\"wedge\">\n<path d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"url(#dialG)\"/>\n<path id=\"wedgeTint\" d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"url(#tintG)\" fill-opacity=\"0.6\"/>\n<circle cx=\"540\" cy=\"840\" r=\"228\" fill=\"none\" stroke=\"#a88a62\" stroke-opacity=\"0.6\" stroke-width=\"2\" clip-path=\"url(#wedgeClip)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"277.5\" fill=\"none\" stroke=\"#3a2a1c\" stroke-width=\"14\" stroke-dasharray=\"3.6 25.46\" stroke-dashoffset=\"1.8\" clip-path=\"url(#wedgeClip)\"/>\n<path id=\"hourArc\" d=\"M800.2 707.4 A292 292 0 0 1 831.6 824.7\" stroke=\"#ff9d4d\" stroke-width=\"9\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"none\" stroke=\"#fff8ea\" stroke-opacity=\"0.4\" stroke-width=\"2\"/>\n</g>\n<path id=\"crack\" d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"none\" stroke=\"#1e130b\" stroke-width=\"3\"/>\n<path id=\"holeEdge\" d=\"M602.4 808.2 L807.3 703.8 A300 300 0 0 1 839.6 824.3 L609.9 836.3 A70 70 0 0 0 602.4 808.2 Z\" fill=\"none\" stroke=\"#ff9d4d\" stroke-opacity=\"0.85\" stroke-width=\"3\"/>\n<path d=\"M540 555V600 M682.5 593.2L660 632.2 M786.8 697.5L747.8 720 M825 840H780 M786.8 982.5L747.8 960 M682.5 1086.8L660 1047.8 M540 1125V1080 M397.5 1086.8L420 1047.8 M293.2 982.5L332.2 960 M255 840H300 M293.2 697.5L332.2 720 M397.5 593.2L420 632.2\" stroke=\"#2e2014\" stroke-width=\"13\" fill=\"none\"/>\n<path d=\"M533 555V600 M547 555V600\" stroke=\"#2e2014\" stroke-width=\"8\" fill=\"none\"/>\n<g id=\"hourHand\">\n<circle cx=\"540\" cy=\"840\" r=\"180\" fill=\"#000000\" fill-opacity=\"0\"/>\n<path d=\"M530 872 L533 762 C512 744 516 714 540 674 C564 714 568 744 547 762 L550 872 Z\" fill=\"#2b1b10\"/>\n<path d=\"M540 694 C556 718 555 740 542 752 L538 752 C525 740 524 718 540 694 Z\" fill=\"url(#lumeG)\"/>\n<rect x=\"537\" y=\"762\" width=\"6\" height=\"56\" fill=\"url(#lumeG)\"/>\n</g>\n<g id=\"minuteHand\">\n<circle cx=\"540\" cy=\"840\" r=\"266\" fill=\"#000000\" fill-opacity=\"0\"/>\n<path d=\"M535 878 L536 640 L540 576 L544 640 L545 878 Z\" fill=\"#2b1b10\"/>\n<rect x=\"538.2\" y=\"645\" width=\"3.6\" height=\"170\" fill=\"url(#lumeG)\"/>\n</g>\n<g id=\"secondHand\">\n<circle cx=\"540\" cy=\"840\" r=\"272\" fill=\"#000000\" fill-opacity=\"0\"/>\n<rect x=\"538.5\" y=\"572\" width=\"3\" height=\"330\" fill=\"#b23a1a\"/>\n<circle cx=\"540\" cy=\"884\" r=\"10\" fill=\"#b23a1a\"/>\n</g>\n<circle cx=\"540\" cy=\"840\" r=\"24\" fill=\"url(#hubG)\"/>\n<circle cx=\"540\" cy=\"840\" r=\"8\" fill=\"#2a170a\"/>\n<circle cx=\"533\" cy=\"833\" r=\"5\" fill=\"#fff2d2\" fill-opacity=\"0.7\"/>\n<path d=\"M330 660 C400 570 520 535 625 548 C520 575 420 620 362 710 Z\" fill=\"url(#reflG)\"/>\n<ellipse cx=\"385\" cy=\"640\" rx=\"26\" ry=\"10\" fill=\"#ffffff\" fill-opacity=\"0.35\"/>\n<path d=\"M235.2 813.3 A306 306 0 0 1 410.7 562.7\" stroke=\"#fff7e2\" stroke-opacity=\"0.5\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M700 1110 A306 306 0 0 0 820 990\" stroke=\"#fff7e2\" stroke-opacity=\"0.2\" stroke-width=\"3\" fill=\"none\"/>\n<g clip-path=\"url(#dialClip)\">\n<polygon id=\"glint\" points=\"380,500 440,500 330,1180 270,1180\" fill=\"url(#glintG)\"/>\n</g>\n</g>\n\n<g id=\"fg\" data-depth=\"1\">\n<path d=\"M700 1960 C740 1780 880 1660 1160 1615 L1180 1960 Z\" fill=\"url(#sheetG)\"/>\n<path d=\"M820 1960 C850 1840 940 1740 1160 1700\" stroke=\"#8a6a48\" stroke-opacity=\"0.45\" stroke-width=\"5\" fill=\"none\"/>\n<path d=\"M940 1960 C960 1880 1030 1810 1160 1790\" stroke=\"#8a6a48\" stroke-opacity=\"0.4\" stroke-width=\"4\" fill=\"none\"/>\n<path d=\"M760 1960 C790 1800 900 1700 1160 1660\" stroke=\"#fff4dc\" stroke-opacity=\"0.4\" stroke-width=\"2\" stroke-dasharray=\"10 8\" fill=\"none\"/>\n<path d=\"M726 1900 C760 1760 880 1670 1060 1638\" stroke=\"#ffffff\" stroke-opacity=\"0.35\" stroke-width=\"4\" fill=\"none\"/>\n</g>\n</svg>",
+      "moves": [
+        {
+          "id": "lampGlow",
+          "prop": "opacity",
+          "from": 0.5,
+          "to": 1,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 700,
+          "ease": "out"
+        },
+        {
+          "id": "secondHand",
+          "prop": "rotate",
+          "from": -30,
+          "to": 0,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 4000,
+          "ease": "linear"
+        },
+        {
+          "id": "secondHand",
+          "prop": "rotate",
+          "from": 0,
+          "to": 20,
+          "on": "jump",
+          "delayMs": 0,
+          "forMs": 3300,
+          "ease": "linear"
+        },
+        {
+          "id": "glint",
+          "prop": "x",
+          "from": -250,
+          "to": 560,
+          "on": "America",
+          "delayMs": 0,
+          "forMs": 1100,
+          "ease": "inout"
+        },
+        {
+          "id": "litWin",
+          "prop": "opacity",
+          "from": 1,
+          "to": 0.05,
+          "on": "Sunday",
+          "delayMs": 0,
+          "forMs": 250,
+          "ease": "out"
+        },
+        {
+          "id": "hourArc",
+          "prop": "draw",
+          "from": 0,
+          "to": 1,
+          "on": "two",
+          "delayMs": -100,
+          "forMs": 600,
+          "ease": "inout"
+        },
+        {
+          "id": "wedgeTint",
+          "prop": "opacity",
+          "from": 0,
+          "to": 1,
+          "on": "two",
+          "delayMs": 100,
+          "forMs": 600,
+          "ease": "out"
+        },
+        {
+          "id": "hourHand",
+          "prop": "rotate",
+          "from": 60,
+          "to": 57,
+          "on": "jump",
+          "delayMs": -220,
+          "forMs": 180,
+          "ease": "out"
+        },
+        {
+          "id": "hourHand",
+          "prop": "rotate",
+          "from": 57,
+          "to": 90,
+          "on": "jump",
+          "delayMs": 0,
+          "forMs": 280,
+          "ease": "bounce"
+        },
+        {
+          "id": "minuteHand",
+          "prop": "rotate",
+          "from": -2,
+          "to": 0,
+          "on": "jump",
+          "delayMs": -60,
+          "forMs": 120,
+          "ease": "out"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": 0,
+          "to": 34,
+          "on": "jump",
+          "delayMs": 20,
+          "forMs": 70,
+          "ease": "out"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": 34,
+          "to": -34,
+          "on": "jump",
+          "delayMs": 90,
+          "forMs": 90,
+          "ease": "inout"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": -34,
+          "to": 30,
+          "on": "jump",
+          "delayMs": 180,
+          "forMs": 90,
+          "ease": "inout"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": 30,
+          "to": -20,
+          "on": "jump",
+          "delayMs": 270,
+          "forMs": 90,
+          "ease": "inout"
+        },
+        {
+          "id": "hammer",
+          "prop": "rotate",
+          "from": -20,
+          "to": 0,
+          "on": "jump",
+          "delayMs": 360,
+          "forMs": 160,
+          "ease": "out"
+        },
+        {
+          "id": "bellL",
+          "prop": "x",
+          "from": 0,
+          "to": -7,
+          "on": "jump",
+          "delayMs": 180,
+          "forMs": 60,
+          "ease": "out"
+        },
+        {
+          "id": "bellL",
+          "prop": "x",
+          "from": -7,
+          "to": 4,
+          "on": "jump",
+          "delayMs": 240,
+          "forMs": 120,
+          "ease": "inout"
+        },
+        {
+          "id": "bellL",
+          "prop": "x",
+          "from": 4,
+          "to": 0,
+          "on": "jump",
+          "delayMs": 360,
+          "forMs": 200,
+          "ease": "out"
+        },
+        {
+          "id": "bellR",
+          "prop": "x",
+          "from": 0,
+          "to": 7,
+          "on": "jump",
+          "delayMs": 90,
+          "forMs": 60,
+          "ease": "out"
+        },
+        {
+          "id": "bellR",
+          "prop": "x",
+          "from": 7,
+          "to": -4,
+          "on": "jump",
+          "delayMs": 150,
+          "forMs": 120,
+          "ease": "inout"
+        },
+        {
+          "id": "bellR",
+          "prop": "x",
+          "from": -4,
+          "to": 0,
+          "on": "jump",
+          "delayMs": 270,
+          "forMs": 220,
+          "ease": "out"
+        },
+        {
+          "id": "crack",
+          "prop": "draw",
+          "from": 0,
+          "to": 1,
+          "on": "three",
+          "delayMs": -150,
+          "forMs": 300,
+          "ease": "out"
+        },
+        {
+          "id": "wedge",
+          "prop": "rotate",
+          "from": 0,
+          "to": 3,
+          "on": "three",
+          "delayMs": 120,
+          "forMs": 220,
+          "ease": "bounce"
+        },
+        {
+          "id": "wedge",
+          "prop": "y",
+          "from": 0,
+          "to": 8,
+          "on": "three",
+          "delayMs": 120,
+          "forMs": 220,
+          "ease": "bounce"
+        },
+        {
+          "id": "wedge",
+          "prop": "y",
+          "from": 8,
+          "to": 1300,
+          "on": "whole",
+          "delayMs": 0,
+          "forMs": 950,
+          "ease": "in"
+        },
+        {
+          "id": "wedge",
+          "prop": "rotate",
+          "from": 3,
+          "to": 38,
+          "on": "whole",
+          "delayMs": 0,
+          "forMs": 950,
+          "ease": "in"
+        },
+        {
+          "id": "wedge",
+          "prop": "opacity",
+          "from": 1,
+          "to": 0,
+          "on": "gone",
+          "delayMs": 0,
+          "forMs": 300,
+          "ease": "in"
+        },
+        {
+          "id": "holeEdge",
+          "prop": "opacity",
+          "from": 0,
+          "to": 1,
+          "on": "whole",
+          "delayMs": 200,
+          "forMs": 700,
+          "ease": "out"
+        },
+        {
+          "id": "gearBig",
+          "prop": "rotate",
+          "from": 0,
+          "to": -14,
+          "on": "whole",
+          "delayMs": 0,
+          "forMs": 1600,
+          "ease": "out"
+        },
+        {
+          "id": "gearSmall",
+          "prop": "rotate",
+          "from": 0,
+          "to": 40,
+          "on": "whole",
+          "delayMs": 0,
+          "forMs": 1600,
+          "ease": "out"
+        }
+      ],
+      "loops": [
+        {
+          "id": "lampGlow",
+          "prop": "opacity",
+          "amount": 0.06,
+          "everyMs": 2400
+        },
+        { "id": "curtain", "prop": "x", "amount": 6, "everyMs": 4200 },
+        { "id": "star1", "prop": "opacity", "amount": 0.6, "everyMs": 1300 },
+        { "id": "star2", "prop": "opacity", "amount": 0.5, "everyMs": 1700 },
+        { "id": "star3", "prop": "opacity", "amount": 0.6, "everyMs": 2100 },
+        {
+          "id": "waterShine",
+          "prop": "opacity",
+          "amount": 0.3,
+          "everyMs": 1600
+        },
+        { "id": "balance", "prop": "rotate", "amount": 70, "everyMs": 600 },
+        { "id": "hourArc", "prop": "opacity", "amount": 0.25, "everyMs": 900 },
+        { "id": "holeEdge", "prop": "opacity", "amount": 0.2, "everyMs": 1100 },
+        { "id": "fg", "prop": "y", "amount": 4, "everyMs": 5200 }
+      ],
+      "finish": [
+        { "id": "clock", "kind": "shadow", "amount": 26 },
+        { "id": "shade", "kind": "glow", "amount": 50 },
+        { "id": "hourHand", "kind": "glow", "amount": 12 },
+        { "id": "minuteHand", "kind": "glow", "amount": 6 },
+        { "id": "wedgeTint", "kind": "glow", "amount": 24 },
+        { "id": "hourArc", "kind": "glow", "amount": 16 },
+        { "id": "holeEdge", "kind": "glow", "amount": 20 },
+        { "id": "wedge", "kind": "shadow", "amount": 18 },
+        { "id": "books", "kind": "shadow", "amount": 12 },
+        { "id": "glassW", "kind": "shadow", "amount": 8 },
+        { "id": "fg", "kind": "soft", "amount": 7 },
+        { "id": "bg", "kind": "soft", "amount": 2 }
+      ],
+      "particles": [
+        {
+          "kind": "dust",
+          "x": 0,
+          "y": 380,
+          "width": 600,
+          "height": 820,
+          "colour": "#ffd7a0",
+          "count": 26,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 7300
+        },
+        {
+          "kind": "sparks",
+          "x": 470,
+          "y": 420,
+          "width": 140,
+          "height": 70,
+          "colour": "#ffd59a",
+          "count": 16,
+          "on": "jump",
+          "delayMs": 30,
+          "forMs": 450
+        },
+        {
+          "kind": "sparks",
+          "x": 600,
+          "y": 700,
+          "width": 240,
+          "height": 140,
+          "colour": "#ffe2b8",
+          "count": 12,
+          "on": "three",
+          "delayMs": -100,
+          "forMs": 350
+        },
+        {
+          "kind": "drips",
+          "x": 610,
+          "y": 740,
+          "width": 220,
+          "height": 90,
+          "colour": "#e9cfa6",
+          "count": 20,
+          "on": "whole",
+          "delayMs": 50,
+          "forMs": 1100
+        },
+        {
+          "kind": "smoke",
+          "x": 640,
+          "y": 720,
+          "width": 180,
+          "height": 110,
+          "colour": "#5a3a22",
+          "count": 8,
+          "on": "gone",
+          "delayMs": 0,
+          "forMs": 700
+        }
+      ],
+      "words": [],
+      "camera": [
+        {
+          "x": 540,
+          "y": 900,
+          "zoom": 1,
+          "shake": 0,
+          "on": null,
+          "delayMs": 0,
+          "forMs": 0
+        },
+        {
+          "x": 560,
+          "y": 870,
+          "zoom": 1.12,
+          "shake": 0,
+          "on": null,
+          "delayMs": 100,
+          "forMs": 1500
+        },
+        {
+          "x": 600,
+          "y": 840,
+          "zoom": 1.22,
+          "shake": 0,
+          "on": "Sunday",
+          "delayMs": 0,
+          "forMs": 1200
+        },
+        {
+          "x": 660,
+          "y": 800,
+          "zoom": 1.38,
+          "shake": 0,
+          "on": "two",
+          "delayMs": 0,
+          "forMs": 900
+        },
+        {
+          "x": 660,
+          "y": 800,
+          "zoom": 1.45,
+          "shake": 14,
+          "on": "jump",
+          "delayMs": 0,
+          "forMs": 250
+        },
+        {
+          "x": 680,
+          "y": 790,
+          "zoom": 1.5,
+          "shake": 8,
+          "on": "three",
+          "delayMs": -100,
+          "forMs": 220
+        },
+        {
+          "x": 680,
+          "y": 880,
+          "zoom": 1.3,
+          "shake": 0,
+          "on": "whole",
+          "delayMs": 0,
+          "forMs": 700
+        },
+        {
+          "x": 560,
+          "y": 860,
+          "zoom": 1.1,
+          "shake": 0,
+          "on": "gone",
+          "delayMs": 0,
+          "forMs": 900
+        }
+      ]
+    }
+  ]
+}

@@ -214,6 +214,15 @@ agent is taught them (V12-25 and the parts after it).
 - **FR-SB-5** MUST: show the research's real pictures, clips and pages
   (FR-RS-2) first, and only those. The Studio writes their source on screen
   for as long as they show; no agent can leave it out.
+- **FR-SB-6** MUST: when no picture and no scene can show a line, let the agent
+  make a **drawing** for it, as data, never as code (ADR-M14). At most two in
+  a video.
+  - Only known shapes and colours get through. Every number in it is in the
+    script, and text too small for a phone never shows.
+  - The agent gets the research's facts. It then looks at pictures of its own
+    drawing and corrects it once.
+  - The plan names the scene that takes its place. A drawing that fails, for
+    whatever reason, is replaced by it, and the video goes on.
 
 ### 3.7 Voice — Release v1
 

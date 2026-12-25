@@ -309,6 +309,22 @@ Every scene exports:
   - `ending@1` takes a keyword only in its `keyword` style (FR-SC-5).
   - With a look, `Stage` (terminal, logo, code) draws its content larger, under
     the same slow camera. Without one, nothing changes.
+- **Drawings (V12-27, FR-SB-6, [ADR-M14](adr/0014-drawings-are-data.md)):**
+  `drawing@1`, a draft too.
+  - `svg.ts` in the schema is the only reader of an agent's SVG; `drawing.ts`
+    holds the shape and `checkDrawing`. The scene's props refuse a drawing
+    that has anything left to refuse.
+  - `drawing-player.tsx` plays the nodes: planes under one camera, moves on
+    spoken words, loops, finishes, particles. Every number is kept in bounds.
+  - A scene with `agentProps` shows agents those instead of its full props:
+    here the brief and the scene that takes its place. `planIssues` checks
+    that scene like any other.
+  - `apps/worker/src/drawing.ts` makes them after the plan is valid:
+    `withDrawings` runs the agent, checks, renders twelve stills
+    (`remotionStills`, one browser), runs the correction with that sheet,
+    and checks again against `DRAWING_BAR`. The word times are guesses from
+    the script then, since the voice comes later (ADR-M10). The worker's log
+    says how each one went and how long it took.
 - An agent gets the catalogue `{key@version, description, propsSchema as JSON Schema}`,
   never the source code, and only the latest version of each scene. Older
   versions stay in the library so the videos that use them still render
@@ -514,7 +530,7 @@ Every scene exports:
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                                                                                                                                             | Brief, with source URLs                                                                      |
 | `script`            | AgentRunner, no tools, with the families of `stories.ts` (story shapes, hooks, endings) and what the channel's last videos used. The Studio reads that memory from their latest scripts when the job starts, not when it is queued, so scripts queued together differ too (PRD FR-SC-4). The CTA keyword is used only for an `offer` ending, which needs the owner's comment (FR-SC-5) | Script plus 2–3 hooks, with its story, the kind of each hook and its ending                  |
-| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md                                                                                                                                                                                                                                                                                                                                     | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
+| `storyboard`        | AgentRunner, with the scene catalogue and STYLE.md; then two runs for each drawing the plan asks for (FR-SB-6)                                                                                                                                                                                                                                                                         | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
 | `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b)                                                                                                                   | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
 | `final`             | `@remotion/renderer` renderMedia, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                        | MP4 asset                                                                                    |
 | `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                             | Zip asset                                                                                    |

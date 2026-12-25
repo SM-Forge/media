@@ -8,6 +8,8 @@ import {
   shownBy,
   spokenWords,
 } from "./cues.js";
+import { DrawingRequest, isDrawing, MAX_DRAWINGS } from "./drawing.js";
+import { BrandKit } from "./channel.js";
 import { LookName, MAX_SAME_SIDE, Side } from "./looks.js";
 import { ScriptOutput } from "./steps.js";
 import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
@@ -82,6 +84,10 @@ export const StoryboardInput = z.strictObject({
   presenter: z.boolean().default(false),
   /** The research's pictures, clips and pages: the only ones a scene may show (V12-25). */
   visuals: z.array(Visual).default([]),
+  /** The research's facts, so that a drawing is true (V12-27, FR-SB-6). */
+  facts: z.array(z.string()).default([]),
+  /** The channel's colours and fonts, for the pictures an agent checks its drawing on. */
+  brandKit: BrandKit.optional(),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 
@@ -195,7 +201,11 @@ export function planIssues(
           .join("; ")}`,
       });
   });
-  issues.push(...timingIssues(plan, input.script), ...lookIssues(plan));
+  issues.push(
+    ...timingIssues(plan, input.script),
+    ...lookIssues(plan),
+    ...drawingIssues(plan, resolve),
+  );
   plan.scenes.forEach((s, i) => {
     for (const id of shownBy(s.props))
       if (!input.visuals?.some((v) => v.assetId === id))
@@ -247,6 +257,75 @@ export function sceneWordStarts(
   });
 }
 
+/** The words spoken while a scene is on screen, as far as the plan says. */
+export function wordsDuring(
+  plan: Pick<StoryboardPlan, "scenes">,
+  script: ScriptOutput,
+  scene: number,
+): string[] {
+  const starts = sceneWordStarts(plan.scenes, script);
+  const { section } = plan.scenes[scene]!;
+  const until = plan.scenes.findIndex(
+    (n, k) => k > scene && n.section === section && (starts[k] ?? -1) >= 0,
+  );
+  return spokenWords(script.sections[section]?.text ?? "").slice(
+    Math.max(0, starts[scene] ?? 0),
+    until < 0 ? undefined : starts[until]!,
+  );
+}
+
+/** V12-27: few drawings, each with a scene of the library that can take its place (FR-SB-6). */
+function drawingIssues(
+  plan: StoryboardPlan,
+  resolve?: SceneResolver,
+): PlanIssue[] {
+  const drawings = plan.scenes.flatMap((s, i) =>
+    isDrawing(s.scene) ? [{ s, at: ["plan", "scenes", i, "props"] }] : [],
+  );
+  const issues: PlanIssue[] =
+    drawings.length > MAX_DRAWINGS
+      ? [
+          {
+            path: ["plan", "scenes"],
+            message: `${drawings.length} drawings: a video has at most ${MAX_DRAWINGS}`,
+          },
+        ]
+      : [];
+  if (resolve)
+    for (const { s, at } of drawings) {
+      const props = s.props as Partial<DrawingRequest> & { drawing?: unknown };
+      const asked = DrawingRequest.safeParse({
+        brief: props.brief,
+        instead: props.instead,
+      }).data;
+      if (!asked) continue; // its props are already named as wrong
+      const { instead } = asked;
+      if (!instead) {
+        if (!props.drawing)
+          issues.push({
+            path: [...at, "instead"],
+            message: `scene ${s.id}: name the scene that is shown if the drawing fails`,
+          });
+        continue;
+      }
+      const def = resolve(instead.scene);
+      const wrong =
+        !def || isDrawing(instead.scene) || def.requires
+          ? "is not a scene that can take its place"
+          : def.propsSchema.safeParse(instead.props).success
+            ? s.durationMs < def.minMs || s.durationMs > def.maxMs
+              ? `cannot last ${s.durationMs} ms (${def.minMs}–${def.maxMs} ms)`
+              : undefined
+            : "has props that are not valid";
+      if (wrong)
+        issues.push({
+          path: [...at, "instead"],
+          message: `scene ${s.id}: ${instead.scene}, shown if the drawing fails, ${wrong}`,
+        });
+    }
+  return issues;
+}
+
 /** The words a scene waits for are spoken while it is on screen. */
 function timingIssues(plan: StoryboardPlan, script: ScriptOutput): PlanIssue[] {
   const starts = sceneWordStarts(plan.scenes, script);
@@ -262,13 +341,7 @@ function timingIssues(plan: StoryboardPlan, script: ScriptOutput): PlanIssue[] {
           message: `scene ${s.id} starts on "${s.from}", which is not spoken in section ${s.section} after the scene before it: use the script's exact words`,
         },
       ];
-    const until = plan.scenes.findIndex(
-      (n, k) => k > i && n.section === s.section && (starts[k] ?? -1) >= 0,
-    );
-    const words = spokenWords(text).slice(
-      from ?? 0,
-      until < 0 ? undefined : starts[until]!,
-    );
+    const words = wordsDuring(plan, script, i);
     return propsNamed(s.props, "on")
       .filter((cue) => findCue(words, cue) < 0)
       .map((cue) => ({

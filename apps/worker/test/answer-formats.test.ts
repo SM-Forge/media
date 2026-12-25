@@ -1,6 +1,7 @@
 import { cliJsonSchema } from "@media/agents";
 import { catalogueForAgent, resolveScene } from "@media/scenes";
 import {
+  Drawing,
   publishTextsFor,
   researchBriefFor,
   scriptOutputFor,
@@ -57,6 +58,7 @@ beforeAll(async () => {
     avatar: false,
     presenter: false,
     visuals: [],
+    facts: [],
     comment: null,
   };
 });
@@ -79,6 +81,7 @@ describe("every agent job's answer format is one Codex takes", () => {
     ],
     ["topic scan", () => trendPicksFor(3)],
     ["STYLE.md", () => StyleAnswer],
+    ["a drawing", () => Drawing],
   ])("%s", (_, schema) => {
     const json = cliJsonSchema(schema());
     expect(json.type).toBe("object");

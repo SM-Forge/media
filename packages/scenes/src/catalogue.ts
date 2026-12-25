@@ -22,6 +22,7 @@ import { terminal } from "./scenes/terminal.js";
 import { titleCard } from "./scenes/title-card.js";
 import { appScreen } from "./scenes/app-screen.js";
 import { beforeAfter } from "./scenes/before-after.js";
+import { drawing } from "./scenes/drawing.js";
 import { chain } from "./scenes/chain.js";
 import { conversation } from "./scenes/conversation.js";
 import { crowd } from "./scenes/crowd.js";
@@ -71,6 +72,7 @@ export const SCENES: readonly SceneDefinition[] = [
   chain,
   grid,
   beforeAfter,
+  drawing,
   versus,
   steps,
   labels,
@@ -138,7 +140,7 @@ export function catalogueForAgent(
         description: s.description,
         minMs: s.minMs,
         maxMs: s.maxMs,
-        props: z.toJSONSchema(s.propsSchema, {
+        props: z.toJSONSchema(s.agentProps ?? s.propsSchema, {
           io: "input",
           unrepresentable: "any",
         }),

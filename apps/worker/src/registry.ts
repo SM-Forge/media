@@ -1,4 +1,5 @@
 import type { Runners } from "./agent.js";
+import type { DrawingTools } from "./drawing.js";
 import type { HandlerRegistry } from "./handlers.js";
 import { researchHandler } from "./research.js";
 import { scriptHandler } from "./script.js";
@@ -20,11 +21,12 @@ export function createHandlers(
   still?: Still,
   trends?: TrendDeps,
   visuals?: VisualTools,
+  drawing?: DrawingTools,
 ): HandlerRegistry {
   return {
     research: researchHandler(runners, visuals),
     script: scriptHandler(runners),
-    storyboard: storyboardHandler(runners),
+    storyboard: storyboardHandler(runners, drawing),
     ...(voice
       ? {
           voice: voiceHandler(voice),

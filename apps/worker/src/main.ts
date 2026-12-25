@@ -5,7 +5,12 @@ import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
 import { createHandlers } from "./registry.js";
-import { chromePath, remotionRender, remotionStill } from "./render.js";
+import {
+  chromePath,
+  remotionRender,
+  remotionStill,
+  remotionStills,
+} from "./render.js";
 import { selfUpdate } from "./self-update.js";
 import { parseStyleArgs, runStyleCommand } from "./style/command.js";
 import { StudioClient } from "./studio-client.js";
@@ -63,6 +68,12 @@ const worker = new Worker(
           exec: execProcess,
           web: new PublicWeb(),
           photograph: photographer(withChrome(chromePath)),
+        },
+        {
+          exec: execProcess,
+          stills: remotionStills,
+          say: (report) =>
+            jsonLog(report.drawn ? "info" : "warn", "drawing", { ...report }),
         },
       ),
   jsonLog,

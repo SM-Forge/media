@@ -1,0 +1,380 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  ClaudeCliRunner,
+  type AgentRunner,
+  type AgentTask,
+  type Exec,
+} from "@media/agents";
+import { DEFAULT_BRAND_KIT, resolveScene } from "@media/scenes";
+import {
+  StoryboardInput,
+  StoryboardOutput,
+  storyboardOutputFor,
+  type Drawing,
+  type DrawingRequest,
+} from "@media/schema";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
+import {
+  correctionPrompt,
+  drawingPrompt,
+  figuresOf,
+  guessedWords,
+  JobFailure,
+  storyboardHandler,
+  withDrawings,
+  type DrawingReport,
+  type DrawingTools,
+  type JobContext,
+  type StillsRequest,
+  type StudioClient,
+} from "../src/index.js";
+import { claudeReplay, fixture } from "./helpers.js";
+
+// V12-27 (FR-SB-6): the agent draws, looks at its own drawing and corrects it
+// once; whatever goes wrong, the scene planned instead takes its place.
+
+let input: StoryboardInput;
+let workdir: string;
+let planned: StoryboardOutput;
+const AT = 1;
+
+beforeAll(async () => {
+  input = StoryboardInput.parse({
+    channelId: "6f1c1b7e-0000-4000-8000-0000000000c1",
+    language: "en",
+    script: await fixture("script/en-script"),
+    styleMd: "",
+    captionStyle: "pop",
+    agentOrder: ["claude-cli"],
+    comment: null,
+    facts: ["The lock has five pins."],
+    brandKit: DEFAULT_BRAND_KIT,
+  });
+  workdir = await mkdtemp(join(tmpdir(), "drawing-job-"));
+});
+afterAll(() => rm(workdir, { recursive: true, force: true }));
+
+const BRIEF = "The inside of a lock while its key turns";
+beforeEach(async () => {
+  planned = StoryboardOutput.parse(await fixture("storyboard/plan"));
+  const scene = planned.plan.scenes[AT]!;
+  const instead = { scene: scene.scene, props: scene.props };
+  Object.assign(scene, {
+    scene: "drawing@1",
+    durationMs: 4000,
+    props: { brief: BRIEF, instead } satisfies DrawingRequest,
+  });
+});
+
+const drawing = (over: Partial<Drawing> = {}, shapes = 60): Drawing => ({
+  idea: "A lock.",
+  ground: "look",
+  light: "#ffffff",
+  svg: `<svg viewBox="0 0 1080 1920"><g id="key">${'<rect width="9" height="9" fill="#cccccc"/>'.repeat(shapes)}</g></svg>`,
+  moves: [0, 1000, 2000, 3000].map((delayMs) => ({
+    id: "key",
+    prop: "x",
+    from: 0,
+    to: 90,
+    on: null,
+    delayMs,
+    forMs: 500,
+    ease: "out",
+  })),
+  loops: [],
+  finish: [],
+  particles: [],
+  words: [],
+  camera: [],
+  ...over,
+});
+
+type Answer = Drawing | "limit" | Error;
+/** An agent that gives these answers, one after the other. */
+function artist(...answers: Answer[]) {
+  const tasks: AgentTask<unknown>[] = [];
+  const runner: AgentRunner = {
+    id: "claude-cli",
+    run: async (task) => {
+      tasks.push(task as AgentTask<unknown>);
+      const answer = answers[tasks.length - 1];
+      if (answer instanceof Error) throw answer;
+      if (answer === "limit")
+        return { ok: false, reason: "usage_limit", agent: "claude-cli" };
+      const output = task.outputSchema.parse(answer);
+      return { ok: true, output, agent: "claude-cli", durationMs: 1 };
+    },
+  };
+  return { runners: { "claude-cli": runner }, tasks };
+}
+
+function studio(over: Partial<DrawingTools> = {}) {
+  const pictures: StillsRequest[] = [];
+  const tiles: string[][] = [];
+  const said: DrawingReport[] = [];
+  const exec: Exec = async (r) => {
+    tiles.push([r.cwd!, ...r.args]);
+    return { code: 0, stdout: "", stderr: "", timedOut: false, durationMs: 1 };
+  };
+  const tools: DrawingTools = {
+    exec,
+    stills: async (r) => void pictures.push(r),
+    say: (r) => said.push(r),
+    ...over,
+  };
+  return { tools, pictures, tiles, said };
+}
+const context = (signal = new AbortController().signal): JobContext => ({
+  workdir,
+  runtime: "linux-cpu",
+  signal,
+  report: () => {},
+  studio: {} as StudioClient,
+});
+const make = (
+  a: ReturnType<typeof artist>,
+  s = studio(),
+  signal?: AbortSignal,
+) => withDrawings(a.runners, input, planned.plan, context(signal), s.tools);
+
+/** The scene planned instead stands in the drawing's place. */
+const replaced = () => {
+  const s = planned.plan.scenes[AT]!;
+  return { ...s, ...(s.props as DrawingRequest).instead! };
+};
+
+describe("a drawing", () => {
+  test("is drawn, looked at, corrected, and goes in the plan", async () => {
+    const better = drawing({ idea: "A better lock." });
+    const a = artist(drawing({ moves: [] }), better);
+    const s = studio();
+    const plan = await make(a, s);
+    expect(plan.scenes[AT]!.props).toEqual({
+      brief: BRIEF,
+      instead: null,
+      drawing: better,
+    });
+    expect(plan.scenes[0]).toEqual(planned.plan.scenes[0]);
+    expect(
+      storyboardOutputFor(input, resolveScene).safeParse({ ...planned, plan })
+        .error,
+    ).toBeUndefined();
+    expect(s.said).toEqual([
+      {
+        scene: planned.plan.scenes[AT]!.id,
+        drawn: true,
+        seconds: expect.any(Number),
+      },
+    ]);
+
+    const [first, second] = a.tasks;
+    expect(a.tasks).toHaveLength(2);
+    expect(first!.images).toBeUndefined();
+    expect(first!.web).toBeUndefined();
+    expect(first!.prompt).toContain(BRIEF);
+    expect(first!.prompt).toContain("- The lock has five pins.");
+    // It sees its own drawing, and hears that nothing moved in it.
+    const sheet = second!.images![0]!;
+    expect(sheet.startsWith(workdir)).toBe(true);
+    expect(second!.prompt).toContain(sheet);
+    expect(second!.prompt).toContain("Nothing new starts for too long");
+    // Twelve moments, the way the video shows them, then once more at the end.
+    expect(s.pictures).toHaveLength(2);
+    expect(s.pictures[0]!.frames).toHaveLength(12);
+    expect(s.pictures[0]!.frames.at(-1)).toBeLessThan(120);
+    expect(s.tiles[0]).toContain("tile=6x2");
+  });
+
+  test("what breaks a rule is told to the agent, and never shown", async () => {
+    const bad = drawing({
+      svg: drawing().svg.replace(
+        "</svg>",
+        '<image href="https://example.com/x"/><text font-size="60">£2,300</text></svg>',
+      ),
+    });
+    const a = artist(bad, bad);
+    const plan = await make(a);
+    expect(a.tasks[1]!.prompt).toContain("- <image> is not one of the shapes");
+    expect(a.tasks[1]!.prompt).toContain("the number 2300");
+    const { svg } = (plan.scenes[AT]!.props as { drawing: Drawing }).drawing;
+    expect(svg).not.toMatch(/image|2,300/);
+  });
+});
+
+test("a recorded drawing goes all the way through (V12-27)", async () => {
+  const { text, answers } = (await fixture("drawing/clock")) as {
+    text: string;
+    answers: Drawing[];
+  };
+  const scene = planned.plan.scenes[AT]!;
+  const script = structuredClone(input.script);
+  script.sections[scene.section]!.text = text;
+  const one = { ...planned.plan, scenes: [{ ...scene, durationMs: 7300 }] };
+  // Its lamplight is for the dark side of a look.
+  const plan = { ...one, look: "paper" as const };
+  const a = artist(...answers);
+  const s = studio();
+  const made = await withDrawings(
+    a.runners,
+    { ...input, script },
+    plan,
+    context(),
+    s.tools,
+  );
+  expect(s.said).toMatchObject([{ drawn: true }]);
+  const drawn = (made.scenes[0]!.props as { drawing: Drawing }).drawing;
+  expect(drawn.ground).toBe("lamplight");
+  expect(drawn.moves).toHaveLength(answers[1]!.moves.length);
+});
+
+describe("the scene planned instead takes its place", () => {
+  const broken = '<svg viewBox="0 0 1080 1920"><g></svg>';
+  test.each<[string, Answer[], string]>([
+    ["at the usage limit", ["limit"], "usage limit"],
+    ["when the agent stops", [new Error("no claude")], "no claude"],
+    ["when the drawing cannot be read", [drawing({ svg: broken })], "closes"],
+    ["when the correction fails", [drawing(), "limit"], "usage limit"],
+    ["when it is empty", [drawing(), drawing({}, 12)], "only 12 shapes"],
+    [
+      "when hardly anything moves",
+      [drawing(), drawing({ moves: drawing().moves.slice(0, 2) })],
+      "only 2 things",
+    ],
+    [
+      "when it stands still",
+      [
+        drawing(),
+        drawing({ moves: drawing().moves.map((m) => ({ ...m, delayMs: 0 })) }),
+      ],
+      "nothing new starts from",
+    ],
+    [
+      "when too much of it breaks the rules",
+      [
+        drawing(),
+        drawing({
+          loops: ["a", "b", "c", "d"].map((id) => ({
+            id,
+            prop: "x",
+            amount: 1,
+            everyMs: 900,
+          })),
+        }),
+      ],
+      "4 things in it break a rule",
+    ],
+  ])("%s", async (_, answers, why) => {
+    const s = studio();
+    const plan = await make(artist(...answers), s);
+    expect(plan.scenes[AT]).toEqual(replaced());
+    expect(s.said[0]).toMatchObject({ drawn: false });
+    expect(s.said[0]!.why).toContain(why);
+  });
+
+  test("when it does not play", async () => {
+    let turn = 0;
+    const s = studio({
+      stills: async () => {
+        if (++turn === 2) throw new Error("the page crashed");
+      },
+    });
+    const plan = await make(artist(drawing(), drawing()), s);
+    expect(plan.scenes[AT]).toEqual(replaced());
+    expect(s.said[0]!.why).toBe("the page crashed");
+  });
+
+  test("on a worker that does not draw", async () => {
+    const plan = await withDrawings(
+      {},
+      input,
+      planned.plan,
+      context(),
+      undefined,
+    );
+    expect(plan.scenes[AT]).toEqual(replaced());
+  });
+});
+
+test("a cancelled job stops: nothing takes the place", async () => {
+  const stop = new AbortController();
+  const a = artist(new Error("killed"));
+  stop.abort(new JobFailure("error", "cancelled"));
+  await expect(make(a, studio(), stop.signal)).rejects.toThrow("cancelled");
+});
+
+test("the storyboard job leaves a plan without drawings alone", async () => {
+  const plain = await fixture("storyboard/plan");
+  const s = studio();
+  const { output } = await storyboardHandler(
+    { "claude-cli": new ClaudeCliRunner(claudeReplay(plain)) },
+    s.tools,
+  )(
+    {
+      id: "6f1c1b7e-0000-4000-8000-000000000021",
+      kind: "storyboard",
+      stepId: "6f1c1b7e-0000-4000-8000-000000000022",
+      stepVersion: 1,
+      attempt: 1,
+      input,
+    },
+    context(),
+  );
+  expect(output).toEqual(plain);
+  expect(s.pictures).toEqual([]);
+});
+
+test("the numbers a drawing may write are the script's, in figures or in letters", () => {
+  const f = figuresOf("In 1996, seventy-two of 2,300 clocks at two.");
+  expect([...f].sort()).toEqual(["1996", "2", "2300", "72"]);
+});
+
+test("the guessed words fill the time of the scene", () => {
+  const words = guessedWords(["a", "wonderful", "day"], 3000);
+  expect(words[0]!.startMs).toBe(0);
+  expect(words.at(-1)!.endMs).toBe(3000);
+  expect(words[1]!.endMs - words[1]!.startMs).toBeGreaterThan(1000);
+});
+
+describe("the prompts", () => {
+  const shot = {
+    brief: BRIEF,
+    text: "It turns.",
+    script: "It turns. It opens.",
+    facts: [],
+    durationMs: 4000,
+    sober: true,
+    tone: {
+      side: "light",
+      accent: "#aa0000",
+      ink: "#111111",
+      ground: "#eeeeee",
+    } as Parameters<typeof drawingPrompt>[0]["tone"],
+  };
+  test("a sober video on its light side", () => {
+    const text = drawingPrompt(shot);
+    expect(text).toContain("sober");
+    expect(text).toContain("paper (warm cream paper)");
+    expect(text).not.toContain("night (");
+    expect(text).not.toContain("What the research found");
+    expect(text).toContain("shake is 0");
+  });
+  test("the correction names what was left out", () => {
+    const text = correctionPrompt(shot, {
+      previous: drawing(),
+      sheet: "/x/sheet.jpg",
+      problems: ["the id box is used twice"],
+      rests: [],
+    });
+    expect(text).toContain("- the id box is used twice");
+    expect(text).not.toContain("too long");
+  });
+});

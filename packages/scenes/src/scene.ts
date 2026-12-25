@@ -6,6 +6,8 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   key: string;
   version: number;
   propsSchema: S;
+  /** What an agent fills in, when the worker adds the rest (V12-27). */
+  agentProps?: z.ZodType;
   component: FC<z.infer<S>>;
   /** Shortest and longest time on screen, in ms. */
   minMs: number;

@@ -19,3 +19,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M11 | [0011](0011-launchd-worker-secrets.md)               | The launchd worker signs in as an Infisical machine identity on its own project                    | Proposed (V1-26b)       |
 | ADR-M12 | [0012](0012-real-logos-simple-icons.md)              | Real project logos from Simple Icons (CC0), a curated list                                         | Accepted (V1-29c)       |
 | ADR-M13 | [0013](0013-worker-self-update.md)                   | The native worker updates itself from `main`                                                       | Accepted (V12-12)       |
+| ADR-M14 | [0014](0014-drawings-are-data.md)                    | An agent's drawing is data that the scene library plays                                            | Accepted (V12-27)       |
