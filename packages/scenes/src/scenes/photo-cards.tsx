@@ -21,7 +21,7 @@ import {
 } from "./type.js";
 
 const card = z.strictObject({
-  visual: z.string().min(1).describe("the assetId of an image or a logo"),
+  visual: z.string().min(1).describe("an image or a logo"),
   caption: text(24).nullable(),
   on: cue,
 });
@@ -160,7 +160,7 @@ export const photoCards = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 8000,
-  draft: true,
+  real: true,
   description:
     "One to three real photos or logos as prints that land on the table one after the other, the first with the scene and the others on their words: the people, the places or the things a sentence lists.",
   propsSchema: props,

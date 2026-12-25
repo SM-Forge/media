@@ -48,6 +48,7 @@ export const avatarTalk = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 10_000,
+  retired: true,
   requires: "avatar",
   description:
     "The channel's presenter talking to camera, mouth synced to the voice; an optional short headline (≤ 6 words) above. For the hook, an opinion or a transition between visual scenes.",
@@ -120,6 +121,7 @@ export const avatarTalk2 = defineScene({
   version: 2,
   minMs: 1500,
   maxMs: 10_000,
+  retired: true,
   requires: "avatar",
   description:
     "The channel's presenter talking to camera in a portrait window, mouth synced to the voice; an optional short headline (≤ 6 words) above. For the hook, an opinion or a transition between visual scenes.",

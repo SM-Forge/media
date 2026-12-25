@@ -1,5 +1,4 @@
 import type { SceneBounds, SceneResolver } from "@media/schema";
-import { z } from "zod";
 import type { SceneDefinition } from "./scene.js";
 import { avatarTalk, avatarTalk2 } from "./scenes/avatar-talk.js";
 import { bigNumber2 } from "./scenes/big-number-2.js";
@@ -38,6 +37,7 @@ import { steps } from "./scenes/steps.js";
 import { timeline } from "./scenes/timeline.js";
 import { versus } from "./scenes/versus.js";
 import { sceneRef, type SceneRef } from "./ref.js";
+import { signatureOf, withNulls } from "./signature.js";
 
 /**
  * The global scene library (PRD FR-LIB-4): code, versioned `key@version`.
@@ -99,17 +99,21 @@ export const resolveScene: SceneResolver = (ref): SceneBounds | undefined =>
   sceneByRef(ref);
 
 /**
- * The latest version of each scene a new video can use. Older versions stay
- * for the videos that use them; drafts wait until agents are taught them.
+ * The latest version of each scene a new video can use. Older versions and
+ * retired scenes stay for the videos that use them.
  */
 export function currentScenes(
   scenes: readonly SceneDefinition[] = SCENES,
 ): SceneDefinition[] {
-  const ready = scenes.filter((s) => !s.draft);
-  return ready.filter(
-    (s) => !ready.some((o) => o.key === s.key && o.version > s.version),
+  return scenes.filter(
+    (s) =>
+      !s.retired &&
+      !scenes.some((o) => o.key === s.key && o.version > s.version),
   );
 }
+
+/** What an agent fills in for a scene. */
+const asked = (s: SceneDefinition) => s.agentProps ?? s.propsSchema;
 
 /** One catalogue entry, as an agent sees it: never the code (TRD §4.4). */
 export interface CatalogueEntry {
@@ -117,7 +121,10 @@ export interface CatalogueEntry {
   description: string;
   minMs: number;
   maxMs: number;
-  props: unknown;
+  /** It needs no word to change on (FR-SB-7). */
+  moves: boolean;
+  /** Its props in short, see `signatureOf`. */
+  props: string;
 }
 
 /**
@@ -140,10 +147,25 @@ export function catalogueForAgent(
         description: s.description,
         minMs: s.minMs,
         maxMs: s.maxMs,
-        props: z.toJSONSchema(s.agentProps ?? s.propsSchema, {
-          io: "input",
-          unrepresentable: "any",
-        }),
+        moves: s.moves ?? false,
+        props: signatureOf(asked(s)),
       }))
   );
+}
+
+/** An agent's props for a scene with `null` for all it left out, also in the scene a drawing falls back on. */
+export function completeProps(ref: string, props: unknown): unknown {
+  const scene = sceneByRef(ref);
+  if (!scene) return props;
+  const full = withNulls(asked(scene), props);
+  const { instead } = (full ?? {}) as { instead?: unknown };
+  if (typeof instead !== "object" || instead === null) return full;
+  const other = instead as { scene?: unknown; props?: unknown };
+  return {
+    ...(full as object),
+    instead: {
+      ...other,
+      props: completeProps(String(other.scene), other.props),
+    },
+  };
 }

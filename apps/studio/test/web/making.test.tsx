@@ -176,7 +176,9 @@ describe("an agent at work", () => {
   test.each([
     ["script", "working", "Writing the script"],
     ["storyboard", "writing", "Arranging the scenes"],
-    ["storyboard", "checking", "Checking that they fit"],
+    ["storyboard", "collecting", "Looking at the pictures"],
+    ["storyboard", "reviewing", "Judging its own shots"],
+    ["storyboard", "drawing", "Drawing what no picture shows"],
     ["publish_pack", "cover", "Drawing the cover"],
   ] as const)("%s, %s: %s", async (kind, phase, says) => {
     await open({ kind }, { agent: "codex-cli", phase });

@@ -14,16 +14,14 @@ const props = z.strictObject({
   visual: z
     .string()
     .min(1)
-    .describe(
-      "the assetId of a page, or of a photo of a newspaper or document",
-    ),
+    .describe("a page, or of a photo of a newspaper or document"),
   marks: z
     .array(PictureBox)
     .min(1)
     .max(4)
     .nullable()
     .describe(
-      "what to highlight, line by line, from 0 to 1 of the picture's sides; null: the words the page was captured for",
+      "what to highlight, line by line, from 0 to 1 of the picture's sides; left out: the words the page was captured for",
     ),
   on: cue,
   label,
@@ -249,7 +247,7 @@ export const page = defineScene({
   version: 1,
   minMs: 2000,
   maxMs: 9000,
-  draft: true,
+  real: true,
   description:
     "The proof: the real web page, newspaper or document, that scrolls to the words and highlights them line by line as the voice says what they mean.",
   propsSchema: props,

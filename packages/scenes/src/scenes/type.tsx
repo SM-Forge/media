@@ -20,7 +20,7 @@ export const cue = z
 export const label = z
   .strictObject({ text: text(34), on: cue })
   .nullable()
-  .describe("a small label stuck on the picture; null: none");
+  .describe("a small label stuck on the picture; left out: none");
 export const stamp = z
   .strictObject({ text: text(14), on: cue })
   .nullable()

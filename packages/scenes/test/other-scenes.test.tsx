@@ -14,6 +14,7 @@ import { COUNTRIES } from "../src/countries.js";
 import { GLYPH_NAMES, GLYPHS } from "../src/glyphs.js";
 import {
   DEFAULT_BRAND_KIT,
+  catalogueForAgent,
   sceneByRef,
   StoryboardVideo,
 } from "../src/index.js";
@@ -148,8 +149,10 @@ describe.each(REFS)("%s", (ref) => {
     const marks = el.querySelectorAll("svg path").length;
     expect((el.textContent ?? "").length + marks).toBeGreaterThan(1);
   });
-  test("is a draft: no agent is offered it yet", () => {
-    expect(sceneByRef(ref)?.draft).toBe(true);
+  test("is offered to agents (V12-28)", () => {
+    expect(
+      catalogueForAgent(undefined, { avatar: true }).map((c) => c.scene),
+    ).toContain(ref);
   });
 });
 

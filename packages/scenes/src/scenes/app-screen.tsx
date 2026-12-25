@@ -45,9 +45,7 @@ const props = z.strictObject({
       "button: what happens then (one); search: the results; notification: its message (one)",
     ),
   icon: glyph.nullable().describe("the app's icon"),
-  visual: visual
-    .nullable()
-    .describe("screen: the assetId of the picture of the app; else null"),
+  visual: visual.nullable().describe("screen: the picture of the app"),
   tap: z
     .strictObject({
       x: z.number().min(0).max(1),
@@ -502,7 +500,6 @@ export const appScreen = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 7000,
-  draft: true,
   description:
     "What people do on a screen: a big button pressed, a search typed with its results, a notification that drops on a locked phone, or a real picture of an app in a phone, scrolled and tapped. Each on its word.",
   propsSchema: props,

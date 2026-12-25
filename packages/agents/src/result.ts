@@ -1,7 +1,7 @@
 import type { AgentId } from "@media/schema";
 import type { z } from "zod";
 import type { ProcessResult } from "./process.js";
-import type { AgentResult } from "./types.js";
+import type { AgentResult, AgentUsage } from "./types.js";
 import { detectUsageLimit } from "./usage-limit.js";
 
 const MAX_DETAIL = 2000;
@@ -36,6 +36,7 @@ export function validated<T>(
   schema: z.ZodType<T>,
   output: unknown,
   durationMs: number,
+  usage?: AgentUsage,
 ): AgentResult<T> {
   if (output === undefined || output === null)
     return {
@@ -51,7 +52,13 @@ export function validated<T>(
       .join("; ");
     return { ok: false, reason: "invalid_output", agent, detail: clip(issues) };
   }
-  return { ok: true, output: parsed.data, agent, durationMs };
+  return {
+    ok: true,
+    output: parsed.data,
+    agent,
+    durationMs,
+    ...(usage && { usage }),
+  };
 }
 
 /** The lines a CLI says itself, out of a stream of events: `mine` picks among those. */

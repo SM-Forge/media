@@ -59,6 +59,7 @@ export const kineticText = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 3500,
+  retired: true,
   description:
     "A short phrase (≤ 8 words) animating word by word; one word can be emphasised.",
   propsSchema: props,

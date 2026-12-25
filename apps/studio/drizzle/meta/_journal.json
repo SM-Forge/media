@@ -134,6 +134,13 @@
       "when": 1798151284744,
       "tag": "0018_visual_asset_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798219343792,
+      "tag": "0019_drawings_in_library",
+      "breakpoints": true
     }
   ]
 }

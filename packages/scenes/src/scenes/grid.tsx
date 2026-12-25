@@ -36,7 +36,7 @@ const change = z.strictObject({
     .describe(
       "light: they light up; break: they crack and fall; fade: they go dark; leave: they fly off",
     ),
-  title: text(22).nullable().describe("what the title becomes, or null"),
+  title: text(22).nullable().describe("what the title becomes"),
   on: cue,
 });
 const props = z.strictObject({
@@ -218,7 +218,6 @@ export const grid = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 8000,
-  draft: true,
   description:
     "A whole made of parts: on their words some of them light up, break and fall, go dark or leave. For a share (2 in 3), a loss, a part that fails. Count the parts so that the picture is true.",
   propsSchema: props,

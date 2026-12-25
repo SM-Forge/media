@@ -21,7 +21,7 @@ import { text } from "./text.js";
 import { AREA, cue, SourceNote, widthInEm } from "./type.js";
 
 const props = z.strictObject({
-  visual: visual.describe("the assetId of an image"),
+  visual: visual.describe("an image"),
   labels: z
     .array(
       z.strictObject({
@@ -213,7 +213,7 @@ export const labels = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 8000,
-  draft: true,
+  real: true,
   description:
     "Names on a real picture: a line grows out of each part to its label as the voice names it. For what is what: the parts of a machine, an animal, a place, a fake page.",
   propsSchema: props,

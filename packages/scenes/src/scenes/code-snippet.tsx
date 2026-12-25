@@ -77,6 +77,7 @@ export const codeSnippet = defineScene({
   version: 1,
   minMs: 3000,
   maxMs: 6000,
+  moves: true,
   description:
     "A short code or terminal snippet (≤ 8 lines) typed on screen, with an optional caption.",
   propsSchema: props,

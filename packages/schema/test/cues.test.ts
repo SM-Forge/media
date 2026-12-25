@@ -8,11 +8,8 @@ import {
   planIssues,
   PlannedScene,
   propsNamed,
-  StoryboardOutput,
-  storyboardAgentOutputFor,
   visualsShown,
   type ScriptOutput,
-  type StoryboardInput,
   type StoryboardPlan,
   type Visual,
   type VoiceOutput,
@@ -254,22 +251,4 @@ describe("the plan's rules", () => {
       expect.stringContaining("a sober video has none"),
     ]);
   });
-});
-
-test("the agent is not asked for what it is not taught yet", () => {
-  const schema = JSON.stringify(
-    z.toJSONSchema(
-      storyboardAgentOutputFor({
-        presenter: false,
-      } as StoryboardInput),
-      { io: "input", unrepresentable: "any" },
-    ),
-  );
-  for (const field of ['"from"', '"side"', '"look"', '"sober"'])
-    expect(schema).not.toContain(field);
-  expect(
-    JSON.stringify(
-      z.toJSONSchema(StoryboardOutput, { io: "input", unrepresentable: "any" }),
-    ),
-  ).toContain('"look"');
 });

@@ -9,7 +9,12 @@ import {
   tryJson,
   validated,
 } from "./result.js";
-import type { AgentResult, AgentRunner, AgentTask } from "./types.js";
+import type {
+  AgentResult,
+  AgentRunner,
+  AgentTask,
+  AgentUsage,
+} from "./types.js";
 
 interface ClaudeJson {
   type?: string;
@@ -17,7 +22,23 @@ interface ClaudeJson {
   is_error?: boolean;
   result?: string;
   structured_output?: unknown;
+  usage?: Partial<
+    Record<
+      | "input_tokens"
+      | "cache_creation_input_tokens"
+      | "cache_read_input_tokens"
+      | "output_tokens",
+      number
+    >
+  >;
 }
+
+const usageOf = ({ usage: u }: ClaudeJson): AgentUsage | undefined =>
+  u && {
+    input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+    cached: u.cache_read_input_tokens ?? 0,
+    output: u.output_tokens ?? 0,
+  };
 
 /** The tools a web task gets: fetch a page and search, never a shell or a write. */
 export const CLAUDE_WEB_TOOLS = ["WebFetch", "WebSearch"] as const;
@@ -129,6 +150,7 @@ export class ClaudeCliRunner implements AgentRunner {
       task.outputSchema,
       json.structured_output,
       r.durationMs,
+      usageOf(json),
     );
   }
 }

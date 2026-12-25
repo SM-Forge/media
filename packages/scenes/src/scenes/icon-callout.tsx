@@ -78,6 +78,7 @@ export const iconCallout = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 4000,
+  retired: true,
   description: `One icon (${ICONS.join(", ")}) with a short statement.`,
   propsSchema: props,
   component: IconCallout,

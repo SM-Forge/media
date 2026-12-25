@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import {
   ScriptInput,
+  StoryboardInput,
+  StoryboardOutput,
   type ClaimedJob,
   type ResearchBrief,
   type ScriptOutput,
@@ -67,10 +69,15 @@ async function newVideo(title: string, at = 0): Promise<string> {
     .returning();
   return v!.id;
 }
-const stored = (videoId: string, output: unknown, version = 1) =>
+const stored = (
+  videoId: string,
+  output: unknown,
+  version = 1,
+  kind: "script" | "storyboard" = "script",
+) =>
   db()
     .insert(step)
-    .values({ videoId, kind: "script", version, status: "approved", output });
+    .values({ videoId, kind, version, status: "approved", output });
 async function queued(videoId: string): Promise<string> {
   const input: ScriptInput = {
     title: "Git aliases",
@@ -146,4 +153,40 @@ test("a script starts knowing the latest script of the channel's other videos, n
   // The page reads the same memory, to flag a repeat.
   const [row] = await db().select().from(step).where(eq(step.id, b.stepId));
   expect(ScriptInput.parse(row!.input).recent).toEqual(recentOf(b));
+});
+
+test("a storyboard starts knowing the scenes and the look of the channel's last videos (FR-SB-7)", async () => {
+  const board = StoryboardOutput.parse(worker("storyboard/plan"));
+  const looked = structuredClone(board);
+  looked.plan.look = "print";
+  for (const s of looked.plan.scenes) s.side = "dark";
+  await stored(await newVideo("From before the looks"), board, 1, "storyboard");
+  const last = await newVideo("With a look");
+  await stored(last, board, 1, "storyboard");
+  await stored(last, looked, 2, "storyboard");
+  await stored(await newVideo("Elsewhere", 1), looked, 1, "storyboard");
+  const input = StoryboardInput.parse({
+    channelId: channels[0],
+    language: "en",
+    script: written,
+    styleMd: "",
+    captionStyle: "pop",
+    agentOrder: ["claude-cli"],
+    comment: null,
+  });
+  const videoId = await newVideo("Now");
+  const [row] = await db()
+    .insert(step)
+    .values({ videoId, kind: "storyboard", version: 1, input })
+    .returning();
+  await jobs.enqueueStep(row!.id);
+  // Whatever else waits in the queue comes first.
+  let job = await claim();
+  while (job.kind !== "storyboard") job = await claim();
+  const { recent } = StoryboardInput.parse(job.input);
+  const scenes = board.plan.scenes.map((s) => s.scene.split("@")[0]);
+  expect(recent).toEqual([
+    { title: "With a look", look: "print", scenes },
+    { title: "From before the looks", scenes },
+  ]);
 });

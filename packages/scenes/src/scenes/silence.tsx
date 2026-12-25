@@ -85,7 +85,8 @@ export const silence = defineScene({
   version: 1,
   minMs: 1500,
   maxMs: 5000,
-  draft: true,
+  moves: true,
+  bare: true,
   description:
     "Almost nothing on screen: one short sentence, a little light, no movement to speak of. For the one moment that must weigh: a death, a doubt, the thought before the end. Once in a video at most.",
   propsSchema: props,

@@ -32,11 +32,7 @@ const props = z.strictObject({
     .describe(
       "slam: heavy type that hits, for a fact; serif: large italics that rise, for a thought; typed: letter by letter, for a message or a document",
     ),
-  backdrop: z
-    .string()
-    .min(1)
-    .nullable()
-    .describe("the assetId of an image behind it, or null"),
+  backdrop: z.string().min(1).nullable().describe("an image behind it"),
   label,
   stamp,
 });
@@ -264,7 +260,7 @@ export const bigWords = defineScene({
   version: 1,
   minMs: 1000,
   maxMs: 6000,
-  draft: true,
+  bare: true,
   description:
     "The script's own words filling the frame, each line on its word: a hook, a turn, a punchline. A real photo can stand behind. Start the scene on the first of them, or close to it: until then the frame is empty. The captions leave while the same words are up here.",
   propsSchema: props,

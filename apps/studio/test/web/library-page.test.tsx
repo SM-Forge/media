@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
@@ -108,7 +110,9 @@ test("opens on the scenes, drawn as the default brand or as the channel", async 
   );
   // The latest version of each, once.
   expect(new Set(names.map((n) => n!.split("@")[0])).size).toBe(names.length);
-  expect(names).toContain("avatar-talk@2");
+  expect(names).toContain("presenter@1");
+  // Replaced since: older videos still play them, nobody is offered them.
+  expect(names).not.toContain("avatar-talk@2");
   expect(text()).toContain("Shown for a channel with an avatar");
   await type(field<HTMLSelectElement>("channel"), channelId);
   await until(() => expect(location()).toBe(`/library?channel=${channelId}`));
@@ -210,4 +214,43 @@ test("deletes an item after a confirmation", async () => {
     expect(rows()).toEqual([["hook", "2", "Every channel", OWN]]),
   );
   expect(text()).toContain("The item is deleted");
+});
+
+test("the drawings of the channel's videos, each as it was in its video", async () => {
+  await render(api, "/library?kind=drawing");
+  await until(() => expect(text()).toContain("No drawings yet."));
+  expect(text()).toContain("When you approve a finished video");
+  const { answers } = JSON.parse(
+    readFileSync(
+      join(__dirname, "../../../worker/test/fixtures/drawing/clock.json"),
+      "utf8",
+    ),
+  ) as { answers: object[] };
+  await api.createLibraryItem({
+    scope: "channel",
+    channelId,
+    kind: "drawing",
+    key: "drawing-1234-s2",
+    version: 1,
+    meta: {
+      video: "The clock",
+      scene: "drawing@1",
+      props: { brief: "A clock at night", instead: null, drawing: answers[1] },
+      durationMs: 7300,
+      look: "paper",
+      side: "dark",
+    },
+    assetId: null,
+    licence: "own",
+    source: "agent",
+  });
+  cleanup();
+  await render(api, `/library?kind=drawing&channel=${channelId}`);
+  await until(() => expect(text()).toContain("The clock"));
+  expect(text()).toContain("A clock at night");
+  // They come from videos, not from the form.
+  await click(button("Add an item"));
+  expect(
+    [...field<HTMLSelectElement>("kind").options].map((o) => o.value),
+  ).not.toContain("drawing");
 });

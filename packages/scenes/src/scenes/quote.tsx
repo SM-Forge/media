@@ -19,12 +19,8 @@ const props = z.strictObject({
     .strictObject({ text: text(40), on: cue })
     .nullable()
     .describe("the few words of the quote to highlight"),
-  visual: visual
-    .nullable()
-    .describe("the assetId of a photo of the person, or null"),
-  backdrop: visual
-    .nullable()
-    .describe("the assetId of an image behind the words, or null"),
+  visual: visual.nullable().describe("a photo of the person"),
+  backdrop: visual.nullable().describe("an image behind the words"),
   source: text(60).nullable().describe("where the quote is from"),
 });
 
@@ -198,7 +194,7 @@ export const quote = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 10_000,
-  draft: true,
+  moves: true,
   description:
     "Somebody's real words, in large, with their name, written as the voice reads them; the words that matter can be highlighted, and a photo of the person can go with them. Only words found in the research, exactly as they were said.",
   propsSchema: props,

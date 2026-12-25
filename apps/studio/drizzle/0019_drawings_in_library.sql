@@ -1,0 +1,1 @@
+ALTER TYPE "public"."library_item_kind" ADD VALUE 'drawing';

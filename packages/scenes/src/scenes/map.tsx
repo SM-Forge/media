@@ -20,7 +20,7 @@ const props = z.strictObject({
           .describe("ISO 3166-1 alpha-2: SE, BR, US"),
         name: text(20)
           .nullable()
-          .describe("what to write there; null: the country's name"),
+          .describe("what to write there; left out: the country's name"),
         on: cue,
       }),
     )
@@ -225,7 +225,7 @@ export const map = defineScene({
   version: 1,
   minMs: 1800,
   maxMs: 8000,
-  draft: true,
+  moves: true,
   description:
     "The world map: the camera flies to one to five countries, each lit on its word, and a line can go from each to the next. For where it happened, who does it, or how far it went.",
   propsSchema: props,

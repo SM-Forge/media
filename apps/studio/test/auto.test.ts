@@ -77,6 +77,7 @@ beforeAll(async () => {
   channelId = c!.id;
 }, 60_000);
 afterEach(async () => {
+  drawn = undefined;
   await app.inject({
     method: "PUT",
     url: "/api/settings",
@@ -142,8 +143,12 @@ async function upload(job: ClaimedJob, kind: string, mime: string) {
 const plan = () => {
   const p = structuredClone(worker("storyboard/plan")) as StoryboardOutput;
   p.plan.channelId = channelId;
+  if (drawn)
+    Object.assign(p.plan.scenes[1]!, { scene: "drawing@1", props: drawn });
   return p;
 };
+/** The drawing the next storyboards carry. */
+let drawn: object | undefined;
 
 /** What each job returns: the recorded outputs, with uploaded assets where the step has files. */
 async function resultFor(
@@ -215,7 +220,7 @@ async function work(id: string, kind: StepKind): Promise<string> {
     headers: auth,
     payload: await resultFor(kind, job),
   });
-  expect(done.statusCode).toBe(200);
+  expect(done.statusCode, done.body.slice(0, 600)).toBe(200);
   return done.json().stepStatus as string;
 }
 
@@ -317,6 +322,49 @@ describe("global auto (FR-PL-5)", () => {
       rationale: expect.any(String),
     });
   });
+});
+
+test("the drawings of a finished video join its channel's library (FR-SB-6)", async () => {
+  await app.inject({
+    method: "PUT",
+    url: "/api/settings",
+    payload: { globalAuto: true },
+  });
+  const { answers } = worker("drawing/clock") as { answers: object[] };
+  // Its words are another script's: here, everything keeps to the time.
+  const drawing = JSON.parse(
+    JSON.stringify(answers[1]).replace(/"on":"[^"]*"/g, '"on":null'),
+  ) as object;
+  const props = { brief: "A clock", instead: null, drawing };
+  drawn = props;
+  const id = await newVideo("With a drawing");
+  const drawings = async () =>
+    (
+      await app.inject({
+        method: "GET",
+        url: `/api/library?channelId=${channelId}&kind=drawing`,
+      })
+    ).json() as object[];
+  for (const kind of ["research", "script", "storyboard", "voice"] as const)
+    await work(id, kind);
+  // Not before the video itself is approved.
+  expect(await drawings()).toEqual([]);
+  await work(id, "final");
+  drawn = undefined;
+  expect(await drawings()).toMatchObject([
+    {
+      scope: "channel",
+      channelId,
+      key: `drawing-${id.slice(0, 8)}-s2`,
+      version: 1,
+      licence: "own",
+      source: "agent",
+      meta: { video: "With a drawing", scene: "drawing@1", props },
+    },
+  ]);
+  // What comes after the video adds nothing.
+  await work(id, "publish_pack");
+  expect(await drawings()).toHaveLength(1);
 });
 
 describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {

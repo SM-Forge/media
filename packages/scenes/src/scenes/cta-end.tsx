@@ -37,6 +37,7 @@ export const ctaEnd = defineScene({
   version: 1,
   minMs: 2500,
   maxMs: 5000,
+  retired: true,
   description:
     "Closing offer: comment the keyword to get something. Only when the script asks for a keyword.",
   propsSchema: props,

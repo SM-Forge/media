@@ -150,7 +150,7 @@ export const drawing = defineScene({
   version: 1,
   minMs: 2500,
   maxMs: 10_000,
-  draft: true,
+  moves: true,
   description:
     "A drawing made for this one line, when no photo, clip, page or other scene can show it: an inside, a mechanism, a moment nobody filmed. Say in the brief what it shows and what changes; name the scene that takes its place if it fails. At most two in a video.",
   propsSchema: props,
