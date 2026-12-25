@@ -2,8 +2,9 @@
 // V12-26: the countries of map@1, as plain shapes (src/countries.ts).
 // Source: Natural Earth 1:50m "Admin 0 – Countries", public domain.
 //   curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson
-//   node scripts/map.mjs ne_50m_admin_0_countries.geojson
-import { readFile, writeFile } from "node:fs/promises";
+//   node scripts/map.mjs < ne_50m_admin_0_countries.geojson
+import { writeFile } from "node:fs/promises";
+import { json } from "node:stream/consumers";
 
 /** The world is 20 000 wide, so whole numbers are fine enough. */
 const WIDTH = 20_000;
@@ -62,7 +63,7 @@ const path = (ring) => {
   return `${d.trim().replaceAll(" -", "-")}z`;
 };
 
-const { features } = JSON.parse(await readFile(process.argv[2], "utf8"));
+const { features } = await json(process.stdin);
 const countries = {};
 let others = "";
 for (const { properties: p, geometry } of features) {

@@ -86,18 +86,16 @@ function Labels({ visual: id, labels }: z.infer<typeof props>) {
       y: y + (y > 860 ? -230 : 170),
     };
   });
-  [...boxes]
-    .sort((a, b) => a.y - b.y)
-    .reduce((below, box) => {
-      box.y = Math.max(box.y, below);
-      return box.y + HEIGHT + 26;
-    }, AREA.top + 10);
-  [...boxes]
-    .sort((a, b) => b.y - a.y)
-    .reduce((above, box) => {
-      box.y = Math.min(box.y, above);
-      return box.y - HEIGHT - 26;
-    }, AREA.bottom - HEIGHT);
+  let below = AREA.top + 10;
+  for (const box of [...boxes].sort((a, b) => a.y - b.y)) {
+    box.y = Math.max(box.y, below);
+    below = box.y + HEIGHT + 26;
+  }
+  let above = AREA.bottom - HEIGHT;
+  for (const box of [...boxes].sort((a, b) => b.y - a.y)) {
+    box.y = Math.min(box.y, above);
+    above = box.y - HEIGHT - 26;
+  }
   return (
     <AbsoluteFill style={{ background: look.ground, overflow: "hidden" }}>
       {!full && found && (
