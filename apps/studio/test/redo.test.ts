@@ -8,7 +8,14 @@ import type {
   StoryboardOutput,
 } from "@media/schema";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
 import {
   asset,
@@ -26,6 +33,7 @@ import { PipelineService } from "../src/pipeline/service.js";
 import type { AssetService } from "../src/storage/assets.js";
 import { VideoService } from "../src/videos/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { migrationsUpTo } from "./helpers/migrations.js";
 import { placedSound } from "./helpers/sounds.js";
@@ -84,6 +92,8 @@ beforeAll(async () => {
     .returning({ id: channel.id });
   channelId = c!.id;
 }, 60_000);
+beforeEach(() => forgetJobs(db()));
+
 afterAll(async () => {
   await queue?.stop();
   await fresh?.drop();
@@ -224,6 +234,7 @@ async function atPack(
   title: string,
   over: Partial<Record<StepKind, unknown>> = {},
 ) {
+  await forgetJobs(db()); // What another video of the channel left unfinished.
   const videoId = await create(title);
   await work(videoId, [...SCRIPTED, ...FILMED, "publish_pack"], over);
   expect(await now(videoId)).toEqual([

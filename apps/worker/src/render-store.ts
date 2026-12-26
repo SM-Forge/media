@@ -29,7 +29,7 @@ function complete({ frames: [first, last] }: ScenePart, samples: TextSample[]) {
   );
 }
 
-/** The worker runs one final at a time. Only its own private directory is usable. */
+/** The worker runs one final at a time (its render lane has one place at most). Only its own private directory is usable. */
 export async function openStore(dir: string, limit = MAX_BYTES) {
   try {
     await mkdir(dir, { mode: 0o700, recursive: true });

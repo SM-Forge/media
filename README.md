@@ -88,6 +88,10 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   and never during a job, it updates its checkout, builds it and starts again;
   the log says `worker started` with the commit. To switch that off, as
   `media-worker`: `touch ~/.config/media-worker/no-self-update`.
+  It works on several jobs at once (ADR-M17). `WORKER_AI_PLACES`,
+  `WORKER_VOICE_PLACES` and `WORKER_RENDER_PLACES` set how many of each kind, and
+  `WORKER_LANES=off` goes back to one at a time: add them to the Infisical
+  project the daemon reads, then restart it.
   An update never changes the installed daemon file: when
   `com.sm-forge.media-worker.plist` changes, the owner runs `install.sh` again.
 

@@ -9,6 +9,7 @@ export {
   stepsAfter,
   stepsBefore,
 } from "./pipeline.js";
+export { barred, EVERY_AGENT, LANE_OF, type LabelledJobs } from "./lanes.js";
 export { jobPriority } from "./priority.js";
 export { STEP_USES, usesTheSame } from "./uses.js";
 export {

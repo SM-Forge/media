@@ -12,7 +12,8 @@ are strict: a Studio newer than the worker makes jobs fail.
 
 ## Decision
 
-- **Between two jobs,** the worker compares its commit with `main`
+- **Between two jobs** (since ADR-M17: before each claim, and it then lets every
+  lane finish), the worker compares its commit with `main`
   (`git ls-remote`, every 2 minutes at most). When `main` moved, it stops;
   launchd starts it again.
 - **At each start,** `launchd/start.sh` runs `launchd/update.sh` first: fetch,

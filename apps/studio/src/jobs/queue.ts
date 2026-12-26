@@ -95,9 +95,12 @@ export class JobQueue {
     return id;
   }
 
-  async fetch(): Promise<QueuedJob | undefined> {
+  /** The first waiting job, by priority and then by age, whose group is none of `ignoreGroups`. */
+  async fetch(tx: Tx, ignoreGroups: string[]): Promise<QueuedJob | undefined> {
     const [job] = await this.boss.fetch<JobPayload>(JOB_QUEUE, {
       batchSize: 1,
+      ignoreGroups,
+      ...inside(tx),
     });
     return job;
   }

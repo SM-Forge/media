@@ -8,13 +8,14 @@ import {
   type WorkerInfo,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
 import { channel, step, video, videoComment } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import { PipelineService } from "../src/pipeline/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
 
 // V12-52 (FR-SB-6): a storyboard made again starts with the drawings it may
@@ -44,6 +45,8 @@ beforeAll(async () => {
   const [c] = await db().insert(channel).values(channelInput()).returning();
   channelId = c!.id;
 }, 60_000);
+beforeEach(() => forgetJobs(db()));
+
 afterAll(async () => {
   await queue?.stop();
   await fresh?.drop();

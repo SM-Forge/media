@@ -20,6 +20,10 @@ export const JobKind = z.enum([
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
+/** Jobs of different lanes run side by side; a worker claims from one (TRD §7, ADR-M17). */
+export const Lane = z.enum(["ai", "voice", "render"]);
+export type Lane = z.infer<typeof Lane>;
+
 /** The job kinds that run a pipeline step; the others belong to no video. */
 export const StepJobKind = JobKind.exclude([
   "trend_scan",

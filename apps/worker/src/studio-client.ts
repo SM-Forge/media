@@ -7,6 +7,7 @@ import {
   type CompleteRequest,
   type FailRequest,
   type JobProgress,
+  type Lane,
   type WorkerInfo,
 } from "@media/schema";
 
@@ -17,6 +18,14 @@ export class StudioError extends Error {
   ) {
     super(message);
     this.name = "StudioError";
+  }
+}
+
+/** The Studio is from before the lanes: it handed out nothing. */
+export class NoLanesError extends Error {
+  constructor() {
+    super("this Studio has no lanes");
+    this.name = "NoLanesError";
   }
 }
 
@@ -59,15 +68,22 @@ export class StudioClient {
     return response.status === 204 ? undefined : response.json();
   }
 
-  /** Long-polls for a job (up to 30 s on the Studio side); undefined when there is none. */
+  /**
+   * Long-polls for a job of one lane, or of any kind (up to 30 s on the Studio
+   * side); undefined when there is none.
+   */
   async claim(
     signal?: AbortSignal,
     worker?: WorkerInfo,
+    lane?: Lane,
   ): Promise<ClaimedJob | undefined> {
-    const body = (await this.ok(
-      await this.post("/api/worker/jobs/claim", { worker }, signal),
-      "claim",
-    )) as unknown;
+    const response = await this.post(
+      lane ? `/api/worker/lanes/${lane}/claim` : "/api/worker/jobs/claim",
+      { worker },
+      signal,
+    );
+    if (lane && response.status === 404) throw new NoLanesError();
+    const body = await this.ok(response, "claim");
     if (!body) return undefined;
     const { job, reportsAttempt } = ClaimResponse.parse(body);
     this.reportsAttempt = reportsAttempt === true;

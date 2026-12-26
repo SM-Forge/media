@@ -3,15 +3,18 @@ import {
   JobKind,
   STEP_KINDS,
   StepStatus,
+  type Lane,
   type Mode,
   type StepKind,
 } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import {
   InvalidTransitionError,
+  barred,
   currentStep,
   canMove,
   hasJob,
+  LANE_OF,
   jobPriority,
   needsJob,
   STEP_NEEDS,
@@ -140,6 +143,46 @@ describe("the queue's order (TRD §7): finish a video before starting the next",
     expect(order.slice(3)).toEqual(
       STEP_KINDS.filter((kind) => hasJob(kind)).toReversed(),
     );
+  });
+});
+
+describe("the lanes (TRD §7, ADR-M17)", () => {
+  const labels = JobKind.options.map((kind) => ({
+    label: hasJob(kind as never) ? `${kind}/c1` : kind,
+    active: false,
+  }));
+  const open = (...asked: [Lane | undefined, boolean]) => {
+    const no = barred(labels, ...asked);
+    return labels
+      .map((l) => l.label.split("/")[0])
+      .filter((_, i) => !no.includes(labels[i]!.label));
+  };
+
+  test("each kind is in one lane, and a worker that names none takes all", () => {
+    expect(open("voice", false)).toEqual(["voice", "voice_test"]);
+    expect(open("render", false)).toEqual(["final"]);
+    expect(open("ai", false)).toEqual(
+      JobKind.options.filter((kind) => LANE_OF[kind] === "ai"),
+    );
+    expect(open(undefined, false)).toEqual(JobKind.options);
+  });
+  test("with every agent limited, only the AI lane stands still", () => {
+    expect(open("ai", true)).toEqual([]);
+    expect(open(undefined, true)).toEqual(["voice", "final", "voice_test"]);
+  });
+  test("one script, storyboard and preview at a time in a channel; the rest side by side", () => {
+    const active = JobKind.options.map((kind) => ({
+      label: `${kind}/c1`,
+      active: true,
+    }));
+    expect(barred(active, undefined, false)).toEqual([
+      "script/c1",
+      "storyboard/c1",
+      "preview/c1",
+    ]);
+  });
+  test("a job that is about nothing any more is let through, to be dropped", () => {
+    expect(barred([{ label: "gone", active: true }], "ai", true)).toEqual([]);
   });
 });
 

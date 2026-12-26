@@ -1,15 +1,20 @@
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { ClaimedJob, FailRequest } from "@media/schema";
+import {
+  Lane,
+  type ClaimedJob,
+  type FailRequest,
+  type WorkerInfo,
+} from "@media/schema";
 import type { WorkerConfig } from "./config.js";
 import {
   JobFailure,
   LastingFailure,
   type HandlerRegistry,
 } from "./handlers.js";
-import type { Log } from "./log.js";
+import { inJob, type Log } from "./log.js";
 import { Pulse } from "./pulse.js";
-import type { StudioClient } from "./studio-client.js";
+import { NoLanesError, type StudioClient } from "./studio-client.js";
 
 export type RunOutcome = "idle" | "completed" | "failed" | "abandoned";
 
@@ -17,61 +22,132 @@ const MAX_DETAIL = 4000;
 /** Used when an agent reports a usage limit without a reset time. */
 export const DEFAULT_USAGE_LIMIT_PAUSE_MS = 30 * 60 * 1000;
 
+/** What a claim loop does after one turn. `older`: the Studio has no lanes. */
+type Turn = "again" | "end" | "older";
+
 /**
- * The claim loop (TRD §7, ADR-0002): pull a job, run its handler in a private
- * temporary folder while sending heartbeats, report the result. Until V1-26b
- * the worker runs in the owner's account (TRD §10.2, AR-2).
+ * The claim loops (TRD §7, ADR-0002, ADR-M17): pull a job, run its handler in a
+ * private temporary folder while sending heartbeats, report the result. One
+ * loop per place of each lane, so jobs of different lanes run side by side.
  */
 export class Worker {
+  /** Aborted once no loop may claim again: the worker stops, or updates itself. */
+  private readonly closing = new AbortController();
+
   constructor(
     private readonly config: WorkerConfig,
     private readonly studio: StudioClient,
     private readonly handlers: HandlerRegistry,
     private readonly log: Log,
-    /** Whether a newer version waits on `main` (V12-12); asked between two jobs only. */
+    /** Whether a newer version waits on `main` (V12-12); every loop asks before it claims. */
     private readonly updateWaits: () => Promise<boolean> = async () => false,
   ) {}
 
-  /** Runs until `signal` aborts or an update waits; the job in progress finishes first. */
+  /** Runs until `signal` aborts or an update waits; the jobs in progress finish first. */
   async run(signal: AbortSignal, retryDelayMs = 5_000): Promise<void> {
+    const { runtime, handlers, commit, places } = this.config;
     this.log("info", "worker started", {
-      runtime: this.config.runtime,
-      handlers: this.config.handlers,
-      ...(this.config.commit && { commit: this.config.commit }),
+      runtime,
+      handlers,
+      ...(places && { places }),
+      ...(commit && { commit }),
     });
-    while (!signal.aborted) {
-      if (await this.updateWaits()) {
-        // launchd starts it again, and start.sh updates it first.
-        this.log("info", "a new version is on main: restarting to update");
-        break;
-      }
-      try {
-        await this.runOnce(signal);
-      } catch (error) {
-        if (signal.aborted) break; // stopping: the long-poll was cut short on purpose
-        // The Studio is unreachable or answered an error: wait, then poll again.
-        this.log("warn", "claim loop error", {
-          error: (error as Error).message,
-        });
-        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-      }
+    const close = () => this.closing.abort();
+    if (signal.aborted) close();
+    signal.addEventListener("abort", close, { once: true });
+    while (!this.closing.signal.aborted) {
+      if (places) await this.sideBySide(places, retryDelayMs);
+      // No lanes, here or in the Studio: one job of any kind, with nothing beside it.
+      await this.turn(undefined, retryDelayMs);
     }
+    signal.removeEventListener("abort", close);
     this.log("info", "worker stopped");
   }
 
-  async runOnce(stop?: AbortSignal): Promise<RunOutcome> {
-    const job = await this.studio.claim(stop, {
+  /** Returns with no job at work: the worker ends, or the Studio turned out to have no lanes. */
+  private async sideBySide(
+    places: Record<Lane, number>,
+    retryDelayMs: number,
+  ): Promise<void> {
+    let older = false;
+    const loop = async (lane: Lane) => {
+      while (!older) {
+        const next = await this.turn(lane, retryDelayMs);
+        if (next === "older") older = true;
+        if (next === "end") return;
+      }
+    };
+    await Promise.all(
+      Lane.options.flatMap((lane) =>
+        Array.from({ length: places[lane] }, () => loop(lane)),
+      ),
+    );
+  }
+
+  /** At most one job. Never throws: what goes wrong in one loop leaves the others alone. */
+  private async turn(
+    lane: Lane | undefined,
+    retryDelayMs: number,
+  ): Promise<Turn> {
+    const { signal } = this.closing;
+    if (await this.mustEnd()) return "end";
+    try {
+      const job = await this.claim(signal, lane).catch((error: unknown) => {
+        // The long-poll was cut short on purpose.
+        if (signal.aborted) return undefined;
+        throw error;
+      });
+      if (job) await this.execute(job);
+    } catch (error) {
+      if (error instanceof NoLanesError) return "older";
+      // The Studio is unreachable or answered an error: wait, then poll again.
+      this.log("warn", "claim loop error", {
+        ...(lane && { lane }),
+        error: (error as Error).message,
+      });
+      if (!signal.aborted)
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    }
+    return "again";
+  }
+
+  /** The first loop that sees an update ends the long-polls of the others, so that none starts a job. */
+  private async mustEnd(): Promise<boolean> {
+    const { signal } = this.closing;
+    if (!signal.aborted && (await this.updateWaits()) && !signal.aborted) {
+      // launchd starts it again, and start.sh updates it first.
+      this.log("info", "a new version is on main: restarting to update");
+      this.closing.abort();
+    }
+    return signal.aborted;
+  }
+
+  async runOnce(stop?: AbortSignal, lane?: Lane): Promise<RunOutcome> {
+    const job = await this.claim(stop, lane);
+    return job ? this.execute(job) : "idle";
+  }
+
+  private claim(
+    stop: AbortSignal | undefined,
+    lane: Lane | undefined,
+  ): Promise<ClaimedJob | undefined> {
+    const info: WorkerInfo = {
       runtime: this.config.runtime,
       ...(this.config.commit && { commit: this.config.commit }),
       keepsDrawings: true,
       keepsSounds: true,
       takesRedraw: true,
-    });
-    if (!job) return "idle";
-    return this.execute(job);
+    };
+    return lane
+      ? this.studio.claim(stop, info, lane)
+      : this.studio.claim(stop, info);
   }
 
-  private async execute(job: ClaimedJob): Promise<RunOutcome> {
+  private execute(job: ClaimedJob): Promise<RunOutcome> {
+    return inJob(job.id, () => this.perform(job));
+  }
+
+  private async perform(job: ClaimedJob): Promise<RunOutcome> {
     const started = Date.now();
     const fields = { jobId: job.id, kind: job.kind, attempt: job.attempt };
     this.log("info", "job started", fields);

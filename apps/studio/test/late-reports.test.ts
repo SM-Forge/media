@@ -29,6 +29,7 @@ import { StyleService } from "../src/styles/service.js";
 import { TrendService } from "../src/trends/service.js";
 import { VoiceService } from "../src/voices/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
 import { styleOutput } from "./helpers/style.js";
@@ -87,7 +88,7 @@ beforeAll(async () => {
 
 // A job left to retry would be the next test's claim.
 beforeEach(async () => {
-  await db().execute(sql`delete from pgboss.job where name = ${JOB_QUEUE}`);
+  await forgetJobs(db());
 });
 
 afterAll(async () => {

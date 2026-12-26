@@ -97,6 +97,8 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
         error instanceof LastingFailure ? "not_installed" : "failed",
         error instanceof Error ? error.message : String(error),
       );
+    } finally {
+      library.done();
     }
   }
 }

@@ -14,7 +14,15 @@ import {
 } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { buildServer } from "../../src/index.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { step } from "../../src/db/schema.js";
@@ -26,6 +34,7 @@ import { createApi, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { REFRESH_MS } from "../../src/web/live.js";
 import { freshDatabase } from "../helpers/db.js";
+import { forgetJobs } from "../helpers/jobs.js";
 import { placedSound, soundChoice } from "../helpers/sounds.js";
 import { freshStore } from "../helpers/storage.js";
 import {
@@ -115,6 +124,8 @@ beforeAll(async () => {
   ).id;
 }, 60_000);
 afterEach(cleanup);
+beforeEach(() => forgetJobs(fresh.database.db));
+
 afterAll(async () => {
   await app?.close();
   await queue?.stop();

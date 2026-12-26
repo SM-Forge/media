@@ -7,6 +7,7 @@ import {
   type FailCause,
   type JobPayload,
   type JobProgress,
+  type Lane,
   type StepFailure,
   type StepJobPayload,
   type StyleRunStatus,
@@ -53,6 +54,7 @@ import type {
 import type { StyleService } from "../styles/service.js";
 import type { TrendService } from "../trends/service.js";
 import type { VoiceService } from "../voices/service.js";
+import { nextJob } from "./lanes.js";
 import type { JobQueue, QueuedJob } from "./queue.js";
 import { direct, type Report } from "./report.js";
 
@@ -102,6 +104,8 @@ export interface ClaimOptions {
   signal?: AbortSignal | undefined;
   /** What the worker says it is; a worker from before v1.2 says nothing. */
   worker?: WorkerInfo | undefined;
+  /** The jobs it asks for; without a lane, any job. */
+  lane?: Lane | undefined;
 }
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -224,12 +228,13 @@ export class JobService {
     pollMs,
     signal,
     worker,
+    lane,
   }: ClaimOptions): Promise<ClaimedJob | undefined> {
     await workerSeen(this.db, worker);
     const by = workerId(worker);
     const deadline = Date.now() + waitMs;
     for (;;) {
-      const job = await this.queue.fetch();
+      const job = await nextJob(this.db, this.queue, lane, signal);
       if (job) {
         const attempt = job.retryCount + 1;
         const claimed = await this.take(job, attempt, by);

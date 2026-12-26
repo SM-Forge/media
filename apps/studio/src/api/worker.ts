@@ -3,8 +3,9 @@ import {
   ClaimRequest,
   HeartbeatRequest,
   Id,
+  Lane,
 } from "@media/schema";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
@@ -37,7 +38,11 @@ export function registerWorkerRoutes(
   const assets = (): AssetService => need(options.assets, "object storage");
   const opts = { preHandler: uuidParam };
 
-  app.post("/api/worker/jobs/claim", async (request, reply) => {
+  const claim = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    lane?: Lane,
+  ) => {
     const abort = new AbortController();
     // The response closes when the worker hangs up (or once we answered): stop polling then.
     reply.raw.once("close", () => abort.abort());
@@ -46,11 +51,23 @@ export function registerWorkerRoutes(
       pollMs: claimPollMs,
       signal: abort.signal,
       worker: ClaimRequest.parse(request.body).worker,
+      lane,
     });
     return job
       ? reply.send({ job, reportsAttempt: true })
       : reply.code(204).send();
-  });
+  };
+  app.post("/api/worker/jobs/claim", (request, reply) => claim(request, reply));
+  // An address of its own: a Studio from before the lanes answers 404 and hands
+  // out nothing, where it would ignore a field and give a job of any kind.
+  app.post<{ Params: { lane: string } }>(
+    "/api/worker/lanes/:lane/claim",
+    (request, reply) => {
+      const lane = Lane.safeParse(request.params.lane).data;
+      if (!lane) throw new NotFoundError("unknown lane");
+      return claim(request, reply, lane);
+    },
+  );
 
   app.post<Params>(
     "/api/worker/jobs/:id/heartbeat",

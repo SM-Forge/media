@@ -7,6 +7,7 @@ import { SoundChoice, SoundId, type SoundAbout } from "@media/schema";
 import { z } from "zod";
 import { runTool } from "../audio/tools.js";
 import { LastingFailure } from "../handlers.js";
+import { inLine } from "../in-line.js";
 
 /** The uv project that hears and cuts sounds, shipped with the worker (V12-31). */
 export const SOUNDS_PROJECT = fileURLToPath(
@@ -78,7 +79,19 @@ const Added = z.object({
 });
 export type Added = z.infer<typeof Added>;
 
-/** The worker's sound library, for one job. */
+interface Shared {
+  line: ReturnType<typeof inLine>;
+  /** The downloads each running job may still choose. */
+  downloads: Map<object, ReadonlySet<string>>;
+}
+/**
+ * What the running jobs share, by library folder. Previews of two channels run
+ * side by side, and `add` and `settle` write and delete files that the other
+ * commands read: so one command runs at a time.
+ */
+const libraries = new Map<string, Shared>();
+
+/** The worker's sound library, for one job; `done` ends its use. */
 export function soundLibrary(
   {
     exec,
@@ -87,7 +100,15 @@ export function soundLibrary(
   }: SoundTools,
   cwd: string,
 ) {
-  const ask = async (what: string, given: unknown) => {
+  const shared = libraries.get(folder) ?? {
+    line: inLine(),
+    downloads: new Map(),
+  };
+  libraries.set(folder, shared);
+  const me = {};
+  const ask = (what: string, given: unknown) =>
+    shared.line(() => run(what, given));
+  const run = async (what: string, given: unknown) => {
     const [asked, answer] = [`${what}-ask.json`, `${what}-answer.json`];
     await writeFile(join(cwd, asked), JSON.stringify(given));
     await runTool(
@@ -138,11 +159,32 @@ export function soundLibrary(
         sounds: string[];
       }[],
       sounds: readonly Download[],
-    ): Promise<Added> => Added.parse(await ask("add", { moments, sounds })),
+    ): Promise<Added> => {
+      const before = shared.downloads.get(me) ?? [];
+      shared.downloads.set(
+        me,
+        new Set([...before, ...sounds.map((s) => s.sound)]),
+      );
+      return Added.parse(await ask("add", { moments, sounds }));
+    },
     /** Of the sounds found online, keeps the approved ones and deletes the banned, the unused and the old ones. */
-    settle: async (
-      known: Record<"kept" | "banned" | "unused", readonly string[]>,
-    ): Promise<void> => void (await ask("settle", known)),
+    settle: async ({
+      unused,
+      ...known
+    }: Record<
+      "kept" | "banned" | "unused",
+      readonly string[]
+    >): Promise<void> => {
+      // Another job found the same sound and may have chosen it.
+      const theirs = [...shared.downloads]
+        .filter(([job]) => job !== me)
+        .flatMap(([, sounds]) => [...sounds]);
+      await ask("settle", {
+        ...known,
+        unused: unused.filter((sound) => !theirs.includes(sound)),
+      });
+    },
+    done: (): void => void shared.downloads.delete(me),
     /** The small sounds of movements, by family. */
     movement: async (): Promise<Record<MovementKind, string[]>> =>
       Movement.parse(

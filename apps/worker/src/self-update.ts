@@ -5,7 +5,7 @@ import { cliEnv, type Exec } from "@media/agents";
 // The native worker follows `main` (V12-12, ADR-M13). It only notices a new
 // commit here; `launchd/update.sh` fetches and builds it at the next start.
 
-/** How often `main` is looked at, between two jobs. */
+/** How often `main` is looked at, by all the claim loops together. */
 export const CHECK_EVERY_MS = 2 * 60 * 1000;
 /** update.sh leaves a commit it could not update to alone for this long. */
 export const FAILED_FOR_MS = 60 * 60 * 1000;

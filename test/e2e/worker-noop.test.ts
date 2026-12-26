@@ -13,9 +13,11 @@ import {
   silentLog,
   StudioClient,
   Worker,
+  type JobHandler,
 } from "@media/worker";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { channel, step, video } from "../../apps/studio/src/db/schema.js";
 import { freshDatabase } from "../../apps/studio/test/helpers/db.js";
 import type {} from "../../apps/studio/test/setup/services.js";
 
@@ -114,4 +116,54 @@ test("without a worker the smoke test reports the step still running", async () 
   expect(
     await smoke(fresh.database.db, jobs, { timeoutMs: 300, pollMs: 100 }),
   ).toBe("running");
+});
+
+test("two kinds of job run side by side over HTTP; an update cuts the open long-polls (V12-61)", async () => {
+  const { db } = fresh.database;
+  await db.delete(video); // The jobs of the tests before are dropped.
+  const [ch] = await db.select().from(channel);
+  for (const kind of ["research", "script"] as const) {
+    const [v] = await db
+      .insert(video)
+      .values({
+        channelId: ch!.id,
+        title: kind,
+        topic: { type: "text", text: "git undo" },
+      })
+      .returning();
+    const [s] = await db
+      .insert(step)
+      .values({ videoId: v!.id, kind, version: 1, input: {} })
+      .returning();
+    await jobs.enqueueStep(s!.id);
+  }
+  let update = false;
+  let running = 0;
+  // Neither ends before both have started.
+  let both = () => {};
+  const together = new Promise<void>((resolve) => (both = resolve));
+  const beside =
+    (kind: "research" | "script"): JobHandler =>
+    async (job, ctx) => {
+      running += 1;
+      if (running === 2) {
+        update = true;
+        both();
+      }
+      await together;
+      return noopHandlers[kind]!(job, ctx);
+    };
+  const started = Date.now();
+  await new Worker(
+    loadConfig({ STUDIO_URL: studioUrl, WORKER_TOKEN: TOKEN }, tmpdir()),
+    new StudioClient(studioUrl, TOKEN),
+    { research: beside("research"), script: beside("script") },
+    silentLog,
+    async () => update,
+  ).run(new AbortController().signal);
+  expect(running).toBe(2);
+  // The voice and render loops sat in a long-poll of 2 s.
+  expect(Date.now() - started).toBeLessThan(1_900);
+  const rows = await db.select().from(step);
+  expect(rows.map((s) => s.status)).toEqual(["waiting_owner", "waiting_owner"]);
 });
