@@ -7,7 +7,7 @@ import { Ground, Shot, Specks } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, lerp, useCue, useStartMs, useT } from "../time.js";
-import { Backdrop } from "./picture.js";
+import { Backdrop, withClearBackdrop } from "./picture.js";
 import { visual } from "./parts.js";
 import { text } from "./text.js";
 import {
@@ -135,3 +135,6 @@ export const presenter = defineScene({
     label: null,
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const presenter2 = withClearBackdrop(presenter);

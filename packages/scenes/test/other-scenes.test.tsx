@@ -53,8 +53,11 @@ const REFS = [
   "conversation@1",
   "app-screen@1",
   "quote@1",
+  "quote@2",
   "presenter@1",
+  "presenter@2",
   "ending@1",
+  "ending@2",
 ] as const;
 
 /** Words of 300 ms each, one after the other. */
@@ -223,8 +226,8 @@ describe("words and pictures land on what is said", () => {
     const scene = sceneByRef("before-after@1")!;
     const props = { ...(scene.defaultProps as object), on: "paint" } as never;
     const when = () => 2;
-    expect(scene.captionsOnOther!(props, 1, when)).toBe(true);
-    expect(scene.captionsOnOther!(props, 2.6, when)).toBe(false);
+    expect(scene.captionsOnOther!(props, 1, when, "dark")).toBe(true);
+    expect(scene.captionsOnOther!(props, 2.6, when, "dark")).toBe(false);
   });
 });
 
@@ -299,6 +302,42 @@ describe("real pictures inside the scenes that explain (V12-36)", () => {
     expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
   });
 
+  test.each([
+    ["big-number@3", 1200, /brightness\(0?\.86\)/],
+    ["big-words@2", 400, /blur\(1\.5px\)/],
+  ])(
+    "%s keeps the picture behind its words recognisable",
+    async (ref, width, filter) => {
+      const el = await show(ref, 60, {
+        props: { backdrop: "photo" },
+        visuals: [{ ...visuals[0]!, width, height: width * 2 }],
+      });
+      expect(
+        el.querySelector('img[src="https://files.test/tank.jpg"]'),
+      ).not.toBeNull();
+      expect(el.innerHTML).toMatch(filter);
+      expect(el.innerHTML).not.toMatch(/saturate\(0?\.8\)/);
+    },
+  );
+
+  test("a label leaves the words it is about free, at the foot of a page too", async () => {
+    const page = { ...visuals[0]!, kind: "page" as const, height: 2400 };
+    const top = async (y: number) => {
+      const marks = [{ x: 0.1, y, width: 0.8, height: 0.02 }];
+      const label = { text: "The study", on: null };
+      const el = await show("page@2", 100, {
+        props: { visual: "photo", marks, label },
+        visuals: [page],
+      });
+      const tag = [...el.querySelectorAll<HTMLElement>("div")].findLast(
+        (d) => d.textContent === "The study" && d.style.top,
+      )!;
+      return Number.parseFloat(tag.style.top);
+    };
+    expect(await top(0.4)).toBeGreaterThan(1200);
+    expect(await top(0.95)).toBeLessThan(600);
+  });
+
   test("a web page keeps its lines whole, and what is around the words steps back", async () => {
     const page = { ...visuals[0]!, kind: "page" as const, height: 2400 };
     const marks = [{ x: 0.3, y: 0.5, width: 0.2, height: 0.01 }];
@@ -314,6 +353,13 @@ describe("real pictures inside the scenes that explain (V12-36)", () => {
     expect(before.querySelectorAll("[data-aside]")).toHaveLength(0);
     expect(width(before)).toBeGreaterThan(972 * 1.3);
   });
+});
+
+test("names on a picture are always on its dark side (V12-36)", () => {
+  const { captionsOnOther, defaultProps } = sceneByRef("labels@2")!;
+  const when = () => 0;
+  expect(captionsOnOther!(defaultProps as never, 1, when, "light")).toBe(true);
+  expect(captionsOnOther!(defaultProps as never, 1, when, "dark")).toBe(false);
 });
 
 describe("the choices have limits", () => {

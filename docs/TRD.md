@@ -315,7 +315,13 @@ Every scene exports:
   bar or a circle. Without pictures they look like version 1.
   - `page@2` comes only as close as the margins of a web page, so its lines
     stay whole, and what is around the words is dimmed.
-  - In `photo@2` and `labels@2` nothing shows through the credit.
+    Its label leaves the highlighted words free.
+  - In `photo@2` and `labels@2` nothing shows through the credit, and
+    `labels@2` is always on the dark side of the look (`captionsOnOther` is told
+    the side).
+  - `big-number@3`, `big-words@2`, `date@2`, `quote@2`, `ending@2` and
+    `presenter@2` are their last version with a backdrop that can be
+    recognised (`withClearBackdrop`): the tint is under the words only.
   - A scene says `itself` when it shows the thing without a picture (a
     terminal, code, a map, a screen, somebody, a drawing), and `insets` when
     its `visual` is a small part of the frame.
@@ -645,7 +651,8 @@ side; under 600 px (`isSmallPicture`, V12-36) they are for a card only, which
 answers about 10 anonymous searches a day (seen on 2026-12-26), so the agent
 starts with Wikimedia Commons. A page is pictured as a phone shows it (430 × 860 at
 3×), scrolled to the quoted words, whose places are stored as parts of the
-picture (`highlights`) for the scenes to come. Logos come from Simple Icons
+picture (`highlights`) for the scenes to come; pictures of the page that did not
+load are hidden. Logos come from Simple Icons
 (ADR 0012), by exact name, from the whole set. Assets have the kind `visual`.
 
 The directed voice (V12-21, FR-VO-10, ADR-M7): the library voice `aiden`,

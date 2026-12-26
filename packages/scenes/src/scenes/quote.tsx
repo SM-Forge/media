@@ -6,7 +6,12 @@ import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, useCue, useSpoken, useT } from "../time.js";
 import { useVisual } from "../visuals.js";
-import { Backdrop, MovingPicture, Print } from "./picture.js";
+import {
+  Backdrop,
+  MovingPicture,
+  Print,
+  withClearBackdrop,
+} from "./picture.js";
 import { Heavy, visual, wrapSize } from "./parts.js";
 import { text } from "./text.js";
 import { AREA, cue, SERIF, SourceNote, useTypeShadow } from "./type.js";
@@ -211,3 +216,6 @@ export const quote = defineScene({
     source: "example interview",
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const quote2 = withClearBackdrop(quote);

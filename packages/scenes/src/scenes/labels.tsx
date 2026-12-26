@@ -2,7 +2,7 @@ import { AbsoluteFill, Img } from "remotion";
 import { z } from "zod";
 import { fade } from "../brand.js";
 import { Grain, Vignette } from "../finish.js";
-import { useLook } from "../look.js";
+import { OtherSide, useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import {
   back,
@@ -212,6 +212,12 @@ function Labels({
   );
 }
 
+/** A light wash takes the colours of a whole picture away: it is always on the dark side. */
+function LabelsOnDark(values: z.infer<typeof props>) {
+  const scene = <Labels {...values} solid />;
+  return useLook().side === "light" ? <OtherSide>{scene}</OtherSide> : scene;
+}
+
 export const labels = defineScene({
   key: "labels",
   version: 1,
@@ -237,5 +243,6 @@ export const labels = defineScene({
 export const labels2 = defineScene({
   ...labels,
   version: 2,
-  component: (p) => <Labels {...p} solid />,
+  component: LabelsOnDark,
+  captionsOnOther: (_p, _t, _when, side) => side === "light",
 });

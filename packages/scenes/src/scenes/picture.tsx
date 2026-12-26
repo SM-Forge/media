@@ -1,8 +1,15 @@
 import type { PictureBox } from "@media/schema";
-import type { CSSProperties, ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { AbsoluteFill, Img, random } from "remotion";
+import type { z } from "zod";
 import { fade, useBrand } from "../brand.js";
 import { useLook } from "../look.js";
+import { defineScene, type SceneDefinition } from "../scene.js";
 import {
   clamp,
   ease,
@@ -204,10 +211,64 @@ export function Scrim({ bottom = 88 }: { bottom?: number }) {
   );
 }
 
+const ClearContext = createContext(false);
+
+/**
+ * V12-36: a scene whose picture behind the words can be recognised: sharp and
+ * in its own colours, with the ground's tint under the words only.
+ */
+export function withClearBackdrop<S extends z.ZodType>(
+  scene: SceneDefinition<S>,
+): SceneDefinition<S> {
+  const Scene = scene.component;
+  return defineScene({
+    ...scene,
+    version: scene.version + 1,
+    component: (props: z.infer<S>) => (
+      <ClearContext.Provider value>
+        <Scene {...(props as z.infer<S> & object)} />
+      </ClearContext.Provider>
+    ),
+  });
+}
+
 /** A picture behind big type: pushed back, tinted with the ground, still moving. */
 export function Backdrop({ visual }: { visual: string }) {
   const found = useVisual(visual);
   const { ground, side } = useLook();
+  const clear = useContext(ClearContext);
+  const dark = side === "dark";
+  if (clear)
+    return (
+      <AbsoluteFill style={{ background: ground }}>
+        <AbsoluteFill
+          style={{
+            filter: [
+              dark && "brightness(.86)",
+              // One that is enlarged a lot looks soft on purpose, not by mistake.
+              found &&
+                coverScale(found, 1080, 1920) > MAX_ENLARGED &&
+                "blur(1.5px)",
+            ]
+              .filter(Boolean)
+              .join(" "),
+            transform: "scale(1.02)",
+          }}
+        >
+          {found ? (
+            <MovingPicture visual={found} width={1080} height={1920} />
+          ) : (
+            <Placeholder />
+          )}
+        </AbsoluteFill>
+        <AbsoluteFill
+          style={{
+            background: `radial-gradient(760px 620px at 50% 42%, ${fade(ground, dark ? 58 : 84)}, ${fade(ground, dark ? 44 : 70)} 52%, ${fade(ground, dark ? 6 : 20)})`,
+          }}
+        />
+        <Scrim bottom={dark ? 82 : 92} />
+      </AbsoluteFill>
+    );
   return (
     <AbsoluteFill style={{ background: ground }}>
       <AbsoluteFill

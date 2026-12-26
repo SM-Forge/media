@@ -5,7 +5,7 @@ import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, clamp, ease, inOut, useCues, useT } from "../time.js";
-import { Backdrop } from "./picture.js";
+import { Backdrop, withClearBackdrop } from "./picture.js";
 import { text } from "./text.js";
 import {
   cue,
@@ -278,3 +278,6 @@ export const bigWords = defineScene({
     stamp: null,
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const bigWords2 = withClearBackdrop(bigWords);

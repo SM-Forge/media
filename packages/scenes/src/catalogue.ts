@@ -1,15 +1,15 @@
 import type { SceneBounds, SceneResolver } from "@media/schema";
 import type { SceneDefinition } from "./scene.js";
 import { avatarTalk, avatarTalk2 } from "./scenes/avatar-talk.js";
-import { bigNumber2 } from "./scenes/big-number-2.js";
+import { bigNumber2, bigNumber3 } from "./scenes/big-number-2.js";
 import { bigNumber } from "./scenes/big-number.js";
-import { bigWords } from "./scenes/big-words.js";
+import { bigWords, bigWords2 } from "./scenes/big-words.js";
 import { bulletList } from "./scenes/bullet-list.js";
 import { clip } from "./scenes/clip.js";
 import { codeSnippet } from "./scenes/code-snippet.js";
 import { compareSplit } from "./scenes/compare-split.js";
 import { ctaEnd } from "./scenes/cta-end.js";
-import { date } from "./scenes/date.js";
+import { date, date2 } from "./scenes/date.js";
 import { iconCallout } from "./scenes/icon-callout.js";
 import { kineticText } from "./scenes/kinetic-text.js";
 import { logoCallout } from "./scenes/logo-callout.js";
@@ -25,13 +25,13 @@ import { drawing } from "./scenes/drawing.js";
 import { chain, chain2 } from "./scenes/chain.js";
 import { conversation } from "./scenes/conversation.js";
 import { crowd } from "./scenes/crowd.js";
-import { ending } from "./scenes/ending.js";
+import { ending, ending2 } from "./scenes/ending.js";
 import { grid } from "./scenes/grid.js";
 import { journey, journey2 } from "./scenes/journey.js";
 import { labels, labels2 } from "./scenes/labels.js";
 import { map } from "./scenes/map.js";
-import { presenter } from "./scenes/presenter.js";
-import { quote } from "./scenes/quote.js";
+import { presenter, presenter2 } from "./scenes/presenter.js";
+import { quote, quote2 } from "./scenes/quote.js";
 import { sizeComparison, sizeComparison2 } from "./scenes/size-comparison.js";
 import { steps, steps2 } from "./scenes/steps.js";
 import { timeline } from "./scenes/timeline.js";
@@ -88,6 +88,12 @@ export const SCENES: readonly SceneDefinition[] = [
   chain2,
   steps2,
   sizeComparison2,
+  bigNumber3,
+  bigWords2,
+  date2,
+  quote2,
+  ending2,
+  presenter2,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>

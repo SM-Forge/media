@@ -1,3 +1,4 @@
+import type { Side } from "@media/schema";
 import type { FC } from "react";
 import type { z } from "zod";
 
@@ -52,6 +53,7 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
     props: z.infer<S>,
     t: number,
     when: (cue: string | null, fallback: number) => number,
+    side: Side,
   ): boolean;
   /** Valid props used by previews, contract and snapshot tests (TS-2, TS-3). */
   defaultProps: z.infer<S>;

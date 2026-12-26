@@ -67,10 +67,10 @@ test("the catalogue gives agents the scenes of today, in short, never code", () 
     expect(offered.join()).not.toContain(old);
     expect(sceneByRef(`${old}@1`)?.retired).toBe(true);
   }
-  expect(offered).toContain("big-number@2");
+  expect(offered).toContain("big-number@3");
   expect(sceneByRef("big-number@1")).toBeDefined();
   const withAvatar = catalogueForAgent(undefined, { avatar: true });
-  expect(withAvatar.map((c) => c.scene)).toContain("presenter@1");
+  expect(withAvatar.map((c) => c.scene)).toContain("presenter@2");
   // The owner approved 28 scenes (V12-25).
   expect(withAvatar).toHaveLength(28);
   // A presenter on screen for the whole video replaces the avatar scenes (V11-02e).

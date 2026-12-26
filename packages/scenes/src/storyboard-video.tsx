@@ -310,6 +310,7 @@ function CaptionsOnLook({
       (cue
         ? cueTime(captions.words, cue, current.startMs, current.endMs)
         : null) ?? fallback,
+    side,
   );
   return (
     <LookProvider

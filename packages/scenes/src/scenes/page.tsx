@@ -87,6 +87,12 @@ function Page({
     place(target, h, viewH, 0.42),
     p,
   );
+  // The label never lies on the words it is about.
+  const wordsEnd = box
+    ? place(target, natural * near, viewH, 0.42) + box.bottom * natural * near
+    : 0;
+  const labelY =
+    whole && wordsEnd > viewH - 150 ? AREA.top + bar + 70 : AREA.bottom - 60;
   const enter = look.sober ? ease(t, 0, 0.6) : back(t, 0, 0.4);
   const total = lines.reduce((n, l) => n + l.width, 0);
   const each = lines.map((l, i) => {
@@ -107,7 +113,7 @@ function Page({
       zoom={1.02}
       over={
         <>
-          <Label value={tag} x={540} y={AREA.bottom - 60} rotate={-2.5} />
+          <Label value={tag} x={540} y={labelY} rotate={-2.5} />
           <Stamp value={mark} y={1120} />
           <SourceNote visuals={[id]} />
         </>
@@ -205,7 +211,7 @@ function Page({
                     right: 0,
                     top: `${top * 100}%`,
                     bottom: `${bottom * 100}%`,
-                    background: `linear-gradient(to ${to}, transparent, ${fade("black", 46)} 60px)`,
+                    background: `linear-gradient(to ${to}, transparent, ${fade("black", 34)} 60px)`,
                     opacity: aside,
                   }}
                 />

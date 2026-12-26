@@ -123,7 +123,7 @@ export function BrandStill({
   useEffect(loadSceneFonts, []);
   return (
     <Still
-      scene={sceneByRef(avatar && !presenter ? "presenter@1" : "big-words@1")!}
+      scene={sceneByRef(avatar && !presenter ? "presenter@2" : "big-words@2")!}
       on={{ look: "night", side: "dark" }}
       brandKit={brandKit}
       look={avatar?.look}

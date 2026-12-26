@@ -10,7 +10,7 @@ export interface Box {
 
 /**
  * Hides what covers the page (cookie questions, sign-up boxes) without
- * answering anything, and says what is left to read: a site that refuses a
+ * answering anything, and the pictures that did not load, and says what is left to read: a site that refuses a
  * browser shows a few words only.
  */
 export function clearTheWay(): string {
@@ -23,6 +23,12 @@ export function clearTheWay(): string {
     const share = (width * height) / (innerWidth * innerHeight);
     if (share > 0.3 || asks.test((element.textContent ?? "").slice(0, 2000)))
       element.style.setProperty("display", "none", "important");
+  }
+  for (const image of document.querySelectorAll("img")) {
+    // The ones that wait to be scrolled to are asked for now.
+    image.loading = "eager";
+    if (image.complete && image.naturalWidth === 0 && image.currentSrc)
+      image.style.setProperty("display", "none", "important");
   }
   for (const dialog of document.querySelectorAll<HTMLElement>("dialog[open]"))
     dialog.style.setProperty("display", "none", "important");
