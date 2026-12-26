@@ -128,9 +128,10 @@ test("the model and the effort of each kind of work, per agent (FR-PL-11)", asyn
     }),
   );
 
-  expect(card("Models")).not.toContain("not compared");
+  // For both agents: the next real videos are the comparison (#134).
+  expect(card("Models")).toMatch(/not\s+compared on real videos yet/);
   await click(button("Codex"));
-  expect(card("Models")).toContain("not compared on real videos yet");
+  expect(card("Models")).toMatch(/not\s+compared on real videos yet/);
   expect(shown("model-drawing")).toBe("gpt-6.3-astra");
   await type(field("effort-trend_scan"), "medium");
   await until(async () =>

@@ -112,6 +112,8 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
     const uploads: unknown[] = [];
     const studio = {
       assetUrl: async () => audioUrl,
+      download: async (url: string) =>
+        Buffer.from(await (await fetch(url)).arrayBuffer()),
       createAsset: async (r: unknown) => (
         uploads.push(r),
         {
@@ -245,7 +247,7 @@ describe.runIf(RUN)("the publish-pack cover with Remotion", () => {
   }, 300_000);
 
   // V12-27: what an agent sees of its own drawing.
-  test("moments of a drawing, small, with one browser", async () => {
+  test("moments of a drawing, small, in their order", async () => {
     const out = await mkdtemp(join(tmpdir(), "stills-"));
     try {
       const words = { text: "now", startMs: 0, endMs: 400, highlight: false };

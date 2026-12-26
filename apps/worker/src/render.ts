@@ -1,5 +1,8 @@
+import { rm } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import {
+  combineChunks,
   ensureBrowser,
   makeCancelSignal,
   openBrowser,
@@ -12,13 +15,11 @@ import {
   type StoryboardVideoProps,
 } from "@media/scenes";
 import { renderBundleDir } from "@media/scenes/node";
-import type { WorkerRuntime } from "./config.js";
 
 export interface RenderRequest {
   inputProps: StoryboardVideoProps;
   /** Absolute path of the MP4 to write. */
   output: string;
-  runtime: WorkerRuntime;
   /** Aborted: the render stops (FR-PL-10). */
   signal?: AbortSignal | undefined;
   /** How much of the video is rendered, as Remotion measures it. */
@@ -45,14 +46,33 @@ export async function chromePath(): Promise<string> {
 export const FRAME_TIMEOUT_MS = 120_000;
 
 /**
+ * Browsers that draw at the same time, each with one tab. Never several tabs
+ * in one browser: Chrome then photographs frames that miss a block or a whole
+ * label, more often the busier the computer is (V12-38).
+ */
+export const browsersFor = (cores: number) =>
+  Math.max(1, Math.min(4, Math.floor(cores / 2)));
+
+/** The film cut in one part per browser: [first, last] frames, all of `size` but the last. */
+export function filmParts(
+  frames: number,
+  browsers: number,
+): { size: number; ranges: [number, number][] } {
+  const size = Math.ceil(frames / browsers);
+  const ranges: [number, number][] = [];
+  for (let first = 0; first < frames; first += size)
+    ranges.push([first, Math.min(frames, first + size) - 1]);
+  return { size, ranges };
+}
+
+/**
  * The final render (TRD §7, §8; T4): the prebuilt bundle's Storyboard
- * composition, H.264 yuv420p BT.709, AAC; concurrency 5 on `macos-gpu`,
- * Remotion's default on `linux-cpu`.
+ * composition, H.264 yuv420p BT.709, without sound. Each browser draws its
+ * part of the film, then the parts are joined without encoding them again.
  */
 export const remotionRender: Render = async ({
   inputProps,
   output,
-  runtime,
   signal,
   onPercent,
 }) => {
@@ -68,24 +88,72 @@ export const remotionRender: Render = async ({
   signal?.throwIfAborted();
   const { cancelSignal, cancel } = makeCancelSignal();
   signal?.addEventListener("abort", cancel, { once: true });
-  await renderMedia({
-    composition,
-    serveUrl,
-    inputProps,
-    chromeMode,
-    cancelSignal,
-    onProgress: ({ progress }) => onPercent?.(Math.floor(progress * 100)),
-    codec: "h264",
-    audioCodec: "aac",
-    pixelFormat: "yuv420p",
-    colorSpace: "bt709",
-    crf: 18,
-    x264Preset: "medium",
-    outputLocation: output,
-    timeoutInMilliseconds: FRAME_TIMEOUT_MS,
-    ...(runtime === "macos-gpu" ? { concurrency: 5 } : {}),
-  });
+  const { durationInFrames, fps } = composition;
+  const { size, ranges } = filmParts(
+    durationInFrames,
+    browsersFor(availableParallelism()),
+  );
+  const files = ranges.map((_, i) => `${output}.part${i}.ts`);
+  const drawn = ranges.map(() => 0);
+  try {
+    const parts = await Promise.allSettled(
+      ranges.map(async (frameRange, i) => {
+        try {
+          await renderMedia({
+            composition,
+            serveUrl,
+            inputProps,
+            chromeMode,
+            cancelSignal,
+            frameRange,
+            concurrency: 1,
+            onProgress: ({ progress }) => {
+              drawn[i] = progress * (frameRange[1] - frameRange[0] + 1);
+              const done = drawn.reduce((sum, n) => sum + n, 0);
+              onPercent?.(Math.floor((done / durationInFrames) * 100));
+            },
+            codec: "h264-ts",
+            muted: true,
+            pixelFormat: "yuv420p",
+            colorSpace: "bt709",
+            crf: 18,
+            x264Preset: "medium",
+            outputLocation: files[i]!,
+            timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+          });
+        } catch (error) {
+          // The film needs every part: the others stop too.
+          cancel();
+          throw error;
+        }
+      }),
+    );
+    signal?.throwIfAborted();
+    const failed = parts.filter((p) => p.status === "rejected");
+    // The first cause, not the "cancelled" of the parts it stopped.
+    if (failed.length > 0)
+      throw (
+        failed.find((p) => !isCancelled(p.reason))?.reason ?? failed[0]!.reason
+      );
+    await combineChunks({
+      outputLocation: output,
+      videoFiles: files,
+      audioFiles: [],
+      codec: "h264",
+      fps,
+      framesPerChunk: size,
+      compositionDurationInFrames: durationInFrames,
+      preferLossless: false,
+      cancelSignal,
+    });
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    await Promise.all(files.map((file) => rm(file, { force: true })));
+  }
 };
+
+const isCancelled = (error: unknown) =>
+  error instanceof Error && error.message.includes("got cancelled");
 
 export interface StillRequest {
   inputProps: StoryboardVideoProps;
@@ -129,10 +197,10 @@ export interface StillsRequest {
 }
 export type Stills = (request: StillsRequest) => Promise<void>;
 
-/** Pages that draw stills at the same time: the Mac may be rendering too. */
-const STILL_PAGES = 3;
+/** Browsers that draw stills at the same time: the Mac may be rendering too. */
+const STILL_BROWSERS = 3;
 
-/** Several moments of one composition, small, with one browser (V12-27). */
+/** Several moments of one composition, small (V12-27); one tab per browser, as in the film. */
 export const remotionStills: Stills = async ({
   inputProps,
   frames,
@@ -142,37 +210,40 @@ export const remotionStills: Stills = async ({
 }) => {
   const serveUrl = renderBundleDir();
   const chromeMode = chromeModeFor(process.platform);
-  const browser = await openBrowser("chrome", { chromeMode });
-  try {
-    const shared = {
-      serveUrl,
-      inputProps,
-      chromeMode,
-      puppeteerInstance: browser,
-      timeoutInMilliseconds: FRAME_TIMEOUT_MS,
-    };
-    const composition = await selectComposition({
-      ...shared,
-      id: STORYBOARD_COMPOSITION_ID,
-    });
-    const waiting = [...frames.entries()];
-    await Promise.all(
-      Array.from({ length: STILL_PAGES }, async () => {
-        for (let next = waiting.shift(); next; next = waiting.shift()) {
-          signal?.throwIfAborted();
-          const [i, frame] = next;
-          await renderStill({
-            ...shared,
-            composition,
-            frame,
-            scale,
-            imageFormat: "jpeg",
-            output: join(dir, `${String(i).padStart(2, "0")}.jpg`),
-          });
+  const shared = {
+    serveUrl,
+    inputProps,
+    chromeMode,
+    timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+  };
+  const composition = await selectComposition({
+    ...shared,
+    id: STORYBOARD_COMPOSITION_ID,
+  });
+  const waiting = [...frames.entries()];
+  await Promise.all(
+    Array.from(
+      { length: Math.min(STILL_BROWSERS, frames.length) },
+      async () => {
+        const browser = await openBrowser("chrome", { chromeMode });
+        try {
+          for (let next = waiting.shift(); next; next = waiting.shift()) {
+            signal?.throwIfAborted();
+            const [i, frame] = next;
+            await renderStill({
+              ...shared,
+              puppeteerInstance: browser,
+              composition,
+              frame,
+              scale,
+              imageFormat: "jpeg",
+              output: join(dir, `${String(i).padStart(2, "0")}.jpg`),
+            });
+          }
+        } finally {
+          await browser.close({ silent: true });
         }
-      }),
-    );
-  } finally {
-    await browser.close({ silent: true });
-  }
+      },
+    ),
+  );
 };

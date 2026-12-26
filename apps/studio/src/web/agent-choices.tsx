@@ -94,9 +94,8 @@ export function Agents({ choices }: { choices: AgentChoices }) {
       <p className="card-note">
         Which model {name} uses for each kind of work, and how hard it thinks. A
         stronger model or a higher effort uses more of your limit. A change
-        counts from the next job.
-        {agent === "codex-cli" &&
-          " What is recommended for Codex is a first guess, not compared on real videos yet."}
+        counts from the next job. What is recommended is a first guess, not
+        compared on real videos yet.
       </p>
       {AGENT_WORK.map((work) => {
         const [title, note] = WORK[work];
