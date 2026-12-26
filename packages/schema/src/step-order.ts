@@ -44,8 +44,8 @@ export function latestSteps<T extends AnyStep>(steps: readonly T[]): T[] {
 
 /**
  * The one step a page shows a video at. Two can be open at once, the
- * storyboard and the voice: the one that waits for the owner goes first, or a
- * gate would stay hidden behind a job. Then the first, in pipeline order, that
+ * storyboard and the voice: the one that waits for the owner goes first, then one
+ * that failed or was stopped, or they would stay hidden behind a job. Then the first, in pipeline order, that
  * is not approved, or the last one when they all are.
  */
 export function currentStep<T extends AnyStep>(
@@ -56,13 +56,13 @@ export function currentStep<T extends AnyStep>(
     latest.filter((s) => s.status === "approved").map((s) => s.kind),
   );
   const left = latest.filter((s) => s.status !== "approved");
+  // Behind a step that is made again, what waits may go stale.
+  const open = left.filter((s) =>
+    stepsBefore(s.kind).every((k) => approved.has(k)),
+  );
   return (
-    left.find(
-      (s) =>
-        (s.status === "waiting_owner" || s.status === "failed") &&
-        // Behind a step that is made again, what waits may go stale.
-        stepsBefore(s.kind).every((k) => approved.has(k)),
-    ) ??
+    open.find((s) => s.status === "waiting_owner") ??
+    open.find((s) => s.status === "failed") ??
     left[0] ??
     latest.at(-1)
   );

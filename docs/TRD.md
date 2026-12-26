@@ -622,16 +622,17 @@ Every scene exports:
   - its output fits today's schema, and its files last another day (TRD §9);
   - its agent reads comments and has none open that this version was not given.
     An edit by hand counts as the answer to those that were there before it;
-  - for the voice, the owner chose no other one while it was stale.
+  - for the voice, the owner gave the video no other one since the take.
 
   An edit by hand keeps the input of the version it was made from, so it is
   compared, and kept, as any other version.
 
-- A new storyboard leaves the voice approved. When the take's file was deleted
-  meanwhile, `advance` has it spoken again before a preview reads it.
+- A new storyboard leaves the voice approved. When the take's file is
+  gone or goes within a day, or the take is in an older format, `advance` has it
+  spoken again before a preview reads it.
 - A video shown at one step (lists, inbox, its own page) shows the one that waits
-  for the owner before the one that runs (`currentStep`). Rejecting a video stops
-  the other step's job.
+  for the owner, then one that failed, before the one that runs (`currentStep`).
+  Rejecting a video stops the other step's job and settles all its notifications.
 - A video can have its own mode for a step (`video.modes`). It can be set
   before the step starts and holds for all its versions; it does not pass a
   gate that is already open.

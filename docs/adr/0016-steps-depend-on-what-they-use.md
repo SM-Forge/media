@@ -45,5 +45,8 @@ it is made from.
 - The storyboard, the preview, the final and the pack use the whole script: a new
   word in its rationale redoes them. Comparing less would need proof that no
   prompt reads it.
+- A channel that gets an avatar later keeps a take without mouth shapes: the
+  avatar is a setting. The lips then follow the words (`cuesFromWords`) until the
+  owner has the voice spoken again.
 - The pack is usually made again: approving it finishes the video, so it is
   seldom approved when it goes stale.

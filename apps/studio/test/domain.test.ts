@@ -293,6 +293,9 @@ describe("FR-UI-3 the step a video is at", () => {
       ])!.kind;
     expect(at("running", "waiting_owner")).toBe("voice");
     expect(at("running", "failed")).toBe("voice");
+    // A storyboard the owner stopped does not hide a voice that waits.
+    expect(at("failed", "waiting_owner")).toBe("voice");
+    expect(at("failed", "running")).toBe("storyboard");
     expect(at("running", "running")).toBe("storyboard");
     expect(at("waiting_owner", "waiting_owner")).toBe("storyboard");
     expect(at("approved", "paused_usage_limit")).toBe("voice");

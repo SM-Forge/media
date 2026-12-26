@@ -94,7 +94,7 @@ export type Repair = ({ videoId: string } & Advanced) | Standstill;
 
 const NOTHING: Advanced = { started: [], done: false };
 
-/** A kept step's files must outlive the steps that read them next, and a night at a gate. */
+/** The files of an earlier version must outlive the steps that read them next, and a night at a gate. */
 const KEPT_FILES_LAST_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -209,6 +209,8 @@ export class PipelineService {
             .update(step)
             .set({ comment: action.reason })
             .where(eq(step.id, row.id));
+          // The other gate asks for nothing now either.
+          await settleNotifications(tx, row.videoId);
           await record("video_rejected");
           return done;
       }
@@ -431,7 +433,8 @@ export class PipelineService {
       // An older format: the steps after it could not read it.
       !STEP_OUTPUTS[row.kind].safeParse(row.output).success ||
       !usesTheSame(row.kind, row.input, usedNow(row, build, context)) ||
-      !(await filesLast(tx, row, KEPT_FILES_LAST_MS)) ||
+      (row.kind === "voice" && speaksAnother(row, context)) ||
+      !(await filesLast(tx, row)) ||
       (await askedSince(tx, row))
     )
       return false;
@@ -746,8 +749,17 @@ function usedNow(
     : now;
 }
 
-/** Whether every file a version names is still there, and will be for `ms`. */
-async function filesLast(tx: Tx, row: StepRow, ms: number): Promise<boolean> {
+/** Whether the owner gave the video a voice of its own (FR-VO-11) that is not the one of this take. */
+function speaksAnother(row: StepRow, { video, channel }: InputContext) {
+  const spoken = VoiceInput.safeParse(row.input).data?.voice;
+  return (
+    !!video.voice &&
+    !(spoken && sameSpeaker(spoken, video.voice, channel.language))
+  );
+}
+
+/** Whether every file a version names is still there, and will be for `KEPT_FILES_LAST_MS`. */
+async function filesLast(tx: Tx, row: StepRow): Promise<boolean> {
   const ids = [...new Set(outputAssetIds(row.output))];
   if (ids.length === 0) return true;
   const [there] = await tx
@@ -758,7 +770,7 @@ async function filesLast(tx: Tx, row: StepRow, ms: number): Promise<boolean> {
         inArray(asset.id, ids),
         or(
           isNull(asset.expiresAt),
-          gt(asset.expiresAt, new Date(Date.now() + ms)),
+          gt(asset.expiresAt, new Date(Date.now() + KEPT_FILES_LAST_MS)),
         ),
       ),
     );
@@ -766,8 +778,9 @@ async function filesLast(tx: Tx, row: StepRow, ms: number): Promise<boolean> {
 }
 
 /**
- * An approved take whose file was deleted (TRD §9), when a preview is about to
- * read it. A new storyboard no longer has it spoken again, so this does.
+ * An approved take that a preview is about to read and cannot: its file is
+ * deleted or soon will be (TRD §9), or it is in the format of an older Studio. A
+ * new storyboard no longer has it spoken again, so this does.
  */
 async function voiceIsGone(
   tx: Tx,
@@ -776,7 +789,9 @@ async function voiceIsGone(
 ): Promise<boolean> {
   const preview = latest.get("preview");
   return (
-    (!preview || preview.status === "stale") && !(await filesLast(tx, voice, 0))
+    (!preview || preview.status === "stale") &&
+    (!STEP_OUTPUTS.voice.safeParse(voice.output).success ||
+      !(await filesLast(tx, voice)))
   );
 }
 

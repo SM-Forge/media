@@ -7,7 +7,7 @@ import type {
   StepStatus,
   StoryboardOutput,
 } from "@media/schema";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
 import {
@@ -463,6 +463,23 @@ describe("what the owner did by hand or asked for", () => {
   });
 });
 
+test("a voice the owner chose before the take went stale is not lost: the next take speaks with it", async () => {
+  const id = await atPack("Voice before");
+  await pipeline.setVoice(id, { libraryVoice: "am_michael" });
+  // The take stays until something has it looked at again.
+  expect((await latest(id, "voice")).status).toBe("approved");
+  await edit(id, "script", reasonedScript);
+  expect(await latest(id, "voice")).toMatchObject({
+    version: 2,
+    status: "running",
+    input: { voice: { voice: "am_michael" } },
+  });
+  await work(id, ["voice"]);
+  // Spoken by it: kept from now on.
+  await edit(id, "script", script);
+  expect((await latest(id, "voice")).version).toBe(2);
+});
+
 describe("what never starts a redo, and what cannot be kept", () => {
   test("the channel's settings, its voice, version numbers and other videos do not", async () => {
     const id = await atPack("Settings");
@@ -552,6 +569,34 @@ describe("what never starts a redo, and what cannot be kept", () => {
     ]);
     await work(id, ["voice"]);
     expect((await now(id))[2]).toBe("preview@2:running");
+  });
+
+  test("an approved take with an hour left, or in an older format, is spoken again before a new preview", async () => {
+    for (const spoil of [
+      async (output: { audioAssetId: string }) =>
+        db()
+          .update(asset)
+          .set({ expiresAt: new Date(Date.now() + 3_600_000) })
+          .where(eq(asset.id, output.audioAssetId)),
+      async (_: unknown, stepId: string) =>
+        db()
+          .update(step)
+          .set({ output: { file: "from before" } })
+          .where(eq(step.id, stepId)),
+    ]) {
+      const id = await atPack("Old take");
+      const take = await latest(id, "voice");
+      await spoil(take.output as { audioAssetId: string }, take.id);
+      await edit(id, "storyboard", shorter());
+      expect((await now(id)).slice(1, 3)).toEqual([
+        "voice@2:running",
+        "preview@1:stale",
+      ]);
+      await work(id, ["voice"]);
+      expect((await latest(id, "preview")).input).toMatchObject({
+        voiceStepVersion: 2,
+      });
+    }
   });
 
   test("a version in the format of an older Studio, input or output, is made again", async () => {
@@ -707,6 +752,32 @@ describe("two active steps in one video (FR-PL-1)", () => {
     );
     expect((await latest(id, "voice")).status).toBe("failed");
     expect(told).toHaveLength(before);
+  });
+
+  test("a rejected video leaves no unread news, of its other gate either", async () => {
+    const id = await create("Two gates");
+    for (const kind of ["storyboard", "voice"] as const)
+      await pipeline.setMode(id, kind, "manual");
+    await work(id, [...SCRIPTED, "storyboard", "voice"]);
+    const unread = async () =>
+      (
+        await db()
+          .select()
+          .from(event)
+          .where(
+            and(
+              eq(event.videoId, id),
+              eq(event.type, "gate_opened"),
+              isNull(event.readAt),
+            ),
+          )
+      ).map((e) => e.stepKind);
+    expect((await unread()).sort()).toEqual(["storyboard", "voice"]);
+    await pipeline.gate((await latest(id, "storyboard")).id, {
+      action: "reject",
+      reason: "no",
+    });
+    expect(await unread()).toEqual([]);
   });
 
   test("the repair pass sends both lost jobs, and starts the voice an older Studio had not reached", async () => {
