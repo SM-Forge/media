@@ -33,6 +33,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { CommentMarks, Comments, openComments } from "./comments.js";
+import { FilmChecks } from "./film-checks.js";
 import { Icon } from "./icons.js";
 import {
   Scrub,
@@ -480,6 +481,7 @@ export function FinalVideo({
         playback={playback}
         storyboard={storyboard}
       />
+      {final.checks && <FilmChecks checks={final.checks} playback={playback} />}
       <section className="sub">
         <h3>The file</h3>
         <Facts

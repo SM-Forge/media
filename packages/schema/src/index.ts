@@ -29,6 +29,7 @@ export * from "./outputs.js";
 export * from "./compose.js";
 export * from "./pace.js";
 export * from "./storyboard-answer.js";
+export * from "./film-checks.js";
 export * from "./final.js";
 export * from "./publish.js";
 export * from "./style.js";

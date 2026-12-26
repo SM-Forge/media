@@ -613,6 +613,17 @@ gives the worker less power. Two drawings of that film in single tabs, cut at
 different places and one of them at low priority, are the same on every
 frame. Stills (`remotionStills`) follow the same rule.
 
+What a viewer would notice (V12-46, PRD FR-RD-4): once a final has passed §8,
+`apps/worker/src/checks` looks at the MP4 itself, in about 5 s on the Mac.
+whisper.cpp transcribes it, voice and effects together, and the transcript is
+compared with the script; every frame is measured at 108×192 for a dead
+picture, an empty one and missing blocks; the effects are compared with the
+voice under them, and the phrases with each other. The limits come from the
+films the owner accepted. The findings go in `FinalOutput.checks`. A check that
+cannot run is left out of `ran` and named in the worker's log ("final times",
+`unable`); the final is kept. `FinalInput.check` says that the Studio asking
+knows the field, so the worker can be updated first.
+
 Where a final's time goes (V12-42): the worker writes one log line per `final`,
 "final times": the downloads, each time the film was drawn (how busy the
 computer was, each part, the join), the mix, the check and the upload, in

@@ -48,4 +48,11 @@ describe("final output (TRD §8)", () => {
       "the video lasts 29.9 s; TRD §8 allows 30–90 s",
     ]);
   });
+  test("what was found in it never refuses it (V12-46)", () => {
+    const checks = {
+      ran: ["words", "picture"],
+      findings: [{ check: "words", atMs: 900, what: "“git” cannot be heard." }],
+    };
+    expect(FinalOutput.parse({ ...video, checks }).checks).toEqual(checks);
+  });
 });

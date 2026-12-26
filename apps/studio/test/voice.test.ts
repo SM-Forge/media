@@ -307,6 +307,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       brandKit: expect.objectContaining({ captionStyle: "pop" }),
       avatar: null,
       presenter: false,
+      check: true,
       zone: { top: 260, bottom: 420, left: 90, right: 150 },
       visuals: [],
       // FR-SD-3: the sounds the preview played, silenced ones left out.

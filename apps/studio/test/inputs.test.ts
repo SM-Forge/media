@@ -74,6 +74,8 @@ describe("step inputs and the channel's avatar (V11-02c)", () => {
     expect(storyboardInput(ctx).avatar).toBe(true);
     expect(voiceInput(ctx).lipSync).toBe(true);
     expect(finalInput(ctx).avatar).toEqual(AVATAR.look);
+    // V12-46: this Studio shows what the finished film is checked for.
+    expect(finalInput(ctx).check).toBe(true);
   });
 
   test("a presenter for the whole video (V11-02e): no avatar scenes, the presenter rendered", () => {

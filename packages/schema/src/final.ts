@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AvatarLook } from "./avatar.js";
 import { BrandKit } from "./channel.js";
 import { Id } from "./common.js";
+import { FilmChecks } from "./film-checks.js";
 import { StoryboardPlan } from "./plan.js";
 import { ScriptOutput } from "./steps.js";
 import { HeardSound } from "./sounds.js";
@@ -49,6 +50,8 @@ export const FinalInput = z.strictObject({
     left: z.number().int().min(0),
     right: z.number().int().min(0),
   }),
+  /** The Studio that asks knows `FinalOutput.checks` (V12-46). */
+  check: z.boolean().default(false),
 });
 export type FinalInput = z.infer<typeof FinalInput>;
 
@@ -59,6 +62,8 @@ export const FinalOutput = z
     durationMs: z.number().int().positive(),
     integratedLufs: z.number(),
     truePeakDb: z.number(),
+    /** What a viewer would notice (FR-RD-4); absent in a film from before V12-46. */
+    checks: FilmChecks.optional(),
   })
   .superRefine((v, ctx) => {
     const s = FINAL_SPEC;

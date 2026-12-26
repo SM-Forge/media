@@ -150,6 +150,8 @@ export async function type(
   element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   value: string,
 ): Promise<void> {
+  // Like a user, only once it can be changed: a save before it may still run.
+  await until(() => expect(element.disabled, "it is disabled").toBe(false));
   // Like a user, pick an option only once it is there: lists load on their own.
   if (element instanceof HTMLSelectElement)
     await until(() =>

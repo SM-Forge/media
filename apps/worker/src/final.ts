@@ -15,6 +15,7 @@ import {
 import { mixTrack } from "./audio/mix.js";
 import { checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
+import { checkFilm } from "./checks/film.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import { stopwatch, type RenderTimes } from "./render-times.js";
 import type { Render } from "./render.js";
@@ -22,6 +23,8 @@ import type { Render } from "./render.js";
 export interface FinalTools {
   exec: Exec;
   render: Render;
+  /** Without it the words of the film are not checked. */
+  whisperModel?: string | undefined;
   /** Where the time of the job went, for the log; told also when it fails. */
   say?: (report: FinalReport) => void;
 }
@@ -36,6 +39,9 @@ export interface FinalReport {
   firstFailure?: string;
   mix?: number;
   check?: number;
+  /** What a viewer would notice (V12-46): the time it took, and the checks that could not run. */
+  viewing?: number;
+  unable?: string[];
   upload?: number;
 }
 
@@ -70,7 +76,8 @@ async function renderWithRetry(
  * Storyboard the preview played (ADR-M10, with the scene library), renders
  * it with Remotion, mixes the voice with the preview's sound effects
  * (FR-SD-3), puts both in one MP4 for `+faststart` with AAC 48 kHz stereo, and
- * checks it with ffprobe and EBU R128 before uploading it.
+ * checks it with ffprobe and EBU R128 before uploading it. What a viewer
+ * would notice goes with it (FR-RD-4), and never stops it.
  */
 export function finalHandler(tools: FinalTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
@@ -99,6 +106,7 @@ async function makeFinal(
     visuals,
     sounds,
     zone,
+    check,
   } = validInput(FinalInput.safeParse(job.input), "final");
   const { storyboard, issues } = composeStoryboard(
     plan,
@@ -160,7 +168,7 @@ async function makeFinal(
   );
   ctx.report({ phase: "mixing" });
   const mixing = stopwatch();
-  await mixTrack(exec, cwd, {
+  const tracks = await mixTrack(exec, cwd, {
     voice: take,
     sounds: effects,
     words: voice.words,
@@ -219,6 +227,26 @@ async function makeFinal(
     throw new JobFailure("invalid_output", problems.join("; "));
 
   report.check = checking();
+  const viewing = stopwatch();
+  const checks = check
+    ? await checkFilm(
+        exec,
+        cwd,
+        {
+          file: "final.mp4",
+          words: voice.words,
+          language: storyboard.language,
+          tracks,
+        },
+        {
+          whisperModel: tools.whisperModel,
+          signal: ctx.signal,
+          unable: (name, reason) =>
+            (report.unable ??= []).push(`${name}: ${reason.slice(0, 300)}`),
+        },
+      )
+    : undefined;
+  if (checks) report.viewing = viewing();
   ctx.report({ phase: "uploading" });
   const uploading = stopwatch();
   const bytes = await readFile(join(cwd, "final.mp4"));
@@ -232,7 +260,7 @@ async function makeFinal(
   await ctx.studio.upload(uploadUrl, new Uint8Array(bytes), "video/mp4");
   report.upload = uploading();
   return {
-    output: { videoAssetId: assetId, ...candidate },
+    output: { videoAssetId: assetId, ...candidate, ...(checks && { checks }) },
     assetIds: [assetId],
   };
 }

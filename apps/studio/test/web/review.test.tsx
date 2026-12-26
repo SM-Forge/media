@@ -1114,6 +1114,17 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
         durationMs: 42_176,
         integratedLufs: -14,
         truePeakDb: -1.4,
+        // V12-46: found in the film; it waits at its gate all the same.
+        checks: {
+          ran: ["words", "picture"],
+          findings: [
+            {
+              check: "picture",
+              atMs: 12_000,
+              what: "Nothing moves for 2.1 s.",
+            },
+          ],
+        },
       },
       assetIds: [assetId],
     };
@@ -1129,11 +1140,17 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   expect(text()).toContain("-1.4 dBTP (at most -1)");
   expect(parts()).toEqual([
     "Comments 0 open",
+    "Checks 1 to look at",
     "The file",
     "Now playing",
     "Scenes 12",
   ]);
+  expect(text()).toContain("All heard as written");
+  expect(text()).toContain("Could not be checked");
   const { calls } = playable(mp4()!);
+  await click(button("Watch at 0:12.0: Nothing moves for 2.1 s."));
+  expect(mp4()!.currentTime).toBeCloseTo(11, 1);
+  expect(calls.splice(0)).toEqual(["play"]);
   await press("F", { shiftKey: true });
   await click(button("Full screen"));
   expect(calls).toEqual(["fullscreen", "fullscreen"]);
