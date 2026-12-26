@@ -895,7 +895,11 @@ The sound effects (V12-31, FR-SD-1 to FR-SD-3, ADR-M15): the `preview` job
 composes the Storyboard as the browser will, so every time is real.
 `momentsPrompt` asks for a few moments (one per 7 s at most, one per 15 s in a
 sober video), each on a spoken word; `readMoments` keeps them 1.2 s apart, with
-one big hit at most. `apps/worker/sounds` (its own uv project, offline) then
+one big hit at most. A moment names its scene by id; one that names it by its
+kind, as a comment does (`journey`, `journey@2`), is read when only one scene
+that may be asked about is meant, by the word it falls on if several are of
+that kind (V12-59). The rest are dropped and counted (`unknownScene` in the log
+line "sounds of the preview"). `apps/worker/sounds` (its own uv project, offline) then
 proposes up to 18 recordings for each: the 10 a listening model (CLAP, at a
 pinned revision) hears closest to the words, two per collection at most, and 8
 by title. Its score only orders them, it never refuses or accepts one: in the

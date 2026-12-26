@@ -74,7 +74,7 @@ export function momentsPrompt(
     '3. Say what is heard as if you asked a sound recordist for it: the material, the action, its size and its speed. "thin glass cracking slowly under pressure", never "tension", "a dramatic effect" or "innovation". An idea, a feeling or a number has no sound: find the real thing behind it, or leave it silent.',
     "",
     "Rules:",
-    "- `scene` is the id of the scene, and `on` the exact word (or words) of its voice the sound falls on, as written below. When the sound belongs to what is seen as the scene starts, `on` is null.",
+    "- `scene` is only the id at the start of the scene's line, such as `s17`, never its kind, and `on` is the exact word (or words) of its voice the sound falls on, as written below. When the sound belongs to what is seen as the scene starts, `on` is null.",
     "- `hear`: in English, 4 to 12 words, one sound only: the sound itself, not the story. No music, no voices that say words.",
     '- `names`: 2 to 4 short names, in English, that such a recording could have in a library of sounds: "glass crack", "ice break".',
     "- `shape`: `hit` for one event whose attack falls on the word; `stretch` for something that goes on: rain, an engine, a crowd.",
@@ -141,6 +141,12 @@ export function momentsPrompt(
       "",
       "The owner asks for this change. It wins over the rules above:",
       input.comment,
+    );
+  // A comment names what was shown by its kind, which is not an id (V12-59).
+  if (/^- At [\d:.]+ \(scene /m.test(input.comment ?? ""))
+    lines.push(
+      "",
+      'In a comment, "scene …" (such as "scene journey@2") is the kind of the scene that was shown, not its id. For each comment you act on, find today\'s scene in the list above, the one whose voice says the quoted words, or else the one at that time, and give its id.',
     );
   return lines.join("\n");
 }
