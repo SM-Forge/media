@@ -28,9 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 } # Sonar needs history for new-code detection
-      - uses: SM-Forge/deployment-workflows/.github/actions/node-verify@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+      - uses: SM-Forge/deployment-workflows/.github/actions/node-verify@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
         with: { working-directory: "." }
-      - uses: SM-Forge/deployment-workflows/.github/actions/sonar-node@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+      - uses: SM-Forge/deployment-workflows/.github/actions/sonar-node@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
         with:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
           project-key: ${{ github.repository_owner }}_${{ github.event.repository.name }}
@@ -38,12 +38,12 @@ jobs:
           working-directory: "."
 
   gitleaks:
-    uses: SM-Forge/deployment-workflows/.github/workflows/gitleaks.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+    uses: SM-Forge/deployment-workflows/.github/workflows/gitleaks.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
 
   image-media-studio:
     needs: [changes, verify]
     if: needs.changes.outputs.media-studio == 'true'
-    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
     with:
       {
         service-name: media-studio,
@@ -55,7 +55,7 @@ jobs:
   image-media-worker:
     needs: [changes, verify]
     if: needs.changes.outputs.media-worker == 'true'
-    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@8ad4b34617352193d69675c0d57c8bb3ca5539f2 # v1.0.6
+    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
     with:
       {
         service-name: media-worker,
