@@ -794,6 +794,10 @@ starts with Wikimedia Commons. A page is pictured as a phone shows it (430 × 86
 picture (`highlights`) for the scenes to come; pictures of the page that did not
 load are hidden. Logos come from Simple Icons
 (ADR 0012), by exact name, from the whole set. Assets have the kind `visual`.
+The rule on children (V12-53, `NO_REAL_CHILD`) is in the research and
+storyboard prompts, not in code: it is the agents' judgement. A clip reaches
+the storyboard as 6 frames over its length (up to 30 s), so a child who comes
+only between two of them is not seen.
 
 The directed voice (V12-21, FR-VO-10, ADR-M7): the library voice `aiden`,
 engine `qwen3`. The script step writes `moods` and `pauses`, one per sentence of a section;

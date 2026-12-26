@@ -1,4 +1,5 @@
 import type { Language, ResearchInput } from "@media/schema";
+import { NO_REAL_CHILD } from "./children.js";
 
 const LANGUAGE_NAMES: Record<Language, string> = {
   en: "English",
@@ -43,6 +44,7 @@ export function researchPrompt(
     "  - `image` (8 to 12) and `video` (up to 3, short clips): only from libraries that state a free licence. `url` is the page of that one file: `https://commons.wikimedia.org/wiki/File:…`, `https://images.nasa.gov/details/…`, or for an image `https://openverse.org/image/<id>`. Search them with your fetch tool: `https://commons.wikimedia.org/w/index.php?ns6=1&search=<words>` (add `filetype:video` for clips), `https://api.openverse.org/v1/images/?q=<words>&license=cc0,pdm,by`, `https://images-api.nasa.gov/search?q=<words>` (space and aviation only). Start with Wikimedia Commons: Openverse answers only a few searches a day, so keep it for what is not elsewhere, and leave it at its first refusal (429). Only public domain, CC0 and CC BY: check it on the file's page. Never CC BY-SA, non-commercial or no-derivatives. Prefer large pictures; a small one (320 px or more on its shorter side) is welcome when it shows the very thing, or when there is little else. Take only a picture whose title or description says it shows what you write in `shows`.",
     "  - `logo` (0 to 3): brands or projects the video names.",
     "  - `quote` is null for everything but a page.",
+    `  - ${NO_REAL_CHILD} Never propose one, not even one your previous version had: look for another picture of the same thing (the object, the place, hands, people from behind). A subject about children (school, toys, health) has real pictures too, of these. A page is pictured as a phone first shows it, at the quote: propose it only when no child is likely to be seen there.`,
   );
   if (topic.type === "url")
     lines.push(
