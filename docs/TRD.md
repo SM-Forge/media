@@ -144,7 +144,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 | Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?, keepsSounds?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                 |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?, keepsSounds?, takesRedraw?, drawsApart?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                      |
 | `POST /api/worker/lanes/:lane/claim`  | The same for the jobs of one lane, `ai`, `voice` or `render` (§7); `404` for another. A claim without a lane gets any job                                                                                                                                                                                                                   |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}, attempt?}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[], attempt?}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
@@ -154,6 +154,8 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 - A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
   is a no-op.
+- A `drawing` job (V12-62) carries its step's `stepId` and `stepVersion`, and
+  is idempotent on those and its scene. It uploads no assets.
 - `complete` and `fail` of a step change the step, end or repeat its job, and
   send the next one in one transaction (§6). An error answer means that nothing
   changed: the job is still the worker's.
@@ -388,10 +390,21 @@ Every scene exports:
     of a drawing goes in its brief. One that failed is not in the version
     before, only the scene that took its place, so nothing is kept for it: it
     is drawn if a plan asks for it again.
+  - **Each drawing is a job (V12-62).** To a worker that says `drawsApart` in its
+    claim, the Studio gives the storyboard job with `drawsApart` in its input.
+    The worker then answers with the plan, its kept drawings in place and
+    `toDraw`: the scenes still to be drawn. With none, it is the answer of
+    before. The Studio keeps such a plan in `step.draft`, never in `output`, and
+    sends one `drawing` job for each scene, all in one transaction (§6).
+    `drawingHandler` makes one, with the same runs and checks as
+    `withDrawings`. It answers `{drawing}`, or `{failed}` for whatever reason, a
+    usage limit too: its place then goes to the scene planned instead.
+    A worker that says nothing makes its drawings inside the storyboard job, and
+    is never given a `drawing` job, which it could not read.
   - `drawn` is optional, and dropped when it cannot be read. A worker says
     `keepsDrawings` in its claim; one that does not gets the job without it,
     since it would refuse the field. The log line `drawings of the storyboard`
-    counts `kept`, `made` and `failed`.
+    counts `kept`, `made` and `failed`, and `apart`: those that became jobs.
   - `pipeline/drawings.ts` in the Studio adds them to the channel's library
     when `final` is approved, with the props that play them.
 - **The agent chooses the scenes (V12-28, FR-SB-7).**
@@ -539,7 +552,7 @@ Every scene exports:
 | `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `voice jsonb null` and `voice_version_id null` (a voice of its own, FR-VO-11), `created_at`                                                                                                                                                      |
 | `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                                                                                  |
 | `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted)                                                                                                                                                                                                                                     |
-| `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`, `keepable bool` (stale, and approved before that: §6). Unique on `(video_id, kind, version)`                                                                                                                                                                     |
+| `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `draft jsonb` (a storyboard whose drawings are being made: §6), `comment`, `rationale`, `stale bool`, `keepable bool` (stale, and approved before that: §6). Unique on `(video_id, kind, version)`                                                                                                     |
 | `asset`             | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                                                                           |
 | `voice`             | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                                                                                      |
 | `voice_version`     | `id`, `voice_id`, `version`, `config jsonb` (a `VoiceConfig`; never changed). Unique on `(voice_id, version)`                                                                                                                                                                                                                                                                        |
@@ -551,9 +564,9 @@ Every scene exports:
 | `channel_reference` | `asset_id` (its `reference` asset, deleted with it), `channel_id`, `name`, `measures jsonb null` (numbers only)                                                                                                                                                                                                                                                                      |
 | `style_run`         | `id`, `channel_id`, `status (queued\|running\|paused_usage_limit\|done\|failed)`, `input jsonb` (the asset ids and the agent order), `guide jsonb`, `failure jsonb`, `decision null (used\|dismissed)`                                                                                                                                                                               |
 | `worker`            | `id` (its runtime), `runtime`, `commit`, `last_seen_at`                                                                                                                                                                                                                                                                                                                              |
-| `job_run`           | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null`, `scan_id null`, `take_id null`, `style_run_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `site null`, `pages null`, `took_over_from null`, `started_at`, `seen_at`                                                                                       |
+| `job_run`           | The attempt a worker is running now, deleted when it ends: `job_id`, `kind`, `step_id null` (in several rows for the drawings of one step), `scan_id null`, `take_id null`, `style_run_id null` (exactly one), `worker_id`, `attempt`, `phase`, `percent`, `agent`, `site null`, `pages null`, `took_over_from null`, `started_at`, `seen_at`                                        |
 | `event`             | `id`, `at`, `type`, `actor (owner\|agent\|worker\|system)`, `agent null`, `channel_id null`, `video_id null`, `step_kind null`, `step_version null`, `data jsonb`, `read_at null` and `cleared_at null` (notifications only)                                                                                                                                                         |
-| pg-boss schema      | Managed by pg-boss; job payload = `{stepId, stepVersion}`, `{scanId}` for a trend scan, `{takeId}` for a voice test, or `{styleRunId}` for a STYLE.md                                                                                                                                                                                                                                |
+| pg-boss schema      | Managed by pg-boss; job payload = `{stepId, stepVersion}`, with `sceneId` for a drawing, `{scanId}` for a trend scan, `{takeId}` for a voice test, or `{styleRunId}` for a STYLE.md                                                                                                                                                                                                  |
 
 - An event is written in the transaction of the change it is about. `data`
   has a fixed list of fields (a reason code, an attempt, a time, a count, a
@@ -681,6 +694,22 @@ Every scene exports:
   take-back and the next claim the old attempt is still the current one: its
   report counts, and one that ends or pauses the work also ends the job that
   waits for its retry, so a step never has two.
+- **A storyboard whose drawings are being made (V12-62)** is one step, `running`,
+  with several jobs. `step.draft` holds the valid plan, the scenes still to be
+  drawn, and the agent that planned; `output` stays empty, so no gate, page or
+  later step sees half a storyboard. Only `lastOutputs` reads the draft.
+  - Each drawing that ends takes the locks of the step and puts its scene in the
+    draft; the one that leaves nothing to draw finishes the step. Two that end
+    at one moment come one after the other.
+  - A drawing has its own attempts. When its worker stops, or the job fails,
+    that one is made again; after the last try, or at a usage limit, the scene
+    planned instead takes its place. So a drawing never fails or pauses the step.
+    One that has not started waits for the reset with its lane.
+  - A cancel, a rejected video, or another approved script ends all of them:
+    those at work get `409`, those that wait are dropped at the claim.
+  - Reports about the plan's job no longer count. The repair pass sends a drawing
+    that has no job, and that one only.
+  - The status shows one job for the step: the drawing longest at work.
 - **Every agent limited: the AI lane waits as one** (V12-61). As long as the last
   job that hit the limits of all agents waits for its `retryAt`, no job of an
   agent starts, for any worker; voice and render go on. It is read from the queue
@@ -737,7 +766,7 @@ Every scene exports:
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `research`          | AgentRunner; read-only web and repo access                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Brief, with source URLs                                                                      |
 | `script`            | AgentRunner, no tools, with the families of `stories.ts` (story shapes, hooks, endings) and what the channel's last videos used. Two runs: the script, then the same agent reads it as a viewer (`scriptReview`) and is told every rule the first version breaks (FR-SC-7). `sums.ts` checks the calculations a script made (`sums`, FR-SC-6): the result within 10 %, every figure from a fact, an assumption it states, or a change of unit. The Studio reads that memory from their latest scripts when the job starts, not when it is queued, so scripts queued together differ too (PRD FR-SC-4). The CTA keyword is used only for an `offer` ending, which needs the owner's comment (FR-SC-5) | Script plus 2–3 hooks, with its story, the kind of each hook and its ending                  |
-| `storyboard`        | AgentRunner, with the scene catalogue, STYLE.md, the research's pictures (lines on every tenth, to place things) and the look and scenes of the channel's last videos, read when the job starts. The plan is checked on a guess of the voice, the agent looks at stills of it once, and corrects it: 5 runs at most, mostly 3, and the last plan that breaks no rule is kept (FR-SB-7). Then two runs for each drawing it asks for (FR-SB-6). The worker's log says what each run used                                                                                                                                                                                                               | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
+| `storyboard`        | AgentRunner, with the scene catalogue, STYLE.md, the research's pictures (lines on every tenth, to place things) and the look and scenes of the channel's last videos, read when the job starts. The plan is checked on a guess of the voice, the agent looks at stills of it once, and corrects it: 5 runs at most, mostly 3, and the last plan that breaks no rule is kept (FR-SB-7). Then a `drawing` job for each drawing it asks for (FR-SB-6), two runs each. The worker's log says what each run used                                                                                                                                                                                         | Validated storyboard plan; the Storyboard (§4.3) is composed from it and the voice (ADR-M10) |
 | `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b)                                                                                                                                                                                                                                                                                                                                                                                                                                 | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
 | `preview`           | The sound effects (V12-31): AgentRunner chooses the moments, the worker's sound library proposes recordings, AgentRunner chooses among them; 2 runs, 3 when it searches again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The versions to compose, and the placed sounds                                               |
 | `final`             | `@remotion/renderer` renderMedia without sound, in parts, **one tab per browser** (V12-38, below), then the mix of the voice and the preview's effects, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | MP4 asset                                                                                    |
@@ -803,21 +832,24 @@ uploads belongs to its video and channel. In each lane, a video is finished
 before the next one starts (V12-41,
 `domain/priority.ts`): a voice test goes first, then the style guides and trend
 scans, which are short, then the steps, the later step first; jobs of the same
-rank go oldest first. Automatic retries and the return from a usage limit keep
+rank go oldest first. A drawing goes before a storyboard and after a preview: it
+finishes a video before the next one starts. A storyboard has two at most, so
+what waits behind them waits for two jobs, not for a stream of them. Automatic retries and the return from a usage limit keep
 the rank. A video that waits (a gate, a retry, a limit) lets the others go on.
 
 Lanes (V12-61, ADR-M17, `domain/lanes.ts`): jobs of different lanes run side by
 side, in one worker.
 
-| Lane     | Jobs                                                               | At once |
-| -------- | ------------------------------------------------------------------ | ------- |
-| `ai`     | research, script, storyboard, preview, publish pack, trends, style | 2       |
-| `voice`  | voice, voice tests                                                 | 1       |
-| `render` | final                                                              | 1       |
+| Lane     | Jobs                                                                        | At once |
+| -------- | --------------------------------------------------------------------------- | ------- |
+| `ai`     | research, script, storyboard, drawing, preview, publish pack, trends, style | 2       |
+| `voice`  | voice, voice tests                                                          | 1       |
+| `render` | final                                                                       | 1       |
 
 - One script, one storyboard and one preview at a time in a channel: each reads
   what the channel's last videos used when it starts. The jobs behind a waiting
-  one pass it.
+  one pass it. Drawings read none of that: those of one or of two videos run side
+  by side, and the next storyboard starts once the plan is saved.
 - The places are settings of the worker: `WORKER_AI_PLACES` (0 to 4),
   `WORKER_VOICE_PLACES` and `WORKER_RENDER_PLACES` (0 or 1); with 0 it leaves the
   lane to another worker. `WORKER_LANES=off` is one job at a time, of any kind.

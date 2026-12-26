@@ -38,18 +38,18 @@ export const workerId = (info: WorkerInfo | undefined): string =>
   info?.runtime ?? UNKNOWN_WORKER;
 
 type Subject =
+  | { jobId: string }
   | { stepId: string }
   | { scanId: string }
   | { takeId: string }
   | { styleRunId: string };
-const about = (s: Subject) =>
-  "stepId" in s
-    ? eq(jobRun.stepId, s.stepId)
-    : "scanId" in s
-      ? eq(jobRun.scanId, s.scanId)
-      : "takeId" in s
-        ? eq(jobRun.takeId, s.takeId)
-        : eq(jobRun.styleRunId, s.styleRunId);
+function about(s: Subject) {
+  if ("jobId" in s) return eq(jobRun.jobId, s.jobId);
+  if ("stepId" in s) return eq(jobRun.stepId, s.stepId);
+  if ("scanId" in s) return eq(jobRun.scanId, s.scanId);
+  if ("takeId" in s) return eq(jobRun.takeId, s.takeId);
+  return eq(jobRun.styleRunId, s.styleRunId);
+}
 
 export async function workerSeen(
   db: Db,
@@ -66,10 +66,10 @@ export async function workerSeen(
     .onConflictDoUpdate({ target: worker.id, set: seen });
 }
 
-/** A worker takes the job: it replaces any earlier attempt. */
+/** A worker takes the job: it replaces any earlier attempt. A drawing leaves the others of its step alone. */
 export async function startRun(
   tx: Tx,
-  run: Subject & {
+  run: Exclude<Subject, { jobId: string }> & {
     jobId: string;
     kind: JobKind;
     workerId: string;
@@ -77,8 +77,23 @@ export async function startRun(
   },
 ): Promise<void> {
   const now = new Date();
-  await tx.delete(jobRun).where(or(eq(jobRun.jobId, run.jobId), about(run)));
-  await tx.insert(jobRun).values({ ...run, startedAt: now, seenAt: now });
+  const { jobId, kind, workerId: by, attempt, ...subject } = run;
+  await tx
+    .delete(jobRun)
+    .where(
+      kind === "drawing"
+        ? about({ jobId })
+        : or(about({ jobId }), about(subject)),
+    );
+  await tx.insert(jobRun).values({
+    ...subject,
+    jobId,
+    kind,
+    workerId: by,
+    attempt,
+    startedAt: now,
+    seenAt: now,
+  });
 }
 
 /** A heartbeat: the job and its worker are alive; `progress` when the worker says it. */
@@ -120,13 +135,17 @@ export async function runSeen(
       .where(eq(worker.id, run.workerId));
 }
 
-/** The attempt is over. Answers what it was, for the event and for a cancel. */
-export async function endRun(tx: Tx | Db, subject: Subject) {
-  const [run] = await tx.delete(jobRun).where(about(subject)).returning({
+/** Every attempt at work on it is over. Answers what they were, for a cancel. */
+export const endRuns = (tx: Tx | Db, subject: Subject) =>
+  tx.delete(jobRun).where(about(subject)).returning({
     jobId: jobRun.jobId,
     agent: jobRun.agent,
     attempt: jobRun.attempt,
   });
+
+/** The same for what has one job at a time, for the event. */
+export async function endRun(tx: Tx | Db, subject: Subject) {
+  const [run] = await endRuns(tx, subject);
   return run;
 }
 
@@ -147,12 +166,12 @@ export const ACTIVE_TAKE: VoiceTakeStatus[] = ["queued", "running"];
 
 type RunRow = typeof jobRun.$inferSelect;
 
+const isLost = (run: RunRow | null, now: number): boolean =>
+  !run || now - run.seenAt.getTime() >= RUN_LOST_AFTER_MS;
+
 /** The state of a job and what its worker says; a lost run counts as queued. */
 function live(run: RunRow | null, paused: boolean, now: number) {
-  const running =
-    !paused && run && now - run.seenAt.getTime() < RUN_LOST_AFTER_MS
-      ? run
-      : undefined;
+  const running = !paused && run && !isLost(run, now) ? run : undefined;
   const state: ActiveJob["state"] = paused
     ? "paused"
     : running
@@ -212,7 +231,7 @@ export async function studioStatus(
         inArray(step.status, ["pending", "running", "paused_usage_limit"]),
       ),
     )
-    .orderBy(asc(step.createdAt));
+    .orderBy(asc(step.createdAt), asc(step.id), asc(jobRun.startedAt));
   const scans = await db
     .select({
       scan: { id: trendScan.id, status: trendScan.status },
@@ -242,7 +261,14 @@ export async function studioStatus(
     .where(inArray(styleRun.status, ACTIVE_STYLE))
     .orderBy(asc(styleRun.createdAt));
   const jobs: ActiveJob[] = [];
-  for (const { step: s, video: v, channel: c, run } of steps) {
+  // The drawings of a storyboard are one job here: what the longest at work does.
+  const shown = new Map<string, (typeof steps)[number]>();
+  for (const row of steps) {
+    const before = shown.get(row.step.id);
+    if (!before || (isLost(before.run, now) && !isLost(row.run, now)))
+      shown.set(row.step.id, row);
+  }
+  for (const { step: s, video: v, channel: c, run } of shown.values()) {
     const paused = s.status === "paused_usage_limit";
     jobs.push({
       ...NO_SUBJECT,

@@ -261,6 +261,9 @@ owner on 2026-12-25; V12-25 to V12-28).
     drawing and corrects it once.
   - The plan names the scene that takes its place. A drawing that fails, for
     whatever reason, is replaced by it, and the video goes on.
+  - The storyboard's plan is saved before its drawings are made, so the
+    channel's next video already differs from it, and a stop loses one drawing
+    at most. The owner sees the storyboard once all its drawings are there.
   - When the owner approves the finished video, its drawings join the
     channel's library.
 - **FR-SB-7** MUST: let the agent choose the scenes by itself, and check its

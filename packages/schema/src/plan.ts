@@ -106,6 +106,8 @@ export const StoryboardInput = z.strictObject({
    * the prompt. In a form this side does not know, all is drawn again.
    */
   drawn: z.array(KeptDrawing).max(MAX_DRAWINGS).optional().catch(undefined),
+  /** V12-62: the Studio takes the plan with its drawings still to be made. Never saved. */
+  drawsApart: z.literal(true).optional(),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 

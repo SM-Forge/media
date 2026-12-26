@@ -27,6 +27,7 @@ export async function nextJob(
   db: Db,
   queue: JobQueue,
   lane: Lane | undefined,
+  draws: boolean,
   signal?: AbortSignal,
 ): Promise<QueuedJob | undefined> {
   try {
@@ -42,6 +43,7 @@ export async function nextJob(
           waiting.filter((g): g is LabelledJobs => g.label !== null),
           lane,
           await agentsLimited(tx),
+          draws,
         ),
       );
       // Sent since the labels were read, so not checked; or nobody listens any more.
@@ -64,7 +66,7 @@ async function label(tx: Tx): Promise<void> {
     update pgboss.job set group_id = found.label
     from (
       select j.id, coalesce(
-        ${step.kind}::text || '/' || ${video.channelId}::text,
+        case when j.data ? 'sceneId' then 'drawing' else ${step.kind}::text end || '/' || ${video.channelId}::text,
         case
           when j.data ->> 'scanId' is not null then 'trend_scan'
           when j.data ->> 'takeId' is not null then 'voice_test'

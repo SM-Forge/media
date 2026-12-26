@@ -21,6 +21,7 @@ import {
   type EventData,
   type EventType,
   type JobKind,
+  type StoryboardOutput,
   type JobPhase,
   type Mode as ModeT,
   type Pace,
@@ -281,6 +282,13 @@ export const video = pgTable(
   (t) => [index("video_channel_id_idx").on(t.channelId, t.createdAt)],
 );
 
+/** A valid plan, the scenes still to be drawn, and the agent that planned. */
+export interface SavedDraft {
+  output: StoryboardOutput;
+  toDraw: string[];
+  agent: AgentId | null;
+}
+
 export const step = pgTable(
   "step",
   {
@@ -293,6 +301,8 @@ export const step = pgTable(
     status: stepStatusEnum("status").notNull().default("pending"),
     input: jsonb("input").notNull().default({}),
     output: jsonb("output"),
+    /** A storyboard whose drawings are being made (V12-62): `output` comes with the last one. */
+    draft: jsonb("draft").$type<SavedDraft>(),
     comment: text("comment"),
     rationale: text("rationale"),
     stale: boolean("stale").notNull().default(false),
@@ -545,9 +555,8 @@ export const jobRun = pgTable(
     /** pg-boss's id: the same for every attempt of the job. */
     jobId: text("job_id").primaryKey(),
     kind: text("kind").$type<JobKind>().notNull(),
-    stepId: uuid("step_id")
-      .unique()
-      .references(() => step.id, { onDelete: "cascade" }),
+    /** Not unique: the drawings of one storyboard run side by side (V12-62). */
+    stepId: uuid("step_id").references(() => step.id, { onDelete: "cascade" }),
     scanId: uuid("scan_id")
       .unique()
       .references(() => trendScan.id, { onDelete: "cascade" }),

@@ -12,8 +12,10 @@ import {
 import {
   checkDrawing,
   Drawing,
+  DrawingInput,
   DrawingRequest,
   drawnFrom,
+  drawnScene,
   figuresIn,
   isDrawing,
   LANDED_MS,
@@ -23,6 +25,9 @@ import {
   type AgentId,
   type CaptionWord,
   type CheckedDrawing,
+  type ClaimedJob,
+  type CompleteRequest,
+  type DrawingOutput,
   type DrawnFrom,
   type PlannedScene,
   type StoryboardInput,
@@ -30,7 +35,13 @@ import {
 } from "@media/schema";
 import { runAgent, type Runners } from "./agent.js";
 import { runTool } from "./audio/tools.js";
-import { inPhase, type JobContext } from "./handlers.js";
+import {
+  inPhase,
+  LastingFailure,
+  validInput,
+  type JobContext,
+  type JobHandler,
+} from "./handlers.js";
 import {
   correctionPrompt,
   drawingPrompt,
@@ -278,10 +289,12 @@ export interface DrawingCount {
   made: number;
   /** Their place went to the scene planned instead. */
   failed: number;
+  /** Each a job of its own, which says how it went (V12-62). */
+  apart?: number;
 }
 
 function shotFor(
-  input: StoryboardInput,
+  input: Pick<StoryboardInput, "script" | "facts" | "brandKit">,
   plan: StoryboardPlan,
   i: number,
 ): Shot {
@@ -319,6 +332,60 @@ export function canKeepDrawing(
   );
 }
 
+/** Makes the drawing of one scene, or says why there is none. Only a cancelled job throws. */
+async function tryDrawing(
+  runners: Runners,
+  order: readonly AgentId[],
+  ctx: JobContext,
+  shot: Shot,
+  tools: DrawingTools | undefined,
+): Promise<{ drawing?: Drawing; report: DrawingReport }> {
+  const started = Date.now();
+  const made = tools
+    ? await draw(runners, order, ctx, shot, tools).catch((error: unknown) => {
+        ctx.signal.throwIfAborted();
+        return { why: (error as Error).message };
+      })
+    : { why: "this worker does not draw" };
+  const scene = shot.scene.id;
+  const seconds = Math.round((Date.now() - started) / 1000);
+  return "drawing" in made
+    ? { drawing: made.drawing, report: { scene, drawn: true, seconds } }
+    : {
+        report: { scene, drawn: false, seconds, why: made.why.slice(0, 400) },
+      };
+}
+
+/**
+ * The `drawing` job (V12-62): one drawing of a saved plan. One that fails for
+ * whatever reason is an answer too, as its place goes to the scene planned
+ * instead (FR-SB-6). Only a worker that stops has it made again.
+ */
+export function drawingHandler(
+  runners: Runners,
+  tools: DrawingTools,
+): JobHandler {
+  return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
+    const input = validInput(DrawingInput.safeParse(job.input), "drawing");
+    const { plan, sceneId, agentOrder } = input;
+    const i = plan.scenes.findIndex((s) => s.id === sceneId);
+    if (i < 0)
+      throw new LastingFailure("bad_input", `the plan has no scene ${sceneId}`);
+    const { drawing, report } = await tryDrawing(
+      runners,
+      agentOrder,
+      inPhase(ctx, "drawing"),
+      shotFor(input, plan, i),
+      tools,
+    );
+    tools.say?.(report);
+    const output: DrawingOutput = drawing
+      ? { drawing }
+      : { failed: report.why ?? "" };
+    return { output, assetIds: [] };
+  };
+}
+
 /**
  * Makes the drawings a plan asks for, and keeps those of the version before
  * that nothing changed (V12-52), wherever their scene is now. One that fails gives its place to the
@@ -333,9 +400,16 @@ export async function withDrawings(
   tools: DrawingTools | undefined,
   /** The scenes whose earlier drawing the owner's words leave alone; any other is drawn. */
   untouched: readonly string[] = [],
+  /** Only keeps: what is to be drawn is left for jobs of its own (V12-62). */
+  apart = false,
 ): Promise<StoryboardPlan> {
   const ctx = inPhase(job, "drawing");
-  const count: DrawingCount = { kept: 0, made: 0, failed: 0 };
+  const count: DrawingCount = {
+    kept: 0,
+    made: 0,
+    failed: 0,
+    ...(apart && { apart: 0 }),
+  };
   const say = (report: DrawingReport) => {
     count[report.kept ? "kept" : report.drawn ? "made" : "failed"] += 1;
     tools?.say?.(report);
@@ -343,44 +417,27 @@ export async function withDrawings(
   const scenes = await Promise.all(
     plan.scenes.map(async (scene, i): Promise<PlannedScene> => {
       if (!isDrawing(scene.scene)) return scene;
-      const { brief, instead } = DrawingRequest.parse({
-        brief: (scene.props as DrawingRequest).brief,
-        instead: (scene.props as DrawingRequest).instead,
-      });
-      const started = Date.now();
       const shot = shotFor(input, plan, i);
       const kept =
         untouched.includes(scene.id) &&
         keptFrom(input.drawn, drawnFrom(input, plan, i), shot);
       if (kept) {
         say({ scene: scene.id, drawn: true, kept: true, seconds: 0 });
-        return { ...scene, props: { brief, instead: null, drawing: kept } };
+        return drawnScene(scene, kept);
       }
-      const made = tools
-        ? await draw(runners, input.agentOrder, ctx, shot, tools).catch(
-            (error: unknown) => {
-              ctx.signal.throwIfAborted();
-              return { why: (error as Error).message };
-            },
-          )
-        : { why: "this worker does not draw" };
-      const seconds = Math.round((Date.now() - started) / 1000);
-      if ("drawing" in made) {
-        say({ scene: scene.id, drawn: true, seconds });
-        return {
-          ...scene,
-          props: { brief, instead: null, drawing: made.drawing },
-        };
+      if (apart) {
+        count.apart! += 1;
+        return scene;
       }
-      say({
-        scene: scene.id,
-        drawn: false,
-        seconds,
-        why: made.why.slice(0, 400),
-      });
-      return instead
-        ? { ...scene, scene: instead.scene, props: instead.props }
-        : scene;
+      const { drawing, report } = await tryDrawing(
+        runners,
+        input.agentOrder,
+        ctx,
+        shot,
+        tools,
+      );
+      say(report);
+      return drawnScene(scene, drawing);
     }),
   );
   tools?.sum?.(count);

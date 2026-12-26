@@ -10,7 +10,19 @@ import {
   type RecentScript,
   type RecentStoryboard,
 } from "@media/schema";
-import { and, desc, eq, gt, isNotNull, lt, lte, max, ne } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  lt,
+  lte,
+  max,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { event, step, video } from "../db/schema.js";
 import { drawnBefore } from "./drawings.js";
 import { soundMemory, soundsBefore } from "./sounds.js";
@@ -40,7 +52,10 @@ const looked = (
   scenes: plan.scenes.map((s) => sceneKey(s.scene)),
 });
 
-/** The latest output of a step in each of the channel's other videos, newest video first. */
+/**
+ * The latest output of a step in each of the channel's other videos, newest
+ * video first. A storyboard whose drawings are being made counts with its plan (V12-62).
+ */
 async function lastOutputs(
   tx: Tx,
   videoId: string,
@@ -54,7 +69,7 @@ async function lastOutputs(
   return tx
     .selectDistinctOn([video.createdAt, video.id], {
       title: video.title,
-      output: step.output,
+      output: sql<unknown>`coalesce(${step.output}, ${step.draft} -> 'output')`,
     })
     .from(step)
     .innerJoin(video, eq(video.id, step.videoId))
@@ -63,7 +78,10 @@ async function lastOutputs(
         eq(video.channelId, own.channelId),
         ne(video.id, videoId),
         eq(step.kind, kind),
-        isNotNull(step.output),
+        or(
+          isNotNull(step.output),
+          and(eq(step.status, "running"), isNotNull(step.draft)),
+        ),
       ),
     )
     .orderBy(desc(video.createdAt), desc(video.id), desc(step.version))

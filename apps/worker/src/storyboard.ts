@@ -6,6 +6,7 @@ import {
   storyboardAnswerFor,
   StoryboardInput,
   storyboardRevision,
+  undrawn,
   UnusableStoryboardRevision,
   type ClaimedJob,
   type CompleteRequest,
@@ -65,7 +66,8 @@ function ownerRevision(input: StoryboardInput): StoryboardRevision | undefined {
  * voice, and it looks at stills of it, once; then it corrects it. A plan that
  * still breaks a rule fails the attempt: the Studio retries it, telling the
  * agent why, then shows the failure at the gate. The drawings it asks for are
- * made last (FR-SB-6); one that fails never fails the step.
+ * made last (FR-SB-6); one that fails never fails the step. A Studio that says
+ * `drawsApart` gets the plan first, and makes each drawing a job (V12-62).
  */
 export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
@@ -220,6 +222,7 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
         read.broken.map((i) => i.message).join("; "),
       );
     const { output, untouched } = usable;
+    const apart = tools !== undefined && input.drawsApart === true;
     const plan = await withDrawings(
       runners,
       input,
@@ -227,7 +230,12 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
       ctx,
       tools,
       untouched,
+      apart,
     );
-    return { output: { ...output, plan }, assetIds: [] };
+    const toDraw = apart ? undrawn(plan) : [];
+    return {
+      output: { ...output, plan, ...(toDraw.length > 0 && { toDraw }) },
+      assetIds: [],
+    };
   };
 }
