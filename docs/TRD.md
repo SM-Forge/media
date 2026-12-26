@@ -620,6 +620,14 @@ seconds. It also has the message of a first render that failed, which the
 second try hid, and every wait of more than 10 s for one frame, with its number
 (`render-times.ts`).
 
+What it showed: every part was evenly slow, with no frozen frame. launchd ran
+the worker as `ProcessType` Standard, whose timers macOS delays, so Chrome drew
+a frame every 50 to 140 ms instead of every 16. As Interactive, the same film
+takes 40 s instead of 122 s. The Mac has no fan: five films in a row went from
+39 to 59 s, so a final after long work is slower. Linux in a container on the
+same Mac (8 cores, `chrome-headless-shell`) took 105 to 132 s
+(`spikes/render-linux`): the render stays on macOS.
+
 Several channels (V11-03, PRD §7 v1.1): videos of different channels run at
 the same time. Each step's input is built from its own channel when the step
 is created (language, voice, pace, caption style, avatar and presenter,

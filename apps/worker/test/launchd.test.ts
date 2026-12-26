@@ -159,6 +159,10 @@ esac`,
     expect(plist).toContain("<string>@PROJECT_ID@</string>");
     // The worker's tools, Rhubarb included (V11-02b), are on its PATH.
     expect(plist).toContain("/Users/media-worker/.local/opt/rhubarb:");
+    // V12-42: as Standard, macOS delays its timers and a film takes 3 times as long.
+    expect(plist).toMatch(
+      /<key>ProcessType<\/key>\s*<string>Interactive<\/string>/,
+    );
     expect(plist).not.toMatch(/TOKEN|SECRET|KEY<\/key>/);
   });
 });

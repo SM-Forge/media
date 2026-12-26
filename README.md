@@ -88,6 +88,8 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   and never during a job, it updates its checkout, builds it and starts again;
   the log says `worker started` with the commit. To switch that off, as
   `media-worker`: `touch ~/.config/media-worker/no-self-update`.
+  An update never changes the installed daemon file: when
+  `com.sm-forge.media-worker.plist` changes, the owner runs `install.sh` again.
 
   `node apps/worker/dist/main.js gpu-check` prints whether the voice engine
   computes on the GPU (`mps`) or falls back to the CPU.
