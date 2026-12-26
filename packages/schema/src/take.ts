@@ -11,7 +11,13 @@ const WORD_MS = 119;
 const LETTER_MS = 33;
 const COMMA_MS = 350;
 /** The silence after a sentence, by its `pauses` (FR-VO-10). */
-const PAUSE_MS = { quick: 320, normal: 320, long: 410, hold: 990 } as const;
+const PAUSE_MS = {
+  quick: 320,
+  normal: 320,
+  long: 410,
+  hold: 990,
+  rest: 2100,
+} as const;
 
 /** What a storyboard is composed on: the voice's take, or a guess of it. */
 export interface Take {
@@ -20,6 +26,9 @@ export interface Take {
   words: CaptionWord[];
 }
 
+/** How long a word takes to say, about. */
+export const spokenMs = (word: string) => WORD_MS + LETTER_MS * word.length;
+
 export function guessedTake(script: Pick<ScriptOutput, "sections">): Take {
   const words: CaptionWord[] = [];
   let at = 0;
@@ -27,7 +36,7 @@ export function guessedTake(script: Pick<ScriptOutput, "sections">): Take {
     let sentence = 0;
     for (const text of spokenWords(section.text)) {
       const startMs = at;
-      at += WORD_MS + LETTER_MS * text.length;
+      at += spokenMs(text);
       if (/[.?!…]["»”’)]*$/.test(text))
         at += PAUSE_MS[section.pauses?.[sentence++] ?? "normal"];
       else if (/[,;:]$/.test(text)) at += COMMA_MS;

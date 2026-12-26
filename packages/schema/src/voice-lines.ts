@@ -6,9 +6,10 @@ import type { ScriptOutput } from "./steps.js";
 
 /**
  * The silence after a sentence, as the script asks for it: `quick` runs on,
- * `long` marks a turn, `hold` keeps the viewer waiting for a reveal.
+ * `long` marks a turn, `hold` keeps the viewer waiting for a reveal, `rest`
+ * lets the strongest moment sink in (V12-35).
  */
-export const PAUSES = ["quick", "normal", "long", "hold"] as const;
+export const PAUSES = ["quick", "normal", "long", "hold", "rest"] as const;
 export const Pause = z.enum(PAUSES);
 export type Pause = z.infer<typeof Pause>;
 
@@ -83,7 +84,8 @@ export function speechLines(
       open &&
       (short || oneThought) &&
       open.pause !== "long" &&
-      open.pause !== "hold"
+      open.pause !== "hold" &&
+      open.pause !== "rest"
     ) {
       open.text += ` ${sentence}`;
       open.pause = pause;

@@ -147,7 +147,10 @@ test("the owner approves the brief and the worker writes the script, held to the
   asking.sections.at(-1)!.text = "Which one would save you the most typing?";
   const outputs = [
     await load("research/text-brief"),
+    // Each attempt writes the script, then reads it again (FR-SC-7).
     await load("script/mixed-language"),
+    await load("script/mixed-language"),
+    asking,
     asking,
   ];
   const exec: Exec = async () => ({
@@ -195,7 +198,7 @@ test("the owner approves the brief and the worker writes the script, held to the
   });
   expect(approved.status).toBe(200);
 
-  // First answer mixes languages: the attempt fails as invalid output and is retried.
+  // Both readings mix languages: the attempt fails as invalid output and is retried.
   expect(await worker.runOnce()).toBe("failed");
   let outcome = await worker.runOnce();
   for (let i = 0; outcome === "idle" && i < 20; i += 1)
@@ -203,5 +206,5 @@ test("the owner approves the brief and the worker writes the script, held to the
   expect(outcome).toBe("completed");
   const script = (await video()).steps.find((s) => s.kind === "script")!;
   expect([script.version, script.status]).toEqual([1, "waiting_owner"]);
-  expect(script.output).toEqual(asking);
+  expect(script.output).toEqual({ ...(asking as object), sums: [] });
 });

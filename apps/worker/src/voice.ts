@@ -19,7 +19,7 @@ import {
   wordsPerMinute,
 } from "./audio/pace.js";
 import { lipSync, restInPauses } from "./audio/rhubarb.js";
-import { alignToScript, transcribe } from "./audio/words.js";
+import { alignToScript, outOfSilences, transcribe } from "./audio/words.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import {
   SPEECH_FILE,
@@ -67,6 +67,7 @@ export function voiceHandler(shared: VoiceTools) {
       words = shiftWords(words, beats);
       measure = await measureTake(tools.exec, cwd, TAKE_FILE);
     }
+    words = outOfSilences(words, measure.silences);
     // FR-AV-1 (V11-02b): the avatar's mouth shapes, only for a channel with one.
     if (input.lipSync) ctx.report({ phase: "mouth" });
     const mouthCues = input.lipSync

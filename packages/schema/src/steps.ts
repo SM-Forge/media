@@ -172,6 +172,20 @@ export function researchBriefFor(
 }
 
 /**
+ * V12-35, PRD FR-SC-6: a number the script works out itself, so that a viewer
+ * can feel one they cannot picture. A script without any is as good.
+ */
+export const Sum = z.strictObject({
+  /** As the script says it: "28,500 years". */
+  number: z.string().trim().min(1).max(80),
+  /** The calculation, in figures: "15,000,000,000 / 60 / 24 / 365". */
+  how: z.string().trim().min(1).max(200),
+  /** What it takes for granted, and the script says aloud: "at 60 miles an hour". */
+  assumes: z.string().trim().min(1).max(200).nullable(),
+});
+export type Sum = z.infer<typeof Sum>;
+
+/**
  * PRD FR-SC-1: 2–3 hooks, one chosen with its rationale (FR-PL-8). FR-SC-2:
  * the story it tells, the kind of each hook and the ending; none of the three
  * in a script from before V12-23.
@@ -207,6 +221,8 @@ export const ScriptOutput = z
         }),
       )
       .min(1),
+    /** What the script worked out itself (FR-SC-6); most need nothing. */
+    sums: z.array(Sum).max(3).optional(),
   })
   .refine((s) => s.chosenHook < s.hooks.length, {
     message: "chosenHook must point to one of the hooks",

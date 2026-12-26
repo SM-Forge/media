@@ -1,8 +1,9 @@
 import type { Exec } from "@media/agents";
-import type { CaptionWord, Language } from "@media/schema";
+import { spokenMs, type CaptionWord, type Language } from "@media/schema";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { JobFailure } from "../handlers.js";
+import type { Silence } from "./measure.js";
 import { runTool } from "./tools.js";
 
 const TRANSCRIBE_TIMEOUT_MS = 5 * 60 * 1000;
@@ -127,6 +128,71 @@ export function alignToScript(
     previousEnd = endMs;
     return { text: word.text, startMs, endMs, highlight: false };
   });
+}
+
+/** Shorter silences are breaths inside a phrase: whisper's times are good enough there. */
+const CLEAR_MS = 300;
+/** A word this close to the end of a silence may be the one after it. */
+const NEAR_MS = 150;
+const PHRASE_END = /[.,?!:;…]["»”’)]*$/;
+
+/** Which word is the last one before the silence, or -1 when there is nothing to put right. */
+function lastBefore(
+  words: readonly TimedWord[],
+  { startMs: from, endMs: to }: Silence,
+): number {
+  const inside = [...words.keys()].filter(
+    (i) => words[i]!.endMs > from && words[i]!.startMs < to,
+  );
+  // People pause where a phrase ends, so its last word says where it is.
+  const ends = inside.filter((i) => PHRASE_END.test(words[i]!.text));
+  if (ends.length > 1 && words[ends.at(-1)!]!.startMs > to - NEAR_MS)
+    ends.pop();
+  return (
+    ends.at(-1) ??
+    inside.findLast((i) => words[i]!.startMs < from || words[i]!.endMs <= to) ??
+    // Only the word after it was heard too early.
+    (inside[0] ?? 0) - 1
+  );
+}
+
+/**
+ * Nobody speaks in a silence (V12-35). Whisper stretches the last words of a
+ * phrase into the pause after it: a caption came up to 1.3 s late, in the
+ * middle of the silence. The words before a measured silence end where it
+ * starts, sharing the time they were really said in, and the next one starts
+ * where it ends.
+ */
+export function outOfSilences(
+  words: readonly CaptionWord[],
+  silences: readonly Silence[],
+): CaptionWord[] {
+  const timed = words.map((w) => ({ ...w }));
+  let settled = 0;
+  for (const silence of silences) {
+    const { startMs: from, endMs: to } = silence;
+    const last = to - from < CLEAR_MS ? -1 : lastBefore(timed, silence);
+    if (last < settled) continue;
+    let first = last;
+    let need = spokenMs(timed[last]!.text);
+    const { startMs, endMs } = timed[last]!;
+    if (endMs > from && from - startMs < need / 2) {
+      // Back to a word that leaves all of them the time to be said.
+      while (first > settled && from - timed[first]!.startMs < need)
+        need += spokenMs(timed[--first]!.text);
+      const phrase = timed.slice(first, last + 1).map((w) => w.text);
+      const start = Math.min(timed[first]!.startMs, from);
+      for (const [k, w] of spread(phrase, start, from).entries())
+        Object.assign(timed[first + k]!, w);
+    } else timed[last]!.endMs = Math.min(endMs, from);
+    settled = last + 1;
+    for (const w of timed.slice(settled)) {
+      if (w.startMs >= to) break;
+      w.startMs = to;
+      w.endMs = Math.max(w.endMs, to);
+    }
+  }
+  return timed;
 }
 
 /**

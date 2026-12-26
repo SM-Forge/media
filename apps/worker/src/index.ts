@@ -208,6 +208,7 @@ export {
 export { runTool, toolEnv } from "./audio/tools.js";
 export {
   alignToScript,
+  outOfSilences,
   transcribe,
   transcript,
   whisperWords,

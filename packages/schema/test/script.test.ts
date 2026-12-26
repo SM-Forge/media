@@ -211,8 +211,8 @@ describe("numbers come from the brief (FR-RS-1)", () => {
     s.sections[1]!.text = s.sections[1]!.text.replace("30", "45");
     s.hooks[0]!.text = "Stop typing git status 50 times.";
     expect(messages(s)).toEqual([
-      "the number 50 is not in any fact of the brief",
-      "the number 45 is not in any fact of the brief",
+      "the number 50 is not in any fact of the brief, nor worked out from one",
+      "the number 45 is not in any fact of the brief, nor worked out from one",
     ]);
   });
 });
@@ -347,5 +347,36 @@ describe("variety (FR-SC-4)", () => {
     expect(new Set(STORY_SHAPES.map((s) => STORIES[s].beats)).size).toBe(
       STORY_SHAPES.length,
     );
+  });
+});
+
+describe("what a script may add, and may leave out (V12-35)", () => {
+  const told = (text: string) => {
+    const script = fixture("en-script");
+    script.sections[2]!.text = text;
+    return script;
+  };
+
+  test("a number worked out from a fact is allowed, with what it assumes", () => {
+    const script = told("At 5 seconds each, that is 150 seconds a day.");
+    expect(messages(script)).toEqual([
+      "the number 5 is not in any fact of the brief, nor worked out from one",
+      "the number 150 is not in any fact of the brief, nor worked out from one",
+    ]);
+    script.sums = [
+      { number: "150 seconds", how: "30 * 5", assumes: "5 seconds each" },
+    ];
+    expect(messages(script)).toEqual([]);
+    script.sums[0]!.how = "30 * 6";
+    expect(messages(script)).toHaveLength(2);
+  });
+
+  test("one long silence at most, and none is as valid", () => {
+    const script = fixture("en-script");
+    expect(messages(script)).toEqual([]);
+    script.sections[2]!.pauses = ["rest"];
+    expect(messages(script)).toEqual([]);
+    script.sections[3]!.pauses = ["rest"];
+    expect(messages(script)).toEqual(["the pause `rest` comes once at most"]);
   });
 });

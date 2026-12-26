@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentId, Language } from "./common.js";
 import { numbersIn, ResearchBrief, ScriptOutput } from "./steps.js";
+import { numbersOfSums, sumIssues } from "./sums.js";
 import {
   ENDINGS,
   HOOK_KINDS,
@@ -135,7 +136,8 @@ function follows(
  * The rules a script must meet beyond its schema (PRD FR-SC-1…3, FR-RS-1):
  * the hook opens with the chosen variant, the CTA closes, with the channel's
  * keyword only for an offer (FR-SC-5), the sections its story cannot do without (unless STYLE.md fixes
- * the order), the timing budgets, one language throughout, and every number taken from the brief.
+ * the order), the timing budgets, one language throughout, and every number taken from the brief
+ * or worked out from it (FR-SC-6).
  */
 export function scriptIssues(
   script: ScriptOutput,
@@ -230,14 +232,28 @@ export function scriptIssues(
       });
   }
 
-  const sourced = new Set(input.brief.facts.flatMap((f) => numbersIn(f.claim)));
+  const facts = input.brief.facts.map((f) => f.claim);
+  const sums = script.sums ?? [];
+  issues.push(...sumIssues(sums, facts));
+  const sourced = new Set([
+    ...facts.flatMap(numbersIn),
+    ...numbersOfSums(sums),
+  ]);
   for (const { path, text } of texts)
     for (const n of numbersIn(text))
       if (!sourced.has(n))
         issues.push({
           path,
-          message: `the number ${n} is not in any fact of the brief`,
+          message: `the number ${n} is not in any fact of the brief, nor worked out from one`,
         });
+
+  // V12-35: a second long silence would only be a hole.
+  const rests = sections.flatMap((s) => s.pauses ?? []);
+  if (rests.filter((p) => p === "rest").length > 1)
+    issues.push({
+      path: ["sections"],
+      message: "the pause `rest` comes once at most",
+    });
 
   return issues;
 }
