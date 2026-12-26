@@ -704,6 +704,16 @@ worker without the model, or a `linux-cpu` one, fails the job as
 `worker_setup`. About 3 min per 60 s of audio on the Mac, up to 6 when lines
 are spoken again; 7 GB of memory at the peak.
 
+The ending (V12-40): `scriptLines` marks the `cta` section as `closing`, one
+line whatever its sentences. The worker leaves at least `BEFORE_ENDING_MS`
+before it (about 1.4 s at the usual tempo; the guessed take counts it too, so
+the storyboard and the sounds know), gives it `CLOSING_DIRECTION` instead of
+the base one, and `distance` puts off a take that ends more than 2 semitones
+above its usual pitch (`endSt`). Measured on six kinds of endings, 4 takes
+each. The words matter most: a bare question climbed 8 semitones, the same one
+after "So, what about you?" none; the script prompt asks for such a turn, and
+`repeatIssues` refuses one that opens like a recent video's.
+
 The sound effects (V12-31, FR-SD-1 to FR-SD-3, ADR-M15): the `preview` job
 composes the Storyboard as the browser will, so every time is real.
 `momentsPrompt` asks for a few moments (one per 7 s at most, one per 15 s in a

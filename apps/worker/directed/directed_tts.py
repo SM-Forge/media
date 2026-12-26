@@ -29,6 +29,8 @@ import soundfile as sf  # noqa: E402
 
 SAMPLE_RATE = 24000
 HEARD_RATE = 16000
+# The last words of a line: its last 0.45 s that is voiced (frames of 10 ms).
+END_FRAMES = 45
 # A pause inside a line longer than the first is shortened, never to one length.
 KEPT_PAUSE_SEC, KEPT_SHARE, MAX_PAUSE_SEC = 0.15, 0.45, 0.34
 LEVEL = 0.12
@@ -62,26 +64,33 @@ def frames(x: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:
     return np.array(pitch), 20 * np.log10(np.array(level))
 
 
+NO_PITCH = {"medianHz": 0.0, "topHz": 0.0, "rangeSt": 0.0, "endSt": 0.0}
+
+
 def measure(x: np.ndarray, sr: int) -> dict:
-    """What the worker picks a take by: the spoken length, the usual and the top pitch, and its range in semitones."""
+    """What the worker picks a take by: the spoken length, the usual and the top pitch, its range in semitones, and how far above the usual pitch it ends."""
     pitch, level = frames(x, sr)
     if len(level) == 0:
-        return {"seconds": 0.0, "medianHz": 0.0, "topHz": 0.0, "rangeSt": 0.0}
+        return {"seconds": 0.0, **NO_PITCH}
     loud = np.percentile(level, 95)
     spoken = np.flatnonzero(level > loud - 32)
     seconds = float(spoken[-1] - spoken[0]) / 100
-    voiced = pitch[np.isfinite(pitch) & (level > loud - 25)]
+    at = np.flatnonzero(np.isfinite(pitch) & (level > loud - 25))
+    voiced = pitch[at]
     if len(voiced) == 0:
-        return {"seconds": seconds, "medianHz": 0.0, "topHz": 0.0, "rangeSt": 0.0}
+        return {"seconds": seconds, **NO_PITCH}
     median = float(np.median(voiced))
     # An octave away is a tracking error, not speech.
-    voiced = voiced[np.abs(12 * np.log2(voiced / median)) < 12]
+    speech = np.abs(12 * np.log2(voiced / median)) < 12
+    voiced, at = voiced[speech], at[speech]
+    end = np.percentile(voiced[at > at[-1] - END_FRAMES], 90)
     low, high, top = np.percentile(voiced, [10, 90, 95])
     return {
         "seconds": round(seconds, 2),
         "medianHz": round(median, 1),
         "topHz": round(float(top), 1),
         "rangeSt": round(float(12 * np.log2(high / low)), 2),
+        "endSt": round(float(12 * np.log2(end / median)), 2),
     }
 
 

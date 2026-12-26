@@ -38,16 +38,20 @@ export const PAUSE_MS: Readonly<Record<Pause, number>> = {
   // The approved video holds 2.3 s after its strongest line (V12-35).
   rest: 2200,
 };
+/** The breath between the story and the ending, at least: the owner's choice on Voyager (V12-40). */
+const BEFORE_ENDING_MS = 1600;
 /** Nobody pauses twice for the same time: equal pauses were heard as "too steady" (V12-21). */
 const PAUSE_SWAY = [1, 0.86, 1.12, 0.94, 1.07, 0.8];
 
 /** The silence after each line; none after the last. */
 export function pausesAfter(lines: readonly SpokenLine[]): number[] {
-  return lines.map((l, i) =>
-    i === lines.length - 1
-      ? 0
-      : Math.round(PAUSE_MS[l.pause] * PAUSE_SWAY[i % PAUSE_SWAY.length]!),
-  );
+  return lines.map((l, i) => {
+    if (i === lines.length - 1) return 0;
+    const ms = Math.round(
+      PAUSE_MS[l.pause] * PAUSE_SWAY[i % PAUSE_SWAY.length]!,
+    );
+    return lines[i + 1]!.closing ? Math.max(ms, BEFORE_ENDING_MS) : ms;
+  });
 }
 
 /** What a line's quiet edges add to a pause when it is measured at −40 dB. */
@@ -61,7 +65,9 @@ const HELD: ReadonlySet<Pause> = new Set(["hold", "rest"]);
 export function heldMs(lines: readonly SpokenLine[], tempo: number): number {
   return pausesAfter(lines).reduce(
     (sum, ms, i) =>
-      HELD.has(lines[i]!.pause) ? sum + (ms - PAUSE_MS.normal) / tempo : sum,
+      HELD.has(lines[i]!.pause) || lines[i + 1]?.closing
+        ? sum + (ms - PAUSE_MS.normal) / tempo
+        : sum,
     0,
   );
 }
@@ -73,10 +79,18 @@ export function heldMs(lines: readonly SpokenLine[], tempo: number): number {
 export const BASE_DIRECTION =
   "A real person telling a friend a true story. Natural, conversational and confident, at a lively pace. Never shouting, never theatrical.";
 
-export function direction(mood: string | null): string {
-  if (!mood) return BASE_DIRECTION;
+/**
+ * What the ending is told instead (V12-40): with the story's direction the
+ * closing question went on like the story, then climbed on its last words.
+ */
+export const CLOSING_DIRECTION =
+  "The story is over. The same person now talks straight to the one listening: an open, relaxed invitation to answer. Slower than before, close and easy. The last words stay soft and even. Never shouting, never theatrical.";
+
+export function direction(mood: string | null, closing = false): string {
+  const base = closing ? CLOSING_DIRECTION : BASE_DIRECTION;
+  if (!mood) return base;
   const text = mood.trim().replace(/\.$/, "");
-  return `${BASE_DIRECTION} ${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  return `${base} ${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
 /** One take of one line, as `directed_tts.py` measured it. */
@@ -88,6 +102,8 @@ export interface LineTake {
   medianHz: number;
   topHz: number;
   rangeSt: number;
+  /** How far above its usual pitch it ends, in semitones. */
+  endSt: number;
 }
 
 const tokens = (text: string) =>
@@ -124,9 +140,15 @@ function median(values: number[]): number {
  * How far a take is from the voice the owner approved (V12-21): its register
  * near the voice's usual one, so that no line jumps; no peak that sounds like
  * a shout; a range from 8.5 semitones (flat below) to 14 (acted above);
- * and the line's usual length, since a rushed line loses its emotion.
+ * and the line's usual length, since a rushed line loses its emotion. An
+ * ending settles: one that climbs on its last words sounds excited.
  */
-function distance(t: LineTake, usualHz: number, usualSec: number): number {
+function distance(
+  t: LineTake,
+  usualHz: number,
+  usualSec: number,
+  closing: boolean,
+): number {
   if (t.medianHz <= 0) return Infinity;
   const longer = t.seconds / usualSec - 1;
   return (
@@ -135,7 +157,8 @@ function distance(t: LineTake, usualHz: number, usualSec: number): number {
     Math.max(0, 8.5 - t.rangeSt) * 0.8 +
     Math.max(0, t.rangeSt - 14) * 0.7 +
     Math.max(0, -longer) * 10 +
-    Math.max(0, longer) * 4
+    Math.max(0, longer) * 4 +
+    (closing ? Math.max(0, t.endSt - 2) : 0)
   );
 }
 
@@ -157,6 +180,8 @@ export function pickTakes(
   said: readonly (readonly string[])[],
   takes: readonly LineTake[],
   heard: ReadonlyMap<string, string>,
+  /** The line that ends the video. */
+  closing?: number,
 ): Pick[] {
   const usualHz = median(takes.map((t) => t.medianHz));
   return said.map((spellings, line) => {
@@ -167,7 +192,7 @@ export function pickTakes(
       accuracy: Math.max(
         ...spellings.map((s) => sameWords(s, heard.get(take.file) ?? "")),
       ),
-      distance: distance(take, usualHz, usualSec),
+      distance: distance(take, usualHz, usualSec, line === closing),
     }));
     const best = Math.max(...rated.map((t) => t.accuracy));
     const right = rated
@@ -252,6 +277,7 @@ export async function directedSpeak(
     );
   const spoken = lines.map((l) => spokenNumbers(say(l.text)));
   const said = lines.map((l, i) => [l.text, spoken[i]!]);
+  const closing = lines.findIndex((l) => l.closing);
   const takes: LineTake[] = [];
   const heard = new Map<string, string>();
   /** Speaks some of the lines again, and rates every take so far. */
@@ -262,7 +288,7 @@ export async function directedSpeak(
         which.map((i) => ({
           line: i,
           text: spoken[i],
-          direction: direction(lines[i]!.mood),
+          direction: direction(lines[i]!.mood, lines[i]!.closing),
         })),
       ),
     );
@@ -280,7 +306,7 @@ export async function directedSpeak(
     const words = await listen(exec, cwd, "takes", files, whisperModel);
     for (const [file, text] of words) heard.set(file, text);
     takes.push(...made);
-    return pickTakes(said, takes, heard);
+    return pickTakes(said, takes, heard, closing);
   };
   let picks = await round(0, [...lines.keys()]);
   for (let n = 1; n <= RETAKES; n += 1) {

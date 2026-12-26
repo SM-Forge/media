@@ -167,13 +167,13 @@ describe("the story and its sections (FR-SC-2)", () => {
     expect(messages(short)).toHaveLength(1);
   });
 
-  test("timing budgets as word counts: hook about 3 s, CTA 3–5 s, video 30–90 s", () => {
+  test("timing budgets as word counts: hook about 3 s, CTA 3–6 s, video 30–90 s", () => {
     const s = clone(fixture("en-script"));
     s.hooks[2]!.text = "This one hook is far too long to say in two seconds.";
     s.sections.at(-1)!.text = "Comment GIT.";
     expect(messages(s)).toEqual([
       "a hook has at most 10 words (about 3 s)",
-      "the CTA has 5–15 words (3–5 s); it has 2",
+      "the CTA has 5–18 words (3–6 s); it has 2",
     ]);
     const long = clone(fixture("en-script"));
     long.sections[1]!.text = `${long.sections[1]!.text} ${"and more words here ".repeat(25)}`;
@@ -287,6 +287,17 @@ describe("variety (FR-SC-4)", () => {
     expect(repeats(other(), other(), other(), said)).toEqual([
       "the hook starts with the same words as “Another video”",
     ]);
+  });
+
+  test("an ending does not turn to the viewer in the words of a recent one (V12-40)", () => {
+    const cta = fixture("en-script").sections.at(-1)!.text;
+    const start = cta.split(" ").slice(0, 3).join(" ").toUpperCase();
+    expect(repeats(other(), other({ closing: `${start}, again` }))).toEqual([
+      "the ending starts with the same words as “Another video”",
+    ]);
+    expect(repeats(other({ closing: "And you, what would you do?" }))).toEqual(
+      [],
+    );
   });
 
   test("the worker refuses a repeat, the Studio does not, and a comment of the owner wins", () => {

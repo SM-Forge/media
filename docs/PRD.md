@@ -185,7 +185,7 @@ for it where §6 says so; do not build for it.
   every video). The agent chooses from families, never from one model: a story
   shape (a rescue, a mystery, a belief that breaks, a countdown…), a kind of
   hook, and a kind of ending. It says why the shape fits.
-  - The hook opens, about 3 s, and the call to action closes, 3–5 s. Between
+  - The hook opens, about 3 s, and the call to action closes, 3–6 s. Between
     them are the sections the chosen story needs, in its order.
   - The families MUST serve very different subjects. A new member MUST NOT be
     written for one subject.
@@ -196,7 +196,7 @@ for it where §6 says so; do not build for it.
 - **FR-SC-4** MUST (v1.2, V12-23): keep a video away from the channel's last
   ones. It does not use the story shape of the last 3 videos, the kind of hook
   of the last 2, the ending of the last one, or the opening words of a recent
-  hook. The worker refuses such a script; the owner's comment or edit wins, and
+  hook or ending. The worker refuses such a script; the owner's comment or edit wins, and
   the Studio then shows what it repeats.
 - **FR-SC-5** MUST (v1.2, V12-23; owner decision, 2026-12-25): ask viewers to
   comment the CTA keyword only when they are sent something for it, and only
@@ -327,6 +327,9 @@ owner on 2026-12-25; V12-25 to V12-28).
     steady and less emotional"): the script's pauses are kept, up to about a
     second before a reveal and two after the strongest moment, and the loud and soft of the acting are not evened
     out. A generated voice has no noise to reduce.
+  - The ending is no longer the story: a clear breath before it, then the voice
+    turns to the viewer, relaxed, down to the last word (V12-40, the owner's
+    choice on Voyager).
   - Speak each line several times. Keep the takes that say the right words,
     then the calmest and most even one.
 - **FR-VO-11** MUST (v1.2, #134): a video can have a voice of its own, a saved

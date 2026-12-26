@@ -17,12 +17,14 @@ import type { StepRow, Tx } from "./steps.js";
 /** What a script used, as the next ones must know it (FR-SC-4). */
 function used(title: string, script: ScriptOutput): RecentScript {
   const { text, kind } = script.hooks[script.chosenHook]!;
+  const cta = script.sections.at(-1);
   return {
     title,
     hook: text,
     ...(kind && { hookKind: kind }),
     ...(script.story && { shape: script.story.shape }),
     ...(script.ending && { ending: script.ending }),
+    ...(cta?.kind === "cta" && { closing: cta.text }),
   };
 }
 

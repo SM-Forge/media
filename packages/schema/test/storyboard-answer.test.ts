@@ -491,7 +491,7 @@ describe("on the real voice (FR-SB-7)", () => {
   };
 
   test("a plan plays at every pace: a scene with no time left gives way", () => {
-    for (const speed of [0.8, 1, 1.2, 1.6, 2.2]) {
+    for (const speed of [0.8, 1, 1.2, 1.6, 2.2, 3]) {
       const { issues, storyboard, leftOut } = compose(dense(), speed);
       expect(issues, `×${speed}`).toEqual([]);
       expect(storyboard.scenes).toHaveLength(5 - leftOut.length);
@@ -500,7 +500,7 @@ describe("on the real voice (FR-SB-7)", () => {
       expect(leftOut).not.toContain("s5");
     }
     expect(compose(dense(), 1).leftOut).toEqual([]);
-    expect(compose(dense(), 2.2).leftOut.length).toBeGreaterThan(0);
+    expect(compose(dense(), 3).leftOut.length).toBeGreaterThan(0);
   });
 
   test("the cut waits until what landed was seen", () => {
