@@ -182,6 +182,8 @@ export const VideoList = z.array(VideoSummary);
 
 export const EventType = z.enum([
   "video_created",
+  "video_start_moved",
+  "video_started",
   "video_done",
   "video_rejected",
   "job_started",
@@ -276,7 +278,7 @@ export const EventData = z.strictObject({
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
   platforms: z.array(Platform).optional(),
-  /** When a post is planned. */
+  /** When a post is planned, or a video starts (FR-PL-12). */
   plannedAt: z.iso.datetime().optional(),
   /** The version of a named voice or of an avatar. */
   version: z.number().int().min(1).optional(),

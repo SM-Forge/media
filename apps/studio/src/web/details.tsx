@@ -1,5 +1,6 @@
 import {
   effectiveMode,
+  keepsGate,
   type Channel,
   type DiffLine,
   type Mode,
@@ -48,15 +49,22 @@ export function modeOf(
 ): { mode: Mode; from: string } {
   const own = video.modes[kind];
   const channelDefault = channel?.defaultModes[kind];
+  const inputs = {
+    globalAuto,
+    stepOverride: own,
+    channelDefault,
+    finalOfSetHour: kind === "final" && !!video.startAt,
+  };
   return {
-    mode: effectiveMode({ globalAuto, stepOverride: own, channelDefault }),
-    from: globalAuto
-      ? "global auto is on"
-      : own
-        ? "set for this video"
-        : channelDefault
-          ? "the channel's default"
-          : "the default",
+    mode: effectiveMode(inputs),
+    from:
+      globalAuto && !keepsGate(inputs)
+        ? "global auto is on"
+        : own
+          ? "set for this video"
+          : channelDefault
+            ? "the channel's default"
+            : "the default",
   };
 }
 

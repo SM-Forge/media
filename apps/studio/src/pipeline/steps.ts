@@ -50,7 +50,11 @@ export async function modeFor(tx: Tx, row: StepRow) {
     .select({ globalAuto: settings.globalAuto })
     .from(settings);
   const [c] = await tx
-    .select({ modes: video.modes, defaultModes: channel.defaultModes })
+    .select({
+      modes: video.modes,
+      startAt: video.startAt,
+      defaultModes: channel.defaultModes,
+    })
     .from(video)
     .innerJoin(channel, eq(channel.id, video.channelId))
     .where(eq(video.id, row.videoId));
@@ -58,6 +62,7 @@ export async function modeFor(tx: Tx, row: StepRow) {
     globalAuto: s?.globalAuto ?? false,
     stepOverride: c?.modes[row.kind],
     channelDefault: c?.defaultModes[row.kind],
+    finalOfSetHour: row.kind === "final" && !!c?.startAt,
   });
 }
 

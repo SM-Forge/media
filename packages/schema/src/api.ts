@@ -57,6 +57,9 @@ export const SystemInfo = z.strictObject({
 });
 export type SystemInfo = z.infer<typeof SystemInfo>;
 
+/** An instant: the browser knows the owner's time zone, the Studio never guesses one. */
+export const StartAt = z.iso.datetime({ offset: true });
+
 export const Video = z.strictObject({
   id: Id,
   channelId: Id,
@@ -64,6 +67,10 @@ export const Video = z.strictObject({
   topic: TopicInput,
   status: VideoStatus,
   createdAt: z.iso.datetime(),
+  /** The hour it was set to start at (FR-PL-12); null: it started when it was created. */
+  startAt: z.iso.datetime().nullable(),
+  /** When such a video started, at its hour or because the owner did not wait for it. */
+  startedAt: z.iso.datetime().nullable(),
 });
 export type Video = z.infer<typeof Video>;
 
@@ -104,6 +111,8 @@ export const VideoCreate = z.strictObject({
     const message = topic.type === "app" && appRepoProblem(topic.repo);
     if (message) ctx.addIssue({ code: "custom", path: ["repo"], message });
   }),
+  /** An instant to start at (FR-PL-12); without it, the video starts now. */
+  startAt: StartAt.optional(),
 });
 export type VideoCreate = z.infer<typeof VideoCreate>;
 

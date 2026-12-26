@@ -14,6 +14,7 @@ import {
   voiceAgain,
   voiceIssues,
   VoiceInput,
+  waitsForItsHour,
   type EventType,
   type GateAction,
   type Language,
@@ -94,7 +95,7 @@ type After = { videoId: string } & Partial<Advanced>;
 /** What the repair pass did for a video, or why it could not. */
 export type Repair = ({ videoId: string } & Advanced) | Standstill;
 
-const NOTHING: Advanced = { started: [], done: false };
+export const NOTHING: Advanced = { started: [], done: false };
 
 /**
  * The owner's side of the pipeline: gate actions (PRD FR-PL-3), retries of
@@ -344,7 +345,8 @@ export class PipelineService {
    * one that would be made from the same things is approved again, as it is.
    * Once every step is approved the video is done. It is part of the
    * transaction that approves a step, or creates the video; the lock on the
-   * video makes two approvals at one moment start the next step once.
+   * video makes two approvals at one moment start the next step once. Nothing
+   * starts for a video that waits for its hour (FR-PL-12, `StartService`).
    */
   async advance(tx: Tx, videoId: string): Promise<Advanced> {
     const [v] = await tx
@@ -352,7 +354,7 @@ export class PipelineService {
       .from(video)
       .where(eq(video.id, videoId))
       .for("update");
-    if (!v || v.status !== "in_progress") return NOTHING;
+    if (!v || v.status !== "in_progress" || waitsForItsHour(v)) return NOTHING;
     const [c] = await tx
       .select()
       .from(channel)

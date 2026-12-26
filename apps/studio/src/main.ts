@@ -15,6 +15,7 @@ import {
   testMessage,
 } from "./notify/notifications.js";
 import { PipelineService } from "./pipeline/service.js";
+import { StartService } from "./pipeline/starts.js";
 import { StandstillLog } from "./pipeline/standstill.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
@@ -28,6 +29,8 @@ const config = loadConfig();
 
 /** TRD §6: how often the Studio looks for a step or a video that a stop left behind. */
 const REPAIR_CRON = "*/5 * * * *";
+/** FR-PL-12: every minute, so a video starts at most a minute after its hour. */
+const START_CRON = "* * * * *";
 /** TRD §9: the daily TTL sweep (rows only; the bucket's lifecycle rules delete the objects). */
 const SWEEP_CRON = "17 3 * * *";
 
@@ -175,9 +178,24 @@ if (process.argv[2] === "storage-setup") {
   jobs?.onStandstill((found) => standstills.stands(found));
   await jobs?.start();
   if (queue && pipeline) {
-    const repair = async () => standstills.pass(await pipeline.repair());
+    const starts = new StartService(database!.db, pipeline);
+    // The hours that passed while the Studio was off come first.
+    const repair = async () =>
+      standstills.pass([...(await starts.due()), ...(await pipeline.repair())]);
     await repair();
     await queue.schedule("pipeline-repair", REPAIR_CRON, repair);
+    await queue.schedule("video-starts", START_CRON, async () => {
+      for (const found of await starts.due())
+        if ("problem" in found) standstills.stands(found);
+        else
+          console.log(
+            JSON.stringify({
+              level: 30,
+              msg: "video started at its hour",
+              videoId: found.videoId,
+            }),
+          );
+    });
   }
   if (queue && assets) {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {

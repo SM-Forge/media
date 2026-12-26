@@ -9,6 +9,7 @@ import {
 } from "@media/schema";
 import { describe, expect, test, vi } from "vitest";
 import {
+  type Awake,
   JobFailure,
   Worker,
   loadConfig,
@@ -86,6 +87,26 @@ describe("Worker.runOnce", () => {
     expect(calls.complete).toEqual([{ output: { ok: true }, assetIds: [] }]);
     expect(calls.heartbeats).toBeGreaterThanOrEqual(2);
     expect(existsSync(seen)).toBe(false);
+  });
+
+  test("the Mac is kept awake around a job, not around an empty claim (FR-PL-12)", async () => {
+    const during = vi.fn((work: () => Promise<unknown>) => work());
+    const awake = { during } as unknown as Awake;
+    for (const [claimed, times] of [
+      [undefined, 0],
+      [job(), 1],
+    ] as const) {
+      const { studio } = fakeStudio(claimed);
+      await new Worker(
+        config,
+        studio,
+        noopHandlers,
+        silentLog,
+        async () => false,
+        awake,
+      ).runOnce();
+      expect(during).toHaveBeenCalledTimes(times);
+    }
   });
 
   test("each report names the attempt it was given", async () => {

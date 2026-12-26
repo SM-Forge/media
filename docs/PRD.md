@@ -118,8 +118,10 @@ for it where §6 says so; do not build for it.
     "Discard the video", when a step failed or was stopped
 - **FR-PL-4** MUST: resolve a step's effective mode as follows:
   `globalAuto ? auto : (step override ?? channel default ?? manual)`.
+  One exception: the final of a video set to start at an hour (FR-PL-12), while
+  its own mode is manual, waits in global auto too.
 - **FR-PL-5** MUST: in global auto, run every step through `publish_pack` with
-  no gate.
+  no gate, but for the exception of FR-PL-4.
 - **FR-PL-6** MUST: when a step gets a new approved version, redo only the later
   steps that use something that changed. The rest keeps its version, an edit by
   hand included. In auto mode they are redone on their own. A step that was never
@@ -148,6 +150,18 @@ for it where §6 says so; do not build for it.
   - The recommended choices are the starting point, and one click brings them
     back. What the owner never changed follows them when they change.
   - Offer only models that the subscriptions include.
+- **FR-PL-12** MUST (v1.2): a video can start at a set hour, at most 7 days
+  ahead. It exists at once; its research starts then, not before.
+  - Until then the owner can start it now, change the hour or discard it.
+  - It runs on its own up to its final, whatever the channel's modes, and the
+    final waits for the owner. These are the video's own modes (FR-PL-4): the
+    owner can change each one.
+  - A Studio that was off at the hour starts it when it is back.
+  - The worker keeps a Mac from going to sleep by itself while a job runs, and
+    in the 12 hours before the hour. A closed lid, or an empty battery, still
+    stops the work: the Mac stays open and plugged in.
+  - The Studio says what was made in the last night: what is finished, what
+    waits, what failed and why.
 
 ### 3.4 Topic and research — Release v1 (FR-TP-2 is v1.1)
 

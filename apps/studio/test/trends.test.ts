@@ -494,6 +494,18 @@ describe("using the list", () => {
     ).toBe(409);
   });
 
+  test("make a video at a set hour (FR-PL-12); a refused hour leaves the topic", async () => {
+    const { topics } = await listWithTopics("make-tonight");
+    const make = (startAt: string) =>
+      inject("POST", `/api/topics/${topics[0]!.id}/video`, { startAt });
+    expect((await make("tonight")).statusCode).toBe(422);
+    expect((await make("2020-01-01T23:00:00Z")).statusCode).toBe(422);
+    const startAt = new Date(Date.now() + 3_600_000).toISOString();
+    const r = await make(startAt);
+    expect(r.statusCode).toBe(201);
+    expect(r.json()).toMatchObject({ startAt, startedAt: null });
+  });
+
   test("dismiss: the topic stays in the list as dismissed, and can still become a video", async () => {
     const { topics } = await listWithTopics("dismiss");
     const r = await inject("POST", `/api/topics/${topics[1]!.id}/dismiss`);

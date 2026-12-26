@@ -1,0 +1,192 @@
+import { START_WITHIN_DAYS } from "@media/schema";
+import { and, asc, eq, gt, isNotNull, isNull, lte, max } from "drizzle-orm";
+import { recordEvent } from "../activity/events.js";
+import type { Db } from "../db/client.js";
+import { channel, video } from "../db/schema.js";
+import {
+  ConflictError,
+  NotFoundError,
+  reasonOf,
+  RejectedError,
+} from "../errors.js";
+import type { PipelineService, Repair } from "./service.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The worker keeps the Mac awake from this long before an hour: from the evening on. */
+export const AWAKE_BEFORE_MS = DAY_MS / 2;
+/** And this long after it, until the first job is there: a start is at most a minute late. */
+export const AWAKE_AFTER_MS = 5 * 60 * 1000;
+
+/** As `waitsForItsHour`, for a query. */
+const WAITS = and(
+  eq(video.status, "in_progress"),
+  isNotNull(video.startAt),
+  isNull(video.startedAt),
+);
+/** Nothing runs for an archived channel, nor for a sample. */
+const ACTIVE = and(isNull(channel.archivedAt), eq(channel.sample, false));
+
+/** The hour the owner chose, or why it cannot be one. */
+export function hourToStart(startAt: string, now = new Date()): Date {
+  const hour = new Date(startAt);
+  if (hour <= now)
+    throw new RejectedError(
+      "this time has passed: choose a later one, or start the video now",
+    );
+  if (hour.getTime() - now.getTime() > START_WITHIN_DAYS * DAY_MS)
+    throw new RejectedError(
+      `this time is too far away: choose one within the next ${START_WITHIN_DAYS} days`,
+    );
+  return hour;
+}
+
+/**
+ * The videos that start at a set hour (FR-PL-12). The hour lives only in the
+ * video's row: no job waits in the queue for it, so there is none to lose, to
+ * move or to take back. Whoever starts, moves or discards the video changes
+ * that row on the condition that it still waits; Postgres lets one at a time
+ * do so, and the second finds that it does not wait any more. The start and
+ * the first job are one transaction.
+ */
+export class StartService {
+  constructor(
+    private readonly db: Db,
+    private readonly pipeline: PipelineService,
+  ) {}
+
+  /** Starts every video whose hour has come, also long ago; answers as the repair pass does. */
+  async due(now = new Date()): Promise<Repair[]> {
+    const videos = await this.db
+      .select({ id: video.id })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(and(WAITS, ACTIVE, lte(video.startAt, now)))
+      .orderBy(asc(video.startAt), asc(video.createdAt));
+    const found: Repair[] = [];
+    for (const { id: videoId } of videos)
+      try {
+        const did = await this.start(videoId, "system", now);
+        if (did) found.push({ videoId, ...did });
+      } catch (error) {
+        // It still waits, so the next pass tries again.
+        found.push({ videoId, problem: reasonOf(error) });
+      }
+    return found;
+  }
+
+  /** The owner does not wait for the hour. One that has just started is what they asked for. */
+  async now(videoId: string): Promise<void> {
+    const [found] = await this.db
+      .select({ archivedAt: channel.archivedAt })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(eq(video.id, videoId));
+    if (found?.archivedAt)
+      throw new ConflictError("the channel is archived: restore it first");
+    if (await this.start(videoId, "owner", new Date())) return;
+    if ((await this.statusOf(videoId)) !== "in_progress")
+      throw await this.refusal(videoId);
+  }
+
+  async move(videoId: string, startAt: string): Promise<void> {
+    const hour = hourToStart(startAt);
+    await this.change(
+      videoId,
+      { startAt: hour },
+      {
+        type: "video_start_moved",
+        data: { plannedAt: hour.toISOString() },
+      },
+    );
+  }
+
+  /** Nothing was made, so there is no gate to reject it at. */
+  async discard(videoId: string): Promise<void> {
+    await this.change(
+      videoId,
+      { status: "rejected" },
+      {
+        type: "video_rejected",
+        step: { kind: "topic", version: 1 },
+      },
+    );
+  }
+
+  /** Undefined when the video does not wait any more, or its hour was moved since. */
+  private start(videoId: string, actor: "owner" | "system", now: Date) {
+    return this.db.transaction(async (tx) => {
+      const started = await tx
+        .update(video)
+        .set({ startedAt: now })
+        .where(
+          and(
+            eq(video.id, videoId),
+            WAITS,
+            actor === "system" ? lte(video.startAt, now) : undefined,
+          ),
+        )
+        .returning({ id: video.id });
+      if (started.length === 0) return undefined;
+      await recordEvent(tx, { type: "video_started", actor, videoId });
+      return this.pipeline.advance(tx, videoId);
+    });
+  }
+
+  private async change(
+    videoId: string,
+    set: Partial<typeof video.$inferInsert>,
+    did: Pick<Parameters<typeof recordEvent>[1], "type" | "step" | "data">,
+  ): Promise<void> {
+    const changed = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(video)
+        .set(set)
+        .where(and(eq(video.id, videoId), WAITS))
+        .returning({ id: video.id });
+      if (rows.length > 0)
+        await recordEvent(tx, { ...did, actor: "owner", videoId });
+      return rows.length > 0;
+    });
+    if (!changed) throw await this.refusal(videoId);
+  }
+
+  private async statusOf(videoId: string) {
+    const [v] = await this.db
+      .select({ status: video.status })
+      .from(video)
+      .where(eq(video.id, videoId));
+    return v?.status;
+  }
+
+  private async refusal(videoId: string): Promise<Error> {
+    const status = await this.statusOf(videoId);
+    if (!status) return new NotFoundError(`unknown video ${videoId}`);
+    return new ConflictError(
+      status === "in_progress"
+        ? "the video has already started"
+        : `the video is ${status}`,
+    );
+  }
+}
+
+/** Until when a worker with no job keeps its Mac awake: the last hour of the next `AWAKE_BEFORE_MS`. */
+export async function awakeUntil(
+  db: Db,
+  now = new Date(),
+): Promise<Date | undefined> {
+  const [found] = await db
+    .select({ hour: max(video.startAt) })
+    .from(video)
+    .innerJoin(channel, eq(channel.id, video.channelId))
+    .where(
+      and(
+        WAITS,
+        ACTIVE,
+        gt(video.startAt, new Date(now.getTime() - AWAKE_AFTER_MS)),
+        lte(video.startAt, new Date(now.getTime() + AWAKE_BEFORE_MS)),
+      ),
+    );
+  return found?.hour
+    ? new Date(found.hour.getTime() + AWAKE_AFTER_MS)
+    : undefined;
+}

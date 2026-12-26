@@ -6,6 +6,7 @@ import {
   type FailRequest,
   type WorkerInfo,
 } from "@media/schema";
+import type { Awake } from "./awake.js";
 import type { WorkerConfig } from "./config.js";
 import {
   JobFailure,
@@ -41,6 +42,8 @@ export class Worker {
     private readonly log: Log,
     /** Whether a newer version waits on `main` (V12-12); every loop asks before it claims. */
     private readonly updateWaits: () => Promise<boolean> = async () => false,
+    /** Holds off the Mac's sleep during a job (FR-PL-12). */
+    private readonly awake?: Pick<Awake, "during">,
   ) {}
 
   /** Runs until `signal` aborts or an update waits; the jobs in progress finish first. */
@@ -145,7 +148,8 @@ export class Worker {
   }
 
   private execute(job: ClaimedJob): Promise<RunOutcome> {
-    return inJob(job.id, () => this.perform(job));
+    const work = () => inJob(job.id, () => this.perform(job));
+    return this.awake ? this.awake.during(work) : work();
   }
 
   private async perform(job: ClaimedJob): Promise<RunOutcome> {

@@ -1,4 +1,6 @@
+import { TopicVideo } from "@media/schema";
 import type { FastifyInstance } from "fastify";
+import { RejectedError } from "../errors.js";
 import type { TrendService } from "../trends/service.js";
 import type { VideoService } from "../videos/service.js";
 import { need } from "./errors.js";
@@ -29,14 +31,18 @@ export function registerTrendRoutes(
   app.post<ById>("/api/topics/:id/dismiss", opts, async (request) =>
     trends().dismiss(request.params.id),
   );
-  app.post<ById>("/api/topics/:id/video", opts, async (request, reply) =>
-    reply
+  app.post<ById>("/api/topics/:id/video", opts, async (request, reply) => {
+    const body = TopicVideo.safeParse(request.body);
+    if (!body.success)
+      throw new RejectedError("invalid request", body.error.issues);
+    return reply
       .code(201)
       .send(
         await trends().makeVideo(
           request.params.id,
           need(deps.videos, "the database and the job queue"),
+          body.data.startAt,
         ),
-      ),
-  );
+      );
+  });
 }

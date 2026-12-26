@@ -1,5 +1,6 @@
 import {
   AssetCreateRequest,
+  AWAKE_UNTIL_HEADER,
   ClaimRequest,
   HeartbeatRequest,
   Id,
@@ -14,6 +15,8 @@ import { need } from "./errors.js";
 export interface WorkerRouteOptions {
   jobs: JobService | undefined;
   assets: AssetService | undefined;
+  /** Until when a worker keeps its Mac awake with no job to do (FR-PL-12). */
+  awakeUntil?: (() => Promise<Date | undefined>) | undefined;
   /** TRD §4.2: claim long-polls for up to 30 s. */
   claimWaitMs?: number | undefined;
   claimPollMs?: number | undefined;
@@ -53,6 +56,10 @@ export function registerWorkerRoutes(
       worker: ClaimRequest.parse(request.body).worker,
       lane,
     });
+    // A header, as a claim with no job has no body; an older worker reads neither.
+    // A job was maybe handed out: whatever goes wrong here must not lose it.
+    const awake = await options.awakeUntil?.().catch(() => undefined);
+    if (awake) reply.header(AWAKE_UNTIL_HEADER, awake.toISOString());
     return job
       ? reply.send({ job, reportsAttempt: true })
       : reply.code(204).send();

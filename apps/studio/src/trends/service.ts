@@ -386,8 +386,12 @@ export class TrendService {
     });
   }
 
-  /** Starts a video on the topic's page (a URL topic, FR-TP-1) and marks the topic used. */
-  async makeVideo(topicId: string, videos: VideoService): Promise<Video> {
+  /** Starts a video on the topic's page (a URL topic, FR-TP-1), now or at its hour, and marks the topic used. */
+  async makeVideo(
+    topicId: string,
+    videos: VideoService,
+    startAt?: string,
+  ): Promise<Video> {
     const [row] = await this.db
       .select()
       .from(trendTopic)
@@ -399,6 +403,7 @@ export class TrendService {
       channelId: row.channelId,
       title: videoTitle(row.title),
       topic: { type: "url", url: row.url },
+      ...(startAt && { startAt }),
     });
     await this.db
       .update(trendTopic)

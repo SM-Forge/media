@@ -1,5 +1,6 @@
 import {
   isCommentable,
+  SET_HOUR_MODES,
   STEP_KINDS,
   type CommentCreate,
   type CommentUpdate,
@@ -13,6 +14,7 @@ import type { Db } from "../db/client.js";
 import { channel, step, video, videoComment } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
+import { hourToStart } from "../pipeline/starts.js";
 import { notInSample } from "../samples/guard.js";
 
 type VideoRow = typeof video.$inferSelect;
@@ -25,6 +27,8 @@ const toVideo = (row: VideoRow): Video => ({
   topic: row.topic,
   status: row.status,
   createdAt: row.createdAt.toISOString(),
+  startAt: row.startAt?.toISOString() ?? null,
+  startedAt: row.startedAt?.toISOString() ?? null,
 });
 
 const toStep = (row: StepRow): VideoDetail["steps"][number] => ({
@@ -55,6 +59,7 @@ export class VideoService {
   ) {}
 
   async create(input: VideoCreate): Promise<Video> {
+    const startAt = input.startAt ? hourToStart(input.startAt) : null;
     const created = await this.db.transaction(async (tx) => {
       const [c] = await tx
         .select({ archivedAt: channel.archivedAt, sample: channel.sample })
@@ -71,6 +76,8 @@ export class VideoService {
           channelId: input.channelId,
           title: input.title,
           topic: input.topic,
+          // FR-PL-12: what is made while the owner sleeps stops only at its final.
+          ...(startAt && { startAt, modes: SET_HOUR_MODES }),
         })
         .returning();
       await tx.insert(step).values({
@@ -84,8 +91,10 @@ export class VideoService {
         type: "video_created",
         actor: "owner",
         videoId: created!.id,
+        data: startAt ? { plannedAt: startAt.toISOString() } : {},
       });
-      // The research step is built from the channel and queued like every later step.
+      // The research step is built from the channel and queued like every later
+      // step; with an hour to wait for, nothing starts yet.
       await this.pipeline.advance(tx, created!.id);
       return created!;
     });
