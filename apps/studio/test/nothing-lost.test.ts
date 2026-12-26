@@ -375,7 +375,13 @@ describe("a Studio that stops loses nothing and makes nothing twice", () => {
     }
     expect(await steps(videoId)).toEqual(now());
     expect(await videoStatus(videoId)).toBe("done");
-    expect(await jobsOf()).toHaveLength(kinds.length);
+    const jobs = await jobsOf();
+    expect(jobs.filter((j) => j.data.stepId)).toHaveLength(kinds.length);
+    // V12-64: the final replaces the one optional job this older worker
+    // never claimed, even across a rollback of the preview completion.
+    expect(jobs.filter((j) => !j.data.stepId)).toMatchObject([
+      { state: "cancelled", data: { picturesFor: videoId } },
+    ]);
     expect(studio.told).toEqual([{ type: "done", videoId }]);
   }, 60_000);
 
