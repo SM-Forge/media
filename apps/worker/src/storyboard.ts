@@ -1,15 +1,19 @@
+import { isDeepStrictEqual } from "node:util";
 import { catalogueForAgent, completeProps, resolveScene } from "@media/scenes";
 import {
+  isDrawing,
   readStoryboard,
   storyboardAnswerFor,
   StoryboardInput,
+  storyboardRevision,
+  UnusableStoryboardRevision,
   type ClaimedJob,
   type CompleteRequest,
   type ReadStoryboard,
-  type StoryboardAnswer,
+  type StoryboardRevision,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
-import { withDrawings, type DrawingTools } from "./drawing.js";
+import { canKeepDrawing, withDrawings, type DrawingTools } from "./drawing.js";
 import {
   inPhase,
   JobFailure,
@@ -19,6 +23,7 @@ import {
 import {
   storyboardCorrection,
   storyboardPrompt,
+  storyboardRevisionPrompt,
   type BoardSheet,
 } from "./prompts/storyboard.js";
 import { boardSheets, visualPictures } from "./storyboard-pictures.js";
@@ -38,6 +43,20 @@ const drawable = ({ composed }: ReadStoryboard): boolean =>
   composed.storyboard.scenes.every(
     (s) => resolveScene(s.scene)?.propsSchema.safeParse(s.props).success,
   );
+
+/** Studio sends the earlier plan with drawings stripped from its scene props. */
+function ownerRevision(input: StoryboardInput): StoryboardRevision | undefined {
+  const previous = storyboardRevision(input.comment);
+  if (!previous?.plan.look) return undefined;
+  const untouched: string[] = [];
+  const required: string[] = [];
+  previous.plan.scenes.forEach((s, i) => {
+    if (!isDrawing(s.scene)) return;
+    const ids = canKeepDrawing(input, previous.plan, i) ? untouched : required;
+    ids.push(s.id);
+  });
+  return { previous, untouched, required };
+}
 
 /**
  * The `storyboard` job (TRD §7, PRD FR-SB-1, FR-SB-2, FR-SB-7; ADR-M10). The
@@ -62,34 +81,95 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
       storyboardPrompt(input, catalogue, pictures),
       job,
     );
+    let calls = 0;
+    let fellBack = false;
     const ask = async (
       text: string,
       sheets: readonly BoardSheet[],
       stage: JobContext,
-    ): Promise<[StoryboardAnswer, ReadStoryboard]> => {
-      const { output } = await runAgent(runners, input.agentOrder, stage, {
-        kind: "storyboard",
-        prompt: text,
-        cwd: ctx.workdir,
-        images: [...pictures, ...sheets].map((p) => p.file),
-        outputSchema: storyboardAnswerFor(input),
-        timeoutMs: STORYBOARD_TIMEOUT_MS,
-      });
-      const read = readStoryboard(output, input, {
-        resolve: resolveScene,
-        complete: completeProps,
-      });
-      return [output, read];
+      revision?: StoryboardRevision,
+    ): Promise<ReadStoryboard> => {
+      const once = async (
+        instructions: string,
+        scoped?: StoryboardRevision,
+      ) => {
+        calls += 1;
+        const { output } = await runAgent(runners, input.agentOrder, stage, {
+          kind: "storyboard",
+          prompt: `${text}\n\n${instructions}`,
+          cwd: ctx.workdir,
+          images: [...pictures, ...sheets].map((p) => p.file),
+          outputSchema: storyboardAnswerFor(input, !!scoped),
+          ...(scoped && {
+            previousSceneCount: scoped.previous.plan.scenes.length,
+          }),
+          timeoutMs: STORYBOARD_TIMEOUT_MS,
+        });
+        const read = readStoryboard(
+          output,
+          input,
+          {
+            resolve: resolveScene,
+            complete: completeProps,
+          },
+          scoped,
+        );
+        if (
+          scoped &&
+          output.scenes[0]?.id &&
+          read.affected.length === 0 &&
+          !output.scenes.some(
+            (s) =>
+              s.id &&
+              isDrawing(s.scene) &&
+              (s.redraw === true || scoped.required.includes(s.id)),
+          ) &&
+          isDeepStrictEqual(
+            read.output.plan.scenes,
+            scoped.previous.plan.scenes,
+          ) &&
+          isDeepStrictEqual(new Set(read.untouched), new Set(scoped.untouched))
+        )
+          throw new UnusableStoryboardRevision(
+            "the answer made no scene changes",
+          );
+        return read;
+      };
+
+      // Reserve the last run for a whole answer. A fallback spends an ordinary
+      // run and happens only once, including when a CLI cannot parse the patch.
+      if (!revision || fellBack || calls >= STORYBOARD_RUNS - 1)
+        return once(
+          "Return the whole storyboard in script order, with no scene ids.",
+        );
+      try {
+        return await once(storyboardRevisionPrompt(revision), revision);
+      } catch (error) {
+        ctx.signal.throwIfAborted();
+        const why =
+          error instanceof UnusableStoryboardRevision
+            ? error.message
+            : error instanceof JobFailure && error.reason === "invalid_output"
+              ? "the answer did not match the scene revision format"
+              : undefined;
+        if (!why) throw error;
+        fellBack = true;
+        return once(
+          `The scene revision could not be applied: ${why}. Return the whole storyboard in script order, with no scene ids. Keep every other scene as it was.`,
+        );
+      }
     };
 
-    let [answer, read] = await ask(prompt, [], ctx);
+    let base = ownerRevision(input);
+    let read = await ask(prompt, [], ctx, base);
     let usable = read.broken.length === 0 ? read : undefined;
     let looked = false;
-    for (let run = 2; run <= STORYBOARD_RUNS; run += 1) {
+    while (calls < STORYBOARD_RUNS) {
       const problems = [...read.broken, ...read.weak].map((i) => i.message);
-      const look = !looked && tools && drawable(read);
+      const look =
+        !looked && tools && read.affected.length === 0 && drawable(read);
       if (!look && read.broken.length === 0)
-        if (problems.length === 0 || run > PATIENCE) break;
+        if (problems.length === 0 || calls >= PATIENCE) break;
       let sheets: BoardSheet[] = [];
       if (look) {
         looked = true;
@@ -106,16 +186,23 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
         });
         if (sheets.length === 0 && problems.length === 0) break;
       }
+      if (read.affected.length === 0)
+        base = {
+          previous: read.output,
+          untouched: read.untouched,
+          required: [],
+        };
       try {
-        [answer, read] = await ask(
+        read = await ask(
           storyboardCorrection(prompt, {
-            previous: answer,
+            previous: base!.previous,
             problems,
             remarks: read.remarks.map((i) => i.message),
             sheets,
           }),
           sheets,
           inPhase(ctx, "reviewing"),
+          base,
         );
       } catch (error) {
         ctx.signal.throwIfAborted();

@@ -22,6 +22,8 @@ export type RunKind = AgentWork | "sound choice";
 const workOf = (kind: RunKind): AgentWork =>
   kind === "sound choice" ? "sounds" : kind;
 
+type StoryboardRun = { previousSceneCount?: number };
+
 /**
  * Runs an agent task in the channel's fallback order (TRD §4.1) and returns
  * its validated output, or throws the JobFailure the Studio expects: a usage
@@ -34,7 +36,7 @@ export async function runAgent<T>(
   order: readonly AgentId[],
   /** The job it runs for; the `style` command has none. */
   ctx: Pick<JobContext, "signal" | "report" | "agents"> | undefined,
-  task: Omit<AgentTask<T>, "choices"> & { kind: RunKind },
+  task: Omit<AgentTask<T>, "choices"> & { kind: RunKind } & StoryboardRun,
 ): Promise<{ output: T; agent: AgentId }> {
   const watch = ctx && watchAgent(ctx.report);
   const result = await runWithFallback(order, runners, {
@@ -64,6 +66,8 @@ export interface RunReport {
   model?: AgentChoice["model"];
   effort?: AgentChoice["effort"];
   usage?: AgentUsage;
+  scenesReturned?: number;
+  scenesTotal?: number;
 }
 
 /** The same agents, that tell how long each run took and what it used of the limits. */
@@ -73,10 +77,18 @@ export function measured(
 ): Runners {
   const all = Object.values(runners).map((runner): AgentRunner => ({
     id: runner.id,
-    async run(task) {
+    async run<T>(task: AgentTask<T> & StoryboardRun) {
       const started = Date.now();
       const result = await runner.run(task);
+      const scenes =
+        result.ok && task.kind === "storyboard"
+          ? (result.output as { scenes?: { id?: string }[] }).scenes
+          : undefined;
       say({
+        ...(scenes && {
+          scenesReturned: scenes.length,
+          scenesTotal: scenes[0]?.id ? task.previousSceneCount : scenes.length,
+        }),
         kind: task.kind,
         agent: result.agent,
         ok: result.ok,

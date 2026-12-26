@@ -189,11 +189,37 @@ export function commentLine(c: LeftComment): string {
   return `- At ${timecode(c.atMs)}${where.length > 0 ? ` (${where.join("; ")})` : ""}: ${c.text.replace(/\s*\n\s*/g, " ")}`;
 }
 
+const TIMECODED =
+  "The owner watched the video made from the previous version and left these comments. Each has its time in that video, and what was shown and said there. Follow every comment that concerns what you write; leave the others to the other steps.";
 const PREVIOUS = "Your previous version (JSON).";
 /** The earlier answer in what `revisionComment` wrote; undefined when it was given none. */
 export function previousIn(comment: string | null): string | undefined {
   const at = comment?.lastIndexOf(`\n${PREVIOUS}`) ?? -1;
   return at < 0 ? undefined : comment!.slice(at);
+}
+
+/** Reads the scene-comment block and previous storyboard already sent by Studio. */
+export function storyboardRevision(
+  comment: string | null,
+): StoryboardOutput | undefined {
+  const previous = previousIn(comment);
+  if (!previous) return undefined;
+  const lines = comment!.slice(0, -previous.length).split("\n");
+  const timed = lines.lastIndexOf(TIMECODED);
+  if (
+    timed < 0 ||
+    !lines
+      .slice(timed + 1)
+      .some((line) => /^- At [0-9:.]+ \(scene [^;)]+[;)]/.test(line))
+  )
+    return undefined;
+  try {
+    return StoryboardOutput.safeParse(
+      JSON.parse(previous.slice(previous.indexOf("\n", 1) + 1)),
+    ).data;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -216,9 +242,7 @@ export function revisionComment({
   const lines = comment ? [comment] : [];
   if (open.length > 0) {
     if (comment) lines.push("");
-    lines.push(
-      "The owner watched the video made from the previous version and left these comments. Each has its time in that video, and what was shown and said there. Follow every comment that concerns what you write; leave the others to the other steps.",
-    );
+    lines.push(TIMECODED);
     lines.push(...[...open].sort((a, b) => a.atMs - b.atMs).map(commentLine));
   }
   if (previous !== undefined && previous !== null)
