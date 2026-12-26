@@ -367,10 +367,12 @@ Every scene exports:
     (`drawn`), each with what it was made from (`drawnFrom`). The agent that
     plans still sees only their briefs. `withDrawings` keeps one, with no agent
     run, when the new plan gives exactly the same: scene version, brief, words
-    spoken over it, length on the guessed take, look, side, `sober`, language,
-    caption style, script, facts and brand kit; and when it passes today's
-    checks untouched. The scene's id, its place and the scene planned instead
-    do not count.
+    spoken over it, look, side, `sober`, language, caption style, script, facts
+    and brand kit; a length on the guessed take less than 600 ms
+    (`LANDED_MS`) from the saved one; and when it passes today's checks on that
+    length untouched. The scene's id, its place and the scene planned instead
+    do not count (V12-57): that scene's words move no cut and have no pace, and
+    a drawing left out of a partial answer and kept need not name it again.
   - Whether the owner's words concern a drawing is for the agent that plans to
     say: with earlier drawings in its input, its answer has `redraw` for each
     drawing. Only a clear `false` keeps one. The field goes to the worker, not
