@@ -87,8 +87,8 @@ export function LookCaptions({
   zone: SafeZone;
   /** When the scenes start, in ms. */
   cuts: readonly number[];
-  /** What the scene on screen writes large. */
-  shown: readonly string[];
+  /** What the scene on screen writes large, and from when. */
+  shown: readonly { text: string; fromMs: number }[];
 }) {
   const t = useT();
   const b = useBrand();
@@ -103,7 +103,11 @@ export function LookCaptions({
     ms > group.at(-1)!.endMs + 380 ||
     // A shot changes just before its word: what was said over the last one leaves with it.
     group.at(-1)!.startMs < cut ||
-    alreadyShown(group, shown)
+    alreadyShown(
+      group,
+      // What lands after these words were said does not say them (V12-36).
+      shown.flatMap((s) => (s.fromMs < group.at(-1)!.endMs ? [s.text] : [])),
+    )
   )
     return null;
   // Centred like the scenes, so both sides keep the larger margin.

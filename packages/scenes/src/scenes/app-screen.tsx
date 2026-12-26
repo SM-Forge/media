@@ -502,6 +502,7 @@ export const appScreen = defineScene({
   maxMs: 7000,
   description:
     "What people do on a screen: a big button pressed, a search typed with its results, a notification that drops on a locked phone, or a real picture of an app in a phone, scrolled and tapped. Each on its word.",
+  itself: true,
   propsSchema: props,
   component: AppScreen,
   shows: (p) => [p.text, ...p.details],

@@ -56,7 +56,8 @@ function Photo({
   title,
   label: tag,
   stamp: mark,
-}: z.infer<typeof props>) {
+  solid = false,
+}: z.infer<typeof props> & { solid?: boolean }) {
   const t = useT();
   const look = useLook();
   const shadow = useTypeShadow();
@@ -84,7 +85,7 @@ function Photo({
       {heading}
       <Label value={tag} x={540} y={AREA.top + 70} />
       <Stamp value={mark} y={title ? 960 : 1080} />
-      <SourceNote visuals={[id]} />
+      <SourceNote visuals={[id]} solid={solid} />
     </>
   );
 
@@ -249,4 +250,11 @@ export const photo = defineScene({
     label: { text: "Boston, 1919", on: null },
     stamp: null,
   },
+});
+
+/** V12-36: what is written in the picture never shows through its credit. */
+export const photo2 = defineScene({
+  ...photo,
+  version: 2,
+  component: (p) => <Photo {...p} solid />,
 });

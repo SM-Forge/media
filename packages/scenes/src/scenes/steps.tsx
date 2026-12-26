@@ -5,9 +5,9 @@ import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, lerp, useCues, useDuration, useT } from "../time.js";
-import { Glyph, Heavy, wrapSize } from "./parts.js";
-import { text } from "./text.js";
-import { AREA, cue, Slam, useTypeShadow } from "./type.js";
+import { Glyph, Heavy, Inset, visual, wrapSize } from "./parts.js";
+import { inTurn, text } from "./text.js";
+import { AREA, cue, Slam, SourceNote, useTypeShadow } from "./type.js";
 
 const props = z.strictObject({
   style: z
@@ -21,22 +21,39 @@ const props = z.strictObject({
     .min(2)
     .max(5),
 });
-type Values = z.infer<typeof props>;
+/** V12-36: a step can show its real thing. */
+const props2 = props.extend({
+  steps: z
+    .array(
+      z.strictObject({
+        text: text(44),
+        visual: visual.nullable().describe("an image or a logo"),
+        on: cue,
+      }),
+    )
+    .min(2)
+    .max(5),
+});
+type Values = Omit<z.infer<typeof props>, "steps"> & {
+  steps: { text: string; on: string | null; visual?: string | null }[];
+};
 
 function List({ steps, title, at }: Values & { at: number[] }) {
   const t = useT();
   const b = useBrand();
   const look = useLook();
-  const top = AREA.top + (title ? 150 : 10);
+  const pictured = steps.some((s) => s.visual);
+  // Under the credits of its pictures.
+  const head = AREA.top + (pictured ? 40 : 0);
+  const top = head + (title ? 150 : 10);
   const room = (AREA.bottom - top) / steps.length;
-  const height = Math.min(230, room - 26);
+  const height = Math.min(pictured ? 290 : 230, room - 26);
+  const beside = height * 1.15;
   const now = at.findLastIndex((s) => t >= s);
   return (
     <>
       {title && (
-        <div
-          style={{ position: "absolute", left: 64, right: 64, top: AREA.top }}
-        >
+        <div style={{ position: "absolute", left: 64, right: 64, top: head }}>
           <Heavy width={950} max={104}>
             {title}
           </Heavy>
@@ -68,6 +85,7 @@ function List({ steps, title, at }: Values & { at: number[] }) {
                   ? look.card
                   : "transparent",
               border: told ? "none" : `5px dashed ${fade(look.ink, 26)}`,
+              overflow: "hidden",
               boxShadow: told
                 ? `0 ${20 + lit * 20}px ${44 + lit * 30}px ${fade("black", 34)}`
                 : "none",
@@ -104,7 +122,13 @@ function List({ steps, title, at }: Values & { at: number[] }) {
                 style={{
                   fontFamily: b.font,
                   fontWeight: 800,
-                  fontSize: wrapSize(s.text, 690, height - 30, 78),
+                  flex: 1,
+                  fontSize: wrapSize(
+                    s.text,
+                    s.visual ? 690 - beside : 690,
+                    height - 30,
+                    78,
+                  ),
                   lineHeight: 1.06,
                   letterSpacing: "-0.035em",
                   color: current ? look.onAccent : look.onCard,
@@ -112,6 +136,17 @@ function List({ steps, title, at }: Values & { at: number[] }) {
               >
                 {s.text}
               </div>
+            )}
+            {told && s.visual && (
+              <Inset
+                visual={s.visual}
+                style={{
+                  width: beside,
+                  height: "100%",
+                  flexShrink: 0,
+                  marginRight: -40,
+                }}
+              />
             )}
           </div>
         );
@@ -135,6 +170,7 @@ function Countdown({ steps, title, at }: Values & { at: number[] }) {
   const until = at[now + 1] ?? duration;
   const full = Math.min(1, (t - start) / Math.max(0.3, until - start));
   const last = left === 1;
+  const shown = steps[now]!.visual;
   const R = 330;
   return (
     <>
@@ -154,12 +190,26 @@ function Countdown({ steps, title, at }: Values & { at: number[] }) {
           </Heavy>
         </div>
       )}
+      {shown && (
+        <Inset
+          key={now}
+          visual={shown}
+          style={{
+            position: "absolute",
+            left: 540 - R,
+            top: 790 - R,
+            width: 2 * R,
+            height: 2 * R,
+            borderRadius: "50%",
+          }}
+        />
+      )}
       <svg width={1080} height={1920} style={{ position: "absolute" }}>
         <circle
           cx={540}
           cy={790}
           r={R}
-          fill={fade(look.glow, 30)}
+          fill={shown ? fade(look.ground, 46) : fade(look.glow, 30)}
           stroke={fade(look.ink, 16)}
           strokeWidth={22}
         />
@@ -228,7 +278,9 @@ function Steps(values: Values) {
   );
   at[0] = 0;
   return (
-    <Shot>
+    <Shot
+      over={<SourceNote visuals={values.steps.map((s) => s.visual)} solid />}
+    >
       {values.style === "list" ? (
         <List {...values} at={at} />
       ) : (
@@ -247,7 +299,7 @@ export const steps = defineScene({
     "Two to five steps on their words: a list that stacks up, the one being said lit and the ones before ticked; or a countdown, one at a time, with the best last.",
   propsSchema: props,
   component: Steps,
-  shows: (p) => [...(p.title ? [p.title] : []), ...p.steps.map((s) => s.text)],
+  shows: (p) => [...(p.title ? [p.title] : []), ...inTurn(p.steps)],
   defaultProps: {
     style: "list",
     title: "Before you click",
@@ -256,5 +308,21 @@ export const steps = defineScene({
       { text: "Close the page", on: null },
       { text: "Type it yourself", on: null },
     ],
+  },
+});
+
+export const steps2 = defineScene({
+  ...steps,
+  version: 2,
+  insets: true,
+  description:
+    "Two to five steps on their words, each with the real picture of its thing when there is one: a list that stacks up, the one being said lit and the ones before ticked; or a countdown, one at a time, with the best last.",
+  propsSchema: props2,
+  defaultProps: {
+    ...steps.defaultProps,
+    steps: steps.defaultProps.steps.map((s, i) => ({
+      ...s,
+      visual: i === 1 ? "example" : null,
+    })),
   },
 });

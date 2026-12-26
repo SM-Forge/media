@@ -111,7 +111,7 @@ test("opens on the scenes, drawn as the default brand or as the channel", async 
   );
   // The latest version of each, once.
   expect(new Set(names.map((n) => n!.split("@")[0])).size).toBe(names.length);
-  expect(names).toContain("presenter@1");
+  expect(names).toContain("presenter@2");
   // Replaced since: older videos still play them, nobody is offered them.
   expect(names).not.toContain("avatar-talk@2");
   expect(text()).toContain("Shown for a channel with an avatar");

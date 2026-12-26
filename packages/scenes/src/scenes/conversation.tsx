@@ -216,9 +216,11 @@ export const conversation = defineScene({
   moves: true,
   description:
     "A chat of one to five messages that arrive as the voice tells them, with somebody typing in between. For a bot, a scam, a question and its answer. Only for messages made up to explain; for real words, use the quote.",
+  itself: true,
+  insets: true,
   propsSchema: props,
   component: Conversation,
-  shows: (p) => [p.name, ...p.messages.map((m) => m.text)],
+  shows: (p) => [p.name, ...p.messages],
   defaultProps: {
     name: "Exchange bot",
     icon: "coin",

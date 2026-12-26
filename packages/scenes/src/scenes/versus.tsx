@@ -237,9 +237,9 @@ export const versus = defineScene({
   component: Versus,
   shows: (p) => [
     p.first.name,
-    p.second.name,
     p.first.fact ?? "",
-    p.second.fact ?? "",
+    { text: p.second.name, on: p.second.on },
+    { text: p.second.fact ?? "", on: p.second.on },
   ],
   defaultProps: {
     first: {

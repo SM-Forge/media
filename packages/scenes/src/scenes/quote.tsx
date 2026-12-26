@@ -6,7 +6,12 @@ import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, useCue, useSpoken, useT } from "../time.js";
 import { useVisual } from "../visuals.js";
-import { Backdrop, MovingPicture, Print } from "./picture.js";
+import {
+  Backdrop,
+  MovingPicture,
+  Print,
+  withClearBackdrop,
+} from "./picture.js";
 import { Heavy, visual, wrapSize } from "./parts.js";
 import { text } from "./text.js";
 import { AREA, cue, SERIF, SourceNote, useTypeShadow } from "./type.js";
@@ -197,6 +202,7 @@ export const quote = defineScene({
   moves: true,
   description:
     "Somebody's real words, in large, with their name, written as the voice reads them; the words that matter can be highlighted, and a photo of the person can go with them. Only words found in the research, exactly as they were said.",
+  insets: true,
   propsSchema: props,
   component: Quote,
   shows: (p) => [p.text, p.name],
@@ -210,3 +216,6 @@ export const quote = defineScene({
     source: "example interview",
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const quote2 = withClearBackdrop(quote);

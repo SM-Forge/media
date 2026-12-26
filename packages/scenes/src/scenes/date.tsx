@@ -14,7 +14,7 @@ import {
   useCue,
   useT,
 } from "../time.js";
-import { Backdrop } from "./picture.js";
+import { Backdrop, withClearBackdrop } from "./picture.js";
 import { text } from "./text.js";
 import {
   cue,
@@ -375,3 +375,6 @@ export const date = defineScene({
     stamp: null,
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const date2 = withClearBackdrop(date);

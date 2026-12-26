@@ -7,7 +7,9 @@ import {
   guessedTake,
   LANDED_MS,
   paceIssues,
+  pictureIssues,
   readStoryboard,
+  sharpIssues,
   storyboardAnswerFor,
   StoryboardInput,
   StoryboardOutput,
@@ -16,6 +18,7 @@ import {
   varietyIssues,
   type CaptionWord,
   type RecentStoryboard,
+  type SceneBounds,
   type SceneResolver,
   type StoryboardAnswer,
   type StoryboardPlan,
@@ -341,6 +344,90 @@ describe("variety and the memory", () => {
     expect(said(good(), { recent, comment: "Keep the look." }).broken).toEqual(
       [],
     );
+  });
+});
+
+describe("real pictures (V12-36)", () => {
+  const SCENES: Record<string, Partial<SceneBounds>> = {
+    "photo@1": { real: true },
+    "terminal@1": { itself: true },
+    "card@1": { insets: true },
+  };
+  const resolve: SceneResolver = (ref) => ({
+    ...library(ref)!,
+    ...SCENES[ref],
+  });
+  const pictures = (n: number, over: object = {}) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...input.visuals[0]!,
+      assetId: `00000000-0000-4000-8000-00000000000${i}`,
+      ...over,
+    }));
+  /** `p`: a photo, `c`: a card with a picture, `t`: a terminal, `x`: a plain card. */
+  const plan = (scenes: string, visuals: StoryboardInput["visuals"]) => {
+    let next = 0;
+    const visual = () => visuals[next++ % visuals.length]?.assetId ?? null;
+    return {
+      plan: {
+        scenes: [...scenes].map((c, i) => ({
+          id: `s${i + 1}`,
+          scene: { p: "photo@1", c: "card@1", t: "terminal@1" }[c] ?? "x@1",
+          props: c === "p" || c === "c" ? { visual: visual() } : {},
+        })),
+      } as unknown as StoryboardPlan,
+    };
+  };
+  const messages = (scenes: string, visuals: StoryboardInput["visuals"]) =>
+    pictureIssues(plan(scenes, visuals), visuals, resolve).map(
+      (i) => i.message,
+    );
+
+  test("with enough of them, one scene in four at most shows nothing real, and never two in a row", () => {
+    expect(messages("pcxpcpxc", pictures(6))).toEqual([]);
+    expect(messages("pcxpxpxc", pictures(6))).toEqual([
+      expect.stringContaining(
+        "3 of the 8 scenes show nothing real (s3, s5, s7): 2 at most",
+      ),
+    ]);
+    expect(messages("pcxxcppc", pictures(6))).toEqual([
+      expect.stringContaining("scenes s3 and s4 follow each other"),
+    ]);
+  });
+
+  test("a subject with few pictures is allowed more plain scenes, and one without any all of them", () => {
+    expect(messages("pxxpxxpx", pictures(2))).toEqual([]);
+    expect(messages("xxxxxxxx", pictures(2))).toEqual([
+      expect.stringContaining("8 of the 8 scenes show nothing real"),
+    ]);
+    expect(messages("xxxxxxxx", [])).toEqual([]);
+    expect(messages("xxxxxxxx", pictures(3, { kind: "logo" }))).toEqual([]);
+  });
+
+  test("what is the thing itself is not a plain card: a how-to in a terminal", () => {
+    expect(messages("tttttttp", pictures(1))).toEqual([]);
+  });
+
+  test("the same picture comes twice at most", () => {
+    expect(messages("pppp", pictures(2))).toEqual([]);
+    expect(messages("ppppp", pictures(2))).toEqual([
+      "v1 is in s1, s3, s5: the same picture comes 2 times at most",
+    ]);
+  });
+
+  test("a small picture is for a card, never large nor behind the words", () => {
+    const small = pictures(1, { width: 500, height: 400 });
+    const sharp = (scenes: string, visuals = small) =>
+      sharpIssues(plan(scenes, visuals), visuals, resolve).map(
+        (i) => i.message,
+      );
+    expect(sharp("cx")).toEqual([]);
+    expect(sharp("p")).toEqual([
+      "scene s1 (photo@1) shows v1 large, and it is a small picture: put it in a card, or take another",
+    ]);
+    expect(sharp("p", pictures(1))).toEqual([]);
+    const behind = plan("c", small);
+    behind.plan.scenes[0]!.props = { backdrop: small[0]!.assetId };
+    expect(sharpIssues(behind, small, resolve)).toHaveLength(1);
   });
 });
 

@@ -7,7 +7,7 @@ import { Ground, Shot, Specks } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, lerp, useCue, useStartMs, useT } from "../time.js";
-import { Backdrop } from "./picture.js";
+import { Backdrop, withClearBackdrop } from "./picture.js";
 import { visual } from "./parts.js";
 import { text } from "./text.js";
 import {
@@ -122,6 +122,7 @@ export const presenter = defineScene({
   requires: "avatar",
   description:
     "The channel's presenter, close, for a moment of their own: the hook, an opinion, a doubt, the question at the end. A pose and a face come on a word, a few words in large above, a real photo behind. Two or three times in a video at most.",
+  itself: true,
   propsSchema: props,
   component: Presenter,
   shows: (p) => (p.title ? [p.title.text] : []),
@@ -134,3 +135,6 @@ export const presenter = defineScene({
     label: null,
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const presenter2 = withClearBackdrop(presenter);

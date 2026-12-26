@@ -69,6 +69,26 @@ describe("inside the page", () => {
     ]);
   });
 
+  test("a picture that did not load goes away, one on its way stays (V12-36)", () => {
+    document.body.innerHTML = '<img id="broken"><img id="late"><img id="fine">';
+    const state = (id: string, complete: boolean, naturalWidth: number) => {
+      const image = document.getElementById(id)!;
+      Object.defineProperties(image, {
+        complete: { value: complete },
+        naturalWidth: { value: naturalWidth },
+        currentSrc: { value: "https://example.com/a.png" },
+      });
+      return image;
+    };
+    const images = [
+      state("broken", true, 0),
+      state("late", false, 0),
+      state("fine", true, 640),
+    ];
+    clearTheWay();
+    expect(images.map((i) => i.style.display)).toEqual(["none", "", ""]);
+  });
+
   test("a cookie box and a wall go away, the header stays", () => {
     document.body.innerHTML = `
       <header style="position:sticky">The Paper</header>

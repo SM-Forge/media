@@ -163,6 +163,9 @@ for it where §6 says so; do not build for it.
     view of a source page as proof, never a press photo or another creator's
     clip, nor a share-alike file (CC BY-SA), which could bind the whole video.
     What cannot be checked is left out, and the brief says why.
+  - From V12-36 it looks for 14 to 20 of them, one for each person, place or
+    object the facts name when there is one. A small picture is kept for the
+    inside of a card, never shown large.
   - The owner can remove any of them at the research gate.
 
 ### 3.5 Script — Release v1
@@ -250,6 +253,12 @@ owner on 2026-12-25; V12-25 to V12-28).
     moves by itself; what lands is seen before the cut; the same scene comes at
     most twice; every number on screen is in the script or in the research;
     a quote is somebody's exact words.
+  - Real pictures carry the video (V12-36; owner decision, 2026-12-26). With
+    enough of them, one scene in four at most shows nothing real, and never two
+    in a row; the same picture comes twice at most. What is asked follows how
+    many the research found: a subject with few, or none, makes a valid plan. A
+    terminal, a map, a screen or a drawing is the thing itself, not a plain
+    card.
   - It looks at stills of its own plan once and corrects it.
   - It knows the look and the scenes of the channel's last videos. A video
     never takes the look of the last two, nor opens like the last one, nor

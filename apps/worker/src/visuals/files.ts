@@ -7,8 +7,11 @@ import type { PublicWeb } from "./web.js";
 
 /** The longest side kept: enough to move over a 1080 × 1920 frame. */
 const MAX_SIDE = 2560;
-/** Smaller than this, a full-width picture looks blurred. */
-const MIN_SIDE = 600;
+/**
+ * The shorter side of the smallest picture and clip kept. A picture under 600
+ * px is for a card only (`isSmallPicture`, V12-36): the storyboard is told so.
+ */
+const MIN_SIDE = { image: 320, video: 360 } as const;
 /** What a scene can use of a clip; the rest would only fill the storage. */
 export const CLIP_SECONDS = 30;
 const TOOL_TIMEOUT_MS = 3 * 60 * 1000;
@@ -129,7 +132,7 @@ export async function mediaFile(
     { cwd, timeoutMs: TOOL_TIMEOUT_MS },
   );
   const { width, height, durationMs } = await probe(exec, cwd, file);
-  if (Math.min(width, height) < (kind === "image" ? MIN_SIDE : 360))
+  if (Math.min(width, height) < MIN_SIDE[kind])
     throw new VisualProblem("it is too small to look sharp");
   const path = join(cwd, file);
   if ((await stat(path)).size === 0)

@@ -2,7 +2,9 @@ import { SHARED_PROPS, type CatalogueEntry } from "@media/scenes";
 import {
   EXPRESSIONS,
   guessedTake,
+  isSmallPicture,
   LOOK_NAMES,
+  MAX_SAME_PICTURE,
   MAX_SAME_SCENE,
   MAX_SAME_SIDE,
   MAX_STILL_MS,
@@ -73,6 +75,7 @@ function visualLine(
   const facts = [
     v.kind === "video" ? "clip" : v.kind,
     v.kind === "logo" ? undefined : `${v.width}×${v.height}`,
+    isSmallPicture(v) && "small: only inside a card, never large nor behind",
     v.durationMs && `${seconds(v.durationMs)} s long`,
     v.quote && `captured for these words, already marked on it: "${v.quote}"`,
   ].filter(Boolean);
@@ -111,7 +114,8 @@ export function storyboardPrompt(
     "",
     "How to work:",
     "1. Read the script as a viewer. For each sentence, find what the eye needs: the thing itself, how much, where, what caused what, who said it. That choice is yours; the Studio does the layout, the movement and the captions (the spoken words are always written at the bottom).",
-    "2. Real pictures come first. Look at every picture of the research below, and use the good ones: whole, close on the detail the voice names, behind a number, with names on its parts. A scene without a picture is for what no picture shows. Do not use a picture that is not about what is being said. The same picture comes twice at most, framed otherwise the second time.",
+    `2. Real pictures come first. Look at every picture of the research below, and spread the good ones over the whole video before you use one again: whole, close on the detail the voice names, behind a number or behind words, with names on its parts, inside a card. ${MAX_SAME_PICTURE} times at most for the same one, framed otherwise the second time. Do not use a picture that is not about what is being said.`,
+    "   Scenes that explain (a chain, a journey, two sides, steps, amounts, moments, before and after) take real pictures too: show the machine, the place, the person or the logo they name, and an icon only for what has no picture. A scene with nothing real in it is for what no picture shows: when the research found enough, one in four at most, and never two in a row. When it found little, do not stretch it: a terminal, a map, a screen, a crowd or large words that move are better than a picture that is beside the subject.",
     "3. Pick for each moment the scene whose form is the meaning: a chain for a cause, a grid for a share, a journey for something that travels. Then choose the exact word it starts on, and the exact words its parts land on.",
     "4. The first scene is on screen before anybody has understood a word: the strongest real picture or footage you have, with the hook's words landing on it. Large words on a plain ground are for a hook no picture can carry. The first three scenes decide who stays: two of them at least show real pictures, when there are any. The last one carries the script's own ending.",
     "",

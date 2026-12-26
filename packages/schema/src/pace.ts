@@ -1,4 +1,11 @@
-import { CUE_KEYS, cuesOf, findCue, VISUAL_KEYS } from "./cues.js";
+import {
+  CUE_KEYS,
+  cuesOf,
+  findCue,
+  propsNamed,
+  shownBy,
+  VISUAL_KEYS,
+} from "./cues.js";
 import { figuresIn } from "./figures.js";
 import { numbersIn } from "./steps.js";
 import type {
@@ -10,6 +17,7 @@ import type {
 import { VARIETY } from "./stories.js";
 import type { SceneResolver, Storyboard } from "./storyboard.js";
 import { LANDED_MS } from "./compose.js";
+import { isSmallPicture } from "./visuals.js";
 
 // V12-28 (FR-SB-7): the rules a new storyboard keeps so that a video holds
 // the eye and looks like no other. They are for what an agent plans now, never
@@ -22,6 +30,12 @@ const CHANGE_MS = 500;
 const MAX_BARE_MS = 600;
 /** How often one scene may come in a video. */
 export const MAX_SAME_SCENE = 2;
+/** How often one picture may come in a video. */
+export const MAX_SAME_PICTURE = 2;
+/** V12-36: with enough pictures, at most this share of the scenes shows none. */
+const PLAIN_SHARE = 1 / 4;
+/** How many scenes a picture carries, about: some are worth a second look, not all. */
+const SCENES_A_PICTURE = 1.5;
 
 export const sceneKey = (ref: string): string => ref.split("@")[0]!;
 
@@ -131,6 +145,80 @@ export function varietyIssues(
       message: `${again.join(", ")} were all in the last video, “${before.title}”: keep at most ${VARIETY.sharedScenes} of them`,
     });
   return issues;
+}
+
+/**
+ * V12-36: too many scenes without anything real, or one picture again and
+ * again. What is asked follows what the research found: a subject with few
+ * pictures is allowed more plain scenes, and one without any all of them.
+ */
+export function pictureIssues(
+  { plan }: Pick<StoryboardOutput, "plan">,
+  visuals: StoryboardInput["visuals"],
+  resolve: SceneResolver,
+): PlanIssue[] {
+  const names = new Map(visuals.map((v, i) => [v.assetId, `v${i + 1}`]));
+  const { scenes } = plan;
+  const issues: PlanIssue[] = [];
+  const shown = scenes.map((s) => new Set(shownBy(s.props)));
+  for (const [id, name] of names) {
+    const at = scenes.filter((_, i) => shown[i]!.has(id));
+    if (at.length > MAX_SAME_PICTURE)
+      issues.push({
+        path: ["plan", "scenes"],
+        message: `${name} is in ${at.map((s) => s.id).join(", ")}: the same picture comes ${MAX_SAME_PICTURE} times at most`,
+      });
+  }
+  const pictures = visuals.filter((v) => v.kind !== "logo").length;
+  if (pictures === 0) return issues;
+  const itself = scenes.map((s) => resolve(s.scene)?.itself === true);
+  const plain = scenes.map(
+    (s, i) => !itself[i] && !resolve(s.scene)?.real && shown[i]!.size === 0,
+  );
+  const share = Math.floor(scenes.length * PLAIN_SHARE);
+  const carried =
+    Math.round(pictures * SCENES_A_PICTURE) + itself.filter(Boolean).length;
+  const most = Math.max(share, scenes.length - carried);
+  const without = scenes.filter((_, i) => plain[i]);
+  if (without.length > most)
+    issues.push({
+      path: ["plan", "scenes"],
+      message: `${without.length} of the ${scenes.length} scenes show nothing real (${without.map((s) => s.id).join(", ")}): ${most} at most. Give some of them a picture that is about their words, in a card (\`visual\`) or behind them (\`backdrop\`), or show another scene there`,
+    });
+  // Two in a row are for a subject without pictures enough to part them.
+  if (most === share)
+    scenes.forEach((s, i) => {
+      if (i > 0 && plain[i] && plain[i - 1])
+        issues.push({
+          path: ["plan", "scenes", i],
+          message: `scenes ${scenes[i - 1]!.id} and ${s.id} follow each other and neither shows anything real: give one of them a picture, or show another scene there`,
+        });
+    });
+  return issues;
+}
+
+/** V12-36: a small picture across the whole frame, where it is blurred. */
+export function sharpIssues(
+  { plan }: Pick<StoryboardOutput, "plan">,
+  visuals: StoryboardInput["visuals"],
+  resolve: SceneResolver,
+): PlanIssue[] {
+  const small = new Map(
+    visuals.flatMap((v, i) =>
+      isSmallPicture(v) ? [[v.assetId, `v${i + 1}`] as const] : [],
+    ),
+  );
+  return plan.scenes.flatMap((s, i) => {
+    const large = resolve(s.scene)?.insets
+      ? propsNamed(s.props, "backdrop")
+      : shownBy(s.props);
+    return [...new Set(large)]
+      .filter((id) => small.has(id))
+      .map((id) => ({
+        path: ["plan", "scenes", i, "props"],
+        message: `scene ${s.id} (${s.scene}) shows ${small.get(id)} large, and it is a small picture: put it in a card, or take another`,
+      }));
+  });
 }
 
 /** Keys of a scene's props that hold no words a viewer reads, or none that claim something. */

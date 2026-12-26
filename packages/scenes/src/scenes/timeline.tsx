@@ -7,7 +7,7 @@ import { back, ease, inOut, lerp, useCues, useT } from "../time.js";
 import { useVisual } from "../visuals.js";
 import { MovingPicture, Print } from "./picture.js";
 import { Heavy, visual, wrapSize } from "./parts.js";
-import { text } from "./text.js";
+import { inTurn, text } from "./text.js";
 import { cue, SourceNote } from "./type.js";
 import { useBrand } from "../brand.js";
 
@@ -232,7 +232,8 @@ export const timeline = defineScene({
     "Two to five moments on one line: the camera travels from each to the next as the voice gets there; a real photo can go with a moment. For a story that takes years, or hours.",
   propsSchema: props,
   component: Timeline,
-  shows: (p) => p.points.flatMap((x) => [x.when, x.what]),
+  shows: (p) =>
+    inTurn(p.points.map((x) => ({ text: `${x.when} ${x.what}`, on: x.on }))),
   defaultProps: {
     points: [
       { when: "1915", what: "The tank is built", visual: null, on: null },

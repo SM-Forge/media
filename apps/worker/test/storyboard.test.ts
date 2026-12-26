@@ -344,7 +344,7 @@ describe("storyboard prompt", () => {
     });
     expect(text).toContain("0 hook: Three(0.0) aliases,(");
     expect(text).toMatch(/It ends at \d\d\.\d s\./);
-    expect(text).toContain("ending@1 (");
+    expect(text).toContain("ending@2 (");
     expect(text).toContain("Cut every 2 s.");
     expect(text).toContain("- Git is from 2005.");
     expect(text).toContain("More code on screen.");
@@ -396,12 +396,12 @@ describe("storyboard prompt", () => {
         { ...input, avatar, presenter },
         catalogueForAgent(undefined, { avatar, presenter }),
       );
-    expect(offered(false, false)).not.toContain("presenter@1 (");
-    expect(offered(true, false)).toContain("presenter@1 (");
+    expect(offered(false, false)).not.toContain("presenter@2 (");
+    expect(offered(true, false)).toContain("presenter@2 (");
     expect(offered(true, false)).toContain("The channel has a presenter.");
     expect(offered(true, false)).not.toContain("presenter: {pose");
     const whole = offered(true, true);
-    expect(whole).not.toContain("presenter@1 (");
+    expect(whole).not.toContain("presenter@2 (");
     expect(whole).toContain("on screen for the whole video");
     expect(whole).toContain("Give every scene `presenter: {pose, expression}`");
     expect(whole).toContain("neutral, smile, excited, thinking");

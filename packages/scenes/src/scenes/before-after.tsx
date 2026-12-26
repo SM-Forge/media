@@ -198,9 +198,9 @@ export const beforeAfter = defineScene({
   captionsOnOther: (p, t, when) => t < when(p.on, CHANGE) + 0.27,
   shows: (p) => [
     p.before.name,
-    p.after.name,
     p.before.text ?? "",
-    p.after.text ?? "",
+    { text: p.after.name, on: p.on },
+    { text: p.after.text ?? "", on: p.on },
   ],
   defaultProps: {
     before: { name: "Before", text: "Stains everywhere", visual: null },

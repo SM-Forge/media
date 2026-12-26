@@ -30,6 +30,8 @@ const props = z.strictObject({
 
 const WIDTH = 972;
 const BAR = 70;
+/** As close as a page can come before the ends of its lines leave the window: into its margins only. */
+const MARGINS = 1.05;
 /** Seconds to go over the whole quote with the highlighter. */
 const MARKING = 0.9;
 
@@ -39,7 +41,11 @@ function Page({
   on,
   label: tag,
   stamp: mark,
-}: z.infer<typeof props>) {
+  whole = false,
+}: z.infer<typeof props> & {
+  /** A web page keeps its lines whole, and its other words step back (V12-36). */
+  whole?: boolean;
+}) {
   const t = useT();
   const b = useBrand();
   const look = useLook();
@@ -59,10 +65,15 @@ function Page({
     bottom: Math.max(...lines.map((l) => l.y + l.height)),
   };
   const near = box
-    ? clamp(0.9 / (box.right - box.left), 1, web ? 1.4 : 2.1)
+    ? clamp(
+        0.9 / (box.right - box.left),
+        1,
+        web ? (whole ? MARGINS : 1.4) : 2.1,
+      )
     : 1.06;
   const p = inOut(t, Math.max(0.15, at - 0.75), 0.75);
   const zoom = lerp(1, near, p) * (1 + 0.008 * t);
+  const aside = whole && web && box ? ease(t, at - 0.1, 0.5) : 0;
   const w = WIDTH * zoom;
   const h = natural * zoom;
   const place = (centre: number, size: number, view: number, rest: number) =>
@@ -76,6 +87,12 @@ function Page({
     place(target, h, viewH, 0.42),
     p,
   );
+  // The label never lies on the words it is about.
+  const wordsEnd = box
+    ? place(target, natural * near, viewH, 0.42) + box.bottom * natural * near
+    : 0;
+  const labelY =
+    whole && wordsEnd > viewH - 150 ? AREA.top + bar + 70 : AREA.bottom - 60;
   const enter = look.sober ? ease(t, 0, 0.6) : back(t, 0, 0.4);
   const total = lines.reduce((n, l) => n + l.width, 0);
   const each = lines.map((l, i) => {
@@ -96,7 +113,7 @@ function Page({
       zoom={1.02}
       over={
         <>
-          <Label value={tag} x={540} y={AREA.bottom - 60} rotate={-2.5} />
+          <Label value={tag} x={540} y={labelY} rotate={-2.5} />
           <Stamp value={mark} y={1120} />
           <SourceNote visuals={[id]} />
         </>
@@ -179,6 +196,26 @@ function Page({
             ) : (
               <ExampleText />
             )}
+            {aside > 0 &&
+              // Above and below the words it is about.
+              [
+                { top: 0, bottom: 1 - box!.top + 0.006, to: "top" },
+                { top: box!.bottom + 0.006, bottom: 0, to: "bottom" },
+              ].map(({ top, bottom, to }) => (
+                <div
+                  key={to}
+                  data-aside=""
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: `${top * 100}%`,
+                    bottom: `${bottom * 100}%`,
+                    background: `linear-gradient(to ${to}, transparent, ${fade("black", 34)} 60px)`,
+                    opacity: aside,
+                  }}
+                />
+              ))}
             {each.map(({ l, from, for: d }, i) => {
               const drawn = ease(t, from, d);
               const pad = l.height * 0.14;
@@ -262,4 +299,11 @@ export const page = defineScene({
     label: null,
     stamp: null,
   },
+});
+
+/** V12-36: the lines of a web page stay whole, and what is around the words steps back. */
+export const page2 = defineScene({
+  ...page,
+  version: 2,
+  component: (p) => <Page {...p} whole />,
 });

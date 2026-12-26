@@ -94,6 +94,49 @@ export function Disc({
 }
 
 /** A line of heavy type that fits its box. */
+/** A real picture that fills one side of a card: large enough to be seen, not a dot beside the words (V12-36). */
+export function Inset({
+  visual: id,
+  style,
+}: {
+  visual: string;
+  style?: CSSProperties;
+}) {
+  const t = useT();
+  const look = useLook();
+  const found = useVisual(id);
+  const logo = found?.kind === "logo";
+  return (
+    <div
+      data-inset=""
+      style={{
+        position: "relative",
+        overflow: "hidden",
+        display: "grid",
+        placeItems: "center",
+        background: found
+          ? look.card
+          : `linear-gradient(150deg, ${look.glow}, ${look.dim})`,
+        ...style,
+      }}
+    >
+      {found && (
+        <Img
+          src={found.url}
+          style={{
+            position: "absolute",
+            inset: logo ? "14%" : 0,
+            width: logo ? "72%" : "100%",
+            height: logo ? "72%" : "100%",
+            objectFit: logo ? "contain" : "cover",
+            transform: logo ? undefined : `scale(${1.02 + 0.02 * t})`,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function Heavy({
   children,
   width,

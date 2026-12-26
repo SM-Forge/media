@@ -81,6 +81,7 @@ export const logoCallout = defineScene({
   real: true,
   description:
     "The real logo of a developer tool the video names, with a short statement. Only for the tools listed in `logo`.",
+  itself: true,
   propsSchema: props,
   component: LogoCallout,
   defaultProps: { logo: "git", text: "Commit small, commit often" },

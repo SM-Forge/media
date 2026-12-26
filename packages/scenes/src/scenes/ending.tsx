@@ -14,7 +14,7 @@ import {
   useSpoken,
   useT,
 } from "../time.js";
-import { Backdrop } from "./picture.js";
+import { Backdrop, withClearBackdrop } from "./picture.js";
 import {
   Caret,
   Glyph,
@@ -355,3 +355,6 @@ export const ending = defineScene({
     backdrop: null,
   },
 });
+
+/** V12-36: the picture behind it can be recognised. */
+export const ending2 = withClearBackdrop(ending);

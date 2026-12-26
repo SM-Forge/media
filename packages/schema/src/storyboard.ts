@@ -75,6 +75,10 @@ export interface SceneBounds {
   requires?: "avatar";
   /** It shows real things: a photo, a clip, a page (FR-SB-7). */
   real?: true;
+  /** What it shows is the thing itself, without a picture: a terminal, a map (FR-SB-7). */
+  itself?: true;
+  /** Its `visual` is a small part of the frame: a small picture stays sharp there. */
+  insets?: true;
   /** It moves by itself all the time, so it needs no word to change on (FR-SB-7). */
   moves?: true;
   /** Nothing is on screen until its first cue (FR-SB-7). */

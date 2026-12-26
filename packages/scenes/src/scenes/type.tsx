@@ -210,9 +210,12 @@ export function Stamp({
 export function SourceNote({
   visuals,
   note = null,
+  solid = false,
 }: {
   visuals: readonly (string | null | undefined)[];
   note?: string | null;
+  /** On a picture that may hold writing of its own: nothing shows through (V12-36). */
+  solid?: boolean;
 }) {
   const b = useBrand();
   const { side, ground, ink } = useLook();
@@ -239,12 +242,14 @@ export function SourceNote({
           boxSizing: "border-box",
           fontFamily: b.mono,
           fontWeight: 600,
-          fontSize: line.length > 58 ? 21 : 24,
+          // Many credits still leave the top of the scene free (V12-36).
+          fontSize:
+            solid && line.length > 110 ? 17 : line.length > 58 ? 21 : 24,
           lineHeight: 1.35,
           padding: "8px 20px",
           borderRadius: 26,
           color: ink,
-          background: fade(ground, side === "dark" ? 72 : 86),
+          background: solid ? ground : fade(ground, side === "dark" ? 72 : 86),
           border: `2px solid ${fade(ink, 18)}`,
         }}
       >

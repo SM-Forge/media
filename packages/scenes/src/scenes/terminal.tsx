@@ -217,6 +217,7 @@ export const terminal = defineScene({
   moves: true,
   description:
     "A real-looking terminal window (macOS, zsh prompt with folder and git branch): commands typed one by one, each followed by its output. Use it for shell commands and their results; use code-snippet for source code.",
+  itself: true,
   propsSchema: props,
   component: Terminal,
   defaultProps: {
