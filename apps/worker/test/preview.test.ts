@@ -18,6 +18,7 @@ import {
   type PlacedSound,
   type ClaimedJob,
   type JobPhase,
+  commentLine,
   type ScriptOutput,
   type Storyboard,
 } from "@media/schema";
@@ -42,7 +43,12 @@ import { mixed } from "../src/audio/mix.js";
 import { soundFindings } from "../src/checks/sound.js";
 import { closingWindow } from "../src/sounds/closing.js";
 import type { Cut } from "../src/sounds/library.js";
-import { readChoices, type ChoiceAnswer } from "../src/sounds/moments.js";
+import {
+  namedScene,
+  readChoices,
+  unknownScenes,
+  type ChoiceAnswer,
+} from "../src/sounds/moments.js";
 import type { OnlineTools } from "../src/sounds/online.js";
 import type { SoundCount } from "../src/sounds/place.js";
 import { artist, fixture, type Answer } from "./helpers.js";
@@ -161,6 +167,81 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
       // Just before the word is heard, as what lands on it.
       ["m2", said.startMs - 40],
     ]);
+  });
+
+  // V12-59: a comment names a scene by its kind, and so may the agent.
+  test("a scene named by its kind is found when that leaves only one", () => {
+    const { words } = storyboard.captions;
+    const [one, two, other] = storyboard.scenes;
+    const board = {
+      ...storyboard,
+      scenes: storyboard.scenes.map((s) => ({
+        ...s,
+        scene:
+          s === one || s === two
+            ? "journey@2"
+            : s === other
+              ? "map@1"
+              : "title-card@1",
+      })),
+    };
+    const own = (s: typeof one) =>
+      words.filter(
+        (w) => w.startMs >= s!.startMs - 80 && w.startMs < s!.endMs - 80,
+      );
+    // A word the second says and the first does not.
+    const word = own(two).find(
+      (w) => !own(one).some((o) => o.text === w.text),
+    )!.text;
+    const found = (scene: string, on: string | null = null, open?: string[]) =>
+      namedScene(
+        { scene, on },
+        board,
+        open && { scenes: open, most: 3, taken: [], big: false },
+      )?.id;
+    expect(found("map")).toBe(other!.id);
+    expect(found("map@1")).toBe(other!.id);
+    expect(found("map@2")).toBeUndefined();
+    expect(found("journey")).toBeUndefined();
+    expect(found("journey@2", "nothing said")).toBeUndefined();
+    expect(found("journey", word)).toBe(two!.id);
+    expect(found("journey@2", word)).toBe(two!.id);
+    // Only one of them may be asked about; and a kind outside those is unknown.
+    expect(found("journey", null, [one!.id])).toBe(one!.id);
+    expect(found("journey@2", null, [two!.id, other!.id])).toBe(two!.id);
+    expect(found("map", null, [one!.id])).toBeUndefined();
+    // An id wins, even over the scope and a kind.
+    expect(found(one!.id, word, [two!.id])).toBe(one!.id);
+
+    const answer = asked(
+      moment({ scene: "map" }),
+      moment({ scene: "journey" }),
+      moment({ scene: "nowhere" }),
+      moment({ scene: "closing-breath" }),
+    );
+    expect(readMoments(answer, board).map((m) => m.atMs)).toEqual([
+      other!.startMs,
+    ]);
+    const closing = { start: 1, before: 2, ending: 3, peak: 2, end: 4 };
+    expect(unknownScenes(answer, board, closing)).toBe(2);
+    expect(unknownScenes(answer, board)).toBe(3);
+  });
+
+  test("the prompt says what a scene's name is, and how to read a comment (V12-59)", () => {
+    const said = (comment: string | null) =>
+      momentsPrompt({ ...input, comment }, storyboard, 3);
+    expect(said(null)).toContain("only the id at the start");
+    expect(said(null)).not.toContain("In a comment");
+    expect(said("Softer, please.")).not.toContain("In a comment");
+    expect(
+      said(
+        commentLine({
+          atMs: 53_700,
+          text: "Use real insects.",
+          context: { scene: "journey@2", words: "" },
+        }),
+      ),
+    ).toContain("In a comment");
   });
 
   // V12-39: people who clap on screen are heard while they are seen.
@@ -1009,6 +1090,7 @@ describe("the preview job", () => {
           placed,
           unmatched: recovers ? 1 : 2,
           lowered: 0,
+          unknownScene: 0,
         },
       ]);
     },
@@ -1022,7 +1104,15 @@ describe("the preview job", () => {
     expect(r.tasks).toHaveLength(2);
     expect(r.output.sounds!.every((s) => s.by === "movement")).toBe(true);
     expect(r.counts).toEqual([
-      { asked: 2, offered: 2, chosen: 0, placed: 0, unmatched: 1, lowered: 0 },
+      {
+        asked: 2,
+        offered: 2,
+        chosen: 0,
+        placed: 0,
+        unmatched: 1,
+        lowered: 0,
+        unknownScene: 0,
+      },
     ]);
   });
 

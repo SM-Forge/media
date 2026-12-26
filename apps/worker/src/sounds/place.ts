@@ -25,6 +25,7 @@ import {
   mostMoments,
   readChoices,
   readMoments,
+  unknownScenes,
   secondSearch,
   type Moment,
   type ReadChoices,
@@ -65,6 +66,8 @@ export interface SoundCount {
   placed: number;
   unmatched: number;
   lowered: number;
+  /** Moments asked for that name no scene (V12-59). */
+  unknownScene: number;
 }
 
 /** The recordings the agent chose for each moment; the same one never plays twice. */
@@ -144,6 +147,7 @@ async function momentSounds(
     MomentsAnswer,
   );
   count.asked = asked.output.moments.length;
+  count.unknownScene = unknownScenes(asked.output, storyboard, closing, scope);
   const moments = readMoments(asked.output, storyboard, closing, scope);
   if (moments.length === 0) return [];
   ctx.report({ phase: "listening" });

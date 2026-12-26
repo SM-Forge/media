@@ -479,6 +479,25 @@ describe("the final job", () => {
     expect(said[1]).not.toHaveProperty("mix");
   });
 
+  // V12-59: what is kept could be why the first try failed.
+  test.each([
+    [true, [true, true]],
+    [false, [false, undefined]],
+    [undefined, [undefined, undefined]],
+  ])(
+    "the renderer hears whether to draw everything again (%s)",
+    async (redraw, heard) => {
+      const asked: (boolean | undefined)[] = [];
+      await finalHandler({
+        exec: tools(),
+        render: async (r) => {
+          if (asked.push(r.redraw) === 1) throw new Error("no join");
+        },
+      })(job({ ...input, redraw }), ctx(studio().client));
+      expect(asked).toEqual(heard);
+    },
+  );
+
   test("a cancelled render is not tried again, and nothing runs after it (FR-PL-10)", async () => {
     const abort = new AbortController();
     let attempts = 0;
