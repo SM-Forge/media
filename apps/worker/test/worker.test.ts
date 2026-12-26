@@ -108,6 +108,7 @@ describe("Worker.runOnce", () => {
     expect(studio.claim).toHaveBeenCalledWith(undefined, {
       runtime: "linux-cpu",
       commit: "fdffb16",
+      keepsDrawings: true,
     });
     expect(vi.mocked(studio.heartbeat).mock.calls.map((c) => c[1])).toEqual([
       { phase: "working", agent: "claude-cli" },

@@ -144,7 +144,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 | Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                                                                      |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                                                      |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
 | `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?}`                                                                                                                                                                                                                                                                                         |
@@ -351,6 +351,24 @@ Every scene exports:
     and checks again against `DRAWING_BAR`. The word times are guesses from
     the script then, since the voice comes later (ADR-M10). The worker's log
     says how each one went and how long it took.
+  - **One that did not change is kept (V12-52).** When a storyboard job starts,
+    `drawnBefore` puts the drawings of the step's last version in its input
+    (`drawn`), each with what it was made from (`drawnFrom`). The agent that
+    plans still sees only their briefs. `withDrawings` keeps one, with no agent
+    run, when the new plan gives exactly the same: scene version, brief, words
+    spoken over it, length on the guessed take, look, side, `sober`, language,
+    caption style, script, facts and brand kit; and when it passes today's
+    checks untouched. The scene's id, its place and the scene planned instead
+    do not count.
+  - A drawing the owner left an open comment on is not sent, and none is when
+    their own words speak of a drawing: it is drawn again. The agent that plans
+    is told to put what the owner asks of a drawing in its brief. One that failed
+    is not in the version before, only the scene that took its place, so
+    nothing is kept for it: it is drawn if a plan asks for it again.
+  - `drawn` is optional, and dropped when it cannot be read. A worker says
+    `keepsDrawings` in its claim; one that does not gets the job without it,
+    since it would refuse the field. The log line `drawings of the storyboard`
+    counts `kept`, `made` and `failed`.
   - `pipeline/drawings.ts` in the Studio adds them to the channel's library
     when `final` is approved, with the props that play them.
 - **The agent chooses the scenes (V12-28, FR-SB-7).**

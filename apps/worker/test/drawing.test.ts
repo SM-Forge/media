@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import { DEFAULT_BRAND_KIT, resolveScene } from "@media/scenes";
 import {
+  drawnFrom,
   StoryboardInput,
   StoryboardOutput,
   storyboardOutputFor,
@@ -24,6 +25,7 @@ import {
   guessedWords,
   JobFailure,
   withDrawings,
+  type DrawingCount,
   type DrawingReport,
   type DrawingTools,
   type JobContext,
@@ -208,6 +210,145 @@ test("a recorded drawing goes all the way through (V12-27)", async () => {
   const drawn = (made.scenes[0]!.props as { drawing: Drawing }).drawing;
   expect(drawn.ground).toBe("lamplight");
   expect(drawn.moves).toHaveLength(answers[1]!.moves.length);
+});
+
+// V12-52: the runs of the agent are counted; a kept drawing has none.
+describe("a drawing that did not change is kept", () => {
+  interface Again {
+    input: StoryboardInput;
+    plan: StoryboardOutput["plan"];
+    scene: StoryboardOutput["plan"]["scenes"][number];
+  }
+  /** The storyboard is made again, after `change`; what it had drawn goes with the job. */
+  async function again(
+    change: (a: Again) => void = () => {},
+    kept: Drawing = drawing({ idea: "The first one." }),
+  ) {
+    // As it travels: through JSON, and read by the worker.
+    const next = StoryboardInput.parse(
+      JSON.parse(
+        JSON.stringify({
+          ...input,
+          drawn: [
+            { drawing: kept, madeFrom: drawnFrom(input, planned.plan, AT) },
+          ],
+        }),
+      ),
+    );
+    const plan = structuredClone(planned.plan);
+    change({ input: next, plan, scene: plan.scenes[AT]! });
+    const at = plan.scenes.findIndex((s) => s.scene.startsWith("drawing@"));
+    const fresh = drawing({ idea: "A new one." });
+    const a = artist(fresh, fresh);
+    const counts: DrawingCount[] = [];
+    const s = studio({ sum: (c) => counts.push(c) });
+    const made = await withDrawings(a.runners, next, plan, context(), s.tools);
+    return {
+      runs: a.tasks.length,
+      idea: (made.scenes[at]!.props as { drawing: Drawing }).drawing.idea,
+      props: made.scenes[at]!.props,
+      counts,
+      said: s.said,
+      pictures: s.pictures.length,
+    };
+  }
+
+  test("with no agent run and no picture, and the log says so", async () => {
+    const r = await again();
+    expect([r.runs, r.pictures, r.idea]).toEqual([0, 0, "The first one."]);
+    expect(r.props).toMatchObject({ brief: BRIEF, instead: null });
+    expect(r.counts).toEqual([{ kept: 1, made: 0, failed: 0 }]);
+    expect(r.said).toMatchObject([{ drawn: true, kept: true, seconds: 0 }]);
+  });
+
+  test.each<[string, (a: Again) => void]>([
+    [
+      "another scene changed",
+      ({ plan }) => (plan.scenes[0]!.props = { other: true }),
+    ],
+    [
+      "the scenes have other ids and places",
+      ({ plan }) => {
+        plan.scenes.unshift({ ...plan.scenes[0]!, id: "new" });
+        plan.scenes.forEach((s, i) => (s.id = `t${i}`));
+      },
+    ],
+    [
+      "another scene takes its place if it fails",
+      ({ scene }) =>
+        ((scene.props as DrawingRequest).instead = {
+          scene: "photo@1",
+          props: {},
+        }),
+    ],
+    [
+      "the comment is another one",
+      ({ input: i }) => (i.comment = "Faster at the start."),
+    ],
+  ])("when %s", async (_, change) => {
+    expect((await again(change)).runs).toBe(0);
+  });
+
+  test.each<[string, (a: Again) => void]>([
+    [
+      "the brief",
+      ({ scene }) =>
+        ((scene.props as DrawingRequest).brief = `${BRIEF}, at night`),
+    ],
+    [
+      "the words spoken over it",
+      ({ scene }) =>
+        (scene.from = input.script.sections[scene.section]!.text.split(" ")
+          .slice(1, 4)
+          .join(" ")),
+    ],
+    [
+      "the script around it",
+      ({ input: i }) => (i.script.sections.at(-1)!.text += " Bye."),
+    ],
+    ["the length", ({ scene }) => (scene.durationMs += 1)],
+    ["the look", ({ plan }) => (plan.look = "paper")],
+    ["the side", ({ scene }) => (scene.side = "light")],
+    ["the tone", ({ plan }) => (plan.sober = true)],
+    ["the captions", ({ plan }) => (plan.captions.style = "calm")],
+    ["the facts", ({ input: i }) => i.facts.push("It has a spring.")],
+    ["the brand", ({ input: i }) => (i.brandKit!.palette.accent = "#12ab34")],
+  ])("but drawn again after a change of %s", async (_, change) => {
+    const r = await again(change);
+    expect([r.runs, r.idea]).toEqual([2, "A new one."]);
+    expect(r.counts).toEqual([{ kept: 0, made: 1, failed: 0 }]);
+  });
+
+  test.each<[string, Partial<Drawing>]>([
+    ["cannot be read", { svg: "<svg><g></svg>" }],
+    [
+      "breaks a rule",
+      { loops: [{ id: "no", prop: "x", amount: 1, everyMs: 9 }] },
+    ],
+    ["hardly moves", { moves: [] }],
+  ])("one that %s is drawn again", async (_, over) => {
+    expect((await again(undefined, drawing(over))).runs).toBe(2);
+  });
+
+  test("a new version of the drawing format draws again", async () => {
+    const r = await again(({ input: i }) => {
+      const [d] = i.drawn!;
+      (d!.madeFrom as { format: string }).format = "drawing@0";
+    });
+    expect(r.runs).toBe(2);
+  });
+
+  test("one that failed is counted apart", async () => {
+    const counts: DrawingCount[] = [];
+    await make(artist("limit"), studio({ sum: (c) => counts.push(c) }));
+    expect(counts).toEqual([{ kept: 0, made: 0, failed: 1 }]);
+  });
+
+  test("an older Studio sends none; earlier drawings in a form nobody knows are dropped, not the job", () => {
+    expect(StoryboardInput.parse(input).drawn).toBeUndefined();
+    const odd = StoryboardInput.parse({ ...input, drawn: [{ v: 2 }] });
+    expect(odd.drawn).toBeUndefined();
+  });
 });
 
 describe("the scene planned instead takes its place", () => {

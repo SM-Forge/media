@@ -140,7 +140,7 @@ export function agentAnswer(kind: StepKind, output: unknown): unknown {
         ...board,
         plan: {
           ...plan,
-          // What each drawing was to show, not the picture: it is drawn anew.
+          // What each drawing was to show, not the picture: the worker has it, and keeps it when nothing in it changed (V12-52).
           scenes: scenes.map((s) => {
             if (!isDrawing(s.scene)) return s;
             const { brief, instead } = s.props as DrawingRequest;

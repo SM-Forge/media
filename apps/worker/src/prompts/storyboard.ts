@@ -210,6 +210,12 @@ export function storyboardPrompt(
       "The owner asked for a new version with this comment; follow it:",
       input.comment,
     );
+  // Its previous version has one, or the owner's comment was left on one.
+  if (input.comment?.includes("drawing@"))
+    lines.push(
+      "",
+      "A drawing of your previous version is kept as it is when its `brief`, the words spoken over it, its `side`, `look` and `sober` stay exactly the same: copy them letter for letter when the owner asks nothing about it. When the owner asks for anything else in a drawing, write that in its `brief`: whoever draws it reads only the brief. `instead` is null in your previous version: name the scene again.",
+    );
   lines.push("", "Answer with the JSON object only.");
   return lines.join("\n");
 }

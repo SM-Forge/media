@@ -8,10 +8,12 @@ import {
   resolveScene,
 } from "@media/scenes";
 import {
+  drawnFrom,
   planIssues,
   StoryboardInput,
   StoryboardOutput,
   type ClaimedJob,
+  type Drawing,
   type JobProgress,
   type StoryboardAnswer,
   sentences,
@@ -25,6 +27,7 @@ import {
   storyboardHandler,
   storyboardPrompt,
   withLastFailure,
+  type DrawingReport,
   type DrawingTools,
   type JobContext,
   type JobFailure,
@@ -294,6 +297,95 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     const { why, tasks } = await run([], { payload: { script: "none" } });
     expect(why!.message).toMatch(/^invalid storyboard input/);
     expect(tasks).toHaveLength(0);
+  });
+});
+
+// V12-52: from the answer to the finished plan, the runs counted.
+describe("a storyboard made again", () => {
+  const BRIEF = "Seconds that fall like sand and bury a desk";
+  const INSTEAD = {
+    scene: "big-words@1",
+    props: {
+      lines: [{ text: "Seconds", on: null, accent: true }],
+      style: "slam",
+      backdrop: null,
+    },
+  };
+  const drawing: Drawing = {
+    idea: "A desk in sand.",
+    ground: "look",
+    light: "#ffffff",
+    svg: `<svg viewBox="0 0 1080 1920"><g id="sand">${'<rect width="9" height="9" fill="#cccccc"/>'.repeat(60)}</g></svg>`,
+    moves: Array.from({ length: 10 }, (_, i) => ({
+      id: "sand",
+      prop: "y",
+      from: 0,
+      to: 90,
+      on: null,
+      delayMs: i * 1000,
+      forMs: 500,
+      ease: "out",
+    })),
+    loops: [],
+    finish: [],
+    particles: [],
+    words: [],
+    camera: [],
+  };
+  /** The recorded plan, with a drawing for its third scene. */
+  const drawn = (change: (a: StoryboardAnswer) => void = () => {}) =>
+    changed((a) => {
+      Object.assign(a.scenes[2]!, {
+        scene: "drawing@1",
+        props: JSON.stringify({ brief: BRIEF, instead: INSTEAD }),
+      });
+      change(a);
+    });
+  const kinds = (tasks: { kind: string }[]) =>
+    tasks.filter((t) => t.kind === "drawing").length;
+
+  test("for a comment on another scene keeps the drawing, unseen by the agent that plans", async () => {
+    const said: DrawingReport[] = [];
+    // A plan, a look at it, a last correction, then what is drawn.
+    const first = await run([drawn(), drawn(), drawn(), drawing, drawing], {
+      s: studio({ say: (r) => said.push(r) }),
+    });
+    expect(first.why).toBeUndefined();
+    expect(kinds(first.tasks)).toBe(2);
+    expect(said).toEqual([
+      { scene: "s3", drawn: true, seconds: expect.any(Number) },
+    ]);
+    const { plan } = first.output!;
+    const payload = {
+      ...input,
+      comment: 'Other words first. Before: "scene": "drawing@1"',
+      drawn: [{ drawing, madeFrom: drawnFrom(input, plan, 2) }],
+    };
+    const other = drawn((a) => (a.scenes[0]!.side = "light"));
+    const second = await run([other, other, other, drawing, drawing], {
+      payload,
+      s: studio(),
+    });
+    expect(second.why).toBeUndefined();
+    expect(kinds(second.tasks)).toBe(0);
+    // The same script gives the same length.
+    expect(second.output!.plan.scenes[2]).toEqual(plan.scenes[2]);
+    expect(second.output!.plan.scenes[0]!.side).toBe("light");
+    for (const t of second.tasks) expect(t.prompt).not.toContain("<svg");
+    expect(second.prompt).toContain("copy them letter for letter");
+    expect(first.prompt).not.toContain("copy them letter for letter");
+
+    const reworded = drawn((a) => {
+      a.scenes[2]!.props = JSON.stringify({
+        brief: `${BRIEF}, at night`,
+        instead: INSTEAD,
+      });
+    });
+    const third = await run([reworded, reworded, reworded, drawing, drawing], {
+      payload,
+      s: studio(),
+    });
+    expect(kinds(third.tasks)).toBe(2);
   });
 });
 

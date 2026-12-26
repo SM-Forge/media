@@ -1,5 +1,6 @@
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { Exec } from "@media/agents";
 import {
   brandTone,
@@ -12,6 +13,7 @@ import {
   checkDrawing,
   Drawing,
   DrawingRequest,
+  drawnFrom,
   figuresIn,
   isDrawing,
   readSvg,
@@ -20,6 +22,7 @@ import {
   type AgentId,
   type CaptionWord,
   type CheckedDrawing,
+  type DrawnFrom,
   type PlannedScene,
   type StoryboardInput,
   type StoryboardPlan,
@@ -51,6 +54,8 @@ export interface DrawingTools {
   stills: Stills;
   /** Told how each drawing went, for the worker's log. */
   say?: (report: DrawingReport) => void;
+  /** Told once for each storyboard, for the worker's log (V12-52). */
+  sum?: (count: DrawingCount) => void;
 }
 
 /** About when each word is spoken, before the voice exists: longer words take longer. */
@@ -170,6 +175,37 @@ function stillWrong(
   );
 }
 
+const rulesFor = (shot: Shot) => ({
+  text: shot.text,
+  figures: figuresIn(shot.script),
+  side: shot.tone.side,
+});
+const restsOf = (shot: Shot, drawing: Drawing) =>
+  drawingRests(drawing, shot.words, shot.durationMs / 1000);
+
+/**
+ * V12-52: the earlier drawing made from exactly the same things, if there is
+ * one and it still passes today's checks untouched. In doubt, undefined: it is
+ * drawn again.
+ */
+function keptFrom(
+  before: StoryboardInput["drawn"],
+  madeFrom: DrawnFrom,
+  shot: Shot,
+): Drawing | undefined {
+  const found = before?.find((d) => isDeepStrictEqual(d.madeFrom, madeFrom));
+  if (!found) return undefined;
+  try {
+    const checked = checkDrawing(found.drawing, rulesFor(shot));
+    const good =
+      checked.problems.length === 0 &&
+      !stillWrong(checked, restsOf(shot, checked.drawing));
+    return good ? checked.drawing : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * One drawing (FR-SB-6, ADR-M14): the agent draws, the checks leave out what
  * breaks a rule, the agent looks at pictures of its own drawing and corrects
@@ -188,13 +224,7 @@ async function draw(
     outputSchema: Drawing,
     timeoutMs: DRAWING_TIMEOUT_MS,
   };
-  const rules = {
-    text: shot.text,
-    figures: figuresIn(shot.script),
-    side: shot.tone.side,
-  };
-  const restsOf = (drawing: Drawing) =>
-    drawingRests(drawing, shot.words, shot.durationMs / 1000);
+  const rules = rulesFor(shot);
   const { output: first } = await runAgent(runners, order, ctx, {
     ...task,
     prompt: drawingPrompt(shot),
@@ -207,12 +237,12 @@ async function draw(
       previous: first,
       sheet,
       problems: seen.problems,
-      rests: restsOf(seen.drawing),
+      rests: restsOf(shot, seen.drawing),
     }),
     images: [sheet],
   });
   const checked = checkDrawing(second, rules);
-  const why = stillWrong(checked, restsOf(checked.drawing));
+  const why = stillWrong(checked, restsOf(shot, checked.drawing));
   if (why) return { why };
   // It plays from start to end, or it is not shown.
   await sheetOf(shot, checked.drawing, tools, ctx);
@@ -223,12 +253,23 @@ async function draw(
 export interface DrawingReport {
   scene: string;
   drawn: boolean;
+  /** It is the one of the version before: no agent ran for it (V12-52). */
+  kept?: true;
   seconds: number;
   why?: string;
 }
 
+/** The drawings of one storyboard. */
+export interface DrawingCount {
+  kept: number;
+  made: number;
+  /** Their place went to the scene planned instead. */
+  failed: number;
+}
+
 /**
- * Makes the drawings a plan asks for. One that fails gives its place to the
+ * Makes the drawings a plan asks for, and keeps those of the version before
+ * that nothing changed (V12-52), wherever their scene is now. One that fails gives its place to the
  * scene planned instead, whatever the reason: a video never waits for a
  * drawing. Only a cancelled job stops here.
  */
@@ -242,7 +283,11 @@ export async function withDrawings(
   const ctx = inPhase(job, "drawing");
   const script = input.script.sections.map((s) => s.text).join("\n");
   const brandKit = input.brandKit ?? DEFAULT_BRAND_KIT;
-  const say = tools?.say ?? (() => {});
+  const count: DrawingCount = { kept: 0, made: 0, failed: 0 };
+  const say = (report: DrawingReport) => {
+    count[report.kept ? "kept" : report.drawn ? "made" : "failed"] += 1;
+    tools?.say?.(report);
+  };
   const scenes = await Promise.all(
     plan.scenes.map(async (scene, i): Promise<PlannedScene> => {
       if (!isDrawing(scene.scene)) return scene;
@@ -253,31 +298,34 @@ export async function withDrawings(
       const started = Date.now();
       const words = wordsDuring(plan, input.script, i);
       const palette = brandKit.palette;
+      // Whatever a drawing takes from here must be in `drawnFrom` too.
+      const shot: Shot = {
+        brief,
+        text: words.join(" "),
+        script,
+        facts: input.facts,
+        durationMs: scene.durationMs,
+        sober: plan.sober ?? false,
+        tone: plan.look
+          ? toneFor(plan.look, scene.side ?? "dark", palette)
+          : brandTone(palette),
+        scene,
+        plan,
+        brandKit,
+        words: guessedWords(words, scene.durationMs),
+      };
+      const kept = keptFrom(input.drawn, drawnFrom(input, plan, i), shot);
+      if (kept) {
+        say({ scene: scene.id, drawn: true, kept: true, seconds: 0 });
+        return { ...scene, props: { brief, instead: null, drawing: kept } };
+      }
       const made = tools
-        ? await draw(
-            runners,
-            input.agentOrder,
-            ctx,
-            {
-              brief,
-              text: words.join(" "),
-              script,
-              facts: input.facts,
-              durationMs: scene.durationMs,
-              sober: plan.sober ?? false,
-              tone: plan.look
-                ? toneFor(plan.look, scene.side ?? "dark", palette)
-                : brandTone(palette),
-              scene,
-              plan,
-              brandKit,
-              words: guessedWords(words, scene.durationMs),
+        ? await draw(runners, input.agentOrder, ctx, shot, tools).catch(
+            (error: unknown) => {
+              ctx.signal.throwIfAborted();
+              return { why: (error as Error).message };
             },
-            tools,
-          ).catch((error: unknown) => {
-            ctx.signal.throwIfAborted();
-            return { why: (error as Error).message };
-          })
+          )
         : { why: "this worker does not draw" };
       const seconds = Math.round((Date.now() - started) / 1000);
       if ("drawing" in made) {
@@ -298,5 +346,6 @@ export async function withDrawings(
         : scene;
     }),
   );
+  tools?.sum?.(count);
   return { ...plan, scenes };
 }
