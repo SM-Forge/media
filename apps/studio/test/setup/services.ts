@@ -103,6 +103,8 @@ export default async function setup(project: TestProject) {
   }
 
   return () => {
-    for (const id of started) docker("rm", "-f", id);
+    // `-v` as well: this removal races the one `--rm` starts, and when it wins
+    // without `-v` Postgres's anonymous volume stays behind (about 80 MB a run).
+    for (const id of started) docker("rm", "-f", "-v", id);
   };
 }
