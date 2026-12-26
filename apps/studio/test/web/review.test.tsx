@@ -764,6 +764,24 @@ test("the script says which story it tells, and flags what the last videos did (
   );
 });
 
+test("the script shows what it worked out itself, and its long silence (FR-SC-6)", async () => {
+  const id = await atGate("Its sums");
+  await approve(id, "research");
+  const output = script();
+  output.sums = [
+    { number: "210 times a week", how: "30 * 7", assumes: "every day alike" },
+  ];
+  output.sections[2]!.moods = ["dry"];
+  output.sections[2]!.pauses = ["rest"];
+  await work((await latest(id, "script")).id, output);
+  await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Scriptv1Waiting for you"));
+  const page = document.querySelector(".reading")!.textContent;
+  expect(page).toContain("Worked out from the facts");
+  expect(page).toContain("210 times a week: 30 * 7 (every day alike)");
+  expect(page).toContain("then 2 s of silence");
+});
+
 test("a script that arrives while the page is open keeps its own hook", async () => {
   const id = await atGate("Arrives");
   await approve(id, "research");

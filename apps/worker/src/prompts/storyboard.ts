@@ -38,7 +38,10 @@ export interface VisualPicture {
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1);
 
-/** The script, each word with the second it is spoken at, about. */
+/** A silence this long has to be carried by the picture (the script's `rest`, V12-35). */
+const LONG_SILENCE_MS = 1500;
+
+/** The script, each word with the second it is spoken at, about, and its long silence. */
 function timedScript({ script }: Pick<StoryboardInput, "script">): string[] {
   const { words, durationMs } = guessedTake(script);
   let at = 0;
@@ -46,7 +49,15 @@ function timedScript({ script }: Pick<StoryboardInput, "script">): string[] {
     const count = spokenWords(s.text).length;
     const said = words
       .slice(at, at + count)
-      .map((w) => `${w.text}(${seconds(w.startMs)})`)
+      .map((w) => {
+        // A word of a guessed take lasts until the next one is spoken.
+        const until = w.endMs - w.startMs;
+        const silence =
+          until > LONG_SILENCE_MS
+            ? ` [then nobody speaks until ${seconds(w.endMs)}]`
+            : "";
+        return `${w.text}(${seconds(w.startMs)})${silence}`;
+      })
       .join(" ");
     at += count;
     return `${i} ${s.kind}: ${said}`;
@@ -107,6 +118,7 @@ export function storyboardPrompt(
     "Rules:",
     '- `scenes` follow the script in order. `section` is the number of the section, and every section has at least one scene. `from` is the word of that section the scene starts on, exactly as written, with enough words to be the right one: "The wave". A new scene comes with a new thought: at the start of a sentence or of a clause, never on the last words of one. It lasts until the next scene starts.',
     `- Rhythm: most scenes last 2 to 4.5 s, so 15 to 22 of them for a minute. Something changes at least every ${still} s: a cut, or something that lands on its word (a card, a link, a focus, a title, a label). A scene marked "moves by itself" needs less. What lands last has at least 0.7 s before the cut. Each scene's length stays within its limits, with 0.3 s to spare: the times below are a guess, the real voice may be a little faster or slower.`,
+    "- Where the script says that nobody speaks for a while, the strongest moment is sinking in. The scene that said it stays through the silence, and it is worth looking at without a word: a clip, a drawing, a real picture or a scene that moves by itself. The next scene starts when the voice does.",
     `- The same scene comes at most ${MAX_SAME_SCENE} times in the video.`,
     `- \`side\`: every look has a dark and a light side. Change often, and never keep one for more than ${MAX_SAME_SIDE} scenes in a row. Photos and clips fill the frame on the dark side; on the light side a photo lies on the ground as a print.`,
     "- Words on screen are few and in the script's language. They add to the voice (a name, a unit, a comparison) or are its few strongest words; never the whole sentence, never the same thing twice in one scene. A length like text≤22 counts every character, spaces too.",

@@ -47,7 +47,7 @@ export const PHASE_LABELS: Record<JobPhase, string> = {
   mixing: "Mixing the voice and the sounds",
   checking: "Checking the result",
   collecting: "Collecting what to show",
-  reviewing: "Looking at its own shots",
+  reviewing: "Looking at its own work",
   drawing: "Drawing a scene",
   listening: "Listening for the right sounds",
   cover: "Drawing the cover",

@@ -34,7 +34,8 @@ export function researchPrompt(
     "- `facts`: the key facts, each with one `source`: the public http(s) URL of a page you opened in this run and that states it. Never invent a URL; leave out a fact you could not check.",
     "- Every number you write outside `facts` (in `angle`, and in `app` if present) must also appear in one of the facts.",
     "- `topic`: one line naming the topic. `angle`: the single idea the video is built on.",
-    "- `avoid`: claims the video must not make (unverifiable, outdated, exaggerated or legally risky).",
+    "- `avoid`: claims the video must not make (unverifiable, outdated, exaggerated or legally risky), each as the sentence nobody may say. Never what the video must include, or how it must end: that is the writer's choice. What has happened since is a fact like the others.",
+    "- When a number is the heart of the subject and hard to picture, look also for one everyday thing it can be compared with, and give its size, price, speed or weight as a fact with its source. Many subjects need none.",
   ];
   lines.push(
     "- `visualIdeas`: 8 to 12 real things the video could show, so that viewers see what they hear about. Another program fetches them and checks each licence, so give addresses you have opened or found, never a guess. Vary them: the people, places and objects themselves, not only pages, each a different picture. `shows` says in a few words what is on it; for a logo it is the exact name of the brand or project, and `url` is null.",

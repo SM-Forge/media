@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   BASE_DIRECTION,
   direction,
+  askedGapMs,
   heldMs,
   pausesAfter,
   pickTakes,
@@ -351,6 +352,10 @@ describe("speaking a take with a directed voice", () => {
     expect(pauses.at(-1)).toBe(0);
     expect(heldMs(four, 1)).toBe(0);
     expect(heldMs([{ ...four[0]!, pause: "hold" }, four[1]!], 1)).toBe(690);
+    // The silence after the strongest moment is about two seconds (V12-35).
+    const rest = [{ ...four[0]!, pause: "rest" as const }, four[1]!];
+    expect(heldMs(rest, 1)).toBe(1940);
+    expect(askedGapMs(rest, 1.1)).toBe(2150);
   });
 
   test("a text without moods is cut in lines; its own speed wins", async () => {

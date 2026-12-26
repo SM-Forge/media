@@ -9,6 +9,7 @@ import {
   ScriptInput,
   scriptIssues,
   type ScriptOutput,
+  type Sum,
   StoryboardInput,
   type StoryboardOutput,
   STORIES,
@@ -220,6 +221,24 @@ export function RepeatChecks({
   );
 }
 
+/** What the script worked out itself (FR-SC-6), so that the owner can check it. */
+function Sums({ sums }: { sums: readonly Sum[] }) {
+  if (sums.length === 0) return null;
+  return (
+    <>
+      <h3>Worked out from the facts</h3>
+      <ul>
+        {sums.map((s) => (
+          <li key={s.number}>
+            <b>{s.number}</b>: <span className="mono">{s.how}</span>
+            {s.assumes && <small> ({s.assumes})</small>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** The rules of FR-SC-2 as the script stands, also while it is edited. */
 export function ScriptChecks({
   script,
@@ -337,6 +356,7 @@ export function ScriptView({
                 {s.moods && s.moods.length > 0 && (
                   <small title="How the voice says it, when it can act">
                     {s.moods.join(" · ")}
+                    {s.pauses?.includes("rest") && " · then 2 s of silence"}
                   </small>
                 )}
               </p>
@@ -347,6 +367,7 @@ export function ScriptView({
           );
         })}
       </ol>
+      <Sums sums={script.sums ?? []} />
       <ScriptChecks script={shown} input={input} />
     </div>
   );

@@ -36,6 +36,7 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
     ],
     script: [
       ["Writing the script", AGENT_WORKS],
+      ["Reading it as a viewer", ["reviewing"]],
       ["Checking the timing", ["checking"]],
     ],
     storyboard: [

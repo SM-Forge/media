@@ -98,7 +98,7 @@ export function narrationBeats(script: ScriptOutput): number[] {
 }
 
 /** The longest pause the script asked a directed voice for (FR-VO-10): the one exception to `maxGapMs`. */
-export const AskedGapMs = z.number().int().min(0).max(1500);
+export const AskedGapMs = z.number().int().min(0).max(3000);
 
 /** How a polished take misses {@link VOICE_TARGETS}. */
 export function takeIssues(take: {

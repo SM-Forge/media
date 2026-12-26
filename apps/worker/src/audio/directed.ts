@@ -35,6 +35,8 @@ export const PAUSE_MS: Readonly<Record<Pause, number>> = {
   normal: 260,
   long: 420,
   hold: 950,
+  // The approved video holds 2.3 s after its strongest line (V12-35).
+  rest: 2200,
 };
 /** Nobody pauses twice for the same time: equal pauses were heard as "too steady" (V12-21). */
 const PAUSE_SWAY = [1, 0.86, 1.12, 0.94, 1.07, 0.8];
@@ -54,11 +56,12 @@ const EDGES_MS = 150;
 export function askedGapMs(lines: readonly SpokenLine[], tempo: number) {
   return Math.round(Math.max(0, ...pausesAfter(lines)) / tempo) + EDGES_MS;
 }
+const HELD: ReadonlySet<Pause> = new Set(["hold", "rest"]);
 /** The time the held silences take, which is not slow speech. */
 export function heldMs(lines: readonly SpokenLine[], tempo: number): number {
   return pausesAfter(lines).reduce(
     (sum, ms, i) =>
-      lines[i]!.pause === "hold" ? sum + (ms - PAUSE_MS.normal) / tempo : sum,
+      HELD.has(lines[i]!.pause) ? sum + (ms - PAUSE_MS.normal) / tempo : sum,
     0,
   );
 }

@@ -71,6 +71,10 @@ describe("the lines of a directed voice (FR-VO-10)", () => {
       { text: "They waited for it. And then...", mood: null, pause: "hold" },
       { text: "It answered.", mood: null, pause: "long" },
     ]);
+    expect(speechLines(text, { pauses: ["quick", "rest", "long"] })).toEqual([
+      { text: "They waited for it. And then...", mood: null, pause: "rest" },
+      { text: "It answered.", mood: null, pause: "long" },
+    ]);
     // One pause short: they would fall in the wrong place.
     expect(speechLines(text, { pauses: ["hold", "hold"] })).toEqual([
       { text, mood: null, pause: "long" },

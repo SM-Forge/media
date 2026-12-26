@@ -14,6 +14,7 @@ import {
   type ClaimedJob,
   type JobProgress,
   type StoryboardAnswer,
+  sentences,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -349,6 +350,15 @@ describe("storyboard prompt", () => {
     expect(text).toContain("More code on screen.");
     expect(about()).not.toContain("style guide");
     expect(about()).toContain("The research found no visuals");
+  });
+
+  test("a long silence of the script is told; most scripts have none (V12-35)", () => {
+    expect(about()).not.toContain("[then nobody speaks");
+    const script = structuredClone(input.script);
+    script.sections[1]!.pauses = sentences(script.sections[1]!.text).map(
+      () => "rest" as const,
+    );
+    expect(about({ script })).toMatch(/\[then nobody speaks until \d+\.\d\]/);
   });
 
   test("the scenes that were replaced are no longer offered", () => {

@@ -22,7 +22,7 @@ import {
   type JobContext,
   type StudioClient,
 } from "../src/index.js";
-import { claudeReplay, fixture } from "./helpers.js";
+import { artist, claudeReplay, fixture, type Answer } from "./helpers.js";
 
 // V1-15 Done when: channel language respected. V12-23: a story that fits, and
 // that the channel's last videos did not use.
@@ -89,7 +89,10 @@ describe("script job (FR-SC-1…3)", () => {
   test("an English script that follows its story comes back as is", async () => {
     const expected = await asking("en-script");
     const { result, exec } = await run(expected, input());
-    expect(result.ok && result.r).toEqual({ output: expected, assetIds: [] });
+    expect(result.ok && result.r).toEqual({
+      output: { ...expected, sums: [] },
+      assetIds: [],
+    });
     const script = ScriptOutput.parse(expected);
     expect(script.sections.map((s) => s.kind)).toEqual([
       "hook",
@@ -186,6 +189,65 @@ describe("script job (FR-SC-1…3)", () => {
   });
 });
 
+describe("the second reading (FR-SC-7)", () => {
+  const twice = async (...answers: Answer[]) => {
+    const { runners, tasks } = artist(...answers);
+    const result = await scriptHandler(runners)(job(input()), ctx()).then(
+      (r) => r.output as ScriptOutput,
+      (e: unknown) => e as Error,
+    );
+    return { result, tasks };
+  };
+
+  test("the agent reads its script again as a viewer, and its correction is kept", async () => {
+    const first = await asking("en-script");
+    const better = structuredClone(first);
+    better.sections.at(-1)!.text = "Which one will you type first tomorrow?";
+    const { result, tasks } = await twice(first, better);
+    expect(result).toEqual({ ...better, sums: [] });
+    expect(tasks).toHaveLength(2);
+    expect(tasks[1]!.prompt).toContain("Which one would save you");
+    expect(tasks[1]!.prompt).toContain("Now read it aloud");
+    expect(tasks[1]!.prompt).not.toContain("It breaks these rules");
+  });
+
+  test("when it fails, a first version that keeps the rules stands", async () => {
+    const first = await asking("en-script");
+    for (const failure of ["limit", new Error("gone")] as const)
+      expect((await twice(first, failure)).result).toEqual({
+        ...first,
+        sums: [],
+      });
+  });
+
+  test("it corrects a rule the first version broke; if it cannot, the job fails", async () => {
+    const good = await asking("en-script");
+    const broken = structuredClone(good);
+    broken.sections[2]!.text += " That is 77 times.";
+    const { result, tasks } = await twice(broken, good);
+    expect(result).toEqual({ ...good, sums: [] });
+    expect(tasks[1]!.prompt).toContain(
+      "It breaks these rules; correct that first:\n- the number 77",
+    );
+    expect((await twice(broken, "limit")).result).toBeInstanceOf(JobFailure);
+  });
+
+  test("a job that was stopped does not hide behind its first version", async () => {
+    const { runners } = artist(await asking("en-script"), new Error("killed"));
+    const stopped = new AbortController();
+    const context: JobContext = {
+      ...ctx(),
+      signal: stopped.signal,
+      report: (p) => {
+        if (p.phase === "reviewing") stopped.abort(new Error("stopped"));
+      },
+    };
+    await expect(scriptHandler(runners)(job(input()), context)).rejects.toThrow(
+      "stopped",
+    );
+  });
+});
+
 describe("script prompt", () => {
   test("names the families, the budgets, the keyword, the brief and the owner's comment", () => {
     const text = scriptPrompt(input({ comment: "Shorter points." }));
@@ -257,6 +319,14 @@ describe("script prompt", () => {
     );
     expect(text).toContain('- image: "the first commit"');
     expect(text).not.toContain("0000000000aa");
+  });
+
+  test("what is new steps aside where it does not fit (V12-35)", () => {
+    const text = scriptPrompt(input());
+    expect(text).toContain("whatever kind of video it is");
+    expect(text).toContain("then `sums` is empty");
+    expect(text).toContain("seldom has one: do without");
+    expect(text).toContain("never a list of things to add");
   });
 
   test("the production registry handles script jobs", () => {

@@ -154,7 +154,7 @@ for it where §6 says so; do not build for it.
   features, benefits, target user and key screens. MUST NOT modify the app repo.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
   angle, and the claims to avoid. Every number shown in a video MUST trace back
-  to a source in the brief.
+  to a source in the brief, or be worked out from one (FR-SC-6).
 - **FR-RS-2** MUST (v1.2, V12-22): bring back real things a video can show:
   source pages, images, short clips and logos (owner decision, 2026-12-24).
   - Each one MUST keep its source page, its licence and who to credit. The
@@ -193,6 +193,20 @@ for it where §6 says so; do not build for it.
   Every other video ends in its own way: a natural question to the viewer, or a
   last thought that asks for nothing. The scenes and the post texts follow the
   script: no keyword in it, none in them.
+- **FR-SC-6** MUST (v1.2, V12-35; owner decision, 2026-12-26): land the story.
+  The strongest moment (the answer, the result, the winner, the last step done)
+  comes late, and nothing weaker follows it. Two means serve it, and both are
+  optional:
+  - A number the story turns on and nobody can picture is worked out in the
+    viewer's own life. The script says the calculation, the Studio checks it
+    against the facts, and the owner sees it at the gate.
+  - One silence of about two seconds after a moment that needs to sink in.
+  - What is added to help a story MUST serve every kind of video, also those not
+    known yet, and step aside where it does not fit: a script without it is as
+    valid.
+- **FR-SC-7** MUST (v1.2, V12-35): read the script again as a viewer of that kind
+  of video before the owner sees it, and correct it once, with a light hand. When
+  that fails, a first version that keeps the rules stands.
 
 ### 3.6 Storyboard — Release v1
 
@@ -267,7 +281,8 @@ owner on 2026-12-25; V12-25 to V12-28).
   decision for the quality pass (2026-12-24, #134): no clone for now; the
   English voice is a library voice, directed (FR-VO-10). The clone stays
   available.
-- **FR-VO-5** MUST: produce word-level timestamps for captions.
+- **FR-VO-5** MUST: produce word-level timestamps for captions. No word is timed
+  inside a silence of the take.
 - **FR-VO-6** MUST (v1.2): clone the owner's voice from the Studio. The owner
   records samples in the browser or uploads them, listens to them, and removes
   them. Samples are personal data (C-PRIV).
@@ -293,7 +308,7 @@ owner on 2026-12-25; V12-25 to V12-28).
     speaks line by line with them, on top of one calm base direction.
   - FR-VO-2 with two differences, after the owner's ear (2026-12-24: "too
     steady and less emotional"): the script's pauses are kept, up to about a
-    second before a reveal, and the loud and soft of the acting are not evened
+    second before a reveal and two after the strongest moment, and the loud and soft of the acting are not evened
     out. A generated voice has no noise to reduce.
   - Speak each line several times. Keep the takes that say the right words,
     then the calmest and most even one.

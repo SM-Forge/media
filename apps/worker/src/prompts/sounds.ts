@@ -8,6 +8,9 @@ import type { Moment } from "../sounds/moments.js";
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1);
 
+/** Longer than this between two words, the voice left a silence on purpose (the script's `rest`, V12-35). */
+const LONG_SILENCE_MS = 1400;
+
 /** What a scene shows, in words: its texts and what its pictures show. */
 function shown(
   props: unknown,
@@ -70,6 +73,7 @@ export function momentsPrompt(
     "- Prefer a real, natural recording to an effect made for films. A cartoon sound is only for a video that is meant to be funny.",
     "- Scenes that whip or slide in, and words that land, get their small sounds from the Studio: do not ask for whooshes, clicks or pops of the interface.",
     "- Vary them: no two moments with the same kind of sound, unless the second one answers the first.",
+    "- Where nobody speaks for a while, the strongest moment is sinking in, and nothing hides a sound. When that moment has one of its own (a crowd, a place, a machine that starts again), let it be heard through the silence, as a `stretch` on the last word. When it has none, leave it silent.",
     "- `why`: one short, plain sentence for the owner.",
     "- `rationale`: one or two plain sentences on what the sounds bring to this video. No code names.",
   ];
@@ -89,8 +93,13 @@ export function momentsPrompt(
   lines.push("", `The video: ${input.title}`);
   for (const s of storyboard.scenes) {
     const said = words
+      .map((w, i) => ({ ...w, untilMs: words[i + 1]?.startMs ?? w.endMs }))
       .filter((w) => w.startMs >= s.startMs - 80 && w.startMs < s.endMs - 80)
-      .map((w) => w.text)
+      .map((w) =>
+        w.untilMs - w.endMs > LONG_SILENCE_MS
+          ? `${w.text} [nobody speaks until ${seconds(w.untilMs)} s]`
+          : w.text,
+      )
       .join(" ");
     const seen = shown(s.props, pictures).join("; ").slice(0, 500);
     lines.push(

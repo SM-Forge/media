@@ -15,6 +15,7 @@ import {
   type Language,
   type RecentScript,
   type ScriptInput,
+  type ScriptOutput,
 } from "@media/schema";
 
 const LANGUAGE_NAMES: Record<Language, string> = {
@@ -120,23 +121,25 @@ export function scriptPrompt(input: ScriptInput): string {
       ...family(STORY_SHAPES, shapes, (s) => STORIES[s].spine.join(", ")),
     );
   lines.push(
+    "- The strongest moment. Every script has one, whatever kind of video it is: the answer, the result, the winner, the last step done, the reason that counts most. It comes late, and it is said plainly, in a short sentence of its own. Nothing weaker comes after it: go to the ending, or add one last thing only if it makes that moment bigger. What happened since, a leftover, a caveat or a smaller fact goes before it or is left out; when the video would be untrue today without it, half a sentence before it does.",
     `- The whole script is ${minWords}–${maxWords} words (about 150 words a minute). Aim for 110–170. Each section has at least 5 words.`,
     "",
     "How to write it:",
     "- The second sentence adds something new; it never explains or repeats the hook. By the third, the viewer knows what they are waiting for.",
     "- One thread. Before you write, pick the 4 to 7 facts it hangs on and drop the others: the brief holds far more than one video, and its `angle` may hold two or three; keep one. Each section follows from the last by `but` or `so`, never by `also`. Leave out every fact that does not serve the thread, even the best one: a second story, or an example after the point is made, is another video.",
     "- Concrete before abstract: people, places, objects and gestures that are in the facts. A number comes with what makes it felt. Three or four numbers in a whole script are plenty, never two in one sentence.",
+    '- A number the story turns on that is too big, too small or too far from daily life to picture never stays bare: "15 billion miles" is only a sound. Work out what it means in the viewer\'s own life, and say that: how long it would take them, how much it is each day or for each person, how many of a thing they own. Choose the comparison that surprises most and still takes one short sentence. Write the calculation in `sums`: `number` as the script says it, rounded the way people speak; `how`, in figures only, with + - * / and brackets, starting from a number of the facts, such as `15,000,000,000 / 60 / 24 / 365`; `assumes`, what it takes for granted, which everybody knows or the script says aloud, in a few words (`driving at 60 miles an hour`), or null. A number of the facts that is only rounded is no calculation. One is plenty. A price, an age, a date, a count of steps or anything already clear needs none: then `sums` is empty. So it is for every subject that turns on no number.',
     "- A name, a date, a place, a title or an institution only when the story turns on it: `a researcher` is often enough. One person the viewer can follow is better than three they cannot.",
     "- Keep something back. What the hook opens is answered late, and it is answered.",
     "- Write for the ear: spoken words, most sentences under 10 words, some of 3, a longer one now and then. Say what happened the way it would be said across a table, not the way the source wrote it. No stage directions in the text.",
     `- None of these, nor their cousins: ${WORN_OUT.map((w) => `"${w}"`).join(", ")}. No rhetorical question followed by its answer.`,
     "- On a death or a disaster, be sober, to the last word: no joke, no wordplay, and an ending that never makes a game of it.",
-    "- Use only facts from the brief. Every number you write, in digits or in words, must appear in one of its facts; write no other number. Never make a claim listed under `avoid`.",
+    "- Use only facts from the brief. Every number you write, in digits or in words, must appear in one of its facts, or in `sums`; write no other number. Never make a claim listed under `avoid`: it says what not to say, and is never a list of things to add.",
     "- Then read it once as a stranger about to swipe, count its words, and cut what they would not miss.",
     "",
     "How it is said:",
     "- Each section's `moods`: how to say each of its sentences, one mood per sentence and in their order, in 1 to 6 English words, for example `quietly intrigued`, `dry, slightly amused`, `matter-of-fact`, `warm`. Let them follow the story and change with it. A real person telling a friend: never shouting, never theatrical. Sentences of one thought share their mood.",
-    "- Each section's `pauses`: the silence after each of its sentences, one per sentence and in their order: `quick` (it runs on), `normal`, `long` (before a turn), or `hold` (about a second, right before a reveal, at most twice in a script). Vary them as a storyteller does.",
+    "- Each section's `pauses`: the silence after each of its sentences, one per sentence and in their order: `quick` (it runs on), `normal`, `long` (before a turn), `hold` (about a second, right before a reveal, at most twice in a script), or `rest` (about two seconds without a word, once at most). A `rest` comes right after the strongest moment, and only when it is one the viewer needs to take in, with something to see or hear while nobody speaks. A video that is useful rather than moving seldom has one: do without. Vary them as a storyteller does.",
     "- Punctuate for the voice: a comma where a storyteller takes a breath, as in `they waited 45 hours, to find out if it worked`.",
   );
   if (recent.length > 0)
@@ -171,4 +174,35 @@ export function scriptPrompt(input: ScriptInput): string {
     );
   lines.push("", "Answer with the JSON object only.");
   return lines.join("\n");
+}
+
+/**
+ * The second reading (V12-35, FR-SC-7): the same agent, now as a viewer of
+ * this kind of video. It may find nothing to change.
+ */
+export function scriptReview(
+  prompt: string,
+  script: ScriptOutput,
+  /** The rules it breaks. */
+  broken: readonly string[] = [],
+): string {
+  return [
+    prompt,
+    "",
+    "This is your script (JSON):",
+    JSON.stringify(script),
+    ...(broken.length > 0
+      ? ["", "It breaks these rules; correct that first:"]
+      : []),
+    ...broken.map((b) => `- ${b}`),
+    "",
+    "Now read it aloud in your head as a viewer: someone who does not know the subject, hears each sentence once, and swipes when they are no longer curious. Judge it by what this kind of video is for: a story is to be felt, a how-to to be used, a comparison to help choose, a promo to make them want the thing, an argument to be answered. Look for:",
+    "1. The sentence where you would leave. Usually it explains, repeats, or says what the viewer had already understood.",
+    "2. The strongest moment. Is there one, does it come late, and is what comes after it at least as strong? Cut what is weaker, or move it before.",
+    "3. Words said once and not understood: a term nobody explained, two ideas in one sentence, or a number the story turns on that nobody can picture and that stays bare.",
+    "4. What sounds written, like an article, a report or an advert, and not like one person telling another.",
+    "5. The hook and the ending: does the script answer what the hook opened, and does the ending come out of this story?",
+    "",
+    "Correct only what you found, with the lightest hand, and keep what already works word for word: another version is not a better one. Every rule above still holds. If there is nothing to correct, give the same script again. Answer with the whole JSON object only.",
+  ].join("\n");
 }

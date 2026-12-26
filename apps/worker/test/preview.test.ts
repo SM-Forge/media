@@ -210,6 +210,19 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
     expect(prompt).toContain("Dry, no jokes.");
     expect(prompt).toContain("No keyboard sounds");
     expect(prompt).toContain('Voice: "Three');
+    expect(prompt).not.toContain("[nobody speaks");
+  });
+
+  test("a long silence of the voice is told, so that a sound may fill it (V12-35)", () => {
+    const quiet = structuredClone(storyboard);
+    const from = quiet.captions.words[1]!;
+    for (const w of quiet.captions.words.slice(2)) {
+      w.startMs += 2_500;
+      w.endMs += 2_500;
+    }
+    expect(momentsPrompt(input, quiet, 6)).toContain(
+      `${from.text} [nobody speaks until `,
+    );
   });
 });
 

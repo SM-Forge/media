@@ -14,6 +14,7 @@ export * from "./drawing.js";
 export * from "./storyboard.js";
 export * from "./library.js";
 export * from "./script.js";
+export * from "./sums.js";
 export * from "./take.js";
 export * from "./plan.js";
 export * from "./sounds.js";
