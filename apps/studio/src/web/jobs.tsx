@@ -26,6 +26,7 @@ const JOB_LABELS: Record<ActiveJob["kind"], string> = {
   trend_scan: "Topic scan",
   voice_test: "Voice test",
   style: "Style guide",
+  drawing: "Drawing",
 };
 export const jobName = (job: ActiveJob) => JOB_LABELS[job.kind];
 

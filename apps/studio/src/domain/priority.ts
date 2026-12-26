@@ -15,5 +15,8 @@ const FIRST_STEP = 10;
 export function jobPriority(kind: JobKind): number {
   if (kind === "voice_test") return VOICE_TEST;
   if (kind === "style" || kind === "trend_scan") return SHORT;
+  // It finishes a storyboard: before a new one, after what is further on. In
+  // whole numbers that is the rank of the voice, which has its own lane.
+  if (kind === "drawing") return jobPriority("voice");
   return FIRST_STEP + STEP_KINDS.indexOf(kind);
 }

@@ -89,6 +89,8 @@ export const WorkerInfo = z.object({
   keepsSounds: z.literal(true).optional().catch(undefined),
   /** It takes `redraw` in a final's input (V12-59). */
   takesRedraw: z.literal(true).optional().catch(undefined),
+  /** It saves a storyboard's plan first and takes each drawing as a job (V12-62). */
+  drawsApart: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 

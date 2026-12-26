@@ -17,6 +17,7 @@ export const JobKind = z.enum([
   "trend_scan",
   "voice_test",
   "style",
+  "drawing",
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -24,11 +25,12 @@ export type JobKind = z.infer<typeof JobKind>;
 export const Lane = z.enum(["ai", "voice", "render"]);
 export type Lane = z.infer<typeof Lane>;
 
-/** The job kinds that run a pipeline step; the others belong to no video. */
+/** The job kinds that run a pipeline step. A drawing is a part of one; the others belong to no video. */
 export const StepJobKind = JobKind.exclude([
   "trend_scan",
   "voice_test",
   "style",
+  "drawing",
 ]);
 export type StepJobKind = z.infer<typeof StepJobKind>;
 
@@ -51,8 +53,15 @@ export type TakeJobPayload = z.infer<typeof TakeJobPayload>;
 export const StyleJobPayload = z.strictObject({ styleRunId: Id });
 export type StyleJobPayload = z.infer<typeof StyleJobPayload>;
 
+/** Queue payload of one drawing of a storyboard step (V12-62). */
+export const DrawingJobPayload = StepJobPayload.extend({
+  sceneId: z.string().min(1),
+});
+export type DrawingJobPayload = z.infer<typeof DrawingJobPayload>;
+
 export const JobPayload = z.union([
   StepJobPayload,
+  DrawingJobPayload,
   ScanJobPayload,
   TakeJobPayload,
   StyleJobPayload,
@@ -94,6 +103,12 @@ export const ClaimedJob = z.union([
     ...claimed,
     kind: z.literal("style"),
     styleRunId: Id,
+  }),
+  z.strictObject({
+    ...claimed,
+    kind: z.literal("drawing"),
+    stepId: Id,
+    stepVersion: z.number().int().min(1),
   }),
 ]);
 export type ClaimedJob = z.infer<typeof ClaimedJob>;
@@ -174,5 +189,5 @@ export const AssetUrlResponse = z.strictObject({
 });
 export type AssetUrlResponse = z.infer<typeof AssetUrlResponse>;
 
-/** A claimed job that runs a pipeline step. */
+/** A claimed job that runs a pipeline step, or draws a part of one. */
 export type StepClaimedJob = Extract<ClaimedJob, { stepId: string }>;

@@ -140,9 +140,15 @@ describe("the queue's order (TRD §7): finish a video before starting the next",
       "style",
       "trend_scan",
     ]);
-    expect(order.slice(3)).toEqual(
+    expect(order.slice(3).filter((kind) => kind !== "drawing")).toEqual(
       STEP_KINDS.filter((kind) => hasJob(kind)).toReversed(),
     );
+  });
+  test("a drawing finishes a storyboard: before a new one, after what is further on (V12-62)", () => {
+    const rank = jobPriority("drawing");
+    expect(rank).toBeGreaterThan(jobPriority("storyboard"));
+    expect(rank).toBeLessThan(jobPriority("preview"));
+    expect(Number.isInteger(rank)).toBe(true);
   });
 });
 
@@ -151,8 +157,8 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     label: hasJob(kind as never) ? `${kind}/c1` : kind,
     active: false,
   }));
-  const open = (...asked: [Lane | undefined, boolean]) => {
-    const no = barred(labels, ...asked);
+  const open = (lane: Lane | undefined, limited: boolean, draws = true) => {
+    const no = barred(labels, lane, limited, draws);
     return labels
       .map((l) => l.label.split("/")[0])
       .filter((_, i) => !no.includes(labels[i]!.label));
@@ -166,23 +172,30 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     );
     expect(open(undefined, false)).toEqual(JobKind.options);
   });
+  test("an older worker gets no drawing, whatever it asks for (V12-62)", () => {
+    for (const lane of ["ai", undefined] as const)
+      expect(open(lane, false, false)).toEqual(
+        open(lane, false).filter((kind) => kind !== "drawing"),
+      );
+  });
   test("with every agent limited, only the AI lane stands still", () => {
     expect(open("ai", true)).toEqual([]);
     expect(open(undefined, true)).toEqual(["voice", "final", "voice_test"]);
   });
-  test("one script, storyboard and preview at a time in a channel; the rest side by side", () => {
+  test("one script, storyboard and preview at a time in a channel; the rest, drawings too, side by side", () => {
     const active = JobKind.options.map((kind) => ({
       label: `${kind}/c1`,
       active: true,
     }));
-    expect(barred(active, undefined, false)).toEqual([
+    expect(barred(active, undefined, false, true)).toEqual([
       "script/c1",
       "storyboard/c1",
       "preview/c1",
     ]);
   });
   test("a job that is about nothing any more is let through, to be dropped", () => {
-    expect(barred([{ label: "gone", active: true }], "ai", true)).toEqual([]);
+    const gone = [{ label: "gone", active: true }];
+    expect(barred(gone, "ai", true, false)).toEqual([]);
   });
 });
 

@@ -1,15 +1,25 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   CompleteRequest,
+  DrawingOutput,
+  drawnScene,
   FailRequest,
   StepJobKind,
+  StoryboardDraft,
+  StoryboardInput,
+  undrawn,
   type AgentId,
   type ClaimedJob,
+  type Drawing,
+  type DrawingInput,
+  type DrawingJobPayload,
   type FailCause,
   type JobPayload,
   type JobProgress,
   type Lane,
   type StepFailure,
   type StepJobPayload,
+  type StoryboardOutput,
   type StyleRunStatus,
   type TrendScanStatus,
   type VoiceTakeStatus,
@@ -19,6 +29,7 @@ import { eq } from "drizzle-orm";
 import { recordEvent, type NewEvent } from "../activity/events.js";
 import {
   endRun,
+  endRuns,
   resumesAt,
   runSeen,
   startRun,
@@ -56,7 +67,7 @@ import type { TrendService } from "../trends/service.js";
 import type { VoiceService } from "../voices/service.js";
 import { nextJob } from "./lanes.js";
 import type { JobQueue, QueuedJob } from "./queue.js";
-import { direct, type Report } from "./report.js";
+import { direct, type Ignored, type Report } from "./report.js";
 
 export type CompleteResult =
   | { status: "completed"; stepStatus: StepRow["status"] }
@@ -95,7 +106,24 @@ export interface Standstill {
 }
 
 /** Enough of a step to send its job. */
-type JobStep = Pick<StepRow, "id" | "videoId" | "kind" | "version" | "status">;
+type JobStep = Pick<
+  StepRow,
+  "id" | "videoId" | "kind" | "version" | "status"
+> & {
+  /** The scenes of a saved plan that are still to be drawn (V12-62). */
+  toDraw: string[] | null;
+};
+
+/** A result that was kept, and what it did to its step and its video. */
+interface Saved {
+  status: "completed";
+  stepStatus: StepRow["status"];
+  videoId: string;
+  kind: StepRow["kind"];
+  done: boolean;
+  problem?: string;
+}
+const IGNORED = { status: "ignored" } as const;
 
 export interface ClaimOptions {
   /** TRD §4.2: long-poll for up to 30 s. */
@@ -196,6 +224,15 @@ export class JobService {
    */
   async restoreJob(tx: Tx, row: JobStep): Promise<boolean> {
     const payload = { stepId: row.id, stepVersion: row.version };
+    if (row.status === "running" && row.toDraw) {
+      let sent = false;
+      for (const sceneId of row.toDraw) {
+        if (await this.queue.holds({ ...payload, sceneId }, tx)) continue;
+        await this.queue.send({ ...payload, sceneId }, "drawing", { tx });
+        sent = true;
+      }
+      return sent;
+    }
     if (await this.queue.holds(payload, tx)) return false;
     if (row.status === "pending") {
       await this.startStep(tx, row.id);
@@ -234,7 +271,13 @@ export class JobService {
     const by = workerId(worker);
     const deadline = Date.now() + waitMs;
     for (;;) {
-      const job = await nextJob(this.db, this.queue, lane, signal);
+      const job = await nextJob(
+        this.db,
+        this.queue,
+        lane,
+        worker?.drawsApart === true,
+        signal,
+      );
       if (job) {
         const attempt = job.retryCount + 1;
         const claimed = await this.take(job, attempt, by);
@@ -259,6 +302,7 @@ export class JobService {
       return this.voices?.prepare(id, data.takeId, attempt, by);
     if ("styleRunId" in data)
       return this.styles?.prepare(id, data.styleRunId, attempt, by);
+    if ("sceneId" in data) return this.prepareDrawing(id, data, attempt, by);
     return this.prepare(id, data, attempt, by);
   }
 
@@ -324,63 +368,131 @@ export class JobService {
     await this.assets?.verify(request.data.assetIds);
     if ("takeId" in payload)
       return this.completeTake(payload.takeId, request.data, report);
-    const { stepId, stepVersion } = payload;
-    const result = await this.db.transaction(async (tx) =>
-      this.accept(tx, stepId, stepVersion, request.data, report),
-    );
-    if (result.status === "ignored") return result;
+    const result = await this.db.transaction(async (tx) => {
+      const row = await lockStep(tx, payload.stepId);
+      return report(tx, () =>
+        "sceneId" in payload
+          ? this.saveDrawing(tx, row, payload, answered(request.data), jobId)
+          : this.save(tx, row, payload.stepVersion, request.data),
+      );
+    });
+    this.tell(result);
+    return result.status === "completed"
+      ? { status: "completed", stepStatus: result.stepStatus }
+      : result;
+  }
+
+  /** After the commit: what a kept result means for the owner, and for the log. */
+  private tell(result: Saved | Ignored): void {
+    if (result.status === "ignored") return;
     const { stepStatus, videoId, kind, done, problem } = result;
     if (stepStatus === "waiting_owner")
       this.emit({ type: "gate", videoId, kind });
     if (done) this.emit({ type: "done", videoId });
     if (problem) this.stoodStill?.({ videoId, problem });
-    return { status: "completed", stepStatus };
   }
 
-  /** Saves a step's result and, when no gate holds it, moves its video on. */
-  private async accept(
-    tx: Tx,
-    stepId: string,
-    stepVersion: number,
-    request: CompleteRequest,
-    report: Report,
-  ) {
-    const row = await lockStep(tx, stepId);
-    return report(tx, () => this.save(tx, row, stepVersion, request));
-  }
-
+  /** Saves the result of a step's job: the step's output, or a plan whose drawings are made next. */
   private async save(
     tx: Tx,
     row: StepRow,
     stepVersion: number,
     request: CompleteRequest,
-  ) {
+  ): Promise<Saved | Ignored> {
+    // Its plan is saved already: the runs of the step are those of its drawings.
+    if (row.draft) return IGNORED;
     const run = await endRun(tx, { stepId: row.id });
-    if (row.version !== stepVersion || row.status !== "running")
-      return { status: "ignored" } as const;
-    const output = jobOutputSchema(row.kind, row.input).safeParse(
-      request.output,
-    );
-    if (!output.success)
-      throw new RejectedError(
-        `output does not match the ${row.kind} schema`,
-        output.error.issues,
-      );
-    const foreign = outputAssetIds(output.data).filter(
+    if (!isCurrent(row, stepVersion)) return IGNORED;
+    const agent = run?.agent ?? null;
+    if (row.kind === "storyboard") {
+      const draft = StoryboardDraft.safeParse(request.output).data;
+      if (draft) return this.saveDraft(tx, row, draft, agent);
+    }
+    const output = checked(row, request.output);
+    const foreign = outputAssetIds(output).filter(
       (id) => !request.assetIds.includes(id),
     );
     if (foreign.length > 0)
       throw new RejectedError(
         `the output names assets the job did not upload: ${foreign.join(", ")}`,
       );
+    return this.finish(tx, row, output, agent);
+  }
+
+  /** V12-62: the plan is saved, and each drawing it asks for is a job. The step still runs. */
+  private async saveDraft(
+    tx: Tx,
+    row: StepRow,
+    { toDraw, ...answer }: StoryboardDraft,
+    agent: AgentId | null,
+  ): Promise<Saved> {
+    const output = checked(row, answer) as StoryboardOutput;
+    if (!isDeepStrictEqual(toDraw, undrawn(output.plan)))
+      throw new RejectedError("toDraw does not name the scenes to draw");
+    // Whatever becomes of the drawings, the step can end.
+    checked(
+      row,
+      toDraw.reduce((o, sceneId) => drawnIn(o, sceneId, undefined), output),
+    );
+    await tx
+      .update(step)
+      .set({ draft: { output, toDraw, agent }, failure: null })
+      .where(eq(step.id, row.id));
+    for (const sceneId of toDraw)
+      await this.queue.send(
+        { stepId: row.id, stepVersion: row.version, sceneId },
+        "drawing",
+        { tx },
+      );
+    return stillRuns(row);
+  }
+
+  /**
+   * Puts a drawing in its saved plan; without one, the scene planned instead
+   * (FR-SB-6). The last one finishes the step. The caller has locked the step, so
+   * two that end at one moment come one after the other, and the second sees
+   * what the first left.
+   */
+  private async saveDrawing(
+    tx: Tx,
+    row: StepRow,
+    { stepVersion, sceneId }: DrawingJobPayload,
+    drawing: Drawing | undefined,
+    /** Not known of a job that expired: its run ends with the step. */
+    jobId?: string,
+  ): Promise<Saved | Ignored> {
+    if (jobId) await endRuns(tx, { jobId });
+    const { draft } = row;
+    if (!isCurrent(row, stepVersion) || !draft?.toDraw.includes(sceneId))
+      return IGNORED;
+    const output = drawnIn(draft.output, sceneId, drawing);
+    const valid = checked(row, output);
+    const toDraw = draft.toDraw.filter((id) => id !== sceneId);
+    if (toDraw.length === 0) {
+      await endRuns(tx, { stepId: row.id });
+      return this.finish(tx, row, valid, draft.agent);
+    }
+    await tx
+      .update(step)
+      .set({ draft: { ...draft, output, toDraw } })
+      .where(eq(step.id, row.id));
+    return stillRuns(row);
+  }
+
+  /** The step has its output: it goes to its gate or, when none holds it, moves its video on. */
+  private async finish(
+    tx: Tx,
+    row: StepRow,
+    output: unknown,
+    agent: AgentId | null,
+  ): Promise<Saved> {
     const mode = await modeFor(tx, row);
     const next = transition(row.status, { type: "completed", mode });
     await tx
       .update(step)
-      .set({ status: next.to, output: output.data, failure: null })
+      .set({ status: next.to, output, draft: null, failure: null })
       .where(eq(step.id, row.id));
     if (next.staleDownstream) await markDownstreamStale(tx, row);
-    const agent = run?.agent;
     await recordEvent(tx, {
       ...of(row),
       agent,
@@ -396,7 +508,7 @@ export class JobService {
       ...(next.to === "approved"
         ? await this.moveOn(tx, row.videoId)
         : { done: false }),
-    } as const;
+    };
   }
 
   /**
@@ -444,6 +556,8 @@ export class JobService {
       );
     if ("takeId" in job.data)
       return this.failTake(job, job.data.takeId, failure, request.data.attempt);
+    if ("sceneId" in job.data)
+      return this.failDrawing(job, job.data, failure, request.data);
     const { stepId, stepVersion } = job.data;
 
     if (reason === "usage_limit") {
@@ -500,6 +614,41 @@ export class JobService {
   }
 
   /**
+   * A drawing that did not end well, as when its worker stopped, is tried again.
+   * When that is over, or every agent is limited, it gives its place to the
+   * scene planned instead: no video waits for a drawing (FR-SB-6).
+   */
+  private async failDrawing(
+    job: QueuedJob,
+    payload: DrawingJobPayload,
+    failure: StepFailure,
+    { attempt }: FailRequest,
+  ): Promise<FailResult> {
+    const { retry } = retryDecision(
+      job.retryCount + 1,
+      !!failure.cause || failure.reason === "usage_limit",
+    );
+    const report = this.reportOf(job.id, attempt, (tx, result) =>
+      retry
+        ? this.queue.fail(job.id, failure, tx)
+        : this.endJob(job.id, tx, result),
+    );
+    const result = await this.db.transaction(async (tx) => {
+      const row = await lockStep(tx, payload.stepId);
+      return report<Saved | Ignored>(tx, async () => {
+        if (!retry)
+          return this.saveDrawing(tx, row, payload, undefined, job.id);
+        await endRuns(tx, { jobId: job.id });
+        return isCurrent(row, payload.stepVersion) ? stillRuns(row) : IGNORED;
+      });
+    });
+    this.tell(result);
+    return result.status === "completed"
+      ? { status: "recorded", stepStatus: result.stepStatus }
+      : result;
+  }
+
+  /**
    * The job is over. One that was taken back waits for its retry: it ends too,
    * or it would run beside what this report started. A report that changed
    * nothing leaves it, as what it is about may still count on that retry.
@@ -536,6 +685,19 @@ export class JobService {
     }
     if ("styleRunId" in payload) {
       await this.styles?.failed(payload.styleRunId, EXPIRED, false);
+      return;
+    }
+    if ("sceneId" in payload) {
+      this.tell(
+        await this.db.transaction(async (tx) =>
+          this.saveDrawing(
+            tx,
+            await lockStep(tx, payload.stepId),
+            payload,
+            undefined,
+          ),
+        ),
+      );
       return;
     }
     const { stepId, stepVersion } = payload;
@@ -583,9 +745,10 @@ export class JobService {
     return this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       return report<Applied>(tx, async () => {
+        // The plan is saved: what runs now are its drawings.
+        if (row.draft) return IGNORED;
         const run = await endRun(tx, { stepId });
-        if (row.version !== stepVersion || row.status !== "running")
-          return { status: "ignored" };
+        if (!isCurrent(row, stepVersion)) return IGNORED;
         const next = transition(row.status, event);
         await tx
           .update(step)
@@ -753,7 +916,8 @@ export class JobService {
   ): Promise<ClaimedJob | undefined> {
     return this.db.transaction(async (tx) => {
       const row = await findStep(tx, payload.stepId);
-      if (!row || row.version !== payload.stepVersion) return undefined;
+      if (!row || row.version !== payload.stepVersion || row.draft)
+        return undefined;
       if (row.status === "paused_usage_limit") {
         const next = transition(row.status, { type: "usage_reset" });
         await tx
@@ -789,7 +953,98 @@ export class JobService {
       };
     });
   }
+
+  /** Hands out one drawing of a saved plan; undefined means drop the job. */
+  private async prepareDrawing(
+    jobId: string,
+    { stepId, stepVersion, sceneId }: DrawingJobPayload,
+    attempt: number,
+    by: string,
+  ): Promise<ClaimedJob | undefined> {
+    return this.db.transaction(async (tx) => {
+      const row = await findStep(tx, stepId);
+      if (!row || !isCurrent(row, stepVersion)) return undefined;
+      if (!row.draft?.toDraw.includes(sceneId)) return undefined;
+      const { script, facts, brandKit, agentOrder } = StoryboardInput.parse(
+        row.input,
+      );
+      await startRun(tx, {
+        jobId,
+        kind: "drawing",
+        stepId,
+        workerId: by,
+        attempt,
+      });
+      const input: DrawingInput = {
+        script,
+        facts,
+        brandKit,
+        agentOrder,
+        plan: row.draft.output.plan,
+        sceneId,
+      };
+      return {
+        id: jobId,
+        kind: "drawing",
+        stepId,
+        stepVersion,
+        attempt,
+        input,
+      };
+    });
+  }
 }
+
+/** Whether a report about this version still counts. */
+const isCurrent = (row: StepRow, version: number): boolean =>
+  row.version === version && row.status === "running";
+
+const stillRuns = ({ status, videoId, kind }: StepRow): Saved => ({
+  status: "completed",
+  stepStatus: status,
+  videoId,
+  kind,
+  done: false,
+});
+
+/** The output of a step's job, held to the step's rules. */
+function checked(row: StepRow, output: unknown): unknown {
+  const parsed = jobOutputSchema(row.kind, row.input).safeParse(output);
+  if (!parsed.success)
+    throw new RejectedError(
+      `output does not match the ${row.kind} schema`,
+      parsed.error.issues,
+    );
+  return parsed.data;
+}
+
+/** What a drawing job made; undefined when it says why there is nothing. */
+function answered({ output, assetIds }: CompleteRequest): Drawing | undefined {
+  if (assetIds.length > 0)
+    throw new RejectedError("a drawing uploads no assets");
+  const parsed = DrawingOutput.safeParse(output);
+  if (!parsed.success)
+    throw new RejectedError(
+      "output does not match the drawing schema",
+      parsed.error.issues,
+    );
+  return "drawing" in parsed.data ? parsed.data.drawing : undefined;
+}
+
+/** The storyboard with this scene settled. */
+const drawnIn = (
+  output: StoryboardOutput,
+  sceneId: string,
+  drawing: Drawing | undefined,
+): StoryboardOutput => ({
+  ...output,
+  plan: {
+    ...output.plan,
+    scenes: output.plan.scenes.map((s) =>
+      s.id === sceneId ? drawnScene(s, drawing) : s,
+    ),
+  },
+});
 
 /** The video and the step an event is about. */
 const of = (row: StepRow) => ({

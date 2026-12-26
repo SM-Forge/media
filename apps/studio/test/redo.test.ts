@@ -127,10 +127,10 @@ const plan = () => {
 /** What the worker answers; `over` replaces the recorded output of a step. */
 async function resultFor(
   kind: StepClaimedJob["kind"],
-  over: Partial<Record<StepKind, unknown>>,
+  over: Partial<Record<StepKind | "drawing", unknown>>,
 ) {
   const a = await file();
-  const outputs: Record<StepClaimedJob["kind"], unknown> = {
+  const outputs: Partial<Record<StepClaimedJob["kind"], unknown>> = {
     research: brief,
     script,
     storyboard: plan(),

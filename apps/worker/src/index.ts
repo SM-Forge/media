@@ -64,6 +64,7 @@ export {
   DRAWING_BAR,
   DRAWING_SHEET,
   DRAWING_TIMEOUT_MS,
+  drawingHandler,
   guessedWords,
   withDrawings,
   type DrawingCount,

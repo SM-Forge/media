@@ -1,5 +1,5 @@
 import type { Runners } from "./agent.js";
-import type { DrawingTools } from "./drawing.js";
+import { drawingHandler, type DrawingTools } from "./drawing.js";
 import type { HandlerRegistry } from "./handlers.js";
 import { researchHandler } from "./research.js";
 import { scriptHandler } from "./script.js";
@@ -30,6 +30,7 @@ export function createHandlers(
     script: scriptHandler(runners),
     storyboard: storyboardHandler(runners, drawing),
     preview: previewHandler(runners, sounds),
+    ...(drawing ? { drawing: drawingHandler(runners, drawing) } : {}),
     ...(voice
       ? {
           voice: voiceHandler(voice),

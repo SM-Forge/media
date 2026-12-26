@@ -6,9 +6,12 @@ import { DEFAULT_BRAND_KIT, resolveScene } from "@media/scenes";
 import {
   LANDED_MS,
   drawnFrom,
+  drawnScene,
+  DrawingOutput,
   StoryboardInput,
   StoryboardOutput,
   storyboardOutputFor,
+  type ClaimedJob,
   type Drawing,
   type DrawingRequest,
 } from "@media/schema";
@@ -22,6 +25,7 @@ import {
 } from "vitest";
 import {
   correctionPrompt,
+  drawingHandler,
   drawingPrompt,
   guessedWords,
   JobFailure,
@@ -444,6 +448,63 @@ test("the guessed words fill the time of the scene", () => {
   expect(words[0]!.startMs).toBe(0);
   expect(words.at(-1)!.endMs).toBe(3000);
   expect(words[1]!.endMs - words[1]!.startMs).toBeGreaterThan(1000);
+});
+
+describe("a drawing as a job of its own (V12-62)", () => {
+  const run = (a: ReturnType<typeof artist>, s = studio(), over = {}) => {
+    const { script, facts, brandKit, agentOrder } = input;
+    const job: ClaimedJob = {
+      id: "6f1c1b7e-0000-4000-8000-000000000031",
+      kind: "drawing",
+      stepId: "6f1c1b7e-0000-4000-8000-000000000032",
+      stepVersion: 1,
+      attempt: 1,
+      // As it travels: through JSON.
+      input: JSON.parse(
+        JSON.stringify({
+          ...{ script, facts, brandKit, agentOrder },
+          plan: planned.plan,
+          sceneId: planned.plan.scenes[AT]!.id,
+          ...over,
+        }),
+      ),
+    };
+    return drawingHandler(a.runners, s.tools)(job, context());
+  };
+
+  test("the same drawing, asked for in the same words, as with its storyboard", async () => {
+    const better = drawing({ idea: "A better lock." });
+    const [apart, before] = [
+      artist(drawing(), better),
+      artist(drawing(), better),
+    ];
+    const s = studio();
+    const { output, assetIds } = await run(apart, s);
+    const plan = await make(before);
+    expect(assetIds).toEqual([]);
+    const { drawing: made } = DrawingOutput.parse(output) as {
+      drawing: Drawing;
+    };
+    expect(drawnScene(planned.plan.scenes[AT]!, made)).toEqual(plan.scenes[AT]);
+    expect(apart.tasks[0]!.prompt).toBe(before.tasks[0]!.prompt);
+    expect(s.said).toMatchObject([
+      { scene: planned.plan.scenes[AT]!.id, drawn: true },
+    ]);
+  });
+
+  test("one that fails, at a limit too, is an answer: the scene planned instead takes its place", async () => {
+    const s = studio();
+    const { output } = await run(artist("limit"), s);
+    expect(output).toEqual({ failed: expect.stringContaining("usage limit") });
+    expect(s.said).toMatchObject([{ drawn: false }]);
+    expect(drawnScene(planned.plan.scenes[AT]!, undefined)).toEqual(replaced());
+  });
+
+  test("a scene the plan does not have is no reason to try again", async () => {
+    await expect(
+      run(artist(), studio(), { sceneId: "nowhere" }),
+    ).rejects.toMatchObject({ lasting: "bad_input" });
+  });
 });
 
 describe("the prompts", () => {

@@ -32,9 +32,10 @@ import {
   inArray,
   isNull,
   or,
+  sql,
 } from "drizzle-orm";
 import { recordEvent, settleNotifications } from "../activity/events.js";
-import { endRun } from "../activity/runs.js";
+import { endRuns } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import {
   asset,
@@ -361,6 +362,9 @@ export class PipelineService {
         await tx.select().from(step).where(eq(step.videoId, videoId)),
       ).map((row) => [row.kind, row]),
     );
+    // What it was drawn for changed: its drawings are for nothing (V12-62).
+    for (const row of latest.values())
+      if (row.status === "stale" && row.draft) await this.stopRuns(tx, row);
     const approved: InputContext["approved"] = {};
     const context: InputContext = { video: v, channel: c!, approved };
     const started: StepKind[] = [];
@@ -500,6 +504,7 @@ export class PipelineService {
           kind: step.kind,
           version: step.version,
           status: step.status,
+          toDraw: sql<string[] | null>`${step.draft} -> 'toDraw'`,
         })
         .from(step)
         .where(eq(step.videoId, videoId)),
@@ -571,8 +576,15 @@ export class PipelineService {
       .update(step)
       .set({ status: next.to, failure: CANCELLED })
       .where(eq(step.id, row.id));
-    const run = await endRun(tx, { stepId: row.id });
-    if (run) await this.jobs.stop(tx, run.jobId);
+    await this.stopRuns(tx, row);
+  }
+
+  /** The workers at work on the step stop. A job of it that waits is dropped when it is claimed. */
+  private async stopRuns(tx: Tx, row: StepRow): Promise<void> {
+    if (row.draft)
+      await tx.update(step).set({ draft: null }).where(eq(step.id, row.id));
+    for (const { jobId } of await endRuns(tx, { stepId: row.id }))
+      await this.jobs.stop(tx, jobId);
   }
 
   /**

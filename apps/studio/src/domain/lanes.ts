@@ -5,6 +5,7 @@ export const LANE_OF: Record<JobKind, Lane> = {
   research: "ai",
   script: "ai",
   storyboard: "ai",
+  drawing: "ai",
   preview: "ai",
   publish_pack: "ai",
   trend_scan: "ai",
@@ -16,7 +17,8 @@ export const LANE_OF: Record<JobKind, Lane> = {
 
 /**
  * Made one at a time in a channel: each reads what the channel's last videos
- * used when it starts (`inputAtStart`), so two at once would look alike.
+ * used when it starts (`inputAtStart`), so two at once would look alike. A
+ * drawing reads none of that: its storyboard's plan is saved (V12-62).
  */
 const ONE_PER_CHANNEL: ReadonlySet<JobKind> = new Set([
   "script",
@@ -38,6 +40,8 @@ export function barred(
   lane: Lane | undefined,
   /** Every agent is at its usage limit. */
   limited: boolean,
+  /** The worker takes drawings; an older one would refuse the job. */
+  draws: boolean,
 ): string[] {
   return jobs
     .filter(({ label, active }) => {
@@ -47,6 +51,7 @@ export function barred(
       return (
         (lane !== undefined && its !== lane) ||
         (limited && its === "ai") ||
+        (kind === "drawing" && !draws) ||
         (active && ONE_PER_CHANNEL.has(kind))
       );
     })

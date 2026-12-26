@@ -14,6 +14,7 @@ import {
   revisionComment,
   readStoryboard,
   planIssues,
+  StoryboardDraft,
   StoryboardInput,
   StoryboardOutput,
   type ClaimedJob,
@@ -34,6 +35,7 @@ import {
   storyboardHandler,
   storyboardPrompt,
   withLastFailure,
+  type DrawingCount,
   type DrawingReport,
   type DrawingTools,
   type JobContext,
@@ -727,6 +729,42 @@ describe("a storyboard made again", () => {
     expect(r.why).toBeUndefined();
     expect(r.prompt).toContain("Return only the scenes you change");
     expect(kinds(r.tasks)).toBe(2);
+  });
+
+  test("a Studio that draws apart gets the plan first, with only the kept drawings (V12-62)", async () => {
+    const counts: DrawingCount[] = [];
+    const s = studio({ sum: (c) => counts.push(c) });
+    const asked = { ...input, drawsApart: true };
+    const first = await run([drawn(), drawn()], { payload: asked, s });
+    expect(kinds(first.tasks)).toBe(0);
+    expect(first.output).toMatchObject({ toDraw: ["s3"] });
+    expect(StoryboardDraft.safeParse(first.output).error).toBeUndefined();
+    const asks = first.output!.plan.scenes[2]!;
+    expect(asks.props).toMatchObject({ brief: BRIEF, instead: INSTEAD });
+    expect(asks.props).not.toHaveProperty("drawing");
+
+    const plan = await firstPlan();
+    const kept = await run([said(false), said(false)], {
+      payload: {
+        ...asked,
+        comment: `Other words first.\n${PREVIOUS}`,
+        drawn: [{ drawing, madeFrom: drawnFrom(input, plan, 2) }],
+      },
+      s,
+    });
+    expect(kept.output).not.toHaveProperty("toDraw");
+    expect(kept.output!.plan.scenes[2]).toEqual(plan.scenes[2]);
+    expect(counts).toEqual([
+      { kept: 0, made: 0, failed: 0, apart: 1 },
+      { kept: 1, made: 0, failed: 0, apart: 0 },
+    ]);
+  });
+
+  test("a worker that does not draw is asked in vain to leave its drawings", async () => {
+    const payload = { ...input, drawsApart: true };
+    const r = await run([drawn(), drawn()], { payload });
+    expect(r.output).not.toHaveProperty("toDraw");
+    expect(r.output!.plan.scenes[2]).toMatchObject(INSTEAD);
   });
 
   test("a drawing Studio did not send back has to be returned", async () => {

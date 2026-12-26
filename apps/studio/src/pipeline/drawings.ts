@@ -136,15 +136,23 @@ export async function drawnBefore(
 /**
  * The job as this worker can take it: an older one refuses a storyboard with
  * earlier drawings (V12-52), a preview with earlier sounds (V12-55), or a
- * final that says what to draw (V12-59).
+ * final that says what to draw (V12-59). One that draws apart is told that
+ * this Studio takes a plan before its drawings (V12-62).
  */
 export function forWorker(
   job: ClaimedJob,
   worker: WorkerInfo | undefined,
 ): ClaimedJob {
   const input = job.input as object;
-  if (job.kind === "storyboard" && !worker?.keepsDrawings)
-    return { ...job, input: { ...input, drawn: undefined } };
+  if (job.kind === "storyboard")
+    return {
+      ...job,
+      input: {
+        ...input,
+        ...(!worker?.keepsDrawings && { drawn: undefined }),
+        ...(worker?.drawsApart && { drawsApart: true }),
+      },
+    };
   if (job.kind === "preview" && !worker?.keepsSounds)
     return { ...job, input: { ...input, before: undefined } };
   if (job.kind === "final" && !worker?.takesRedraw)

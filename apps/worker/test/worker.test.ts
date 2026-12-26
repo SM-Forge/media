@@ -130,17 +130,29 @@ describe("Worker.runOnce", () => {
       handlers,
       silentLog,
     ).runOnce();
-    expect(studio.claim).toHaveBeenCalledWith(undefined, {
+    const info = {
       runtime: "linux-cpu",
       commit: "fdffb16",
       keepsDrawings: true,
       keepsSounds: true,
       takesRedraw: true,
-    });
+    };
+    expect(studio.claim).toHaveBeenCalledWith(undefined, info);
     expect(vi.mocked(studio.heartbeat).mock.calls.map((c) => c[1])).toEqual([
       { phase: "working", agent: "claude-cli" },
       { phase: "rendering", percent: 0 },
     ]);
+    // Only one that draws says that it takes drawings as jobs (V12-62).
+    await new Worker(
+      { ...config, commit: "fdffb16" },
+      studio,
+      { ...handlers, drawing: async () => ({ output: {}, assetIds: [] }) },
+      silentLog,
+    ).runOnce();
+    expect(studio.claim).toHaveBeenLastCalledWith(undefined, {
+      ...info,
+      drawsApart: true,
+    });
   });
 
   test("a job kind without a handler is failed with a reason", async () => {

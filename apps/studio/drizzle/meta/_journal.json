@@ -169,6 +169,13 @@
       "when": 1798312920619,
       "tag": "0023_step_keepable",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798325750755,
+      "tag": "0024_storyboard_drafts",
+      "breakpoints": true
     }
   ]
 }
