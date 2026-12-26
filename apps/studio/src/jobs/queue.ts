@@ -1,10 +1,12 @@
-import { PgBoss, type Job } from "pg-boss";
+import { fromDrizzle, PgBoss, type Job, type JobWithMetadata } from "pg-boss";
 import type { JobKind, JobPayload } from "@media/schema";
+import { sql } from "drizzle-orm";
 import {
   jobPriority,
   MAX_AUTOMATIC_RETRIES,
   RETRY_BASE_DELAY_MS,
 } from "../domain/index.js";
+import type { Tx } from "../pipeline/steps.js";
 
 /** All worker jobs share one queue; the step row says which kind a job is. */
 export const JOB_QUEUE = "media-jobs";
@@ -30,6 +32,19 @@ export const DEFAULT_TIMING: QueueTiming = {
 };
 
 export type QueuedJob = Job<JobPayload>;
+
+/** A job in one of these states will still do something by itself. */
+const LIVE: readonly JobWithMetadata["state"][] = [
+  "created",
+  "retry",
+  "active",
+];
+
+/**
+ * Has pg-boss write in the caller's transaction, so that a job and the state
+ * it belongs to are saved together or not at all (TRD §6).
+ */
+const inside = (tx: Tx | undefined) => (tx ? { db: fromDrizzle(tx, sql) } : {});
 
 /** pg-boss behind the few calls the Studio needs. It lives in the Studio's database (schema `pgboss`). */
 export class JobQueue {
@@ -69,11 +84,12 @@ export class JobQueue {
   async send(
     payload: JobPayload,
     kind: JobKind,
-    startAfter?: Date,
+    { startAfter, tx }: { startAfter?: Date | undefined; tx?: Tx } = {},
   ): Promise<string> {
     const id = await this.boss.send(JOB_QUEUE, payload, {
       priority: jobPriority(kind),
       ...(startAfter && { startAfter }),
+      ...inside(tx),
     });
     if (!id) throw new Error("pg-boss refused the job");
     return id;
@@ -90,23 +106,41 @@ export class JobQueue {
     return this.boss.getJobById<JobPayload>(JOB_QUEUE, id);
   }
 
+  /**
+   * Whether a job with this payload waits, is held by a worker, or used up its
+   * retries and is about to be reported (`onFailed`). pg-boss moves a job to
+   * FAILED_QUEUE in one statement, so looking there last misses none.
+   */
+  async holds(payload: JobPayload, tx: Tx): Promise<boolean> {
+    for (const name of [JOB_QUEUE, FAILED_QUEUE]) {
+      const jobs = await this.boss.findJobs(name, {
+        data: payload,
+        // The answer has a limit, and only the last job can be a live one.
+        orderBy: { createdOn: "desc" },
+        ...inside(tx),
+      });
+      if (jobs.some((job) => LIVE.includes(job.state))) return true;
+    }
+    return false;
+  }
+
   /** True when the job was active and its heartbeat was refreshed. */
   async touch(id: string): Promise<boolean> {
     return (await this.boss.touch(JOB_QUEUE, id)).affected > 0;
   }
 
-  async complete(id: string): Promise<void> {
-    await this.boss.complete(JOB_QUEUE, id);
+  async complete(id: string, tx?: Tx): Promise<void> {
+    await this.boss.complete(JOB_QUEUE, id, undefined, inside(tx));
   }
 
   /** Ends this attempt as failed: pg-boss retries it, or moves it to FAILED_QUEUE when retries are used up. */
-  async fail(id: string, detail: object): Promise<void> {
-    await this.boss.fail(JOB_QUEUE, id, detail);
+  async fail(id: string, detail: object, tx?: Tx): Promise<void> {
+    await this.boss.fail(JOB_QUEUE, id, detail, inside(tx));
   }
 
   /** Drops a job the owner cancelled (FR-PL-10): its next heartbeat is refused, and it is not retried. */
-  async cancel(id: string): Promise<void> {
-    await this.boss.cancel(JOB_QUEUE, id);
+  async cancel(id: string, tx?: Tx): Promise<void> {
+    await this.boss.cancel(JOB_QUEUE, id, inside(tx));
   }
 
   /** Runs `handler` on a cron schedule (pg-boss keeps one run per tick across Studio pods). */
