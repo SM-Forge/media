@@ -1,0 +1,182 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { StoryboardVideoProps } from "@media/scenes";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+// V12-38: how the film and the stills are shared out, with a stand-in for
+// Remotion. The real one draws in final.render.test.ts (opt-in).
+const remotion = vi.hoisted(() => ({
+  combineChunks: vi.fn(),
+  openBrowser: vi.fn(),
+  renderMedia: vi.fn(),
+  renderStill: vi.fn(),
+  selectComposition: vi.fn(),
+}));
+vi.mock("@remotion/renderer", async (original) => ({
+  ...(await original<typeof import("@remotion/renderer")>()),
+  ...remotion,
+}));
+vi.mock("@media/scenes/node", () => ({ renderBundleDir: () => "/bundle" }));
+vi.mock("node:os", async (original) => ({
+  ...(await original<typeof import("node:os")>()),
+  availableParallelism: () => 8,
+}));
+const { remotionRender, remotionStill, remotionStills } =
+  await import("../src/index.js");
+
+interface Part {
+  frameRange: [number, number];
+  concurrency: number;
+  outputLocation: string;
+  onProgress: (p: { progress: number }) => void;
+  cancelSignal: (stop: () => void) => void;
+}
+const inputProps = {} as StoryboardVideoProps;
+let dir: string;
+
+/** A part that is drawn at once. */
+const draws = async (part: Part) => {
+  await writeFile(part.outputLocation, "part");
+  part.onProgress({ progress: 1 });
+};
+/** A part that goes on until it is told to stop, as Remotion does. */
+const untilStopped = async (part: Part) => {
+  await writeFile(part.outputLocation, "half a part");
+  await new Promise((_, reject) =>
+    part.cancelSignal(() => reject(new Error("renderMedia() got cancelled"))),
+  );
+};
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "render-parts-"));
+  vi.resetAllMocks();
+  remotion.selectComposition.mockResolvedValue({
+    durationInFrames: 1000,
+    fps: 30,
+  });
+});
+afterEach(() => rm(dir, { recursive: true, force: true }));
+
+describe("the film", () => {
+  test("each browser draws its part in one tab, then the parts are joined", async () => {
+    remotion.renderMedia.mockImplementation(draws);
+    let joined: string[] = [];
+    remotion.combineChunks.mockImplementation(
+      async ({ videoFiles }: { videoFiles: string[] }) => {
+        expect(videoFiles.every((f) => existsSync(f))).toBe(true);
+        joined = videoFiles;
+      },
+    );
+    const percents: number[] = [];
+    await remotionRender({
+      inputProps,
+      output: join(dir, "film.mp4"),
+      onPercent: (p) => percents.push(p),
+    });
+    const parts = remotion.renderMedia.mock.calls.map(([p]) => p as Part);
+    expect(parts.map((p) => p.frameRange)).toEqual([
+      [0, 249],
+      [250, 499],
+      [500, 749],
+      [750, 999],
+    ]);
+    expect(parts.map((p) => p.concurrency)).toEqual([1, 1, 1, 1]);
+    // In the order of the film, whichever was ready first.
+    expect(joined).toEqual(parts.map((p) => p.outputLocation));
+    expect(remotion.combineChunks).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outputLocation: join(dir, "film.mp4"),
+        framesPerChunk: 250,
+        compositionDurationInFrames: 1000,
+        fps: 30,
+      }),
+    );
+    expect(percents).toEqual([25, 50, 75, 100]);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  test("a part that fails stops the others, and its reason is told", async () => {
+    remotion.renderMedia.mockImplementation(async (part: Part) => {
+      if (part.frameRange[0] !== 500) return untilStopped(part);
+      throw new Error("a picture did not load");
+    });
+    await expect(
+      remotionRender({ inputProps, output: join(dir, "film.mp4") }),
+    ).rejects.toThrow("a picture did not load");
+    expect(remotion.combineChunks).not.toHaveBeenCalled();
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  test("a cancelled job stops every part (FR-PL-10)", async () => {
+    const abort = new AbortController();
+    remotion.renderMedia.mockImplementation(untilStopped);
+    const film = remotionRender({
+      inputProps,
+      output: join(dir, "film.mp4"),
+      signal: abort.signal,
+    });
+    await vi.waitFor(async () => expect(await readdir(dir)).toHaveLength(4));
+    abort.abort(new Error("the owner stopped it"));
+    await expect(film).rejects.toThrow("the owner stopped it");
+    expect(remotion.combineChunks).not.toHaveBeenCalled();
+    expect(await readdir(dir)).toEqual([]);
+  });
+});
+
+describe("the stills", () => {
+  const request = { inputProps, scale: 0.36 };
+
+  test("one tab per browser, and the names follow the asked order", async () => {
+    const busy = new Map<object, number>();
+    const browsers: { close: ReturnType<typeof vi.fn> }[] = [];
+    remotion.openBrowser.mockImplementation(async () => {
+      const browser = { close: vi.fn() };
+      browsers.push(browser);
+      return browser;
+    });
+    remotion.renderStill.mockImplementation(
+      async ({ puppeteerInstance }: { puppeteerInstance: object }) => {
+        const tabs = (busy.get(puppeteerInstance) ?? 0) + 1;
+        expect(tabs).toBe(1);
+        busy.set(puppeteerInstance, tabs);
+        await new Promise((r) => setTimeout(r, 1));
+        busy.set(puppeteerInstance, tabs - 1);
+      },
+    );
+    await remotionStills({ ...request, frames: [9, 3, 7, 1, 5], dir });
+    expect(browsers).toHaveLength(3);
+    for (const browser of browsers)
+      expect(browser.close).toHaveBeenCalledTimes(1);
+    const drawn = remotion.renderStill.mock.calls.map(([s]) => [
+      s.frame,
+      s.output,
+    ]);
+    expect(drawn.toSorted((a, b) => (a[1] < b[1] ? -1 : 1))).toEqual(
+      [9, 3, 7, 1, 5].map((frame, i) => [frame, join(dir, `0${i}.jpg`)]),
+    );
+  });
+
+  test("no more browsers than stills, closed after a failure too", async () => {
+    const close = vi.fn();
+    remotion.openBrowser.mockResolvedValue({ close });
+    remotion.renderStill.mockRejectedValue(new Error("no picture"));
+    await expect(
+      remotionStills({ ...request, frames: [4], dir }),
+    ).rejects.toThrow("no picture");
+    expect(remotion.openBrowser).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  test("the cover is one PNG of the asked frame", async () => {
+    await remotionStill({ inputProps, frame: 45, output: "/cover.png" });
+    expect(remotion.renderStill).toHaveBeenCalledWith(
+      expect.objectContaining({
+        frame: 45,
+        output: "/cover.png",
+        imageFormat: "png",
+      }),
+    );
+  });
+});
