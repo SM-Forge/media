@@ -42,7 +42,7 @@ export type ScanResult =
   | { status: "ignored" };
 
 export interface ScanQueue {
-  send(payload: { scanId: string }, startAfter?: Date): Promise<string>;
+  send(payload: { scanId: string }, kind: "trend_scan"): Promise<string>;
   cancel(jobId: string): Promise<void>;
 }
 
@@ -142,7 +142,7 @@ export class TrendService {
       return scan!;
     });
     try {
-      await this.queue.send({ scanId: row.id });
+      await this.queue.send({ scanId: row.id }, "trend_scan");
     } catch (error) {
       await this.db
         .update(trendScan)

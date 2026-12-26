@@ -157,7 +157,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
   no assets. Retries and usage-limit pauses work as for steps (§6).
 - A `voice_test` job (PRD FR-VO-7) belongs to no channel either: its claim
-  carries `takeId`. It is queued before the jobs that wait. Every failure uses
+  carries `takeId`. It goes before every job that waits. Every failure uses
   the retries, because no agent takes part.
 - On `complete`, the Studio HEADs every asset in `assetIds`. A missing object
   or a size mismatch rejects the completion.
@@ -618,9 +618,11 @@ the same time. Each step's input is built from its own channel when the step
 is created (language, voice, pace, caption style, avatar and presenter,
 brand kit, platforms, CTA keyword, agent order), and every asset a job
 uploads belongs to its video and channel. One worker takes the jobs one at a
-time, in the queue's order, so the videos interleave; a long job (a French
-clone take, ≈ 9 min per 60 s) delays the other channel's next job, not its
-result.
+time, and a video is finished before the next one starts (V12-41,
+`domain/priority.ts`): a voice test goes first, then the style guides and trend
+scans, which are short, then the steps, the later step first; jobs of the same
+rank go oldest first. Automatic retries and the return from a usage limit keep
+the rank. A video that waits (a gate, a retry, a limit) lets the others go on.
 
 The voice's pace (V1-29a, from the owner's review on #42): the Studio sends
 the STYLE.md pace rule ("195–230 words per minute"; 180–220 when STYLE.md has

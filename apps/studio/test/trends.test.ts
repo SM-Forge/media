@@ -436,7 +436,7 @@ describe("the worker side of a scan", () => {
     const row = await scanRow(scanId);
     expect([row.status, row.failure?.reason]).toEqual(["failed", "timeout"]);
     // Nothing for a finished scan: the stale job is dropped at claim time.
-    await queue.send({ scanId });
+    await queue.send({ scanId }, "trend_scan");
     const r = await inject("POST", "/api/worker/jobs/claim");
     expect(r.statusCode).toBe(204);
     // Reports for a scan that is no longer running are ignored.

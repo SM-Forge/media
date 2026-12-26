@@ -1,6 +1,10 @@
 import { PgBoss, type Job } from "pg-boss";
-import type { JobPayload } from "@media/schema";
-import { MAX_AUTOMATIC_RETRIES, RETRY_BASE_DELAY_MS } from "../domain/index.js";
+import type { JobKind, JobPayload } from "@media/schema";
+import {
+  jobPriority,
+  MAX_AUTOMATIC_RETRIES,
+  RETRY_BASE_DELAY_MS,
+} from "../domain/index.js";
 
 /** All worker jobs share one queue; the step row says which kind a job is. */
 export const JOB_QUEUE = "media-jobs";
@@ -61,11 +65,15 @@ export class JobQueue {
     return this.boss.stop({ graceful: true, timeout: 10_000 });
   }
 
-  async send(payload: JobPayload, startAfter?: Date): Promise<string> {
+  /** `kind` says the job's place in the queue; a retry of pg-boss keeps it. */
+  async send(
+    payload: JobPayload,
+    kind: JobKind,
+    startAfter?: Date,
+  ): Promise<string> {
     const id = await this.boss.send(JOB_QUEUE, payload, {
+      priority: jobPriority(kind),
       ...(startAfter && { startAfter }),
-      // The owner is listening for a test take: it goes before waiting videos.
-      ...("takeId" in payload && { priority: 1 }),
     });
     if (!id) throw new Error("pg-boss refused the job");
     return id;
