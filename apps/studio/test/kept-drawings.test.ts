@@ -161,7 +161,7 @@ async function start({ versions, asked, left = [], told = [], ...rest }: Case) {
     worker: by,
   })) as StepClaimedJob;
   expect(job.stepId).toBe(row!.id);
-  await jobs.stop(job.id);
+  await db().transaction((tx) => jobs.stop(tx, job.id));
   await db().update(step).set({ status: "failed" }).where(eq(step.id, row!.id));
   // As the worker gets it.
   return JSON.parse(JSON.stringify(job.input)) as Record<string, unknown>;
