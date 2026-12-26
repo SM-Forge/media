@@ -188,6 +188,12 @@ export class CalendarService {
     { posted, link }: PostUpdate,
   ): Promise<CalendarPost[]> {
     return this.db.transaction(async (tx) => {
+      // The video first, as in `plan`: the event below needs it too.
+      await tx
+        .select({ id: video.id })
+        .from(video)
+        .where(eq(video.id, videoId))
+        .for("update");
       const which = and(eq(post.videoId, videoId), eq(post.platform, platform));
       const [p] = await tx.select().from(post).where(which).for("update");
       if (!p)

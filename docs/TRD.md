@@ -590,9 +590,10 @@ Every scene exports:
   (`findStep`), so two changes of one video come one after the other and never
   wait for each other.
 - A next step that cannot be built from the approved ones (an older format)
-  refuses the owner's approval with the reason. A worker's result stays approved
-  all the same, as making it again would not help; the repair pass then logs the
-  reason.
+  refuses the owner's approval, and names the step to make again. A worker's
+  result stays approved whatever goes wrong with the start of the next step: only
+  that start is undone (a savepoint), and the repair pass tries it again. The log
+  says the reason once, not at every pass.
 - **The repair pass** (`PipelineService.repair`) runs at the Studio's start and
   every 5 minutes, for what an older Studio or a lost job left behind. In each
   video in progress it sends the job of a `pending`, `running` or
@@ -602,7 +603,8 @@ Every scene exports:
   noted yet (`media-jobs-failed`) counts as one. It leaves alone the gates, the
   failed and cancelled steps, and archived and sample channels. It looks at one
   video at a time, with the video locked, and passes by one that is locked: two
-  passes start nothing twice. Each repair is a line in the log.
+  passes start nothing twice. Each repair is a line in the log. A `pending` step
+  gets its input built anew, once every step before it is approved.
 - The input of a retry or a `regenerate` is built anew, from the video and the
   channel as they are now and the same approved steps (V12-34). A retry keeps
   the `comment` of the version before.

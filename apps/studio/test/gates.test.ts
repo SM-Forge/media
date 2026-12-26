@@ -605,7 +605,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
       .returning();
     await expect(
       pipeline.gate(preview!.id, { action: "regenerate", comment: "again" }),
-    ).rejects.toThrow(/format of an older Studio/);
+    ).rejects.toThrow(/Make the \w+ again first$/);
   });
 
   test("once the publish pack is approved the video is done; a finished video does not move", async () => {

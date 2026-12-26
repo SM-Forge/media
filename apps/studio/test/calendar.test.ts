@@ -240,6 +240,31 @@ describe("what was posted (FR-CA-3)", () => {
     ]);
   });
 
+  test("marking a post waits for the video before it takes the post, as planning does", async () => {
+    const id = await finished("Git bisect");
+    await plan(id, ["tiktok"], at(DAY));
+    let marked: ReturnType<typeof mark> | undefined;
+    await db().transaction(async (tx) => {
+      await tx.select().from(video).where(eq(video.id, id)).for("update");
+      marked = mark(id, "tiktok", { posted: true });
+      await vi.waitUntil(
+        async () =>
+          (
+            await db().execute(
+              sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            )
+          ).rows.length > 0,
+        { timeout: 5_000, interval: 20 },
+      );
+      await tx
+        .select()
+        .from(post)
+        .where(eq(post.videoId, id))
+        .for("update", { noWait: true });
+    });
+    expect((await marked!).status).toBe(200);
+  });
+
   test("a link is a web address", () => {
     const link = (value: string) =>
       PostUpdate.safeParse({ link: value }).data?.link;
