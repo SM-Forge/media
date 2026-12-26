@@ -1,5 +1,5 @@
 import { effectiveMode, type StepKind } from "@media/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { channel, settings, step, video } from "../db/schema.js";
 import { downstreamOf, transition } from "../domain/index.js";
@@ -8,12 +8,35 @@ import { RejectedError } from "../errors.js";
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type StepRow = typeof step.$inferSelect;
 
-export async function lockStep(tx: Tx, stepId: string): Promise<StepRow> {
+/**
+ * Locks a step's video, then the step. Every change of a step takes its locks
+ * in this order, and writes to the queue last (TRD §6): two changes of one
+ * video come one after the other, and never wait for each other.
+ */
+export async function findStep(
+  tx: Tx,
+  stepId: string,
+): Promise<StepRow | undefined> {
+  const itsVideo = tx
+    .select({ id: step.videoId })
+    .from(step)
+    .where(eq(step.id, stepId));
+  await tx
+    .select({ id: video.id })
+    .from(video)
+    .where(inArray(video.id, itsVideo))
+    .for("update");
   const [row] = await tx
     .select()
     .from(step)
     .where(eq(step.id, stepId))
     .for("update");
+  return row;
+}
+
+/** The same, for a step that must be there. */
+export async function lockStep(tx: Tx, stepId: string): Promise<StepRow> {
+  const row = await findStep(tx, stepId);
   if (!row) throw new RejectedError(`unknown step ${stepId}`);
   return row;
 }

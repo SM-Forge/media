@@ -85,10 +85,10 @@ export class VideoService {
         actor: "owner",
         videoId: created!.id,
       });
+      // The research step is built from the channel and queued like every later step.
+      await this.pipeline.advance(tx, created!.id);
       return created!;
     });
-    // The research step is built from the channel and queued like every later step.
-    await this.pipeline.advance(created.id);
     return toVideo(created);
   }
 
