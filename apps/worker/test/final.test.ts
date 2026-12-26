@@ -1,3 +1,4 @@
+import * as filmChecks from "../src/checks/film.js";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import {
   type ScriptOutput,
   type StoryboardPlan,
 } from "@media/schema";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import {
   chromeModeFor,
   createHandlers,
@@ -349,6 +350,47 @@ describe("the final job", () => {
     });
   });
 
+  test.each([
+    { check: true, ran: ["picture", "text"], findings: [], result: "keep" },
+    {
+      check: true,
+      ran: ["picture", "text"],
+      findings: ["picture"],
+      result: "drop",
+    },
+    {
+      check: true,
+      ran: ["picture", "text"],
+      findings: ["text"],
+      result: "drop",
+    },
+    { check: true, ran: ["picture"], findings: [], result: "skip" },
+    { check: false, ran: [], findings: [], result: "skip" },
+  ] as const)(
+    "stores parts only after clean picture and text checks ($result)",
+    async ({ check, ran, findings, result }) => {
+      const spy = vi.spyOn(filmChecks, "checkFilm").mockResolvedValue({
+        ran: [...ran],
+        findings: findings.map((check) => ({
+          check,
+          atMs: 0,
+          what: "A fault",
+        })),
+      });
+      const keep = vi.fn(),
+        drop = vi.fn();
+      try {
+        await finalHandler({
+          exec: tools(),
+          render: async () => ({ keep, drop }),
+        })(job({ ...input, check }), ctx(studio().client));
+        expect(keep).toHaveBeenCalledTimes(Number(result === "keep"));
+        expect(drop).toHaveBeenCalledTimes(Number(result === "drop"));
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
   test("the film reports its texts only when they are checked (V12-47)", async () => {
     const asked: boolean[] = [];
     const said: FinalReport[] = [];
@@ -457,6 +499,7 @@ describe("the final job", () => {
 
   test("an MP4 off the spec fails as invalid output, and nothing is uploaded", async () => {
     const { client, calls } = studio();
+    const drop = vi.fn();
     const error = await failure(
       finalHandler({
         exec: tools({
@@ -466,13 +509,14 @@ describe("the final job", () => {
             "-16.4 LUFS\n    Threshold",
           ),
         }),
-        render: async () => undefined,
+        render: async () => ({ keep: vi.fn(), drop }),
       })(job(input), ctx(client)),
     );
     expect(error.reason).toBe("invalid_output");
     expect(error.message).toBe(
       "the video is h264 yuvj420p, not h264 yuv420p; the video is at -16.4 LUFS; the target is -14 ±1",
     );
+    expect(drop).toHaveBeenCalledOnce();
     expect(calls.create).toEqual([]);
   });
 

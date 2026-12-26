@@ -179,6 +179,12 @@ for it where §6 says so; do not build for it.
     object the facts name when there is one. A small picture is kept for the
     inside of a card, never shown large.
   - The owner can remove any of them at the research gate.
+  - V12-53 (owner decision, 2026-12-26): no found footage in which a real
+    child (under 18, or in doubt) can be recognised. The research does not
+    propose it, and the storyboard, which opens the pictures, leaves it out
+    and shows something else. Drawings, statues, paintings, and people from
+    behind, far away or too blurred are fine. The agents judge it: of a clip
+    the storyboard sees six moments.
 
 ### 3.5 Script — Release v1
 
