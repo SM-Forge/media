@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type {
-  ClaimedJob,
-  StepClaimedJob,
-  StepKind,
-  StepStatus,
-  StoryboardOutput,
+import {
+  STEP_KINDS,
+  type ClaimedJob,
+  type StepClaimedJob,
+  type StepKind,
+  type StepStatus,
+  type StoryboardOutput,
 } from "@media/schema";
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
@@ -20,6 +21,7 @@ import {
 import { connect } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import {
+  asset,
   channel,
   event,
   libraryItem,
@@ -137,6 +139,17 @@ beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
   channelId = await newChannel("nothing-lost");
+  await db()
+    .insert(asset)
+    .values({
+      id: spoken,
+      kind: "voice_take",
+      ttlClass: "14d",
+      objectKey: "ttl-14d/nothing-lost/take",
+      bytes: 10,
+      sha256: "a".repeat(64),
+      mime: "audio/wav",
+    });
 }, 60_000);
 beforeEach(async () => {
   studio = await start();
@@ -217,6 +230,9 @@ async function claim(): Promise<StepClaimedJob> {
   return job as StepClaimedJob;
 }
 
+/** The file of every take: a preview is not made from one that is gone. */
+const spoken = randomUUID();
+
 /** What a worker answers for each step: the recorded outputs, and ids for its files. */
 function resultFor(kind: ClaimedJob["kind"]) {
   const [a, b] = [randomUUID(), randomUUID()];
@@ -233,13 +249,13 @@ function resultFor(kind: ClaimedJob["kind"]) {
     case "voice":
       return {
         output: {
-          audioAssetId: a,
+          audioAssetId: spoken,
           durationMs: 42_106,
           integratedLufs: -14.3,
           longestGapMs: 357,
           words: [{ text: "Three", startMs: 10, endMs: 340, highlight: false }],
         },
-        assetIds: [a],
+        assetIds: [spoken],
       };
     case "preview":
       return {
@@ -307,37 +323,57 @@ describe("a Studio that stops loses nothing and makes nothing twice", () => {
     const kinds = [
       "research",
       "script",
-      "storyboard",
+      // Both follow the script; of the two, the queue gives this one first.
       "voice",
+      "storyboard",
       "preview",
       "final",
       "publish_pack",
     ] as const;
-    const made = ["topic@1:approved"];
+    const made = new Set<StepKind>(["topic"]);
+    const now = (...running: StepKind[]) =>
+      STEP_KINDS.flatMap((kind) =>
+        made.has(kind)
+          ? `${kind}@1:approved`
+          : running.includes(kind)
+            ? `${kind}@1:running`
+            : [],
+      );
+    // While the voice waits for its retry, the queue gives the storyboard.
+    const held: StepClaimedJob[] = [];
+    const claimOf = async (kind: StepKind) => {
+      for (;;) {
+        const at = held.findIndex((j) => j.kind === kind);
+        if (at >= 0) return held.splice(at, 1)[0]!;
+        held.push(await claim());
+      }
+    };
     for (const [i, kind] of kinds.entries()) {
       // The last step sends no job.
       const seam = seams[kind === "publish_pack" ? 3 : i % seams.length]!;
-      const job = await claim();
+      const job = await claimOf(kind);
       expect(job).toMatchObject({ kind, stepVersion: 1, attempt: 1 });
       await interrupted(seam, () => complete(job));
 
       // All of it is undone: the step runs, with its job, and no next step.
-      expect(await steps(videoId)).toEqual([...made, `${kind}@1:running`]);
+      expect(await steps(videoId)).toEqual(
+        kind === "voice" ? now(kind, "storyboard") : now(kind),
+      );
       expect(await statesOf(job.stepId)).toEqual(["active"]);
       expect(await studio.pipeline.repair()).toEqual([]);
 
       // The worker got no answer, so it reports a failure, and the retry is taken.
       await studio.jobs.fail(job.id, error);
-      const again = await claim();
+      const again = await claimOf(kind);
       expect(again).toMatchObject({ id: job.id, attempt: 2 });
       expect(await complete(again)).toEqual({
         status: "completed",
         stepStatus: "approved",
       });
-      made.push(`${kind}@1:approved`);
+      made.add(kind);
       expect(await statesOf(job.stepId)).toEqual(["completed"]);
     }
-    expect(await steps(videoId)).toEqual(made);
+    expect(await steps(videoId)).toEqual(now());
     expect(await videoStatus(videoId)).toBe("done");
     expect(await jobsOf()).toHaveLength(kinds.length);
     expect(studio.told).toEqual([{ type: "done", videoId }]);

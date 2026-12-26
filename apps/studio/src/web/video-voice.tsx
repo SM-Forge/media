@@ -183,7 +183,7 @@ function consequence(
     return "The take that is being made is dropped, and starts again with this voice.";
   const stays =
     step?.status === "approved"
-      ? "The script and the storyboard stay. Once you approve the new take, every later step runs again."
+      ? "The script and the storyboard stay. Once you approve the new take, the later steps that use it run again."
       : "The script and the storyboard stay.";
   if (!same || next === "retry") return stays;
   return varies

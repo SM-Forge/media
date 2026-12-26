@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   asLibraryConfig,
   ClaimedJob,
+  type StepClaimedJob,
   narration,
   PRODUCT_NAME,
   type PlacedSound,
@@ -121,6 +122,9 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
+/** Two steps of a video can be in the queue: the job of the other one is kept for its turn. */
+const aside = new Map<string, StepClaimedJob>();
+
 /** Plays the worker: claims the job of `stepId` and returns `output`, or what `make` builds from the job. */
 async function work(
   stepId: string,
@@ -128,14 +132,18 @@ async function work(
   make?: (job: ClaimedJob) => Promise<{ output: unknown; assetIds: string[] }>,
 ): Promise<void> {
   for (let i = 0; i < 40; i += 1) {
-    const r = await app.inject({
-      method: "POST",
-      url: "/api/worker/jobs/claim",
-      headers: auth,
-    });
-    if (r.statusCode !== 200) continue;
-    const job = ClaimedJob.parse(r.json().job);
-    if (!("stepId" in job) || job.stepId !== stepId) continue;
+    if (!aside.has(stepId)) {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/worker/jobs/claim",
+        headers: auth,
+      });
+      if (r.statusCode !== 200) continue;
+      const claimed = ClaimedJob.parse(r.json().job);
+      if ("stepId" in claimed) aside.set(claimed.stepId, claimed);
+    }
+    const job = aside.get(stepId);
+    if (!job) continue;
     const done = await app.inject({
       method: "POST",
       url: `/api/worker/jobs/${job.id}/complete`,
@@ -268,12 +276,13 @@ async function take(id: string): Promise<void> {
   await speak(id);
 }
 
-/** Approves the voice; the worker then has the preview ready, with these sounds. */
+/** Approves the voice, unless it was kept; the worker then has the preview ready, with these sounds. */
 async function previewed(
   id: string,
   over: object | ((job: ClaimedJob) => Promise<object>) = {},
 ): Promise<void> {
-  await approve(id, "voice");
+  if ((await latest(id, "voice")).status === "waiting_owner")
+    await approve(id, "voice");
   const { steps } = await api.video(id);
   const version = (kind: string) =>
     steps.filter((s) => s.kind === kind).at(-1)!.version;
@@ -834,7 +843,9 @@ test("an approved step is revised from here; its new version makes the later one
   await until(() => expect(stage()).toContain("Scriptv1"));
   await press("k");
   await until(() => expect(stage()).toContain("Researchv1Approved"));
-  expect(bar()).toContain("If you change it, every later step runs again.");
+  expect(bar()).toContain(
+    "If you change it, the later steps that use what changed run again.",
+  );
   expect(button("Approve")).toBeFalsy();
   expect(button("Reject")).toBeFalsy();
   await click(button("Regenerate"));
@@ -881,6 +892,14 @@ test("the storyboard shows its scenes on a timeline, and the scenes it asks for 
     '"schemaVersion": 1',
   );
   await click(button("Cancel"));
+
+  // The voice is made beside it; the preview waits for both.
+  expect(await latest(id, "voice")).toMatchObject({ status: "running" });
+  await cleanup();
+  await render(api, `/videos/${id}?step=preview`);
+  await until(() => expect(stage()).toContain("Preview"));
+  expect(text()).toContain("Waiting for the storyboard and the voice");
+  expect(text()).toContain("once the storyboard and the voice are approved.");
 });
 
 test("the voice is played, sped up, looped and moved by keys and words", async () => {
@@ -970,7 +989,7 @@ test("the voice is played, sped up, looped and moved by keys and words", async (
 });
 
 test("the owner picks who speaks the video: before its voice, while it is spoken and after a take (FR-VO-11)", async () => {
-  const id = await atStoryboard("Who speaks");
+  const id = await atScript("Who speaks");
   const spoken = async () =>
     ((await latest(id, "voice")).input as VoiceInput).voice;
   const foot = () => document.querySelector(".rail-foot")?.textContent ?? "";
@@ -997,11 +1016,14 @@ test("the owner picks who speaks the video: before its voice, while it is spoken
   expect(dialog()).toBeNull();
   expect(foot()).toContain("VoiceBella (AI voice)");
 
-  // While it is spoken: that take is dropped.
-  await approve(id, "storyboard");
+  // While it is spoken: that take is dropped. The storyboard is made beside it.
+  await approve(id, "script");
   expect(await spoken()).toEqual(asLibraryConfig("af_bella"));
   await cleanup();
   await render(api, `/videos/${id}`);
+  await until(() => expect(stage()).toContain("Storyboardv1Running"));
+  await cleanup();
+  await render(api, `/videos/${id}?step=voice`);
   await until(() => expect(stage()).toContain("Voicev1Running"));
   await until(() => expect(button("Change the voice")).toBeTruthy());
   await click(button("Change the voice"));
@@ -1490,7 +1512,12 @@ test("the owner comments on a moment of the preview, and the next storyboard get
   const plan = fixture("storyboard/plan");
   plan.plan.channelId = channelId;
   await work((await latest(id, "storyboard")).id, plan);
-  await take(id);
+  // The voice does not use the storyboard: the same take stays approved.
+  await approve(id, "storyboard");
+  expect(await latest(id, "voice")).toMatchObject({
+    version: 1,
+    status: "approved",
+  });
   await previewed(id);
   await cleanup();
   await render(api, `/videos/${id}`);

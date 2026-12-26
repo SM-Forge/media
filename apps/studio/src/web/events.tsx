@@ -19,6 +19,7 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   attempt_failed: "warning",
   gate_opened: "eye",
   step_auto_approved: "check",
+  step_kept: "check",
   step_approved: "check",
   step_cancelled: "stop",
   step_failed: "alert",
@@ -104,6 +105,8 @@ export function sentence(e: StudioEvent): string {
       return `The ${step} is waiting for you`;
     case "step_auto_approved":
       return `The ${step} passed its gate by itself`;
+    case "step_kept":
+      return `The ${step} was kept: nothing it uses changed`;
     case "step_approved":
       return `You approved the ${step}`;
     case "step_edited":

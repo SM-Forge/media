@@ -296,6 +296,8 @@ export const step = pgTable(
     comment: text("comment"),
     rationale: text("rationale"),
     stale: boolean("stale").notNull().default(false),
+    /** A stale version that was approved: kept if nothing it uses changed (FR-PL-6). */
+    keepable: boolean("keepable").notNull().default(false),
     /** Why the last attempt failed; cleared when a result is accepted. */
     failure: jsonb("failure").$type<StepFailure>(),
     createdAt: createdAt(),

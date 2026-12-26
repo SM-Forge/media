@@ -100,8 +100,10 @@ for it where §6 says so; do not build for it.
 
 ### 3.3 Pipeline — Release v1
 
-- **FR-PL-1** MUST: run these steps in this fixed order: `topic`, `research`,
-  `script`, `storyboard`, `voice`, `preview`, `final`, `publish_pack`.
+- **FR-PL-1** MUST: start a step once every step it needs is approved. The steps
+  are `topic`, `research`, `script`, then `storyboard` and `voice`, which both
+  need only the script, then `preview`, which needs both, `final` and
+  `publish_pack`.
 - **FR-PL-2** MUST: store each step's output as an immutable **version**.
   Regenerating a step creates a new version. Older versions are kept until
   their asset TTL expires (TRD §9).
@@ -118,8 +120,10 @@ for it where §6 says so; do not build for it.
   `globalAuto ? auto : (step override ?? channel default ?? manual)`.
 - **FR-PL-5** MUST: in global auto, run every step through `publish_pack` with
   no gate.
-- **FR-PL-6** MUST: when step N gets a new approved version, mark every step
-  after N as `stale`. Stale steps re-run; in auto mode they re-run on their own.
+- **FR-PL-6** MUST: when a step gets a new approved version, redo only the later
+  steps that use something that changed. The rest keeps its version, an edit by
+  hand included. In auto mode they are redone on their own. A step that was never
+  approved, or that has a comment it has not read, is redone.
   A step that is retried or regenerated uses the channel's settings as they are
   then, and keeps what the owner asked for. Finished videos do not change.
 - **FR-PL-7** MUST: when the owner opens a gate in manual mode, show the

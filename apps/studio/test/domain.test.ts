@@ -10,11 +10,13 @@ import { describe, expect, test } from "vitest";
 import {
   InvalidTransitionError,
   currentStep,
-  downstreamOf,
+  canMove,
   hasJob,
   jobPriority,
   needsJob,
-  nextStep,
+  STEP_NEEDS,
+  stepsAfter,
+  stepsBefore,
   retryDecision,
   transition,
   type StepEvent,
@@ -73,17 +75,43 @@ describe("FR-PL-4 effective mode, every combination", () => {
 });
 
 describe("pipeline order (FR-PL-1)", () => {
-  test("next and downstream steps", () => {
-    expect(nextStep("topic")).toBe("research");
-    expect(nextStep("preview")).toBe("final");
-    expect(nextStep("publish_pack")).toBeNull();
-    expect(downstreamOf("storyboard")).toEqual([
-      "voice",
+  test("what each step needs, directly or not, and what needs it", () => {
+    expect(stepsBefore("topic")).toEqual([]);
+    expect(stepsBefore("voice")).toEqual(["topic", "research", "script"]);
+    expect(stepsBefore("publish_pack")).toEqual(STEP_KINDS.slice(0, -1));
+    // A new storyboard does not touch the voice, nor a new voice the storyboard.
+    expect(stepsAfter("storyboard")).toEqual([
       "preview",
       "final",
       "publish_pack",
     ]);
-    expect(downstreamOf("publish_pack")).toEqual([]);
+    expect(stepsAfter("voice")).toEqual(["preview", "final", "publish_pack"]);
+    expect(stepsAfter("script")).toEqual(STEP_KINDS.slice(3));
+    expect(stepsAfter("publish_pack")).toEqual([]);
+  });
+  test("every step comes after all it needs, so one pass in order is enough", () => {
+    for (const kind of STEP_KINDS)
+      for (const k of STEP_NEEDS[kind])
+        expect(STEP_KINDS.indexOf(k)).toBeLessThan(STEP_KINDS.indexOf(kind));
+  });
+  test("a video can move when a step that is missing or stale has all it needs, or all is approved", () => {
+    const video = (over: Partial<Record<StepKind, StepStatus | null>>) =>
+      STEP_KINDS.flatMap((kind) => {
+        const status = kind in over ? over[kind] : "approved";
+        return status ? [{ kind, version: 1, status }] : [];
+      });
+    const last = { preview: null, final: null, publish_pack: null };
+    expect(canMove(video({}))).toBe(true);
+    expect(canMove(video({ publish_pack: "waiting_owner" }))).toBe(false);
+    expect(canMove(video({ ...last }))).toBe(true);
+    expect(canMove(video({ ...last, voice: "running" }))).toBe(false);
+    expect(
+      canMove(video({ ...last, storyboard: "running", voice: null })),
+    ).toBe(true);
+    expect(
+      canMove(video({ storyboard: "waiting_owner", voice: "stale" })),
+    ).toBe(true);
+    expect(canMove(video({ script: "running", voice: "stale" }))).toBe(false);
   });
   test("the topic is a gate with no job; every other step has one", () => {
     const withJob = STEP_KINDS.filter(hasJob);
@@ -147,6 +175,7 @@ describe("step state machine (TRD §6), every status × event", () => {
     { type: "retry" },
     { type: "upstream_approved" },
     { type: "rerun" },
+    { type: "unchanged" },
   ];
   const key = (e: StepEvent) =>
     "mode" in e
@@ -188,12 +217,14 @@ describe("step state machine (TRD §6), every status × event", () => {
       upstream_approved: { to: "stale" },
     },
     approved: {
-      upstream_approved: { to: "stale" },
+      upstream_approved: { to: "stale", keepable: true },
       // FR-PL-6: the owner revises an approved step.
       edit: { to: "approved", saveEditAsVersion: true, staleDownstream: true },
       regenerate: { to: "pending", newVersion: true },
     },
     stale: {
+      // FR-PL-6: nothing it uses changed. Not a new version: nothing after it goes stale.
+      unchanged: { to: "approved" },
       rerun: { to: "pending", newVersion: true },
       upstream_approved: { to: "stale" },
     },
@@ -246,6 +277,27 @@ describe("FR-UI-3 the step a video is at", () => {
     expect(
       currentStep([s("topic", 1, "approved"), s("research", 1, "failed")]),
     ).toEqual(s("research", 1, "failed"));
+  });
+  test("with two steps open at once, the one that waits for the owner", () => {
+    const at = (
+      storyboard: StepStatus,
+      voice: StepStatus,
+      script: StepStatus = "approved",
+    ) =>
+      currentStep([
+        s("topic", 1, "approved"),
+        s("research", 1, "approved"),
+        s("script", 1, script),
+        s("storyboard", 1, storyboard),
+        s("voice", 1, voice),
+      ])!.kind;
+    expect(at("running", "waiting_owner")).toBe("voice");
+    expect(at("running", "failed")).toBe("voice");
+    expect(at("running", "running")).toBe("storyboard");
+    expect(at("waiting_owner", "waiting_owner")).toBe("storyboard");
+    expect(at("approved", "paused_usage_limit")).toBe("voice");
+    // The script is made again: what waits after it may go stale.
+    expect(at("approved", "waiting_owner", "running")).toBe("script");
   });
   test("the last one when all are approved; none for no steps", () => {
     expect(

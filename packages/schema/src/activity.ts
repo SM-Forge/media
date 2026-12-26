@@ -182,6 +182,7 @@ export const EventType = z.enum([
   "attempt_failed",
   "gate_opened",
   "step_auto_approved",
+  "step_kept",
   "step_approved",
   "step_edited",
   "step_regenerated",

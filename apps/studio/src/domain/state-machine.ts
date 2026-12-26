@@ -25,6 +25,8 @@ export type StepEvent =
   | { type: "retry" }
   /** A step upstream got a new approved version (FR-PL-6). */
   | { type: "upstream_approved" }
+  /** The pipeline reaches a stale step that was approved, and nothing it uses changed (FR-PL-6). */
+  | { type: "unchanged" }
   /** A stale step is re-run when the pipeline reaches it again; in manual mode its new version stops at the gate. */
   | { type: "rerun" };
 
@@ -40,7 +42,9 @@ export interface Transition {
   requeue?: true;
   /** End the video with status `rejected`. */
   rejectVideo?: true;
-  /** Mark every later step stale (FR-PL-6). */
+  /** The version was approved: it may be kept once the pipeline reaches it again (FR-PL-6). */
+  keepable?: true;
+  /** Mark the steps that need this one stale (FR-PL-6). */
   staleDownstream?: true;
 }
 
@@ -111,9 +115,10 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
       if (event.type === "upstream_approved") return { to: "stale" };
       break;
     case "approved":
-      if (event.type === "upstream_approved") return { to: "stale" };
+      if (event.type === "upstream_approved")
+        return { to: "stale", keepable: true };
       // FR-PL-6: the owner revises an approved step; its new approved
-      // version makes every later step stale.
+      // version makes the steps that need it stale.
       if (event.type === "edit")
         return {
           to: "approved",
@@ -124,6 +129,8 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
         return { to: "pending", newVersion: true };
       break;
     case "stale":
+      // Not a new version: the steps after it are compared on their own.
+      if (event.type === "unchanged") return { to: "approved" };
       if (event.type === "rerun") return { to: "pending", newVersion: true };
       if (event.type === "upstream_approved") return { to: "stale" };
       break;

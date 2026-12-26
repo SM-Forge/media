@@ -523,7 +523,7 @@ Every scene exports:
 | `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `voice jsonb null` and `voice_version_id null` (a voice of its own, FR-VO-11), `created_at`                                                                                                                                                      |
 | `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                                                                                  |
 | `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted)                                                                                                                                                                                                                                     |
-| `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`. Unique on `(video_id, kind, version)`                                                                                                                                                                                                                            |
+| `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `comment`, `rationale`, `stale bool`, `keepable bool` (stale, and approved before that: §6). Unique on `(video_id, kind, version)`                                                                                                                                                                     |
 | `asset`             | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                                                                           |
 | `voice`             | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                                                                                      |
 | `voice_version`     | `id`, `voice_id`, `version`, `config jsonb` (a `VoiceConfig`; never changed). Unique on `(voice_id, version)`                                                                                                                                                                                                                                                                        |
@@ -570,27 +570,68 @@ Every scene exports:
 
 ## 6. Step state machine (`apps/studio/src/domain`)
 
-| From                            | Event                                        | To                           |
-| ------------------------------- | -------------------------------------------- | ---------------------------- |
-| `pending`                       | queued                                       | `running`                    |
-| `running`                       | complete, effective mode `manual`            | `waiting_owner`              |
-| `running`                       | complete, effective mode `auto`              | `approved`                   |
-| `running`                       | fail after retries                           | `failed`                     |
-| `running`                       | all agents limited                           | `paused_usage_limit`         |
-| `paused_usage_limit`            | resetsAt reached                             | `running`                    |
-| `running`, `paused_usage_limit` | owner cancels                                | `failed`, reason `cancelled` |
-| `waiting_owner`                 | approve or edit                              | `approved`                   |
-| `waiting_owner`                 | regenerate                                   | `pending` (new version)      |
-| `waiting_owner`                 | reject                                       | video becomes `rejected`     |
-| `failed`                        | owner retries                                | `pending`                    |
-| `failed`                        | reject (the owner discards the video)        | video becomes `rejected`     |
-| `approved`                      | an upstream step gets a new approved version | `stale`, then `pending`      |
-| `approved`                      | owner revises: edit (video in progress)      | `approved` (new version)     |
-| `approved`                      | owner revises: regenerate                    | `pending` (new version)      |
+| From                            | Event                                       | To                           |
+| ------------------------------- | ------------------------------------------- | ---------------------------- |
+| `pending`                       | queued                                      | `running`                    |
+| `running`                       | complete, effective mode `manual`           | `waiting_owner`              |
+| `running`                       | complete, effective mode `auto`             | `approved`                   |
+| `running`                       | fail after retries                          | `failed`                     |
+| `running`                       | all agents limited                          | `paused_usage_limit`         |
+| `paused_usage_limit`            | resetsAt reached                            | `running`                    |
+| `running`, `paused_usage_limit` | owner cancels                               | `failed`, reason `cancelled` |
+| `waiting_owner`                 | approve or edit                             | `approved`                   |
+| `waiting_owner`                 | regenerate                                  | `pending` (new version)      |
+| `waiting_owner`                 | reject                                      | video becomes `rejected`     |
+| `failed`                        | owner retries                               | `pending`                    |
+| `failed`                        | reject (the owner discards the video)       | video becomes `rejected`     |
+| `approved`                      | a step it needs gets a new approved version | `stale`                      |
+| `stale`, was approved           | reached again, nothing it uses changed      | `approved` (same version)    |
+| `stale`                         | reached again, any other case               | `pending` (new version)      |
+| `approved`                      | owner revises: edit (video in progress)     | `approved` (new version)     |
+| `approved`                      | owner revises: regenerate                   | `pending` (new version)      |
 
 - Revising an approved step is how a step gets a new approved version once
-  later steps exist (FR-PL-6). A stale step re-runs when the pipeline reaches
-  it again; in manual mode its new version stops at its gate.
+  later steps exist (FR-PL-6). The steps that need it, directly or not, go
+  stale; a job that runs for one of them is for nothing.
+- **What each step needs and uses (ADR-M16, V12-54).** `STEP_NEEDS`
+  (`packages/schema/src/step-order.ts`, as the pages show it too) and `STEP_USES`
+  (`src/domain/uses.ts`):
+
+  | Step           | Needs approved        | Uses, of the steps before it                            |
+  | -------------- | --------------------- | ------------------------------------------------------- |
+  | `research`     | `topic`               | title, topic                                            |
+  | `script`       | `research`            | title, the brief                                        |
+  | `storyboard`   | `script`              | script; pictures, facts and their sources of the brief  |
+  | `voice`        | `script`              | the spoken text, its beats; its lines, if it reads them |
+  | `preview`      | `storyboard`, `voice` | title, plan, script, voice, pictures                    |
+  | `final`        | `preview`             | plan, script, voice, pictures, sounds heard             |
+  | `publish_pack` | `final`               | title, script, sound credits                            |
+
+- **`PipelineService.advance`** goes through the steps in order, and starts each
+  one that has all it needs approved, those steps' own needs included: nothing
+  starts from a step while an earlier one is made again. The storyboard and the
+  voice can so be active together. The lock on the video makes two approvals at
+  one moment start the preview once.
+- **A stale step is kept** (`approved` again, same version, no job, no gate, a
+  `step_kept` event) when all of this holds; else it is made again, and in manual
+  mode stops at its gate:
+  - it was approved when it went stale (`keepable`);
+  - its input's used parts equal those of the input it would get now. The
+    channel's settings, version numbers, comments and the memory of other videos
+    are not compared; a part an older input lacks is a difference;
+  - its output fits today's schema, and its files last another day (TRD §9);
+  - its agent reads comments and has none open that this version was not given.
+    An edit by hand counts as the answer to those that were there before it;
+  - for the voice, the owner chose no other one while it was stale.
+
+  An edit by hand keeps the input of the version it was made from, so it is
+  compared, and kept, as any other version.
+
+- A new storyboard leaves the voice approved. When the take's file was deleted
+  meanwhile, `advance` has it spoken again before a preview reads it.
+- A video shown at one step (lists, inbox, its own page) shows the one that waits
+  for the owner before the one that runs (`currentStep`). Rejecting a video stops
+  the other step's job.
 - A video can have its own mode for a step (`video.modes`). It can be set
   before the step starts and holds for all its versions; it does not pass a
   gate that is already open.
@@ -601,7 +642,7 @@ Every scene exports:
   `storyboard` or `preview` gets every open comment in its input's `comment`, each with its
   time, the scene and the words there, then the version to change
   (`revisionComment`). With one open, the owner's own comment may be empty. When
-  a stale step re-runs, it gets them too, without its old version. They stay
+  a stale step is made again, it gets them too, without its old version. They stay
   open until the owner resolves them. The other steps do not read them: they
   have no agent, or, like the publish pack, do not change the video.
 - Mode resolution: see PRD FR-PL-4. Implement it as a pure function and test it
@@ -639,13 +680,14 @@ Every scene exports:
   every 5 minutes, for what an older Studio or a lost job left behind. In each
   video in progress it sends the job of a `pending`, `running` or
   `paused_usage_limit` step that has none (a pause at its `retryAt`), and starts
-  the next step where the video stands at an approved or a stale one. A job that
+  every step that could start and did not (`canMove`): the voice of a video that
+  an older Studio left at its storyboard is one. A job that
   waits, is with a worker, waits for a retry, or used up its retries and is not
   noted yet (`media-jobs-failed`) counts as one. It leaves alone the gates, the
   failed and cancelled steps, and archived and sample channels. It looks at one
   video at a time, with the video locked, and passes by one that is locked: two
   passes start nothing twice. Each repair is a line in the log. A `pending` step
-  gets its input built anew, once every step before it is approved.
+  gets its input built anew, once every step it needs is approved.
 - The input of a retry or a `regenerate` is built anew, from the video and the
   channel as they are now and the same approved steps (V12-34). A retry keeps
   the `comment` of the version before.
@@ -1228,6 +1270,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M9  | Local-first stage on the owner's Mac (not production-identical, on purpose); production when 24/7 auto mode is needed                                                                                                           | Accepted: [0009](adr/0009-local-first-stage.md)                         |
 | ADR-M10 | The storyboard job outputs a plan (scenes, sections, durations, props); timings and captions come from the voice, and the Storyboard (§4.3) is composed at preview                                                              | Proposed: [0010](adr/0010-storyboard-plan-before-voice.md)              |
 | ADR-M15 | The preview is a job: the worker places the sound effects, the browser plays them, and the final mixes the same files itself                                                                                                    | Accepted: [0015](adr/0015-sounds-are-placed-at-the-preview.md) (V12-31) |
+| ADR-M16 | Steps depend on what they use: the storyboard and the voice both follow the script, and a new version redoes only the later steps that use what changed                                                                         | Accepted (V12-54, `docs/adr/0016-steps-depend-on-what-they-use.md`)     |
 
 ## 14. Testing requirements
 

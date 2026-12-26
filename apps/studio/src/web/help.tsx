@@ -81,7 +81,7 @@ const WORDS: [string, string][] = [
   ],
   [
     "Stale",
-    "An earlier step changed, so this one no longer fits. It is made again on its own.",
+    "An earlier step changed. This one is made again on its own if it uses what changed; if not, it is kept.",
   ],
   [
     "STYLE.md",
