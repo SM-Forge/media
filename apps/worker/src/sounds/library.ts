@@ -59,6 +59,8 @@ export interface Cut {
   at: number;
   shape: SoundShape;
   maxMs: number;
+  /** When the closing sound reaches its peak, from the start of the cut. */
+  peakMs?: number;
 }
 const Made = z.record(
   z.string(),

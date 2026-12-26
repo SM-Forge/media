@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  CLOSING_SOUND,
   SOUND_LEVELS,
   type PlacedSound,
   type PreviewInput,
@@ -11,6 +12,11 @@ import {
 import { runAgent, type RunKind, type Runners } from "../agent.js";
 import type { JobContext } from "../handlers.js";
 import { choicePrompt, codeOf, momentsPrompt } from "../prompts/sounds.js";
+import {
+  CLOSING_GAIN_DB,
+  closingWindow,
+  type ClosingWindow,
+} from "./closing.js";
 import type { Candidate, Cut, SoundLibrary } from "./library.js";
 import {
   ChoiceAnswer,
@@ -20,7 +26,7 @@ import {
   secondSearch,
   type Moment,
 } from "./moments.js";
-import { movements, pickMovements } from "./movement.js";
+import { APART_MS, movements, pickMovements } from "./movement.js";
 import { onlineSounds, type OnlineTools } from "./online.js";
 
 /** Per run. */
@@ -75,6 +81,7 @@ async function momentSounds(
   input: PreviewInput,
   storyboard: Storyboard,
   ctx: JobContext,
+  closing: ClosingWindow | undefined,
   online?: OnlineTools,
 ): Promise<Wanted[]> {
   const ask = <T extends MomentsAnswer | ChoiceAnswer>(
@@ -91,10 +98,10 @@ async function momentSounds(
     });
   const asked = await ask(
     "sounds",
-    momentsPrompt(input, storyboard, mostMoments(storyboard)),
+    momentsPrompt(input, storyboard, mostMoments(storyboard), closing),
     MomentsAnswer,
   );
-  const moments = readMoments(asked.output, storyboard);
+  const moments = readMoments(asked.output, storyboard, closing);
   if (moments.length === 0) return [];
   ctx.report({ phase: "listening" });
   const chosen: Chosen = new Map();
@@ -105,6 +112,11 @@ async function momentSounds(
       without,
       kept: input.kept.map((k) => k.sound),
     });
+    const breath = among.find((m) => m.id === CLOSING_SOUND);
+    if (breath)
+      found[breath.id] = (found[breath.id] ?? []).filter(
+        (c) => c.seconds - c.at >= breath.seconds,
+      );
     if (again && online) {
       const more = await onlineSounds(
         online,
@@ -125,21 +137,28 @@ async function momentSounds(
         downloaded.push(...(more[id] ?? []).map((m) => m.sound));
       }
     }
+    const offered = among.filter(
+      (m) => m.id !== CLOSING_SOUND || (found[m.id]?.length ?? 0) > 0,
+    );
+    if (offered.length === 0) return { choices: [] };
     const { output } = await ask(
       "sound choice",
-      choicePrompt(among, found, { again, kept: input.kept }),
+      choicePrompt(offered, found, { again, kept: input.kept }),
       ChoiceAnswer,
     );
     for (const [id, choice] of chosenFor(
-      among,
+      offered,
       found,
       output,
-      [...chosen.values()].map((c) => c.candidates[0]!.sound),
+      [...chosen].flatMap(([id, c]) =>
+        id === CLOSING_SOUND ? [] : [c.candidates[0]!.sound],
+      ),
     ))
       chosen.set(id, choice);
     return output;
   };
-  const others = secondSearch(moments, await choose(moments, false));
+  const ordinary = moments.filter((m) => m.id !== CLOSING_SOUND);
+  const others = secondSearch(ordinary, await choose(moments, false));
   if (others.length > 0) await choose(others, true);
   if (downloaded.length > 0) {
     const used = [...chosen.values()].flatMap((c) =>
@@ -149,10 +168,10 @@ async function momentSounds(
       unused: downloaded.filter((s) => !used.includes(s)),
     });
   }
-  return moments.flatMap((m, i): Wanted[] => {
+  const placed = ordinary.flatMap((m, i): Wanted[] => {
     const choice = chosen.get(m.id);
     if (!choice) return [];
-    const until = (moments[i + 1]?.atMs ?? Infinity) - m.atMs + TAIL_MS;
+    const until = (ordinary[i + 1]?.atMs ?? Infinity) - m.atMs + TAIL_MS;
     return [
       {
         id: m.id,
@@ -174,6 +193,48 @@ async function momentSounds(
       },
     ];
   });
+  const breath = moments.find((m) => m.id === CLOSING_SOUND);
+  const choice = chosen.get(CLOSING_SOUND);
+  if (!closing || !breath || !choice) return placed;
+  const { start, before, ending, peak, end } = closing;
+  const length = ({ candidate, cut }: Wanted["from"][number]) =>
+    Math.min(cut.maxMs, (candidate.seconds - cut.at) * 1000);
+  const running = placed.find(
+    (m) =>
+      m.goesOn && m.atMs <= before && m.atMs + length(m.from[0]!) >= ending,
+  );
+  if (running) return placed;
+  const recordings = choice.candidates.filter((candidate) =>
+    placed.every((m) => m.from[0]!.candidate.sound !== candidate.sound),
+  );
+  if (recordings.length === 0) return placed;
+  const apart = placed.filter(
+    (m) =>
+      m.atMs >= end + APART_MS ||
+      m.atMs + Math.max(...m.from.map(length)) + TAIL_MS <= start,
+  );
+  return [
+    ...apart,
+    {
+      id: CLOSING_SOUND,
+      by: "moment",
+      atMs: start,
+      hear: breath.hear,
+      why: breath.why || choice.why,
+      gainDb: CLOSING_GAIN_DB,
+      goesOn: true,
+      from: recordings.map((candidate) => ({
+        candidate,
+        cut: {
+          sound: candidate.sound,
+          at: candidate.at,
+          shape: "stretch",
+          maxMs: end - start,
+          peakMs: peak - start,
+        },
+      })),
+    },
+  ];
 }
 
 /** What was found online stays only when the owner approved it; meanwhile, only what a preview uses. */
@@ -261,17 +322,20 @@ export async function placeSounds(
   online?: OnlineTools,
 ): Promise<{ sounds: PlacedSound[]; assetIds: string[] }> {
   await settle(library, input);
+  const closing = closingWindow(input);
   const moments = await momentSounds(
     runners,
     library,
     input,
     storyboard,
     ctx,
+    closing,
     online,
   );
   const moves = movements(
     storyboard,
     moments.map((m) => m.atMs),
+    moments.some((m) => m.id === CLOSING_SOUND) ? closing : undefined,
   );
   const small = moves.length === 0 ? [] : await movementSounds(moves);
   return made(library, [...moments, ...small], jobId, ctx);

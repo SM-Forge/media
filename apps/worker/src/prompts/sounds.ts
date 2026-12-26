@@ -1,8 +1,10 @@
 import {
+  CLOSING_SOUND,
   SOUND_LEVELS,
   type PreviewInput,
   type Storyboard,
 } from "@media/schema";
+import type { ClosingWindow } from "../sounds/closing.js";
 import type { Candidate } from "../sounds/library.js";
 import type { Moment } from "../sounds/moments.js";
 
@@ -48,6 +50,7 @@ export function momentsPrompt(
   input: PreviewInput,
   storyboard: Storyboard,
   most: number,
+  closing?: ClosingWindow,
 ): string {
   const pictures = new Map(input.visuals.map((v) => [v.assetId, v.shows]));
   const sober = storyboard.sober ?? false;
@@ -81,6 +84,10 @@ export function momentsPrompt(
   if (sober)
     lines.push(
       "- This video is about a death or a disaster. The sounds are those of places, machines and things, real and held back, like in a good documentary: they make it true, they do not dramatise it. Never the sound of people being hurt, never a hit made for films.",
+    );
+  if (closing)
+    lines.push(
+      `- One extra moment may carry the breath just before the closing words, from ${seconds(closing.start)} to ${seconds(closing.end)} s. Use scene "${CLOSING_SOUND}", on null, shape "stretch", and level "quiet". It does not count towards the limit. Ask for a soft, continuous sound specific to this video's subject or place, without a hit, music or any voices. Leave it out if nothing fits the subject or tone, or if a sound already runs through the breath. Keep the other moments clear of this interval.`,
     );
   const styleMd = input.styleMd.trim();
   if (styleMd)
@@ -160,6 +167,10 @@ export function choicePrompt(
     "- `why`: a few plain words for the owner: what is heard, or why it stays silent.",
     "",
   ];
+  if (moments.some((m) => m.id === CLOSING_SOUND))
+    lines.push(
+      "For closing-breath, choose only a soft continuous recording of this video's subject or place, with no attack, music or voices. If no recording fits, leave sounds empty and instead null.",
+    );
   for (const m of moments) {
     lines.push(
       `## ${m.id}: ${m.hear} (${m.shape === "hit" ? "one event" : "goes on"}, ${m.seconds} s). ${m.why}`,

@@ -152,11 +152,16 @@ describe("the ending turns to the viewer (V12-40)", () => {
     });
   });
 
-  test("a guessed take has the breath before it", () => {
-    const { words } = guessedTake(script("So, what about you?"));
-    const i = words.findIndex((w) => w.text === "So,");
-    expect(words[i]!.startMs - words[i - 1]!.startMs).toBeGreaterThan(1_560);
-  });
+  test.each(["quick", "normal", "long", "hold", "rest"] as const)(
+    "a guessed take has half a second before the ending after %s",
+    (pause) => {
+      const withPause = script("So, what about you?");
+      withPause.sections[0]!.pauses = [pause];
+      const { words } = guessedTake(withPause);
+      const i = words.findIndex((w) => w.text === "So,");
+      expect(words[i]!.startMs - words[i - 1]!.endMs).toBe(500);
+    },
+  );
 });
 
 describe("Aiden, a directed library voice (V12-21)", () => {

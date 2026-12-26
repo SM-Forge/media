@@ -377,12 +377,13 @@ describe("speaking a take with a directed voice", () => {
     const rest = [{ ...four[0]!, pause: "rest" as const }, four[1]!];
     expect(heldMs(rest, 1)).toBe(1940);
     expect(askedGapMs(rest, 1.1)).toBe(2150);
-    // The breath before the ending is no slow speech either (V12-40).
-    const ending = [four[0]!, { ...four[1]!, closing: true as const }];
-    expect(pausesAfter(ending)).toEqual([1600, 0]);
-    expect(heldMs(ending, 1)).toBe(1340);
-    // A longer silence stays.
-    expect(pausesAfter([rest[0]!, ending[1]!])).toEqual([2200, 0]);
+    const closing = { ...four[1]!, closing: true as const };
+    for (const pause of ["quick", "normal", "long", "hold", "rest"] as const) {
+      const ending = [{ ...four[0]!, pause }, closing];
+      expect(pausesAfter(ending)).toEqual([385, 0]);
+      expect(heldMs(ending, 1)).toBe(125);
+      expect(askedGapMs(ending, 1.1)).toBe(500);
+    }
   });
 
   test("a text without moods is cut in lines; its own speed wins", async () => {

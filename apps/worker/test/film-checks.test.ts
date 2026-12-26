@@ -243,6 +243,28 @@ describe("the sound", () => {
     ]);
   });
 
+  test("a closing swell stays under speech, but a louder recording can cover it (V12-56)", () => {
+    const captions = [
+      { text: "Story.", startMs: 2000, endMs: 2300, highlight: false },
+      { text: "Ending.", startMs: 2800, endMs: 3100, highlight: false },
+    ];
+    const voice = tone(5, (s) =>
+      (s >= 2 && s < 2.3) || (s >= 2.8 && s < 3.1) ? 0.1 : 0,
+    );
+    const closing = {
+      sound: { ...effect(1300, -17).sound, durationMs: 2900, goesOn: true },
+      samples: tone(2.9, (s) => 0.45 * Math.sin((Math.PI * s) / 2.9) ** 1.2),
+    };
+    expect(soundFindings({ voice, effects: [closing] }, captions)).toEqual([]);
+    const tooLoud = { ...closing, sound: { ...closing.sound, gainDb: 0 } };
+    expect(soundFindings({ voice, effects: [tooLoud] }, captions)).toEqual([
+      expect.objectContaining({
+        check: "sound",
+        what: expect.stringContaining("may cover it"),
+      }),
+    ]);
+  });
+
   test("a phrase much louder or quieter than the others", () => {
     const voice = (level: number) => ({
       voice: tone(8, (s) => (s >= 2 && s < 4 ? level : 0.1)),

@@ -1250,7 +1250,10 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
     );
     return {
       sounds: [
-        placedSound("m1", [door!, gate!, lid!], { hear: "a door shuts" }),
+        placedSound("closing-breath", [door!, gate!, lid!], {
+          hear: "a steadily humming fan",
+          goesOn: true,
+        }),
         placedSound("s1", [whip!], { by: "movement", hear: "It whips in" }),
         placedSound("s2", [slide!], {
           ...{ by: "movement", hear: "It slides up", atMs: 9_000 },
@@ -1264,25 +1267,29 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
     [...field<HTMLSelectElement>(`sound-${name}`).options].find(
       (o) => o.selected,
     )!.textContent;
-  expect(picked("m1")).toBe("Title of cc0-door");
+  expect(picked("closing-breath")).toBe("Title of cc0-door");
+  expect(text()).toContain("Sound before the closing words");
+  expect(text()).toContain("Without this sound, there is a short silence.");
   expect(button("Approve")).toBeTruthy();
 
   // Heard at once: it plays from just before the moment.
-  await type(field<HTMLSelectElement>("sound-m1"), "2");
-  expect(picked("m1")).toBe("Title of cc0-lid");
+  await type(field<HTMLSelectElement>("sound-closing-breath"), "2");
+  expect(picked("closing-breath")).toBe("Title of cc0-lid");
   await until(() => expect(time()).toMatch(/^0:0[2-9]/));
   expect(button("Approve with your sounds")).toBeTruthy();
-  await type(field<HTMLSelectElement>("sound-m1"), "0");
+  await type(field<HTMLSelectElement>("sound-closing-breath"), "0");
   expect(button("Approve")).toBeTruthy();
 
   // A banned one gives way to the next, and can be allowed again.
   await click(button("Never play again: Title of cc0-door"));
-  await until(() => expect(picked("m1")).toBe("Title of cc0-gate"));
-  expect(field<HTMLSelectElement>("sound-m1").options[0]!.disabled).toBe(true);
+  await until(() => expect(picked("closing-breath")).toBe("Title of cc0-gate"));
+  expect(
+    field<HTMLSelectElement>("sound-closing-breath").options[0]!.disabled,
+  ).toBe(true);
   await click(button("Allow again: Title of cc0-door"));
-  await until(() => expect(picked("m1")).toBe("Title of cc0-door"));
+  await until(() => expect(picked("closing-breath")).toBe("Title of cc0-door"));
   await click(button("Never play again: Title of cc0-door"));
-  await until(() => expect(picked("m1")).toBe("Title of cc0-gate"));
+  await until(() => expect(picked("closing-breath")).toBe("Title of cc0-gate"));
 
   // The small ones, all at once.
   await click(button("Silence them all"));
@@ -1299,7 +1306,7 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
       sounds: { id: string; chosen: number | null }[];
     };
     expect(sounds.map((s) => [s.id, s.chosen])).toEqual([
-      ["m1", 1],
+      ["closing-breath", 1],
       ["s1", 0],
       ["s2", null],
     ]);
@@ -1309,19 +1316,43 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
   const { input } = await latest(id, "final");
   expect((input as { sounds: object[] }).sounds).toHaveLength(2);
 
-  // Once approved it stays as it is, and can still be changed.
+  await work((await latest(id, "final")).id, null, async (job) => {
+    const assetId = await upload(
+      job,
+      "final",
+      "video/mp4",
+      Buffer.from("....ftyp"),
+    );
+    return {
+      output: {
+        videoAssetId: assetId,
+        durationMs: 42_176,
+        integratedLufs: -14,
+        truePeakDb: -1.4,
+      },
+      assetIds: [assetId],
+    };
+  });
+
+  // Even after the MP4 exists, a new preview edit can render it again.
   await cleanup();
   await render(api, `/videos/${id}?step=preview`);
   await until(() => expect(text()).toContain("2 small movement sounds"));
   expect(button("Use these sounds")).toBeFalsy();
-  await type(field<HTMLSelectElement>("sound-m1"), "silent");
-  expect(button("Use these sounds")).toBeTruthy();
+  await type(field<HTMLSelectElement>("sound-closing-breath"), "silent");
+  await click(button("Use these sounds"));
+  await until(async () => {
+    const next = await latest(id, "final");
+    expect(next.version).toBe(2);
+    expect((next.input as { sounds: object[] }).sounds).toHaveLength(1);
+    expect((await latest(id, "voice")).version).toBe(1);
+  });
 
   // The version from before is to look at: nothing to pick.
   await cleanup();
   await render(api, `/videos/${id}?step=preview&v=1`);
   await until(() => expect(text()).toContain("Title of cc0-door"));
-  expect(document.querySelector('[name="sound-m1"]')).toBeNull();
+  expect(document.querySelector('[name="sound-closing-breath"]')).toBeNull();
 }, 30_000);
 
 test("the preview shows the research's own picture, from the store, with its source (FR-SB-5)", async () => {

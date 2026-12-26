@@ -1,6 +1,7 @@
 import { cueTime } from "@media/scenes";
-import { SoundLevel, type Storyboard } from "@media/schema";
+import { CLOSING_SOUND, SoundLevel, type Storyboard } from "@media/schema";
 import { z } from "zod";
+import type { ClosingWindow } from "./closing.js";
 import { APART_MS } from "./movement.js";
 
 // What the agents answer when they place sounds (FR-SD-1), and how the worker
@@ -92,6 +93,7 @@ const SOBER = {
 export function readMoments(
   answer: MomentsAnswer,
   storyboard: Storyboard,
+  closing?: ClosingWindow,
 ): Moment[] {
   const { scenes, captions, audio, sober } = storyboard;
   const placed = answer.moments.flatMap((m) => {
@@ -134,9 +136,29 @@ export function readMoments(
         : m.level;
     kept.push({ ...m, level });
   }
-  return kept
+  const ordinary = kept
     .sort((a, b) => a.atMs - b.atMs)
     .map((m, i) => ({ id: `m${i + 1}`, ...m }));
+  const breath =
+    closing &&
+    answer.moments.find(
+      (m) =>
+        m.scene === CLOSING_SOUND && m.shape === "stretch" && m.hear.trim(),
+    );
+  return breath && closing
+    ? [
+        ...ordinary,
+        {
+          id: CLOSING_SOUND,
+          atMs: closing.start,
+          ...inWords(breath),
+          shape: "stretch",
+          seconds: (closing.end - closing.start) / 1000,
+          level: "quiet",
+          why: breath.why.trim().slice(0, 400),
+        },
+      ]
+    : ordinary;
 }
 
 /** The moments nothing fits, in the other words the agent gave for them. */

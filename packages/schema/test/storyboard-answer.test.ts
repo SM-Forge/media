@@ -129,7 +129,8 @@ describe("the guessed take", () => {
     const take = guessedTake(input.script);
     expect(take.words).toHaveLength(29);
     take.words.reduce((end, w) => {
-      expect(w.startMs).toBe(end);
+      const breath = w.text === "Would" ? 500 : 0;
+      expect(w.startMs).toBe(end + breath);
       return w.endMs;
     }, 0);
     expect(take.durationMs).toBe(take.words.at(-1)!.endMs);
@@ -225,10 +226,12 @@ describe("what the agent writes", () => {
     a.scenes.splice(
       2,
       0,
+      say(1, "that morning", "chain@1", {}),
+      say(1, "and seven", "grid@1", {}, "light"),
       say(1, "seven people", "photo@1", {}),
       say(1, "people watched", "photo@1", {}, "light"),
     );
-    a.scenes.splice(4, 0, say(1, "watched", "grid@1", {}));
+    a.scenes.splice(6, 0, say(1, "watched", "grid@1", {}));
     expect(said(a).broken.join("\n")).toMatch(
       /there is no time for scene s\d .* before the next one: it needs at least 1\.0 s/,
     );
