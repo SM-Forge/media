@@ -7,10 +7,8 @@ import {
   safeZoneFor,
   scriptLines,
   speakingOf,
-  StoryboardOutput,
-  VoiceOutput,
+  STEP_OUTPUTS,
   ResearchBrief,
-  ScriptOutput,
   type ResearchInput,
   type ScriptInput,
   type StoryboardInput,
@@ -38,6 +36,24 @@ export interface InputContext {
 
 export type InputBuilder = (ctx: InputContext) => unknown;
 
+/** An approved step that this Studio cannot read: an older one saved it in another format. */
+export class OldFormatError extends Error {
+  constructor(readonly kind: StepKind) {
+    super(`the ${kind} is in the format of an older Studio`);
+    this.name = "OldFormatError";
+  }
+}
+
+/** The approved output of a step that a later one cannot do without. */
+function outputOf<K extends StepKind>(
+  kind: K,
+  approved: InputContext["approved"],
+) {
+  const output = STEP_OUTPUTS[kind].safeParse(approved[kind]?.output);
+  if (!output.success) throw new OldFormatError(kind);
+  return output.data as ReturnType<(typeof STEP_OUTPUTS)[K]["parse"]>;
+}
+
 /** TRD §7: the research job gets the topic, the channel's language and agent order. */
 export function researchInput({ video, channel }: InputContext): ResearchInput {
   return {
@@ -58,7 +74,7 @@ export function scriptInput({
   return {
     title: video.title,
     language: channel.language,
-    brief: ResearchBrief.parse(approved.research?.output),
+    brief: outputOf("research", approved),
     styleMd: channel.styleMd,
     ctaKeyword: channel.ctaKeyword,
     agentOrder: channel.agentOrder,
@@ -82,7 +98,7 @@ export function storyboardInput({
   return {
     channelId: video.channelId,
     language: channel.language,
-    script: ScriptOutput.parse(approved.script?.output),
+    script: outputOf("script", approved),
     styleMd: channel.styleMd,
     captionStyle: channel.brandKit.captionStyle,
     agentOrder: channel.agentOrder,
@@ -102,7 +118,7 @@ export function voiceInput({
   channel,
   approved,
 }: InputContext): VoiceInput {
-  const script = ScriptOutput.parse(approved.script?.output);
+  const script = outputOf("script", approved);
   const voice = video.voice ?? channel.voice;
   return {
     language: channel.language,
@@ -135,9 +151,9 @@ export function previewInput({
     storyboardStepVersion: approved.storyboard!.version,
     voiceStepVersion: approved.voice!.version,
     title: video.title,
-    plan: StoryboardOutput.parse(approved.storyboard?.output).plan,
-    script: ScriptOutput.parse(approved.script?.output),
-    voice: VoiceOutput.parse(approved.voice?.output),
+    plan: outputOf("storyboard", approved).plan,
+    script: outputOf("script", approved),
+    voice: outputOf("voice", approved),
     visuals: visualsOf(approved),
     styleMd: channel.styleMd,
     agentOrder: channel.agentOrder,
@@ -156,9 +172,9 @@ export function previewInput({
  */
 export function finalInput({ channel, approved }: InputContext): FinalInput {
   return {
-    plan: StoryboardOutput.parse(approved.storyboard?.output).plan,
-    script: ScriptOutput.parse(approved.script?.output),
-    voice: VoiceOutput.parse(approved.voice?.output),
+    plan: outputOf("storyboard", approved).plan,
+    script: outputOf("script", approved),
+    voice: outputOf("voice", approved),
     brandKit: channel.brandKit,
     avatar: channel.avatar?.look ?? null,
     presenter: channel.avatar?.presence === "always",
@@ -177,7 +193,7 @@ export function publishPackInput({
   channel,
   approved,
 }: InputContext): PublishPackInput {
-  const script = ScriptOutput.parse(approved.script?.output);
+  const script = outputOf("script", approved);
   return {
     language: channel.language,
     title: video.title,

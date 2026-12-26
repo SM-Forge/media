@@ -93,6 +93,33 @@ describe("StudioClient", () => {
     expect(err).toBeInstanceOf(StudioError);
     expect((err as StudioError).status).toBe(422);
   });
+  test.each([
+    [{ reportsAttempt: true }, { attempt: 2 }],
+    // A Studio from before refuses a completion with a field it does not know.
+    [{}, {}],
+  ])(
+    "names the attempt only to a Studio that says it takes it: %o",
+    async (said, sent) => {
+      const claimed = fakeFetch(200, { job, ...said });
+      const after = fakeFetch(200, { status: "ok" });
+      let impl = claimed.impl;
+      const client = new StudioClient("http://s", "t", (...args) =>
+        impl(...args),
+      );
+      await client.claim();
+      impl = after.impl;
+      await client.heartbeat(job.id, undefined, 2);
+      await client.complete(job.id, { output: {}, assetIds: [] }, 2);
+      await client.fail(job.id, { reason: "error", detail: "x" }, 2);
+      expect(
+        after.requests.map((r) => JSON.parse(r.init.body as string)),
+      ).toEqual([
+        sent,
+        { output: {}, assetIds: [], ...sent },
+        { reason: "error", detail: "x", ...sent },
+      ]);
+    },
+  );
   test("assets: create, then upload to the presigned URL", async () => {
     const created = { assetId: job.stepId, uploadUrl: "http://store/put" };
     expect(

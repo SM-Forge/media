@@ -67,6 +67,14 @@ describe("every agent job's answer format is one Codex takes", () => {
       "storyboard with a presenter",
       () => storyboardAnswerFor({ presenter: true }),
     ],
+    [
+      "storyboard with earlier drawings",
+      () => storyboardAnswerFor({ presenter: false, drawn: [] }),
+    ],
+    [
+      "storyboard with both",
+      () => storyboardAnswerFor({ presenter: true, drawn: [] }),
+    ],
     ["a drawing", () => Drawing],
     ["the moments to hear", () => MomentsAnswer],
     ["the sounds for them", () => ChoiceAnswer],

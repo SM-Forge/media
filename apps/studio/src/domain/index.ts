@@ -15,6 +15,7 @@ export {
 } from "./retry.js";
 export {
   InvalidTransitionError,
+  needsJob,
   transition,
   type StepEvent,
   type StepEventType,

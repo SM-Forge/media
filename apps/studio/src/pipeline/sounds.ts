@@ -67,21 +67,32 @@ export async function keepSounds(
   const sounds =
     PreviewOutput.safeParse(approved.preview?.output).data?.sounds ?? [];
   let added = 0;
-  for (const placed of sounds) {
-    const heard = playing(placed);
-    if (!heard || licenceProblem("sfx", heard.licence)) continue;
+  // Always in the same order: two videos that share sounds lock them alike.
+  const heardIn = sounds
+    .flatMap((placed) => {
+      const heard = playing(placed);
+      return heard ? [{ placed, heard }] : [];
+    })
+    .sort((a, b) => a.heard.sound.localeCompare(b.heard.sound));
+  for (const { placed, heard } of heardIn) {
+    if (licenceProblem("sfx", heard.licence)) continue;
     // A movement's sound was not asked for in words.
     const hear = placed.by === "moment" ? [placed.hear] : [];
+    // Another video may be adding the same one now: this waits for it, then reads it.
+    const { rowCount } = await tx
+      .insert(libraryItem)
+      .values(itemOf(heard, hear, false))
+      .onConflictDoNothing();
+    if (rowCount) {
+      added += 1;
+      continue;
+    }
     const [row] = await tx
       .select({ id: libraryItem.id, meta: libraryItem.meta })
       .from(libraryItem)
       .where(isSound(heard.sound))
       .for("update");
-    if (!row) {
-      await tx.insert(libraryItem).values(itemOf(heard, hear, false));
-      added += 1;
-      continue;
-    }
+    if (!row) continue; // The owner took it out at this very moment.
     const known = SoundMemory.safeParse(row.meta).data;
     // The owner's own item, or approved before with these words.
     if (!known || hear.every((h) => known.heardAs.includes(h))) continue;

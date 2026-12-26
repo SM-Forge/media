@@ -63,6 +63,7 @@ export class Worker {
     const job = await this.studio.claim(stop, {
       runtime: this.config.runtime,
       ...(this.config.commit && { commit: this.config.commit }),
+      keepsDrawings: true,
     });
     if (!job) return "idle";
     return this.execute(job);
@@ -77,7 +78,8 @@ export class Worker {
     const lost = new AbortController();
     const pulse = new Pulse(this.config.heartbeatMs, async (progress) => {
       try {
-        if (!(await this.studio.heartbeat(job.id, progress))) lost.abort();
+        const ours = await this.studio.heartbeat(job.id, progress, job.attempt);
+        if (!ours) lost.abort();
       } catch (error) {
         this.log("warn", "heartbeat failed", {
           ...fields,
@@ -101,7 +103,7 @@ export class Worker {
         studio: this.studio,
       });
       if (lost.signal.aborted) return this.abandoned(fields);
-      await this.studio.complete(job.id, result);
+      await this.studio.complete(job.id, result, job.attempt);
       this.log("info", "job completed", {
         ...fields,
         ms: Date.now() - started,
@@ -109,7 +111,7 @@ export class Worker {
       return "completed";
     } catch (error) {
       if (lost.signal.aborted) return this.abandoned(fields);
-      await this.studio.fail(job.id, failure(error));
+      await this.studio.fail(job.id, failure(error), job.attempt);
       this.log("warn", "job failed", {
         ...fields,
         ms: Date.now() - started,

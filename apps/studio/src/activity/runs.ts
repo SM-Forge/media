@@ -86,6 +86,8 @@ export async function runSeen(
   db: Db,
   jobId: string,
   progress: JobProgress | undefined,
+  /** A later attempt's run is not an earlier one's to write. */
+  attempt?: number,
 ): Promise<void> {
   const now = new Date();
   const [run] = await db
@@ -104,7 +106,12 @@ export async function runSeen(
         }),
       }),
     })
-    .where(eq(jobRun.jobId, jobId))
+    .where(
+      and(
+        eq(jobRun.jobId, jobId),
+        attempt === undefined ? undefined : eq(jobRun.attempt, attempt),
+      ),
+    )
     .returning({ workerId: jobRun.workerId });
   if (run)
     await db
@@ -281,8 +288,8 @@ export async function studioStatus(
 }
 
 /** When a paused step comes back: the usage-limit event says it. */
-async function resumesAt(
-  db: Db,
+export async function resumesAt(
+  db: Db | Tx,
   videoId: string,
   s: { kind: (typeof step.$inferSelect)["kind"]; version: number },
 ): Promise<string | null> {

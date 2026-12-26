@@ -11,6 +11,7 @@ import {
 } from "@media/schema";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { step, video } from "../db/schema.js";
+import { drawnBefore } from "./drawings.js";
 import { soundMemory } from "./sounds.js";
 import type { StepRow, Tx } from "./steps.js";
 
@@ -71,11 +72,9 @@ async function lastOutputs(
 /**
  * The input a job starts with. The memory of a script, a storyboard or a preview is read
  * now and not when the job was queued: those queued together must differ as well.
+ * So are the drawings a storyboard may keep, whichever way its new version was asked for.
  */
-export async function inputAtStart(
-  tx: Tx,
-  row: Pick<StepRow, "kind" | "videoId" | "input">,
-): Promise<unknown> {
+export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
   if (row.kind === "script") {
     const input = ScriptInput.safeParse(row.input).data;
     if (!input) return row.input;
@@ -94,7 +93,13 @@ export async function inputAtStart(
       const board = StoryboardOutput.safeParse(output).data;
       return board ? [looked(title, board)] : [];
     });
-    return { ...input, recent };
+    const drawn = await drawnBefore(tx, row);
+    // What an earlier attempt was given does not count.
+    return {
+      ...input,
+      recent,
+      drawn: drawn.length > 0 ? drawn : undefined,
+    };
   }
   if (row.kind === "preview") {
     const input = PreviewInput.safeParse(row.input).data;

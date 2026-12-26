@@ -83,6 +83,8 @@ export const WorkerInfo = z.object({
     .string()
     .regex(/^[0-9a-f]{7,40}$/)
     .optional(),
+  /** It takes the earlier drawings in a storyboard's input; one from before V12-52 would refuse the job. */
+  keepsDrawings: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 
@@ -95,7 +97,11 @@ export const ClaimRequest = z
   .object({ worker: WorkerInfo.optional().catch(undefined) })
   .catch({});
 export const HeartbeatRequest = z
-  .object({ progress: JobProgress.optional().catch(undefined) })
+  .object({
+    progress: JobProgress.optional().catch(undefined),
+    /** As in `CompleteRequest`. */
+    attempt: z.number().int().min(1).optional().catch(undefined),
+  })
   .catch({});
 
 export const WorkerStatus = z.strictObject({

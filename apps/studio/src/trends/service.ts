@@ -10,6 +10,7 @@ import {
   type TrendScanSummary,
   type Video,
 } from "@media/schema";
+import { direct, type Report } from "../jobs/report.js";
 import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
@@ -224,7 +225,11 @@ export class TrendService {
   }
 
   /** The worker's result: stored topics, minus anything seen since the scan started. */
-  async complete(scanId: string, body: unknown): Promise<ScanResult> {
+  async complete(
+    scanId: string,
+    body: unknown,
+    report: Report = direct,
+  ): Promise<ScanResult> {
     const output = TrendScanOutput.safeParse(body);
     if (!output.success)
       throw new RejectedError(
@@ -233,45 +238,47 @@ export class TrendService {
       );
     return this.db.transaction(async (tx) => {
       const row = await this.lock(tx, scanId);
-      const run = await endRun(tx, { scanId });
-      if (!row || row.status !== "running") return { status: "ignored" };
-      const seen = new Set(await this.seenKeys(tx, row.channelId));
-      const topics = freshTopics(output.data.topics, seen);
-      if (topics.length > 0)
-        await tx.insert(trendTopic).values(
-          topics.map((t) => ({
-            scanId,
-            channelId: row.channelId,
-            rank: t.rank,
-            title: t.title,
-            url: t.url,
-            source: t.source,
-            signal: t.signal,
-            publishedAt: t.publishedAt ? new Date(t.publishedAt) : null,
-            score: t.score,
-            why: t.why,
-            angle: t.angle,
-            keys: t.keys,
-          })),
-        );
-      await tx
-        .update(trendScan)
-        .set({
-          status: "done",
-          candidates: output.data.candidates,
-          sources: output.data.sources,
-          failure: null,
-          completedAt: this.now(),
-        })
-        .where(eq(trendScan.id, scanId));
-      await recordEvent(tx, {
-        type: "scan_done",
-        actor: run?.agent ? "agent" : "worker",
-        agent: run?.agent,
-        channelId: row.channelId,
-        data: { topics: topics.length },
+      return report<ScanResult>(tx, async () => {
+        const run = await endRun(tx, { scanId });
+        if (!row || row.status !== "running") return { status: "ignored" };
+        const seen = new Set(await this.seenKeys(tx, row.channelId));
+        const topics = freshTopics(output.data.topics, seen);
+        if (topics.length > 0)
+          await tx.insert(trendTopic).values(
+            topics.map((t) => ({
+              scanId,
+              channelId: row.channelId,
+              rank: t.rank,
+              title: t.title,
+              url: t.url,
+              source: t.source,
+              signal: t.signal,
+              publishedAt: t.publishedAt ? new Date(t.publishedAt) : null,
+              score: t.score,
+              why: t.why,
+              angle: t.angle,
+              keys: t.keys,
+            })),
+          );
+        await tx
+          .update(trendScan)
+          .set({
+            status: "done",
+            candidates: output.data.candidates,
+            sources: output.data.sources,
+            failure: null,
+            completedAt: this.now(),
+          })
+          .where(eq(trendScan.id, scanId));
+        await recordEvent(tx, {
+          type: "scan_done",
+          actor: run?.agent ? "agent" : "worker",
+          agent: run?.agent,
+          channelId: row.channelId,
+          data: { topics: topics.length },
+        });
+        return { status: "recorded", scanStatus: "done" };
       });
-      return { status: "recorded", scanStatus: "done" };
     });
   }
 
@@ -280,13 +287,19 @@ export class TrendService {
     scanId: string,
     failure: StepFailure,
     retry: boolean,
+    report?: Report,
   ): Promise<ScanResult> {
-    return this.settle(scanId, retry ? "queued" : "failed", failure);
+    const status = retry ? "queued" : "failed";
+    return this.settle(scanId, status, failure, report);
   }
 
   /** Every agent hit its usage limit: the scan waits, the queue brings it back at the reset. */
-  paused(scanId: string, failure: StepFailure): Promise<ScanResult> {
-    return this.settle(scanId, "paused_usage_limit", failure);
+  paused(
+    scanId: string,
+    failure: StepFailure,
+    report?: Report,
+  ): Promise<ScanResult> {
+    return this.settle(scanId, "paused_usage_limit", failure, report);
   }
 
   /** FR-PL-10: stops a scan that has not finished; a new one can start at once. */
@@ -398,26 +411,29 @@ export class TrendService {
     scanId: string,
     status: TrendScanStatus,
     failure: StepFailure,
+    report: Report = direct,
   ): Promise<ScanResult> {
     return this.db.transaction(async (tx) => {
       const row = await this.lock(tx, scanId);
-      await endRun(tx, { scanId });
-      if (!row || row.status !== "running") return { status: "ignored" };
-      await tx
-        .update(trendScan)
-        .set({ status, failure })
-        .where(eq(trendScan.id, scanId));
-      const type: Partial<Record<TrendScanStatus, EventType>> = {
-        failed: "scan_failed",
-        paused_usage_limit: "scan_paused",
-      };
-      await recordEvent(tx, {
-        type: type[status] ?? "attempt_failed",
-        actor: "worker",
-        channelId: row.channelId,
-        data: { reason: failure.reason, cause: failure.cause },
+      return report<ScanResult>(tx, async () => {
+        await endRun(tx, { scanId });
+        if (!row || row.status !== "running") return { status: "ignored" };
+        await tx
+          .update(trendScan)
+          .set({ status, failure })
+          .where(eq(trendScan.id, scanId));
+        const type: Partial<Record<TrendScanStatus, EventType>> = {
+          failed: "scan_failed",
+          paused_usage_limit: "scan_paused",
+        };
+        await recordEvent(tx, {
+          type: type[status] ?? "attempt_failed",
+          actor: "worker",
+          channelId: row.channelId,
+          data: { reason: failure.reason, cause: failure.cause },
+        });
+        return { status: "recorded", scanStatus: status };
       });
-      return { status: "recorded", scanStatus: status };
     });
   }
 

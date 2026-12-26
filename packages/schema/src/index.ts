@@ -18,6 +18,7 @@ export * from "./script.js";
 export * from "./sums.js";
 export * from "./take.js";
 export * from "./plan.js";
+export * from "./kept-drawings.js";
 export * from "./sounds.js";
 export * from "./preview.js";
 export * from "./voice-settings.js";
