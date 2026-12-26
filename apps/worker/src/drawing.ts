@@ -2,6 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Exec } from "@media/agents";
+import type { z } from "zod";
 import {
   brandTone,
   DEFAULT_BRAND_KIT,
@@ -10,8 +11,10 @@ import {
   type StoryboardVideoProps,
 } from "@media/scenes";
 import {
+  applyDrawingChanges,
   checkDrawing,
   Drawing,
+  DrawingChanges,
   DrawingInput,
   DrawingRequest,
   drawnFrom,
@@ -21,6 +24,8 @@ import {
   LANDED_MS,
   readSvg,
   safeZoneFor,
+  UnreadableDrawing,
+  UnusableChanges,
   wordsDuring,
   type AgentId,
   type CaptionWord,
@@ -37,12 +42,14 @@ import { runAgent, type Runners } from "./agent.js";
 import { runTool } from "./audio/tools.js";
 import {
   inPhase,
+  JobFailure,
   LastingFailure,
   validInput,
   type JobContext,
   type JobHandler,
 } from "./handlers.js";
 import {
+  changesPrompt,
   correctionPrompt,
   drawingPrompt,
   type DrawingShot,
@@ -61,9 +68,25 @@ export const DRAWING_BAR = {
   restS: 3,
 } as const;
 
+/** How the second run answers: the whole drawing again, or changes (V12-67). */
+export const DRAWING_CORRECTIONS = ["whole", "changes"] as const;
+export type DrawingCorrection = (typeof DRAWING_CORRECTIONS)[number];
+
+/** One run of the agent for a drawing, for the log: what compares the ways. */
+export interface DrawingRun {
+  way: "first" | DrawingCorrection;
+  seconds: number;
+  /** Characters of its answer; absent when it gave none. */
+  written?: number;
+  /** Why its changes were not used: the whole version was asked for instead. */
+  unusable?: string;
+}
+
 export interface DrawingTools {
   exec: Exec;
   stills: Stills;
+  /** WORKER_DRAWING_CORRECTION; `whole` when absent. */
+  correction?: DrawingCorrection;
   /** Told how each drawing went, for the worker's log. */
   say?: (report: DrawingReport) => void;
   /** Told once for each storyboard, for the worker's log (V12-52). */
@@ -230,6 +253,112 @@ function keptFrom(
   }
 }
 
+type Made = { drawing: Drawing } | { why: string };
+
+/** One run for a drawing, timed and counted into `runs`. */
+async function ask<T>(
+  runners: Runners,
+  order: readonly AgentId[],
+  ctx: JobContext,
+  runs: DrawingRun[],
+  way: DrawingRun["way"],
+  task: { outputSchema: z.ZodType<T>; prompt: string; images?: string[] },
+): Promise<T> {
+  const started = Date.now();
+  const run: DrawingRun = { way, seconds: 0 };
+  runs.push(run);
+  try {
+    const { output } = await runAgent(runners, order, ctx, {
+      ...task,
+      kind: "drawing",
+      cwd: ctx.workdir,
+      timeoutMs: DRAWING_TIMEOUT_MS,
+    });
+    run.written = JSON.stringify(output).length;
+    return output;
+  } finally {
+    run.seconds = Math.round((Date.now() - started) / 1000);
+  }
+}
+
+/** A corrected drawing against today's checks; it plays from start to end, or it is not shown. */
+async function judge(
+  shot: Shot,
+  answer: Drawing,
+  tools: DrawingTools,
+  ctx: JobContext,
+  refused: readonly string[] = [],
+): Promise<Made> {
+  const checked = checkDrawing(answer, rulesFor(shot));
+  checked.problems.unshift(
+    ...refused.map(
+      (r) => `${r} is not one of the shapes and attributes allowed`,
+    ),
+  );
+  const why = stillWrong(checked, restsOf(shot, checked.drawing));
+  if (why) return { why };
+  await sheetOf(shot, checked.drawing, tools, ctx);
+  return { drawing: checked.drawing };
+}
+
+/** Why a list of changes is of no use, or undefined: then it is another failure. */
+const ofNoUse = (error: unknown): string | undefined =>
+  error instanceof UnusableChanges ||
+  error instanceof UnreadableDrawing ||
+  (error instanceof JobFailure && error.reason === "invalid_output")
+    ? error.message
+    : undefined;
+
+/**
+ * The second look at a first version. With `changes`, a list that cannot be
+ * used, or that leaves a drawing that is not good enough, gets one more try
+ * the way of `whole`.
+ */
+async function correct(
+  runners: Runners,
+  order: readonly AgentId[],
+  ctx: JobContext,
+  shot: Shot,
+  tools: DrawingTools,
+  first: Drawing,
+  way: DrawingCorrection,
+  runs: DrawingRun[],
+): Promise<Made> {
+  const seen = checkDrawing(first, rulesFor(shot));
+  const sheet = await sheetOf(shot, seen.drawing, tools, ctx);
+  const look = {
+    sheet,
+    problems: seen.problems,
+    rests: restsOf(shot, seen.drawing),
+  };
+  if (way === "changes") {
+    let why: string;
+    try {
+      const changes = await ask(runners, order, ctx, runs, "changes", {
+        outputSchema: DrawingChanges,
+        prompt: changesPrompt(shot, { ...look, previous: seen.drawing }),
+        images: [sheet],
+      });
+      const { drawing, refused } = applyDrawingChanges(seen.drawing, changes);
+      const made = await judge(shot, drawing, tools, ctx, refused);
+      if ("drawing" in made) return made;
+      why = made.why;
+    } catch (error) {
+      ctx.signal.throwIfAborted();
+      const found = ofNoUse(error);
+      if (found === undefined) throw error;
+      why = found;
+    }
+    runs.at(-1)!.unusable = why.slice(0, 400);
+  }
+  const second = await ask(runners, order, ctx, runs, "whole", {
+    outputSchema: Drawing,
+    prompt: correctionPrompt(shot, { ...look, previous: first }),
+    images: [sheet],
+  });
+  return judge(shot, second, tools, ctx);
+}
+
 /**
  * One drawing (FR-SB-6, ADR-M14): the agent draws, the checks leave out what
  * breaks a rule, the agent looks at pictures of its own drawing and corrects
@@ -241,36 +370,14 @@ async function draw(
   ctx: JobContext,
   shot: Shot,
   tools: DrawingTools,
-): Promise<{ drawing: Drawing } | { why: string }> {
-  const task = {
-    kind: "drawing" as const,
-    cwd: ctx.workdir,
+  runs: DrawingRun[],
+): Promise<Made> {
+  const first = await ask(runners, order, ctx, runs, "first", {
     outputSchema: Drawing,
-    timeoutMs: DRAWING_TIMEOUT_MS,
-  };
-  const rules = rulesFor(shot);
-  const { output: first } = await runAgent(runners, order, ctx, {
-    ...task,
     prompt: drawingPrompt(shot),
   });
-  const seen = checkDrawing(first, rules);
-  const sheet = await sheetOf(shot, seen.drawing, tools, ctx);
-  const { output: second } = await runAgent(runners, order, ctx, {
-    ...task,
-    prompt: correctionPrompt(shot, {
-      previous: first,
-      sheet,
-      problems: seen.problems,
-      rests: restsOf(shot, seen.drawing),
-    }),
-    images: [sheet],
-  });
-  const checked = checkDrawing(second, rules);
-  const why = stillWrong(checked, restsOf(shot, checked.drawing));
-  if (why) return { why };
-  // It plays from start to end, or it is not shown.
-  await sheetOf(shot, checked.drawing, tools, ctx);
-  return { drawing: checked.drawing };
+  const way = tools.correction ?? "whole";
+  return correct(runners, order, ctx, shot, tools, first, way, runs);
 }
 
 /** What happened to a drawing, for the log. */
@@ -281,6 +388,8 @@ export interface DrawingReport {
   kept?: true;
   seconds: number;
   why?: string;
+  /** Each run of the agent, in order (V12-67). */
+  runs?: DrawingRun[];
 }
 
 /** The drawings of one storyboard. */
@@ -332,6 +441,34 @@ export function canKeepDrawing(
   );
 }
 
+/**
+ * Only the second look, on a given first version of the drawing of scene `i`,
+ * either way: to compare the two on the same start (V12-67).
+ */
+export async function correctDrawing(
+  runners: Runners,
+  input: Pick<StoryboardInput, "script" | "facts" | "brandKit" | "agentOrder">,
+  plan: StoryboardPlan,
+  i: number,
+  job: JobContext,
+  tools: DrawingTools,
+  first: Drawing,
+  way: DrawingCorrection,
+): Promise<Made & { runs: DrawingRun[] }> {
+  const runs: DrawingRun[] = [];
+  const made = await correct(
+    runners,
+    input.agentOrder,
+    inPhase(job, "drawing"),
+    shotFor(input, plan, i),
+    tools,
+    first,
+    way,
+    runs,
+  );
+  return { ...made, runs };
+}
+
 /** Makes the drawing of one scene, or says why there is none. Only a cancelled job throws. */
 async function tryDrawing(
   runners: Runners,
@@ -341,19 +478,21 @@ async function tryDrawing(
   tools: DrawingTools | undefined,
 ): Promise<{ drawing?: Drawing; report: DrawingReport }> {
   const started = Date.now();
+  const runs: DrawingRun[] = [];
   const made = tools
-    ? await draw(runners, order, ctx, shot, tools).catch((error: unknown) => {
-        ctx.signal.throwIfAborted();
-        return { why: (error as Error).message };
-      })
+    ? await draw(runners, order, ctx, shot, tools, runs).catch(
+        (error: unknown) => {
+          ctx.signal.throwIfAborted();
+          return { why: (error as Error).message };
+        },
+      )
     : { why: "this worker does not draw" };
   const scene = shot.scene.id;
   const seconds = Math.round((Date.now() - started) / 1000);
+  const told = { scene, seconds, ...(runs.length > 0 && { runs }) };
   return "drawing" in made
-    ? { drawing: made.drawing, report: { scene, drawn: true, seconds } }
-    : {
-        report: { scene, drawn: false, seconds, why: made.why.slice(0, 400) },
-      };
+    ? { drawing: made.drawing, report: { ...told, drawn: true } }
+    : { report: { ...told, drawn: false, why: made.why.slice(0, 400) } };
 }
 
 /**

@@ -27,6 +27,7 @@ describe("loadConfig", () => {
       heartbeatMs: 10_000,
       places: { ai: 2, voice: 1, render: 1 },
       handlers: "default",
+      drawingCorrection: "whole",
       whisperModel: undefined,
     });
   });
@@ -90,4 +91,17 @@ describe("loadConfig", () => {
       /HEARTBEAT_MS/,
     );
   });
+});
+
+test("the way a drawing is corrected is today's unless set (V12-67)", () => {
+  const env = { STUDIO_URL: "http://studio", WORKER_TOKEN: "t" };
+  const way = (value?: string) =>
+    loadConfig({ ...env, WORKER_DRAWING_CORRECTION: value }, "/tmp")
+      .drawingCorrection;
+  expect([way(), way(""), way("changes")]).toEqual([
+    "whole",
+    "whole",
+    "changes",
+  ]);
+  expect(() => way("both")).toThrow("WORKER_DRAWING_CORRECTION");
 });

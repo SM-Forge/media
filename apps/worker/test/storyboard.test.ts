@@ -834,7 +834,12 @@ describe("a storyboard made again", () => {
     expect(first.why).toBeUndefined();
     expect(kinds(first.tasks)).toBe(2);
     expect(reports).toEqual([
-      { scene: "s3", drawn: true, seconds: expect.any(Number) },
+      {
+        scene: "s3",
+        drawn: true,
+        seconds: expect.any(Number),
+        runs: expect.any(Array),
+      },
     ]);
     const { plan } = first.output!;
     const second = await again(

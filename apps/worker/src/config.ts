@@ -1,5 +1,6 @@
 import { Lane } from "@media/schema";
 
+import { DRAWING_CORRECTIONS, type DrawingCorrection } from "./drawing.js";
 export const WORKER_RUNTIMES = ["macos-gpu", "linux-cpu"] as const;
 export type WorkerRuntime = (typeof WORKER_RUNTIMES)[number];
 
@@ -34,6 +35,8 @@ export interface WorkerConfig {
   whisperModel: string | undefined;
   /** YOUTUBE_API_KEY: YouTube Data API key for the `youtube_search` trend source; never logged. */
   youtubeApiKey: string | undefined;
+  /** WORKER_DRAWING_CORRECTION: how a drawing is corrected (V12-67). */
+  drawingCorrection: DrawingCorrection;
   /** The commit it was started on, for the log; only known under launchd (V12-12). */
   commit?: string;
 }
@@ -74,6 +77,11 @@ export function loadConfig(
   const heartbeatMs = Number(env.HEARTBEAT_MS ?? 10_000);
   if (!Number.isInteger(heartbeatMs) || heartbeatMs < 100)
     throw new Error("HEARTBEAT_MS must be an integer ≥ 100");
+  const drawingCorrection = env.WORKER_DRAWING_CORRECTION || "whole";
+  if (!(DRAWING_CORRECTIONS as readonly string[]).includes(drawingCorrection))
+    throw new Error(
+      `WORKER_DRAWING_CORRECTION must be one of ${DRAWING_CORRECTIONS.join(", ")}`,
+    );
   return {
     studioUrl: env.STUDIO_URL.replace(/\/+$/, ""),
     workerToken: env.WORKER_TOKEN,
@@ -82,6 +90,7 @@ export function loadConfig(
     heartbeatMs,
     places: placesOf(env),
     handlers,
+    drawingCorrection: drawingCorrection as DrawingCorrection,
     whisperModel: env.WHISPER_MODEL || undefined,
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
   };
