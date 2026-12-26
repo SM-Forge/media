@@ -46,7 +46,8 @@ export interface StoryboardVideoProps extends Record<string, unknown> {
 
 const NO_VISUALS: readonly SceneVisual[] = [];
 
-const frameAt = (ms: number, fps: number) => Math.round((ms / 1000) * fps);
+export const frameAt = (ms: number, fps: number) =>
+  Math.round((ms / 1000) * fps);
 
 /** How many frames a storyboard lasts: the length of its take. */
 export function storyboardFrames(storyboard: Storyboard): number {
