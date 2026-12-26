@@ -65,6 +65,7 @@ export class Worker {
       ...(this.config.commit && { commit: this.config.commit }),
       keepsDrawings: true,
       keepsSounds: true,
+      takesRedraw: true,
     });
     if (!job) return "idle";
     return this.execute(job);

@@ -1093,8 +1093,13 @@ configured `WORKDIR_ROOT`, by default its temporary directory. On opening
 the store it removes unfinished writes and entries aged 14 days. It evicts
 the oldest entries first to stay within 5 GB. Each write uses a temporary
 file then a rename. A checksum covers the key, samples and video together.
-Missing or damaged records are drawn again. If every part exists, the worker
-draws the whole film again so a retry can repair an undetected drawing fault.
+Missing or damaged records are drawn again. If every part exists, the parts
+are only joined, and no browser opens: only a sound changed (V12-59). The
+Studio sets `redraw` in the final's input, only for a worker that says it takes
+it, when the job starts: true, so that everything is drawn again, when the
+owner asked for a new final (`step_regenerated`) and none has been made since,
+a retry included. Without the field (an older Studio) a film with every part
+kept is drawn whole, as is the second try after a failed render.
 The worker saves new parts only after MP4 validation and clean picture and
 text checks. A failed MP4 validation or a picture or text finding evicts all
 of the film's parts, including the ones it reused. Unavailable or disabled

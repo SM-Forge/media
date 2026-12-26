@@ -1,3 +1,4 @@
+import type { RenderTimes } from "../src/render-times.js";
 import { EventEmitter } from "node:events";
 import {
   chmod,
@@ -347,6 +348,76 @@ describe("FR-RD-4: text samples travel with the exact frames", () => {
     await writeFile(join(cacheDir, target.key), "bad");
     expect(await run("drop")).toEqual([238]);
     expect(await run()).toHaveLength(6);
+  });
+  // V12-59: only a sound changed, so every part is kept.
+  test("a film with every part kept is only joined, unless the owner asked for it", async () => {
+    const inputProps = film();
+    const joined: string[] = [];
+    renderer.combineChunks.mockImplementation(async ({ videoFiles }) => {
+      joined.push(
+        (
+          await Promise.all(
+            videoFiles.map((f: string) => readFile(f, "base64")),
+          )
+        ).join(),
+      );
+    });
+    const run = async (redraw?: boolean) => {
+      renderer.renderMedia.mockClear();
+      renderer.openBrowser.mockClear();
+      const samples: TextSample[] = [];
+      const progress: number[] = [];
+      const times: RenderTimes[] = [];
+      const parts = await remotionRender({
+        inputProps,
+        output,
+        cacheDir,
+        download,
+        redraw,
+        onTexts: (s) => samples.push(s),
+        onPercent: (p) => progress.push(p),
+        onTimes: (t) => times.push(t),
+      });
+      await parts!.keep();
+      expect(progress.at(-1)).toBe(100);
+      expect(samples.map((s) => s.frame).sort((a, b) => a - b)).toEqual(
+        Array.from({ length: 72 }, (_, i) => i * 5),
+      );
+      return {
+        drawn: renderer.renderMedia.mock.calls.length,
+        times: times[0]!,
+        parts: parts!,
+      };
+    };
+    // Nothing kept yet: a new final draws what is missing.
+    expect((await run(false)).drawn).toBe(6);
+    const same = await run(false);
+    expect(same.drawn).toBe(0);
+    expect(renderer.openBrowser).not.toHaveBeenCalled();
+    expect(renderer.selectComposition).not.toHaveBeenCalled();
+    expect(joined[1]).toBe(joined[0]);
+    expect(same.times).toMatchObject({
+      join: expect.any(Number),
+      gaps: [],
+      parts: sceneParts(inputProps, "build").map((p) => ({
+        frames: p.frames,
+        drawn: 0,
+        kept: true,
+      })),
+    });
+    expect(await readdir(cacheDir)).toHaveLength(6);
+    // Asked for by the owner: all of them, also when one is missing.
+    expect((await run(true)).drawn).toBe(6);
+    const [key] = await readdir(cacheDir);
+    await rm(join(cacheDir, key!));
+    expect((await run(true)).drawn).toBe(6);
+    await rm(join(cacheDir, key!));
+    expect((await run(false)).drawn).toBe(1);
+    // An older Studio says nothing: as before.
+    expect((await run()).drawn).toBe(6);
+    // A finding in a film that was only joined still evicts its parts.
+    await (await run(false)).parts.drop();
+    expect(await readdir(cacheDir)).toEqual([]);
   });
   test("replaces a browser that Remotion closed during its last scene", async () => {
     const opened: EventEmitter[] = [];
