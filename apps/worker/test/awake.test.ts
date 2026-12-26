@@ -15,7 +15,11 @@ const HOUR = 3_600_000;
 
 /** Counts the holds at one time, and lets a test end one from outside. */
 function holds() {
-  const seen = { now: 0, started: 0, end: (_why: string) => undefined as void };
+  const seen = {
+    now: 0,
+    started: 0,
+    end: (() => undefined) as (why: string) => void,
+  };
   const hold: Hold = (ended) => {
     seen.now += 1;
     seen.started += 1;
