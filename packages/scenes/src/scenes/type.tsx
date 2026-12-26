@@ -26,6 +26,13 @@ export const stamp = z
   .nullable()
   .describe("a stamp slammed across the shot; never in a sober video");
 
+/** V12-44: who says so, never what the number is: readStoryboard holds it against the research. */
+export const source = text(60)
+  .nullable()
+  .describe(
+    "the site or publication the number comes from, by its name; never what the number is",
+  );
+
 /** The frame's room for what matters: under the source line, above the captions. */
 export const AREA = { top: 345, bottom: 1385, side: 64 } as const;
 

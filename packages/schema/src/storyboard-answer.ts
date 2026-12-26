@@ -15,10 +15,15 @@ import {
   paceIssues,
   pictureIssues,
   sharpIssues,
+  sourceIssues,
   truthIssues,
   varietyIssues,
 } from "./pace.js";
-import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
+import {
+  STORYBOARD_SCHEMA_VERSION,
+  type SceneBounds,
+  type SceneResolver,
+} from "./storyboard.js";
 import { guessedTake } from "./take.js";
 
 // V12-28: what the storyboard agent writes. Only what it decides: the channel,
@@ -162,6 +167,8 @@ export interface ReadStoryboard {
   weak: PlanIssue[];
   /** The ids of the scenes whose earlier drawing the owner's words leave alone (V12-52); not a part of the plan. */
   untouched: string[];
+  /** What may be better: told with a correction that runs anyway, never a reason for one (V12-44). */
+  remarks: PlanIssue[];
 }
 
 /** The plan an answer means, and everything wrong with it (FR-SB-1, FR-SB-7). */
@@ -233,6 +240,23 @@ export function readStoryboard(
       closestScene: m.closestScene,
     })),
   };
+  /** What a scene says of its own props, once they are valid. */
+  const ownIssues = (
+    ask: (scene: SceneBounds, props: unknown) => string | undefined,
+  ): PlanIssue[] =>
+    scenes.flatMap((s, i) => {
+      const scene = resolve(s.scene);
+      const read = scene?.propsSchema.safeParse(s.props);
+      const why = scene && read?.success ? ask(scene, read.data) : undefined;
+      return why
+        ? [
+            {
+              path: ["plan", "scenes", i, "props"],
+              message: `scene ${s.id} (${s.scene}): ${why}`,
+            },
+          ]
+        : [];
+    });
   const broken = [
     ...unread,
     ...noTime,
@@ -243,25 +267,17 @@ export function readStoryboard(
       }),
     ),
     ...planIssues(output, input, resolve),
-    ...scenes.flatMap((s, i): PlanIssue[] => {
-      const scene = resolve(s.scene);
-      const read = scene?.propsSchema.safeParse(s.props);
-      const why = read?.success ? scene?.untrue?.(read.data) : undefined;
-      return why
-        ? [
-            {
-              path: ["plan", "scenes", i, "props"],
-              message: `scene ${s.id} (${s.scene}): ${why}`,
-            },
-          ]
-        : [];
-    }),
+    ...ownIssues((scene, props) => scene.untrue?.(props)),
     ...truthIssues(output, input),
     ...sharpIssues(output, input.visuals, resolve),
   ];
   const weak = [
     ...pictureIssues(output, input.visuals, resolve),
     ...paceIssues(composed.storyboard, resolve),
+  ];
+  const remarks = [
+    ...ownIssues((scene, props) => scene.unclear?.(props, input.visuals)),
+    ...sourceIssues(output, input),
   ];
   // What the owner asks for wins over what the last videos looked like.
   const recent = input.comment === null ? (input.recent ?? []) : [];
@@ -275,6 +291,7 @@ export function readStoryboard(
     composed,
     broken: [...broken, ...variety],
     weak,
+    remarks,
     untouched,
   };
 }

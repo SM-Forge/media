@@ -108,7 +108,12 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
       }
       try {
         [answer, read] = await ask(
-          storyboardCorrection(prompt, { previous: answer, problems, sheets }),
+          storyboardCorrection(prompt, {
+            previous: answer,
+            problems,
+            remarks: read.remarks.map((i) => i.message),
+            sheets,
+          }),
           sheets,
           inPhase(ctx, "reviewing"),
         );

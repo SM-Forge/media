@@ -335,6 +335,11 @@ Every scene exports:
   - A scene says `itself` when it shows the thing without a picture (a
     terminal, code, a map, a screen, somebody, a drawing), and `insets` when
     its `visual` is a small part of the frame.
+- **Nothing cut or covered (V12-44):** `versus@2` keeps the side that loses
+  between the credit and the captions, `big-number@4` starts a wide number
+  small enough to end inside the margins, `crowd@2` lets the marks come out of
+  a soft edge above the captions, and `size-comparison@3` gives each name and
+  amount a column of its own, a long name on two lines.
 - **Drawings (V12-27, FR-SB-6, [ADR-M14](adr/0014-drawings-are-data.md)):**
   `drawing@1`.
   - `svg.ts` in the schema is the only reader of an agent's SVG; `drawing.ts`
@@ -391,7 +396,16 @@ Every scene exports:
     and never fails a plan.
   - **What a scene says about itself:** `real` (shows the research's
     pictures), `moves` (needs no word to change on), `bare` (empty until its
-    first word).
+    first word). `untrue` names what its valid props get wrong, which breaks
+    the plan. `unclear` (V12-44) names what a viewer would not see on the
+    pictures it shows: a label of `labels@3` gives the `size` of its thing, and
+    one under 100 px on the frame is lost under its own dot.
+  - **Remarks (V12-44):** what a rule sees but cannot prove (`unclear`,
+    `sourceIssues`). They go with a correction that runs anyway: they never
+    refuse a plan, nor ask for a run. `StoryboardInput.sources` holds where the
+    facts were found; `sourceIssues` remarks a `source` that names none of those
+    sites (http and https only) nor of the captured pages. A quote's is left
+    alone: it may be a speech or a book.
   - **On the real voice** `composeStoryboard` drops a scene that is left no
     time (`leftOut`, never the first or the last) and holds a cut until what
     landed last was seen (`LANDED_MS`).

@@ -9,7 +9,7 @@ import { useVisual } from "../visuals.js";
 import { MovingPicture } from "./picture.js";
 import { Disc, glyph, Heavy, visual, wrapSize } from "./parts.js";
 import { text } from "./text.js";
-import { cue, SourceNote, useTypeShadow } from "./type.js";
+import { AREA, cue, SourceNote, useTypeShadow, widthInEm } from "./type.js";
 
 const side = z.strictObject({
   name: text(18),
@@ -31,12 +31,32 @@ const props = z.strictObject({
 const SPLIT = 850;
 const SLOPE = 90;
 const BADGE = 950;
+const DISC = 150;
+const GAP = 18;
+const FACT = { width: 860, height: 130, max: 70, leading: 1.08 } as const;
+
+const factSize = (fact: string) =>
+  wrapSize(fact, FACT.width - 20, FACT.height, FACT.max);
+/** What a side shows above its name: a picture that fills the half is behind it instead. */
+const nameSize = (thing: boolean) => (thing ? 130 : 160);
+
+/** How high a side's words stand, with its disc: enough to know whether they fit. */
+function heightOf({ fact }: z.infer<typeof side>, thing: boolean): number {
+  let height = nameSize(thing) * 1.02 + (thing ? DISC + GAP : 0);
+  if (fact) {
+    const size = factSize(fact);
+    const lines = Math.ceil((widthInEm(fact, -0.03) * size) / 780);
+    height += GAP + lines * size * FACT.leading;
+  }
+  return height;
+}
 
 function Half({
   value,
   at,
   middle,
   won,
+  room,
 }: {
   value: z.infer<typeof side>;
   at: number;
@@ -44,6 +64,8 @@ function Half({
   middle: number;
   /** -1 when it lost, 1 when it won. */
   won: number;
+  /** V12-44: the height its words may take; left out: whatever they need. */
+  room?: number | undefined;
 }) {
   const t = useT();
   const b = useBrand();
@@ -53,6 +75,10 @@ function Half({
   const photo = found && found.kind !== "logo";
   const p = look.sober ? ease(t, at, 0.6) : back(t, at, 0.38);
   const thing = !photo && (value.icon ?? value.visual);
+  const scale = Math.min(
+    1 + 0.1 * won,
+    room === undefined ? Infinity : room / heightOf(value, !!thing),
+  );
   return (
     <AbsoluteFill style={{ background: look.ground }}>
       {photo ? (
@@ -109,18 +135,18 @@ function Half({
           left: 60,
           right: 60,
           top: middle,
-          transform: `translateY(-50%) translateX(${look.sober ? 0 : (1 - p) * (middle < SPLIT ? -500 : 500)}px) scale(${1 + 0.1 * won})`,
+          transform: `translateY(-50%) translateX(${look.sober ? 0 : (1 - p) * (middle < SPLIT ? -500 : 500)}px) scale(${scale})`,
           opacity: Math.min(1, p * 2) * (won < 0 ? 1 + 0.55 * won : 1),
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          gap: 18,
+          gap: GAP,
           textAlign: "center",
           textShadow: shadow,
         }}
       >
-        {thing && <Disc visual={value.visual} icon={value.icon} size={150} />}
-        <Heavy width={900} max={thing ? 130 : 160}>
+        {thing && <Disc visual={value.visual} icon={value.icon} size={DISC} />}
+        <Heavy width={900} max={nameSize(!!thing)}>
           {value.name}
         </Heavy>
         {value.fact && (
@@ -128,11 +154,11 @@ function Half({
             style={{
               fontFamily: b.font,
               fontWeight: 750,
-              fontSize: wrapSize(value.fact, 840, 130, 70),
-              lineHeight: 1.08,
+              fontSize: factSize(value.fact),
+              lineHeight: FACT.leading,
               letterSpacing: "-0.03em",
               color: look.accent,
-              maxWidth: 860,
+              maxWidth: FACT.width,
               opacity: ease(t, at + 0.15, 0.3),
             }}
           >
@@ -145,7 +171,15 @@ function Half({
 }
 
 /** Two sides, one frame: each comes in on its word, and one can win. */
-function Versus({ first, second, winner }: z.infer<typeof props>) {
+function Versus({
+  first,
+  second,
+  winner,
+  kept = false,
+}: z.infer<typeof props> & {
+  /** V12-44: both sides stay between the credit and the captions, also the one that loses. */
+  kept?: boolean;
+}) {
   const t = useT();
   const b = useBrand();
   const look = useLook();
@@ -155,7 +189,12 @@ function Versus({ first, second, winner }: z.infer<typeof props>) {
   const winAt = useCue(winner?.on, 2);
   const w = winner ? inOut(t, winAt, look.sober ? 0.9 : 0.5) : 0;
   const way = winner?.which === "first" ? 1 : -1;
-  const y = SPLIT + way * w * 190;
+  const y = SPLIT + way * w * (kept ? 130 : 190);
+  // The free height of each half where its words are, off the slope.
+  const above = { from: AREA.top, to: y - SLOPE * 0.75 };
+  const below = { from: y + SLOPE * 0.75, to: AREA.bottom };
+  const place = ({ from, to }: { from: number; to: number }, before: number) =>
+    kept ? { middle: (from + to) / 2, room: to - from } : { middle: before };
   const badge = look.sober
     ? ease(t, secondAt, 0.4)
     : back(t, secondAt - 0.05, 0.3);
@@ -170,7 +209,7 @@ function Versus({ first, second, winner }: z.infer<typeof props>) {
       <Half
         value={second}
         at={secondAt}
-        middle={y + 300 - way * w * 40}
+        {...place(below, y + 300 - way * w * 40)}
         won={winner ? -way * w : 0}
       />
       <AbsoluteFill
@@ -182,7 +221,7 @@ function Versus({ first, second, winner }: z.infer<typeof props>) {
           <Half
             value={first}
             at={firstAt}
-            middle={y - 285 - way * w * 20}
+            {...place(above, y - 285 - way * w * 20)}
             won={winner ? way * w : 0}
           />
           <SourceNote visuals={[first.visual, second.visual]} />
@@ -258,4 +297,11 @@ export const versus = defineScene({
     },
     winner: { which: "second", on: null },
   },
+});
+
+/** V12-44: the side that loses never leaves behind the captions or the credit. */
+export const versus2 = defineScene({
+  ...versus,
+  version: 2,
+  component: (values: z.infer<typeof props>) => <Versus {...values} kept />,
 });

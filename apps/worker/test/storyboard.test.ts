@@ -24,6 +24,7 @@ import {
   measured,
   STORYBOARD_RUNS,
   STORYBOARD_TIMEOUT_MS,
+  storyboardCorrection,
   storyboardHandler,
   storyboardPrompt,
   withLastFailure,
@@ -238,6 +239,39 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     expect(why!.reason).toBe("invalid_output");
     expect(why!.message).toContain(message);
     expect(tasks[1]!.prompt).toContain(message);
+  });
+
+  test("a remark alone pays for no run; it goes with a correction that runs (V12-44)", async () => {
+    const payload = {
+      ...input,
+      sources: ["https://en.wikipedia.org/wiki/Git"],
+    };
+    const told = 'gives "Keys saved in a day" as its source';
+    // The recorded plan stands still at its end; this one has nothing to correct.
+    const plan = (source?: string) =>
+      changed((a) => {
+        const words = a.scenes.at(-2)!;
+        const { lines, ...props } = JSON.parse(words.props);
+        lines.push({ text: "with you", on: "you", accent: false });
+        words.props = JSON.stringify({ ...props, lines });
+        const number = a.scenes[1]!;
+        if (source)
+          number.props = JSON.stringify({
+            ...JSON.parse(number.props),
+            source,
+          });
+      });
+    const remarked = plan("Keys saved in a day");
+    expect((await run([plan()], { payload })).tasks).toHaveLength(1);
+    const alone = await run([remarked], { payload });
+    expect(alone.why).toBeUndefined();
+    expect(alone.tasks).toHaveLength(1);
+    // The look at its stills runs anyway: the remark goes with it, and one is enough.
+    const looked = await run([remarked, remarked], { payload, s: studio() });
+    expect(looked.why).toBeUndefined();
+    expect(looked.tasks).toHaveLength(2);
+    expect(looked.tasks[1]!.prompt).toContain(told);
+    expect(looked.tasks[1]!.prompt).not.toContain("What must change:");
   });
 
   test("a correction that broke something never takes the place of what worked", async () => {
@@ -512,6 +546,25 @@ describe("storyboard prompt", () => {
     expect(text).toContain("More code on screen.");
     expect(about()).not.toContain("style guide");
     expect(about()).toContain("The research found no visuals");
+  });
+
+  test("where the facts were found is told, so that a source can be named (V12-44)", () => {
+    const text = about({
+      sources: ["https://www.bbc.co.uk/a", "https://www.bbc.co.uk/b"],
+    });
+    expect(text).toContain("It was found at: bbc.co.uk.");
+    expect(text).toContain("never what the number is");
+    expect(about()).not.toContain("It was found at");
+  });
+
+  test("each picture is held against its own sentence, first and when it looks again (V12-44)", () => {
+    expect(about()).toContain("without its label, would a viewer who hears");
+    const again = storyboardCorrection(about(), {
+      previous: recorded[0]!,
+      problems: [],
+      sheets: [{ file: "/tmp/sheet-1.jpg", stills: [{ scene: "s1", ms: 0 }] }],
+    });
+    expect(again).toContain("Take each picture with its sentence alone");
   });
 
   test("a long silence of the script is told, and the breath before every ending", () => {
