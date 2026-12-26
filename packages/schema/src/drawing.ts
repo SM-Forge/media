@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SceneRef } from "./common.js";
-import { findCue, spokenWords } from "./cues.js";
+import { cuesOf, findCue, spokenWords } from "./cues.js";
 import type { Side } from "./looks.js";
 import { numbersIn } from "./steps.js";
 import {
@@ -156,6 +156,19 @@ export const DrawingRequest = z.strictObject({
     ),
 });
 export type DrawingRequest = z.infer<typeof DrawingRequest>;
+
+/**
+ * The words something in a scene waits for. What is planned instead of a
+ * drawing is not on screen: it moves no cut and has no pace (V12-57).
+ */
+export const shownCues = ({
+  scene,
+  props,
+}: {
+  scene: string;
+  props?: unknown;
+}): string[] =>
+  cuesOf(isDrawing(scene) ? { ...(props as object), instead: null } : props);
 
 /** The sizes of a text, once its groups are scaled. */
 function* textSizes(

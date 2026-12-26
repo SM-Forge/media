@@ -823,6 +823,97 @@ describe("a storyboard made again", () => {
     );
     expect(kinds(third.tasks)).toBe(2);
   });
+
+  // V12-57: s10 of a real video was drawn again for 66 ms of its length.
+  describe("with only another `instead`, a drawing is kept", () => {
+    const SECOND = 8;
+    const two = (a: StoryboardAnswer) => {
+      for (const s of a.scenes) s.redraw = null;
+      for (const i of [2, SECOND])
+        Object.assign(a.scenes[i]!, {
+          scene: "drawing@1",
+          props: JSON.stringify({ brief: BRIEF, instead: INSTEAD }),
+          redraw: false,
+        });
+    };
+    /** As the agent gave it back: another `instead`, waiting for the last word. */
+    const answered = (plan: StoryboardOutput["plan"]) =>
+      changed((a) => {
+        two(a);
+        a.scenes[0]!.side = "light";
+        const on = wordsDuring(plan, input.script, 2).at(-1)!;
+        const lines = [{ ...INSTEAD.props.lines[0], on }];
+        a.scenes[2]!.props = JSON.stringify({
+          brief: BRIEF,
+          instead: { ...INSTEAD, props: { ...INSTEAD.props, lines } },
+        });
+      });
+    const revised = async (patch: boolean, savedLonger = 0) => {
+      // As the first version was saved: timed with its `instead`, then drawn.
+      const first = changed(two);
+      for (const scene of first.scenes) delete scene.redraw;
+      const { plan } = readStoryboard(first, input, {
+        resolve: resolveScene,
+        complete: completeProps,
+      }).output;
+      for (const i of [2, SECOND])
+        plan.scenes[i]!.props = { brief: BRIEF, instead: null, drawing };
+      const previous = { plan, rationale: "Before.", sceneRequests: [] };
+      const answer = answered(plan);
+      const reply = patch ? patchOf(answer, 0, 2) : answer;
+      const result = await run(
+        // The plan, the look at it, then drawings.
+        [reply, answer, drawing, drawing, drawing, drawing],
+        {
+          payload: {
+            ...input,
+            comment: revisionOf(previous),
+            drawn: [2, SECOND].map((i) => {
+              const madeFrom = drawnFrom(input, plan, i);
+              madeFrom.durationMs += savedLonger;
+              return { drawing, madeFrom };
+            }),
+          },
+          s: studio(),
+        },
+      );
+      expect(result.why).toBeUndefined();
+      return { plan, result };
+    };
+
+    test.each([
+      ["a partial answer", true],
+      ["a whole answer", false],
+    ])("%s", async (_name, patch) => {
+      const { plan, result } = await revised(patch);
+      expect(kinds(result.tasks)).toBe(0);
+      // The plan and the look at it: nothing to correct, so no run more.
+      expect(result.tasks).toHaveLength(2);
+      expect(result.tasks[1]!.prompt).not.toContain("too soon to see it");
+      expect(result.tasks[1]!.prompt).not.toContain("name the scene that is");
+      for (const i of [2, SECOND])
+        expect(result.output!.plan.scenes[i]).toEqual(plan.scenes[i]);
+    });
+
+    test("one saved with a length its `instead` had made", async () => {
+      for (const patch of [true, false]) {
+        const { result } = await revised(patch, 66);
+        expect(kinds(result.tasks)).toBe(0);
+      }
+    });
+
+    test("but not one whose cut really moved", async () => {
+      // Both drawings, each drawn and corrected.
+      const { result } = await revised(false, 600);
+      expect(kinds(result.tasks)).toBe(4);
+    });
+
+    test("and no revision asks to name it for a drawing left out", async () => {
+      const { result } = await revised(true);
+      expect(result.prompt).toContain("leave it out");
+      expect(result.prompt).not.toContain("name the scene again");
+    });
+  });
 });
 
 describe("the research's pictures", () => {

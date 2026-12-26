@@ -237,7 +237,7 @@ export function storyboardPrompt(
   if (previousIn(input.comment)?.includes("drawing@"))
     lines.push(
       "",
-      "A drawing of your previous version stays as it is only when its `brief`, the words spoken over it, its `side`, `look` and `sober` stay exactly the same: copy them letter for letter when the owner asks nothing about it. When the owner asks for anything else in a drawing, write that in its `brief`: whoever draws it reads only the brief. `instead` is null in your previous version: name the scene again.",
+      "A drawing of your previous version stays as it is only when its `brief`, the words spoken over it, its `side`, `look` and `sober` stay exactly the same: when the owner asks nothing about it, leave it out if you return only the scenes you change, else copy them letter for letter. When the owner asks for anything else in a drawing, write that in its `brief`: whoever draws it reads only the brief. `instead` is null in your previous version: a drawing you give in your answer names that scene again, which is no reason to give one you would leave out.",
     );
   if (input.drawn) lines.push("", ...redrawRules(input.drawn));
   lines.push("", "Answer with the JSON object only.");
