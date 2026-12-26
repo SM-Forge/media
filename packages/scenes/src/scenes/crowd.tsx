@@ -245,7 +245,10 @@ export const crowd = defineScene({
     "One small mark for each: people, phones, coins, that multiply until they fill the screen, then some of them can light up. For an amount that must be felt, not read. The number of marks is true: one for each, or one for so many, said on screen.",
   propsSchema: props,
   component: Crowd,
-  shows: (p) => [p.title, ...(p.lit ? [p.lit.title] : [])],
+  shows: (p) => [
+    p.title,
+    ...(p.lit ? [{ text: p.lit.title, on: p.lit.on }] : []),
+  ],
   defaultProps: {
     marks: 100,
     mark: "person",

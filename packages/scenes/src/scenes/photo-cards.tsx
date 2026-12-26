@@ -6,7 +6,7 @@ import { defineScene } from "../scene.js";
 import { back, ease, useCue, useCues, useT } from "../time.js";
 import { useVisual } from "../visuals.js";
 import { MovingPicture, Placeholder, Print } from "./picture.js";
-import { text } from "./text.js";
+import { inTurn, text } from "./text.js";
 import {
   AREA,
   cue,
@@ -167,7 +167,7 @@ export const photoCards = defineScene({
   component: PhotoCards,
   shows: (p) => [
     ...(p.title ? [p.title.text] : []),
-    ...p.cards.flatMap((c) => (c.caption ? [c.caption] : [])),
+    ...inTurn(p.cards.map((c) => ({ text: c.caption ?? "", on: c.on }))),
   ],
   defaultProps: {
     cards: [

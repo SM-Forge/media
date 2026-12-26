@@ -197,6 +197,7 @@ export const quote = defineScene({
   moves: true,
   description:
     "Somebody's real words, in large, with their name, written as the voice reads them; the words that matter can be highlighted, and a photo of the person can go with them. Only words found in the research, exactly as they were said.",
+  insets: true,
   propsSchema: props,
   component: Quote,
   shows: (p) => [p.text, p.name],

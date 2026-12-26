@@ -1,6 +1,9 @@
 import type { FC } from "react";
 import type { z } from "zod";
 
+/** Words a scene writes large; with `on`, only once that cue is spoken (V12-36). */
+export type Written = string | { text: string; on: string | null };
+
 /** The scene contract (TRD §4.4). */
 export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   key: string;
@@ -23,6 +26,13 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   retired?: true;
   /** It shows real things: a photo, a clip, a page. They come first, in every video (FR-SB-7). */
   real?: true;
+  /**
+   * V12-36: what it shows is the thing itself, without a picture: a terminal,
+   * code, a map, a screen, somebody. Never counted as a plain card (FR-SB-7).
+   */
+  itself?: true;
+  /** V12-36: its `visual` is a small part of the frame, so a small picture stays sharp there. */
+  insets?: true;
   /** It moves by itself all the time, so it needs no word to change on (FR-SB-7). */
   moves?: true;
   /** Nothing is on screen until its first cue (FR-SB-7). */
@@ -33,7 +43,7 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
    * V12-25: the words the scene writes large. The captions leave while they
    * would only say the same.
    */
-  shows?(props: z.infer<S>): string[];
+  shows?(props: z.infer<S>): Written[];
   /**
    * V12-26: whether the captions are over the other side of the look at `t`
    * seconds, for a scene that holds both. `when` gives a cue's moment.

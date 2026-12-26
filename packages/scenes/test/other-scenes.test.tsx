@@ -20,6 +20,7 @@ import {
   resolveScene,
 } from "../src/index.js";
 import { spokenTimes } from "../src/time.js";
+import type { SceneVisual } from "../src/visuals.js";
 
 // V12-26: the scenes that show how much, where, in what order and who.
 
@@ -34,16 +35,21 @@ globalThis.ResizeObserver ??= class {
 
 const REFS = [
   "size-comparison@1",
+  "size-comparison@2",
   "crowd@1",
   "timeline@1",
   "journey@1",
+  "journey@2",
   "map@1",
   "chain@1",
+  "chain@2",
   "grid@1",
   "before-after@1",
   "versus@1",
   "steps@1",
+  "steps@2",
   "labels@1",
+  "labels@2",
   "conversation@1",
   "app-screen@1",
   "quote@1",
@@ -72,12 +78,14 @@ async function show(
     look = "night",
     side = "dark",
     sober = false,
+    visuals = [],
   }: {
     props?: Record<string, unknown>;
     words?: CaptionWord[];
     look?: LookName;
     side?: Side;
     sober?: boolean;
+    visuals?: SceneVisual[];
   } = {},
 ): Promise<HTMLElement> {
   const storyboard: Storyboard = {
@@ -123,7 +131,7 @@ async function show(
           brandKit: DEFAULT_BRAND_KIT,
           audioSrc: null,
           zone: { top: 260, bottom: 420, left: 90, right: 150 },
-          visuals: [],
+          visuals,
           avatar: generateLook("test", { accent: "#ff7a1a", fg: "#16181d" }),
         }}
       />,
@@ -150,10 +158,14 @@ describe.each(REFS)("%s", (ref) => {
     const marks = el.querySelectorAll("svg path").length;
     expect((el.textContent ?? "").length + marks).toBeGreaterThan(1);
   });
-  test("is offered to agents (V12-28)", () => {
+  test("is offered to agents (V12-28), in its last version only", () => {
+    const next = ref.replace("@1", "@2");
+    const last = ref === next || !sceneByRef(next);
     expect(
-      catalogueForAgent(undefined, { avatar: true }).map((c) => c.scene),
-    ).toContain(ref);
+      catalogueForAgent(undefined, { avatar: true }).some(
+        (c) => c.scene === ref,
+      ),
+    ).toBe(last);
   });
 });
 
@@ -173,6 +185,23 @@ describe("words and pictures land on what is said", () => {
     expect((await show("chain@1", 85, { props, words })).textContent).toContain(
       "Bridge",
     );
+  });
+
+  test("the captions say a word until the scene writes it (V12-36)", async () => {
+    // Said at 300 ms; the second state comes on "wrote", at 1500 ms.
+    const words = say("In late 2023, something else wrote back to us");
+    const props = {
+      before: { name: "Before", text: "Data", visual: null },
+      after: { name: "Late 2023", text: "Noise", visual: null },
+      on: "wrote",
+    };
+    const captions = async (on: string | null) =>
+      (
+        await show("before-after@1", 14, { props: { ...props, on }, words })
+      ).querySelector('[data-caption-style="look"]');
+    expect((await captions("wrote"))?.textContent).toContain("2023");
+    // There as the scene opens: it is not said twice.
+    expect(await captions(null)).toBeNull();
   });
 
   test("a line is written as it is spoken; another phrase does not count", () => {
@@ -196,6 +225,94 @@ describe("words and pictures land on what is said", () => {
     const when = () => 2;
     expect(scene.captionsOnOther!(props, 1, when)).toBe(true);
     expect(scene.captionsOnOther!(props, 2.6, when)).toBe(false);
+  });
+});
+
+describe("real pictures inside the scenes that explain (V12-36)", () => {
+  const visuals = [
+    {
+      kind: "image" as const,
+      assetId: "photo",
+      shows: "The tank",
+      source: "https://example.com/a",
+      licence: "CC BY 2.0",
+      credit: "Jane Doe",
+      width: 1200,
+      height: 900,
+      url: "https://files.test/tank.jpg",
+    },
+    {
+      kind: "logo" as const,
+      assetId: "logo",
+      shows: "curl",
+      source: "https://example.com/b",
+      licence: "Free",
+      credit: "curl",
+      width: 1024,
+      height: 1024,
+      url: "https://files.test/curl.svg",
+    },
+  ];
+  const step = (text: string, visual: string | null) => ({
+    text,
+    visual,
+    on: null,
+  });
+  const link = (text: string, visual: string | null) => ({
+    ...step(text, visual),
+    icon: null,
+  });
+  test.each([
+    ["chain@2", { links: [link("One", "photo"), link("Two", null)] }],
+    [
+      "journey@2",
+      {
+        from: { name: "A", icon: null, visual: "photo" },
+        to: { name: "B", icon: null, visual: "logo" },
+      },
+    ],
+    ["steps@2", { steps: [step("One", "photo"), step("Two", "logo")] }],
+    [
+      "steps@2",
+      {
+        style: "countdown",
+        steps: [step("One", "logo"), step("Two", "photo")],
+      },
+    ],
+    [
+      "size-comparison@2",
+      {
+        items: [
+          { name: "A", value: "1 m", amount: 1, visual: null, on: null },
+          { name: "B", value: "9 m", amount: 9, visual: "photo", on: null },
+        ],
+      },
+    ],
+  ])("%s shows them, and says whose they are", async (ref, props) => {
+    const el = await show(ref, 105, { props, visuals });
+    expect(
+      el.querySelector('img[src="https://files.test/tank.jpg"]'),
+    ).not.toBeNull();
+    expect(el.querySelector("[data-source]")?.textContent).toContain(
+      "Jane Doe, CC BY 2.0",
+    );
+    expect(el.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  test("a web page keeps its lines whole, and what is around the words steps back", async () => {
+    const page = { ...visuals[0]!, kind: "page" as const, height: 2400 };
+    const marks = [{ x: 0.3, y: 0.5, width: 0.2, height: 0.01 }];
+    const props = { visual: "photo", marks };
+    const width = (el: HTMLElement) =>
+      Number.parseFloat(
+        el.querySelector<HTMLElement>("img")!.parentElement!.style.width,
+      );
+    const now = await show("page@2", 100, { props, visuals: [page] });
+    expect(now.querySelectorAll("[data-aside]")).toHaveLength(2);
+    expect(width(now)).toBeLessThan(972 * 1.09);
+    const before = await show("page@1", 100, { props, visuals: [page] });
+    expect(before.querySelectorAll("[data-aside]")).toHaveLength(0);
+    expect(width(before)).toBeGreaterThan(972 * 1.3);
   });
 });
 

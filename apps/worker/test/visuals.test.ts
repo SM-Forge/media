@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ClaudeCliRunner, execProcess, type Exec } from "@media/agents";
 import {
   ResearchBrief,
+  isSmallPicture,
   VISUAL_LIMITS,
   type AssetCreateRequest,
   type JobProgress,
@@ -327,10 +328,19 @@ describe("collecting", () => {
   test.each([
     [{ file: Buffer.from("<html>not a picture") }, "not a picture"],
     [{ file: MP4 }, "not a picture"],
-    [{ size: [500, 400] }, "too small"],
+    [{ size: [500, 300] }, "too small"],
   ])("%j is left out", async (over, why) => {
     const t = tools({ "commons.wikimedia.org": commons("pd") }, over);
     expect((await collect([idea({})], t)).leftOut[0]!.why).toContain(why);
+  });
+
+  test("a small picture is kept, for a card (V12-36)", async () => {
+    const t = tools(
+      { "commons.wikimedia.org": commons("pd") },
+      { size: [500, 400] },
+    );
+    const { visuals } = await collect([idea({})], t);
+    expect(isSmallPicture(visuals[0]!)).toBe(true);
   });
 
   test("a PNG stays one; a logo is a free drawing by its exact name", async () => {

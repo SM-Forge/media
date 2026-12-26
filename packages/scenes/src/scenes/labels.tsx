@@ -42,7 +42,11 @@ const SIZE = 58;
 const HEIGHT = 104;
 
 /** Names on a picture: a line grows out of each thing to its label, on its word. */
-function Labels({ visual: id, labels }: z.infer<typeof props>) {
+function Labels({
+  visual: id,
+  labels,
+  solid = false,
+}: z.infer<typeof props> & { solid?: boolean }) {
   const t = useT();
   const look = useLook();
   const duration = useDuration();
@@ -203,7 +207,7 @@ function Labels({ visual: id, labels }: z.infer<typeof props>) {
           </Sheet>
         );
       })}
-      <SourceNote visuals={[id]} />
+      <SourceNote visuals={[id]} solid={solid} />
     </AbsoluteFill>
   );
 }
@@ -218,7 +222,7 @@ export const labels = defineScene({
     "Names on a real picture: a line grows out of each part to its label as the voice names it. For what is what: the parts of a machine, an animal, a place, a fake page.",
   propsSchema: props,
   component: Labels,
-  shows: (p) => p.labels.map((l) => l.text),
+  shows: (p) => p.labels,
   defaultProps: {
     visual: "example",
     labels: [
@@ -227,4 +231,11 @@ export const labels = defineScene({
       { text: "The valley", x: 0.58, y: 0.8, on: null },
     ],
   },
+});
+
+/** V12-36: what is written in the picture never shows through its credit. */
+export const labels2 = defineScene({
+  ...labels,
+  version: 2,
+  component: (p) => <Labels {...p} solid />,
 });

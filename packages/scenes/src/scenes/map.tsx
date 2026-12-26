@@ -228,6 +228,7 @@ export const map = defineScene({
   moves: true,
   description:
     "The world map: the camera flies to one to five countries, each lit on its word, and a line can go from each to the next. For where it happened, who does it, or how far it went.",
+  itself: true,
   propsSchema: props,
   component: WorldMap,
   shows: (p) => p.places.map((x) => x.name ?? COUNTRIES[x.country]?.name ?? ""),

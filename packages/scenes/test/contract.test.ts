@@ -52,7 +52,9 @@ test("the catalogue gives agents the scenes of today, in short, never code", () 
   expect(offered).toEqual(
     SCENES.filter(
       (s) =>
-        s.requires !== "avatar" && !s.retired && refOf(s) !== "big-number@1",
+        s.requires !== "avatar" &&
+        !s.retired &&
+        !sceneByRef(`${s.key}@${s.version + 1}`),
     ).map(refOf),
   );
   // V12-28: newer scenes do their work; they stay for the videos that use them.
@@ -88,7 +90,7 @@ test("the catalogue gives agents the scenes of today, in short, never code", () 
     expect(JSON.stringify(entry)).not.toMatch(/function|=>|useBrand/);
   }
   // Short enough to go with every run (V12-28).
-  expect(JSON.stringify(withAvatar).length).toBeLessThan(18_000);
+  expect(JSON.stringify(withAvatar).length).toBeLessThan(19_000);
 });
 
 describe("props in short (V12-28)", () => {
@@ -100,12 +102,12 @@ describe("props in short (V12-28)", () => {
     expect(props("silence@1")).toBe(
       "{text: text≤60 (the few words that matter, from the script), on?: Word}",
     );
-    expect(props("photo@1")).toContain("visual: Visual");
-    expect(props("photo@1")).toContain(
+    expect(props("photo@2")).toContain("visual: Visual");
+    expect(props("photo@2")).toContain(
       'focus?: {box: Box, on?: Word, how: "light"|"circle"|"zoom"}',
     );
-    expect(props("photo@1")).toContain("label?: Label, stamp?: Stamp}");
-    expect(props("journey@1")).toContain("leaves?: Word, arrives?: Word");
+    expect(props("photo@2")).toContain("label?: Label, stamp?: Stamp}");
+    expect(props("journey@2")).toContain("leaves?: Word, arrives?: Word");
     expect(props("crowd@1")).toContain("marks: integer 5–1000");
     expect(props("crowd@1")).toContain("mark: Icon");
     expect(SHARED_PROPS.Icon).toContain("person");

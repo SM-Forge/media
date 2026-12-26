@@ -288,8 +288,19 @@ function CaptionsOnLook({
   const current = scenes.findLast((s) => s.startMs <= ms) ?? scenes[0]!;
   const cuts = useMemo(() => scenes.map((s) => s.startMs), [scenes]);
   const shown = useMemo(
-    () => sceneByRef(current.scene)?.shows?.(current.props) ?? [],
-    [current],
+    () =>
+      (sceneByRef(current.scene)?.shows?.(current.props) ?? []).map((w) => {
+        if (typeof w === "string") return { text: w, fromMs: 0 };
+        const at =
+          w.on === null
+            ? null
+            : cueTime(captions.words, w.on, current.startMs, current.endMs);
+        return {
+          text: w.text,
+          fromMs: at === null ? 0 : current.startMs + at * 1000,
+        };
+      }),
+    [captions, current],
   );
   const side = current.side ?? "dark";
   const flipped = sceneByRef(current.scene)?.captionsOnOther?.(

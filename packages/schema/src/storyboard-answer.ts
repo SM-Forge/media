@@ -11,7 +11,13 @@ import {
   type PlannedScene,
   type StoryboardInput,
 } from "./plan.js";
-import { paceIssues, truthIssues, varietyIssues } from "./pace.js";
+import {
+  paceIssues,
+  pictureIssues,
+  sharpIssues,
+  truthIssues,
+  varietyIssues,
+} from "./pace.js";
 import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
 import { guessedTake } from "./take.js";
 
@@ -230,8 +236,12 @@ export function readStoryboard(
         : [];
     }),
     ...truthIssues(output, input),
+    ...sharpIssues(output, input.visuals, resolve),
   ];
-  const weak = paceIssues(composed.storyboard, resolve);
+  const weak = [
+    ...pictureIssues(output, input.visuals, resolve),
+    ...paceIssues(composed.storyboard, resolve),
+  ];
   // What the owner asks for wins over what the last videos looked like.
   const recent = input.comment === null ? (input.recent ?? []) : [];
   const variety = varietyIssues(output, recent, resolve);

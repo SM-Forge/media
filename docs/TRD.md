@@ -288,7 +288,8 @@ Every scene exports:
     and `SourceNote` writes the credit and the licence from the data. A picture
     that would be enlarged more than 1.9 times is framed as a print.
   - `shows(props)` lists the words a scene writes large: captions that would
-    say the same leave.
+    say the same leave. A word that lands on a cue counts from that moment only
+    (V12-36), so a caption stays until the scene has written it.
 - **How much, where, in what order, who (V12-26):** `size-comparison@1`,
   `crowd@1`, `timeline@1`, `journey@1`, `map@1`, `chain@1`, `grid@1`,
   `before-after@1`, `versus@1`, `steps@1`, `labels@1`, `conversation@1`,
@@ -308,6 +309,16 @@ Every scene exports:
   - `ending@1` takes a keyword only in its `keyword` style (FR-SC-5).
   - With a look, `Stage` (terminal, logo, code) draws its content larger, under
     the same slow camera. Without one, nothing changes.
+- **Real pictures inside the scenes that explain (V12-36, FR-SB-7):**
+  `chain@2`, `journey@2`, `steps@2` and `size-comparison@2` show the picture of
+  each thing large (`Inset`): a side of its card, a wide disc, the inside of a
+  bar or a circle. Without pictures they look like version 1.
+  - `page@2` comes only as close as the margins of a web page, so its lines
+    stay whole, and what is around the words is dimmed.
+  - In `photo@2` and `labels@2` nothing shows through the credit.
+  - A scene says `itself` when it shows the thing without a picture (a
+    terminal, code, a map, a screen, somebody, a drawing), and `insets` when
+    its `visual` is a small part of the frame.
 - **Drawings (V12-27, FR-SB-6, [ADR-M14](adr/0014-drawings-are-data.md)):**
   `drawing@1`.
   - `svg.ts` in the schema is the only reader of an agent's SVG; `drawing.ts`
@@ -335,7 +346,11 @@ Every scene exports:
     (it cannot be shown so) and what is `weak` (worth another try).
   - **The guess.** `guessedTake` times the script before there is a voice,
     from the length of its words and its pauses. The rules are checked by
-    composing the plan on it: `paceIssues`, `varietyIssues`, `truthIssues`.
+    composing the plan on it: `paceIssues`, `varietyIssues`, `truthIssues`,
+    `sharpIssues`, `pictureIssues`. The last one counts the scenes without
+    anything real. A picture carries about one scene and a half, so few
+    pictures allow more plain scenes. Like the pace, it is worth another run
+    and never fails a plan.
   - **What a scene says about itself:** `real` (shows the research's
     pictures), `moves` (needs no word to change on), `bare` (empty until its
     first word).
@@ -346,7 +361,7 @@ Every scene exports:
     size inside a window above the presenter (`PresenterWindow`).
 - An agent gets the catalogue `{key@version, description, bounds, props}`, with
   the props as a short signature (`signatureOf`, `text≤22`, `a?` for optional)
-  and not as JSON Schema: 28 scenes in about 16 KB. Never the source code, and
+  and not as JSON Schema: 28 scenes in about 18 KB. Never the source code, and
   only the latest version of each scene that is not retired. Older
   versions stay in the library so the videos that use them still render
   (ADR-M3).
@@ -621,11 +636,14 @@ and excludes Gradio, which only Chatterbox's demo apps use.
 
 The research's visuals (V12-22, FR-RS-2): the agent answers with `visualIdeas`,
 and `collectVisuals` turns them into `visuals` and `leftOut`. It tries at most
-14 ideas, of them 5 pages and 2 clips, three at a time, for 6 min at most, and
+22 ideas, of them 5 pages and 3 clips, three at a time, for 6 min at most, and
 a failure never fails the brief. `sourceFile` reads the licence and the author
 from the API of Wikimedia Commons, NASA or Openverse; a file from anywhere else
-is left out. Images keep 2560 px at most and 600 px at least; clips keep their
-first 30 s, without sound. A page is pictured as a phone shows it (430 × 860 at
+is left out. Images keep 2560 px at most and 320 px at least on their shorter
+side; under 600 px (`isSmallPicture`, V12-36) they are for a card only, which
+`sharpIssues` checks. Clips keep their first 30 s, without sound. Openverse
+answers about 10 anonymous searches a day (seen on 2026-12-26), so the agent
+starts with Wikimedia Commons. A page is pictured as a phone shows it (430 × 860 at
 3×), scrolled to the quoted words, whose places are stored as parts of the
 picture (`highlights`) for the scenes to come. Logos come from Simple Icons
 (ADR 0012), by exact name, from the whole set. Assets have the kind `visual`.

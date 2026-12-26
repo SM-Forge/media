@@ -233,7 +233,7 @@ export const grid = defineScene({
   },
   shows: (p) => [
     ...(p.title ? [p.title.text] : []),
-    ...p.changes.flatMap((c) => (c.title ? [c.title] : [])),
+    ...p.changes.flatMap((c) => (c.title ? [{ text: c.title, on: c.on }] : [])),
   ],
   defaultProps: {
     columns: 6,

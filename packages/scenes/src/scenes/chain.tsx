@@ -4,8 +4,8 @@ import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, lerp, shake, useCues, useT } from "../time.js";
-import { Disc, glyph, Sheet, visual, wrapSize } from "./parts.js";
-import { text } from "./text.js";
+import { Disc, glyph, Inset, Sheet, visual, wrapSize } from "./parts.js";
+import { inTurn, text } from "./text.js";
 import { AREA, cue, SourceNote, Stamp, stamp } from "./type.js";
 
 const props = z.strictObject({
@@ -27,7 +27,15 @@ const props = z.strictObject({
 });
 
 /** One thing causes the next: each push lands on its word. */
-function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
+function Chain({
+  links,
+  end,
+  stamp: mark,
+  insets = false,
+}: z.infer<typeof props> & {
+  /** Its pictures fill a side of their card (V12-36). */
+  insets?: boolean;
+}) {
   const t = useT();
   const b = useBrand();
   const look = useLook();
@@ -38,8 +46,9 @@ function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
   at[0] = 0;
   const n = links.length;
   const step = (AREA.bottom - AREA.top) / n;
-  const height = Math.min(250, step - 62);
-  const width = 720;
+  const pictured = insets && links.some((l) => l.visual);
+  const height = Math.min(pictured ? 330 : 250, step - 62);
+  const width = pictured ? 830 : 720;
   const middle = (i: number) => AREA.top + step * (i + 0.5);
   const left = (i: number) => (i % 2 ? 1080 - 60 - width : 60);
   return (
@@ -47,7 +56,7 @@ function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
       over={
         <>
           <Stamp value={mark} y={900} />
-          <SourceNote visuals={links.map((l) => l.visual)} />
+          <SourceNote visuals={links.map((l) => l.visual)} solid={insets} />
         </>
       }
     >
@@ -98,6 +107,8 @@ function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
         const start = at[i]!;
         const on = t >= start;
         const last = i === n - 1;
+        const inset = insets ? l.visual : null;
+        const beside = inset ? height * 1.12 : 0;
         const now = on && (last || t < at[i + 1]!);
         const p = look.sober ? ease(t, start, 0.5) : back(t, start, 0.34);
         const bad = last && end === "alarm";
@@ -130,7 +141,8 @@ function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
               display: "flex",
               alignItems: "center",
               gap: 30,
-              padding: "0 40px 0 34px",
+              padding: inset ? "0 36px 0 0" : "0 40px 0 34px",
+              ...(inset ? { overflow: "hidden" } : {}),
               ...(last
                 ? {
                     background: `linear-gradient(160deg, color-mix(in srgb, ${fill} 84%, ${look.glow}), ${fill} 58%)`,
@@ -141,7 +153,13 @@ function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
               transform: `${last && !look.sober ? shake(t, start + 0.05, 15) : ""} translateX(${look.sober ? 0 : (1 - p) * (i % 2 ? 220 : -220)}px) rotate(${look.sober ? 0 : (i % 2 ? 1.2 : -1.2) + (1 - p) * (i % 2 ? 7 : -7)}deg) scale(${lerp(0.9, now ? 1.03 : 1, p)})`,
             }}
           >
-            {(l.visual ?? l.icon) && (
+            {inset && (
+              <Inset
+                visual={inset}
+                style={{ width: beside, height: "100%", flexShrink: 0 }}
+              />
+            )}
+            {!inset && (l.visual ?? l.icon) && (
               <Disc
                 visual={l.visual}
                 icon={l.icon}
@@ -158,7 +176,8 @@ function Chain({ links, end, stamp: mark }: z.infer<typeof props>) {
                 color: ink,
                 fontSize: wrapSize(
                   l.text,
-                  width - ((l.visual ?? l.icon) ? 280 : 90),
+                  width -
+                    (inset ? beside + 76 : (l.visual ?? l.icon) ? 280 : 90),
                   height - 40,
                   84,
                 ),
@@ -182,7 +201,7 @@ export const chain = defineScene({
     "Two to four links: each one causes the next, and lands on its word with an arrow from the one before. For a cause and what followed, a plan that went wrong, a reaction.",
   propsSchema: props,
   component: Chain,
-  shows: (p) => p.links.map((l) => l.text),
+  shows: (p) => inTurn(p.links),
   defaultProps: {
     links: [
       { text: "Warm air comes in", icon: "cloud", visual: null, on: null },
@@ -192,4 +211,14 @@ export const chain = defineScene({
     end: "alarm",
     stamp: null,
   },
+});
+
+/** V12-36: a link's real picture fills a side of its card. */
+export const chain2 = defineScene({
+  ...chain,
+  version: 2,
+  insets: true,
+  description:
+    "Two to four links: each one causes the next, and lands on its word with an arrow from the one before. A real picture fills a side of its card. For a cause and what followed, a plan that went wrong, a reaction.",
+  component: (p) => <Chain {...p} insets />,
 });

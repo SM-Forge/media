@@ -45,11 +45,17 @@ const B: Point = [830, 560];
 const C1: Point = [330, 640];
 const C2: Point = [620, 420];
 
-const along = (p: number): Point => {
+/** V12-36: with real pictures the two places are larger, and the first a little higher. */
+const LARGE = 330;
+const A_LARGE: Point = [255, 1070];
+/** How far along the way the edge of a large picture is, at each end. */
+const EDGE = [0.13, 0.81] as const;
+
+const along = (p: number, a: Point): Point => {
   const q = 1 - p;
   return [0, 1].map(
     (k) =>
-      q ** 3 * A[k]! +
+      q ** 3 * a[k]! +
       3 * q * q * p * C1[k]! +
       3 * q * p * p * C2[k]! +
       p ** 3 * B[k]!,
@@ -58,7 +64,8 @@ const along = (p: number): Point => {
 /** Which way a shape points as it is drawn, in degrees; the others stay upright. */
 const HEADING: Partial<Record<GlyphName, number>> = { plane: -45, rocket: -90 };
 
-const PATH = `M${A.join(" ")} C${C1.join(" ")} ${C2.join(" ")} ${B.join(" ")}`;
+const pathFrom = (a: Point) =>
+  `M${a.join(" ")} C${C1.join(" ")} ${C2.join(" ")} ${B.join(" ")}`;
 
 /** Something travels from A to B. */
 function Journey({
@@ -70,7 +77,11 @@ function Journey({
   distance,
   label: tag,
   stamp: mark,
-}: z.infer<typeof props>) {
+  large = false,
+}: z.infer<typeof props> & {
+  /** Its real pictures are large (V12-36). */
+  large?: boolean;
+}) {
   const t = useT();
   const look = useLook();
   const shadow = useTypeShadow();
@@ -82,9 +93,17 @@ function Journey({
   );
   const farAt = useCue(distance?.on, (start + end) / 2);
   const p = inOut(t, start, end - start);
-  const [x, y] = along(p);
-  const [ax, ay] = along(Math.max(0, p - 0.01));
-  const [bx, by] = along(Math.min(1, p + 0.01));
+  const a = large && from.visual ? A_LARGE : A;
+  const path = pathFrom(a);
+  // It goes from the edge of a large picture to the edge of the next: never over them.
+  const way = lerp(
+    large && from.visual ? EDGE[0] : 0,
+    large && to.visual ? EDGE[1] : 1,
+    p,
+  );
+  const [x, y] = along(way, a);
+  const [ax, ay] = along(Math.max(0, way - 0.01), a);
+  const [bx, by] = along(Math.min(1, way + 0.01), a);
   const turn = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
   const heading = HEADING[traveller];
   const there = t >= end - 0.05;
@@ -97,7 +116,7 @@ function Journey({
         <>
           <Label value={tag} x={540} y={1330} />
           <Stamp value={mark} y={900} />
-          <SourceNote visuals={[from.visual, to.visual]} />
+          <SourceNote visuals={[from.visual, to.visual]} solid={large} />
         </>
       }
     >
@@ -108,7 +127,7 @@ function Journey({
       >
         <svg width={1080} height={1920} style={{ position: "absolute" }}>
           <path
-            d={PATH}
+            d={path}
             fill="none"
             stroke={fade(look.ink, 34)}
             strokeWidth={9}
@@ -116,20 +135,20 @@ function Journey({
             strokeDasharray="2 30"
           />
           <path
-            d={PATH}
+            d={path}
             fill="none"
             stroke={look.accent}
             strokeWidth={13}
             strokeLinecap="round"
             pathLength={1}
-            strokeDasharray={`${p} 2`}
+            strokeDasharray={`${way} 2`}
             opacity={p > 0.004 ? 1 : 0}
             style={{ filter: `drop-shadow(0 0 18px ${fade(look.accent, 60)})` }}
           />
         </svg>
         {(
           [
-            [from, A, true, 1],
+            [from, a, true, 1],
             [
               to,
               B,
@@ -137,35 +156,38 @@ function Journey({
               there ? 1 + 0.2 * land : 0.9 + 0.02 * Math.sin(t * 4),
             ],
           ] as const
-        ).map(([value, at, lit, scale], i) => (
-          <div
-            key={i}
-            style={{
-              position: "absolute",
-              left: at[0],
-              top: at[1],
-              transform: `translate(-50%, -115px) scale(${scale})`,
-              transformOrigin: "50% 115px",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 22,
-              opacity: lit ? 1 : 0.72,
-            }}
-          >
-            <Disc
-              visual={value.visual}
-              icon={value.icon}
-              size={230}
-              lit={i === 1 && there}
-            />
-            <div style={{ textShadow: shadow }}>
-              <Heavy width={390} max={66}>
-                {value.name}
-              </Heavy>
+        ).map(([value, at, lit, scale], i) => {
+          const size = large && value.visual ? LARGE : 230;
+          return (
+            <div
+              key={i}
+              style={{
+                position: "absolute",
+                left: at[0],
+                top: at[1],
+                transform: `translate(-50%, ${-size / 2}px) scale(${scale})`,
+                transformOrigin: `50% ${size / 2}px`,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 22,
+                opacity: lit ? 1 : 0.72,
+              }}
+            >
+              <Disc
+                visual={value.visual}
+                icon={value.icon}
+                size={size}
+                lit={i === 1 && there}
+              />
+              <div style={{ textShadow: shadow }}>
+                <Heavy width={390} max={66}>
+                  {value.name}
+                </Heavy>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
         {!look.sober && there && (
           <div
             style={{
@@ -245,11 +267,7 @@ export const journey = defineScene({
     "Something travels from A to B: a message, a ship, money, an idea. It leaves and arrives on words. For places on Earth where the countries matter, use the map.",
   propsSchema: props,
   component: Journey,
-  shows: (p) => [
-    p.from.name,
-    p.to.name,
-    ...(p.distance ? [p.distance.text] : []),
-  ],
+  shows: (p) => [p.from.name, p.to.name, ...(p.distance ? [p.distance] : [])],
   defaultProps: {
     from: { name: "The probe", icon: "rocket", visual: null },
     to: { name: "Earth", icon: "house", visual: null },
@@ -260,4 +278,14 @@ export const journey = defineScene({
     label: null,
     stamp: null,
   },
+});
+
+/** V12-36: the real pictures of the two places are large. */
+export const journey2 = defineScene({
+  ...journey,
+  version: 2,
+  insets: true,
+  description:
+    "Something travels from A to B: a message, a ship, money, an idea. It leaves and arrives on words. Its two ends are real pictures when there are any: the place, the machine, the person. For places on Earth where the countries matter, use the map.",
+  component: (p) => <Journey {...p} large />,
 });

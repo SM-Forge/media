@@ -66,7 +66,17 @@ export type VisualLeftOut = z.infer<typeof VisualLeftOut>;
 
 export const VISUAL_LIMITS = {
   /** Ideas looked at in one brief. */
-  ideas: 14,
+  ideas: 22,
   pages: 5,
-  videos: 2,
+  videos: 3,
 } as const;
+
+/** Below this many pixels on its shorter side, a picture is blurred across the frame. */
+export const SHARP_SIDE = 600;
+/** V12-36: a photo that is sharp only as a small part of the frame, in a card. */
+export const isSmallPicture = ({
+  kind,
+  width,
+  height,
+}: Pick<Visual, "kind" | "width" | "height">): boolean =>
+  kind === "image" && Math.min(width, height) < SHARP_SIDE;

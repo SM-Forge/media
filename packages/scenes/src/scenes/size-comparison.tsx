@@ -4,8 +4,8 @@ import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, lerp, shake, useCues, useT } from "../time.js";
-import { Heavy } from "./parts.js";
-import { text } from "./text.js";
+import { Heavy, Inset, visual } from "./parts.js";
+import { inTurn, text } from "./text.js";
 import { AREA, cue, Label, label, SourceNote, Stamp, stamp } from "./type.js";
 
 const props = z.strictObject({
@@ -33,6 +33,25 @@ const props = z.strictObject({
   stamp,
 });
 
+/** V12-36: an amount can show the real thing it is the size of. */
+const props2 = props.extend({
+  items: z
+    .array(
+      props.shape.items.element.extend({
+        visual: visual
+          .nullable()
+          .describe("an image of the thing: it fills its bar or its circle"),
+      }),
+    )
+    .min(2)
+    .max(4),
+});
+type Values = Omit<z.infer<typeof props>, "items"> & {
+  items: (z.infer<typeof props>["items"][number] & {
+    visual?: string | null;
+  })[];
+};
+
 const BASE = 1262;
 const TALLEST = 730;
 const WIDEST = 950;
@@ -44,7 +63,7 @@ function SizeComparison({
   source,
   label: tag,
   stamp: mark,
-}: z.infer<typeof props>) {
+}: Values) {
   const t = useT();
   const look = useLook();
   const at = useCues(
@@ -90,7 +109,7 @@ function SizeComparison({
         <>
           <Label value={tag} x={540} y={AREA.top + 40} />
           <Stamp value={mark} y={760} />
-          <SourceNote visuals={[]} note={source} />
+          <SourceNote visuals={items.map((i) => i.visual)} note={source} />
         </>
       }
     >
@@ -181,6 +200,20 @@ function SizeComparison({
                     boxShadow: `26px 0 50px ${fade("black", 24)}, inset 0 3px 0 ${fade("white", 34)}`,
                   }}
                 />
+                {item.visual && (
+                  // The thing itself, inside an edge of its bar's colour.
+                  <Inset
+                    visual={item.visual}
+                    style={{
+                      position: "absolute",
+                      left: middle - d / 2 + 8,
+                      top: BASE - h + 8,
+                      width: Math.max(0, d - 16),
+                      height: Math.max(0, h - (round ? 16 : 8)),
+                      borderRadius: round ? "50%" : "8px 8px 0 0",
+                    }}
+                  />
+                )}
                 <div
                   style={{
                     position: "absolute",
@@ -216,7 +249,10 @@ export const sizeComparison = defineScene({
     "Two to four amounts drawn to scale, side by side: each grows on its word, and the camera pulls back when a bigger one comes in. For a difference that must be seen: how much more, how much thinner. Only amounts from the script or the research.",
   propsSchema: props,
   component: SizeComparison,
-  shows: (p) => p.items.flatMap((i) => [i.name, i.value]),
+  shows: (p) => [
+    ...p.items.map((i) => i.name),
+    ...inTurn(p.items.map((i) => ({ text: i.value, on: i.on }))),
+  ],
   defaultProps: {
     items: [
       { name: "A person", value: "2 m", amount: 2, on: null },
@@ -227,5 +263,21 @@ export const sizeComparison = defineScene({
     source: "example figures",
     label: null,
     stamp: null,
+  },
+});
+
+export const sizeComparison2 = defineScene({
+  ...sizeComparison,
+  version: 2,
+  insets: true,
+  description:
+    "Two to four amounts drawn to scale, side by side, each filled with the real picture of its thing when there is one: each grows on its word, and the camera pulls back when a bigger one comes in. For a difference that must be seen: how much more, how much thinner. Only amounts from the script or the research.",
+  propsSchema: props2,
+  defaultProps: {
+    ...sizeComparison.defaultProps,
+    items: sizeComparison.defaultProps.items.map((item, i) => ({
+      ...item,
+      visual: i === 2 ? "example" : null,
+    })),
   },
 });
