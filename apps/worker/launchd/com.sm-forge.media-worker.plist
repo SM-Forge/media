@@ -45,8 +45,13 @@
   <!-- A crash loop (for example the Studio down) retries every 30 s, not every 10. -->
   <key>ThrottleInterval</key>
   <integer>30</integer>
+  <!--
+    Not Standard: macOS then delays the timers of the whole job, and Chrome
+    draws a page every 100 ms or so instead of every 16. A film took 100 to
+    120 s instead of 40 (V12-42). `taskpolicy` in start.sh does not lift it.
+  -->
   <key>ProcessType</key>
-  <string>Standard</string>
+  <string>Interactive</string>
   <key>StandardOutPath</key>
   <string>/Library/Logs/media-worker/worker.log</string>
   <key>StandardErrorPath</key>
