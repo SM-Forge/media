@@ -15,7 +15,8 @@ import {
   VARIETY,
   visualNames,
   type LookName,
-  type StoryboardAnswer,
+  type StoryboardOutput,
+  type StoryboardRevision,
   type StoryboardInput,
   type Visual,
   previousIn,
@@ -241,6 +242,21 @@ export function storyboardPrompt(
   return lines.join("\n");
 }
 
+/** The answer shape for a revision, after the script and the plan it edits. */
+export function storyboardRevisionPrompt(revision: StoryboardRevision): string {
+  return [
+    "Return only the scenes you change. Give each returned scene its exact `id` from the previous plan and all its scene fields. The worker replaces it in place. Omit every other scene.",
+    "Read the entire script and plan before you edit. You may change any scene that the owner's words or the correction require. If you move a cut or change the words spoken over a neighbour, include that neighbour too, even if its other fields stay the same.",
+    "Keep the look and sober setting for scene replacements. Give the complete list in script order, with no scene ids, if you change either setting or split, join, add, remove, or reorder scenes. Scene ids are then assigned anew in order.",
+    "Give the rationale and missing requests for the resulting whole plan.",
+    ...(revision.required.length > 0
+      ? [
+          `Include these drawings in the answer so they can be made again: ${revision.required.join(", ")}.`,
+        ]
+      : []),
+  ].join("\n");
+}
+
 /** What the agent sees of its own plan: which scene each still is of. */
 export interface BoardSheet {
   file: string;
@@ -257,7 +273,7 @@ export function storyboardCorrection(
     remarks = [],
     sheets,
   }: {
-    previous: StoryboardAnswer;
+    previous: StoryboardOutput;
     problems: readonly string[];
     /** Seen by a rule that can be wrong: the agent decides. */
     remarks?: readonly string[];
@@ -267,7 +283,7 @@ export function storyboardCorrection(
   const lines = [
     prompt,
     "",
-    "This is your previous version (JSON). Its scenes are s1, s2, … in order:",
+    "This is the complete previous plan (JSON). Each scene has its id:",
     JSON.stringify(previous),
   ];
   if (problems.length > 0)
@@ -296,8 +312,8 @@ export function storyboardCorrection(
   lines.push(
     "",
     problems.length > 0 && sheets.length === 0
-      ? "Change only what these problems need, and answer with the whole version."
-      : "Answer with the whole version, not only the changes.",
+      ? "Change only what these problems need."
+      : "Keep the scenes that work.",
   );
   return lines.join("\n");
 }

@@ -44,7 +44,7 @@ function refused(node: unknown, at = "(root)"): string[] {
   return issues;
 }
 
-describe("every agent job's answer format is one Codex takes", () => {
+describe("every agent job has a strict answer format for Claude and Codex", () => {
   const text = { type: "text", text: "a topic" } as const;
   test.each<[string, () => z.ZodType]>([
     ["research", () => researchBriefFor(text)],
@@ -75,6 +75,12 @@ describe("every agent job's answer format is one Codex takes", () => {
       "storyboard with both",
       () => storyboardAnswerFor({ presenter: true, drawn: [] }),
     ],
+    ...[false, true].flatMap((presenter) =>
+      [undefined, [] as []].map((drawn): [string, () => z.ZodType] => [
+        `scene revision (presenter: ${presenter}, drawings: ${!!drawn})`,
+        () => storyboardAnswerFor({ presenter, drawn }, true),
+      ]),
+    ),
     ["a drawing", () => Drawing],
     ["the moments to hear", () => MomentsAnswer],
     ["the sounds for them", () => ChoiceAnswer],
