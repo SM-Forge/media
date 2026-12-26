@@ -90,8 +90,12 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
-/** Claims until the job for `stepId` comes up; other jobs are failed out of the way. */
+/** Two steps of a video can be in the queue: the job of the other one is kept for its turn. */
+const aside = new Map<string, StepClaimedJob>();
+/** Claims until the job for `stepId` comes up; other jobs wait for their own turn. */
 async function claimFor(stepId: string): Promise<StepClaimedJob> {
+  const kept = aside.get(stepId);
+  if (kept) return kept;
   for (let i = 0; i < 40; i += 1) {
     const r = await app.inject({
       method: "POST",
@@ -100,7 +104,9 @@ async function claimFor(stepId: string): Promise<StepClaimedJob> {
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
-    if ("stepId" in job && job.stepId === stepId) return job;
+    if (!("stepId" in job)) continue;
+    if (job.stepId === stepId) return job;
+    aside.set(job.stepId, job);
   }
   throw new Error(`no job for step ${stepId}`);
 }
@@ -203,7 +209,7 @@ describe("approve", () => {
       "waiting_owner",
     );
 
-    // Approving the script starts the storyboard (V1-16); nothing builds the voice yet (V1-17).
+    // Approving the script starts the storyboard (V1-16) and the voice, side by side (V12-54).
     const done = VideoDetail.parse(
       (
         await gate(latest(await detail(videoId), "script").id, {
@@ -212,7 +218,7 @@ describe("approve", () => {
       ).json(),
     );
     expect(latest(done, "storyboard").status).toBe("running");
-    expect(done.steps.map((x) => x.kind)).not.toContain("voice");
+    expect(latest(done, "voice").status).toBe("running");
     await claimFor(latest(done, "storyboard").id);
   });
 

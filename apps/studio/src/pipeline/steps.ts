@@ -1,8 +1,8 @@
-import { effectiveMode, type StepKind } from "@media/schema";
+import { effectiveMode } from "@media/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { channel, settings, step, video } from "../db/schema.js";
-import { downstreamOf, transition } from "../domain/index.js";
+import { stepsAfter, transition } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -58,9 +58,13 @@ export async function modeFor(tx: Tx, row: StepRow) {
   });
 }
 
-/** FR-PL-6: the latest version of every later step goes stale (unless it has not started). */
+/**
+ * FR-PL-6: the latest version of every step that needs this one goes stale
+ * (unless it has not started). Whether it is made again or kept is decided once
+ * all it needs is approved (`PipelineService.advance`).
+ */
 export async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
-  for (const kind of downstreamOf(row.kind) as StepKind[]) {
+  for (const kind of stepsAfter(row.kind)) {
     const [latest] = await tx
       .select()
       .from(step)
@@ -73,7 +77,7 @@ export async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
     if (next.to !== latest.status)
       await tx
         .update(step)
-        .set({ status: next.to, stale: true })
+        .set({ status: next.to, stale: true, keepable: !!next.keepable })
         .where(eq(step.id, latest.id));
   }
 }

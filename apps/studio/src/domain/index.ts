@@ -1,12 +1,16 @@
 export {
+  canMove,
+  currentStep,
   GATE_ONLY_STEPS,
-  downstreamOf,
   hasJob,
   isEditable,
-  nextStep,
+  latestSteps,
+  STEP_NEEDS,
+  stepsAfter,
+  stepsBefore,
 } from "./pipeline.js";
 export { jobPriority } from "./priority.js";
-export { currentStep, latestSteps } from "./current-step.js";
+export { STEP_USES, usesTheSame } from "./uses.js";
 export {
   MAX_AUTOMATIC_RETRIES,
   RETRY_BASE_DELAY_MS,

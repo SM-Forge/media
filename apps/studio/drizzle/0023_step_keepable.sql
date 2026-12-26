@@ -1,0 +1,1 @@
+ALTER TABLE "step" ADD COLUMN "keepable" boolean DEFAULT false NOT NULL;

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   readsComments,
   agentAnswer,
+  commentLine,
   asLibraryConfig,
   hasAgent,
   libraryVoice,
@@ -21,13 +22,30 @@ import {
   type StepKind,
   type VideoVoiceChoice,
 } from "@media/schema";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+} from "drizzle-orm";
 import { recordEvent, settleNotifications } from "../activity/events.js";
 import { endRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
-import { channel, step, video, videoComment } from "../db/schema.js";
 import {
-  currentStep,
+  asset,
+  channel,
+  event,
+  step,
+  video,
+  videoComment,
+} from "../db/schema.js";
+import {
+  canMove,
   hasJob,
   isEditable,
   InvalidTransitionError,
@@ -35,7 +53,9 @@ import {
   lineDiff,
   needsJob,
   outputText,
+  stepsBefore,
   transition,
+  usesTheSame,
   type StepEvent,
   type Transition,
 } from "../domain/index.js";
@@ -50,6 +70,7 @@ import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
 import { versionFor } from "../voices/versions.js";
 import { keepDrawings } from "./drawings.js";
+import { outputAssetIds } from "./outputs.js";
 import { keepSounds, samePreview } from "./sounds.js";
 import {
   INPUT_BUILDERS,
@@ -72,6 +93,9 @@ type After = { videoId: string } & Partial<Advanced>;
 export type Repair = ({ videoId: string } & Advanced) | Standstill;
 
 const NOTHING: Advanced = { started: [], done: false };
+
+/** The files of an earlier version must outlive the steps that read them next, and a night at a gate. */
+const KEPT_FILES_LAST_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The owner's side of the pipeline: gate actions (PRD FR-PL-3), retries of
@@ -166,6 +190,17 @@ export class PipelineService {
           return done;
         }
         case "reject":
+          // Another step may be made beside this one: nobody needs it now.
+          for (const other of await tx
+            .select()
+            .from(step)
+            .where(
+              and(
+                eq(step.videoId, row.videoId),
+                inArray(step.status, ["running", "paused_usage_limit"]),
+              ),
+            ))
+            await this.stopJob(tx, other);
           await tx
             .update(video)
             .set({ status: "rejected" })
@@ -174,6 +209,8 @@ export class PipelineService {
             .update(step)
             .set({ comment: action.reason })
             .where(eq(step.id, row.id));
+          // The other gate asks for nothing now either.
+          await settleNotifications(tx, row.videoId);
           await record("video_rejected");
           return done;
       }
@@ -278,6 +315,15 @@ export class PipelineService {
         });
       }
       const spoken = VoiceInput.safeParse(row?.input).data?.voice;
+      // The next take speaks with it, so a stale one is not kept.
+      if (
+        row?.status === "stale" &&
+        !(spoken && sameSpeaker(spoken, voice, c.language))
+      )
+        await tx
+          .update(step)
+          .set({ keepable: false })
+          .where(eq(step.id, row.id));
       const active = row?.status === "pending" || row?.status === "running";
       if (!active || (spoken && sameSpeaker(spoken, voice, c.language))) return;
       // Not in the queue yet: its job reads the input when it starts.
@@ -294,9 +340,12 @@ export class PipelineService {
   }
 
   /**
-   * FR-PL-1: start the first step that is not approved yet, if it has not
-   * started (or went stale, FR-PL-6). Once `publish_pack` is approved the video is done.
-   * It is part of the transaction that approves a step, or creates the video.
+   * FR-PL-1: start every step that has all it needs approved and has not
+   * started, or went stale and uses something that changed (FR-PL-6). A stale
+   * one that would be made from the same things is approved again, as it is.
+   * Once every step is approved the video is done. It is part of the
+   * transaction that approves a step, or creates the video; the lock on the
+   * video makes two approvals at one moment start the next step once.
    */
   async advance(tx: Tx, videoId: string): Promise<Advanced> {
     const [v] = await tx
@@ -305,17 +354,27 @@ export class PipelineService {
       .where(eq(video.id, videoId))
       .for("update");
     if (!v || v.status !== "in_progress") return NOTHING;
-    const latest = new Map<StepKind, StepRow>();
-    for (const row of await tx
+    const [c] = await tx
       .select()
-      .from(step)
-      .where(eq(step.videoId, videoId))
-      .orderBy(desc(step.version)))
-      if (!latest.has(row.kind)) latest.set(row.kind, row);
+      .from(channel)
+      .where(eq(channel.id, v.channelId));
+    const latest = new Map(
+      latestSteps(
+        await tx.select().from(step).where(eq(step.videoId, videoId)),
+      ).map((row) => [row.kind, row]),
+    );
     const approved: InputContext["approved"] = {};
+    const context: InputContext = { video: v, channel: c!, approved };
+    const started: StepKind[] = [];
     for (const kind of STEP_KINDS) {
+      // A step it needs is still made, waits for the owner, failed or is paused.
+      if (!stepsBefore(kind).every((k) => approved[k])) continue;
       const row = latest.get(kind);
-      if (row?.status === "approved") {
+      if (
+        (row?.status === "approved" &&
+          !(kind === "voice" && (await voiceIsGone(tx, row, latest)))) ||
+        (row?.status === "stale" && (await this.keep(tx, row, context)))
+      ) {
         approved[kind] = { version: row.version, output: row.output };
         if (kind === "final") {
           await keepDrawings(tx, v, approved);
@@ -323,17 +382,14 @@ export class PipelineService {
         }
         continue;
       }
-      // Running, waiting for the owner, failed or paused: nothing to start.
-      if (row && row.status !== "stale") return NOTHING;
       const build = this.builders[kind];
-      if (!build) return NOTHING;
-      const [c] = await tx
-        .select()
-        .from(channel)
-        .where(eq(channel.id, v.channelId));
-      let input = built(kind, build, { video: v, channel: c!, approved });
+      if (!build || (row && !["approved", "stale"].includes(row.status)))
+        continue;
+      let input = built(kind, build, context);
       if (row) {
-        transition(row.status, { type: "rerun" });
+        transition(row.status, {
+          type: row.status === "stale" ? "rerun" : "regenerate",
+        });
         // FR-PL-9: an earlier step was revised, this one follows. Its last
         // answer fitted the old input, so the agent does not get it.
         const open = await openComments(tx, row);
@@ -350,11 +406,50 @@ export class PipelineService {
         })
         .returning();
       await this.jobs.startStep(tx, created!.id);
-      return { started: [kind], done: false };
+      started.push(kind);
     }
+    if (!STEP_KINDS.every((kind) => approved[kind]))
+      return { started, done: false };
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
-    return { started: [], done: true };
+    return { started, done: true };
+  }
+
+  /**
+   * FR-PL-6: approves a stale version again when it was approved, it would be
+   * made from the same things now, the owner asked nothing of it since, and its
+   * files are there. An edit by hand is such a version: it stays. False: it is
+   * made again, as is anything that cannot be compared.
+   */
+  private async keep(
+    tx: Tx,
+    row: StepRow,
+    context: InputContext,
+  ): Promise<boolean> {
+    const build = this.builders[row.kind];
+    if (
+      !row.keepable ||
+      !build ||
+      // An older format: the steps after it could not read it.
+      !STEP_OUTPUTS[row.kind].safeParse(row.output).success ||
+      !usesTheSame(row.kind, row.input, usedNow(row, build, context)) ||
+      (row.kind === "voice" && speaksAnother(row, context)) ||
+      !(await filesLast(tx, row)) ||
+      (await askedSince(tx, row))
+    )
+      return false;
+    const { to } = transition(row.status, { type: "unchanged" });
+    await tx
+      .update(step)
+      .set({ status: to, stale: false, keepable: false })
+      .where(eq(step.id, row.id));
+    await recordEvent(tx, {
+      type: "step_kept",
+      actor: "system",
+      videoId: row.videoId,
+      step: { kind: row.kind, version: row.version },
+    });
+    return true;
   }
 
   /**
@@ -415,8 +510,7 @@ export class PipelineService {
     for (const row of steps) {
       if (!needsJob(row.status)) continue;
       if (row.status === "pending") {
-        const before = STEP_KINDS.slice(0, STEP_KINDS.indexOf(row.kind));
-        const ready = before.every((kind) =>
+        const ready = stepsBefore(row.kind).every((kind) =>
           steps.some((s) => s.kind === kind && s.status === "approved"),
         );
         // An earlier step is still to be approved: this one follows it.
@@ -426,8 +520,7 @@ export class PipelineService {
       if (await this.jobs.restoreJob(tx, row)) started.push(row.kind);
     }
     // `advance` decides; this only spares it a video that waits, as it reads every output.
-    const at = currentStep(steps)?.status;
-    if (at !== "approved" && at !== "stale") return { started, done: false };
+    if (!canMove(steps)) return { started, done: false };
     const next = await this.advance(tx, videoId);
     return { started: [...started, ...next.started], done: next.done };
   }
@@ -486,8 +579,8 @@ export class PipelineService {
 
   /**
    * The step's input, built from the video and its channel as they are now,
-   * and from the same approved steps: a newer approval would have made this
-   * one stale (FR-PL-6).
+   * and from the approved steps it needs: a newer approval of one would have
+   * made this one stale (FR-PL-6).
    */
   private async freshInput(
     tx: Tx,
@@ -501,7 +594,6 @@ export class PipelineService {
       .from(video)
       .innerJoin(channel, eq(channel.id, video.channelId))
       .where(eq(video.id, row.videoId));
-    const before = STEP_KINDS.slice(0, STEP_KINDS.indexOf(row.kind));
     const approved: InputContext["approved"] = {};
     for (const { kind, version, output } of await tx
       .select()
@@ -510,7 +602,7 @@ export class PipelineService {
         and(
           eq(step.videoId, row.videoId),
           eq(step.status, "approved"),
-          inArray(step.kind, before),
+          inArray(step.kind, stepsBefore(row.kind)),
         ),
       )
       .orderBy(asc(step.version)))
@@ -635,6 +727,98 @@ function apply(row: StepRow, event: StepEvent): Transition {
   }
 }
 
+/**
+ * What a stale step would be made from now, to compare. The voice that speaks
+ * is a setting, but decides whether the script's moods are read: the take is
+ * compared as its own voice reads the script. The research reads the topic from
+ * the video, where an edit of the topic step does not reach.
+ */
+function usedNow(
+  row: StepRow,
+  build: InputBuilder,
+  context: InputContext,
+): unknown {
+  if (row.kind === "voice") {
+    const voice = VoiceInput.safeParse(row.input).data?.voice;
+    if (!voice) return undefined;
+    context = { ...context, video: { ...context.video, voice } };
+  }
+  const now = built(row.kind, build, context);
+  return row.kind === "research"
+    ? { ...(now as object), ...(context.approved.topic!.output as object) }
+    : now;
+}
+
+/** Whether the owner gave the video a voice of its own (FR-VO-11) that is not the one of this take. */
+function speaksAnother(row: StepRow, { video, channel }: InputContext) {
+  const spoken = VoiceInput.safeParse(row.input).data?.voice;
+  return (
+    !!video.voice &&
+    !(spoken && sameSpeaker(spoken, video.voice, channel.language))
+  );
+}
+
+/** Whether every file a version names is still there, and will be for `KEPT_FILES_LAST_MS`. */
+async function filesLast(tx: Tx, row: StepRow): Promise<boolean> {
+  const ids = [...new Set(outputAssetIds(row.output))];
+  if (ids.length === 0) return true;
+  const [there] = await tx
+    .select({ n: count() })
+    .from(asset)
+    .where(
+      and(
+        inArray(asset.id, ids),
+        or(
+          isNull(asset.expiresAt),
+          gt(asset.expiresAt, new Date(Date.now() + KEPT_FILES_LAST_MS)),
+        ),
+      ),
+    );
+  return there!.n === ids.length;
+}
+
+/**
+ * An approved take that a preview is about to read and cannot: its file is
+ * deleted or soon will be (TRD §9), or it is in the format of an older Studio. A
+ * new storyboard no longer has it spoken again, so this does.
+ */
+async function voiceIsGone(
+  tx: Tx,
+  voice: StepRow,
+  latest: ReadonlyMap<StepKind, StepRow>,
+): Promise<boolean> {
+  const preview = latest.get("preview");
+  return (
+    (!preview || preview.status === "stale") &&
+    (!STEP_OUTPUTS.voice.safeParse(voice.output).success ||
+      !(await filesLast(tx, voice)))
+  );
+}
+
+/**
+ * Whether a comment the step's agent reads (FR-PL-9) is still open and was
+ * not given to this version. An edit by hand answers those that were there.
+ */
+async function askedSince(tx: Tx, row: StepRow): Promise<boolean> {
+  const open = await openComments(tx, row);
+  if (open.some((c) => c.updatedAt > row.createdAt)) return true;
+  const read = new Set(askedIn(row)?.split("\n"));
+  if (open.every((c) => read.has(commentLine(c)))) return false;
+  const edits = await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(
+      and(
+        eq(event.type, "step_edited"),
+        eq(event.videoId, row.videoId),
+        eq(event.stepKind, row.kind),
+        eq(event.stepVersion, row.version),
+      ),
+    )
+    .limit(1);
+  return edits.length === 0;
+}
+
 /** FR-PL-9: the comments the step's agent reads: every one still open. */
 async function openComments(
   tx: Tx,
@@ -646,6 +830,7 @@ async function openComments(
       atMs: videoComment.atMs,
       text: videoComment.text,
       context: videoComment.context,
+      updatedAt: videoComment.updatedAt,
     })
     .from(videoComment)
     .where(

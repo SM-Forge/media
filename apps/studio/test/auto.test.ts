@@ -80,6 +80,7 @@ beforeAll(async () => {
 }, 60_000);
 afterEach(async () => {
   drawn = undefined;
+  reworded = undefined;
   await app.inject({
     method: "PUT",
     url: "/api/settings",
@@ -93,7 +94,11 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
+/** Two steps of a video can be in the queue: the job of the other one is kept for its turn. */
+const aside = new Map<string, StepClaimedJob>();
 async function claimFor(stepId: string): Promise<StepClaimedJob> {
+  const kept = aside.get(stepId);
+  if (kept) return kept;
   for (let i = 0; i < 40; i += 1) {
     const r = await app.inject({
       method: "POST",
@@ -102,7 +107,9 @@ async function claimFor(stepId: string): Promise<StepClaimedJob> {
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
-    if ("stepId" in job && job.stepId === stepId) return job;
+    if (!("stepId" in job)) continue;
+    if (job.stepId === stepId) return job;
+    aside.set(job.stepId, job);
   }
   throw new Error(`no job for step ${stepId}`);
 }
@@ -151,6 +158,8 @@ const plan = () => {
 };
 /** The drawing the next storyboards carry; their previews then have a sound. */
 let drawn: object | undefined;
+/** What the next scripts say, instead of the recorded one. */
+let reworded: ScriptOutput | undefined;
 
 /** What each job returns: the recorded outputs, with uploaded assets where the step has files. */
 async function resultFor(
@@ -161,7 +170,7 @@ async function resultFor(
     case "research":
       return { output: worker("research/text-brief"), assetIds: [] };
     case "script":
-      return { output: worker("script/en-script"), assetIds: [] };
+      return { output: reworded ?? worker("script/en-script"), assetIds: [] };
     case "storyboard":
       return { output: plan(), assetIds: [] };
     case "voice": {
@@ -435,9 +444,10 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       "storyboard@1:stale",
       "storyboard@2:running",
       "voice@1:stale",
+      "voice@2:running",
     ]);
     expect(latest(v, "storyboard").input).toMatchObject({ script: edited });
-    // Manual: the re-run stops at its gate, then the next stale step runs.
+    // Manual: the re-run stops at its gate; the voice does not wait for it.
     expect(await work(id, "storyboard")).toBe("waiting_owner");
     expect(
       (
@@ -477,6 +487,8 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
     expect(latest(v, "storyboard").status).toBe("approved");
     expect(latest(v, "voice").status).toBe("waiting_owner");
 
+    reworded = structuredClone(script.output) as ScriptOutput;
+    reworded.sections[1]!.text += " Really.";
     expect(await work(id, "script")).toBe("waiting_owner");
     expect(
       (await gate(latest(await detail(id), "script").id, { action: "approve" }))

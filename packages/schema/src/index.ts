@@ -1,6 +1,7 @@
 export * from "./api.js";
 export * from "./channel.js";
 export * from "./common.js";
+export * from "./step-order.js";
 export * from "./agent-choices.js";
 export * from "./modes.js";
 export * from "./jobs.js";

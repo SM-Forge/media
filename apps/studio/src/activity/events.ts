@@ -18,6 +18,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -56,11 +57,11 @@ export async function recordEvent(tx: Tx | Db, e: NewEvent): Promise<void> {
   });
 }
 
-/** The owner acted on a step: what it asked for is no longer news. */
+/** The owner acted on a step, or on the whole video: what it asked for is no longer news. */
 export async function settleNotifications(
   tx: Tx,
   videoId: string,
-  kind: StepKind,
+  kind?: StepKind,
 ): Promise<void> {
   await tx
     .update(event)
@@ -68,7 +69,7 @@ export async function settleNotifications(
     .where(
       and(
         eq(event.videoId, videoId),
-        eq(event.stepKind, kind),
+        kind ? eq(event.stepKind, kind) : isNotNull(event.stepKind),
         isNotification,
         isNull(event.readAt),
       ),

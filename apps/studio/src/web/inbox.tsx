@@ -410,6 +410,7 @@ const ROUTINE: ReadonlySet<EventType> = new Set([
   "job_started",
   "attempt_failed",
   "step_auto_approved",
+  "step_kept",
   "step_mode_changed",
   "scan_started",
   "style_started",

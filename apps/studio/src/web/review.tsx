@@ -7,7 +7,10 @@ import {
   readsComments,
   ResearchBrief,
   ScriptOutput,
+  currentStep,
+  latestSteps,
   STEP_KINDS,
+  STEP_NEEDS,
   STEP_LABELS,
   StoryboardOutput,
   TopicOutput,
@@ -98,16 +101,6 @@ function versionsByKind(video: VideoDetail): Map<StepKind, Step[]> {
   return all;
 }
 
-/** Where the video is: its first step that is not approved, or its last one. */
-function currentStep(versions: Map<StepKind, Step[]>): StepKind {
-  const started = STEP_KINDS.filter((k) => versions.get(k)![0]);
-  return (
-    started.find((k) => versions.get(k)![0]!.status !== "approved") ??
-    started.at(-1) ??
-    "topic"
-  );
-}
-
 export function VideoPage() {
   const api = useApi();
   const { videoId } = route.useParams();
@@ -146,7 +139,7 @@ function Review({ video }: { video: VideoDetail }) {
   const [choosingVoice, setChoosingVoice] = useState(false);
 
   const versions = versionsByKind(video);
-  const kind = search.step ?? currentStep(versions);
+  const kind = search.step ?? currentStep(video.steps)?.kind ?? "topic";
   const all = versions.get(kind)!;
   const latest = all[0];
   const step = all.find((s) => s.version === search.v) ?? latest;
@@ -463,7 +456,11 @@ function NotStarted({
   channel: Channel | undefined;
   onVoice: (() => void) | undefined;
 }) {
-  const before = STEP_KINDS[STEP_KINDS.indexOf(kind) - 1]!;
+  const at = new Map(latestSteps(video.steps).map((s) => [s.kind, s.status]));
+  const needs = STEP_NEEDS[kind];
+  const left = needs.filter((k) => at.get(k) !== "approved");
+  const names = (left.length > 0 ? left : needs).map(nameOf);
+  const before = names.join(" and the ");
   return (
     <div className="stage-body">
       {kind === "voice" && channel && onVoice && (
@@ -474,8 +471,9 @@ function NotStarted({
           You rejected the video before it got here.
         </EmptyState>
       ) : (
-        <EmptyState icon="clock" title={`Waiting for the ${nameOf(before)}`}>
-          It starts by itself once the {nameOf(before)} is approved.{" "}
+        <EmptyState icon="clock" title={`Waiting for the ${before}`}>
+          It starts by itself once the {before}{" "}
+          {names.length > 1 ? "are" : "is"} approved.{" "}
           {mode === "auto"
             ? "Then it passes on its own."
             : "Then it waits for your review."}
@@ -596,7 +594,7 @@ function Stage({
         onCancel={stop}
         note={
           revisable
-            ? `Saving makes v${step.version + 1}, approved. Every later step then runs again.`
+            ? `Saving makes v${step.version + 1}, approved. The later steps that use what changed then run again.`
             : `Saving makes v${step.version + 1}, approved.`
         }
       />
@@ -706,7 +704,7 @@ function Stage({
       <Bar
         icon="check"
         error={act.error}
-        note="Approved. If you change it, every later step runs again."
+        note="Approved. If you change it, the later steps that use what changed run again."
       >
         <ChangeButtons
           kind={step.kind}
@@ -886,7 +884,7 @@ function Regenerate({
       <Bar
         icon="refresh"
         error={act.error}
-        note={`v${step.version + 1} is made from the same approved steps, with the channel's settings as they are now.${revising ? " Once you approve it, every later step runs again." : ""}`}
+        note={`v${step.version + 1} is made from the same approved steps, with the channel's settings as they are now.${revising ? " Once you approve it, the later steps that use what changed run again." : ""}`}
       >
         <button type="button" className="btn ghost" onClick={onCancel}>
           Cancel
@@ -911,7 +909,8 @@ function Regenerate({
           The agent reads this.
           {comments > 0 &&
             ` It also gets your ${openCount(comments)}, each with its time, so you can leave this empty.`}
-          {revising && " Once you approve it, every later step runs again."}
+          {revising &&
+            " Once you approve it, the later steps that use what changed run again."}
         </span>
         <textarea
           name="comment"
@@ -1075,8 +1074,8 @@ function StepBody({
       {step.status === "stale" && (
         <p className="note">
           <Icon name="refresh" size={14} />
-          Out of date: an earlier step changed. It runs again when the video
-          gets back here.
+          An earlier step changed. When the video gets back here, this one runs
+          again if it uses what changed.
         </p>
       )}
       <Output

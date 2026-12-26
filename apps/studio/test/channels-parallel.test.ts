@@ -6,7 +6,6 @@ import {
   generateLook,
   PublishPackInput,
   ScriptInput,
-  STEP_KINDS,
   StoryboardInput,
   VideoDetail,
   VoiceInput,
@@ -313,8 +312,16 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
   }
 }
 
-/** Every step a worker does, in order. */
-const STEPS = STEP_KINDS.filter((kind) => kind !== "topic");
+/** Every step a worker does, in the order of its one queue: of the two that follow the script, the later one first. */
+const STEPS = [
+  "research",
+  "script",
+  "voice",
+  "storyboard",
+  "preview",
+  "final",
+  "publish_pack",
+] as const;
 
 describe("several channels at once (V11-03)", () => {
   test("two channels' videos, one finished before the next, each with its own settings", async () => {

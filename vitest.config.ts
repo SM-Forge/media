@@ -41,6 +41,13 @@ export default defineConfig({
           functions: 100,
           lines: 100,
         },
+        // What each step needs: the domain's table, which the pages read too.
+        "packages/schema/src/step-order.ts": {
+          statements: 100,
+          branches: 100,
+          functions: 100,
+          lines: 100,
+        },
       },
     },
   },

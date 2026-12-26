@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
-import { generateLook, type ChannelAvatar } from "@media/schema";
+import { generateLook, STEP_KINDS, type ChannelAvatar } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import type { channel } from "../src/db/schema.js";
 import {
   finalInput,
+  INPUT_BUILDERS,
   storyboardInput,
   voiceInput,
   type InputContext,
 } from "../src/pipeline/inputs.js";
+import { STEP_USES } from "../src/domain/index.js";
 import { channelInput } from "./helpers/fixtures.js";
 
 // V11-02c (FR-AV-1, FR-AV-2): a channel's avatar reaches the storyboard (its
@@ -124,4 +126,34 @@ describe("step inputs and the channel's avatar (V11-02c)", () => {
     expect(storyboardInput(ctx).presenter).toBe(false);
     expect(finalInput(ctx).presenter).toBe(false);
   });
+});
+
+test("every part of an input is either compared when an earlier step changes, or left out on purpose (FR-PL-6)", () => {
+  // The channel's settings, version numbers, comments, the memory of other
+  // videos, and what the Studio knows. A new part goes here or in STEP_USES.
+  const leftOut = [
+    ...["language", "agentOrder", "styleMd", "ctaKeyword", "channelId"],
+    ...["captionStyle", "avatar", "presenter", "brandKit", "zone", "platforms"],
+    ...["voice", "pace", "lipSync", "check", "comment"],
+    ...["storyboardStepVersion", "voiceStepVersion"],
+    ...["banned", "recent", "kept"],
+  ];
+  const ctx = context(AVATAR);
+  // This voice reads the script line by line.
+  ctx.video.voice = { source: "library", engine: "qwen3", voice: "Aiden" };
+  ctx.approved.research = {
+    version: 1,
+    output: worker("research/text-brief"),
+  };
+  for (const kind of STEP_KINDS) {
+    const parts = Object.keys((INPUT_BUILDERS[kind]?.(ctx) ?? {}) as object);
+    const uses = STEP_USES[kind];
+    expect(parts, kind).toEqual(expect.arrayContaining([...uses]));
+    // Only the voice step's own voice is a setting; for the others it is the take.
+    const settings = leftOut.filter((k) => k !== "voice" || kind === "voice");
+    expect(
+      parts.filter((k) => !uses.includes(k) && !settings.includes(k)),
+      kind,
+    ).toEqual([]);
+  }
 });
