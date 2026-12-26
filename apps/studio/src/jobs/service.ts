@@ -53,6 +53,7 @@ import type { StyleService } from "../styles/service.js";
 import type { TrendService } from "../trends/service.js";
 import type { VoiceService } from "../voices/service.js";
 import type { JobQueue, QueuedJob } from "./queue.js";
+import { direct, type Report } from "./report.js";
 
 export type CompleteResult =
   | { status: "completed"; stepStatus: StepRow["status"] }
@@ -241,10 +242,43 @@ export class JobService {
   }
 
   /** False when the job is no longer the worker's: taken back, or cancelled by the owner. */
-  async heartbeat(jobId: string, progress?: JobProgress): Promise<boolean> {
-    const active = await this.queue.touch(jobId);
-    if (active) await runSeen(this.db, jobId, progress);
+  async heartbeat(
+    jobId: string,
+    progress?: JobProgress,
+    attempt?: number,
+  ): Promise<boolean> {
+    const active =
+      attempt === undefined
+        ? await this.queue.touch(jobId)
+        : await this.db.transaction(
+            async (tx) =>
+              (await this.queue.isAttempt(jobId, attempt, tx)) &&
+              this.queue.touch(jobId, tx),
+          );
+    if (active) await runSeen(this.db, jobId, progress, attempt);
     return active;
+  }
+
+  /**
+   * A worker's report of `attempt`: ignored when the job has moved to another,
+   * else `settle`d in the queue with what it changes, in one transaction. A
+   * worker that sends no attempt is taken at its word.
+   */
+  private reportOf(
+    jobId: string,
+    attempt: number | undefined,
+    settle: (tx: Tx, result: { status: string }) => Promise<void>,
+  ): Report {
+    return async (tx, change) => {
+      if (
+        attempt !== undefined &&
+        !(await this.queue.isAttempt(jobId, attempt, tx))
+      )
+        return { status: "ignored" };
+      const result = await change();
+      await settle(tx, result);
+      return result;
+    };
   }
 
   /** The worker stops at its next heartbeat; the caller settles the step in the same transaction. */
@@ -257,21 +291,22 @@ export class JobService {
     if (!request.success)
       throw new RejectedError("invalid completion", request.error.issues);
     const payload = await this.payload(jobId);
+    const report = this.reportOf(jobId, request.data.attempt, (tx) =>
+      this.queue.complete(jobId, tx),
+    );
     if ("scanId" in payload)
-      return this.completeScan(jobId, payload.scanId, request.data);
+      return this.completeScan(payload.scanId, request.data, report);
     if ("styleRunId" in payload)
-      return this.completeStyle(jobId, payload.styleRunId, request.data);
+      return this.completeStyle(payload.styleRunId, request.data, report);
     if (!this.assets && request.data.assetIds.length > 0)
       throw new RejectedError("object storage is not configured");
     await this.assets?.verify(request.data.assetIds);
     if ("takeId" in payload)
-      return this.completeTake(jobId, payload.takeId, request.data);
+      return this.completeTake(payload.takeId, request.data, report);
     const { stepId, stepVersion } = payload;
-    const result = await this.db.transaction(async (tx) => {
-      const accepted = await this.accept(tx, stepId, stepVersion, request.data);
-      await this.queue.complete(jobId, tx);
-      return accepted;
-    });
+    const result = await this.db.transaction(async (tx) =>
+      this.accept(tx, stepId, stepVersion, request.data, report),
+    );
     if (result.status === "ignored") return result;
     const { stepStatus, videoId, kind, done } = result;
     if (stepStatus === "waiting_owner")
@@ -286,9 +321,19 @@ export class JobService {
     stepId: string,
     stepVersion: number,
     request: CompleteRequest,
+    report: Report,
   ) {
     const row = await lockStep(tx, stepId);
-    const run = await endRun(tx, { stepId });
+    return report(tx, () => this.save(tx, row, stepVersion, request));
+  }
+
+  private async save(
+    tx: Tx,
+    row: StepRow,
+    stepVersion: number,
+    request: CompleteRequest,
+  ) {
+    const run = await endRun(tx, { stepId: row.id });
     if (row.version !== stepVersion || row.status !== "running")
       return { status: "ignored" } as const;
     const output = jobOutputSchema(row.kind, row.input).safeParse(
@@ -370,7 +415,7 @@ export class JobService {
         request.data,
       );
     if ("takeId" in job.data)
-      return this.failTake(job, job.data.takeId, failure);
+      return this.failTake(job, job.data.takeId, failure, request.data.attempt);
     const { stepId, stepVersion } = job.data;
 
     if (reason === "usage_limit") {
@@ -381,15 +426,19 @@ export class JobService {
         { type: "usage_limited" },
         failure,
         () => ({ type: "usage_limit", actor: "worker", data: { retryAt } }),
-        async (tx, paused) => {
+        this.reportOf(jobId, request.data.attempt, async (tx, paused) => {
           await this.queue.complete(jobId, tx);
           if (paused.status === "recorded")
             await this.sendStep(
               tx,
-              { id: stepId, kind: paused.kind, version: stepVersion },
+              {
+                id: stepId,
+                kind: (paused as Extract<Applied, { status: "recorded" }>).kind,
+                version: stepVersion,
+              },
               new Date(retryAt!),
             );
-        },
+        }),
       );
       if (result.status === "recorded")
         this.emit({
@@ -414,7 +463,9 @@ export class JobService {
         agent,
         data: { reason, attempt, cause },
       }),
-      (tx) => this.failJob(jobId, failure, tx),
+      this.reportOf(jobId, request.data.attempt, (tx) =>
+        this.failJob(jobId, failure, tx),
+      ),
     );
     this.failedForGood(result, reason, cause);
     return recorded(result);
@@ -456,7 +507,7 @@ export class JobService {
         data: { reason: EXPIRED.reason },
       }),
       // pg-boss ends this job itself; reported twice, the second time is ignored.
-      async () => undefined,
+      direct,
     );
     this.failedForGood(result, "timeout");
   }
@@ -477,50 +528,46 @@ export class JobService {
       });
   }
 
-  /** Records how an attempt ended, and `settle`s its job in the same transaction. */
+  /** Records how an attempt ended, and settles its job (`report`) in the same transaction. */
   private async apply(
     stepId: string,
     stepVersion: number,
     event: StepEvent,
     failure: StepFailure,
     news: (agent: AgentId | null | undefined) => NewEvent,
-    settle: (tx: Tx, result: Applied) => Promise<void>,
+    report: Report,
   ): Promise<Applied> {
-    const record = async (tx: Tx): Promise<Applied> => {
-      const row = await lockStep(tx, stepId);
-      const run = await endRun(tx, { stepId });
-      if (row.version !== stepVersion || row.status !== "running")
-        return { status: "ignored" };
-      const next = transition(row.status, event);
-      await tx
-        .update(step)
-        .set({ status: next.to, failure })
-        .where(eq(step.id, row.id));
-      await recordEvent(tx, { ...of(row), ...news(run?.agent) });
-      return {
-        status: "recorded",
-        stepStatus: next.to,
-        videoId: row.videoId,
-        kind: row.kind,
-      };
-    };
     return this.db.transaction(async (tx) => {
-      const result = await record(tx);
-      await settle(tx, result);
-      return result;
+      const row = await lockStep(tx, stepId);
+      return report<Applied>(tx, async () => {
+        const run = await endRun(tx, { stepId });
+        if (row.version !== stepVersion || row.status !== "running")
+          return { status: "ignored" };
+        const next = transition(row.status, event);
+        await tx
+          .update(step)
+          .set({ status: next.to, failure })
+          .where(eq(step.id, row.id));
+        await recordEvent(tx, { ...of(row), ...news(run?.agent) });
+        return {
+          status: "recorded",
+          stepStatus: next.to,
+          videoId: row.videoId,
+          kind: row.kind,
+        };
+      });
     });
   }
 
   /** A trend scan's result (FR-TP-2): stored by TrendService; a scan uploads nothing. */
   private async completeScan(
-    jobId: string,
     scanId: string,
     request: CompleteRequest,
+    report: Report,
   ): Promise<CompleteResult> {
     if (request.assetIds.length > 0)
       throw new RejectedError("a trend scan uploads no assets");
-    const result = await this.scans().complete(scanId, request.output);
-    await this.queue.complete(jobId);
+    const result = await this.scans().complete(scanId, request.output, report);
     return result.status === "recorded"
       ? { status: "completed", scanStatus: result.scanStatus }
       : result;
@@ -528,14 +575,14 @@ export class JobService {
 
   /** A STYLE.md for the owner to review (FR-CH-5): stored by StyleService. */
   private async completeStyle(
-    jobId: string,
     styleRunId: string,
     request: CompleteRequest,
+    report: Report,
   ): Promise<CompleteResult> {
     if (request.assetIds.length > 0)
       throw new RejectedError("a style job uploads no assets");
-    const result = await this.guides().complete(styleRunId, request.output);
-    await this.queue.complete(jobId);
+    const { output } = request;
+    const result = await this.guides().complete(styleRunId, output, report);
     return result.status === "recorded"
       ? { status: "completed", styleStatus: result.styleStatus }
       : result;
@@ -552,31 +599,38 @@ export class JobService {
     request: FailRequest,
   ): Promise<FailResult> {
     const failure = failureOf(request);
-    if (request.reason === "usage_limit") {
-      const result = await service.paused(id, failure);
-      await this.queue.complete(job.id);
-      if (result.status === "recorded")
-        await this.queue.send(
-          job.data,
-          "scanId" in job.data ? "trend_scan" : "style",
-          { startAfter: new Date(request.retryAt!) },
-        );
-      return result;
-    }
+    if (request.reason === "usage_limit")
+      return service.paused(
+        id,
+        failure,
+        this.reportOf(job.id, request.attempt, async (tx, paused) => {
+          await this.queue.complete(job.id, tx);
+          if (paused.status === "recorded")
+            await this.queue.send(
+              job.data,
+              "scanId" in job.data ? "trend_scan" : "style",
+              { startAfter: new Date(request.retryAt!), tx },
+            );
+        }),
+      );
     const { retry } = retryDecision(job.retryCount + 1, !!failure.cause);
-    const result = await service.failed(id, failure, retry);
-    await this.failJob(job.id, failure);
-    return result;
+    return service.failed(
+      id,
+      failure,
+      retry,
+      this.reportOf(job.id, request.attempt, (tx) =>
+        this.failJob(job.id, failure, tx),
+      ),
+    );
   }
 
   /** A test take's audio (FR-VO-7), kept by VoiceService. */
   private async completeTake(
-    jobId: string,
     takeId: string,
     { output, assetIds }: CompleteRequest,
+    report: Report,
   ): Promise<CompleteResult> {
-    const result = await this.lab().complete(takeId, output, assetIds);
-    await this.queue.complete(jobId);
+    const result = await this.lab().complete(takeId, output, assetIds, report);
     return result.status === "recorded"
       ? { status: "completed", takeStatus: result.takeStatus }
       : result;
@@ -587,11 +641,15 @@ export class JobService {
     job: QueuedJob,
     takeId: string,
     failure: StepFailure,
+    attempt: number | undefined,
   ): Promise<FailResult> {
     const { retry } = retryDecision(job.retryCount + 1, !!failure.cause);
-    const result = await this.lab().failed(takeId, failure, retry);
-    await this.failJob(job.id, failure);
-    return result;
+    return this.lab().failed(
+      takeId,
+      failure,
+      retry,
+      this.reportOf(job.id, attempt, (tx) => this.failJob(job.id, failure, tx)),
+    );
   }
 
   private lab(): VoiceService {

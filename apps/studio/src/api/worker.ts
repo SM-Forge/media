@@ -47,16 +47,20 @@ export function registerWorkerRoutes(
       signal: abort.signal,
       worker: ClaimRequest.parse(request.body).worker,
     });
-    return job ? reply.send({ job }) : reply.code(204).send();
+    return job
+      ? reply.send({ job, reportsAttempt: true })
+      : reply.code(204).send();
   });
 
   app.post<Params>(
     "/api/worker/jobs/:id/heartbeat",
     opts,
     async (request, reply) => {
+      const { progress, attempt } = HeartbeatRequest.parse(request.body);
       const active = await jobs().heartbeat(
         request.params.id,
-        HeartbeatRequest.parse(request.body).progress,
+        progress,
+        attempt,
       );
       return active
         ? { status: "ok" }

@@ -125,8 +125,20 @@ export class JobQueue {
   }
 
   /** True when the job was active and its heartbeat was refreshed. */
-  async touch(id: string): Promise<boolean> {
-    return (await this.boss.touch(JOB_QUEUE, id)).affected > 0;
+  async touch(id: string, tx?: Tx): Promise<boolean> {
+    return (await this.boss.touch(JOB_QUEUE, id, inside(tx))).affected > 0;
+  }
+
+  /**
+   * Whether `attempt` is the job's current one, counted as at the claim. The
+   * job's row stays locked until `tx` ends, so no claim, expiry or retry moves
+   * it meanwhile. Whoever also locks a step, scan, take or run locks that first.
+   */
+  async isAttempt(id: string, attempt: number, tx: Tx): Promise<boolean> {
+    const { rows } = await tx.execute<{ retry_count: number }>(
+      sql`select retry_count from pgboss.job where name = ${JOB_QUEUE} and id = ${id} for update`,
+    );
+    return rows[0] !== undefined && rows[0].retry_count + 1 === attempt;
   }
 
   async complete(id: string, tx?: Tx): Promise<void> {

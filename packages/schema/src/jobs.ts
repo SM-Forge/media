@@ -94,9 +94,29 @@ export const ClaimedJob = z.union([
 ]);
 export type ClaimedJob = z.infer<typeof ClaimedJob>;
 
+/**
+ * The answer to a claim. A Studio from before V12-50 refuses a completion or a
+ * failure with a field it does not know, and the worker is updated first: it
+ * names `attempt` only after `reportsAttempt`. Kept beside `job`, which an
+ * older worker reads strictly.
+ */
+export const ClaimResponse = z.object({
+  job: ClaimedJob,
+  reportsAttempt: z.boolean().optional(),
+});
+export type ClaimResponse = z.infer<typeof ClaimResponse>;
+
+/**
+ * The attempt a report is about (`ClaimedJob.attempt`): the Studio ignores one
+ * that is no longer the job's (TRD §6). Optional for one release. A worker
+ * sends it only when the claim said the Studio knows it (`ClaimResponse`).
+ */
+const attempt = z.number().int().min(1).optional();
+
 export const CompleteRequest = z.strictObject({
   output: z.unknown(),
   assetIds: z.array(Id),
+  attempt,
 });
 export type CompleteRequest = z.infer<typeof CompleteRequest>;
 
@@ -113,6 +133,7 @@ export const FailRequest = z
     retryAt: z.iso.datetime().optional(),
     /** Only when trying again cannot help. One this Studio does not know is dropped, not refused. */
     cause: FailCause.optional().catch(undefined),
+    attempt,
   })
   .refine((f) => f.reason !== "usage_limit" || f.retryAt !== undefined, {
     message: "a usage-limit failure needs retryAt",

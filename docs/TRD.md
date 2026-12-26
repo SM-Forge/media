@@ -142,20 +142,28 @@ export interface AgentRunner {
 Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 `infisical:/media/prod/media-studio#WORKER_TOKEN`.
 
-| Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job}` or `204`                                                                                                                                                                                                                                      |
-| `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
-| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[]}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
-| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?}`                                                                                                                                                                                                                                                                                         |
-| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min                                                                                                                                                                                                                                     |
-| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                                                                                                                                                                                                                                                                |
+| Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                                               |
+| `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}, attempt?}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
+| `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[], attempt?}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
+| `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?, attempt?}`                                                                                                                                                                                                                                                                                         |
+| `POST /api/worker/assets`             | Body `{kind, bytes, sha256, mime}` → `{assetId, uploadUrl}`; a presigned R2 PUT, valid 15 min                                                                                                                                                                                                                                               |
+| `GET /api/worker/assets/:id/url`      | → a presigned R2 GET, valid 15 min                                                                                                                                                                                                                                                                                                          |
 
 - A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
   is a no-op.
 - `complete` and `fail` of a step change the step, end or repeat its job, and
   send the next one in one transaction (§6). An error answer means that nothing
   changed: the job is still the worker's.
+- **A late report** (V12-50): the worker names the `attempt` it was given. When
+  that is no longer the job's (pg-boss's retry count + 1), the heartbeat
+  answers `409`, `complete` and `fail` answer `ignored`, and nothing changes: no
+  event, no retry used. The Studio holds the job's row locked from that check to
+  the end of the change, taking the step, scan, take or run first. Between a
+  take-back and the next claim the old attempt is still the current one.
+  `attempt` is optional for one release, and the worker sends it only when the
+  claim answered `reportsAttempt`: an older Studio refuses the field.
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
   no assets. Retries and usage-limit pauses work as for steps (§6).
