@@ -155,7 +155,7 @@ async function resultFor(
 }
 
 /** Jobs the queue gave before their turn. */
-let held: StepClaimedJob[] = [];
+const held: StepClaimedJob[] = [];
 async function claim(videoId: string, kind: StepKind): Promise<StepClaimedJob> {
   const { id } = await latest(videoId, kind);
   for (;;) {
