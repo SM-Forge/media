@@ -138,7 +138,10 @@ test("the model and the effort of each kind of work, per agent (FR-PL-11)", asyn
     expect((await saved()).trend_scan["codex-cli"].effort).toBe("medium"),
   );
 
-  await until(() => expect(button("Use the recommended ones")).toBeTruthy());
+  // It shows at once, and can be clicked when the save before it is answered.
+  await until(() =>
+    expect(button("Use the recommended ones")!.disabled).toBe(false),
+  );
   await click(button("Use the recommended ones"));
   await until(async () => expect(await saved()).toEqual(DEFAULT_AGENT_CHOICES));
 });
