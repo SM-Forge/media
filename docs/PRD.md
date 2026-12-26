@@ -359,6 +359,9 @@ owner on 2026-12-25; V12-25 to V12-28).
   pass, #134). It never fails or stops a video: the owner decides.
   - The words: every word of the script is heard, and nothing else is.
   - The picture: it is never still for long, empty, or missing a part.
+  - The text: all of it is large enough, there for long enough, whole, not under
+    the captions, and stands out from what is behind it. Credits and web
+    addresses are fine print and are left out.
   - The sound: no effect covers the voice, and the voice is even.
 
 #### Sound effects — Release v1.2

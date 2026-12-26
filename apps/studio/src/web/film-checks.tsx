@@ -5,6 +5,7 @@ import { Facts } from "./step-views.js";
 const NAMES: Record<FilmCheck, readonly [name: string, fine: string]> = {
   words: ["Words", "All heard as written"],
   picture: ["Picture", "Never still, empty or broken"],
+  text: ["Text", "All of it can be read"],
   sound: ["Sound", "The voice stays clear and even"],
 };
 /** A moment is easier to judge with what comes before it. */

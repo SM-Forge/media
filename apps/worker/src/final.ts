@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { withSignal, type Exec } from "@media/agents";
-import { resolveScene } from "@media/scenes";
+import { resolveScene, type TextSample } from "@media/scenes";
 import {
   composeStoryboard,
   FinalInput,
@@ -137,6 +137,8 @@ async function makeFinal(
   for (const [i, sound] of sounds.entries())
     effects.push({ sound, file: await file(sound.assetId, `sound-${i}`) });
   report.downloads = downloading();
+  // By frame: a film drawn twice says each of them twice.
+  const texts = new Map<number, TextSample>();
   await renderWithRetry(
     tools.render,
     {
@@ -161,6 +163,7 @@ async function makeFinal(
       signal: ctx.signal,
       onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
       onTimes: (times) => report.renders.push(times),
+      ...(check && { onTexts: (sample) => texts.set(sample.frame, sample) }),
     },
     (message) => {
       report.firstFailure = message;
@@ -237,6 +240,7 @@ async function makeFinal(
           words: voice.words,
           language: storyboard.language,
           tracks,
+          texts: [...texts.values()].sort((a, b) => a.frame - b.frame),
         },
         {
           whisperModel: tools.whisperModel,

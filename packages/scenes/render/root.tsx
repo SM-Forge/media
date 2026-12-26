@@ -12,10 +12,10 @@ import {
 import {
   ACCENT_SERIF,
   DEFAULT_BRAND_KIT,
+  ReportedVideo,
   STORYBOARD_COMPOSITION_ID,
-  StoryboardVideo,
   storyboardFrames,
-  type StoryboardVideoProps,
+  type ReportedVideoProps,
 } from "../src/index.js";
 
 // The final render's Remotion root (TRD §7 `final`, PRD FR-RD-2): one
@@ -49,7 +49,7 @@ function useFonts(): void {
 }
 
 /** Never rendered: the job always passes its storyboard. */
-const PLACEHOLDER: StoryboardVideoProps = {
+const PLACEHOLDER: ReportedVideoProps = {
   storyboard: {
     schemaVersion: 1,
     channelId: "placeholder",
@@ -79,7 +79,7 @@ function Root() {
   return (
     <Composition
       id={STORYBOARD_COMPOSITION_ID}
-      component={StoryboardVideo}
+      component={ReportedVideo}
       width={1080}
       height={1920}
       fps={30}
