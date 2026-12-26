@@ -21,6 +21,7 @@ import {
   JobFailure,
   moovFirst,
   mp4Issues,
+  type FinalReport,
   type JobContext,
   type Probe,
   type Render,
@@ -349,21 +350,37 @@ describe("the final job", () => {
 
   test("a failed render is tried once more; two failures fail the job", async () => {
     let attempts = 0;
-    const flaky: Render = async () => {
+    const times = { load: 3, open: 1, parts: [], join: 1, gaps: [] };
+    const flaky: Render = async ({ onTimes }) => {
       attempts += 1;
+      onTimes!(times);
       if (attempts === 1) throw new Error("delayRender timed out at frame 702");
     };
-    await finalHandler({ exec: tools(), render: flaky })(
+    const said: FinalReport[] = [];
+    const say = (report: FinalReport) => void said.push(report);
+    await finalHandler({ exec: tools(), render: flaky, say })(
       job(input),
       ctx(studio().client),
     );
     expect(attempts).toBe(2);
+    // V12-42: the first failure is not hidden any more.
+    expect(said).toEqual([
+      {
+        jobId: job(null).id,
+        downloads: expect.any(Number),
+        renders: [times, times],
+        firstFailure: "delayRender timed out at frame 702",
+        mix: expect.any(Number),
+        check: expect.any(Number),
+        upload: expect.any(Number),
+      },
+    ]);
 
     const broken: Render = async () => {
       throw new Error("Chrome crashed");
     };
     const error = await failure(
-      finalHandler({ exec: tools(), render: broken })(
+      finalHandler({ exec: tools(), render: broken, say })(
         job(input),
         ctx(studio().client),
       ),
@@ -372,6 +389,9 @@ describe("the final job", () => {
       "error",
       "the render failed twice: Chrome crashed / Chrome crashed",
     ]);
+    // A job that fails says what it knows.
+    expect(said[1]).toMatchObject({ firstFailure: "Chrome crashed" });
+    expect(said[1]).not.toHaveProperty("mix");
   });
 
   test("a cancelled render is not tried again, and nothing runs after it (FR-PL-10)", async () => {

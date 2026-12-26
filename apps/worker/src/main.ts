@@ -65,7 +65,11 @@ const worker = new Worker(
     : createHandlers(
         runners,
         { exec: execProcess, whisperModel: config.whisperModel },
-        { exec: execProcess, render: remotionRender },
+        {
+          exec: execProcess,
+          render: remotionRender,
+          say: (report) => jsonLog("info", "final times", { ...report }),
+        },
         remotionStill,
         { fetch: globalThis.fetch, youtubeApiKey: config.youtubeApiKey },
         {

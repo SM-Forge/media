@@ -102,7 +102,7 @@ export {
   parseRhubarb,
   restInPauses,
 } from "./audio/rhubarb.js";
-export { finalHandler, type FinalTools } from "./final.js";
+export { finalHandler, type FinalReport, type FinalTools } from "./final.js";
 export { previewHandler, type PreviewTools } from "./preview.js";
 export {
   SOUNDS_PROJECT,
@@ -143,6 +143,7 @@ export {
   type Stills,
   type StillsRequest,
 } from "./render.js";
+export { PartWatch, stopwatch, type RenderTimes } from "./render-times.js";
 export {
   COVER,
   coverProps,

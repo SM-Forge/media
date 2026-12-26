@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoryboardVideoProps } from "@media/scenes";
+import type { RenderTimes } from "../src/index.js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // V12-38: how the film and the stills are shared out, with a stand-in for
@@ -30,7 +31,7 @@ interface Part {
   frameRange: [number, number];
   concurrency: number;
   outputLocation: string;
-  onProgress: (p: { progress: number }) => void;
+  onProgress: (p: { progress: number; renderedFrames: number }) => void;
   cancelSignal: (stop: () => void) => void;
 }
 const inputProps = {} as StoryboardVideoProps;
@@ -39,7 +40,8 @@ let dir: string;
 /** A part that is drawn at once. */
 const draws = async (part: Part) => {
   await writeFile(part.outputLocation, "part");
-  part.onProgress({ progress: 1 });
+  const [first, last] = part.frameRange;
+  part.onProgress({ progress: 1, renderedFrames: last - first + 1 });
 };
 /** A part that goes on until it is told to stop, as Remotion does. */
 const untilStopped = async (part: Part) => {
@@ -70,10 +72,12 @@ describe("the film", () => {
       },
     );
     const percents: number[] = [];
+    const times: RenderTimes[] = [];
     await remotionRender({
       inputProps,
       output: join(dir, "film.mp4"),
       onPercent: (p) => percents.push(p),
+      onTimes: (t) => times.push(t),
     });
     const parts = remotion.renderMedia.mock.calls.map(([p]) => p as Part);
     expect(parts.map((p) => p.frameRange)).toEqual([
@@ -94,6 +98,13 @@ describe("the film", () => {
       }),
     );
     expect(percents).toEqual([25, 50, 75, 100]);
+    // V12-42: told once, part by part.
+    expect(times).toHaveLength(1);
+    expect(times[0]).toMatchObject({
+      join: expect.any(Number),
+      gaps: [],
+      parts: parts.map((p) => ({ frames: p.frameRange, drawn: 250 })),
+    });
     expect(await readdir(dir)).toEqual([]);
   });
 
@@ -102,9 +113,17 @@ describe("the film", () => {
       if (part.frameRange[0] !== 500) return untilStopped(part);
       throw new Error("a picture did not load");
     });
+    const times: RenderTimes[] = [];
     await expect(
-      remotionRender({ inputProps, output: join(dir, "film.mp4") }),
+      remotionRender({
+        inputProps,
+        output: join(dir, "film.mp4"),
+        onTimes: (t) => times.push(t),
+      }),
     ).rejects.toThrow("a picture did not load");
+    expect(times).toMatchObject([
+      { join: null, parts: [0, 1, 2, 3].map(() => ({ drawn: 0 })) },
+    ]);
     expect(remotion.combineChunks).not.toHaveBeenCalled();
     expect(await readdir(dir)).toEqual([]);
   });
