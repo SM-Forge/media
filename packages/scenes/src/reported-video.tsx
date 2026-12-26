@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   AbsoluteFill,
   continueRender,
@@ -29,12 +29,21 @@ export function ReportedVideo({
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const page = useRef<HTMLDivElement>(null);
+  const pending = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (!reportTexts || frame % TEXTS_EVERY !== 0) return;
-    const drawn = delayRender("texts on screen");
-    // Once the scenes have fitted their own texts.
-    setTimeout(() => {
+    if (reportTexts && frame % TEXTS_EVERY === 0)
+      pending.current = delayRender("texts on screen");
+  }, [reportTexts, frame]);
+  useEffect(() => {
+    const drawn = pending.current;
+    if (drawn === null) return;
+    pending.current = null;
+    // On the first frame of each part Remotion moves the page from an
+    // offscreen portal into its canvas in a passive effect. Hold the frame
+    // from layout, but measure after that move and the scene's own fitting.
+    setTimeout(async () => {
       try {
+        await document.fonts?.ready;
         const screen = { left: 0, top: 0, right: width, bottom: height };
         console.log(
           textsLine({ frame, texts: shownTexts(page.current!, screen) }),

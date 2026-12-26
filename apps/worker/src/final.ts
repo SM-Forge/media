@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { withSignal, type Exec } from "@media/agents";
 import { resolveScene, type TextSample } from "@media/scenes";
 import {
@@ -23,6 +23,7 @@ import type { Render } from "./render.js";
 export interface FinalTools {
   exec: Exec;
   render: Render;
+  cacheDir?: string;
   /** Without it the words of the film are not checked. */
   whisperModel?: string | undefined;
   /** Where the time of the job went, for the log; told also when it fails. */
@@ -160,6 +161,11 @@ async function makeFinal(
         audioSrc: null,
       },
       output: join(cwd, "render.mp4"),
+      // The parent is the configured WORKDIR_ROOT. Jobs themselves are removed.
+      cacheDir:
+        tools.cacheDir ??
+        join(dirname(cwd), `media-parts-${process.getuid?.()}`),
+      download: (url) => ctx.studio.download(url),
       signal: ctx.signal,
       onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
       onTimes: (times) => report.renders.push(times),

@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import { availableParallelism, loadavg } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   combineChunks,
   ensureBrowser,
@@ -12,11 +12,19 @@ import {
 } from "@remotion/renderer";
 import {
   readTextsLine,
+  storyboardMetadata,
   STORYBOARD_COMPOSITION_ID,
   type StoryboardVideoProps,
   type TextSample,
 } from "@media/scenes";
 import { renderBundleDir } from "@media/scenes/node";
+import {
+  localPictures,
+  sceneParts,
+  encoder,
+  type ScenePart,
+} from "./render-scenes.js";
+import { openStore, type PartStore } from "./render-store.js";
 import {
   PartWatch,
   stopwatch,
@@ -26,6 +34,9 @@ import {
 
 export interface RenderRequest {
   inputProps: StoryboardVideoProps;
+  /** A private folder outside the job; omit for a whole-film render. */
+  cacheDir?: string;
+  download?: (url: string) => Promise<Uint8Array>;
   /** Absolute path of the MP4 to write. */
   output: string;
   /** Aborted: the render stops (FR-PL-10). */
@@ -77,84 +88,188 @@ export function filmParts(
   return { size, ranges };
 }
 
-/**
- * The final render (TRD §7, §8; T4): the prebuilt bundle's Storyboard
- * composition, H.264 yuv420p BT.709, without sound. Each browser draws its
- * part of the film, then the parts are joined without encoding them again.
- */
-export const remotionRender: Render = async ({
-  inputProps: video,
-  output,
-  signal,
-  onPercent,
-  onTimes,
-  onTexts,
-}) => {
-  const inputProps = { ...video, reportTexts: onTexts !== undefined };
-  const load = Number(loadavg()[0]!.toFixed(1));
+/** Silent parts, joined without encoding them again (FR-RD-2). */
+export const remotionRender: Render = async (request) => {
+  const { inputProps: video, output, cacheDir, download, signal } = request;
   const opening = stopwatch();
-  const serveUrl = renderBundleDir();
+  const bundle = renderBundleDir();
+  if (!cacheDir || video.presenter || !download)
+    return draw(request, bundle, opening);
+
+  const store = await openStore(cacheDir);
+  if (!store) return draw(request, bundle, opening);
+  const local = await localPictures(
+    dirname(output),
+    bundle,
+    video,
+    download,
+    signal,
+  ).catch(() => undefined);
+  if (!local) {
+    signal?.throwIfAborted();
+    return draw(request, bundle, opening);
+  }
+  try {
+    signal?.throwIfAborted();
+    const parts = sceneParts(local.video, local.build);
+    // x264 needs room for its reordered frames. Published shots last at
+    // least a second. Never concatenate one- or two-frame fragments.
+    if (parts.some(({ frames: [a, b] }) => b - a + 1 < video.storyboard.fps))
+      return await draw(request, bundle, opening);
+    return await draw(
+      { ...request, inputProps: local.video },
+      local.serveUrl,
+      opening,
+      { parts, store },
+    );
+  } finally {
+    await local.clean();
+  }
+};
+
+interface Reuse {
+  parts: ScenePart[];
+  store: PartStore;
+}
+
+async function draw(
+  {
+    inputProps: video,
+    output,
+    signal,
+    onPercent,
+    onTimes,
+    onTexts,
+  }: RenderRequest,
+  serveUrl: string,
+  opening: () => number,
+  reuse?: Reuse,
+) {
+  const inputProps = { ...video, reportTexts: !!reuse || !!onTexts };
+  const load = Number(loadavg()[0]!.toFixed(1));
   const chromeMode = chromeModeFor(process.platform);
-  const composition = await selectComposition({
-    serveUrl,
-    id: STORYBOARD_COMPOSITION_ID,
-    inputProps,
-    chromeMode,
-    timeoutInMilliseconds: FRAME_TIMEOUT_MS,
-  });
+  // No browser solely to ask the root about dimensions we already have,
+  // and no browser at all if every part was kept.
+  const composition = reuse
+    ? {
+        ...storyboardMetadata(video.storyboard),
+        id: STORYBOARD_COMPOSITION_ID,
+        props: inputProps,
+        defaultProps: {},
+        defaultCodec: null,
+        defaultOutName: null,
+        defaultVideoImageFormat: null,
+        defaultPixelFormat: null,
+        defaultProResProfile: null,
+        defaultSampleRate: null,
+      }
+    : await selectComposition({
+        serveUrl,
+        id: STORYBOARD_COMPOSITION_ID,
+        inputProps,
+        chromeMode,
+        timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+      });
   const open = opening();
   signal?.throwIfAborted();
   const { cancelSignal, cancel } = makeCancelSignal();
   signal?.addEventListener("abort", cancel, { once: true });
   const { durationInFrames, fps } = composition;
-  const { size, ranges } = filmParts(
-    durationInFrames,
-    browsersFor(availableParallelism()),
-  );
+  const browsers = browsersFor(availableParallelism());
+  const ranges = reuse
+    ? reuse.parts.map((p) => p.frames)
+    : filmParts(durationInFrames, browsers).ranges;
   const files = ranges.map((_, i) => `${output}.part${i}.ts`);
   const drawn = ranges.map(() => 0);
+  const samples = ranges.map(() => new Map<number, TextSample>());
   const watches: PartWatch[] = [];
   const times: PartTimes[] = [];
   let join: number | null = null;
+  const length = (i: number) => ranges[i]![1] - ranges[i]![0] + 1;
+  function progress(i: number, value: number) {
+    drawn[i] = value * length(i);
+    const done = drawn.reduce((sum, n) => sum + n, 0);
+    onPercent?.(Math.floor((done / durationInFrames) * 100));
+  }
+  async function render(
+    i: number,
+    puppeteerInstance?: Awaited<ReturnType<typeof openBrowser>>,
+  ) {
+    const frameRange = ranges[i]!;
+    const watch = new PartWatch(frameRange);
+    watches[i] = watch;
+    try {
+      await renderMedia({
+        composition,
+        serveUrl,
+        inputProps,
+        chromeMode,
+        cancelSignal,
+        frameRange,
+        puppeteerInstance,
+        concurrency: 1,
+        onBrowserLog: ({ text }) => {
+          const sample = inputProps.reportTexts && readTextsLine(text);
+          if (
+            !sample ||
+            sample.frame < frameRange[0] ||
+            sample.frame > frameRange[1]
+          )
+            return;
+          samples[i]!.set(sample.frame, sample);
+          onTexts?.(sample);
+        },
+        onProgress: ({ progress: value, renderedFrames }) => {
+          watch.progress(renderedFrames);
+          progress(i, value);
+        },
+        ...encoder,
+        outputLocation: files[i]!,
+        timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+      });
+    } finally {
+      times[i] = watch.end();
+    }
+  }
   try {
+    const waiting: number[] = [];
+    for (const [i, frames] of ranges.entries()) {
+      const kept =
+        reuse && (await reuse.store.read(reuse.parts[i]!, files[i]!));
+      signal?.throwIfAborted();
+      if (!kept) waiting.push(i);
+      else {
+        for (const sample of kept) onTexts?.(sample);
+        times[i] = {
+          frames,
+          seconds: 0,
+          firstFrame: null,
+          drawn: 0,
+          kept: true,
+        };
+        progress(i, 1);
+      }
+    }
+    // Longest first avoids leaving a whole long shot to one browser at the end.
+    if (reuse) waiting.sort((a, b) => length(b) - length(a));
+    const queue = [...waiting];
     const parts = await Promise.allSettled(
-      ranges.map(async (frameRange, i) => {
-        const watch = new PartWatch(frameRange);
-        watches[i] = watch;
+      Array.from({ length: Math.min(browsers, queue.length) }, async () => {
         try {
-          await renderMedia({
-            composition,
-            serveUrl,
-            inputProps,
-            chromeMode,
-            cancelSignal,
-            frameRange,
-            concurrency: 1,
-            onBrowserLog: ({ text }) => {
-              const sample = onTexts && readTextsLine(text);
-              if (sample) onTexts(sample);
-            },
-            onProgress: ({ progress, renderedFrames }) => {
-              watch.progress(renderedFrames);
-              drawn[i] = progress * (frameRange[1] - frameRange[0] + 1);
-              const done = drawn.reduce((sum, n) => sum + n, 0);
-              onPercent?.(Math.floor((done / durationInFrames) * 100));
-            },
-            codec: "h264-ts",
-            muted: true,
-            pixelFormat: "yuv420p",
-            colorSpace: "bt709",
-            crf: 18,
-            x264Preset: "medium",
-            outputLocation: files[i]!,
-            timeoutInMilliseconds: FRAME_TIMEOUT_MS,
-          });
+          if (!reuse) return await render(queue.shift()!);
+          const browser = await openBrowser("chrome", { chromeMode });
+          try {
+            for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
+              signal?.throwIfAborted();
+              await render(i, browser);
+            }
+          } finally {
+            await browser.close({ silent: true });
+          }
         } catch (error) {
-          // The film needs every part: the others stop too.
+          queue.length = 0;
           cancel();
           throw error;
-        } finally {
-          times[i] = watch.end();
         }
       }),
     );
@@ -172,24 +287,34 @@ export const remotionRender: Render = async ({
       audioFiles: [],
       codec: "h264",
       fps,
-      framesPerChunk: size,
+      // This count is used only for audio. TS video is stream-copied.
+      framesPerChunk: length(0),
       compositionDurationInFrames: durationInFrames,
       preferLossless: false,
       cancelSignal,
     });
     join = joining();
+    if (reuse)
+      for (const i of waiting) {
+        signal?.throwIfAborted();
+        await reuse.store.keep(
+          reuse.parts[i]!,
+          files[i]!,
+          [...samples[i]!.values()].sort((a, b) => a.frame - b.frame),
+        );
+      }
   } finally {
     onTimes?.({
       load,
       open,
-      parts: times,
+      parts: times.filter(Boolean),
       join,
       gaps: watches.flatMap((w) => w.gaps),
     });
     signal?.removeEventListener("abort", cancel);
     await Promise.all(files.map((file) => rm(file, { force: true })));
   }
-};
+}
 
 const isCancelled = (error: unknown) =>
   error instanceof Error && error.message.includes("got cancelled");

@@ -38,7 +38,7 @@ export { logoColour } from "./scenes/logo-callout.js";
 export { alreadyShown, captionGroups } from "./look-captions.js";
 export { brandTone, toneFor, type Tone } from "./looks.js";
 export { cueTime } from "./time.js";
-export { transitions } from "./transitions.js";
+export { OVERLAP_MS, transitions } from "./transitions.js";
 export { drawingRests } from "./drawing-player.js";
 export { EXAMPLE_DRAWING } from "./example-drawing.js";
 export { countTo } from "./scenes/big-number-2.js";
@@ -66,6 +66,7 @@ export {
 } from "./captions.js";
 export {
   StoryboardVideo,
+  frameAt,
   storyboardFrames,
   type StoryboardVideoProps,
 } from "./storyboard-video.js";
@@ -78,4 +79,7 @@ export {
   type ShownText,
   type TextSample,
 } from "./texts.js";
-export { STORYBOARD_COMPOSITION_ID } from "./composition.js";
+export {
+  STORYBOARD_COMPOSITION_ID,
+  storyboardMetadata,
+} from "./composition.js";

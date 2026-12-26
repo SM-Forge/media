@@ -14,7 +14,7 @@ import {
   DEFAULT_BRAND_KIT,
   ReportedVideo,
   STORYBOARD_COMPOSITION_ID,
-  storyboardFrames,
+  storyboardMetadata,
   type ReportedVideoProps,
 } from "../src/index.js";
 
@@ -38,11 +38,10 @@ function useFonts(): void {
         weight: "400",
       }),
     ];
+    // Include these loads in document.fonts.ready for the first text sample.
+    for (const face of faces) document.fonts.add(face);
     Promise.all(faces.map((f) => f.load()))
-      .then((loaded) => {
-        for (const f of loaded) document.fonts.add(f);
-        continueRender(handle);
-      })
+      .then(() => continueRender(handle))
       .catch((error: unknown) => cancelRender(error));
     return null;
   });
@@ -85,12 +84,7 @@ function Root() {
       fps={30}
       durationInFrames={30}
       defaultProps={PLACEHOLDER}
-      calculateMetadata={({ props }) => ({
-        durationInFrames: storyboardFrames(props.storyboard),
-        fps: props.storyboard.fps,
-        width: props.storyboard.width,
-        height: props.storyboard.height,
-      })}
+      calculateMetadata={({ props }) => storyboardMetadata(props.storyboard)}
     />
   );
 }
