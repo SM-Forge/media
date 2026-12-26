@@ -367,6 +367,10 @@ owner on 2026-12-25; V12-25 to V12-28).
 - **FR-RD-1** MUST: render the preview client-side in the Studio with Remotion
   Player. MUST NOT render a preview on the server.
 - **FR-RD-2** MUST: render the final video to the output spec in TRD §8.
+  Once the storyboard and voice are approved, the worker can draw the film's
+  pictures while the preview is made or waits for review. Finals go first.
+  The final draws any missing scenes and checks the whole film. Asking for a
+  new final still draws it in full. A continuous presenter skips the early job.
 - **FR-RD-3** MUST: show captions word by word, with the current word
   highlighted. The maximum number of words on screen comes from the channel's
   caption style. Captions stay inside the platform safe zones (TRD §8). In a

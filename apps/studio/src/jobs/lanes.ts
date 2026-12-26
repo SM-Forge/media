@@ -29,6 +29,7 @@ export async function nextJob(
   lane: Lane | undefined,
   draws: boolean,
   signal?: AbortSignal,
+  ahead = false,
 ): Promise<QueuedJob | undefined> {
   try {
     return await db.transaction(async (tx) => {
@@ -44,6 +45,7 @@ export async function nextJob(
           lane,
           await agentsLimited(tx),
           draws,
+          ahead,
         ),
       );
       // Sent since the labels were read, so not checked; or nobody listens any more.
@@ -68,6 +70,7 @@ async function label(tx: Tx): Promise<void> {
       select j.id, coalesce(
         case when j.data ? 'sceneId' then 'drawing' else ${step.kind}::text end || '/' || ${video.channelId}::text,
         case
+          when j.data ? 'picturesFor' then 'pictures'
           when j.data ->> 'scanId' is not null then 'trend_scan'
           when j.data ->> 'takeId' is not null then 'voice_test'
           when j.data ->> 'styleRunId' is not null then 'style'

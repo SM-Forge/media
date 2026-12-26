@@ -16,6 +16,8 @@ import {
   type FailCause,
   type JobPayload,
   type JobProgress,
+  PreviewInput,
+  type PicturesJobPayload,
   type Lane,
   type StepFailure,
   type StepJobPayload,
@@ -42,6 +44,7 @@ import type { AssetOwner, AssetService } from "../storage/assets.js";
 import { channel, step, video } from "../db/schema.js";
 import {
   hasJob,
+  stepsBefore,
   retryDecision,
   transition,
   type StepEvent,
@@ -49,6 +52,7 @@ import {
 import { currentAgents } from "../settings.js";
 import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
 import { forWorker } from "../pipeline/drawings.js";
+import { pictureInput } from "../pipeline/inputs.js";
 import { inputAtStart } from "../pipeline/recent.js";
 import {
   findStep,
@@ -70,6 +74,7 @@ import type { JobQueue, QueuedJob } from "./queue.js";
 import { direct, type Ignored, type Report } from "./report.js";
 
 export type CompleteResult =
+  | { status: "completed"; pictures: true }
   | { status: "completed"; stepStatus: StepRow["status"] }
   | { status: "completed"; scanStatus: TrendScanStatus }
   | { status: "completed"; takeStatus: VoiceTakeStatus }
@@ -78,6 +83,7 @@ export type CompleteResult =
   | { status: "ignored" };
 
 export type FailResult =
+  | { status: "recorded"; pictures: true }
   | { status: "recorded"; stepStatus: StepRow["status"] }
   | { status: "recorded"; scanStatus: TrendScanStatus }
   | { status: "recorded"; takeStatus: VoiceTakeStatus }
@@ -215,6 +221,9 @@ export class JobService {
       throw new RejectedError(`step kind ${row.kind} has no job`);
     const next = transition(row.status, { type: "queued" });
     await tx.update(step).set({ status: next.to }).where(eq(step.id, row.id));
+    if (row.kind === "final") await this.stopPictures(tx, row.videoId, true);
+    if (row.version > 1 && stepsBefore("preview").includes(row.kind))
+      await this.stopPictures(tx, row.videoId);
     await this.sendStep(tx, row);
   }
 
@@ -259,6 +268,23 @@ export class JobService {
     );
   }
 
+  /** Sent only with the new preview. The approved voice identifies the video
+   * for activity, but no step waits for this job or repairs it. */
+  async pictures(tx: Tx, voice: StepRow, previewId: string) {
+    await this.queue.send(
+      { voiceId: voice.id, previewId, picturesFor: voice.videoId },
+      "pictures",
+      { tx },
+    );
+  }
+
+  async stopPictures(tx: Tx, videoId: string, waitingOnly = false) {
+    for (const { id } of await this.queue.pictures(tx, videoId, waitingOnly)) {
+      await endRun(tx, { jobId: id });
+      await this.stop(tx, id);
+    }
+  }
+
   /** Waits up to `waitMs` for a job whose step is still current. */
   async claim({
     waitMs,
@@ -277,6 +303,7 @@ export class JobService {
         lane,
         worker?.drawsApart === true,
         signal,
+        worker?.drawsAhead === true,
       );
       if (job) {
         const attempt = job.retryCount + 1;
@@ -302,6 +329,8 @@ export class JobService {
       return this.voices?.prepare(id, data.takeId, attempt, by);
     if ("styleRunId" in data)
       return this.styles?.prepare(id, data.styleRunId, attempt, by);
+    if ("picturesFor" in data)
+      return this.preparePictures(id, data, attempt, by);
     if ("sceneId" in data) return this.prepareDrawing(id, data, attempt, by);
     return this.prepare(id, data, attempt, by);
   }
@@ -359,6 +388,13 @@ export class JobService {
     const report = this.reportOf(jobId, request.data.attempt, (tx, result) =>
       this.endJob(jobId, tx, result),
     );
+    if ("picturesFor" in payload) {
+      if (request.data.assetIds.length)
+        throw new RejectedError("pictures upload no assets");
+      return (await this.finishPictures(jobId, request.data.attempt))
+        ? { status: "completed", pictures: true }
+        : IGNORED;
+    }
     if ("scanId" in payload)
       return this.completeScan(payload.scanId, request.data, report);
     if ("styleRunId" in payload)
@@ -540,6 +576,10 @@ export class JobService {
     const failure = failureOf(request.data);
     const job = await this.queue.getJob(jobId);
     if (!job) throw new NotFoundError(`unknown job ${jobId}`);
+    if ("picturesFor" in job.data)
+      return (await this.finishPictures(jobId, request.data.attempt, failure))
+        ? { status: "recorded", pictures: true }
+        : IGNORED;
     if ("scanId" in job.data)
       return this.failAgentJob(
         job,
@@ -675,6 +715,7 @@ export class JobService {
 
   /** A job used up its retries without a worker reporting it (missed heartbeats). */
   async retriesExhausted(payload: JobPayload): Promise<void> {
+    if ("picturesFor" in payload) return;
     if ("scanId" in payload) {
       await this.trends?.failed(payload.scanId, EXPIRED, false);
       return;
@@ -885,6 +926,8 @@ export class JobService {
       throw new RejectedError("a trend scan uploads no assets");
     if ("styleRunId" in payload)
       throw new RejectedError("a style job uploads no assets");
+    if ("picturesFor" in payload)
+      throw new RejectedError("pictures upload no assets");
     if ("takeId" in payload) return {};
     const { stepId } = payload;
     const [row] = await this.db
@@ -951,6 +994,64 @@ export class JobService {
         input,
         ...(row.failure ? { lastFailure: row.failure.detail } : {}),
       };
+    });
+  }
+
+  private preparePictures(
+    jobId: string,
+    { voiceId, previewId }: PicturesJobPayload,
+    attempt: number,
+    by: string,
+  ): Promise<ClaimedJob | undefined> {
+    return this.db.transaction(async (tx) => {
+      const preview = await findStep(tx, previewId);
+      if (
+        !preview ||
+        preview.status === "stale" ||
+        !(await this.queue.touch(jobId, tx))
+      )
+        return undefined;
+      const source = PreviewInput.safeParse(preview.input).data;
+      const [c] = await tx
+        .select({ channel })
+        .from(video)
+        .innerJoin(channel, eq(video.channelId, channel.id))
+        .where(eq(video.id, preview.videoId));
+      if (!source || !c || c.channel.avatar?.presence === "always")
+        return undefined;
+      await startRun(tx, {
+        jobId,
+        kind: "pictures",
+        stepId: voiceId,
+        workerId: by,
+        attempt,
+      });
+      return {
+        id: jobId,
+        kind: "pictures" as const,
+        input: { ...pictureInput(c.channel, source), redraw: false },
+        attempt,
+      };
+    });
+  }
+
+  /** Only the queue and activity change. The worker logs the failure. */
+  private finishPictures(
+    jobId: string,
+    attempt: number | undefined,
+    failure?: StepFailure,
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      if (
+        attempt !== undefined &&
+        !(await this.queue.isAttempt(jobId, attempt, tx))
+      )
+        return false;
+      if (!(await this.queue.touch(jobId, tx))) return false;
+      await endRun(tx, { jobId });
+      if (failure) await this.queue.fail(jobId, failure, tx);
+      else await this.queue.complete(jobId, { tx });
+      return true;
     });
   }
 

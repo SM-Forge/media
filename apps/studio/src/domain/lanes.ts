@@ -13,6 +13,7 @@ export const LANE_OF: Record<JobKind, Lane> = {
   voice: "voice",
   voice_test: "voice",
   final: "render",
+  pictures: "render",
 };
 
 /**
@@ -42,7 +43,23 @@ export function barred(
   limited: boolean,
   /** The worker takes drawings; an older one would refuse the job. */
   draws: boolean,
+  ahead = false,
 ): string[] {
+  // A voice can start beside pictures, never the reverse. Only one job
+  // may use the store, even if a second worker asks.
+  const rendering = jobs.some(
+    ({ label, active }) =>
+      active && ["pictures", "final"].includes(label.split("/")[0]!),
+  );
+  const wait =
+    !ahead ||
+    jobs.some(({ label, active }) => {
+      const kind = label.split("/")[0];
+      return (
+        kind === "final" ||
+        (active && (kind === "voice" || kind === "voice_test"))
+      );
+    });
   return jobs
     .filter(({ label, active }) => {
       const kind = JobKind.safeParse(label.split("/")[0]).data;
@@ -50,6 +67,8 @@ export function barred(
       const its = LANE_OF[kind];
       return (
         (lane !== undefined && its !== lane) ||
+        (its === "render" && rendering) ||
+        (kind === "pictures" && wait) ||
         (limited && its === "ai") ||
         (kind === "drawing" && !draws) ||
         (active && ONE_PER_CHANNEL.has(kind))

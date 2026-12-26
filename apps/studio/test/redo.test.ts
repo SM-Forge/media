@@ -1,3 +1,5 @@
+import { generateLook } from "@media/schema";
+import { studioStatus } from "../src/activity/runs.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type {
@@ -259,6 +261,146 @@ const shorter = () => {
 };
 /** The same words, chosen for another reason: the voice does not use it. */
 const reasonedScript = { ...script, rationale: "Said in other words." };
+
+describe("pictures of the film (FR-RD-2, V12-64)", () => {
+  const render = (ahead = true) =>
+    jobs.claim({
+      waitMs: 0,
+      pollMs: 5,
+      lane: "render",
+      worker: {
+        runtime: "linux-cpu",
+        takesRedraw: true,
+        ...(ahead && { drawsAhead: true as const }),
+      },
+    });
+  const ready = async () => {
+    const id = await create("Ahead");
+    await work(id, [...SCRIPTED, "storyboard"]);
+    expect(await render()).toBeUndefined();
+    await work(id, ["voice"]);
+    return id;
+  };
+  const count = async (id: string) =>
+    (
+      await db().execute(
+        sql`select id from pgboss.job where name='media-jobs' and data->>'picturesFor'=${id}`,
+      )
+    ).rows.length;
+  test("once, only for a new worker, beside preview. A final waits for its own pictures", async () => {
+    const id = await ready();
+    expect(await render(false)).toBeUndefined();
+    await pipeline.repair();
+    const pictures = await render();
+    expect(pictures?.kind).toBe("pictures");
+    expect((await studioStatus(db())).jobs).toContainEqual(
+      expect.objectContaining({
+        videoId: id,
+        kind: "pictures",
+        state: "running",
+        stepId: null,
+      }),
+    );
+    await work(id, ["preview"]);
+    expect(await render()).toBeUndefined();
+    await jobs.complete(pictures!.id, { attempt: 1, output: {}, assetIds: [] });
+    const final = await render();
+    expect(final?.kind).toBe("final");
+    expect(final?.input).toEqual(pictures!.input);
+    expect(final?.input).toMatchObject({ redraw: false, check: true });
+    await jobs.complete(final!.id, await resultFor("final", {}));
+    expect(await count(id)).toBe(1);
+  });
+  test("failure leaves no gate, failure, retry or repair, and a final can still start", async () => {
+    const id = await ready();
+    const pictures = await render();
+    const before = await all(id);
+    const n = told.length;
+    await jobs.fail(pictures!.id, {
+      reason: "error",
+      detail: "render failed",
+      attempt: 1,
+    });
+    expect((await queue.getJob(pictures!.id))?.state).toBe("failed");
+    await pipeline.repair();
+    await pipeline.repair();
+    expect(await count(id)).toBe(1);
+    expect(await all(id)).toEqual(before);
+    expect(told).toHaveLength(n);
+    await work(id, ["preview"]);
+    expect((await render())?.kind).toBe("final");
+  });
+  test("a final goes before another video's pictures and replaces its own waiting job", async () => {
+    const id = await ready();
+    await pipeline.setMode(id, "preview", "manual");
+    await work(id, ["preview"]);
+    const other = await create("Other");
+    await work(other, [...SCRIPTED, "storyboard", "voice", "preview"]);
+    const first = await render();
+    expect(first?.kind).toBe("final");
+    await jobs.complete(first!.id, await resultFor("final", {}));
+    const pictures = await render();
+    expect(pictures?.kind).toBe("pictures");
+    await pipeline.gate((await latest(id, "preview")).id, {
+      action: "reject",
+      reason: "discard",
+    });
+    expect(await jobs.heartbeat(pictures!.id)).toBe(false);
+    expect(await render()).toBeUndefined();
+  });
+  test.each(["storyboard", "voice", "discard", "cancel"] as const)(
+    "%s stops the pictures",
+    async (change) => {
+      const id = await ready();
+      const pictures = await render();
+      const preview = await latest(id, "preview");
+      if (change === "discard") {
+        await pipeline.setMode(id, "preview", "manual");
+        await work(id, ["preview"]);
+        await pipeline.gate(preview.id, {
+          action: "reject",
+          reason: "discard",
+        });
+      } else if (change === "cancel") await pipeline.cancel(preview.id);
+      else
+        await pipeline.gate((await latest(id, change)).id, {
+          action: "regenerate",
+          comment: "Change it",
+        });
+      expect(await jobs.heartbeat(pictures!.id)).toBe(false);
+      expect(
+        (await studioStatus(db())).jobs.some(
+          (j) => j.videoId === id && j.kind === "pictures",
+        ),
+      ).toBe(false);
+    },
+  );
+  test("a presenter is drawn in one piece, only at the final", async () => {
+    const id = await create("Presenter");
+    await work(id, [...SCRIPTED, "storyboard"]);
+    const seed = "presenter";
+    await db()
+      .update(channel)
+      .set({
+        avatar: {
+          seed,
+          presence: "always",
+          look: generateLook(seed, { accent: "#7ee787", fg: "#f5f7fa" }),
+        },
+      })
+      .where(eq(channel.id, channelId));
+    try {
+      await work(id, ["voice"]);
+      expect((await latest(id, "preview")).status).toBe("running");
+      expect(await count(id)).toBe(0);
+    } finally {
+      await db()
+        .update(channel)
+        .set({ avatar: null })
+        .where(eq(channel.id, channelId));
+    }
+  });
+});
 
 describe("a new version starts again only what uses it (FR-PL-6)", () => {
   test("a new storyboard keeps the voice: no job, the same version, still approved", async () => {

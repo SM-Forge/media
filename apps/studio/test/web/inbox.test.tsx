@@ -19,7 +19,7 @@ import { JobService } from "../../src/jobs/service.js";
 import { TrendService } from "../../src/trends/service.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { actorOf, sentence } from "../../src/web/events.js";
-import { workersState } from "../../src/web/jobs.js";
+import { jobWords, workersState } from "../../src/web/jobs.js";
 import { urgent } from "../../src/web/inbox.js";
 import {
   age,
@@ -264,6 +264,12 @@ describe("the Inbox (FR-UI-3)", () => {
     const id = await newChannel("Dev Shorts");
     await newVideo(id, "Rendered");
     const rendering = await claim();
+    const pictures = {
+      ...(await api.status()).jobs[0]!,
+      kind: "pictures" as const,
+      percent: 42,
+    };
+    expect(jobWords(pictures, "busy")).toBe("Pictures of the film, 42 %");
     await worker(`${rendering.id}/heartbeat`, {
       progress: { phase: "rendering", percent: 42 },
     });

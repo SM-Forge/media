@@ -13,6 +13,7 @@ const FIRST_STEP = 10;
  * the next one starts.
  */
 export function jobPriority(kind: JobKind): number {
+  if (kind === "pictures") return 0;
   if (kind === "voice_test") return VOICE_TEST;
   if (kind === "style" || kind === "trend_scan") return SHORT;
   // It finishes a storyboard: before a new one, after what is further on. In

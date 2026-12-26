@@ -18,6 +18,7 @@ export const JobKind = z.enum([
   "voice_test",
   "style",
   "drawing",
+  "pictures",
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -31,6 +32,7 @@ export const StepJobKind = JobKind.exclude([
   "voice_test",
   "style",
   "drawing",
+  "pictures",
 ]);
 export type StepJobKind = z.infer<typeof StepJobKind>;
 
@@ -59,7 +61,16 @@ export const DrawingJobPayload = StepJobPayload.extend({
 });
 export type DrawingJobPayload = z.infer<typeof DrawingJobPayload>;
 
+/** Optional silent render for this video, tied to its approved voice. */
+export const PicturesJobPayload = z.strictObject({
+  picturesFor: Id,
+  voiceId: Id,
+  previewId: Id,
+});
+export type PicturesJobPayload = z.infer<typeof PicturesJobPayload>;
+
 export const JobPayload = z.union([
+  PicturesJobPayload,
   StepJobPayload,
   DrawingJobPayload,
   ScanJobPayload,
@@ -103,6 +114,10 @@ export const ClaimedJob = z.union([
     ...claimed,
     kind: z.literal("style"),
     styleRunId: Id,
+  }),
+  z.strictObject({
+    ...claimed,
+    kind: z.literal("pictures"),
   }),
   z.strictObject({
     ...claimed,

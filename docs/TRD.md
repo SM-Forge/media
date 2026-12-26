@@ -144,7 +144,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 | Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?, keepsSounds?, takesRedraw?, drawsApart?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                      |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?, keepsSounds?, takesRedraw?, drawsApart?, drawsAhead?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                         |
 | `POST /api/worker/lanes/:lane/claim`  | The same for the jobs of one lane, `ai`, `voice` or `render` (§7); `404` for another. A claim without a lane gets any job                                                                                                                                                                                                                   |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}, attempt?}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[], attempt?}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
@@ -154,6 +154,9 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 - A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
   is a no-op.
+- A worker that says `drawsAhead` can take a `pictures` job (V12-64). It gets
+  the final's picture inputs from the preview and channel, with no sounds.
+  There is no step to settle and nothing to upload.
 - A `drawing` job (V12-62) carries its step's `stepId` and `stepVersion`, and
   is idempotent on those and its scene. It uploads no assets.
 - `complete` and `fail` of a step change the step, end or repeat its job, and
@@ -844,7 +847,7 @@ side, in one worker.
 | -------- | --------------------------------------------------------------------------- | ------- |
 | `ai`     | research, script, storyboard, drawing, preview, publish pack, trends, style | 2       |
 | `voice`  | voice, voice tests                                                          | 1       |
-| `render` | final                                                                       | 1       |
+| `render` | final, pictures                                                             | 1       |
 
 - One script, one storyboard and one preview at a time in a channel: each reads
   what the channel's last videos used when it starts. The jobs behind a waiting
@@ -1142,6 +1145,20 @@ The same code runs on local files, without the Studio, as
 
 ### Reusing the pictures of a final (V12-51, FR-RD-2, FR-RD-4)
 
+**Drawing ahead (V12-64).** With a new preview after storyboard and voice
+approval, the Studio sends one optional `pictures` job unless the channel
+has a continuous presenter. It starts only when no voice or voice test is
+running and no final is waiting. The render lane serves one job at a time.
+A final drops its own waiting job and waits for one already drawing.
+A new input version, discard or cancellation stops the work. The worker
+logs a failure. There is no retry, repair, step change or owner alert.
+
+The worker draws the silent film with the same settings, text samples and
+keys as the final. Before keeping parts it checks the video stream against
+§8, the exact frame count and the same picture and text checks as the final.
+The final joins usable parts, draws any missing scenes and still mixes and
+checks the film in full.
+
 A part owns the frames from the scene's rounded start up to, but excluding,
 its rounded end. Its first 300 ms can also show the preceding shot. The
 worker keeps one silent H.264 transport stream per scene, each independently
@@ -1166,7 +1183,7 @@ the store it removes unfinished writes and entries aged 14 days. It evicts
 the oldest entries first to stay within 5 GB. Each write uses a temporary
 file then a rename. A checksum covers the key, samples and video together.
 Missing or damaged records are drawn again. If every part exists, the parts
-are only joined, and no browser opens: only a sound changed (V12-59). The
+are only joined, and no browser opens: the pictures were drawn ahead or only a sound changed (V12-59). The
 Studio sets `redraw` in the final's input, only for a worker that says it takes
 it, when the job starts: true, so that everything is drawn again, when the
 owner asked for a new final (`step_regenerated`) and none has been made since,

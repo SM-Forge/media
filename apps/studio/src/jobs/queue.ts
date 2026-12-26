@@ -88,6 +88,8 @@ export class JobQueue {
   ): Promise<string> {
     const id = await this.boss.send(JOB_QUEUE, payload, {
       priority: jobPriority(kind),
+      // A failure leaves the work to the final, including a lost heartbeat.
+      ...(kind === "pictures" && { retryLimit: 0 }),
       ...(startAfter && { startAfter }),
       ...inside(tx),
     });
@@ -125,6 +127,17 @@ export class JobQueue {
       if (jobs.some((job) => LIVE.includes(job.state))) return true;
     }
     return false;
+  }
+
+  /** The video is locked. A final replaces only work that hasn't started. */
+  async pictures(tx: Tx, videoId: string, waitingOnly: boolean) {
+    return (
+      await tx.execute<{ id: string }>(sql`
+      select id from pgboss.job where name = ${JOB_QUEUE}
+        and data ->> 'picturesFor' = ${videoId}
+        and (state in ('created','retry') or (state = 'active' and not ${waitingOnly}))
+      for update`)
+    ).rows;
   }
 
   /** True when the job was active and its heartbeat was refreshed. */
