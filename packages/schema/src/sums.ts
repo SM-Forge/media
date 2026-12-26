@@ -60,9 +60,9 @@ export function calculate(how: string): number | null {
     const part = parts[at++];
     if (part === "(") {
       const inside = total();
-      return parts[at++] === ")" ? inside : NaN;
+      return parts[at++] === ")" ? inside : Number.NaN;
     }
-    return part !== undefined && /^\d/.test(part) ? Number(part) : NaN;
+    return part !== undefined && /^\d/.test(part) ? Number(part) : Number.NaN;
   };
   const product = (): number => {
     let n = value();
