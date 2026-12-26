@@ -393,6 +393,14 @@ Every scene exports:
     of scenes, and Codex takes it. Pictures are named `v1`, `v2`.
     `readStoryboard` fills in the rest and gives the plan, what is `broken`
     (it cannot be shown so) and what is `weak` (worth another try).
+  - **Scene revisions (V12-55):** for timecoded scene comments and correction
+    rounds, the worker gives the agent the whole previous plan and accepts
+    replacements by scene ID. The worker keeps other scenes as written and
+    runs the same checks on the complete plan. A replacement that moves a
+    neighbour's cut or changes its words must include that neighbour. A new
+    look, sober setting or scene structure uses a whole answer, with scene IDs
+    assigned by position. An unusable partial reply falls back once to a whole
+    answer within the five-run budget. The Studio still receives a full plan.
   - **The guess.** `guessedTake` times the script before there is a voice,
     from the length of its words and its pauses. The rules are checked by
     composing the plan on it: `paceIssues`, `varietyIssues`, `truthIssues`,

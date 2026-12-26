@@ -267,6 +267,45 @@ export interface DrawingCount {
   failed: number;
 }
 
+function shotFor(
+  input: StoryboardInput,
+  plan: StoryboardPlan,
+  i: number,
+): Shot {
+  const scene = plan.scenes[i]!;
+  const brandKit = input.brandKit ?? DEFAULT_BRAND_KIT;
+  const words = wordsDuring(plan, input.script, i);
+  // Whatever a drawing takes from here must be in `drawnFrom` too.
+  return {
+    brief: (scene.props as DrawingRequest).brief,
+    text: words.join(" "),
+    script: input.script.sections.map((s) => s.text).join("\n"),
+    facts: input.facts,
+    durationMs: scene.durationMs,
+    sober: plan.sober ?? false,
+    tone: plan.look
+      ? toneFor(plan.look, scene.side ?? "dark", brandKit.palette)
+      : brandTone(brandKit.palette),
+    scene,
+    plan,
+    brandKit,
+    words: guessedWords(words, scene.durationMs),
+  };
+}
+
+/** A scene revision can omit an earlier drawing only if we can keep it. */
+export function canKeepDrawing(
+  input: StoryboardInput,
+  plan: StoryboardPlan,
+  i: number,
+): boolean {
+  const props = DrawingRequest.safeParse(plan.scenes[i]!.props);
+  return (
+    props.success &&
+    !!keptFrom(input.drawn, drawnFrom(input, plan, i), shotFor(input, plan, i))
+  );
+}
+
 /**
  * Makes the drawings a plan asks for, and keeps those of the version before
  * that nothing changed (V12-52), wherever their scene is now. One that fails gives its place to the
@@ -283,8 +322,6 @@ export async function withDrawings(
   untouched: readonly string[] = [],
 ): Promise<StoryboardPlan> {
   const ctx = inPhase(job, "drawing");
-  const script = input.script.sections.map((s) => s.text).join("\n");
-  const brandKit = input.brandKit ?? DEFAULT_BRAND_KIT;
   const count: DrawingCount = { kept: 0, made: 0, failed: 0 };
   const say = (report: DrawingReport) => {
     count[report.kept ? "kept" : report.drawn ? "made" : "failed"] += 1;
@@ -298,24 +335,7 @@ export async function withDrawings(
         instead: (scene.props as DrawingRequest).instead,
       });
       const started = Date.now();
-      const words = wordsDuring(plan, input.script, i);
-      const palette = brandKit.palette;
-      // Whatever a drawing takes from here must be in `drawnFrom` too.
-      const shot: Shot = {
-        brief,
-        text: words.join(" "),
-        script,
-        facts: input.facts,
-        durationMs: scene.durationMs,
-        sober: plan.sober ?? false,
-        tone: plan.look
-          ? toneFor(plan.look, scene.side ?? "dark", palette)
-          : brandTone(palette),
-        scene,
-        plan,
-        brandKit,
-        words: guessedWords(words, scene.durationMs),
-      };
+      const shot = shotFor(input, plan, i);
       const kept =
         untouched.includes(scene.id) &&
         keptFrom(input.drawn, drawnFrom(input, plan, i), shot);

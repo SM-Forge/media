@@ -4,11 +4,15 @@ import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import {
   catalogueForAgent,
+  completeProps,
   DEFAULT_BRAND_KIT,
   resolveScene,
 } from "@media/scenes";
 import {
+  agentAnswer,
   drawnFrom,
+  revisionComment,
+  readStoryboard,
   planIssues,
   StoryboardInput,
   StoryboardOutput,
@@ -17,6 +21,8 @@ import {
   type JobProgress,
   type StoryboardAnswer,
   sentences,
+  spokenWords,
+  wordsDuring,
 } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -118,12 +124,14 @@ async function run(
     s,
     signal = new AbortController().signal,
     download = async () => new Uint8Array([1, 2, 3]),
+    reports,
   }: {
     payload?: unknown;
     lastFailure?: string;
     s?: ReturnType<typeof studio>;
     signal?: AbortSignal;
     download?: () => Promise<Uint8Array>;
+    reports?: RunReport[];
   } = {},
 ) {
   const a = artist(...answers);
@@ -140,7 +148,10 @@ async function run(
       download,
     } as unknown as StudioClient,
   };
-  const result = await storyboardHandler(a.runners, s?.tools)(
+  const runners = reports
+    ? measured(a.runners, (r) => reports.push(r))
+    : a.runners;
+  const result = await storyboardHandler(runners, s?.tools)(
     job(payload, lastFailure),
     ctx,
   ).then(
@@ -183,7 +194,8 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     expect(second!.images).toHaveLength(2);
     expect(second!.prompt).toContain(second!.images![0]!);
     expect(second!.prompt).toContain("shows the number 6");
-    expect(second!.prompt).toContain(JSON.stringify(recorded[0]));
+    expect(second!.prompt).toContain('"id":"s1"');
+    expect(second!.prompt).toContain("This is the complete previous plan");
     // The last run is about the problems only.
     expect(third!.images).toEqual([]);
     expect(third!.prompt).toContain("Change only what these problems need");
@@ -334,6 +346,282 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
   });
 });
 
+const revisionOf = (
+  previous: StoryboardOutput | undefined,
+  comment: string | null = null,
+  timed = true,
+) =>
+  revisionComment({
+    comment,
+    open: timed
+      ? [
+          {
+            atMs: 4200,
+            text: "Change the label here.",
+            context: { scene: "big-number@2", words: "A developer" },
+          },
+        ]
+      : [],
+    previous: agentAnswer("storyboard", previous),
+  });
+
+const patchOf = (
+  answer: StoryboardAnswer,
+  ...indices: number[]
+): StoryboardAnswer => ({
+  ...answer,
+  scenes: indices.map((i) => ({ ...answer.scenes[i]!, id: `s${i + 1}` })),
+});
+
+describe("scene revisions (V12-55, FR-SB-7)", () => {
+  const clean = () =>
+    changed((a) => {
+      const scene = a.scenes.at(-2)!;
+      const props = JSON.parse(scene.props);
+      props.lines.push({ text: "with you", on: "you", accent: false });
+      scene.props = JSON.stringify(props);
+    });
+  const prior = () =>
+    readStoryboard(clean(), input, {
+      resolve: resolveScene,
+      complete: completeProps,
+    }).output;
+  const label = () => {
+    const a = clean();
+    a.scenes[1]!.props = a.scenes[1]!.props.replace("per developer", "each");
+    return a;
+  };
+
+  test.each([null, "The opener can change too."])(
+    "the worker merges replacements by id from the existing Studio payload (%j)",
+    async (general) => {
+      const previous = prior();
+      const revised = label();
+      if (general) revised.scenes[0]!.side = "light";
+      const indices = general ? [1, 0] : [1];
+      const reports: RunReport[] = [];
+      const result = await run([patchOf(revised, ...indices), revised], {
+        reports,
+        payload: { ...input, comment: revisionOf(previous, general) },
+      });
+      expect(result.why).toBeUndefined();
+      expect(result.prompt).toContain("Return only the scenes you change");
+      expect(result.prompt).toContain("Change the label here.");
+      expect(result.prompt).toContain('"id": "s12"');
+      expect(reports[0]).toMatchObject({
+        scenesReturned: indices.length,
+        scenesTotal: previous.plan.scenes.length,
+      });
+      const scenes = result.output!.plan.scenes;
+      expect(scenes[1]).not.toEqual(previous.plan.scenes[1]);
+      expect(scenes.map((s) => s.id)).toEqual(
+        previous.plan.scenes.map((s) => s.id),
+      );
+      for (const [i, scene] of scenes.entries())
+        if (!indices.includes(i))
+          expect(JSON.stringify(scene)).toBe(
+            JSON.stringify(previous.plan.scenes[i]),
+          );
+      expect(StoryboardOutput.parse(result.output)).toEqual(result.output);
+      expect(
+        scenes.flatMap((_, i) =>
+          wordsDuring(result.output!.plan, input.script, i),
+        ),
+      ).toEqual(
+        input.script.sections.flatMap((section) => spokenWords(section.text)),
+      );
+    },
+  );
+
+  test("a correction sees the stills and replaces only the scenes it returns", async () => {
+    const whole = clean();
+    const result = await run([whole, patchOf(label(), 1)], {
+      s: studio(),
+    });
+    expect(result.why).toBeUndefined();
+    expect(result.tasks[1]!.prompt).toContain(
+      "Return only the scenes you change",
+    );
+    expect(result.tasks).toHaveLength(2);
+    expect(result.tasks[1]!.images).toHaveLength(2);
+    expect(result.output!.plan.scenes[1]).not.toEqual(prior().plan.scenes[1]);
+    expect(result.output!.plan.scenes.slice(2)).toEqual(
+      prior().plan.scenes.slice(2),
+    );
+  });
+
+  test.each(["whole-video comment", "new script", "no earlier plan"])(
+    "%s starts with a whole answer",
+    async (kind) => {
+      const previous = kind === "whole-video comment" ? prior() : undefined;
+      const comment = revisionOf(
+        previous,
+        previous ? "Change the whole style." : null,
+        !previous && kind === "new script",
+      );
+      const whole = changed((a) => {
+        a.look = "night";
+      });
+      const result = await run([whole, whole], {
+        payload: { ...input, comment },
+      });
+      expect(result.prompt).toContain("Return the whole storyboard");
+      expect(result.prompt).not.toContain("Return only the scenes you change");
+      expect(result.output!.plan.look).toBe("night");
+    },
+  );
+
+  test.each([
+    [
+      "same side over a border",
+      (a: StoryboardAnswer) => {
+        a.scenes[2]!.side = "light";
+        a.scenes[4]!.side = "light";
+      },
+      [2, 4],
+      "scenes in a row are light",
+    ],
+    [
+      "too many copies over a border",
+      (a: StoryboardAnswer) => {
+        Object.assign(a.scenes[10]!, {
+          scene: a.scenes[7]!.scene,
+          props: a.scenes[7]!.props,
+        });
+        Object.assign(a.scenes[6]!, {
+          scene: a.scenes[7]!.scene,
+          props: a.scenes[7]!.props,
+        });
+      },
+      [6, 10],
+      "terminal is there more than 2 times",
+    ],
+    [
+      "a moved cut changes a kept neighbour",
+      (a: StoryboardAnswer) => {
+        a.scenes[2]!.from = "Every full command you";
+        a.scenes[2]!.section = 2;
+      },
+      [2],
+      "include that neighbour",
+    ],
+    [
+      "a section lost over a border",
+      (a: StoryboardAnswer) => {
+        a.scenes[11]!.section = 5;
+        a.scenes[11]!.from = "terminal";
+      },
+      [11],
+      "no scene covers section 6",
+    ],
+  ] as const)(
+    "%s goes back to the agent",
+    async (_, edit, indices, message) => {
+      const repaired = label();
+      const result = await run(
+        [patchOf(changed(edit), ...indices), repaired, repaired],
+        {
+          payload: { ...input, comment: revisionOf(prior()) },
+        },
+      );
+      expect(result.tasks[1]!.prompt).toContain("What must change:");
+      expect(
+        result.tasks[1]!.prompt.split("What must change:").at(-1),
+      ).toContain(message);
+      expect(result.why).toBeUndefined();
+      expect(planIssues(result.output!, input, resolveScene)).toEqual([]);
+    },
+  );
+
+  test.each([
+    [
+      "unknown id",
+      () => ({ ...label(), scenes: [{ ...label().scenes[1]!, id: "s99" }] }),
+    ],
+    ["duplicate id", () => patchOf(label(), 1, 1)],
+    ["empty", () => patchOf(label())],
+    ["no scene changed", () => patchOf(clean(), 1)],
+    [
+      "bad JSON props",
+      () =>
+        patchOf(
+          changed((a) => {
+            a.scenes[1]!.props = "{";
+          }),
+          1,
+        ),
+    ],
+    ["unparsable answer", () => ({ nonsense: true })],
+  ] as const)("one whole fallback for %s", async (_, bad) => {
+    const whole = label();
+    const result = await run([bad(), whole, whole], {
+      payload: { ...input, comment: revisionOf(prior()) },
+    });
+    expect(result.tasks[1]!.prompt).toContain(
+      "The scene revision could not be applied",
+    );
+    expect(result.tasks[1]!.prompt).toContain("Return the whole storyboard");
+    expect(
+      result.tasks
+        .slice(2)
+        .every(
+          (task) =>
+            !task.prompt.includes("scene revision could not be applied"),
+        ),
+    ).toBe(true);
+    expect(result.tasks.length).toBeLessThanOrEqual(STORYBOARD_RUNS);
+    expect(result.why).toBeUndefined();
+    expect(result.output!.plan.scenes[1]).not.toEqual(prior().plan.scenes[1]);
+  });
+
+  test("a late fallback spends the last run and never submits a broken plan", async () => {
+    const patch = (side: "dark" | "light", ...ids: number[]) =>
+      patchOf(
+        changed((a) => {
+          for (const i of ids) a.scenes[i]!.side = side;
+        }),
+        ...ids,
+      );
+    const bad = changed((a) => {
+      a.scenes[1]!.scene = "nope@1";
+    });
+    const result = await run(
+      [
+        patch("light", 2, 4),
+        patch("light", 0),
+        patch("dark", 0),
+        patchOf(label()),
+        bad,
+      ],
+      {
+        payload: { ...input, comment: revisionOf(prior()) },
+      },
+    );
+    expect(result.tasks).toHaveLength(STORYBOARD_RUNS);
+    expect(result.tasks.at(-1)!.prompt).toContain(
+      "The scene revision could not be applied",
+    );
+    expect(result.why?.reason).toBe("invalid_output");
+    expect(result.output).toBeUndefined();
+  });
+
+  test("a changed scene count uses the whole answer and assigns positional ids", async () => {
+    const whole = changed((a) => {
+      a.scenes.splice(2, 1);
+    });
+    const result = await run(Array(STORYBOARD_RUNS).fill(whole), {
+      payload: { ...input, comment: revisionOf(prior()) },
+    });
+    expect(result.why).toBeUndefined();
+    expect(result.output!.plan.scenes.map((s) => s.id)).toEqual(
+      whole.scenes.map((_, i) => `s${i + 1}`),
+    );
+    expect(result.output!.plan.scenes[2]!.scene).toBe(
+      prior().plan.scenes[3]!.scene,
+    );
+  });
+});
+
 // V12-52: from the answer to the finished plan, the runs counted.
 describe("a storyboard made again", () => {
   const BRIEF = "Seconds that fall like sand and bury a desk";
@@ -411,6 +699,50 @@ describe("a storyboard made again", () => {
     });
     return r.output!.plan;
   };
+
+  test("scene replies keep an omitted drawing and may request a redraw by id", async () => {
+    const plan = await firstPlan();
+    const previous = { plan, rationale: "Previous plan.", sceneRequests: [] };
+    const kept = {
+      drawing: (plan.scenes[2]!.props as { drawing: Drawing }).drawing,
+      madeFrom: drawnFrom(input, plan, 2),
+    };
+    const payload = {
+      ...input,
+      comment: revisionOf(previous),
+      drawn: [kept],
+    };
+    const beside = said(false, (a) => {
+      a.scenes[1]!.props = a.scenes[1]!.props.replace("per developer", "each");
+    });
+    const same = await run([patchOf(beside, 1), beside], { payload });
+    expect(same.why).toBeUndefined();
+    expect(same.output!.plan.scenes[2]).toEqual(plan.scenes[2]);
+    expect(kinds(same.tasks)).toBe(0);
+    const redraw = said(true);
+    const r = await run([patchOf(redraw, 2), redraw, drawing, drawing], {
+      payload,
+      s: studio(),
+    });
+    expect(r.why).toBeUndefined();
+    expect(r.prompt).toContain("Return only the scenes you change");
+    expect(kinds(r.tasks)).toBe(2);
+  });
+
+  test("a drawing Studio did not send back has to be returned", async () => {
+    const plan = await firstPlan();
+    const previous = { plan, rationale: "Previous plan.", sceneRequests: [] };
+    const answer = said(true);
+    const r = await run([patchOf(answer, 2), answer, drawing, drawing], {
+      payload: { ...input, comment: revisionOf(previous), drawn: [] },
+      s: studio(),
+    });
+    expect(r.why).toBeUndefined();
+    expect(r.prompt).toContain(
+      "Include these drawings in the answer so they can be made again: s3.",
+    );
+    expect(kinds(r.tasks)).toBe(2);
+  });
 
   test("is drawn again when the owner's words concern the drawing, or nobody can tell", async () => {
     const plan = await firstPlan();
@@ -560,7 +892,10 @@ describe("storyboard prompt", () => {
   test("each picture is held against its own sentence, first and when it looks again (V12-44)", () => {
     expect(about()).toContain("without its label, would a viewer who hears");
     const again = storyboardCorrection(about(), {
-      previous: recorded[0]!,
+      previous: readStoryboard(recorded[0]!, input, {
+        resolve: resolveScene,
+        complete: completeProps,
+      }).output,
       problems: [],
       sheets: [{ file: "/tmp/sheet-1.jpg", stills: [{ scene: "s1", ms: 0 }] }],
     });
@@ -570,7 +905,10 @@ describe("storyboard prompt", () => {
   test("footage with a recognisable child is left out, after a comment and on a second look too (V12-53)", () => {
     const first = about({ comment: "Show the pupils." });
     const again = storyboardCorrection(first, {
-      previous: recorded[0]!,
+      previous: readStoryboard(recorded[0]!, input, {
+        resolve: resolveScene,
+        complete: completeProps,
+      }).output,
       problems: ["Too slow."],
       sheets: [],
     });
