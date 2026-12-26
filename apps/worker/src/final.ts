@@ -16,12 +16,30 @@ import { mixTrack } from "./audio/mix.js";
 import { checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
+import { stopwatch, type RenderTimes } from "./render-times.js";
 import type { Render } from "./render.js";
 
 export interface FinalTools {
   exec: Exec;
   render: Render;
+  /** Where the time of the job went, for the log; told also when it fails. */
+  say?: (report: FinalReport) => void;
 }
+
+/** One line per final (V12-42). In seconds. */
+export interface FinalReport {
+  jobId: string;
+  downloads?: number;
+  /** Each time the film was drawn: once, or twice when the first one failed. */
+  renders: RenderTimes[];
+  /** Why the first render failed, when a second one was needed. */
+  firstFailure?: string;
+  mix?: number;
+  check?: number;
+  upload?: number;
+}
+
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const REMUX_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -29,15 +47,16 @@ const REMUX_TIMEOUT_MS = 5 * 60 * 1000;
 async function renderWithRetry(
   render: Render,
   request: Parameters<Render>[0],
+  onFirstFailure: (message: string) => void,
 ): Promise<void> {
   try {
     await render(request);
   } catch (first) {
     if (request.signal?.aborted) throw first;
+    onFirstFailure(why(first).slice(0, 800));
     try {
       await render(request);
     } catch (second) {
-      const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
       throw new JobFailure(
         "error",
         `the render failed twice: ${why(first).slice(0, 800)} / ${why(second).slice(0, 800)}`,
@@ -55,45 +74,64 @@ async function renderWithRetry(
  */
 export function finalHandler(tools: FinalTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
-    const {
-      plan,
-      script,
-      voice,
-      brandKit,
-      avatar,
-      presenter,
-      visuals,
-      sounds,
-      zone,
-    } = validInput(FinalInput.safeParse(job.input), "final");
-    const { storyboard, issues } = composeStoryboard(
-      plan,
-      script,
-      voice,
-      resolveScene,
-    );
-    if (issues.length > 0)
-      throw new JobFailure(
-        "invalid_output",
-        `the storyboard does not fit the take: ${issues.map((i) => i.message).join("; ")}`,
-      );
+    const report: FinalReport = { jobId: job.id, renders: [] };
+    try {
+      return await makeFinal(tools, job, ctx, report);
+    } finally {
+      tools.say?.(report);
+    }
+  };
+}
 
-    // Only what the scenes show, so a page nobody sees cannot fail the render.
-    const shown = visualsShown(storyboard.scenes);
-    const cwd = ctx.workdir;
-    const exec = withSignal(tools.exec, ctx.signal);
-    ctx.report({ phase: "rendering" });
-    // Before the long part, and one after the other: they are small.
-    const file = async (assetId: string, name: string) => {
-      const url = await ctx.studio.assetUrl(assetId);
-      await writeFile(join(cwd, name), await ctx.studio.download(url));
-      return name;
-    };
-    const take = await file(voice.audioAssetId, "voice");
-    const effects: { sound: HeardSound; file: string }[] = [];
-    for (const [i, sound] of sounds.entries())
-      effects.push({ sound, file: await file(sound.assetId, `sound-${i}`) });
-    await renderWithRetry(tools.render, {
+async function makeFinal(
+  tools: FinalTools,
+  job: ClaimedJob,
+  ctx: JobContext,
+  report: FinalReport,
+): Promise<CompleteRequest> {
+  const {
+    plan,
+    script,
+    voice,
+    brandKit,
+    avatar,
+    presenter,
+    visuals,
+    sounds,
+    zone,
+  } = validInput(FinalInput.safeParse(job.input), "final");
+  const { storyboard, issues } = composeStoryboard(
+    plan,
+    script,
+    voice,
+    resolveScene,
+  );
+  if (issues.length > 0)
+    throw new JobFailure(
+      "invalid_output",
+      `the storyboard does not fit the take: ${issues.map((i) => i.message).join("; ")}`,
+    );
+
+  // Only what the scenes show, so a page nobody sees cannot fail the render.
+  const shown = visualsShown(storyboard.scenes);
+  const cwd = ctx.workdir;
+  const exec = withSignal(tools.exec, ctx.signal);
+  ctx.report({ phase: "rendering" });
+  // Before the long part, and one after the other: they are small.
+  const downloading = stopwatch();
+  const file = async (assetId: string, name: string) => {
+    const url = await ctx.studio.assetUrl(assetId);
+    await writeFile(join(cwd, name), await ctx.studio.download(url));
+    return name;
+  };
+  const take = await file(voice.audioAssetId, "voice");
+  const effects: { sound: HeardSound; file: string }[] = [];
+  for (const [i, sound] of sounds.entries())
+    effects.push({ sound, file: await file(sound.assetId, `sound-${i}`) });
+  report.downloads = downloading();
+  await renderWithRetry(
+    tools.render,
+    {
       inputProps: {
         storyboard,
         brandKit,
@@ -114,77 +152,87 @@ export function finalHandler(tools: FinalTools) {
       output: join(cwd, "render.mp4"),
       signal: ctx.signal,
       onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
-    });
-    ctx.report({ phase: "mixing" });
-    await mixTrack(exec, cwd, {
-      voice: take,
-      sounds: effects,
-      words: voice.words,
-      output: "mix.wav",
-    });
-    ctx.report({ phase: "checking" });
-    await runTool(
-      exec,
-      "ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-i",
-        "render.mp4",
-        "-i",
-        "mix.wav",
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0",
-        "-c:v",
-        "copy",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-ar",
-        "48000",
-        "-ac",
-        "2",
-        "-movflags",
-        "+faststart",
-        "final.mp4",
-      ],
-      { cwd, timeoutMs: REMUX_TIMEOUT_MS },
-    );
-    const checked = await checkMp4(exec, cwd, "final.mp4");
-    const candidate = {
-      durationMs: checked.durationMs,
-      integratedLufs: checked.integratedLufs,
-      truePeakDb: checked.truePeakDb,
-    };
-    const spec = FinalOutput.safeParse({
-      ...candidate,
-      videoAssetId: randomUUID(),
-    });
-    const problems = [
-      ...checked.issues,
-      ...(spec.error?.issues.map((i) => i.message) ?? []),
-    ];
-    if (problems.length > 0)
-      throw new JobFailure("invalid_output", problems.join("; "));
+      onTimes: (times) => report.renders.push(times),
+    },
+    (message) => {
+      report.firstFailure = message;
+    },
+  );
+  ctx.report({ phase: "mixing" });
+  const mixing = stopwatch();
+  await mixTrack(exec, cwd, {
+    voice: take,
+    sounds: effects,
+    words: voice.words,
+    output: "mix.wav",
+  });
+  report.mix = mixing();
+  ctx.report({ phase: "checking" });
+  const checking = stopwatch();
+  await runTool(
+    exec,
+    "ffmpeg",
+    [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      "render.mp4",
+      "-i",
+      "mix.wav",
+      "-map",
+      "0:v:0",
+      "-map",
+      "1:a:0",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-movflags",
+      "+faststart",
+      "final.mp4",
+    ],
+    { cwd, timeoutMs: REMUX_TIMEOUT_MS },
+  );
+  const checked = await checkMp4(exec, cwd, "final.mp4");
+  const candidate = {
+    durationMs: checked.durationMs,
+    integratedLufs: checked.integratedLufs,
+    truePeakDb: checked.truePeakDb,
+  };
+  const spec = FinalOutput.safeParse({
+    ...candidate,
+    videoAssetId: randomUUID(),
+  });
+  const problems = [
+    ...checked.issues,
+    ...(spec.error?.issues.map((i) => i.message) ?? []),
+  ];
+  if (problems.length > 0)
+    throw new JobFailure("invalid_output", problems.join("; "));
 
-    ctx.report({ phase: "uploading" });
-    const bytes = await readFile(join(cwd, "final.mp4"));
-    const { assetId, uploadUrl } = await ctx.studio.createAsset({
-      kind: "final",
-      bytes: bytes.byteLength,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      mime: "video/mp4",
-      jobId: job.id,
-    });
-    await ctx.studio.upload(uploadUrl, new Uint8Array(bytes), "video/mp4");
-    return {
-      output: { videoAssetId: assetId, ...candidate },
-      assetIds: [assetId],
-    };
+  report.check = checking();
+  ctx.report({ phase: "uploading" });
+  const uploading = stopwatch();
+  const bytes = await readFile(join(cwd, "final.mp4"));
+  const { assetId, uploadUrl } = await ctx.studio.createAsset({
+    kind: "final",
+    bytes: bytes.byteLength,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    mime: "video/mp4",
+    jobId: job.id,
+  });
+  await ctx.studio.upload(uploadUrl, new Uint8Array(bytes), "video/mp4");
+  report.upload = uploading();
+  return {
+    output: { videoAssetId: assetId, ...candidate },
+    assetIds: [assetId],
   };
 }

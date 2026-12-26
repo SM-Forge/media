@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { availableParallelism } from "node:os";
+import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
 import {
   combineChunks,
@@ -15,6 +15,12 @@ import {
   type StoryboardVideoProps,
 } from "@media/scenes";
 import { renderBundleDir } from "@media/scenes/node";
+import {
+  PartWatch,
+  stopwatch,
+  type PartTimes,
+  type RenderTimes,
+} from "./render-times.js";
 
 export interface RenderRequest {
   inputProps: StoryboardVideoProps;
@@ -24,6 +30,8 @@ export interface RenderRequest {
   signal?: AbortSignal | undefined;
   /** How much of the video is rendered, as Remotion measures it. */
   onPercent?: ((percent: number) => void) | undefined;
+  /** Where the time went, told once at the end, also when the render failed. */
+  onTimes?: ((times: RenderTimes) => void) | undefined;
 }
 export type Render = (request: RenderRequest) => Promise<void>;
 
@@ -75,7 +83,10 @@ export const remotionRender: Render = async ({
   output,
   signal,
   onPercent,
+  onTimes,
 }) => {
+  const load = Number(loadavg()[0]!.toFixed(1));
+  const opening = stopwatch();
   const serveUrl = renderBundleDir();
   const chromeMode = chromeModeFor(process.platform);
   const composition = await selectComposition({
@@ -85,6 +96,7 @@ export const remotionRender: Render = async ({
     chromeMode,
     timeoutInMilliseconds: FRAME_TIMEOUT_MS,
   });
+  const open = opening();
   signal?.throwIfAborted();
   const { cancelSignal, cancel } = makeCancelSignal();
   signal?.addEventListener("abort", cancel, { once: true });
@@ -95,9 +107,14 @@ export const remotionRender: Render = async ({
   );
   const files = ranges.map((_, i) => `${output}.part${i}.ts`);
   const drawn = ranges.map(() => 0);
+  const watches: PartWatch[] = [];
+  const times: PartTimes[] = [];
+  let join: number | null = null;
   try {
     const parts = await Promise.allSettled(
       ranges.map(async (frameRange, i) => {
+        const watch = new PartWatch(frameRange);
+        watches[i] = watch;
         try {
           await renderMedia({
             composition,
@@ -107,7 +124,8 @@ export const remotionRender: Render = async ({
             cancelSignal,
             frameRange,
             concurrency: 1,
-            onProgress: ({ progress }) => {
+            onProgress: ({ progress, renderedFrames }) => {
+              watch.progress(renderedFrames);
               drawn[i] = progress * (frameRange[1] - frameRange[0] + 1);
               const done = drawn.reduce((sum, n) => sum + n, 0);
               onPercent?.(Math.floor((done / durationInFrames) * 100));
@@ -125,6 +143,8 @@ export const remotionRender: Render = async ({
           // The film needs every part: the others stop too.
           cancel();
           throw error;
+        } finally {
+          times[i] = watch.end();
         }
       }),
     );
@@ -135,6 +155,7 @@ export const remotionRender: Render = async ({
       throw (
         failed.find((p) => !isCancelled(p.reason))?.reason ?? failed[0]!.reason
       );
+    const joining = stopwatch();
     await combineChunks({
       outputLocation: output,
       videoFiles: files,
@@ -146,7 +167,15 @@ export const remotionRender: Render = async ({
       preferLossless: false,
       cancelSignal,
     });
+    join = joining();
   } finally {
+    onTimes?.({
+      load,
+      open,
+      parts: times,
+      join,
+      gaps: watches.flatMap((w) => w.gaps),
+    });
     signal?.removeEventListener("abort", cancel);
     await Promise.all(files.map((file) => rm(file, { force: true })));
   }

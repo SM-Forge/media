@@ -613,6 +613,13 @@ gives the worker less power. Two drawings of that film in single tabs, cut at
 different places and one of them at low priority, are the same on every
 frame. Stills (`remotionStills`) follow the same rule.
 
+Where a final's time goes (V12-42): the worker writes one log line per `final`,
+"final times": the downloads, each time the film was drawn (how busy the
+computer was, each part, the join), the mix, the check and the upload, in
+seconds. It also has the message of a first render that failed, which the
+second try hid, and every wait of more than 10 s for one frame, with its number
+(`render-times.ts`).
+
 Several channels (V11-03, PRD §7 v1.1): videos of different channels run at
 the same time. Each step's input is built from its own channel when the step
 is created (language, voice, pace, caption style, avatar and presenter,
