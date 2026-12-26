@@ -1,4 +1,5 @@
 import {
+  CLOSING_SOUND,
   PreviewOutput,
   SoundMemory,
   timecode,
@@ -137,6 +138,8 @@ function Row({
   playback: Playback;
 }) {
   const { id, hear, atMs, choices, chosen } = sound;
+  const closing = id === CLOSING_SOUND;
+  const label = closing ? "Sound before the closing words" : hear;
   const playing = chosen === null ? undefined : choices[chosen];
   const listen = () => playback.playFrom(atMs - BEFORE_MS);
   const never = choices.filter((c) => sounds.banned.has(c.sound));
@@ -145,20 +148,23 @@ function Row({
       <button
         type="button"
         className="comment-time mono"
-        aria-label={`Listen at ${timecode(atMs)}: ${hear}`}
+        aria-label={`Listen at ${timecode(atMs)}: ${label}`}
         onClick={listen}
       >
         {timecode(atMs)}
       </button>
       <div>
-        <p>{hear}</p>
+        <p>{label}</p>
+        {closing && (
+          <small>Without this sound, there is a short silence.</small>
+        )}
         {sounds.changeable ? (
           <>
             <div className="sound-pick">
               <select
                 className="input"
                 name={`sound-${id}`}
-                aria-label={`What plays for: ${hear}`}
+                aria-label={`What plays for: ${label}`}
                 value={chosen ?? SILENT}
                 onChange={(e) => {
                   const { value } = e.target;

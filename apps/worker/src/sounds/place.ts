@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  CLOSING_SOUND,
   SOUND_LEVELS,
   type PlacedSound,
   type PreviewInput,
@@ -13,9 +14,6 @@ import type { JobContext } from "../handlers.js";
 import { choicePrompt, codeOf, momentsPrompt } from "../prompts/sounds.js";
 import {
   CLOSING_GAIN_DB,
-  CLOSING_LABEL,
-  CLOSING_NOTE,
-  CLOSING_SOUND,
   closingWindow,
   type ClosingWindow,
 } from "./closing.js";
@@ -152,7 +150,9 @@ async function momentSounds(
       offered,
       found,
       output,
-      [...chosen.values()].map((c) => c.candidates[0]!.sound),
+      [...chosen].flatMap(([id, c]) =>
+        id === CLOSING_SOUND ? [] : [c.candidates[0]!.sound],
+      ),
     ))
       chosen.set(id, choice);
     return output;
@@ -193,7 +193,9 @@ async function momentSounds(
       },
     ];
   });
-  if (!closing) return placed;
+  const breath = moments.find((m) => m.id === CLOSING_SOUND);
+  const choice = chosen.get(CLOSING_SOUND);
+  if (!closing || !breath || !choice) return placed;
   const { start, before, ending, peak, end } = closing;
   const length = ({ candidate, cut }: Wanted["from"][number]) =>
     Math.min(cut.maxMs, (candidate.seconds - cut.at) * 1000);
@@ -201,26 +203,27 @@ async function momentSounds(
     (m) =>
       m.goesOn && m.atMs <= before && m.atMs + length(m.from[0]!) >= ending,
   );
+  if (running) return placed;
+  const recordings = choice.candidates.filter((candidate) =>
+    placed.every((m) => m.from[0]!.candidate.sound !== candidate.sound),
+  );
+  if (recordings.length === 0) return placed;
   const apart = placed.filter(
     (m) =>
-      m === running ||
       m.atMs >= end + APART_MS ||
       m.atMs + Math.max(...m.from.map(length)) + TAIL_MS <= start,
   );
-  const breath = moments.find((m) => m.id === CLOSING_SOUND);
-  const choice = chosen.get(CLOSING_SOUND);
-  if (running || !breath || !choice) return apart;
   return [
     ...apart,
     {
       id: CLOSING_SOUND,
       by: "moment",
       atMs: start,
-      hear: `${CLOSING_LABEL}. ${CLOSING_NOTE}`,
+      hear: breath.hear,
       why: breath.why || choice.why,
       gainDb: CLOSING_GAIN_DB,
       goesOn: true,
-      from: choice.candidates.map((candidate) => ({
+      from: recordings.map((candidate) => ({
         candidate,
         cut: {
           sound: candidate.sound,
@@ -332,7 +335,7 @@ export async function placeSounds(
   const moves = movements(
     storyboard,
     moments.map((m) => m.atMs),
-    closing,
+    moments.some((m) => m.id === CLOSING_SOUND) ? closing : undefined,
   );
   const small = moves.length === 0 ? [] : await movementSounds(moves);
   return made(library, [...moments, ...small], jobId, ctx);

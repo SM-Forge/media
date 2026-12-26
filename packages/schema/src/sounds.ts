@@ -81,6 +81,9 @@ export const PlacedSound = z
   });
 export type PlacedSound = z.infer<typeof PlacedSound>;
 
+/** The reserved id of the optional sound that carries the closing breath (V12-56). */
+export const CLOSING_SOUND = "closing-breath";
+
 /** What the library remembers of a recording (FR-SD-4): one item per sound, whose key is its id. */
 export const SoundMemory = z.object({
   title: z.string(),

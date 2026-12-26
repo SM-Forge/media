@@ -1251,7 +1251,7 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
     return {
       sounds: [
         placedSound("closing-breath", [door!, gate!, lid!], {
-          hear: "Sound before the closing words. Without this sound, there is a short silence.",
+          hear: "a steadily humming fan",
           goesOn: true,
         }),
         placedSound("s1", [whip!], { by: "movement", hear: "It whips in" }),
@@ -1268,6 +1268,7 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
       (o) => o.selected,
     )!.textContent;
   expect(picked("closing-breath")).toBe("Title of cc0-door");
+  expect(text()).toContain("Sound before the closing words");
   expect(text()).toContain("Without this sound, there is a short silence.");
   expect(button("Approve")).toBeTruthy();
 

@@ -1,7 +1,7 @@
 import { cueTime } from "@media/scenes";
-import { SoundLevel, type Storyboard } from "@media/schema";
+import { CLOSING_SOUND, SoundLevel, type Storyboard } from "@media/schema";
 import { z } from "zod";
-import { CLOSING_SOUND, type ClosingWindow } from "./closing.js";
+import type { ClosingWindow } from "./closing.js";
 import { APART_MS } from "./movement.js";
 
 // What the agents answer when they place sounds (FR-SD-1), and how the worker

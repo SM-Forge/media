@@ -1,10 +1,5 @@
 import { sectionStarts, type PreviewInput } from "@media/schema";
 
-/** A regular placed sound with a reserved id, including in older Studios. */
-export const CLOSING_SOUND = "closing-breath";
-export const CLOSING_LABEL = "Sound before the closing words";
-export const CLOSING_NOTE = "Without this sound, there is a short silence.";
-
 // The cut file peaks in the breath. At the reference level and with the
 // existing goesOn ducking, the peak sits about 20 dB below the voice.
 export const CLOSING_GAIN_DB = -17;

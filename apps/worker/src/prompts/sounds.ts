@@ -1,9 +1,10 @@
 import {
+  CLOSING_SOUND,
   SOUND_LEVELS,
   type PreviewInput,
   type Storyboard,
 } from "@media/schema";
-import { CLOSING_SOUND, type ClosingWindow } from "../sounds/closing.js";
+import type { ClosingWindow } from "../sounds/closing.js";
 import type { Candidate } from "../sounds/library.js";
 import type { Moment } from "../sounds/moments.js";
 
