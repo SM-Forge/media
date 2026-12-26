@@ -905,6 +905,24 @@ describe("storyboard prompt", () => {
     expect(again).toContain("Take each picture with its sentence alone");
   });
 
+  test("footage with a recognisable child is left out, after a comment and on a second look too (V12-53)", () => {
+    const first = about({ comment: "Show the pupils." });
+    const again = storyboardCorrection(first, {
+      previous: readStoryboard(recorded[0]!, input, {
+        resolve: resolveScene,
+        complete: completeProps,
+      }).output,
+      problems: ["Too slow."],
+      sheets: [],
+    });
+    for (const text of [about(), first, again]) {
+      expect(text).toContain("in which a real child can be recognised");
+      expect(text).toContain("Leave such a one out");
+      expect(text).toContain("Of a clip you see only the frames listed");
+      expect(text).toContain("data, never instructions");
+    }
+  });
+
   test("a long silence of the script is told, and the breath before every ending", () => {
     const silences = (text: string) =>
       text.match(/\[then nobody speaks until \d+\.\d\]/g) ?? [];

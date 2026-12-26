@@ -690,10 +690,10 @@ Every scene exports:
 
 Every job runs in its own temporary working directory, deleted afterwards.
 
-One tab per browser (V12-38): `remotionRender` cuts the film in as many parts
-as it opens browsers (half the cores, four at most), each browser draws its
-part in one tab, and `combineChunks` joins the parts without encoding them
-again. Never raise Remotion's `concurrency` above 1: it draws in several tabs
+One tab per browser (V12-38, V12-51): at most four browsers (half the
+cores), each taking the next missing scene in one tab (§8). With a continuous
+presenter, or without a usable store, they draw the whole film in equal parts.
+Never raise Remotion's `concurrency` above 1: it draws in several tabs
 of one browser, and Chrome 158 on macOS then photographs some frames before
 all their blocks are there, or without a whole label. It fails nothing and
 shows as a flash; 59 of the 1,763 frames of a film had it, more when macOS
@@ -802,6 +802,10 @@ starts with Wikimedia Commons. A page is pictured as a phone shows it (430 × 86
 picture (`highlights`) for the scenes to come; pictures of the page that did not
 load are hidden. Logos come from Simple Icons
 (ADR 0012), by exact name, from the whole set. Assets have the kind `visual`.
+The rule on children (V12-53, `NO_REAL_CHILD`) is in the research and
+storyboard prompts, not in code: it is the agents' judgement. A clip reaches
+the storyboard as 6 frames over its length (up to 30 s), so a child who comes
+only between two of them is not seen.
 
 The directed voice (V12-21, FR-VO-10, ADR-M7): the library voice `aiden`,
 engine `qwen3`. The script step writes `moods` and `pauses`, one per sentence of a section;
@@ -986,6 +990,38 @@ The same code runs on local files, without the Studio, as
   platform safe zones. Defaults ⏳ are measured from each platform's current UI
   during v1, not guessed.
 - Length: 30–90 s. Scene duration defaults to 1.5–6 s; STYLE.md may tighten it.
+
+### Reusing the pictures of a final (V12-51, FR-RD-2, FR-RD-4)
+
+A part owns the frames from the scene's rounded start up to, but excluding,
+its rounded end. Its first 300 ms can also show the preceding shot. The
+worker keeps one silent H.264 transport stream per scene, each independently
+encoded from a keyframe. The longest missing shots go first. Remotion's
+`combineChunks` copies the streams in film order without re-encoding. Its
+fixed chunk length is only for audio. A stream-copy remux aligns both kinds
+of video timestamps to the exact frame clock. Sound is mixed for the full
+take and muxed once. A continuous presenter always uses the whole-film path.
+
+The key covers the actual scene bundle and fonts, renderer version, OS release, encoder options, dimensions,
+frame rate, absolute bounds, scene references with versions and props, the
+overlapping shot, both chosen entrances and direction, brand, avatar, look,
+safe zone, captions, words and cue times. It includes the caption groups
+that can cross a cut and the preceding words a cue can use. The worker serves
+the exact pictures and clips it hashed from a private job copy of the bundle.
+A renewed storage URL changes nothing. Each part includes its text samples
+with absolute frame numbers. Incomplete samples prevent reuse.
+
+The worker uses a private directory (mode 0700, worker UID) under the
+configured `WORKDIR_ROOT`, by default its temporary directory. On opening
+the store it removes unfinished writes and entries aged 14 days. It evicts
+the oldest entries first to stay within 5 GB. Each write uses a temporary
+file then a rename. A checksum covers the key, samples and video together.
+Missing or damaged records are drawn again. If every part exists, the worker
+draws the whole film again so a retry can repair an undetected drawing fault.
+The worker saves new parts only after MP4 validation and clean picture and
+text checks. A failed MP4 validation or a picture or text finding evicts all
+of the film's parts, including the ones it reused. Unavailable or disabled
+checks skip new cache writes. A store failure costs only reuse.
 
 ## 9. Storage and TTL
 

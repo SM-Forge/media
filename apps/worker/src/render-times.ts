@@ -8,6 +8,7 @@ export interface Gap {
 }
 
 export interface PartTimes {
+  kept?: boolean;
   frames: [number, number];
   seconds: number;
   /** Until the first frame: the browser starts and the page loads. */
