@@ -146,6 +146,8 @@ describe("storyboard step (FR-SB-1, FR-SB-2)", () => {
       presenter: false,
       visuals: [],
       facts: expect.arrayContaining([expect.any(String)]),
+      // Each site once, for what a scene may name as its source (V12-44).
+      sources: expect.arrayContaining([expect.stringMatching(/^https?:/)]),
       brandKit: expect.objectContaining({ palette: expect.any(Object) }),
     });
 

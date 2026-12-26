@@ -23,6 +23,7 @@ import {
   cue,
   fitSize,
   Slam,
+  source,
   SourceNote,
   Stamp,
   stamp,
@@ -51,7 +52,7 @@ const props = z.strictObject({
     .describe(
       "what happens to some of the parts, one after the other; each part once, so the second change takes parts the first one left",
     ),
-  source: text(60).nullable(),
+  source,
   stamp,
 });
 
@@ -65,7 +66,7 @@ function Grid({
   part,
   title,
   changes,
-  source,
+  source: from,
   stamp: mark,
 }: z.infer<typeof props>) {
   const t = useT();
@@ -121,7 +122,7 @@ function Grid({
       over={
         <>
           <Stamp value={mark} y={940} />
-          <SourceNote visuals={[]} note={source} />
+          <SourceNote visuals={[]} note={from} />
         </>
       }
     >

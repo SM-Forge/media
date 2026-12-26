@@ -127,4 +127,94 @@ describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {
     },
     120_000,
   );
+
+  /** The frame of a scene at half size, and whether a column of it holds pixels of a kind. */
+  async function columns(
+    id: string,
+    frame: number,
+    props: object,
+    [top, bottom]: readonly [number, number],
+    kind: (r: number, g: number, b: number) => boolean,
+  ): Promise<boolean[]> {
+    const defaults = SCENES.find((s) => `${s.key}-v${s.version}` === id)!;
+    const inputProps = { ...(defaults.defaultProps as object), ...props };
+    const composition = await selectComposition({
+      serveUrl,
+      id,
+      inputProps,
+      logLevel: "error",
+    });
+    const { buffer } = await renderStill({
+      composition,
+      serveUrl,
+      inputProps,
+      frame,
+      imageFormat: "png",
+      scale: 0.5,
+      logLevel: "error",
+      timeoutInMilliseconds: 60_000,
+    });
+    const { width, data } = decodePng(buffer!);
+    return Array.from({ length: width }, (_, x) => {
+      for (let y = top / 2; y < bottom / 2; y += 1) {
+        const o = (y * width + x) * 4;
+        if (kind(data[o]!, data[o + 1]!, data[o + 2]!)) return true;
+      }
+      return false;
+    });
+  }
+
+  // V12-44: the real letters, not our estimate of them. The margins are 64 px.
+  test.each([
+    ["111111", "count"],
+    ["1,111,111", "count"],
+    ["38,100", "count"],
+    ["$1,234,567", "slam"],
+  ])(
+    "the number %s, %s, ends inside the margins",
+    async (value, style) => {
+      const accent = await columns(
+        "big-number-v4",
+        175,
+        { value, style, unit: null, line: null, source: null },
+        [500, 1200],
+        (r, _g, b) => b - r > 90,
+      );
+      expect(accent.indexOf(true)).toBeGreaterThanOrEqual(60 / 2);
+      expect(accent.lastIndexOf(true)).toBeLessThanOrEqual(1020 / 2);
+      // And it is still a big number.
+      expect(accent.lastIndexOf(true) - accent.indexOf(true)).toBeGreaterThan(
+        700 / 2,
+      );
+    },
+    60_000,
+  );
+
+  test.each(["bars", "circles"])(
+    "a name of one long word stays in its column under %s",
+    async (style) => {
+      const items = [1, 2, 3, 9].map((amount) => ({
+        ...{ name: "UK MICROELECTRONICS", value: "9 m", amount },
+        ...{ on: null, visual: null },
+      }));
+      const ink = await columns(
+        "size-comparison-v3",
+        200,
+        { items, style, source: null },
+        [1292, 1400],
+        (r, g, b) => r + g + b < 300,
+      );
+      expect(ink.indexOf(true)).toBeGreaterThan(30 / 2);
+      expect(ink.lastIndexOf(true)).toBeLessThan(1050 / 2);
+      // Four names, with free columns between them.
+      const gaps = ink
+        .join("")
+        .replaceAll("true", "x")
+        .replaceAll("false", " ")
+        .trim()
+        .split(/ {6,}/);
+      expect(gaps).toHaveLength(4);
+    },
+    60_000,
+  );
 });
