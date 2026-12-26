@@ -1,4 +1,5 @@
 import {
+  besideOf,
   CAUSE_LABELS,
   PLATFORM_LABELS,
   PRODUCT_NAME,
@@ -7,9 +8,9 @@ import {
   type Platform,
   type StepKind,
 } from "@media/schema";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { video } from "../db/schema.js";
+import { event as activity, video } from "../db/schema.js";
 
 /** What the pipeline tells the owner about (PRD FR-NT-1; TRD §9 for storage). */
 export type PipelineEvent =
@@ -55,6 +56,8 @@ export function messageFor(
   event: PipelineEvent,
   title: string,
   studioUrl: string,
+  /** The storyboard and the voice both wait. */
+  both = false,
 ): string {
   const base = studioUrl.replace(/\/+$/, "");
   if (event.type === "storage")
@@ -63,7 +66,7 @@ export function messageFor(
   const name = `“${title}”`;
   switch (event.type) {
     case "gate":
-      return `⏸ ${STEP_LABELS[event.kind]} is waiting for you: ${name}\n${link}`;
+      return `⏸ ${both ? "Storyboard and voice are" : `${STEP_LABELS[event.kind]} is`} waiting for you: ${name}\n${link}`;
     case "done":
       return `✅ Video done: ${name}. The MP4 and the publish pack are ready.\n${link}`;
     case "failed":
@@ -164,7 +167,12 @@ export class Notifications {
   private async deliver(event: PipelineEvent, send: Sender): Promise<void> {
     const title =
       event.type === "storage" ? "" : await this.title(event.videoId);
-    const ok = await send(messageFor(event, title, this.studioUrl));
+    const pair = event.type === "gate" ? await this.pair(event) : undefined;
+    // One message for the two: the owner was told, and has not been back since.
+    if (pair === "told") return;
+    const ok = await send(
+      messageFor(event, title, this.studioUrl, pair === "both"),
+    );
     if (!ok)
       this.log.warn(
         {
@@ -173,6 +181,56 @@ export class Notifications {
         },
         "telegram notification not sent",
       );
+  }
+
+  /**
+   * For a gate that opened while the one beside it waited: `told` when the owner
+   * did nothing on the video since that one rang, `both` when they did.
+   */
+  private async pair({
+    videoId,
+    kind,
+  }: {
+    videoId: string;
+    kind: StepKind;
+  }): Promise<"told" | "both" | undefined> {
+    const db = this.db;
+    if (!db || !besideOf(kind)) return;
+    const gate = async (of: StepKind) => {
+      const [row] = await db
+        .select({ id: activity.id, data: activity.data })
+        .from(activity)
+        .where(
+          and(
+            eq(activity.videoId, videoId),
+            eq(activity.stepKind, of),
+            eq(activity.type, "gate_opened"),
+          ),
+        )
+        .orderBy(desc(activity.id))
+        .limit(1);
+      return row;
+    };
+    try {
+      const beside = (await gate(kind))?.data.beside;
+      const first = beside && (await gate(beside));
+      if (!first) return;
+      const [acted] = await db
+        .select({ id: activity.id })
+        .from(activity)
+        .where(
+          and(
+            eq(activity.videoId, videoId),
+            eq(activity.actor, "owner"),
+            gt(activity.id, first.id),
+          ),
+        )
+        .limit(1);
+      return acted ? "both" : "told";
+    } catch {
+      // Best effort: better one message too many than none.
+      return;
+    }
   }
 
   private async title(videoId: string): Promise<string> {

@@ -1,4 +1,5 @@
 import type { VideoSummary } from "@media/schema";
+import { besideOf } from "@media/schema";
 
 // Which videos the list shows and in which order (PRD FR-UI-1). It is in the
 // address, so the browser's Back and a saved view both come back to it.
@@ -11,6 +12,16 @@ export const SHOWS = {
   rejected: ["Rejected", (v) => v.status === "rejected"],
 } as const satisfies Record<string, [string, (v: VideoSummary) => boolean]>;
 export type Show = keyof typeof SHOWS;
+
+/** The storyboard and the voice both wait for the owner. */
+export function bothWait(v: VideoSummary): boolean {
+  return (
+    v.status === "in_progress" &&
+    v.steps.filter(
+      (s) => besideOf(s.kind) !== undefined && s.status === "waiting_owner",
+    ).length === 2
+  );
+}
 
 /** At a gate, or stopped by a failure. */
 export function needsYou(v: VideoSummary): boolean {
