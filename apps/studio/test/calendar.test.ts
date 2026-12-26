@@ -7,9 +7,9 @@ import {
   PostUpdate,
   type Platform,
 } from "@media/schema";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
 import { asset, channel, post, video } from "../src/db/schema.js";
 import { buildServer, PostReminders, type Sender } from "../src/index.js";
@@ -291,6 +291,45 @@ describe("the reminder (FR-CA-2)", () => {
     await Promise.all(all.map((s) => s.run()));
     expect(all.flatMap((s) => s.sent)).toHaveLength(1);
     expect((await centre()).unread).toBe(1);
+  });
+
+  // #245: the second Studio took TikTok, then each waited for the other's row.
+  test("a Studio leaves the message another one is sending alone", async () => {
+    const id = await finished("Git stash");
+    await plan(id, ["instagram", "tiktok"], at(MINUTE));
+    await comes(id);
+    expect(await studio(() => false).run()).toBe(0);
+    const second = studio();
+    await db().transaction(async (first) => {
+      const take = (platform: Platform) =>
+        first
+          .select()
+          .from(post)
+          .where(and(eq(post.videoId, id), eq(post.platform, platform)))
+          .for("update");
+      await take("instagram");
+      let over = false;
+      const run = second.run().finally(() => (over = true));
+      run.catch(() => {});
+      // Until the second one is through, or waits for the first.
+      await vi.waitUntil(
+        async () => {
+          const { rows } = await db().execute(
+            sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          return over || rows.length > 0;
+        },
+        { timeout: 5_000, interval: 20 },
+      );
+      await take("tiktok");
+      expect(await run).toBe(0);
+    });
+    expect(second.sent).toEqual([]);
+    // The first one stopped before it sent: the next run says it, whole.
+    expect(await second.run()).toBe(1);
+    expect(second.sent).toEqual([
+      `📅 Time to post: “Git stash” on Instagram, TikTok\n${STUDIO}/calendar?video=${id}`,
+    ]);
   });
 
   test("a message Telegram did not take is tried again, for a day", async () => {

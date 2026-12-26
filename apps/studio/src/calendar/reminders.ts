@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS } from "@media/schema";
-import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, lte, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { channel, post, settings, video } from "../db/schema.js";
@@ -84,11 +85,33 @@ export class PostReminders {
         isNull(post.remindedAt),
         sql`${post.noticedAt} > ${GIVE_UP}`,
       );
-      // Another run that has the row is sending its message.
+      // A message is taken by its first platform only. Another run that has
+      // that row is sending the message: taking a later platform of it would
+      // have each run wait for the other's row (#245).
+      const earlier = alias(post, "earlier");
       const [first] = await tx
         .select()
         .from(post)
-        .where(waiting)
+        .where(
+          and(
+            waiting,
+            notExists(
+              tx
+                .select({ platform: earlier.platform })
+                .from(earlier)
+                .where(
+                  and(
+                    eq(earlier.videoId, post.videoId),
+                    eq(earlier.plannedAt, post.plannedAt),
+                    lt(earlier.platform, post.platform),
+                    isNull(earlier.postedAt),
+                    isNull(earlier.remindedAt),
+                    sql`${earlier.noticedAt} > ${GIVE_UP}`,
+                  ),
+                ),
+            ),
+          ),
+        )
         .orderBy(asc(post.plannedAt), asc(post.videoId), asc(post.platform))
         .limit(1)
         .for("update", { skipLocked: true });
