@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import { DEFAULT_BRAND_KIT, resolveScene } from "@media/scenes";
 import {
+  LANDED_MS,
   drawnFrom,
   StoryboardInput,
   StoryboardOutput,
@@ -314,7 +315,7 @@ describe("a drawing that did not change is kept", () => {
       "the script around it",
       ({ input: i }) => (i.script.sections.at(-1)!.text += " Bye."),
     ],
-    ["the length", ({ scene }) => (scene.durationMs += 1)],
+    ["the length", ({ scene }) => (scene.durationMs += LANDED_MS)],
     ["the look", ({ plan }) => (plan.look = "paper")],
     ["the side", ({ scene }) => (scene.side = "light")],
     ["the tone", ({ plan }) => (plan.sober = true)],

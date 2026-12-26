@@ -16,6 +16,7 @@ import {
   drawnFrom,
   figuresIn,
   isDrawing,
+  LANDED_MS,
   readSvg,
   safeZoneFor,
   wordsDuring,
@@ -184,7 +185,17 @@ const restsOf = (shot: Shot, drawing: Drawing) =>
   drawingRests(drawing, shot.words, shot.durationMs / 1000);
 
 /**
- * V12-52: the earlier drawing made from exactly the same things, if there is
+ * V12-57: all the same, the length about so. An earlier one was saved as its
+ * plan was timed then, often by the cues of an `instead` that is gone since,
+ * and a cue holds a cut for less than `LANDED_MS`. The drawing plays on the
+ * scene's real length, and is checked on the new one.
+ */
+const sameMaking = (before: DrawnFrom, now: DrawnFrom): boolean =>
+  Math.abs(before.durationMs - now.durationMs) < LANDED_MS &&
+  isDeepStrictEqual({ ...before, durationMs: now.durationMs }, now);
+
+/**
+ * V12-52: the earlier drawing made from the same things, if there is
  * one and it still passes today's checks untouched. In doubt, undefined: it is
  * drawn again.
  */
@@ -193,7 +204,9 @@ function keptFrom(
   madeFrom: DrawnFrom,
   shot: Shot,
 ): Drawing | undefined {
-  const found = before?.find((d) => isDeepStrictEqual(d.madeFrom, madeFrom));
+  const found = before?.find((d) =>
+    sameMaking(d.madeFrom as DrawnFrom, madeFrom),
+  );
   if (!found) return undefined;
   try {
     const checked = checkDrawing(found.drawing, rulesFor(shot));

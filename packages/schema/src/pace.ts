@@ -1,11 +1,5 @@
-import {
-  CUE_KEYS,
-  cuesOf,
-  findCue,
-  propsNamed,
-  shownBy,
-  VISUAL_KEYS,
-} from "./cues.js";
+import { CUE_KEYS, findCue, propsNamed, shownBy, VISUAL_KEYS } from "./cues.js";
+import { shownCues } from "./drawing.js";
 import { figuresIn } from "./figures.js";
 import { numbersIn } from "./steps.js";
 import type {
@@ -56,7 +50,7 @@ export function paceIssues(
       (w) => w.endMs > s.startMs && w.startMs < s.endMs,
     );
     const texts = during.map((w) => w.text);
-    const landed = cuesOf(s.props)
+    const landed = shownCues(s)
       .map((cue) => during[findCue(texts, cue)])
       .filter((w) => w !== undefined)
       .sort((a, b) => a.startMs - b.startMs);

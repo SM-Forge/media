@@ -317,6 +317,16 @@ export function readStoryboard(
           ]
         : [];
     });
+  // V12-57: a drawing left out and kept needs no other `instead`: the earlier
+  // plan carries none once it was drawn.
+  const isKept = ({ path }: PlanIssue): boolean => {
+    const i = path[2] as number;
+    return (
+      path[4] === "instead" &&
+      !entries[i] &&
+      !!base?.untouched.includes(scenes[i]!.id)
+    );
+  };
   const broken = [
     ...unread,
     ...noTime,
@@ -326,7 +336,7 @@ export function readStoryboard(
         message: `${path.join(".")}: ${message}`,
       }),
     ),
-    ...planIssues(output, input, resolve),
+    ...planIssues(output, input, resolve).filter((issue) => !isKept(issue)),
     ...ownIssues((scene, props) => scene.untrue?.(props)),
     ...truthIssues(output, input),
     ...sharpIssues(output, input.visuals, resolve),

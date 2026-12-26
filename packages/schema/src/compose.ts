@@ -1,5 +1,6 @@
 import type { Platform } from "./common.js";
-import { cuesOf, findCue } from "./cues.js";
+import { findCue } from "./cues.js";
+import { shownCues } from "./drawing.js";
 import { sceneWordStarts, type StoryboardPlan } from "./plan.js";
 import type { ScriptOutput } from "./steps.js";
 import {
@@ -259,7 +260,7 @@ function settled(
       const until = from + lasts(wanted, k);
       const during = words.filter((w) => w.endMs > from && w.startMs < until);
       const texts = during.map((w) => w.text);
-      const landed = cuesOf(plan.scenes[i]!.props)
+      const landed = shownCues(plan.scenes[i]!)
         .map((cue) => during[findCue(texts, cue)]?.startMs)
         .filter((ms) => ms !== undefined);
       const needs = landed.length
