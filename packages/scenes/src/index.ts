@@ -69,4 +69,13 @@ export {
   storyboardFrames,
   type StoryboardVideoProps,
 } from "./storyboard-video.js";
+export { ReportedVideo, type ReportedVideoProps } from "./reported-video.js";
+export {
+  readTextsLine,
+  shownTexts,
+  TEXTS_EVERY,
+  textsLine,
+  type ShownText,
+  type TextSample,
+} from "./texts.js";
 export { STORYBOARD_COMPOSITION_ID } from "./composition.js";

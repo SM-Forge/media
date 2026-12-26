@@ -11,8 +11,10 @@ import {
   selectComposition,
 } from "@remotion/renderer";
 import {
+  readTextsLine,
   STORYBOARD_COMPOSITION_ID,
   type StoryboardVideoProps,
+  type TextSample,
 } from "@media/scenes";
 import { renderBundleDir } from "@media/scenes/node";
 import {
@@ -32,6 +34,8 @@ export interface RenderRequest {
   onPercent?: ((percent: number) => void) | undefined;
   /** Where the time went, told once at the end, also when the render failed. */
   onTimes?: ((times: RenderTimes) => void) | undefined;
+  /** The texts on screen, frame by frame but in no order; asking for them makes the film report them. */
+  onTexts?: ((sample: TextSample) => void) | undefined;
 }
 export type Render = (request: RenderRequest) => Promise<void>;
 
@@ -79,12 +83,14 @@ export function filmParts(
  * part of the film, then the parts are joined without encoding them again.
  */
 export const remotionRender: Render = async ({
-  inputProps,
+  inputProps: video,
   output,
   signal,
   onPercent,
   onTimes,
+  onTexts,
 }) => {
+  const inputProps = { ...video, reportTexts: onTexts !== undefined };
   const load = Number(loadavg()[0]!.toFixed(1));
   const opening = stopwatch();
   const serveUrl = renderBundleDir();
@@ -124,6 +130,10 @@ export const remotionRender: Render = async ({
             cancelSignal,
             frameRange,
             concurrency: 1,
+            onBrowserLog: ({ text }) => {
+              const sample = onTexts && readTextsLine(text);
+              if (sample) onTexts(sample);
+            },
             onProgress: ({ progress, renderedFrames }) => {
               watch.progress(renderedFrames);
               drawn[i] = progress * (frameRange[1] - frameRange[0] + 1);

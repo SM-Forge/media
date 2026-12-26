@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { StoryboardVideoProps } from "@media/scenes";
+import { textsLine, type StoryboardVideoProps } from "@media/scenes";
 import type { RenderTimes } from "../src/index.js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -62,6 +62,29 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 describe("the film", () => {
+  test("the texts on screen come back from the browsers, when they are asked for (V12-47)", async () => {
+    const said: string[] = [];
+    remotion.renderMedia.mockImplementation(async (part) => {
+      const { onBrowserLog } = part as {
+        onBrowserLog: (log: { text: string }) => void;
+      };
+      onBrowserLog({ text: "a warning of React" });
+      onBrowserLog({
+        text: textsLine({ frame: part.frameRange[0], texts: [] }),
+      });
+      await draws(part);
+    });
+    const film = { inputProps, output: join(dir, "film.mp4") };
+    await remotionRender({ ...film, onTexts: (s) => said.push(`${s.frame}`) });
+    await remotionRender(film);
+    expect(said).toEqual(["0", "250", "500", "750"]);
+    const asked = remotion.renderMedia.mock.calls.map(
+      ([p]) => p.inputProps.reportTexts,
+    );
+    expect(new Set(asked.slice(0, 4))).toEqual(new Set([true]));
+    expect(new Set(asked.slice(4))).toEqual(new Set([false]));
+  });
+
   test("each browser draws its part in one tab, then the parts are joined", async () => {
     remotion.renderMedia.mockImplementation(draws);
     let joined: string[] = [];

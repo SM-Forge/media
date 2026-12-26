@@ -344,8 +344,28 @@ describe("the final job", () => {
       unable: [
         "words: WHISPER_MODEL is not set",
         expect.stringMatching(/^picture: .*small\.rgb/),
+        "text: the render reported no texts",
       ],
     });
+  });
+
+  test("the film reports its texts only when they are checked (V12-47)", async () => {
+    const asked: boolean[] = [];
+    const said: FinalReport[] = [];
+    const final = finalHandler({
+      exec: tools(),
+      // The parts of a film are drawn side by side: in no order.
+      render: async ({ onTexts }) => {
+        asked.push(onTexts !== undefined);
+        for (const frame of [5, 0]) onTexts?.({ frame, texts: [] });
+      },
+      say: (report) => void said.push(report),
+    });
+    await final(job(input), ctx(studio().client));
+    await final(job({ ...input, check: true }), ctx(studio().client));
+    expect(asked).toEqual([false, true]);
+    // It got as far as the film itself, which the recording does not have.
+    expect(said[1]!.unable!.at(-1)).toMatch(/^text: .*half\.rgb/);
   });
 
   test("the channel's avatar reaches the render (FR-AV-1, V11-02c)", async () => {

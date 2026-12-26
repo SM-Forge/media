@@ -159,6 +159,7 @@ function Terminal({ folder, branch, lines, caption }: Props) {
             />
           ))}
           <div
+            data-fine-print=""
             style={{
               position: "absolute",
               inset: 0,

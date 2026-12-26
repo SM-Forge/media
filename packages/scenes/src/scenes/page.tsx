@@ -162,6 +162,7 @@ function Page({
               />
             ))}
             <span
+              data-fine-print=""
               style={{
                 marginLeft: 12,
                 flex: 1,

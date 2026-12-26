@@ -1,4 +1,5 @@
 import type { Exec } from "@media/agents";
+import type { TextSample } from "@media/scenes";
 import {
   FilmCheck,
   MAX_FINDINGS,
@@ -11,6 +12,7 @@ import type { Tracks } from "../audio/mix.js";
 import { transcript } from "../audio/words.js";
 import { pictureFindings } from "./picture.js";
 import { soundFindings } from "./sound.js";
+import { textFindings } from "./texts.js";
 import { wordFindings } from "./words.js";
 
 export interface Film {
@@ -19,6 +21,8 @@ export interface Film {
   words: readonly CaptionWord[];
   language: Language;
   tracks: Tracks;
+  /** What the render said was on screen, in order. */
+  texts: readonly TextSample[];
 }
 
 /**
@@ -51,6 +55,7 @@ export async function checkFilm(
       return wordFindings(film.words, heard.words, language);
     },
     picture: () => pictureFindings(exec, cwd, film.file),
+    text: () => textFindings(exec, cwd, film.file, film.texts),
     sound: async () => soundFindings(film.tracks, film.words),
   };
   const done: FilmChecks = { ran: [], findings: [] };

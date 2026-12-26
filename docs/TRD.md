@@ -624,6 +624,17 @@ cannot run is left out of `ran` and named in the worker's log ("final times",
 `unable`); the final is kept. `FinalInput.check` says that the Studio asking
 knows the field, so the worker can be updated first.
 
+The text check (V12-47) cannot read the pixels, so the film reports its texts
+while it is drawn: `ReportedVideo` (`packages/scenes`) logs, every 5 frames, each
+text on the page with its box, its size, how much of it is visible, its colour
+and whether it is a caption, fine print (`data-source`, `data-fine-print`) or the
+scene's own. `remotionRender` hands the samples on (`onTexts`); one that fails is
+only a warning in the browser. `checks/texts.ts` finds a text under 28 px, gone
+sooner than 300 ms and 100 ms a word, less than 85 % visible, or under a caption
+for half a second; what is behind a text is read in the film at half its size
+(contrast under 2.5). Text that is being typed and numbers that count are not
+timed. The four checks together take 6 to 10 s on the Mac.
+
 Where a final's time goes (V12-42): the worker writes one log line per `final`,
 "final times": the downloads, each time the film was drawn (how busy the
 computer was, each part, the join), the mix, the check and the upload, in

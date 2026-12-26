@@ -143,6 +143,7 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
           },
           brandKit: DEFAULT_BRAND_KIT,
           zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
+          check: true,
         },
       },
       {

@@ -274,6 +274,7 @@ describe("the film", () => {
     words,
     language: "en" as const,
     tracks: { voice: tone(2, 0.3), effects: [] },
+    texts: [{ frame: 0, texts: [] }],
   };
   /** FFmpeg writes a second of a still picture; whisper hears the first two words. */
   const exec: Exec = async ({ command, args, cwd: dir }) => {
@@ -284,6 +285,7 @@ describe("the film", () => {
       for (let i = 0; i < 60; i += 1) rgb.set(one, i * one.length);
       await writeFile(join(dir, out), rgb);
     }
+    if (out === "half.rgb") await writeFile(join(dir, out), "");
     if (command === "whisper-cli")
       await writeFile(
         join(dir, "words.json"),
@@ -307,7 +309,7 @@ describe("the film", () => {
         unable: (check) => unable.push(check),
       }),
     ).toEqual({
-      ran: ["words", "picture", "sound"],
+      ran: ["words", "picture", "text", "sound"],
       findings: [
         { check: "picture", atMs: 0, what: "Nothing moves for 2.0 s." },
         { check: "words", atMs: 1_000, what: "“the path.” cannot be heard." },
@@ -333,6 +335,7 @@ describe("the film", () => {
     expect(unable).toEqual([
       ["words", "WHISPER_MODEL is not set"],
       ["picture", "ffmpeg exited with 1: no such filter"],
+      ["text", "ffmpeg exited with 1: no such filter"],
     ]);
   });
 

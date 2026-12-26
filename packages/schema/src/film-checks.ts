@@ -3,7 +3,7 @@ import { z } from "zod";
 // V12-46 (FR-RD-4): what a viewer would notice in the finished film. Only
 // said, never a reason to refuse it: what a film must be is `FINAL_SPEC`.
 
-export const FilmCheck = z.enum(["words", "picture", "sound"]);
+export const FilmCheck = z.enum(["words", "picture", "text", "sound"]);
 export type FilmCheck = z.infer<typeof FilmCheck>;
 
 export const FilmFinding = z.strictObject({
