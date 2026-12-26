@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { StudioClient, StudioError } from "../src/index.js";
+import type { Lane } from "@media/schema";
+import { NoLanesError, StudioClient, StudioError } from "../src/index.js";
 
 const job = {
   id: "6f1c1b7e-0000-4000-8000-000000000001",
@@ -38,6 +39,23 @@ describe("StudioClient", () => {
         fakeFetch(204).impl,
       ).claim(),
     ).toBeUndefined();
+  });
+  test("a lane has its own address; 404 there says the Studio is older", async () => {
+    const f = fakeFetch(200, { job });
+    const claim = (impl: typeof fetch, lane?: Lane) =>
+      new StudioClient("http://studio", "tok", impl).claim(
+        undefined,
+        undefined,
+        lane,
+      );
+    expect(await claim(f.impl, "ai")).toEqual(job);
+    expect(f.requests[0]!.url).toBe("http://studio/api/worker/lanes/ai/claim");
+    const older = fakeFetch(404, { error: "not found" }).impl;
+    await expect(claim(older, "ai")).rejects.toThrow(NoLanesError);
+    await expect(claim(older)).rejects.toThrow(StudioError);
+    await expect(
+      claim(fakeFetch(503, { error: "x" }).impl, "ai"),
+    ).rejects.toThrow(StudioError);
   });
   test("a malformed job is refused", async () => {
     await expect(

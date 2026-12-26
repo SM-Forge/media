@@ -24,6 +24,7 @@ import {
   encoder,
   type ScenePart,
 } from "./render-scenes.js";
+import { inLine } from "./in-line.js";
 import { restoreFrameClock } from "./render-clock.js";
 import { openStore, type PartStore } from "./render-store.js";
 import {
@@ -396,14 +397,21 @@ export type Stills = (request: StillsRequest) => Promise<void>;
 /** Browsers that draw stills at the same time: the Mac may be rendering too. */
 const STILL_BROWSERS = 3;
 
+/** Two storyboards at once still open `STILL_BROWSERS`, beside the browsers of a final. */
+const stillsInLine = inLine();
+
 /** Several moments of one composition, small (V12-27); one tab per browser, as in the film. */
-export const remotionStills: Stills = async ({
+export const remotionStills: Stills = (request) =>
+  stillsInLine(() => drawStills(request));
+
+async function drawStills({
   inputProps,
   frames,
   scale,
   dir,
   signal,
-}) => {
+}: StillsRequest): Promise<void> {
+  signal?.throwIfAborted();
   const serveUrl = renderBundleDir();
   const chromeMode = chromeModeFor(process.platform);
   const shared = {
@@ -442,4 +450,4 @@ export const remotionStills: Stills = async ({
       },
     ),
   );
-};
+}

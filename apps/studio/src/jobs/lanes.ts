@@ -1,0 +1,123 @@
+import { JobKind, type Lane } from "@media/schema";
+import { sql } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { step, styleRun, trendScan, video } from "../db/schema.js";
+import {
+  barred,
+  EVERY_AGENT,
+  LANE_OF,
+  type LabelledJobs,
+} from "../domain/index.js";
+import type { Tx } from "../pipeline/steps.js";
+import { JOB_QUEUE, type JobQueue, type QueuedJob } from "./queue.js";
+
+/** Any number, the same for every Studio: one claim chooses at a time. */
+const CLAIM_LOCK = 12_061;
+
+/** Undoes a claim: the job waits as before, with no attempt used. */
+class GiveBack extends Error {}
+
+/**
+ * The next job a worker may start (TRD §7, ADR-M17): the first in the queue's
+ * order whose lane asks, whose channel is not making the same thing, and whose
+ * agents are not all limited. Claims come one after the other, so two at the
+ * same moment see each other. The lock is held for this short transaction only.
+ */
+export async function nextJob(
+  db: Db,
+  queue: JobQueue,
+  lane: Lane | undefined,
+  signal?: AbortSignal,
+): Promise<QueuedJob | undefined> {
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${CLAIM_LOCK})`);
+      await label(tx);
+      const waiting = await labels(tx);
+      // A job whose label could not be written now: its channel is not known.
+      if (waiting.some((g) => g.label === null && g.active)) return undefined;
+      const job = await queue.fetch(
+        tx,
+        barred(
+          waiting.filter((g): g is LabelledJobs => g.label !== null),
+          lane,
+          await agentsLimited(tx),
+        ),
+      );
+      // Sent since the labels were read, so not checked; or nobody listens any more.
+      if (job && (!job.groupId || signal?.aborted)) throw new GiveBack();
+      return job;
+    });
+  } catch (error) {
+    if (error instanceof GiveBack) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Writes what each job is on the job itself, as pg-boss's group: its kind, and
+ * the channel of a step. Done here and not when it is sent, so the jobs an older
+ * Studio left count too. A row in use is passed by: a claim waits for nobody.
+ */
+async function label(tx: Tx): Promise<void> {
+  await tx.execute(sql`
+    update pgboss.job set group_id = found.label
+    from (
+      select j.id, coalesce(
+        ${step.kind}::text || '/' || ${video.channelId}::text,
+        case
+          when j.data ->> 'scanId' is not null then 'trend_scan'
+          when j.data ->> 'takeId' is not null then 'voice_test'
+          when j.data ->> 'styleRunId' is not null then 'style'
+        end,
+        'gone'
+      ) as label
+      from pgboss.job j
+      left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid
+      left join ${video} on ${video.id} = ${step.videoId}
+      where j.name = ${JOB_QUEUE} and j.group_id is null
+        and j.state in ('created', 'retry', 'active')
+      for update of j skip locked
+    ) found
+    where pgboss.job.name = ${JOB_QUEUE} and pgboss.job.id = found.id`);
+}
+
+const labels = async (tx: Tx) =>
+  (
+    await tx.execute<{ label: string | null; active: boolean }>(sql`
+      select group_id as label, bool_or(state = 'active') as active
+      from pgboss.job
+      where name = ${JOB_QUEUE} and state in ('created', 'retry', 'active')
+      group by group_id`)
+  ).rows;
+
+/**
+ * Whether every agent is at its usage limit: the last job that said so still
+ * waits for the reset. Nothing is stored, so nothing can stay behind: the
+ * reset comes, or the owner stops that job, and the lane goes on. An agent's job
+ * that started after it means newer news: the wait was over. The limit of a
+ * channel that uses fewer agents says nothing about the others.
+ */
+async function agentsLimited(tx: Tx): Promise<boolean> {
+  const every = JSON.stringify(EVERY_AGENT);
+  const kinds = JobKind.options.filter((kind) => LANE_OF[kind] === "ai");
+  const { rows } = await tx.execute<{ limited: boolean }>(sql`
+    select j.start_after > now() and not exists (
+      select 1 from pgboss.job later
+      where later.name = ${JOB_QUEUE} and later.started_on > j.created_on
+        and split_part(later.group_id, '/', 1) in ${kinds}
+    ) as limited
+    from pgboss.job j
+    left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid
+    left join ${trendScan} on ${trendScan.id} = (j.data ->> 'scanId')::uuid
+    left join ${styleRun} on ${styleRun.id} = (j.data ->> 'styleRunId')::uuid
+    where j.name = ${JOB_QUEUE} and j.state = 'created'
+      and 'paused_usage_limit' in (
+        ${step.status}::text, ${trendScan.status}::text, ${styleRun.status}::text
+      )
+      and coalesce(${step.input}, ${trendScan.input}, ${styleRun.input})
+        -> 'agentOrder' @> ${every}::jsonb
+    order by j.created_on desc
+    limit 1`);
+  return rows[0]?.limited ?? false;
+}

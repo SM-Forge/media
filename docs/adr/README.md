@@ -22,3 +22,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M14 | [0014](0014-drawings-are-data.md)                    | An agent's drawing is data that the scene library plays                                            | Accepted (V12-27)       |
 | ADR-M15 | [0015](0015-sounds-are-placed-at-the-preview.md)     | The sound effects are placed by the preview job and mixed by the final                             | Accepted (V12-31)       |
 | ADR-M16 | [0016](0016-steps-depend-on-what-they-use.md)        | Steps depend on what they use, not on their place in a line                                        | Accepted (V12-54)       |
+| ADR-M17 | [0017](0017-lanes.md)                                | Lanes: voice, AI and render jobs work side by side                                                 | Accepted (V12-61)       |

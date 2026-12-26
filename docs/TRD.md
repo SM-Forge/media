@@ -145,6 +145,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 | Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?, keepsSounds?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                 |
+| `POST /api/worker/lanes/:lane/claim`  | The same for the jobs of one lane, `ai`, `voice` or `render` (§7); `404` for another. A claim without a lane gets any job                                                                                                                                                                                                                   |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}, attempt?}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[], attempt?}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
 | `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?, attempt?}`                                                                                                                                                                                                                                                                                         |
@@ -159,6 +160,11 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 - `attempt` is the claim's: a report of an older one is ignored (§6). It is
   optional for one release, and the worker sends it only when the claim answered
   `reportsAttempt`, because an older Studio refuses the field.
+- A lane has its own address (V12-61, ADR-M17) because an older Studio must not
+  hand out a job it did not check: it answers `404`, and the worker then does one
+  job at a time, of any kind, until the Studio knows the lanes. An older worker
+  names no lane and gets any job, in the order of §7.
+- A claim that the worker cut before its job was handed out takes nothing.
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
   no assets. Retries and usage-limit pauses work as for steps (§6).
@@ -675,6 +681,12 @@ Every scene exports:
   take-back and the next claim the old attempt is still the current one: its
   report counts, and one that ends or pauses the work also ends the job that
   waits for its retry, so a step never has two.
+- **Every agent limited: the AI lane waits as one** (V12-61). As long as the last
+  job that hit the limits of all agents waits for its `retryAt`, no job of an
+  agent starts, for any worker; voice and render go on. It is read from the queue
+  at each claim (`agentsLimited`), and ends with the reset, when the owner stops
+  that job, or when an agent's job has started since. A channel that uses only
+  some of the agents holds nobody.
 - **Roll the Studio back only while no job runs.** A Studio from before V12-50
   refuses the `attempt` of a worker that claimed from the newer one, and the work
   of that job is lost: it expires and is made again.
@@ -787,12 +799,32 @@ Several channels (V11-03, PRD §7 v1.1): videos of different channels run at
 the same time. Each step's input is built from its own channel when the step
 is created (language, voice, pace, caption style, avatar and presenter,
 brand kit, platforms, CTA keyword, agent order), and every asset a job
-uploads belongs to its video and channel. One worker takes the jobs one at a
-time, and a video is finished before the next one starts (V12-41,
+uploads belongs to its video and channel. In each lane, a video is finished
+before the next one starts (V12-41,
 `domain/priority.ts`): a voice test goes first, then the style guides and trend
 scans, which are short, then the steps, the later step first; jobs of the same
 rank go oldest first. Automatic retries and the return from a usage limit keep
 the rank. A video that waits (a gate, a retry, a limit) lets the others go on.
+
+Lanes (V12-61, ADR-M17, `domain/lanes.ts`): jobs of different lanes run side by
+side, in one worker.
+
+| Lane     | Jobs                                                               | At once |
+| -------- | ------------------------------------------------------------------ | ------- |
+| `ai`     | research, script, storyboard, preview, publish pack, trends, style | 2       |
+| `voice`  | voice, voice tests                                                 | 1       |
+| `render` | final                                                              | 1       |
+
+- One script, one storyboard and one preview at a time in a channel: each reads
+  what the channel's last videos used when it starts. The jobs behind a waiting
+  one pass it.
+- The places are settings of the worker: `WORKER_AI_PLACES` (0 to 4),
+  `WORKER_VOICE_PLACES` and `WORKER_RENDER_PLACES` (0 or 1); with 0 it leaves the
+  lane to another worker. `WORKER_LANES=off` is one job at a time, of any kind.
+- What jobs share in the worker is used by one at a time: the sound library
+  (`sounds/library.ts`) and the browsers of the stills (`remotionStills`). A
+  download that another preview may still choose is not deleted. Each log line
+  of a job has its `jobId`.
 
 The voice's pace (V1-29a, from the owner's review on #42): the Studio sends
 the STYLE.md pace rule ("195–230 words per minute"; 180–220 when STYLE.md has
@@ -1205,8 +1237,9 @@ checks skip new cache writes. A store failure costs only reuse.
   on the GPU (a voice job in 14.4 s). An agent job and research on live
   sources also ran as `media-worker`, and that user cannot enter the owner's
   home.
-- **Self-update (V12-12, ADR-M13):** between two jobs the worker notices a new
-  commit on `main` and stops; launchd starts it again, and `start.sh` first runs
+- **Self-update (V12-12, ADR-M13):** before a claim the worker notices a new
+  commit on `main`; from then on no lane starts a job, and once the jobs at work
+  are done it stops; launchd starts it again, and `start.sh` first runs
   `update.sh` (fast-forward, install, build), before it reads any secret. A
   failed update keeps the version that worked. The log's `worker started`
   line has the commit. The file `~/.config/media-worker/no-self-update`
@@ -1221,7 +1254,7 @@ checks skip new cache writes. A store failure costs only reuse.
 - **Release:** a tag `media-worker/vX.Y.Z` builds and pushes the image only. There is
   no `-cd` dispatch, because the deployment repo lives in the other org. This
   needs a release workflow variant ⏳ (at the production stage).
-- **Resources:** one job at a time, memory limit about 6Gi. Phase 0: the render
+- **Resources:** one job at a time (`WORKER_LANES=off`), memory limit about 6Gi. Phase 0: the render
   peaks at 1.2 GB and Kokoro at 4.2 GB; a Chatterbox clone does not fit on CPU
   (the production gap in `docs/phase0/README.md`).
 - **Volume:** a PVC for the model cache and Codex's `auth.json`. The file is
@@ -1346,6 +1379,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M10 | The storyboard job outputs a plan (scenes, sections, durations, props); timings and captions come from the voice, and the Storyboard (§4.3) is composed at preview                                                              | Proposed: [0010](adr/0010-storyboard-plan-before-voice.md)              |
 | ADR-M15 | The preview is a job: the worker places the sound effects, the browser plays them, and the final mixes the same files itself                                                                                                    | Accepted: [0015](adr/0015-sounds-are-placed-at-the-preview.md) (V12-31) |
 | ADR-M16 | Steps depend on what they use: the storyboard and the voice both follow the script, and a new version redoes only the later steps that use what changed                                                                         | Accepted (V12-54, `docs/adr/0016-steps-depend-on-what-they-use.md`)     |
+| ADR-M17 | Lanes: voice, AI and render jobs run side by side, from one queue filtered at the claim                                                                                                                                         | Accepted: [0017](adr/0017-lanes.md) (V12-61)                            |
 
 ## 14. Testing requirements
 

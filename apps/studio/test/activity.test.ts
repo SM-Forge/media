@@ -470,6 +470,8 @@ describe("status (FR-UI-3, FR-PL-10)", () => {
       videoId,
       data: { retryAt },
     });
+    // Until it is stopped, no agent's job starts (V12-61).
+    expect((await post(`/api/steps/${stepId}/cancel`)).statusCode).toBe(200);
   });
 
   test("the video list says the step each video is at (FR-UI-3)", async () => {

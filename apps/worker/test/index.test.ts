@@ -25,6 +25,7 @@ describe("loadConfig", () => {
       runtime: "linux-cpu",
       workdirRoot: "/tmp",
       heartbeatMs: 10_000,
+      places: { ai: 2, voice: 1, render: 1 },
       handlers: "default",
       whisperModel: undefined,
     });
@@ -48,6 +49,32 @@ describe("loadConfig", () => {
       handlers: "noop",
       whisperModel: "/models/ggml-small.bin",
     });
+  });
+  test("the places of the lanes are a setting, and one switch goes back to one job at a time", () => {
+    const places = (env: Record<string, string | undefined>) =>
+      loadConfig({ ...base, ...env }, "/tmp").places;
+    expect(places({ WORKER_AI_PLACES: "1" })).toEqual({
+      ai: 1,
+      voice: 1,
+      render: 1,
+    });
+    expect(
+      places({ WORKER_AI_PLACES: "3", WORKER_RENDER_PLACES: "0" }),
+    ).toEqual({ ai: 3, voice: 1, render: 0 });
+    expect(places({ WORKER_LANES: "off" })).toBeUndefined();
+    for (const env of [
+      { WORKER_LANES: "no" },
+      { WORKER_AI_PLACES: "5" },
+      { WORKER_AI_PLACES: "two" },
+      { WORKER_VOICE_PLACES: "2" },
+      { WORKER_RENDER_PLACES: "-1" },
+      {
+        WORKER_AI_PLACES: "0",
+        WORKER_VOICE_PLACES: "0",
+        WORKER_RENDER_PLACES: "0",
+      },
+    ])
+      expect(() => places(env)).toThrow(/WORKER_|lane/);
   });
   test("refuses missing or bad values", () => {
     expect(() => loadConfig({ WORKER_TOKEN: "t" }, "/tmp")).toThrow(

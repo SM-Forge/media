@@ -21,7 +21,7 @@ export {
   type RunReport,
   type Runners,
 } from "./agent.js";
-export { jsonLog, silentLog, type Log } from "./log.js";
+export { inJob, jsonLog, silentLog, type Log } from "./log.js";
 export { researchPrompt } from "./prompts/research.js";
 export { createHandlers } from "./registry.js";
 export { trendPrompt } from "./prompts/trends.js";
@@ -76,7 +76,7 @@ export {
   storyboardHandler,
 } from "./storyboard.js";
 export { boardSheets, visualPictures } from "./storyboard-pictures.js";
-export { StudioClient, StudioError } from "./studio-client.js";
+export { NoLanesError, StudioClient, StudioError } from "./studio-client.js";
 export { sentenceLines, type VoiceTools } from "./speak.js";
 export { voiceHandler, voiceTestHandler } from "./voice.js";
 export {

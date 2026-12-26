@@ -22,6 +22,8 @@ const config = {
   ...loadConfig({ STUDIO_URL: "http://studio", WORKER_TOKEN: "t" }, tmpdir()),
   heartbeatMs: 20,
 };
+/** The way back: WORKER_LANES=off. */
+const oneLoop = { ...config, places: undefined };
 const job = (kind: StepJobKind = "script"): ClaimedJob => ({
   id: "6f1c1b7e-0000-4000-8000-000000000001",
   kind,
@@ -274,7 +276,7 @@ describe("Worker.run", () => {
       }),
     } as unknown as StudioClient;
     const log = vi.fn();
-    await new Worker(config, studio, {}, log).run(stop.signal, 1);
+    await new Worker(oneLoop, studio, {}, log).run(stop.signal, 1);
     expect(n).toBe(3);
     expect(log).toHaveBeenCalledWith("warn", "claim loop error", {
       error: "connection refused",
@@ -292,7 +294,7 @@ test("stopping during a long-poll exits at once, without an error", async () => 
     }),
   } as unknown as StudioClient;
   const log = vi.fn();
-  await new Worker(config, studio, {}, log).run(stop.signal, 60_000);
+  await new Worker(oneLoop, studio, {}, log).run(stop.signal, 60_000);
   expect(log).not.toHaveBeenCalledWith(
     "warn",
     expect.anything(),

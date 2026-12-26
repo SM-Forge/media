@@ -1,3 +1,5 @@
+import { Lane } from "@media/schema";
+
 export const WORKER_RUNTIMES = ["macos-gpu", "linux-cpu"] as const;
 export type WorkerRuntime = (typeof WORKER_RUNTIMES)[number];
 
@@ -24,6 +26,8 @@ export interface WorkerConfig {
   workdirRoot: string;
   /** TRD §4.2: a heartbeat every 10 s, so a cancelled job stops soon. */
   heartbeatMs: number;
+  /** How many jobs of each lane run at once; undefined: one job at a time, of any kind (ADR-M17). */
+  places: Record<Lane, number> | undefined;
   /** `noop` answers jobs with fixed outputs, for smoke tests; `default` runs the real handlers. */
   handlers: "default" | "noop";
   /** WHISPER_MODEL: the whisper.cpp model file the voice job needs (FR-VO-5). */
@@ -32,6 +36,30 @@ export interface WorkerConfig {
   youtubeApiKey: string | undefined;
   /** The commit it was started on, for the log; only known under launchd (V12-12). */
   commit?: string;
+}
+
+const PLACES: Record<Lane, number> = { ai: 2, voice: 1, render: 1 };
+/** One voice model fits the GPU, and the store of drawn scenes serves one final (`render-store.ts`). */
+const MOST: Record<Lane, number> = { ai: 4, voice: 1, render: 1 };
+
+/** WORKER_LANES=off, or WORKER_AI_PLACES, WORKER_VOICE_PLACES and WORKER_RENDER_PLACES; 0 leaves a lane to another worker. */
+function placesOf(
+  env: Record<string, string | undefined>,
+): Record<Lane, number> | undefined {
+  const lanes = env.WORKER_LANES || "on";
+  if (lanes === "off") return undefined;
+  if (lanes !== "on") throw new Error("WORKER_LANES must be on or off");
+  const places = { ...PLACES };
+  for (const lane of Lane.options) {
+    const name = `WORKER_${lane.toUpperCase()}_PLACES`;
+    const value = Number(env[name] || PLACES[lane]);
+    if (!Number.isInteger(value) || value < 0 || value > MOST[lane])
+      throw new Error(`${name} must be an integer from 0 to ${MOST[lane]}`);
+    places[lane] = value;
+  }
+  if (Lane.options.every((lane) => places[lane] === 0))
+    throw new Error("at least one lane needs a place");
+  return places;
 }
 
 export function loadConfig(
@@ -52,6 +80,7 @@ export function loadConfig(
     runtime: resolveRuntime(env),
     workdirRoot: env.WORKDIR_ROOT || tmp,
     heartbeatMs,
+    places: placesOf(env),
     handlers,
     whisperModel: env.WHISPER_MODEL || undefined,
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,

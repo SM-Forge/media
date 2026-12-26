@@ -128,6 +128,7 @@ test("the worker finishes its job, then stops for the update", async () => {
       runtime: "macos-gpu",
       workdirRoot: home,
       heartbeatMs: 1000,
+      places: { ai: 1, voice: 0, render: 0 },
       handlers: "noop",
       whisperModel: undefined,
       youtubeApiKey: undefined,

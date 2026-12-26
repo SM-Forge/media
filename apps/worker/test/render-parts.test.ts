@@ -200,6 +200,30 @@ describe("the stills", () => {
     );
   });
 
+  test("two storyboards at once draw one after the other", async () => {
+    let open = 0;
+    let most = 0;
+    remotion.openBrowser.mockImplementation(async () => {
+      most = Math.max(most, (open += 1));
+      return { close: async () => void (open -= 1) };
+    });
+    remotion.renderStill.mockImplementation(
+      () => new Promise((r) => setTimeout(r, 2)),
+    );
+    const frames = [1, 2, 3];
+    await Promise.all(
+      [1, 2].map(() => remotionStills({ ...request, frames, dir })),
+    );
+    expect(most).toBe(3);
+    // One that was stopped while it waited opens nothing.
+    remotion.openBrowser.mockClear();
+    const signal = AbortSignal.abort(new Error("stopped"));
+    await expect(
+      remotionStills({ ...request, frames, dir, signal }),
+    ).rejects.toThrow("stopped");
+    expect(remotion.openBrowser).not.toHaveBeenCalled();
+  });
+
   test("no more browsers than stills, closed after a failure too", async () => {
     const close = vi.fn();
     remotion.openBrowser.mockResolvedValue({ close });
