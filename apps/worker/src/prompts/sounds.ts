@@ -172,6 +172,7 @@ export function choicePrompt(
     "How the lists were made: `ear` is a program that listened to every recording and compared it with your words, the closest first. It is a good filter, but it confuses sounds that are alike: rain and a flood, a buzz and an engine. `title` were found by their names.",
     "",
     "Rules:",
+    "- `moment`: give only the id before the colon in the heading, for example `m1`.",
     "- `sounds`: the codes of up to 3 recordings, the best first. They must all fit: the owner may take the second one instead.",
     "- What counts is what will be heard. A recording of another thing may be right when it makes the same sound: a wet tomato being crushed for an octopus. A title that names the very thing and action asked for is a strong sign.",
     ...(again

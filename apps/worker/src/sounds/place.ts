@@ -23,9 +23,11 @@ import {
   ChoiceAnswer,
   MomentsAnswer,
   mostMoments,
+  readChoices,
   readMoments,
   secondSearch,
   type Moment,
+  type ReadChoices,
   type Scope,
 } from "./moments.js";
 import {
@@ -55,18 +57,27 @@ type Wanted = Omit<PlacedSound, "choices" | "chosen"> & {
 
 type Chosen = Map<string, { why: string; candidates: Candidate[] }>;
 
+/** Counts of new sound moments, for one preview. */
+export interface SoundCount {
+  asked: number;
+  offered: number;
+  chosen: number;
+  placed: number;
+  unmatched: number;
+}
+
 /** The recordings the agent chose for each moment; the same one never plays twice. */
 export function chosenFor(
   moments: readonly Moment[],
   found: Readonly<Record<string, readonly Candidate[]>>,
-  { choices }: ChoiceAnswer,
+  choices: ReadChoices,
   /** The sounds other moments have already. */
   used: readonly string[] = [],
 ): Chosen {
   const taken = new Set(used);
   const chosen: Chosen = new Map();
   for (const { id } of moments) {
-    const answer = choices.find((c) => c.moment === id);
+    const answer = choices.get(id);
     const candidates = (answer?.sounds ?? [])
       .map((code) => (found[id] ?? []).find((_, i) => codeOf(id, i) === code))
       .filter((c) => c !== undefined)
@@ -92,6 +103,7 @@ async function momentSounds(
   ctx: JobContext,
   closing: ClosingWindow | undefined,
   kept: Kept | undefined,
+  count: SoundCount,
   online?: OnlineTools,
 ): Promise<Wanted[]> {
   const stays = kept?.moments ?? [];
@@ -130,10 +142,12 @@ async function momentSounds(
     ),
     MomentsAnswer,
   );
+  count.asked = asked.output.moments.length;
   const moments = readMoments(asked.output, storyboard, closing, scope);
   if (moments.length === 0) return [];
   ctx.report({ phase: "listening" });
   const chosen: Chosen = new Map();
+  const seen = new Set<string>();
   const downloaded: string[] = [];
   const choose = async (among: readonly Moment[], again: boolean) => {
     const without = [...input.banned, ...input.recent];
@@ -169,20 +183,34 @@ async function momentSounds(
     const offered = among.filter(
       (m) => m.id !== CLOSING_SOUND || (found[m.id]?.length ?? 0) > 0,
     );
-    if (offered.length === 0) return { choices: [] };
-    const { output } = await ask(
-      "sound choice",
-      choicePrompt(offered, found, { again, kept: input.kept }),
-      ChoiceAnswer,
-    );
-    for (const [id, choice] of chosenFor(offered, found, output, [
+    if (offered.length === 0) return new Map();
+    for (const { id } of offered) seen.add(id);
+    count.offered = seen.size;
+    const prompt = choicePrompt(offered, found, { again, kept: input.kept });
+    const read = async (prompt: string) => {
+      const { output } = await ask("sound choice", prompt, ChoiceAnswer);
+      const { choices, unmatched } = readChoices(output, offered, found);
+      count.unmatched += unmatched;
+      return {
+        choices,
+        unusable: unmatched > 0 && unmatched === output.choices.length,
+      };
+    };
+    let answer = await read(prompt);
+    if (answer.unusable)
+      answer = await read(
+        prompt +
+          "\n\nYour previous answer did not identify any offered moment. In `moment`, give only the id before the colon.",
+      );
+    for (const [id, choice] of chosenFor(offered, found, answer.choices, [
       ...heard,
       ...[...chosen].flatMap(([id, c]) =>
         id === CLOSING_SOUND ? [] : [c.candidates[0]!.sound],
       ),
     ]))
       chosen.set(id, choice);
-    return output;
+    count.chosen = chosen.size;
+    return answer.choices;
   };
   const ordinary = moments.filter((m) => m.id !== CLOSING_SOUND);
   const others = secondSearch(ordinary, await choose(moments, false));
@@ -364,6 +392,7 @@ export async function placeSounds(
   storyboard: Storyboard,
   jobId: string,
   ctx: JobContext,
+  count: SoundCount,
   online?: OnlineTools,
 ): Promise<{ sounds: PlacedSound[]; assetIds: string[] }> {
   await settle(library, input);
@@ -379,6 +408,7 @@ export async function placeSounds(
         ctx,
         !kept || kept.askClosing ? closing : undefined,
         kept,
+        count,
         online,
       )
     : [];
@@ -402,6 +432,7 @@ export async function placeSounds(
   );
   const small = fresh.length === 0 ? [] : await movementSounds(fresh);
   const made = await cutAndUpload(library, [...moments, ...small], jobId, ctx);
+  count.placed = moments.length;
 
   const byTime = (sounds: PlacedSound[]) =>
     sounds.sort((a, b) => a.atMs - b.atMs);
