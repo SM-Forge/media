@@ -265,6 +265,10 @@ owner on 2026-12-25; V12-25 to V12-28).
     channel's library.
 - **FR-SB-7** MUST: let the agent choose the scenes by itself, and check its
   choice instead of trusting it.
+  - For timecoded scene comments and corrections, the agent returns the scenes
+    it changes, including affected neighbours. The worker keeps the other
+    scenes and checks the complete plan. A whole-video comment alone or a new
+    script starts with a whole storyboard.
   - It sees the research's pictures before it places a label, a focus or a
     highlight on them.
   - The Studio checks: something changes at least every 1.5 s, unless the shot

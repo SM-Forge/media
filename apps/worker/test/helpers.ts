@@ -49,8 +49,15 @@ export function artist(...answers: Answer[]) {
       if (answer instanceof Error) throw answer;
       if (answer === "limit")
         return { ok: false, reason: "usage_limit", agent: "claude-cli" };
-      const output = task.outputSchema.parse(answer);
-      return { ok: true, output, agent: "claude-cli", durationMs: 1 };
+      const parsed = task.outputSchema.safeParse(answer);
+      return parsed.success
+        ? { ok: true, output: parsed.data, agent: "claude-cli", durationMs: 1 }
+        : {
+            ok: false,
+            reason: "invalid_output",
+            agent: "claude-cli",
+            detail: parsed.error.message,
+          };
     },
   };
   return { runners: { "claude-cli": runner }, tasks };
