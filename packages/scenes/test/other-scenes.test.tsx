@@ -19,6 +19,7 @@ import {
   StoryboardVideo,
   resolveScene,
 } from "../src/index.js";
+import { AREA } from "../src/scenes/type.js";
 import { spokenTimes } from "../src/time.js";
 import type { SceneVisual } from "../src/visuals.js";
 
@@ -36,7 +37,9 @@ globalThis.ResizeObserver ??= class {
 const REFS = [
   "size-comparison@1",
   "size-comparison@2",
+  "size-comparison@3",
   "crowd@1",
+  "crowd@2",
   "timeline@1",
   "journey@1",
   "journey@2",
@@ -46,10 +49,12 @@ const REFS = [
   "grid@1",
   "before-after@1",
   "versus@1",
+  "versus@2",
   "steps@1",
   "steps@2",
   "labels@1",
   "labels@2",
+  "labels@3",
   "conversation@1",
   "app-screen@1",
   "quote@1",
@@ -162,8 +167,8 @@ describe.each(REFS)("%s", (ref) => {
     expect((el.textContent ?? "").length + marks).toBeGreaterThan(1);
   });
   test("is offered to agents (V12-28), in its last version only", () => {
-    const next = ref.replace("@1", "@2");
-    const last = ref === next || !sceneByRef(next);
+    const [key, version] = ref.split("@");
+    const last = !sceneByRef(`${key}@${Number(version) + 1}`);
     expect(
       catalogueForAgent(undefined, { avatar: true }).some(
         (c) => c.scene === ref,
@@ -423,4 +428,139 @@ test("a grid cannot change more parts than it has (V12-28)", () => {
   expect(of(change(8, "light"), change(7, "fade"))).toContain(
     "take 15 parts and it has 8",
   );
+});
+
+describe("nothing is cut, covered or lost (V12-44)", () => {
+  const px = (value: string) => Number.parseFloat(value);
+  /** The innermost element that holds exactly this text. */
+  const holds = (el: HTMLElement, text: string) =>
+    [...el.querySelectorAll<HTMLElement>("div")].findLast(
+      (d) => d.textContent === text,
+    )!;
+  /** The nearest one around it that is placed in the frame. */
+  const placed = (el: HTMLElement) => {
+    let e = el;
+    while (e.style.position !== "absolute") e = e.parentElement!;
+    return e;
+  };
+  const scaleIn = (transform: string) =>
+    Number(/ scale\(([\d.]+)\)/.exec(transform)![1]);
+
+  const FACT = "It is only there for a single day";
+  const side = (name: string) => ({
+    ...{ name, fact: FACT, icon: "heart", visual: null, on: null },
+  });
+  /** Where a side's words end, once it has lost: two lines of its fact at most. */
+  const words = async (ref: string, which: "first" | "second") => {
+    const lost = which === "first" ? "second" : "first";
+    const el = await show(ref, 118, {
+      props: {
+        first: side("One side"),
+        second: side("The other"),
+        winner: { which, on: null },
+      },
+    });
+    const name = holds(el, lost === "first" ? "One side" : "The other");
+    const block = placed(name);
+    const fact = px(holds(block, FACT).style.fontSize) * 1.08;
+    const height = 150 + 18 + px(name.style.fontSize) * 1.02 + 18 + fact;
+    const half = (height * scaleIn(block.style.transform)) / 2;
+    const middle = px(block.style.top);
+    return { top: middle - half, bottom: middle + half };
+  };
+  test("the side that loses stays between the credit and the captions", async () => {
+    expect((await words("versus@1", "first")).bottom).toBeGreaterThan(1410);
+    expect((await words("versus@2", "first")).bottom).toBeLessThan(AREA.bottom);
+    expect((await words("versus@1", "second")).top).toBeLessThan(262);
+    expect((await words("versus@2", "second")).top).toBeGreaterThan(AREA.top);
+  });
+
+  test.each(["38,100", "1,234,567", "$1,234,567"])(
+    "the number %s starts small enough to end inside the margins",
+    async (value) => {
+      const size = async (ref: string, unit: string) => {
+        const props = { value, unit, style: "count", line: null };
+        const el = await show(ref, 100, { props });
+        return [value, unit].map((x) => px(holds(el, x).style.fontSize));
+      };
+      const [before, now] = [
+        await size("big-number@3", "kilometres an hour"),
+        await size("big-number@4", "kilometres an hour"),
+      ];
+      // In four seconds the camera and the number itself add 13 %.
+      const room = (1080 - 2 * AREA.side) / (1.084 * 1.043);
+      expect(now[0]! / before[0]!).toBeCloseTo(room / 1000, 1);
+      expect(now[1]! / before[1]!).toBeCloseTo(room / 960, 1);
+      // A short one is as large as it was.
+      expect((await size("big-number@4", "km"))[1]).toBe(190);
+    },
+  );
+
+  test("the marks of a crowd end above the captions", async () => {
+    const props = { marks: 1000, lit: null };
+    const mask = async (ref: string, frame: number) =>
+      (await show(ref, frame, { props })).querySelector<SVGElement>(
+        'svg[width="1080"][style*="overflow: visible"]',
+      )!.style.maskImage;
+    expect(await mask("crowd@1", 30)).toBe("");
+    // While they come in, out of a soft edge; once all are there, the last row is whole.
+    expect(await mask("crowd@2", 10)).toBe(
+      `linear-gradient(black ${AREA.bottom - 90}px, transparent ${AREA.bottom + 12}px)`,
+    );
+    expect(await mask("crowd@2", 100)).toContain(`black ${AREA.bottom}px`);
+  });
+
+  test.each(["bars", "circles"])(
+    "the names under %s keep to their own columns, at every moment",
+    async (style) => {
+      const items = [
+        ["The smallest thing", 5],
+        ["The middle one here", 40],
+        ["The largest of all", 2785],
+      ].map(([name, amount]) => ({
+        ...{ name, value: `${amount} km`, amount, visual: null, on: null },
+      }));
+      for (const frame of [2, 24, 34, 60, 110]) {
+        const el = await show("size-comparison@3", frame, {
+          props: { items, style },
+        });
+        const boxes = items.map(({ name }) => {
+          const line = holds(el, name as string);
+          const middle = px(placed(line).style.left);
+          const half = px(line.style.width) / 2;
+          expect(px(line.style.fontSize)).toBeGreaterThanOrEqual(24);
+          return { left: middle - half, right: middle + half };
+        });
+        expect(boxes[0]!.left).toBeGreaterThanOrEqual(AREA.side);
+        expect(boxes[2]!.right).toBeLessThanOrEqual(1080 - AREA.side);
+        expect(boxes[0]!.right).toBeLessThan(boxes[1]!.left);
+        expect(boxes[1]!.right).toBeLessThan(boxes[2]!.left);
+      }
+    },
+  );
+
+  test("a label on something nobody would see is told, with what would do", () => {
+    const { unclear } = resolveScene("labels@3")!;
+    const picture = {
+      ...{ kind: "image" as const, assetId: "park", shows: "A park" },
+      ...{ source: "https://example.com/a", licence: "CC0", credit: null },
+      ...{ width: 1440, height: 2560 },
+    };
+    const label = (text: string, size: number) => ({
+      ...{ text, x: 0.5, y: 0.5, on: null, size },
+    });
+    const said = (visual: string, ...labels: object[]) =>
+      unclear!({ visual, labels }, [picture]);
+    expect(said("park", label("The tower", 0.6))).toBeUndefined();
+    expect(
+      said("park", label("The tower", 0.6), label("A walker", 0.02)),
+    ).toMatch(/^"A walker" would point at .*at least 0\.1 of this picture/);
+    // Without its picture nothing can be said.
+    expect(said("other", label("A walker", 0.02))).toBeUndefined();
+    // A wide picture is enlarged, so a smaller part of it can be seen.
+    const wide = [{ ...picture, width: 3840, height: 1920 }];
+    const small = { visual: "park", labels: [label("A boat", 0.06)] };
+    expect(unclear!(small, wide)).toBeUndefined();
+    expect(unclear!(small, [picture])).toBeDefined();
+  });
 });

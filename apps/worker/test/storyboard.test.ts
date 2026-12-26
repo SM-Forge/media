@@ -22,6 +22,7 @@ import {
   measured,
   STORYBOARD_RUNS,
   STORYBOARD_TIMEOUT_MS,
+  storyboardCorrection,
   storyboardHandler,
   storyboardPrompt,
   withLastFailure,
@@ -350,6 +351,25 @@ describe("storyboard prompt", () => {
     expect(text).toContain("More code on screen.");
     expect(about()).not.toContain("style guide");
     expect(about()).toContain("The research found no visuals");
+  });
+
+  test("where the facts were found is told, so that a source can be named (V12-44)", () => {
+    const text = about({
+      sources: ["https://www.bbc.co.uk/a", "https://www.bbc.co.uk/b"],
+    });
+    expect(text).toContain("It was found at: bbc.co.uk.");
+    expect(text).toContain("never what the number is");
+    expect(about()).not.toContain("It was found at");
+  });
+
+  test("each picture is held against its own sentence, first and when it looks again (V12-44)", () => {
+    expect(about()).toContain("without its label, would a viewer who hears");
+    const again = storyboardCorrection(about(), {
+      previous: recorded[0]!,
+      problems: [],
+      sheets: [{ file: "/tmp/sheet-1.jpg", stills: [{ scene: "s1", ms: 0 }] }],
+    });
+    expect(again).toContain("Take each picture with its sentence alone");
   });
 
   test("a long silence of the script is told, and the breath before every ending", () => {

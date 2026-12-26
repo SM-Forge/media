@@ -1,7 +1,7 @@
 import type { SceneBounds, SceneResolver } from "@media/schema";
 import type { SceneDefinition } from "./scene.js";
 import { avatarTalk, avatarTalk2 } from "./scenes/avatar-talk.js";
-import { bigNumber2, bigNumber3 } from "./scenes/big-number-2.js";
+import { bigNumber2, bigNumber3, bigNumber4 } from "./scenes/big-number-2.js";
 import { bigNumber } from "./scenes/big-number.js";
 import { bigWords, bigWords2 } from "./scenes/big-words.js";
 import { bulletList } from "./scenes/bullet-list.js";
@@ -24,18 +24,22 @@ import { beforeAfter } from "./scenes/before-after.js";
 import { drawing } from "./scenes/drawing.js";
 import { chain, chain2 } from "./scenes/chain.js";
 import { conversation } from "./scenes/conversation.js";
-import { crowd } from "./scenes/crowd.js";
+import { crowd, crowd2 } from "./scenes/crowd.js";
 import { ending, ending2 } from "./scenes/ending.js";
 import { grid } from "./scenes/grid.js";
 import { journey, journey2 } from "./scenes/journey.js";
-import { labels, labels2 } from "./scenes/labels.js";
+import { labels, labels2, labels3 } from "./scenes/labels.js";
 import { map } from "./scenes/map.js";
 import { presenter, presenter2 } from "./scenes/presenter.js";
 import { quote, quote2 } from "./scenes/quote.js";
-import { sizeComparison, sizeComparison2 } from "./scenes/size-comparison.js";
+import {
+  sizeComparison,
+  sizeComparison2,
+  sizeComparison3,
+} from "./scenes/size-comparison.js";
 import { steps, steps2 } from "./scenes/steps.js";
 import { timeline } from "./scenes/timeline.js";
-import { versus } from "./scenes/versus.js";
+import { versus, versus2 } from "./scenes/versus.js";
 import { sceneRef, type SceneRef } from "./ref.js";
 import { signatureOf, withNulls } from "./signature.js";
 
@@ -94,6 +98,11 @@ export const SCENES: readonly SceneDefinition[] = [
   quote2,
   ending2,
   presenter2,
+  versus2,
+  bigNumber4,
+  crowd2,
+  sizeComparison3,
+  labels3,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>

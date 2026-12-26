@@ -1,4 +1,4 @@
-import type { Side } from "@media/schema";
+import type { Side, Visual } from "@media/schema";
 import type { FC } from "react";
 import type { z } from "zod";
 
@@ -40,6 +40,8 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   bare?: true;
   /** What valid props can still get wrong: the picture would not say what it means to (FR-SB-7). */
   untrue?(props: z.infer<S>): string | undefined;
+  /** V12-44: what the viewer would not see on these pictures: worth another try, never a failure. */
+  unclear?(props: z.infer<S>, visuals: readonly Visual[]): string | undefined;
   /**
    * V12-25: the words the scene writes large. The captions leave while they
    * would only say the same.

@@ -183,7 +183,7 @@ export function pictureIssues(
   if (without.length > most)
     issues.push({
       path: ["plan", "scenes"],
-      message: `${without.length} of the ${scenes.length} scenes show nothing real (${without.map((s) => s.id).join(", ")}): ${most} at most. Give some of them a picture that is about their words, in a card (\`visual\`) or behind them (\`backdrop\`), or show another scene there`,
+      message: `${without.length} of the ${scenes.length} scenes show nothing real (${without.map((s) => s.id).join(", ")}): ${most} at most. Give some of them a picture that is about their words, in a card (\`visual\`) or behind them (\`backdrop\`), or, where none is, show another scene there`,
     });
   // Two in a row are for a subject without pictures enough to part them.
   if (most === share)
@@ -251,12 +251,17 @@ export function truthIssues(
   {
     script,
     facts,
+    sources,
     visuals,
-  }: Pick<StoryboardInput, "script" | "facts" | "visuals">,
+  }: Pick<StoryboardInput, "script" | "facts" | "sources" | "visuals">,
 ): PlanIssue[] {
   const said = [...script.sections.map((s) => s.text), ...facts].join("\n");
   const known = figuresIn(
-    [said, ...visuals.map((v) => v.shows)].join("\n"),
+    [
+      said,
+      ...sitesOf({ sources, visuals }),
+      ...visuals.map((v) => v.shows),
+    ].join("\n"),
   ).add("1");
   const words = plain(said);
   return plan.scenes.flatMap((s, i) => {
@@ -280,4 +285,59 @@ export function truthIssues(
       });
     return issues;
   });
+}
+
+/** The sites the research read: where its facts were found, and its pages. */
+export const sitesOf = ({
+  sources,
+  visuals,
+}: Pick<StoryboardInput, "sources" | "visuals">): string[] => [
+  ...new Set(
+    [
+      ...sources,
+      ...visuals.filter((v) => v.kind === "page").map((v) => v.source),
+    ]
+      .filter((s) => URL.canParse(s))
+      .map((s) => new URL(s).hostname.replace(/^www\./, "")),
+  ),
+];
+
+/** From this many letters, a word that is a part of a site's name names it. */
+const TELLING = 4;
+
+/** "Arab News, 2025" names arabnews.com, "BBC" bbc.co.uk, "World Health Organization" who.int. */
+function namesSite(note: string, site: string): boolean {
+  const words = plain(note.normalize("NFD").replace(/\p{M}/gu, "")).split(" ");
+  const initials = words.map((w) => w[0]).join("");
+  // The ending of an address says nothing: "com", "org".
+  const parts = site.split(".").slice(0, -1);
+  return parts.some(
+    (part) =>
+      (part.length > 2 && initials.includes(part)) ||
+      words.some(
+        (w) => w === part || (w.length >= TELLING && part.includes(w)),
+      ),
+  );
+}
+
+/**
+ * V12-44: the source under a number is somebody the research read, not what
+ * the number is ("Price of one pixel"). A quote's may be a speech or a book.
+ */
+export function sourceIssues(
+  { plan }: Pick<StoryboardOutput, "plan">,
+  input: Pick<StoryboardInput, "sources" | "visuals">,
+): PlanIssue[] {
+  const sites = sitesOf(input);
+  if (sites.length === 0) return [];
+  return plan.scenes.flatMap((s, i) =>
+    sceneKey(s.scene) === "quote"
+      ? []
+      : propsNamed(s.props, "source")
+          .filter((note) => !sites.some((site) => namesSite(note, site)))
+          .map((note) => ({
+            path: ["plan", "scenes", i, "props"],
+            message: `scene ${s.id} (${s.scene}) gives "${note}" as its source, which names none of the sites the research read: name the one the number comes from (${sites.join(", ")}), or leave \`source\` out`,
+          })),
+  );
 }

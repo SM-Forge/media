@@ -4,15 +4,25 @@ import { fade, useBrand } from "../brand.js";
 import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
-import { ease, inOut, lerp, shake, useCue, useT } from "../time.js";
+import {
+  ease,
+  inOut,
+  lerp,
+  shake,
+  useCue,
+  useDuration,
+  useT,
+} from "../time.js";
 import { Backdrop, withClearBackdrop } from "./picture.js";
 import { text } from "./text.js";
 import {
+  AREA,
   cue,
   fitSize,
   Label,
   label,
   Slam,
+  source,
   SourceNote,
   Stamp,
   stamp,
@@ -40,7 +50,7 @@ const props = z.strictObject({
     .describe("dial: how full the ring ends, 0.66 for two thirds"),
   on: cue,
   backdrop: z.string().min(1).nullable().describe("an image behind it"),
-  source: text(60).nullable().describe("where the number comes from"),
+  source,
   label,
   stamp,
 });
@@ -62,6 +72,13 @@ export function countTo(value: string, p: number): string {
   return value.slice(0, m.index) + now + value.slice(m.index + raw.length);
 }
 
+/** The camera's push over the scene, and what the number grows by each second. */
+const ZOOM = 1.07;
+const GROWTH = 0.01;
+/** How much larger the number is at the end of a scene; the camera goes a little past it. */
+const grownBy = (seconds: number) =>
+  lerp(1, ZOOM, 1.2) * (1 + GROWTH * (seconds + 0.3));
+
 function BigNumber2({
   value,
   unit,
@@ -70,10 +87,14 @@ function BigNumber2({
   share,
   on,
   backdrop,
-  source,
+  source: from,
   label: tag,
   stamp: mark,
-}: z.infer<typeof props>) {
+  kept = false,
+}: z.infer<typeof props> & {
+  /** V12-44: the widest line keeps the frame's margins, however long it grows. */
+  kept?: boolean;
+}) {
   const t = useT();
   const b = useBrand();
   const look = useLook();
@@ -81,9 +102,13 @@ function BigNumber2({
   const at = useCue(on, 0.7);
   const dial = style === "dial";
   const climbs = style !== "slam" && at > 0.25;
-  const size = fitSize([value], dial ? 520 : 1000, dial ? 330 : 480);
+  const grown = grownBy(useDuration());
+  /** The width a line may start with, to end inside the margins. */
+  const room = (width: number) =>
+    kept ? Math.min(width, (1080 - 2 * AREA.side) / grown) : width;
+  const size = fitSize([value], dial ? 520 : room(1000), dial ? 330 : 480);
   const unitSize = unit
-    ? fitSize([unit], dial ? 480 : 960, dial ? 96 : 190)
+    ? fitSize([unit], dial ? 480 : room(960), dial ? 96 : 190)
     : 0;
   const p = climbs ? inOut(t, 0.05, at) : 1;
   const hit = look.sober ? 0 : 1 - ease(t, at, 0.4);
@@ -117,7 +142,7 @@ function BigNumber2({
             whiteSpace: "nowrap",
             color: t >= at ? look.accent : look.ink,
             textShadow: shadow,
-            transform: `${look.sober ? "" : shake(t, at, 15)} scale(${(t >= at ? 1 + 0.12 * hit : lerp(0.86, 1, p)) + Math.max(0, t - at) * 0.01})`,
+            transform: `${look.sober ? "" : shake(t, at, 15)} scale(${(t >= at ? 1 + 0.12 * hit : lerp(0.86, 1, p)) + Math.max(0, t - at) * GROWTH})`,
           }}
         >
           {countTo(value, p)}
@@ -147,12 +172,12 @@ function BigNumber2({
   return (
     <Shot
       ground={backdrop ? <Backdrop visual={backdrop} /> : <Ground />}
-      zoom={1.07}
+      zoom={ZOOM}
       over={
         <>
           <Label value={tag} x={540} y={1300} fallback={1.1} />
           <Stamp value={mark} y={1262} />
-          <SourceNote visuals={[backdrop]} note={source} />
+          <SourceNote visuals={[backdrop]} note={from} />
         </>
       }
     >
@@ -221,7 +246,11 @@ function BigNumber2({
                 textAlign: "center",
                 fontFamily: b.font,
                 fontWeight: 800,
-                fontSize: fitSize([line], dial ? 480 : 900, dial ? 48 : 70),
+                fontSize: fitSize(
+                  [line],
+                  dial ? 480 : room(900),
+                  dial ? 48 : 70,
+                ),
                 letterSpacing: "-0.03em",
                 color: look.ink,
                 textShadow: shadow,
@@ -267,3 +296,14 @@ export const bigNumber2 = defineScene({
 
 /** V12-36: the picture behind it can be recognised. */
 export const bigNumber3 = withClearBackdrop(bigNumber2);
+
+/** V12-44: a wide number stays off the edges while it grows. */
+export const bigNumber4 = defineScene({
+  ...withClearBackdrop({
+    ...bigNumber2,
+    component: (values: z.infer<typeof props>) => (
+      <BigNumber2 {...values} kept />
+    ),
+  }),
+  version: 4,
+});

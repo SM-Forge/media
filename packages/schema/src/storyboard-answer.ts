@@ -15,10 +15,15 @@ import {
   paceIssues,
   pictureIssues,
   sharpIssues,
+  sourceIssues,
   truthIssues,
   varietyIssues,
 } from "./pace.js";
-import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
+import {
+  STORYBOARD_SCHEMA_VERSION,
+  type SceneBounds,
+  type SceneResolver,
+} from "./storyboard.js";
 import { guessedTake } from "./take.js";
 
 // V12-28: what the storyboard agent writes. Only what it decides: the channel,
@@ -212,6 +217,23 @@ export function readStoryboard(
       closestScene: m.closestScene,
     })),
   };
+  /** What a scene says of its own props, once they are valid. */
+  const ownIssues = (
+    ask: (scene: SceneBounds, props: unknown) => string | undefined,
+  ): PlanIssue[] =>
+    scenes.flatMap((s, i) => {
+      const scene = resolve(s.scene);
+      const read = scene?.propsSchema.safeParse(s.props);
+      const why = scene && read?.success ? ask(scene, read.data) : undefined;
+      return why
+        ? [
+            {
+              path: ["plan", "scenes", i, "props"],
+              message: `scene ${s.id} (${s.scene}): ${why}`,
+            },
+          ]
+        : [];
+    });
   const broken = [
     ...unread,
     ...noTime,
@@ -222,23 +244,13 @@ export function readStoryboard(
       }),
     ),
     ...planIssues(output, input, resolve),
-    ...scenes.flatMap((s, i): PlanIssue[] => {
-      const scene = resolve(s.scene);
-      const read = scene?.propsSchema.safeParse(s.props);
-      const why = read?.success ? scene?.untrue?.(read.data) : undefined;
-      return why
-        ? [
-            {
-              path: ["plan", "scenes", i, "props"],
-              message: `scene ${s.id} (${s.scene}): ${why}`,
-            },
-          ]
-        : [];
-    }),
+    ...ownIssues((scene, props) => scene.untrue?.(props)),
     ...truthIssues(output, input),
+    ...sourceIssues(output, input),
     ...sharpIssues(output, input.visuals, resolve),
   ];
   const weak = [
+    ...ownIssues((scene, props) => scene.unclear?.(props, input.visuals)),
     ...pictureIssues(output, input.visuals, resolve),
     ...paceIssues(composed.storyboard, resolve),
   ];

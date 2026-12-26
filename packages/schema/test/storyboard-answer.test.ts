@@ -10,6 +10,8 @@ import {
   pictureIssues,
   readStoryboard,
   sharpIssues,
+  sitesOf,
+  sourceIssues,
   storyboardAnswerFor,
   StoryboardInput,
   StoryboardOutput,
@@ -462,6 +464,100 @@ describe("the truth", () => {
     expect(shows("quote@1", { text: "it moved like a wave" })).toEqual([]);
     expect(shows("quote@1", { text: "It danced." })[0]).toContain(
       'quotes "It danced."',
+    );
+  });
+});
+
+describe("the source on screen (V12-44)", () => {
+  const read = {
+    visuals: input.visuals,
+    sources: [
+      "https://en.wikipedia.org/wiki/Bridge",
+      "https://www.arabnews.jp/a",
+      "https://www.bbc.co.uk/b",
+      "https://spectrum.ieee.org/c",
+      "https://www.who.int/d",
+      "https://www.lemonde.fr/e",
+      "repo:README.md",
+    ],
+  };
+  const issues = (source: string | null, over = {}, scene = "crowd@2") =>
+    sourceIssues(
+      { plan: { scenes: [{ id: "s1", scene, props: { source } }] } } as never,
+      { ...read, ...over },
+    ).map((i) => i.message);
+
+  test.each([
+    "Wikipedia",
+    "Arab News Japan, November 2025",
+    "BBC, 2005",
+    "Memory size: IEEE Spectrum",
+    "World Health Organization",
+    "Le Monde",
+    "en.wikipedia.org",
+  ])("%s is one", (source) => expect(issues(source)).toEqual([]));
+
+  test.each(["Price of one pixel", "Full HD: 1920 × 1080 pixels", "Our count"])(
+    "%s is none: it is told, with the sites there are",
+    (source) => {
+      const [message, ...rest] = issues(source);
+      expect(rest).toEqual([]);
+      expect(message).toContain(`gives "${source}" as its source`);
+      expect(message).toContain("(en.wikipedia.org, arabnews.jp, bbc.co.uk,");
+      expect(message).toContain("or leave `source` out");
+    },
+  );
+
+  test("none is asked for, and without any site nothing can be held against it", () => {
+    expect(issues(null)).toEqual([]);
+    expect(issues("Our count", { sources: [] })).toEqual([]);
+    // A quote may come from a speech or a book.
+    expect(issues("Nobel lecture, 1965", {}, "quote@2")).toEqual([]);
+  });
+
+  test("a figure in the name of a site was found, one in its address was not", () => {
+    const shown = (source: string) =>
+      truthIssues(
+        {
+          plan: { scenes: [{ id: "s1", scene: "crowd@2", props: { source } }] },
+        } as never,
+        { ...input, sources: ["https://99percentinvisible.org/2017/a"] },
+      );
+    expect(shown("99percentinvisible.org")).toEqual([]);
+    expect(shown("99percentinvisible.org, 2017")).toHaveLength(1);
+  });
+
+  test("a captured page counts as read, a photo does not", () => {
+    const page = { ...input.visuals[0]!, kind: "page" as const };
+    expect(sitesOf({ sources: [], visuals: input.visuals })).toEqual([]);
+    expect(sitesOf({ sources: [], visuals: [page] })).toEqual(["example.com"]);
+  });
+
+  test("a plan with one is refused; what nobody would see is only weak", () => {
+    const plan = good();
+    plan.scenes[2]!.props = JSON.stringify({
+      links: [{ on: "twist" }, { on: "broke" }],
+      source: "Weight of the road",
+    });
+    const { broken, weak } = readStoryboard(
+      plan,
+      { ...input, sources: read.sources },
+      {
+        ...lib,
+        resolve: (ref) => ({
+          ...library(ref)!,
+          ...(ref === "photo@1" && {
+            unclear: (_: unknown, visuals: readonly unknown[]) =>
+              `is lost among ${visuals.length}`,
+          }),
+        }),
+      },
+    );
+    expect(broken.map((i) => i.message)).toEqual([
+      expect.stringContaining('gives "Weight of the road" as its source'),
+    ]);
+    expect(weak.map((i) => i.message)).toContain(
+      "scene s1 (photo@1): is lost among 1",
     );
   });
 });
