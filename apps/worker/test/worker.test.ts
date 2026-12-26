@@ -133,6 +133,7 @@ describe("Worker.runOnce", () => {
       commit: "fdffb16",
       keepsDrawings: true,
       keepsSounds: true,
+      takesRedraw: true,
     });
     expect(vi.mocked(studio.heartbeat).mock.calls.map((c) => c[1])).toEqual([
       { phase: "working", agent: "claude-cli" },

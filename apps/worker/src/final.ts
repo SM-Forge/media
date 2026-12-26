@@ -62,7 +62,11 @@ async function renderWithRetry(
     if (request.signal?.aborted) throw first;
     onFirstFailure(why(first).slice(0, 800));
     try {
-      return await render(request);
+      // What is kept could be why: then a film with nothing missing is drawn.
+      return await render({
+        ...request,
+        redraw: request.redraw || undefined,
+      });
     } catch (second) {
       throw new JobFailure(
         "error",
@@ -108,6 +112,7 @@ async function makeFinal(
     sounds,
     zone,
     check,
+    redraw,
   } = validInput(FinalInput.safeParse(job.input), "final");
   const { storyboard, issues } = composeStoryboard(
     plan,
@@ -166,6 +171,7 @@ async function makeFinal(
         tools.cacheDir ??
         join(dirname(cwd), `media-parts-${process.getuid?.()}`),
       download: (url) => ctx.studio.download(url),
+      redraw,
       signal: ctx.signal,
       onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
       onTimes: (times) => report.renders.push(times),

@@ -42,6 +42,7 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
       chosen: 0,
       placed: 0,
       unmatched: 0,
+      unknownScene: 0,
     };
     try {
       return await preview(job, ctx, count);

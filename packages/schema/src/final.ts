@@ -52,6 +52,12 @@ export const FinalInput = z.strictObject({
   }),
   /** The Studio that asks knows `FinalOutput.checks` (V12-46). */
   check: z.boolean().default(false),
+  /**
+   * V12-59: whether the owner asked for this final, so that all its pictures
+   * are drawn again; false: only what changed. Absent (an older Studio): what
+   * changed, or all when nothing did.
+   */
+  redraw: z.boolean().optional(),
 });
 export type FinalInput = z.infer<typeof FinalInput>;
 
