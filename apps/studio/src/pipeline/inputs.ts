@@ -172,16 +172,37 @@ export function previewInput({
  */
 export function finalInput({ channel, approved }: InputContext): FinalInput {
   return {
-    plan: outputOf("storyboard", approved).plan,
-    script: outputOf("script", approved),
-    voice: outputOf("voice", approved),
-    brandKit: channel.brandKit,
-    avatar: channel.avatar?.look ?? null,
-    presenter: channel.avatar?.presence === "always",
-    visuals: visualsOf(approved),
+    ...pictureInput(channel, {
+      plan: outputOf("storyboard", approved).plan,
+      script: outputOf("script", approved),
+      voice: outputOf("voice", approved),
+      visuals: visualsOf(approved),
+    }),
     sounds: heardSounds(
       PreviewOutput.safeParse(approved.preview?.output).data?.sounds,
     ),
+  };
+}
+
+/** The preview adds sounds. Both renders use the very same picture settings. */
+export function pictureInput(
+  channel: InputContext["channel"],
+  {
+    plan,
+    script,
+    voice,
+    visuals,
+  }: Pick<PreviewInput, "plan" | "script" | "voice" | "visuals">,
+): FinalInput {
+  return {
+    plan,
+    script,
+    voice,
+    visuals,
+    brandKit: channel.brandKit,
+    avatar: channel.avatar?.look ?? null,
+    presenter: channel.avatar?.presence === "always",
+    sounds: [],
     zone: safeZoneFor(channel.platforms),
     check: true,
   };

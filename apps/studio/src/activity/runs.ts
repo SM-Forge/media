@@ -228,7 +228,10 @@ export async function studioStatus(
     .where(
       and(
         eq(video.status, "in_progress"),
-        inArray(step.status, ["pending", "running", "paused_usage_limit"]),
+        or(
+          inArray(step.status, ["pending", "running", "paused_usage_limit"]),
+          eq(jobRun.kind, "pictures"),
+        ),
       ),
     )
     .orderBy(asc(step.createdAt), asc(step.id), asc(jobRun.startedAt));
@@ -264,6 +267,19 @@ export async function studioStatus(
   // The drawings of a storyboard are one job here: what the longest at work does.
   const shown = new Map<string, (typeof steps)[number]>();
   for (const row of steps) {
+    if (row.run?.kind === "pictures") {
+      if (!isLost(row.run, now))
+        jobs.push({
+          ...NO_SUBJECT,
+          kind: "pictures",
+          channelId: row.channel.id,
+          channelName: row.channel.name,
+          videoId: row.video.id,
+          videoTitle: row.video.title,
+          ...live(row.run, false, now),
+        });
+      continue;
+    }
     const before = shown.get(row.step.id);
     if (!before || (isLost(before.run, now) && !isLost(row.run, now)))
       shown.set(row.step.id, row);

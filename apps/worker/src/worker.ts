@@ -140,6 +140,7 @@ export class Worker {
       keepsDrawings: true,
       keepsSounds: true,
       takesRedraw: true,
+      ...(this.handlers.pictures && { drawsAhead: true }),
       ...(this.handlers.drawing && { drawsApart: true }),
     };
     return lane

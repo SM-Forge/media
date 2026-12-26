@@ -1,3 +1,5 @@
+import * as pictureChecks from "../src/checks/picture.js";
+import * as textChecks from "../src/checks/texts.js";
 import * as filmChecks from "../src/checks/film.js";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -572,5 +574,83 @@ describe("the final job", () => {
         render: async () => undefined,
       }),
     ).toHaveProperty("final");
+  });
+});
+
+describe("pictures before the final (FR-RD-2, FR-RD-4)", () => {
+  test("a damaged silent film is dropped without fetching sound or uploading", async () => {
+    const { client, calls } = studio();
+    const parts = { keep: vi.fn(), drop: vi.fn() };
+    const render: Render = async (request) => {
+      expect(request.redraw).toBe(false);
+      expect(request.onTexts).toBeDefined();
+      return parts;
+    };
+    const handler = finalHandler({
+      exec: tools({ probe: streams([{ nb_frames: "1" }]) }),
+      render,
+    });
+    await expect(
+      handler({ kind: "pictures", id: ASSET, attempt: 1, input }, ctx(client)),
+    ).rejects.toThrow("wrong number of frames");
+    expect(parts.drop).toHaveBeenCalledOnce();
+    expect(parts.keep).not.toHaveBeenCalled();
+    expect(calls).toEqual({ download: [], upload: [], create: [] });
+  });
+  test.each(["clean", "picture", "text", "unavailable"])(
+    "silent checks: %s",
+    async (problem) => {
+      const parts = { keep: vi.fn(), drop: vi.fn() };
+      const picture = vi
+        .spyOn(pictureChecks, "pictureFindings")
+        .mockResolvedValue(
+          problem === "picture"
+            ? [{ check: "picture", what: "still", atMs: 0 }]
+            : [],
+        );
+      const text = vi
+        .spyOn(textChecks, "textFindings")
+        .mockResolvedValue(
+          problem === "text"
+            ? [{ check: "text", what: "hidden", atMs: 0 }]
+            : [],
+        );
+      if (problem === "unavailable")
+        text.mockRejectedValue(new Error("no samples"));
+      try {
+        const run = finalHandler({
+          exec: tools({ probe: streams([{ nb_frames: "1263" }]) }),
+          render: async ({ onTexts }) => {
+            onTexts!({ frame: 3, texts: [] });
+            onTexts!({ frame: 0, texts: [] });
+            return parts;
+          },
+        })(
+          { kind: "pictures", id: ASSET, attempt: 1, input },
+          ctx(studio().client),
+        );
+        if (problem === "unavailable")
+          await expect(run).rejects.toThrow("no samples");
+        else await run;
+        expect(text.mock.calls[0]![3].map((sample) => sample.frame)).toEqual([
+          0, 3,
+        ]);
+        expect(parts.keep).toHaveBeenCalledTimes(problem === "clean" ? 1 : 0);
+        expect(parts.drop).toHaveBeenCalledTimes(problem === "clean" ? 0 : 1);
+      } finally {
+        picture.mockRestore();
+        text.mockRestore();
+      }
+    },
+  );
+  test("a failed render is left to the final without an internal retry", async () => {
+    const render = vi.fn().mockRejectedValue(new Error("broken"));
+    await expect(
+      finalHandler({ exec: tools(), render })(
+        { kind: "pictures", id: ASSET, attempt: 1, input },
+        ctx(studio().client),
+      ),
+    ).rejects.toThrow("broken");
+    expect(render).toHaveBeenCalledOnce();
   });
 });

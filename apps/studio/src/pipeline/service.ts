@@ -123,6 +123,11 @@ export class PipelineService {
       const done: After = { videoId: row.videoId };
       const record = (type: EventType, version = row.version) =>
         ownerDid(tx, { ...row, version }, type);
+      if (
+        action.action === "reject" ||
+        (action.action === "edit" && stepsBefore("preview").includes(row.kind))
+      )
+        await this.jobs.stopPictures(tx, row.videoId);
       switch (action.action) {
         case "approve":
           await tx
@@ -241,6 +246,7 @@ export class PipelineService {
   async cancel(stepId: string): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId);
+      await this.jobs.stopPictures(tx, row.videoId);
       await this.stopJob(tx, row);
       await ownerDid(tx, row, "step_cancelled");
       return row;
@@ -410,6 +416,8 @@ export class PipelineService {
         })
         .returning();
       await this.jobs.startStep(tx, created!.id);
+      if (kind === "preview" && c!.avatar?.presence !== "always")
+        await this.jobs.pictures(tx, latest.get("voice")!, created!.id);
       started.push(kind);
     }
     if (!STEP_KINDS.every((kind) => approved[kind]))
