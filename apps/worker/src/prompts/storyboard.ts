@@ -18,6 +18,9 @@ import {
   type StoryboardAnswer,
   type StoryboardInput,
   type Visual,
+  previousIn,
+  type DrawnFrom,
+  type KeptDrawing,
 } from "@media/schema";
 
 /** What each look is for. The Studio draws them; the agent only names one. */
@@ -89,6 +92,21 @@ function visualLine(
     }.`;
   return `- ${name}: ${v.shows} (${facts.join(", ")}).${seen ?? ""}`;
 }
+
+/** V12-52: the agent that reads the owner's words says which earlier drawings they concern. */
+const redrawRules = (drawn: readonly KeptDrawing[]): string[] => [
+  "`redraw`: for each `drawing` scene, whether what the owner says concerns it; null for every other scene.",
+  "- true when the owner asks anything of it or finds anything wrong with it, in whatever words and language, wherever the comment was left: on another scene, or just after the drawing ends.",
+  '- true when they speak of the pictures, the images or the animations in general, or say "try again" without naming anything.',
+  "- true when you are not sure.",
+  "- false only when all they ask is clearly about something else, or when they ask nothing. The drawing is then kept as it is.",
+  ...drawn
+    .filter((d) => d.answered.length > 0)
+    .flatMap((d) => [
+      `The drawing "${(d.madeFrom as DrawnFrom).brief}" was made after these comments and answers them. They no longer concern it or its \`brief\`:`,
+      ...d.answered,
+    ]),
+];
 
 /**
  * The storyboard prompt (PRD FR-SB-1, FR-SB-2, FR-SB-7; ADR-M10). The agent
@@ -213,6 +231,12 @@ export function storyboardPrompt(
       "The owner asked for a new version with this comment; follow it:",
       input.comment,
     );
+  if (previousIn(input.comment)?.includes("drawing@"))
+    lines.push(
+      "",
+      "A drawing of your previous version stays as it is only when its `brief`, the words spoken over it, its `side`, `look` and `sober` stay exactly the same: copy them letter for letter when the owner asks nothing about it. When the owner asks for anything else in a drawing, write that in its `brief`: whoever draws it reads only the brief. `instead` is null in your previous version: name the scene again.",
+    );
+  if (input.drawn) lines.push("", ...redrawRules(input.drawn));
   lines.push("", "Answer with the JSON object only.");
   return lines.join("\n");
 }

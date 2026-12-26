@@ -63,6 +63,7 @@ export class Worker {
     const job = await this.studio.claim(stop, {
       runtime: this.config.runtime,
       ...(this.config.commit && { commit: this.config.commit }),
+      keepsDrawings: true,
     });
     if (!job) return "idle";
     return this.execute(job);

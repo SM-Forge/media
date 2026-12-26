@@ -130,6 +130,15 @@ export const Drawing = z.strictObject({
 });
 export type Drawing = z.infer<typeof Drawing>;
 
+/** A drawing of the version before, and all it was made from (`drawnFrom`), as V12-52 compares it. */
+export const KeptDrawing = z.strictObject({
+  drawing: Drawing,
+  madeFrom: z.unknown(),
+  /** The owner's comments that are still open and were read when it was made, as `commentLine` writes them. */
+  answered: z.array(z.string()).default([]),
+});
+export type KeptDrawing = z.infer<typeof KeptDrawing>;
+
 /** What the storyboard asks for, and the scene that takes its place when the drawing fails. */
 export const DrawingRequest = z.strictObject({
   brief: z
