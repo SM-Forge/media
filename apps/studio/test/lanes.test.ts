@@ -25,6 +25,7 @@ import { JobService } from "../src/jobs/service.js";
 import { TrendService } from "../src/trends/service.js";
 import { VoiceService } from "../src/voices/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
 
 // V12-61: jobs of different lanes run side by side (TRD §7, ADR-M17).
@@ -72,7 +73,7 @@ beforeAll(async () => {
 }, 60_000);
 
 beforeEach(async () => {
-  await db().execute(sql`delete from pgboss.job where name = ${JOB_QUEUE}`);
+  await forgetJobs(db());
   await db().delete(video);
   await db().delete(trendScan);
   await db().delete(voiceTake);

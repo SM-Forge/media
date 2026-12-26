@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
 import { DEFAULT_AGENT_CHOICES } from "@media/schema";
 import { buildServer } from "../src/index.js";
 import { listEvents } from "../src/activity/events.js";
@@ -11,6 +18,7 @@ import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";
 import { freshDatabase } from "./helpers/db.js";
+import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
 
 const TOKEN = "test-worker-token";
@@ -65,6 +73,8 @@ beforeAll(async () => {
     .returning();
   channelId = ch!.id;
 }, 60_000);
+
+beforeEach(() => forgetJobs(db()));
 
 afterAll(async () => {
   await app?.close();

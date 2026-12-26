@@ -11,7 +11,15 @@ import {
 } from "@media/schema";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
 import { buildServer } from "../src/index.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { channel, step, video } from "../src/db/schema.js";
@@ -20,6 +28,7 @@ import { JobService } from "../src/jobs/service.js";
 import { researchInput, type InputBuilder } from "../src/pipeline/inputs.js";
 import { PipelineService } from "../src/pipeline/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
 
 // V1-18 Done when: every gate action tested (PRD FR-PL-3), plus the owner's
@@ -83,6 +92,8 @@ beforeAll(async () => {
     .returning({ id: channel.id });
   channelId = c!.id;
 }, 60_000);
+
+beforeEach(() => forgetJobs(db()));
 
 afterAll(async () => {
   await app?.close();
