@@ -490,6 +490,15 @@ describe("the research with what it would show", () => {
     expect((await readdir(workdir)).length).toBeGreaterThan(0);
   });
 
+  test("no footage with a recognisable child is proposed, a kept one neither (V12-53)", () => {
+    const prompt = researchPrompt({ ...input, agentOrder: ["claude-cli"] });
+    expect(prompt).toContain("in which a real child can be recognised");
+    expect(prompt).toContain("when in doubt, it counts");
+    expect(prompt).toContain("not even one your previous version had");
+    expect(prompt).toContain("(the object, the place, hands, people from behind)");
+    expect(prompt).toContain("A subject about children (school, toys, health)");
+  });
+
   test("the agent is told where free files are; the script does not read them yet", async () => {
     const prompt = researchPrompt({ ...input, agentOrder: ["claude-cli"] });
     for (const place of [
