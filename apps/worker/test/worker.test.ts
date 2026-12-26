@@ -89,12 +89,12 @@ describe("Worker.runOnce", () => {
   test("each report names the attempt it was given", async () => {
     const attempt = 2;
     for (const fails of [false, true]) {
-      const { studio } = fakeStudio({ ...job, attempt });
+      const { studio } = fakeStudio({ ...job(), attempt });
       const worker = new Worker(
         config,
         studio,
         {
-          [job.kind]: async (_job, ctx) => {
+          script: async (_job, ctx) => {
             ctx.report({ phase: "writing" });
             if (fails) throw new Error("boom");
             return { output: {}, assetIds: [] };
