@@ -3,9 +3,7 @@ import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import {
   FINAL_SPEC,
-  fromDb,
-  spokenSpans,
-  underVoice,
+  levelOver,
   type CaptionWord,
   type HeardSound,
 } from "@media/schema";
@@ -56,9 +54,8 @@ export function mixed(
   words: readonly CaptionWord[],
 ): Float32Array {
   const track = voice.map((v) => v * HEADROOM);
-  const spans = spokenSpans(words);
+  const levelOf = levelOver(words);
   for (const { sound, samples: x } of sounds) {
-    const gain = fromDb(sound.gainDb) * HEADROOM;
     const first = Math.round((sound.startMs * RATE) / 1000);
     const length = Math.floor(x.length / CHANNELS);
     let level = 0;
@@ -66,7 +63,7 @@ export function mixed(
       const at = first + i;
       if (at * CHANNELS >= track.length) break;
       if (i % STEP === 0 || level === 0)
-        level = gain * underVoice(spans, (at * 1000) / RATE);
+        level = HEADROOM * levelOf(sound, (at * 1000) / RATE);
       for (let c = 0; c < CHANNELS; c += 1)
         track[at * CHANNELS + c]! += x[i * CHANNELS + c]! * level;
     }

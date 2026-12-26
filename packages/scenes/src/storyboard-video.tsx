@@ -1,8 +1,6 @@
 import {
   captionStyle,
-  fromDb,
-  spokenSpans,
-  underVoice,
+  levelOver,
   type AvatarLook,
   type BrandKit,
   type HeardSound,
@@ -211,7 +209,7 @@ function Effects({
   words: Storyboard["captions"]["words"];
   fps: number;
 }) {
-  const spans = useMemo(() => spokenSpans(words), [words]);
+  const levelOf = useMemo(() => levelOver(words), [words]);
   return sounds.map((s, i) => {
     const from = frameAt(s.startMs, fps);
     const cut = Math.max(0, -from);
@@ -226,10 +224,7 @@ function Effects({
         <Html5Audio
           src={s.url}
           trimBefore={cut}
-          volume={(frame) =>
-            fromDb(s.gainDb) *
-            underVoice(spans, ((from + cut + frame) / fps) * 1000)
-          }
+          volume={(frame) => levelOf(s, ((from + cut + frame) / fps) * 1000)}
         />
       </Sequence>
     );

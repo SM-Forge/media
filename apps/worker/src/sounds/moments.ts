@@ -74,6 +74,10 @@ const inWords = ({ hear, names }: { hear: string; names: string[] }) => ({
 });
 
 const SECONDS = { hit: [0.2, 3.5], stretch: [1, 6] } as const;
+/** What goes on in the picture is heard as long as the picture, up to here (V12-39). */
+const PICTURE_SECONDS = 10;
+/** And a little over the cut, where it dies away. */
+const OVER_CUT_S = 0.4;
 /** From the loudest: what gives way when two moments are too close. */
 const WEIGHT = { big: 3, strong: 2, normal: 1, quiet: 0 } as const;
 /** A death or a disaster: its sounds are there, and nothing hits. */
@@ -100,12 +104,18 @@ export function readMoments(
     const atMs = scene.startMs + Math.round((cue ?? 0) * 1000);
     if (atMs > audio.durationMs - 300) return [];
     const [min, max] = SECONDS[m.shape];
+    const wholeScene = m.shape === "stretch" && atMs === scene.startMs;
     return [
       {
         atMs,
         ...inWords(m),
         shape: m.shape,
-        seconds: Math.min(max, Math.max(min, m.seconds)),
+        seconds: wholeScene
+          ? Math.min(
+              PICTURE_SECONDS,
+              (scene.endMs - scene.startMs) / 1000 + OVER_CUT_S,
+            )
+          : Math.min(max, Math.max(min, m.seconds)),
         level: sober ? SOBER[m.level] : m.level,
         why: m.why.trim().slice(0, 400),
       },

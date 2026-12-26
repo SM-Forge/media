@@ -53,6 +53,12 @@ export const SoundChoice = SoundAbout.extend({
 });
 export type SoundChoice = z.infer<typeof SoundChoice>;
 
+/**
+ * A crowd, rain, an engine: heard for as long as its picture, low while the
+ * voice speaks, and at its own level when it stops (V12-39). Absent: a hit.
+ */
+const GoesOn = z.boolean().optional();
+
 export const PlacedSound = z
   .strictObject({
     id: z.string().min(1).max(40),
@@ -63,6 +69,7 @@ export const PlacedSound = z
     hear: z.string().min(1).max(300),
     why: z.string().max(400),
     gainDb: z.number().min(-40).max(0),
+    goesOn: GoesOn,
     /** The best first. */
     choices: z.array(SoundChoice).min(1).max(4),
     /** The one that plays; null: silence. */
@@ -109,6 +116,7 @@ export const HeardSound = z.strictObject({
   startMs: z.number().int(),
   durationMs: z.number().int().positive(),
   gainDb: z.number().min(-40).max(0),
+  goesOn: GoesOn,
 });
 export type HeardSound = z.infer<typeof HeardSound>;
 
@@ -117,7 +125,7 @@ export const heardSounds = (
   sounds: readonly PlacedSound[] | undefined,
 ): HeardSound[] =>
   (sounds ?? [])
-    .flatMap(({ atMs, gainDb, choices, chosen }) => {
+    .flatMap(({ atMs, gainDb, goesOn, choices, chosen }) => {
       const choice = chosen === null ? undefined : choices[chosen];
       return choice
         ? [
@@ -126,6 +134,7 @@ export const heardSounds = (
               startMs: atMs - choice.leadMs,
               durationMs: choice.durationMs,
               gainDb,
+              ...(goesOn ? { goesOn } : {}),
             },
           ]
         : [];
@@ -154,15 +163,20 @@ const UNDER_VOICE = 0.58;
 const BREATH_MS = 250;
 /** How long the effects take to step back, and to return. */
 const RAMP_MS = 90;
+/** A sound that goes on moves slowly, and stays low between two sentences: else it pumps. */
+const GOES_ON = { breathMs: 700, rampMs: 350 } as const;
+
+type Spoken = readonly Pick<CaptionWord, "startMs" | "endMs">[];
 
 /** When the voice speaks, its short pauses included. */
 export function spokenSpans(
-  words: readonly Pick<CaptionWord, "startMs" | "endMs">[],
+  words: Spoken,
+  breathMs = BREATH_MS,
 ): { startMs: number; endMs: number }[] {
   const spans: { startMs: number; endMs: number }[] = [];
   for (const { startMs, endMs } of words) {
     const last = spans.at(-1);
-    if (last && startMs - last.endMs <= BREATH_MS)
+    if (last && startMs - last.endMs <= breathMs)
       last.endMs = Math.max(last.endMs, endMs);
     else spans.push({ startMs, endMs });
   }
@@ -173,13 +187,34 @@ export function spokenSpans(
 export function underVoice(
   spans: ReturnType<typeof spokenSpans>,
   ms: number,
+  rampMs = RAMP_MS,
 ): number {
   const near = Math.min(
     ...spans.map((s) => Math.max(s.startMs - ms, ms - s.endMs, 0)),
   );
-  const spoken = Math.max(0, 1 - near / RAMP_MS);
+  const spoken = Math.max(0, 1 - near / rampMs);
   return 1 - (1 - UNDER_VOICE) * spoken;
 }
 
 /** A level in dB as a factor. */
 export const fromDb = (db: number): number => 10 ** (db / 20);
+
+/**
+ * How loud a sound is at `ms` of the film, as a factor: the preview and the
+ * final film both ask here. Under the voice, one that goes on is never above
+ * an ordinary sound: it would cover the words for as long as it lasts.
+ */
+export function levelOver(
+  words: Spoken,
+): (sound: Pick<HeardSound, "gainDb" | "goesOn">, ms: number) => number {
+  const spans = spokenSpans(words);
+  const slow = spokenSpans(words, GOES_ON.breathMs);
+  return ({ gainDb, goesOn }, ms) => {
+    const own = fromDb(gainDb);
+    if (!goesOn) return own * underVoice(spans, ms);
+    const low = Math.min(own, fromDb(SOUND_LEVELS.normal)) * UNDER_VOICE;
+    const spoken =
+      (1 - underVoice(slow, ms, GOES_ON.rampMs)) / (1 - UNDER_VOICE);
+    return own + (low - own) * spoken;
+  };
+}

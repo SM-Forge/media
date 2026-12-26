@@ -65,15 +65,16 @@ export function momentsPrompt(
     "- `scene` is the id of the scene, and `on` the exact word (or words) of its voice the sound falls on, as written below. When the sound belongs to what is seen as the scene starts, `on` is null.",
     "- `hear`: in English, 4 to 12 words, one sound only: the sound itself, not the story. No music, no voices that say words.",
     '- `names`: 2 to 4 short names, in English, that such a recording could have in a library of sounds: "glass crack", "ice break".',
-    "- `shape`: `hit` for one event whose attack falls on the word; `stretch` for something that goes on from there: rain, an engine, a crowd.",
-    "- `seconds`: how long we hear it: 0.3 to 2 for a hit, 1.5 to 5 for a stretch.",
+    "- `shape`: `hit` for one event whose attack falls on the word; `stretch` for something that goes on: rain, an engine, a crowd.",
+    "- What goes on in the picture is heard as soon as it is seen: people who clap on screen are never silent. It is a `stretch` with `on` null, even when the voice speaks of it later. The Studio keeps it low while the voice speaks, lets it come up by itself when the voice stops, and ends it with the scene.",
+    "- `seconds`: how long we hear it: 0.3 to 2 for a hit, 1.5 to 5 for a `stretch` on a word.",
     `- \`level\`: ${Object.entries(LEVELS)
       .map(([k, v]) => `\`${k}\`, ${v}`)
       .join("; ")}.`,
     "- Prefer a real, natural recording to an effect made for films. A cartoon sound is only for a video that is meant to be funny.",
     "- Scenes that whip or slide in, and words that land, get their small sounds from the Studio: do not ask for whooshes, clicks or pops of the interface.",
     "- Vary them: no two moments with the same kind of sound, unless the second one answers the first.",
-    "- Where nobody speaks for a while, the strongest moment is sinking in, and nothing hides a sound. When that moment has one of its own (a crowd, a place, a machine that starts again), let it be heard through the silence, as a `stretch` on the last word. When it has none, leave it silent.",
+    "- Where nobody speaks for a while, the strongest moment is sinking in, and nothing hides a sound. When that moment has one of its own (a crowd, a place, a machine that starts again), let it be heard through the silence, as a `stretch`: `on` null when the picture shows it, else on the last word before the silence. When it has none, leave it silent.",
     "- `why`: one short, plain sentence for the owner.",
     "- `rationale`: one or two plain sentences on what the sounds bring to this video. No code names.",
   ];

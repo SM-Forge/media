@@ -151,6 +151,21 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
     ]);
   });
 
+  // V12-39: people who clap on screen are heard while they are seen.
+  test("what goes on in the picture lasts as long as the picture", () => {
+    const [first] = storyboard.scenes;
+    const seen = moment({ scene: first!.id, shape: "stretch", seconds: 2 });
+    const scene = (first!.endMs - first!.startMs) / 1000;
+    expect(readMoments(asked(seen), storyboard)[0]).toMatchObject({
+      atMs: first!.startMs,
+      seconds: Math.min(10, scene + 0.4),
+    });
+    // On a word, or one event: as long as the agent asked for.
+    expect(
+      readMoments(asked({ ...seen, shape: "hit" }), storyboard)[0]!.seconds,
+    ).toBe(2);
+  });
+
   test("are few, apart, with one big hit at most and lengths that hold", () => {
     const many = storyboard.scenes.flatMap((s) => [
       moment({ scene: s.id, level: "big", seconds: 40 }),
