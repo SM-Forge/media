@@ -22,7 +22,7 @@ const LIMITER = "alimiter=limit=0.84:level=0:attack=3:release=60";
 const CLOSE_LU = 0.3;
 
 /** A file of the job's folder as samples, left and right in turn. */
-async function samples(
+export async function decodeSamples(
   exec: Exec,
   cwd: string,
   file: string,
@@ -98,7 +98,9 @@ export async function mixTrack(
   },
 ): Promise<Tracks> {
   const [take, ...effects] = await Promise.all(
-    [voice, ...sounds.map((s) => s.file)].map((f) => samples(exec, cwd, f)),
+    [voice, ...sounds.map((s) => s.file)].map((f) =>
+      decodeSamples(exec, cwd, f),
+    ),
   );
   const tracks: Tracks = {
     voice: take!,
