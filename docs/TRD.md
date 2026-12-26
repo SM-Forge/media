@@ -584,7 +584,12 @@ Every scene exports:
   answers `409`, `complete` and `fail` answer `ignored`, and nothing changes: no
   event, no retry used. The Studio holds the job's row locked from that check to
   the end of the change, taking the step, scan, take or run first. Between a
-  take-back and the next claim the old attempt is still the current one.
+  take-back and the next claim the old attempt is still the current one: its
+  report counts, and one that ends or pauses the work also ends the job that
+  waits for its retry, so a step never has two.
+- **Roll the Studio back only while no job runs.** A Studio from before V12-50
+  refuses the `attempt` of a worker that claimed from the newer one, and the work
+  of that job is lost: it expires and is made again.
 - **One lock order:** the video, then its steps, then what the library keeps
   (sounds by key), then the queue. Whatever changes a step locks its video first
   (`findStep`), so two changes of one video come one after the other and never

@@ -303,8 +303,8 @@ export class JobService {
     if (!request.success)
       throw new RejectedError("invalid completion", request.error.issues);
     const payload = await this.payload(jobId);
-    const report = this.reportOf(jobId, request.data.attempt, (tx) =>
-      this.queue.complete(jobId, tx),
+    const report = this.reportOf(jobId, request.data.attempt, (tx, result) =>
+      this.endJob(jobId, tx, result),
     );
     if ("scanId" in payload)
       return this.completeScan(payload.scanId, request.data, report);
@@ -446,7 +446,7 @@ export class JobService {
         failure,
         () => ({ type: "usage_limit", actor: "worker", data: { retryAt } }),
         this.reportOf(jobId, request.data.attempt, async (tx, paused) => {
-          await this.queue.complete(jobId, tx);
+          await this.endJob(jobId, tx, paused);
           if (paused.status === "recorded")
             await this.sendStep(
               tx,
@@ -482,21 +482,36 @@ export class JobService {
         agent,
         data: { reason, attempt, cause },
       }),
-      this.reportOf(jobId, request.data.attempt, (tx) =>
-        this.failJob(jobId, failure, tx),
+      this.reportOf(jobId, request.data.attempt, (tx, result) =>
+        this.failJob(jobId, failure, tx, result),
       ),
     );
     this.failedForGood(result, reason, cause);
     return recorded(result);
   }
 
+  /**
+   * The job is over. One that was taken back waits for its retry: it ends too,
+   * or it would run beside what this report started. A report that changed
+   * nothing leaves it, as what it is about may still count on that retry.
+   */
+  private async endJob(
+    jobId: string,
+    tx: Tx,
+    result: { status: string },
+  ): Promise<void> {
+    const waiting = result.status !== "ignored";
+    await this.queue.complete(jobId, { tx, waiting });
+  }
+
   /** pg-boss re-queues with backoff while retries remain (same limit as the domain); a lasting failure ends the job. */
   private async failJob(
     jobId: string,
     failure: StepFailure,
-    tx?: Tx,
+    tx: Tx,
+    result: { status: string },
   ): Promise<void> {
-    if (failure.cause) await this.queue.complete(jobId, tx);
+    if (failure.cause) await this.endJob(jobId, tx, result);
     else await this.queue.fail(jobId, failure, tx);
   }
 
@@ -623,7 +638,7 @@ export class JobService {
         id,
         failure,
         this.reportOf(job.id, request.attempt, async (tx, paused) => {
-          await this.queue.complete(job.id, tx);
+          await this.endJob(job.id, tx, paused);
           if (paused.status === "recorded")
             await this.queue.send(
               job.data,
@@ -637,8 +652,8 @@ export class JobService {
       id,
       failure,
       retry,
-      this.reportOf(job.id, request.attempt, (tx) =>
-        this.failJob(job.id, failure, tx),
+      this.reportOf(job.id, request.attempt, (tx, result) =>
+        this.failJob(job.id, failure, tx, result),
       ),
     );
   }
@@ -667,7 +682,9 @@ export class JobService {
       takeId,
       failure,
       retry,
-      this.reportOf(job.id, attempt, (tx) => this.failJob(job.id, failure, tx)),
+      this.reportOf(job.id, attempt, (tx, result) =>
+        this.failJob(job.id, failure, tx, result),
+      ),
     );
   }
 
