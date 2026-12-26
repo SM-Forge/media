@@ -495,7 +495,9 @@ describe("the research with what it would show", () => {
     expect(prompt).toContain("in which a real child can be recognised");
     expect(prompt).toContain("when in doubt, it counts");
     expect(prompt).toContain("not even one your previous version had");
-    expect(prompt).toContain("(the object, the place, hands, people from behind)");
+    expect(prompt).toContain(
+      "(the object, the place, hands, people from behind)",
+    );
     expect(prompt).toContain("A subject about children (school, toys, health)");
   });
 
