@@ -47,6 +47,12 @@ async function samples(
   );
 }
 
+/** What the film's sound is made of, each at its own level (V12-46). */
+export interface Tracks {
+  voice: Float32Array;
+  effects: { sound: HeardSound; samples: Float32Array }[];
+}
+
 /** Adds the sounds to the voice, each at its moment and level, lower while the voice speaks. */
 export function mixed(
   voice: Float32Array,
@@ -90,15 +96,15 @@ export async function mixTrack(
     words: readonly CaptionWord[];
     output: string;
   },
-): Promise<void> {
+): Promise<Tracks> {
   const [take, ...effects] = await Promise.all(
     [voice, ...sounds.map((s) => s.file)].map((f) => samples(exec, cwd, f)),
   );
-  const track = mixed(
-    take!,
-    sounds.map(({ sound }, i) => ({ sound, samples: effects[i]! })),
-    words,
-  );
+  const tracks: Tracks = {
+    voice: take!,
+    effects: sounds.map(({ sound }, i) => ({ sound, samples: effects[i]! })),
+  };
+  const track = mixed(tracks.voice, tracks.effects, words);
   await writeFile(
     join(cwd, "mix.f32"),
     new Uint8Array(track.buffer, track.byteOffset, track.byteLength),
@@ -128,4 +134,5 @@ export async function mixTrack(
     );
     await rename(join(cwd, "louder.wav"), join(cwd, output));
   }
+  return tracks;
 }

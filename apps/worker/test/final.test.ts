@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Exec, ProcessRequest } from "@media/agents";
 import { DEFAULT_BRAND_KIT } from "@media/scenes";
 import {
+  FinalOutput,
   generateLook,
   narration,
   StoryboardOutput,
@@ -323,6 +324,28 @@ describe("the final job", () => {
     expect(calls.upload).toEqual([
       ["http://storage/put", MP4.byteLength, "video/mp4"],
     ]);
+  });
+
+  test("says what a viewer would notice, when the Studio asks (V12-46)", async () => {
+    const said: FinalReport[] = [];
+    const final = finalHandler({
+      exec: tools(),
+      render: async () => undefined,
+      say: (report) => void said.push(report),
+    });
+    const result = await final(
+      job({ ...input, check: true }),
+      ctx(studio().client),
+    );
+    // Without a speech model, and with no picture in the recording: the film is kept.
+    expect(FinalOutput.parse(result.output).checks!.ran).toEqual(["sound"]);
+    expect(said[0]).toMatchObject({
+      viewing: expect.any(Number),
+      unable: [
+        "words: WHISPER_MODEL is not set",
+        expect.stringMatching(/^picture: .*small\.rgb/),
+      ],
+    });
   });
 
   test("the channel's avatar reaches the render (FR-AV-1, V11-02c)", async () => {

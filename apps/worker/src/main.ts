@@ -68,6 +68,7 @@ const worker = new Worker(
         {
           exec: execProcess,
           render: remotionRender,
+          whisperModel: config.whisperModel,
           say: (report) => jsonLog("info", "final times", { ...report }),
         },
         remotionStill,

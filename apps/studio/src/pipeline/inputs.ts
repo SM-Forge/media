@@ -168,6 +168,7 @@ export function finalInput({ channel, approved }: InputContext): FinalInput {
       PreviewOutput.safeParse(approved.preview?.output).data?.sounds,
     ),
     zone: safeZoneFor(channel.platforms),
+    check: true,
   };
 }
 

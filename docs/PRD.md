@@ -354,6 +354,12 @@ owner on 2026-12-25; V12-25 to V12-28).
   video with a look (FR-SB-4), a group never runs across the end of a sentence
   or into the next scene, and it leaves when the scene writes the same words
   large.
+- **FR-RD-4** MUST: check the finished film for what a viewer would notice, and
+  show the owner what was found, each with its moment (step 6 of the quality
+  pass, #134). It never fails or stops a video: the owner decides.
+  - The words: every word of the script is heard, and nothing else is.
+  - The picture: it is never still for long, empty, or missing a part.
+  - The sound: no effect covers the voice, and the voice is even.
 
 #### Sound effects — Release v1.2
 
