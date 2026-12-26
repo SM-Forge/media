@@ -97,7 +97,11 @@ export const ClaimRequest = z
   .object({ worker: WorkerInfo.optional().catch(undefined) })
   .catch({});
 export const HeartbeatRequest = z
-  .object({ progress: JobProgress.optional().catch(undefined) })
+  .object({
+    progress: JobProgress.optional().catch(undefined),
+    /** As in `CompleteRequest`. */
+    attempt: z.number().int().min(1).optional().catch(undefined),
+  })
   .catch({});
 
 export const WorkerStatus = z.strictObject({

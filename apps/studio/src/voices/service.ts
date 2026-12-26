@@ -19,6 +19,7 @@ import {
   type VoiceTakeCreate,
   type VoiceTakeStatus,
 } from "@media/schema";
+import { direct, type Report } from "../jobs/report.js";
 import { and, asc, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_TAKE, endRun, startRun } from "../activity/runs.js";
@@ -335,6 +336,7 @@ export class VoiceService {
     takeId: string,
     body: unknown,
     uploaded: readonly string[],
+    report: Report = direct,
   ): Promise<TakeResult> {
     const parsed = VoiceTestOutput.safeParse(body);
     if (!parsed.success)
@@ -345,27 +347,29 @@ export class VoiceService {
     const output = parsed.data;
     return this.db.transaction(async (tx) => {
       const row = await lockTake(tx, takeId);
-      await endRun(tx, { takeId });
-      if (row?.status !== "running") return { status: "ignored" };
-      const known = [...uploaded, row.speechAssetId];
-      const foreign = [output.audioAssetId, output.speechAssetId].filter(
-        (id) => !known.includes(id),
-      );
-      if (foreign.length > 0)
-        throw new RejectedError(
-          `the output names assets the job did not upload: ${foreign.join(", ")}`,
+      return report<TakeResult>(tx, async () => {
+        await endRun(tx, { takeId });
+        if (row?.status !== "running") return { status: "ignored" };
+        const known = [...uploaded, row.speechAssetId];
+        const foreign = [output.audioAssetId, output.speechAssetId].filter(
+          (id) => !known.includes(id),
         );
-      await tx
-        .update(voiceTake)
-        .set({
-          status: "done",
-          output,
-          failure: null,
-          audioAssetId: output.audioAssetId,
-          speechAssetId: output.speechAssetId,
-        })
-        .where(eq(voiceTake.id, takeId));
-      return { status: "recorded", takeStatus: "done" };
+        if (foreign.length > 0)
+          throw new RejectedError(
+            `the output names assets the job did not upload: ${foreign.join(", ")}`,
+          );
+        await tx
+          .update(voiceTake)
+          .set({
+            status: "done",
+            output,
+            failure: null,
+            audioAssetId: output.audioAssetId,
+            speechAssetId: output.speechAssetId,
+          })
+          .where(eq(voiceTake.id, takeId));
+        return { status: "recorded", takeStatus: "done" };
+      });
     });
   }
 
@@ -374,17 +378,20 @@ export class VoiceService {
     takeId: string,
     failure: StepFailure,
     retry: boolean,
+    report: Report = direct,
   ): Promise<TakeResult> {
     const status = retry ? "queued" : "failed";
     return this.db.transaction(async (tx) => {
       const row = await lockTake(tx, takeId);
-      await endRun(tx, { takeId });
-      if (row?.status !== "running") return { status: "ignored" };
-      await tx
-        .update(voiceTake)
-        .set({ status, failure })
-        .where(eq(voiceTake.id, takeId));
-      return { status: "recorded", takeStatus: status };
+      return report<TakeResult>(tx, async () => {
+        await endRun(tx, { takeId });
+        if (row?.status !== "running") return { status: "ignored" };
+        await tx
+          .update(voiceTake)
+          .set({ status, failure })
+          .where(eq(voiceTake.id, takeId));
+        return { status: "recorded", takeStatus: status };
+      });
     });
   }
 
