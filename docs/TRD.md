@@ -95,6 +95,7 @@ export interface AgentTask<T> {
   readOnlyPaths?: string[]; // e.g. app repo for promos (FR-TP-3)
   outputSchema: z.ZodType<T>; // output MUST validate or the run fails
   timeoutMs: number;
+  choices?: Partial<Record<AgentId, AgentChoice>>; // the model and the effort of each agent
   onAgent?: (agent: AgentId, after?: AgentId) => void; // who starts, and whom it takes over from
   onActivity?: (activity: AgentActivity) => void; // searching, reading, writing, checking
 }
@@ -117,6 +118,15 @@ export interface AgentRunner {
   default. When one agent returns `usage_limit`, try the next. When all are
   limited, the job goes to `paused_usage_limit` until the earliest `resetsAt`
   (FR-NT-1).
+- **Model and effort** (V12-37, PRD FR-PL-11): `agent-choices.ts` in the schema
+  holds the kinds of work, the models offered and the recommended choice of each
+  (`DEFAULT_AGENT_CHOICES`). `settings.agents` stores only what the owner
+  changed. The Studio adds the choices to every job it hands out (`agents` in
+  the claim), `runAgent` picks the one of the run's kind, and both CLIs take it
+  as `--model` and `--effort`. The worker logs both with each run. Only models
+  the subscriptions include are offered (2026-12-26: Claude's Fable needs paid
+  credits). The recommended choices of Codex are not compared on real subjects
+  yet.
 - Usage-limit detection depends on CLI output. Keep the matching patterns in one
   file, with tests that use recorded CLI outputs. Only what the CLI says itself
   is matched, never a page it read.
@@ -207,7 +217,7 @@ The owner's side of the same facts:
 | `GET /api/setup`                                   | The checklist (FR-UI-7): what is really set up, and whether the sample workspace is there, which counts for nothing                                                                                      |
 | `POST /api/sample`                                 | Adds the sample workspace; `409` if it is there. Answers with the setup, as does the next one                                                                                                            |
 | `DELETE /api/sample`                               | Removes the sample workspace and nothing else; asked again, it finishes a removal that stopped half-way                                                                                                  |
-| `PUT /api/settings`                                | `{globalAuto?, postReminders?}`: global auto (§6), and the calendar's Telegram reminders                                                                                                                 |
+| `PUT /api/settings`                                | `{globalAuto?, postReminders?, agents?}`: global auto (§6), the calendar's Telegram reminders, and the model and effort of each kind of work (all of them, §4.1)                                         |
 | `GET /api/voice-takes`                             | The latest 200 test takes of the Voice Lab (FR-VO-7)                                                                                                                                                     |
 | `POST /api/voice-takes`                            | `{language, text, voice, voiceId?}`, up to 400 characters: a test take, spoken without a video                                                                                                           |
 | `DELETE /api/voice-takes/:id`                      | Deletes a take and its audio; one that is not finished is stopped                                                                                                                                        |
@@ -464,7 +474,7 @@ Every scene exports:
 
 | Table               | Key fields                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`, `post_reminders bool`                                                                                                                                                                                                                                                                                                     |
+| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`, `post_reminders bool`, `agents jsonb` (what the owner changed, §4.1)                                                                                                                                                                                                                                                      |
 | `channel`           | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null` (a copy of the approved `avatar_version`), `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `sample bool`, `archived_at` |
 | `avatar_version`    | `id`, `channel_id`, `version`, `avatar jsonb`, `approved_at null` (the latest one is in use), `created_at`. Unique on `(channel_id, version)`                                                                                                                                                                                                                                        |
 | `library_item`      | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                                                                                |

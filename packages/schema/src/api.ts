@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgentChoices, DEFAULT_AGENT_CHOICES } from "./agent-choices.js";
 import { BrandKit, Channel } from "./channel.js";
 import { VideoComment } from "./comments.js";
 import { Id, Mode, StepKind, TtlClass, VideoStatus } from "./common.js";
@@ -15,12 +16,18 @@ export const Settings = z.strictObject({
   telegramChatRef: z.string().min(1).nullable(),
   /** A Telegram message when a post of the calendar is due (PRD FR-CA-2). */
   postReminders: z.boolean(),
+  /** The model and the effort of each kind of work (PRD FR-PL-11). */
+  agents: AgentChoices,
 });
 export type Settings = z.infer<typeof Settings>;
-/** What the owner switches: global auto (PRD FR-PL-5), the calendar's reminders. */
+/**
+ * What the owner sets: global auto (PRD FR-PL-5), the calendar's reminders,
+ * the model and the effort of each kind of work (FR-PL-11).
+ */
 export const SettingsUpdate = Settings.pick({
   globalAuto: true,
   postReminders: true,
+  agents: true,
 })
   .partial()
   .refine((u) => Object.keys(u).length > 0, { message: "nothing to change" });
@@ -30,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ttlDays: { "14d": 14, "60d": 60 },
   telegramChatRef: null,
   postReminders: true,
+  agents: DEFAULT_AGENT_CHOICES,
 };
 
 const Bytes = z.number().int().min(0);

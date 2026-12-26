@@ -136,6 +136,14 @@ for it where §6 says so; do not build for it.
   invented one. The owner can cancel a running job. The page of a step that is
   being made shows a scene of it, with the agent at work; it says only what
   the worker reported, and stands still for who asks for less motion.
+- **FR-PL-11** MUST (v1.2): the owner sets, for each kind of work an agent does
+  (research, script, storyboard, drawings, sounds, publish texts, trends, style
+  guide), the model and the effort, for Claude and for Codex, in the Settings.
+  - A change counts from the next job, for every channel. A retry and an agent
+    that takes over follow it too.
+  - The recommended choices are the starting point, and one click brings them
+    back. What the owner never changed follows them when they change.
+  - Offer only models that the subscriptions include.
 
 ### 3.4 Topic and research — Release v1 (FR-TP-2 is v1.1)
 
@@ -511,13 +519,13 @@ closely, except where this file says otherwise.
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                                                                                                                                                 |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                            |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                             |
-| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9, FR-PL-10, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
-| v2      | The non-goals marked v2                                                                                                                                                                                                                                                               |
+| Release | Requirements in scope                                                                                                                                                                                                                                                                   |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                  |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                              |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                               |
+| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                 |
 
 ## 8. Success metrics
 

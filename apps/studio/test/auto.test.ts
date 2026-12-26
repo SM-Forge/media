@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   ClaimedJob,
+  DEFAULT_AGENT_CHOICES,
   type StepClaimedJob,
   narration,
   VideoDetail,
@@ -278,6 +279,7 @@ describe("global auto (FR-PL-5)", () => {
       ttlDays: { "14d": 14, "60d": 60 },
       telegramChatRef: null,
       postReminders: true,
+      agents: DEFAULT_AGENT_CHOICES,
     });
     const on = await app.inject({
       method: "PUT",

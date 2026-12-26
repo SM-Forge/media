@@ -1,4 +1,5 @@
 import type {
+  AgentChoices,
   ClaimedJob,
   CompleteRequest,
   FailCause,
@@ -16,6 +17,8 @@ export interface JobContext {
   signal: AbortSignal;
   /** Says what the job is doing now (FR-PL-10). A percentage only where it is measured. */
   report: (progress: JobProgress) => void;
+  /** The model and the effort of each kind of work, from the Studio; without them, the recommended ones. */
+  agents?: AgentChoices | undefined;
   studio: StudioClient;
 }
 

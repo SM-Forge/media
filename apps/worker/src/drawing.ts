@@ -183,7 +183,7 @@ async function draw(
   tools: DrawingTools,
 ): Promise<{ drawing: Drawing } | { why: string }> {
   const task = {
-    kind: "drawing",
+    kind: "drawing" as const,
     cwd: ctx.workdir,
     outputSchema: Drawing,
     timeoutMs: DRAWING_TIMEOUT_MS,

@@ -33,6 +33,7 @@ import {
   transition,
   type StepEvent,
 } from "../domain/index.js";
+import { currentAgents } from "../settings.js";
 import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
 import { inputAtStart } from "../pipeline/recent.js";
 import {
@@ -169,7 +170,8 @@ export class JobService {
       if (job) {
         const attempt = job.retryCount + 1;
         const claimed = await this.take(job, attempt, by);
-        if (claimed) return claimed;
+        if (claimed)
+          return { ...claimed, agents: await currentAgents(this.db) };
         await this.queue.complete(job.id); // outdated: drop it
         continue;
       }

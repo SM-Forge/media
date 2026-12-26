@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { DEFAULT_AGENT_CHOICES } from "@media/schema";
 import { buildServer } from "../src/index.js";
 import { listEvents } from "../src/activity/events.js";
 import { runMigrations } from "../src/db/migrate.js";
@@ -52,6 +53,7 @@ beforeAll(async () => {
   });
   await jobs.start();
   app = buildServer({
+    db: fresh.database.db,
     jobs,
     workerToken: TOKEN,
     claimWaitMs: 1_500,
@@ -177,6 +179,26 @@ describe("claim, heartbeat, complete (V1-06)", () => {
     const started = Date.now();
     expect((await claim()).statusCode).toBe(204);
     expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+  });
+
+  test("a job carries the models and efforts as the owner has them when it is claimed (FR-PL-11)", async () => {
+    const put = (agents: unknown) =>
+      app.inject({ method: "PUT", url: "/api/settings", payload: { agents } });
+    const mine = {
+      ...DEFAULT_AGENT_CHOICES,
+      script: {
+        ...DEFAULT_AGENT_CHOICES.script,
+        "codex-cli": { model: "gpt-6-luna", effort: "low" },
+      },
+    };
+    const s = await newStep("script");
+    await jobs.enqueueStep(s.id);
+    expect((await put(mine)).json().agents).toEqual(mine);
+    expect((await claimFor(s.id)).agents).toEqual(mine);
+    expect((await put({ script: mine.script })).statusCode).toBe(422);
+    expect((await put(DEFAULT_AGENT_CHOICES)).json().agents).toEqual(
+      DEFAULT_AGENT_CHOICES,
+    );
   });
 
   test("a queued step is claimed, heartbeated and completed; a duplicate complete is a no-op", async () => {

@@ -359,6 +359,28 @@ describe("arguments", () => {
     // The prompt still comes last, from stdin.
     expect(c.at(-1)).toBe("-");
   });
+  test("the model and the effort (FR-PL-11): each CLI gets its own; without a choice, none", async () => {
+    const choices = {
+      "claude-cli": { model: "claude-sonnet-5-6", effort: "medium" },
+      "codex-cli": { model: "gpt-6-luna", effort: "low" },
+    } as const;
+    const claude = replay("claude/success.json");
+    await new ClaudeCliRunner(claude).run(task({ choices }));
+    await new ClaudeCliRunner(claude).run(task());
+    const codex = replay("codex/success.json");
+    await new CodexCliRunner(codex).run(task({ choices }));
+    await new CodexCliRunner(codex).run(task());
+    const said = [...claude.calls, ...codex.calls].map(({ args }) => {
+      const at = args.indexOf("--model");
+      return at < 0 ? [] : args.slice(at, at + 4);
+    });
+    expect(said).toEqual([
+      ["--model", "claude-sonnet-5-6", "--effort", "medium"],
+      [],
+      ["--model", "gpt-6-luna", "--effort", "low"],
+      [],
+    ]);
+  });
   test("web (AR-2): fetch and search only, pre-approved; never a shell or a write tool", async () => {
     const claude = replay("claude/success.json");
     await new ClaudeCliRunner(claude).run(task({ web: true }));

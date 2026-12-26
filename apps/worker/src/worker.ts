@@ -97,6 +97,7 @@ export class Worker {
         runtime: this.config.runtime,
         signal: lost.signal,
         report: pulse.report,
+        agents: job.agents,
         studio: this.studio,
       });
       if (lost.signal.aborted) return this.abandoned(fields);

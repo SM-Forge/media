@@ -34,6 +34,7 @@ import {
   type StyleRun,
   type StyleRunStatus,
   type TopicInput,
+  type ChangedChoices,
   type TopicSource,
   type TrendScanInput,
   type TrendSourceReport,
@@ -103,6 +104,8 @@ export const settings = pgTable(
       .default({ "14d": 14, "60d": 60 }),
     telegramChatRef: text("telegram_chat_ref"),
     postReminders: boolean("post_reminders").notNull().default(true),
+    /** Only what the owner changed (FR-PL-11). */
+    agents: jsonb("agents").$type<ChangedChoices>().notNull().default({}),
     updatedAt: updatedAt(),
   },
   (t) => [check("settings_single_row", sql`${t.id} = 1`)],

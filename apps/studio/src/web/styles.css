@@ -3334,6 +3334,27 @@ input[type="range"] {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.settings .card-head > .segmented {
+  margin-left: auto;
+}
+/* The two choices line up from row to row; on a phone they go below the words. */
+.agent-work {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 12px;
+}
+.setting.agent-work > div {
+  flex: 1 1 260px;
+}
+.agent-work > select {
+  flex: none;
+}
+.agent-work > select:nth-of-type(1) {
+  width: 150px;
+}
+.agent-work > select:nth-of-type(2) {
+  width: 112px;
+}
 .storage {
   padding: 16px;
 }
