@@ -178,6 +178,24 @@ export function agentAnswer(kind: StepKind, output: unknown): unknown {
   }
 }
 
+type LeftComment = Pick<VideoComment, "atMs" | "text" | "context">;
+
+/** A timecoded comment as an agent reads it: when, what was shown and said there, and its text. */
+export function commentLine(c: LeftComment): string {
+  const where = [
+    c.context.scene && `scene ${c.context.scene}`,
+    c.context.words && `the voice says "${c.context.words}"`,
+  ].filter(Boolean);
+  return `- At ${timecode(c.atMs)}${where.length > 0 ? ` (${where.join("; ")})` : ""}: ${c.text.replace(/\s*\n\s*/g, " ")}`;
+}
+
+const PREVIOUS = "Your previous version (JSON).";
+/** The earlier answer in what `revisionComment` wrote; undefined when it was given none. */
+export function previousIn(comment: string | null): string | undefined {
+  const at = comment?.lastIndexOf(`\n${PREVIOUS}`) ?? -1;
+  return at < 0 ? undefined : comment!.slice(at);
+}
+
 /**
  * What the agent reads as the owner's comment on a revision (FR-PL-3,
  * FR-PL-9). An agent sees neither the video nor its earlier answer, so each
@@ -190,7 +208,7 @@ export function revisionComment({
   previous,
 }: {
   comment: string | null;
-  open: readonly Pick<VideoComment, "atMs" | "text" | "context">[];
+  open: readonly LeftComment[];
   /** The output being revised; left out when it no longer fits its input. */
   previous?: unknown;
 }): string | null {
@@ -201,20 +219,12 @@ export function revisionComment({
     lines.push(
       "The owner watched the video made from the previous version and left these comments. Each has its time in that video, and what was shown and said there. Follow every comment that concerns what you write; leave the others to the other steps.",
     );
-    for (const c of [...open].sort((a, b) => a.atMs - b.atMs)) {
-      const where = [
-        c.context.scene && `scene ${c.context.scene}`,
-        c.context.words && `the voice says "${c.context.words}"`,
-      ].filter(Boolean);
-      lines.push(
-        `- At ${timecode(c.atMs)}${where.length > 0 ? ` (${where.join("; ")})` : ""}: ${c.text.replace(/\s*\n\s*/g, " ")}`,
-      );
-    }
+    lines.push(...[...open].sort((a, b) => a.atMs - b.atMs).map(commentLine));
   }
   if (previous !== undefined && previous !== null)
     lines.push(
       "",
-      "Your previous version (JSON). Change only what the owner asks for, and what that makes necessary; keep everything else word for word:",
+      `${PREVIOUS} Change only what the owner asks for, and what that makes necessary; keep everything else word for word:`,
       JSON.stringify(previous, null, 2),
     );
   return lines.join("\n");

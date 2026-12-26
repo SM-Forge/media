@@ -13,6 +13,7 @@ import { runMigrations } from "../src/db/migrate.js";
 import { channel, step, video, videoComment } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
+import { PipelineService } from "../src/pipeline/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 
@@ -87,17 +88,28 @@ const input = () =>
     agentOrder: ["claude-cli"],
     comment: null,
   });
+interface Left {
+  scene: string | null;
+  words: string;
+  text?: string;
+  /** Before the new version was made, or after it. */
+  resolved?: "before" | "after";
+  /** Left before the versions were made. */
+  early?: boolean;
+}
 interface Case {
   /** What the storyboard was, version after version; null: it failed. */
   versions: (StoryboardOutput | null)[];
   /** The owner's own words. */
   asked?: string;
   /** Left on the video: the scene and what was heard. */
-  left?: { scene: string | null; words: string; resolved?: boolean }[];
+  left?: Left[];
+  /** What each version was asked for, as its agent read it. */
+  told?: (string | null)[];
   by?: WorkerInfo | undefined;
 }
 /** Makes the storyboard once more, and claims its job. */
-async function start({ versions, asked, left = [], ...rest }: Case) {
+async function start({ versions, asked, left = [], told = [], ...rest }: Case) {
   const [v] = await db()
     .insert(video)
     .values({ channelId, title: "Locks", topic: { type: "text", text: "x" } })
@@ -111,22 +123,25 @@ async function start({ versions, asked, left = [], ...rest }: Case) {
         kind: "storyboard",
         version: i + 1,
         status: output ? "approved" : "failed",
-        input: input(),
+        input: { ...input(), comment: told[i] ?? null },
         output,
       })
       .returning();
     first ||= made!.id;
   }
-  for (const { scene, words, resolved } of left)
+  for (const { scene, words, text, resolved, early } of left)
     await db()
       .insert(videoComment)
       .values({
         videoId: v!.id,
         stepId: first,
         atMs: 1000,
-        text: "Not like this",
+        text: text ?? "Not like this",
         context: { scene, words },
-        resolvedAt: resolved ? new Date(0) : null,
+        resolvedAt: resolved
+          ? new Date(resolved === "before" ? 0 : Date.now() + 60_000)
+          : null,
+        ...(early && { createdAt: new Date(0) }),
       });
   const [row] = await db()
     .insert(step)
@@ -161,8 +176,16 @@ test("the drawings of the last version go with the job, with what they were made
     await start({ versions: [board(drawing("old")), last], asked: "Faster" }),
   );
   expect(drawn).toEqual([
-    { drawing: A, madeFrom: drawnFrom(input(), last.plan, ONE!) },
-    { drawing: B, madeFrom: drawnFrom(input(), last.plan, TWO!) },
+    {
+      drawing: A,
+      madeFrom: drawnFrom(input(), last.plan, ONE!),
+      answered: [],
+    },
+    {
+      drawing: B,
+      madeFrom: drawnFrom(input(), last.plan, TWO!),
+      answered: [],
+    },
   ]);
 });
 
@@ -188,11 +211,11 @@ test("after the owner edited the brief around it, it still says what it was made
   expect(drawn![0]!.madeFrom).toMatchObject({ brief: `${BRIEF} (${ONE})` });
 });
 
-const on = (scene: string | null, words: string, resolved = false) => ({
-  scene,
-  words,
-  resolved,
-});
+const on = (
+  scene: string | null,
+  words: string,
+  over: Partial<Left> = {},
+): Left => ({ scene, words, ...over });
 test.each<[string, Omit<Case, "versions">, string[] | undefined]>([
   [
     "on another scene keeps both",
@@ -211,17 +234,85 @@ test.each<[string, Omit<Case, "versions">, string[] | undefined]>([
   ],
   [
     "that is resolved does not count",
-    { left: [on("drawing@1", "", true)] },
+    { left: [on("drawing@1", "", { resolved: "before" })] },
     ["a", "b"],
   ],
   [
-    "in the owner's own words, about a drawing, leaves out both",
-    { asked: "Le dessin est trop sombre" },
+    "resolved after the new version was made still counts",
+    { left: [on("drawing@1", "", { resolved: "after" })] },
     undefined,
   ],
 ])("a comment %s", async (_, c, kept) => {
   expect(await ideas({ versions: [board(A, B)], ...c })).toEqual(kept);
 });
+const LINE =
+  '- At 0:01.0 (scene drawing@1; the voice says "times on a busy day."): Not like this';
+const EARLY = on("drawing@1", "times on a busy day.", { early: true });
+
+test("a comment that stays open draws its drawing again once", async () => {
+  // The second version was made with it, and its drawing answers it.
+  const versions = [board(A, B), board(drawing("a2"), B)];
+  const told = [null, `Better.\n${LINE}`];
+  const { drawn } = StoryboardInput.parse(
+    await start({ versions, told, left: [EARLY] }),
+  );
+  expect(drawn!.map((d) => [d.drawing.idea, d.answered])).toEqual([
+    ["a2", [LINE]],
+    ["b", []],
+  ]);
+  // A new one on it counts.
+  const left = [
+    EARLY,
+    on("drawing@1", "times on a busy day.", { text: "Worse" }),
+  ];
+  expect(await ideas({ versions, told, left })).toEqual(["b"]);
+  // So does one the version was not told, whenever it was left.
+  expect(await ideas({ versions, left: [EARLY] })).toEqual(["b"]);
+});
+
+test("what the owner's words ask is for the agent that plans to judge: every open comment reaches it", async () => {
+  // Through the gate, as the page does it.
+  const [v] = await db()
+    .insert(video)
+    .values({ channelId, title: "Gate", topic: { type: "text", text: "x" } })
+    .returning();
+  const script = { ...input().script };
+  const row = { videoId: v!.id, version: 1, status: "approved" as const };
+  const steps = await db()
+    .insert(step)
+    .values([
+      { ...row, kind: "research", output: worker("research/text-brief") },
+      { ...row, kind: "script", output: script },
+      { ...row, kind: "storyboard", input: input(), output: board(A, B) },
+    ])
+    .returning();
+  const storyboard = steps.at(-1)!;
+  await db()
+    .insert(videoComment)
+    .values({
+      videoId: v!.id,
+      stepId: storyboard.id,
+      atMs: 30_000,
+      text: "That last picture was wrong",
+      context: { scene: "ending@2", words: "Comment GIT" },
+    });
+  const pipeline = new PipelineService(db(), jobs);
+  await pipeline.gate(storyboard.id, {
+    action: "regenerate",
+    comment: "Refais l'image de la serrure",
+  });
+  const job = (await jobs.claim({
+    waitMs: 5_000,
+    pollMs: 50,
+    worker: NOW,
+  })) as StepClaimedJob;
+  const given = StoryboardInput.parse(job.input);
+  expect(given.comment).toContain("Refais l'image de la serrure");
+  expect(given.comment).toContain("That last picture was wrong");
+  expect(given.drawn).toHaveLength(2);
+  expect(given.drawn!.flatMap((d) => d.answered)).toEqual([]);
+});
+
 test("a worker from before gets a job without them, and does not refuse it", async () => {
   for (const by of [undefined, { runtime: "linux-cpu" as const }])
     expect(await start({ versions: [board(A)], by })).not.toHaveProperty(

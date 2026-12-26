@@ -223,6 +223,7 @@ describe("a drawing that did not change is kept", () => {
   async function again(
     change: (a: Again) => void = () => {},
     kept: Drawing = drawing({ idea: "The first one." }),
+    untouched?: string[],
   ) {
     // As it travels: through JSON, and read by the worker.
     const next = StoryboardInput.parse(
@@ -242,7 +243,14 @@ describe("a drawing that did not change is kept", () => {
     const a = artist(fresh, fresh);
     const counts: DrawingCount[] = [];
     const s = studio({ sum: (c) => counts.push(c) });
-    const made = await withDrawings(a.runners, next, plan, context(), s.tools);
+    const made = await withDrawings(
+      a.runners,
+      next,
+      plan,
+      context(),
+      s.tools,
+      untouched ?? plan.scenes.map((x) => x.id),
+    );
     return {
       runs: a.tasks.length,
       idea: (made.scenes[at]!.props as { drawing: Drawing }).drawing.idea,
@@ -328,6 +336,10 @@ describe("a drawing that did not change is kept", () => {
     ["hardly moves", { moves: [] }],
   ])("one that %s is drawn again", async (_, over) => {
     expect((await again(undefined, drawing(over))).runs).toBe(2);
+  });
+
+  test("one nobody said is untouched is drawn again", async () => {
+    expect((await again(undefined, undefined, [])).runs).toBe(2);
   });
 
   test("a new version of the drawing format draws again", async () => {

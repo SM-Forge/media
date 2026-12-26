@@ -344,28 +344,99 @@ describe("a storyboard made again", () => {
   const kinds = (tasks: { kind: string }[]) =>
     tasks.filter((t) => t.kind === "drawing").length;
 
+  const PREVIOUS =
+    '\nYour previous version (JSON). Change only this:\n{"scene": "drawing@1"}';
+  /** What the agent that plans says of the third scene, once the owner spoke. */
+  const said = (
+    redraw: boolean | null,
+    change: (a: StoryboardAnswer) => void = () => {},
+  ) =>
+    drawn((a) => {
+      for (const s of a.scenes) s.redraw = null;
+      a.scenes[2]!.redraw = redraw;
+      change(a);
+    });
+  const again = (
+    plan: StoryboardOutput["plan"],
+    answer: StoryboardAnswer,
+    over: object = {},
+  ) =>
+    run([answer, answer, answer, drawing, drawing], {
+      payload: {
+        ...input,
+        comment: `Other words first.\n${PREVIOUS}`,
+        drawn: [{ drawing, madeFrom: drawnFrom(input, plan, 2) }],
+        ...over,
+      },
+      s: studio(),
+    });
+  const firstPlan = async () => {
+    const answer = drawn();
+    const r = await run([answer, answer, answer, drawing, drawing], {
+      s: studio(),
+    });
+    return r.output!.plan;
+  };
+
+  test("is drawn again when the owner's words concern the drawing, or nobody can tell", async () => {
+    const plan = await firstPlan();
+    for (const redraw of [true, null]) {
+      const r = await again(plan, said(redraw));
+      expect(kinds(r.tasks)).toBe(2);
+      // For the worker only.
+      expect(JSON.stringify(r.output)).not.toContain("redraw");
+    }
+  });
+
+  test("the agent that plans is told how to say so, and which comments are answered", async () => {
+    const plan = await firstPlan();
+    const line = "- At 0:07.4 (scene drawing@1): Darker";
+    const { prompt } = await again(plan, said(false), {
+      drawn: [
+        { drawing, madeFrom: drawnFrom(input, plan, 2), answered: [line] },
+      ],
+    });
+    expect(prompt).toContain("- true when you are not sure.");
+    expect(prompt).toContain("on another scene, or just after the drawing");
+    expect(prompt).toContain(`The drawing "${BRIEF}" was made after these`);
+    expect(prompt).toContain(line);
+    // With no version before to look at, none is spoken of.
+    const none = await again(plan, said(false), {
+      comment: "- At 0:07.4 (scene drawing@1): Darker",
+    });
+    expect(none.prompt).toContain("`redraw`");
+    expect(none.prompt).not.toContain("your previous version");
+  });
+
+  test("keeps the drawing when the scenes right before and after it changed", async () => {
+    const plan = await firstPlan();
+    const beside = said(false, (a) => {
+      a.scenes[1]!.props = a.scenes[1]!.props.replace("per developer", "each");
+      a.scenes[3]!.props = a.scenes[3]!.props.replace("~/.gitconfig", "config");
+    });
+    const r = await again(plan, beside);
+    expect(kinds(r.tasks)).toBe(0);
+    expect(r.output!.plan.scenes[2]).toEqual(plan.scenes[2]);
+    for (const i of [1, 3])
+      expect(r.output!.plan.scenes[i]).not.toEqual(plan.scenes[i]);
+  });
+
   test("for a comment on another scene keeps the drawing, unseen by the agent that plans", async () => {
-    const said: DrawingReport[] = [];
+    const reports: DrawingReport[] = [];
     // A plan, a look at it, a last correction, then what is drawn.
     const first = await run([drawn(), drawn(), drawn(), drawing, drawing], {
-      s: studio({ say: (r) => said.push(r) }),
+      s: studio({ say: (r) => reports.push(r) }),
     });
     expect(first.why).toBeUndefined();
     expect(kinds(first.tasks)).toBe(2);
-    expect(said).toEqual([
+    expect(reports).toEqual([
       { scene: "s3", drawn: true, seconds: expect.any(Number) },
     ]);
     const { plan } = first.output!;
-    const payload = {
-      ...input,
-      comment: 'Other words first. Before: "scene": "drawing@1"',
-      drawn: [{ drawing, madeFrom: drawnFrom(input, plan, 2) }],
-    };
-    const other = drawn((a) => (a.scenes[0]!.side = "light"));
-    const second = await run([other, other, other, drawing, drawing], {
-      payload,
-      s: studio(),
-    });
+    const second = await again(
+      plan,
+      said(false, (a) => (a.scenes[0]!.side = "light")),
+    );
     expect(second.why).toBeUndefined();
     expect(kinds(second.tasks)).toBe(0);
     // The same script gives the same length.
@@ -375,16 +446,15 @@ describe("a storyboard made again", () => {
     expect(second.prompt).toContain("copy them letter for letter");
     expect(first.prompt).not.toContain("copy them letter for letter");
 
-    const reworded = drawn((a) => {
-      a.scenes[2]!.props = JSON.stringify({
-        brief: `${BRIEF}, at night`,
-        instead: INSTEAD,
-      });
-    });
-    const third = await run([reworded, reworded, reworded, drawing, drawing], {
-      payload,
-      s: studio(),
-    });
+    const third = await again(
+      plan,
+      said(false, (a) => {
+        a.scenes[2]!.props = JSON.stringify({
+          brief: `${BRIEF}, at night`,
+          instead: INSTEAD,
+        });
+      }),
+    );
     expect(kinds(third.tasks)).toBe(2);
   });
 });

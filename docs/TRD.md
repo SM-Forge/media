@@ -360,11 +360,15 @@ Every scene exports:
     caption style, script, facts and brand kit; and when it passes today's
     checks untouched. The scene's id, its place and the scene planned instead
     do not count.
-  - A drawing the owner left an open comment on is not sent, and none is when
-    their own words speak of a drawing: it is drawn again. The agent that plans
-    is told to put what the owner asks of a drawing in its brief. One that failed
-    is not in the version before, only the scene that took its place, so
-    nothing is kept for it: it is drawn if a plan asks for it again.
+  - Whether the owner's words concern a drawing is for the agent that plans to
+    say: with earlier drawings in its input, its answer has `redraw` for each
+    drawing. Only a clear `false` keeps one. The field goes to the worker, not
+    into the plan. A drawing the owner left a comment on is not sent at all, so
+    it is always drawn again, unless the drawing was made after that comment
+    and with it (`answered`): one that stays open counts once. What the owner asks
+    of a drawing goes in its brief. One that failed is not in the version
+    before, only the scene that took its place, so nothing is kept for it: it
+    is drawn if a plan asks for it again.
   - `drawn` is optional, and dropped when it cannot be read. A worker says
     `keepsDrawings` in its claim; one that does not gets the job without it,
     since it would refuse the field. The log line `drawings of the storyboard`

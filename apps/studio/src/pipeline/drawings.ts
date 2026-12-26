@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  commentLine,
   Drawing,
   drawnFrom,
   heardIn,
@@ -9,6 +10,7 @@ import {
   StoryboardOutput,
   wordsDuring,
   type ClaimedJob,
+  type CommentContext,
   type KeptDrawing,
   type LibraryItemInput,
   type PlannedScene,
@@ -27,19 +29,15 @@ const drawingIn = (s: PlannedScene): Drawing | undefined =>
     ? Drawing.safeParse((s.props as { drawing?: unknown } | null)?.drawing).data
     : undefined;
 
-/** The owner speaks of a drawing, in English or in French. */
-const ABOUT_A_DRAWING = /draw|illustrat|dessin/i;
-
-/** The drawings (by scene) the owner's comments were left on, as this version of the storyboard was asked for. */
-async function commentedOn(
-  tx: Tx,
-  row: StepRow,
-  plan: StoryboardPlan,
-  script: StoryboardInput["script"],
-): Promise<(scene: number) => boolean> {
-  if (row.comment && ABOUT_A_DRAWING.test(row.comment)) return () => true;
-  const open = await tx
-    .select({ context: videoComment.context })
+/** The owner's comments this version of the storyboard was asked to follow, or that came since. */
+const openFor = (tx: Tx, row: StepRow) =>
+  tx
+    .select({
+      atMs: videoComment.atMs,
+      text: videoComment.text,
+      context: videoComment.context,
+      createdAt: videoComment.createdAt,
+    })
     .from(videoComment)
     .where(
       and(
@@ -49,35 +47,44 @@ async function commentedOn(
           gt(videoComment.resolvedAt, row.createdAt),
         ),
       ),
-    );
-  const concerned = new Set<number>();
-  for (const { context } of open) {
-    if (!context.scene || !isDrawing(context.scene)) continue;
-    const heard = spokenWords(context.words);
-    const found = plan.scenes.flatMap((s, i) =>
-      isDrawing(s.scene) && heardIn(heard, wordsDuring(plan, script, i))
-        ? [i]
-        : [],
-    );
-    // It cannot be told which one: all of them.
-    if (found.length === 0) return () => true;
-    for (const i of found) concerned.add(i);
-  }
-  return (scene) => concerned.has(scene);
+    )
+    .orderBy(asc(videoComment.atMs));
+
+/** The drawings (by scene) a comment was left on; all of them when it cannot be told which one. */
+function leftOn(
+  { scene, words }: CommentContext,
+  plan: StoryboardPlan,
+  script: StoryboardInput["script"],
+): number[] {
+  if (!scene || !isDrawing(scene)) return [];
+  const drawings = plan.scenes.flatMap((s, i) =>
+    isDrawing(s.scene) ? [i] : [],
+  );
+  const heard = spokenWords(words);
+  const found = drawings.filter((i) =>
+    heardIn(heard, wordsDuring(plan, script, i)),
+  );
+  return found.length > 0 ? found : drawings;
 }
 
 /**
  * V12-52: the drawings of the last version of this storyboard, each with what
- * it was made from. The worker keeps those the new plan asks for again. One
- * the owner commented on is left out, so it is drawn again. One that failed
- * is not there: its place went to another scene, which is planned as any other.
+ * it was made from. The worker keeps those the new plan asks for again, unless
+ * the agent that plans finds that the owner's words concern them. One the owner
+ * left a comment on since it was made is not sent, so it is drawn again. One
+ * that failed is not there: its place went to another scene, which is planned
+ * as any other.
  */
 export async function drawnBefore(
   tx: Tx,
   row: StepRow,
 ): Promise<KeptDrawing[]> {
   const made = await tx
-    .select({ input: step.input, output: step.output })
+    .select({
+      input: step.input,
+      output: step.output,
+      createdAt: step.createdAt,
+    })
     .from(step)
     .where(
       and(
@@ -88,25 +95,41 @@ export async function drawnBefore(
       ),
     )
     .orderBy(asc(step.version));
-  const versions = made.flatMap(({ input, output }) => {
+  const versions = made.flatMap(({ output, ...rest }) => {
     const plan = StoryboardOutput.safeParse(output).data?.plan;
-    return plan ? [{ input, plan }] : [];
+    return plan ? [{ ...rest, plan }] : [];
   });
   const last = versions.at(-1);
   const script = StoryboardInput.safeParse(last?.input).data?.script;
   if (!last || !script || !last.plan.scenes.some(drawingIn)) return [];
-  const commented = await commentedOn(tx, row, last.plan, script);
+  const open = await openFor(tx, row);
   return last.plan.scenes.flatMap((s, i): KeptDrawing[] => {
     const drawing = drawingIn(s);
-    if (!drawing || commented(i)) return [];
+    if (!drawing) return [];
     // The version it was made in: the owner may have edited the scene around it since.
     const at = (plan: StoryboardPlan) =>
       plan.scenes.findIndex((x) => isDeepStrictEqual(drawingIn(x), drawing));
     const origin = versions.find((v) => at(v.plan) >= 0)!;
     const input = StoryboardInput.safeParse(origin.input).data;
-    return input
-      ? [{ drawing, madeFrom: drawnFrom(input, origin.plan, at(origin.plan)) }]
-      : [];
+    if (!input) return [];
+    // A comment that is still open was answered when that version was asked for with it.
+    const read = new Set(input.comment?.split("\n"));
+    const isAnswered = (c: (typeof open)[number]) =>
+      c.createdAt <= origin.createdAt && read.has(commentLine(c));
+    if (
+      open.some(
+        (c) =>
+          !isAnswered(c) && leftOn(c.context, last.plan, script).includes(i),
+      )
+    )
+      return [];
+    return [
+      {
+        drawing,
+        madeFrom: drawnFrom(input, origin.plan, at(origin.plan)),
+        answered: open.filter(isAnswered).map(commentLine),
+      },
+    ];
   });
 }
 

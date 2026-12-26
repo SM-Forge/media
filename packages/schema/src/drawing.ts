@@ -134,6 +134,8 @@ export type Drawing = z.infer<typeof Drawing>;
 export const KeptDrawing = z.strictObject({
   drawing: Drawing,
   madeFrom: z.unknown(),
+  /** The owner's comments that are still open and were read when it was made, as `commentLine` writes them. */
+  answered: z.array(z.string()).default([]),
 });
 export type KeptDrawing = z.infer<typeof KeptDrawing>;
 

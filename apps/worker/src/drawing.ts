@@ -279,6 +279,8 @@ export async function withDrawings(
   plan: StoryboardPlan,
   job: JobContext,
   tools: DrawingTools | undefined,
+  /** The scenes whose earlier drawing the owner's words leave alone; any other is drawn. */
+  untouched: readonly string[] = [],
 ): Promise<StoryboardPlan> {
   const ctx = inPhase(job, "drawing");
   const script = input.script.sections.map((s) => s.text).join("\n");
@@ -314,7 +316,9 @@ export async function withDrawings(
         brandKit,
         words: guessedWords(words, scene.durationMs),
       };
-      const kept = keptFrom(input.drawn, drawnFrom(input, plan, i), shot);
+      const kept =
+        untouched.includes(scene.id) &&
+        keptFrom(input.drawn, drawnFrom(input, plan, i), shot);
       if (kept) {
         say({ scene: scene.id, drawn: true, kept: true, seconds: 0 });
         return { ...scene, props: { brief, instead: null, drawing: kept } };
