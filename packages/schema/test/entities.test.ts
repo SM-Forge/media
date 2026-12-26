@@ -278,6 +278,19 @@ describe("steps", () => {
 });
 
 describe("worker API (TRD §4.2)", () => {
+  test("a claimed job with models this worker does not know keeps the rest", () => {
+    const job = {
+      id: "j",
+      attempt: 1,
+      input: {},
+      kind: "style",
+      styleRunId: uuid(1),
+    };
+    const agents = structuredClone(DEFAULT_SETTINGS.agents);
+    expect(ClaimedJob.parse({ ...job, agents })).toEqual({ ...job, agents });
+    Object.assign(agents.script["claude-cli"], { model: "claude-next" });
+    expect(ClaimedJob.parse({ ...job, agents })).toEqual(job);
+  });
   test("job payload and claimed job", () => {
     expect(
       JobPayload.safeParse({ stepId: uuid(9), stepVersion: 2 }).success,

@@ -1,10 +1,11 @@
 import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import type {
-  ClaimedJob,
-  CompleteRequest,
-  FailRequest,
-  StepJobKind,
+import {
+  DEFAULT_AGENT_CHOICES,
+  type ClaimedJob,
+  type CompleteRequest,
+  type FailRequest,
+  type StepJobKind,
 } from "@media/schema";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -64,13 +65,15 @@ describe("Worker.runOnce", () => {
   });
 
   test("runs the handler in a private workdir, heartbeats, completes, and cleans up", async () => {
-    const { studio, calls } = fakeStudio(job());
+    const agents = DEFAULT_AGENT_CHOICES;
+    const { studio, calls } = fakeStudio({ ...job(), agents });
     let seen = "";
     const handlers: HandlerRegistry = {
       script: async (_job, ctx) => {
         seen = ctx.workdir;
         expect(statSync(ctx.workdir).mode & 0o777).toBe(0o700);
         expect(ctx.runtime).toBe("linux-cpu");
+        expect(ctx.agents).toEqual(agents);
         await new Promise((r) => setTimeout(r, 70));
         return { output: { ok: true }, assetIds: [] };
       },

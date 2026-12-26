@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgentChoices } from "./agent-choices.js";
 import { AssetKind, Id, Sha256 } from "./common.js";
 import { FailCause } from "./steps.js";
 
@@ -60,6 +61,12 @@ const claimed = {
   input: z.unknown(),
   /** On a retry, why the previous attempt failed, so the agent can do better (FR-SB-1). */
   lastFailure: z.string().max(4000).optional(),
+  /**
+   * The model and the effort of each kind of work, as the owner has them now
+   * (FR-PL-11). A model this worker does not know is dropped, not refused: a
+   * Studio and a worker are never updated at the same moment.
+   */
+  agents: AgentChoices.optional().catch(undefined),
 };
 
 export const ClaimedJob = z.union([

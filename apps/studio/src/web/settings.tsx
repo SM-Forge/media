@@ -2,6 +2,7 @@ import type { SystemInfo, WorkerStatus } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { Agents } from "./agent-choices.js";
 import { useApi } from "./api.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
@@ -241,6 +242,7 @@ export function SettingsPage() {
               </span>
             </Row>
           </Card>
+          <Agents choices={s.agents} />
           <Card title="Storage">
             {info.storage ? (
               <Storage storage={info.storage} days={s.ttlDays} />
@@ -269,7 +271,8 @@ export function SettingsPage() {
               <>
                 Claude and Codex write and plan, with your own subscriptions on
                 the worker. Each <Link to="/channels">channel</Link> says which
-                one goes first; the other takes over at a usage limit.
+                one goes first; the other takes over at a usage limit. Their
+                models are above.
               </>
             }
           />

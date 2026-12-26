@@ -51,6 +51,7 @@ export const CLAUDE_WEB_TOOLS = ["WebFetch", "WebSearch"] as const;
  * and the web tools, pre-approved because a print run cannot ask.
  */
 export function claudeArgs(task: AgentTask<unknown>): string[] {
+  const choice = task.choices?.["claude-cli"];
   const args = [
     "-p",
     "--output-format",
@@ -63,6 +64,7 @@ export function claudeArgs(task: AgentTask<unknown>): string[] {
     "--setting-sources",
     "project",
     "--no-session-persistence",
+    ...(choice ? ["--model", choice.model, "--effort", choice.effort] : []),
   ];
   const paths = [
     ...new Set([

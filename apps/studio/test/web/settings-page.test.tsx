@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import type { StudioStatus, SystemInfo } from "@media/schema";
+import {
+  DEFAULT_AGENT_CHOICES,
+  type StudioStatus,
+  type SystemInfo,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { runMigrations } from "../../src/db/migrate.js";
@@ -7,7 +11,16 @@ import { buildServer } from "../../src/index.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { themeChoice } from "../../src/web/theme.js";
 import { freshDatabase } from "../helpers/db.js";
-import { button, cleanup, click, render, text, until } from "./harness.js";
+import {
+  button,
+  cleanup,
+  click,
+  field,
+  render,
+  text,
+  type,
+  until,
+} from "./harness.js";
 
 // V12-08a: the Settings page says what is connected, stored and running.
 
@@ -95,4 +108,52 @@ test("the theme is chosen here", async () => {
   await click(button("As the Mac"));
   expect(themeChoice()).toBe("system");
   expect(text()).toContain("Appearance");
+});
+
+test("the model and the effort of each kind of work, per agent (FR-PL-11)", async () => {
+  const shown = (name: string) => field<HTMLSelectElement>(name)?.value;
+  const saved = async () => (await api.settings()).agents;
+  await render(api, "/settings");
+  await until(() => expect(shown("model-script")).toBe("claude-opus-5-6"));
+  expect(shown("effort-script")).toBe("high");
+  expect(button("Use the recommended ones")).toBeFalsy();
+
+  await type(field("model-drawing"), "claude-sonnet-5-6");
+  await until(() => expect(card("Models")).toContain("Recommended: Opus 5.6"));
+  await type(field("effort-drawing"), "high");
+  await until(async () =>
+    expect((await saved()).drawing["claude-cli"]).toEqual({
+      model: "claude-sonnet-5-6",
+      effort: "high",
+    }),
+  );
+
+  // For both agents: the next real videos are the comparison (#134).
+  expect(card("Models")).toMatch(/not\s+compared on real videos yet/);
+  await click(button("Codex"));
+  expect(card("Models")).toMatch(/not\s+compared on real videos yet/);
+  expect(shown("model-drawing")).toBe("gpt-6.3-astra");
+  await type(field("effort-trend_scan"), "medium");
+  await until(async () =>
+    expect((await saved()).trend_scan["codex-cli"].effort).toBe("medium"),
+  );
+
+  await until(() => expect(button("Use the recommended ones")).toBeTruthy());
+  await click(button("Use the recommended ones"));
+  await until(async () => expect(await saved()).toEqual(DEFAULT_AGENT_CHOICES));
+});
+
+test("a choice that could not be saved goes back, and says so", async () => {
+  await render(
+    { ...api, updateSettings: () => Promise.reject(new Error("no answer")) },
+    "/settings",
+  );
+  await until(() => expect(field("model-script")).toBeTruthy());
+  await type(field("model-script"), "claude-haiku-5-5");
+  await until(() =>
+    expect(document.body.textContent).toContain("The choice did not change"),
+  );
+  expect(field<HTMLSelectElement>("model-script").value).toBe(
+    "claude-opus-5-6",
+  );
 });

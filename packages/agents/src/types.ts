@@ -1,4 +1,4 @@
-import type { AgentId } from "@media/schema";
+import type { AgentChoice, AgentId } from "@media/schema";
 import type { z } from "zod";
 import type { AgentActivity } from "./activity.js";
 
@@ -21,6 +21,8 @@ export interface AgentTask<T> {
   /** The output MUST validate or the run fails. */
   outputSchema: z.ZodType<T>;
   timeoutMs: number;
+  /** For each agent, the model it runs and how hard it thinks (FR-PL-11). Without one, its CLI decides. */
+  choices?: Partial<Record<AgentId, AgentChoice>> | undefined;
   /** Aborted: the CLI is killed (the owner cancelled the job, FR-PL-10). */
   signal?: AbortSignal | undefined;
   /**

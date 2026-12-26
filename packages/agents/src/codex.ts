@@ -48,6 +48,7 @@ export function codexArgs(
   schemaFile: string,
   lastFile: string,
 ): string[] {
+  const choice = task.choices?.["codex-cli"];
   return [
     ...(task.web ? ["--search"] : []),
     "exec",
@@ -57,6 +58,7 @@ export function codexArgs(
     "--ephemeral",
     "--ignore-user-config",
     "--ignore-rules",
+    ...(choice ? ["--model", choice.model, "--effort", choice.effort] : []),
     // Never wait for a human: a command needing approval fails instead (non-interactive).
     "-c",
     'approval_policy="never"',

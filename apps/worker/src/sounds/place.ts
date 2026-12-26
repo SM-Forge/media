@@ -8,7 +8,7 @@ import {
   type SoundChoice,
   type Storyboard,
 } from "@media/schema";
-import { runAgent, type Runners } from "../agent.js";
+import { runAgent, type RunKind, type Runners } from "../agent.js";
 import type { JobContext } from "../handlers.js";
 import { choicePrompt, codeOf, momentsPrompt } from "../prompts/sounds.js";
 import type { Candidate, Cut, SoundLibrary } from "./library.js";
@@ -78,7 +78,7 @@ async function momentSounds(
   online?: OnlineTools,
 ): Promise<Wanted[]> {
   const ask = <T extends MomentsAnswer | ChoiceAnswer>(
-    kind: string,
+    kind: RunKind,
     prompt: string,
     outputSchema: Parameters<typeof runAgent<T>>[3]["outputSchema"],
   ) =>

@@ -5,27 +5,41 @@ import {
   type AgentTask,
   type AgentUsage,
 } from "@media/agents";
-import { SiteName, type AgentId, type JobProgress } from "@media/schema";
+import {
+  DEFAULT_AGENT_CHOICES,
+  SiteName,
+  type AgentChoice,
+  type AgentId,
+  type AgentWork,
+  type JobProgress,
+} from "@media/schema";
 import { JobFailure, type JobContext } from "./handlers.js";
 
 export type Runners = Partial<Record<AgentId, AgentRunner>>;
+
+/** What a run is for: a kind of work, and for the sounds which of its two runs. */
+export type RunKind = AgentWork | "sound choice";
+const workOf = (kind: RunKind): AgentWork =>
+  kind === "sound choice" ? "sounds" : kind;
 
 /**
  * Runs an agent task in the channel's fallback order (TRD §4.1) and returns
  * its validated output, or throws the JobFailure the Studio expects: a usage
  * limit pauses the step until `resetsAt`, anything else counts as a failed
- * attempt.
+ * attempt. The agent that runs gets the model and the effort the owner set for
+ * this kind of work (FR-PL-11).
  */
 export async function runAgent<T>(
   runners: Runners,
   order: readonly AgentId[],
   /** The job it runs for; the `style` command has none. */
-  ctx: Pick<JobContext, "signal" | "report"> | undefined,
-  task: AgentTask<T>,
+  ctx: Pick<JobContext, "signal" | "report" | "agents"> | undefined,
+  task: Omit<AgentTask<T>, "choices"> & { kind: RunKind },
 ): Promise<{ output: T; agent: AgentId }> {
   const watch = ctx && watchAgent(ctx.report);
   const result = await runWithFallback(order, runners, {
     ...task,
+    choices: (ctx?.agents ?? DEFAULT_AGENT_CHOICES)[workOf(task.kind)],
     signal: ctx?.signal,
     onAgent: watch?.onAgent,
     onActivity: watch?.onActivity,
@@ -46,6 +60,9 @@ export interface RunReport {
   agent: AgentId;
   ok: boolean;
   seconds: number;
+  /** What the run was asked for; absent when its CLI decided. */
+  model?: AgentChoice["model"];
+  effort?: AgentChoice["effort"];
   usage?: AgentUsage;
 }
 
@@ -64,6 +81,7 @@ export function measured(
         agent: result.agent,
         ok: result.ok,
         seconds: Math.round((Date.now() - started) / 1000),
+        ...task.choices?.[runner.id],
         ...(result.ok && result.usage && { usage: result.usage }),
       });
       return result;

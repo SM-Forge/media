@@ -1,15 +1,21 @@
 import type { AgentRunner, AgentTask } from "@media/agents";
-import type { JobProgress } from "@media/schema";
+import { DEFAULT_AGENT_CHOICES, type JobProgress } from "@media/schema";
 import { z } from "zod";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { QUIET_MS, runAgent } from "../src/agent.js";
+import {
+  measured,
+  QUIET_MS,
+  runAgent,
+  type RunKind,
+  type RunReport,
+} from "../src/agent.js";
 
 // FR-PL-10, V12-14: the Studio shows what the agent itself says it does.
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const task = {
-  kind: "research",
+  kind: "research" as RunKind,
   prompt: "",
   cwd: "/work",
   outputSchema: z.string(),
@@ -88,4 +94,57 @@ test("the agent that takes over starts from no page", async () => {
     agent: "codex-cli",
     tookOverFrom: "claude-cli",
   });
+});
+
+// FR-PL-11, V12-37: the model and the effort follow the kind of work.
+const signal = new AbortController().signal;
+
+test("each agent runs with its own model and effort for the work, also when it takes over", async () => {
+  const said: RunReport[] = [];
+  const mine = {
+    ...DEFAULT_AGENT_CHOICES,
+    sounds: {
+      ...DEFAULT_AGENT_CHOICES.sounds,
+      "codex-cli": { model: "gpt-6.2-sol", effort: "max" },
+    },
+  } as const;
+  const runners = measured(
+    {
+      "claude-cli": runner("claude-cli", () => "limit"),
+      "codex-cli": runner("codex-cli", () => "done"),
+    },
+    (r) => said.push(r),
+  );
+  const ctx = { signal, report: () => {}, agents: mine };
+  for (const kind of ["script", "sounds", "sound choice"] as const)
+    await runAgent(runners, ["claude-cli", "codex-cli"], ctx, {
+      ...task,
+      kind,
+    });
+  expect(said.map((r) => [r.kind, r.agent, r.model, r.effort])).toEqual([
+    ["script", "claude-cli", "claude-opus-5-6", "high"],
+    ["script", "codex-cli", "gpt-6.3-astra", "high"],
+    ["sounds", "claude-cli", "claude-haiku-5-5", "low"],
+    ["sounds", "codex-cli", "gpt-6.2-sol", "max"],
+    ["sound choice", "claude-cli", "claude-haiku-5-5", "low"],
+    ["sound choice", "codex-cli", "gpt-6.2-sol", "max"],
+  ]);
+});
+
+test("a run outside a job, or for an older Studio, takes the recommended ones", async () => {
+  const asked: unknown[] = [];
+  const claude: AgentRunner = {
+    id: "claude-cli",
+    run: async <T>(t: AgentTask<T>) => {
+      asked.push(t.choices?.["claude-cli"]);
+      return { ok: true, output: "" as T, agent: "claude-cli", durationMs: 1 };
+    },
+  };
+  for (const ctx of [undefined, { signal, report: () => {} }])
+    await runAgent({ "claude-cli": claude }, ["claude-cli"], ctx, {
+      ...task,
+      kind: "drawing",
+    });
+  const usual = { model: "claude-opus-5-6", effort: "medium" };
+  expect(asked).toEqual([usual, usual]);
 });
