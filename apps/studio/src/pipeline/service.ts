@@ -8,6 +8,7 @@ import {
   revisionComment,
   sameSpeaker,
   STEP_KINDS,
+  STEP_LABELS,
   STEP_OUTPUTS,
   voiceAgain,
   voiceIssues,
@@ -41,22 +42,24 @@ import {
 import {
   CANCELLED,
   ConflictError,
-  errorCode,
   NotFoundError,
+  reasonOf,
   RejectedError,
 } from "../errors.js";
-import type { Advanced, JobService } from "../jobs/service.js";
+import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
 import { versionFor } from "../voices/versions.js";
 import { keepDrawings } from "./drawings.js";
 import { keepSounds, samePreview } from "./sounds.js";
 import {
   INPUT_BUILDERS,
+  OldFormatError,
   type InputBuilder,
   type InputContext,
 } from "./inputs.js";
 import {
   findStep,
+  lockStep,
   markDownstreamStale,
   type StepRow,
   type Tx,
@@ -66,8 +69,7 @@ import {
 type After = { videoId: string } & Partial<Advanced>;
 
 /** What the repair pass did for a video, or why it could not. */
-export type Repair =
-  ({ videoId: string } & Advanced) | { videoId: string; problem: string };
+export type Repair = ({ videoId: string } & Advanced) | Standstill;
 
 const NOTHING: Advanced = { started: [], done: false };
 
@@ -410,14 +412,31 @@ export class PipelineService {
         .where(eq(step.videoId, videoId)),
     );
     const started: StepKind[] = [];
-    for (const row of steps)
-      if (needsJob(row.status) && (await this.jobs.restoreJob(tx, row)))
-        started.push(row.kind);
+    for (const row of steps) {
+      if (!needsJob(row.status)) continue;
+      if (row.status === "pending") {
+        const before = STEP_KINDS.slice(0, STEP_KINDS.indexOf(row.kind));
+        const ready = before.every((kind) =>
+          steps.some((s) => s.kind === kind && s.status === "approved"),
+        );
+        // An earlier step is still to be approved: this one follows it.
+        if (!ready) continue;
+        await this.renewInput(tx, row.id);
+      }
+      if (await this.jobs.restoreJob(tx, row)) started.push(row.kind);
+    }
     // `advance` decides; this only spares it a video that waits, as it reads every output.
     const at = currentStep(steps)?.status;
     if (at !== "approved" && at !== "stale") return { started, done: false };
     const next = await this.advance(tx, videoId);
     return { started: [...started, ...next.started], done: next.done };
+  }
+
+  /** A step that never started may be older than the steps now approved before it. */
+  private async renewInput(tx: Tx, stepId: string): Promise<void> {
+    const row = await lockStep(tx, stepId);
+    const input = withComment(await this.freshInput(tx, row), askedIn(row));
+    await tx.update(step).set({ input }).where(eq(step.id, row.id));
   }
 
   /** FR-PL-7: a version's output against the previous version's. */
@@ -578,18 +597,15 @@ function built(
   try {
     return build(context);
   } catch (error) {
-    if ((error as Error).name !== "ZodError") throw error;
+    if (!(error instanceof OldFormatError)) throw error;
+    const [next, old] = [kind, error.kind].map((k) =>
+      STEP_LABELS[k].toLowerCase(),
+    );
     throw new RejectedError(
-      `the ${kind} cannot be made: an earlier step is in the format of an older Studio. Make that one again first`,
+      `the ${next} cannot be made: the ${old} is in the format of an older Studio. Make the ${old} again first`,
     );
   }
 }
-
-/** What went wrong, for the log: a database error's own text holds the values of its query. */
-const reasonOf = (error: unknown): string =>
-  error instanceof RejectedError
-    ? error.message
-    : (errorCode(error) ?? (error as Error).name);
 
 /** Records what the owner did with a step, and marks its notifications read. */
 async function ownerDid(

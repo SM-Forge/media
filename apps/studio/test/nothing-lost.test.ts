@@ -19,16 +19,26 @@ import {
 } from "vitest";
 import { connect } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { channel, event, settings, step, video } from "../src/db/schema.js";
+import {
+  channel,
+  event,
+  libraryItem,
+  settings,
+  step,
+  video,
+} from "../src/db/schema.js";
 import { FAILED_QUEUE, JOB_QUEUE, JobQueue } from "../src/jobs/queue.js";
-import { JobService } from "../src/jobs/service.js";
+import { JobService, type Standstill } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";
 import { PipelineService } from "../src/pipeline/service.js";
+import { keepSounds } from "../src/pipeline/sounds.js";
+import { StandstillLog } from "../src/pipeline/standstill.js";
 import type { Tx } from "../src/pipeline/steps.js";
 import type { AssetService } from "../src/storage/assets.js";
 import { VideoService } from "../src/videos/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { placedSound } from "./helpers/sounds.js";
 
 // V12-49 (TRD §6): a step and its job are saved together, so a Studio that
 // stops at any point loses nothing and makes nothing twice; and the repair
@@ -66,6 +76,8 @@ async function start() {
   const jobs = new JobService(database.db, queue, assets);
   const told: PipelineEvent[] = [];
   jobs.onEvent((e) => told.push(e));
+  const stood: Standstill[] = [];
+  jobs.onStandstill((s) => stood.push(s));
   const pipeline = new PipelineService(database.db, jobs);
   await jobs.start();
   return {
@@ -74,6 +86,7 @@ async function start() {
     pipeline,
     videos: new VideoService(database.db, pipeline),
     told,
+    stood,
     stop: async () => {
       await queue.stop();
       await database.close();
@@ -522,7 +535,7 @@ describe("a next step that cannot be built", () => {
       {
         videoId,
         problem: expect.stringMatching(
-          /^the preview cannot be made: .* older Studio/,
+          /^the preview cannot be made: the storyboard is .* Make the storyboard again first$/,
         ),
       },
       // One video that cannot move does not hold the others.
@@ -530,27 +543,107 @@ describe("a next step that cannot be built", () => {
     ]);
   });
 
-  test("another error undoes the result, and the log gets no values", async () => {
+  test("any other error there keeps the result too, and the repair pass goes on from it", async () => {
     await db().update(settings).set({ globalAuto: true });
     const videoId = await create();
     const job = await claim();
-    studio.queue.send = async () => {
-      throw Object.assign(new Error("params: a secret"), { code: "57014" });
-    };
-    await expect(complete(job)).rejects.toThrow("a secret");
-    expect((await at(videoId, "research")).status).toBe("running");
-    const stuck = await seed({ research: "running" });
-    expect(await studio.pipeline.repair()).toEqual([
-      { videoId: stuck, problem: "57014" },
+    const send = studio.queue.send;
+    const refuse = (error: Error) =>
+      Object.assign(studio.queue, {
+        send: async () => {
+          throw error;
+        },
+      });
+    refuse(Object.assign(new Error("params: a secret"), { code: "57014" }));
+    expect(await complete(job)).toEqual({
+      status: "completed",
+      stepStatus: "approved",
+    });
+    // Only the start of the script is undone, and the log gets no values.
+    expect(await steps(videoId)).toEqual([
+      "topic@1:approved",
+      "research@1:approved",
     ]);
-    studio.queue.send = async () => {
-      throw new TypeError("a secret");
-    };
+    expect((await at(videoId, "research")).output).toEqual(brief);
+    expect(await statesOf(job.stepId)).toEqual(["completed"]);
+    expect(studio.stood).toEqual([{ videoId, problem: "57014" }]);
+    refuse(new TypeError("a secret"));
     expect(await studio.pipeline.repair()).toEqual([
-      { videoId: stuck, problem: "TypeError" },
+      { videoId, problem: "TypeError" },
     ]);
+    Object.assign(studio.queue, { send });
+    expect(await studio.pipeline.repair()).toEqual([
+      { videoId, started: ["script"], done: false },
+    ]);
+    expect((await claim()).kind).toBe("script");
+  });
+
+  test("a final is kept while another video adds the same new sound", async () => {
+    await db().update(settings).set({ globalAuto: true });
+    const preview = {
+      storyboardStepVersion: 1,
+      voiceStepVersion: 1,
+      sounds: [placedSound("m1", ["cc0-shared"])],
+    };
+    const videoId = await seed(upTo("final", "running"));
+    await db()
+      .update(step)
+      .set({ output: preview })
+      .where(and(eq(step.videoId, videoId), eq(step.kind, "preview")));
+    const { id } = await at(videoId, "final");
+    await studio.queue.send({ stepId: id, stepVersion: 1 }, "final");
+    const job = await claim();
+    let done: Promise<unknown> | undefined;
+    await db().transaction(async (tx) => {
+      await keepSounds(
+        tx,
+        { id: videoId, channelId, title: "The other video" },
+        { preview: { version: 1, output: preview } },
+      );
+      done = complete(job);
+      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
+    });
+    expect(await done).toMatchObject({ stepStatus: "approved" });
+    expect(studio.stood).toEqual([]);
+    expect((await at(videoId, "publish_pack")).status).toBe("running");
+    const kept = await db()
+      .select()
+      .from(libraryItem)
+      .where(eq(libraryItem.key, "cc0-shared"));
+    expect(kept).toHaveLength(1);
+  });
+
+  test("the log says a lasting problem once, and again when it changes or comes back", () => {
+    const lines: unknown[] = [];
+    const log = new StandstillLog((fields, msg) => lines.push([msg, fields]));
+    const still = { videoId: "a", problem: "57014" };
+    const said = "the video's next step did not start";
+    log.stands(still);
+    log.pass([still]);
+    log.pass([still]);
+    expect(lines).toEqual([[said, still]]);
+    log.pass([{ ...still, problem: "TypeError" }]);
+    expect(lines).toHaveLength(2);
+    const repaired = {
+      videoId: "a",
+      started: ["script" as const],
+      done: false,
+    };
+    log.pass([repaired]);
+    expect(lines.at(-1)).toEqual(["video repaired", repaired]);
+    log.pass([still]);
+    expect(lines).toHaveLength(4);
   });
 });
+
+/** How many connections wait for a lock. */
+const waiting = async () =>
+  (
+    await db().execute(
+      sql`SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    )
+  ).rows.length;
 
 /** The outputs of approved steps, good enough to build the next one from. */
 const outputs = (kind: StepKind) =>
@@ -626,6 +719,34 @@ describe("the repair pass starts again what was left behind", () => {
       expect(await jobsOf()).toHaveLength(1);
     },
   );
+
+  test("a pending step is built from the steps approved now, once they all are", async () => {
+    const videoId = await seed({ research: "approved", script: "pending" });
+    const { id } = await at(videoId, "script");
+    // The brief it was built from, and what the owner had asked for.
+    const old = { brief: "an older one", comment: "Shorter." };
+    await db().update(step).set({ input: old }).where(eq(step.id, id));
+    const [newer] = await db()
+      .insert(step)
+      .values({
+        videoId,
+        kind: "research",
+        version: 2,
+        status: "waiting_owner",
+        output: brief,
+      })
+      .returning();
+    expect(await studio.pipeline.repair()).toEqual([]);
+    expect((await at(videoId, "script")).status).toBe("pending");
+    await studio.pipeline.gate(newer!.id, { action: "approve" });
+    expect(await studio.pipeline.repair()).toEqual([
+      { videoId, started: ["script"], done: false },
+    ]);
+    expect((await at(videoId, "script")).input).toMatchObject({
+      brief,
+      comment: "Shorter.",
+    });
+  });
 
   test.each(["completed", "cancelled", "failed"])(
     "a running step whose only job is %s",
@@ -894,18 +1015,7 @@ describe("one lock order: the video, then the step (never as in #245)", () => {
         .where(eq(video.id, videoId))
         .for("update");
       done = Promise.resolve(change({ id, videoId }, jobId));
-      await expect
-        .poll(
-          async () =>
-            (
-              await db().execute(
-                sql`SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-              )
-            ).rows.length,
-          { timeout: 5_000 },
-        )
-        .toBe(1);
+      await expect.poll(waiting, { timeout: 5_000 }).toBe(1);
       // It waits for the video and holds no step: whoever has the video can go on.
       await tx
         .select({ id: step.id })

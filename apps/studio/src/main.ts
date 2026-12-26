@@ -15,6 +15,7 @@ import {
   testMessage,
 } from "./notify/notifications.js";
 import { PipelineService } from "./pipeline/service.js";
+import { StandstillLog } from "./pipeline/standstill.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
@@ -170,18 +171,11 @@ if (process.argv[2] === "storage-setup") {
   );
   const pipeline =
     database && jobs ? new PipelineService(database.db, jobs) : undefined;
+  const standstills = new StandstillLog(log.warn);
+  jobs?.onStandstill((found) => standstills.stands(found));
   await jobs?.start();
   if (queue && pipeline) {
-    const repair = async () => {
-      for (const found of await pipeline.repair())
-        console.log(
-          JSON.stringify({
-            level: 40,
-            msg: "problem" in found ? "video not repaired" : "video repaired",
-            ...found,
-          }),
-        );
-    };
+    const repair = async () => standstills.pass(await pipeline.repair());
     await repair();
     await queue.schedule("pipeline-repair", REPAIR_CRON, repair);
   }

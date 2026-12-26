@@ -41,3 +41,9 @@ export function errorCode(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** What went wrong, for the log: a database error's own text holds the values of its query. */
+export const reasonOf = (error: unknown): string =>
+  error instanceof RejectedError
+    ? error.message
+    : (errorCode(error) ?? (error as Error).name);

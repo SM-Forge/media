@@ -25,7 +25,7 @@ import {
   workerSeen,
 } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
-import { NotFoundError, RejectedError } from "../errors.js";
+import { NotFoundError, reasonOf, RejectedError } from "../errors.js";
 import type { AssetOwner, AssetService } from "../storage/assets.js";
 import { channel, step, video } from "../db/schema.js";
 import {
@@ -84,6 +84,12 @@ export interface Advanced {
   done: boolean;
 }
 
+/** A video that stands still, and why its next step could not start. */
+export interface Standstill {
+  videoId: string;
+  problem: string;
+}
+
 /** Enough of a step to send its job. */
 type JobStep = Pick<StepRow, "id" | "videoId" | "kind" | "version" | "status">;
 
@@ -118,6 +124,7 @@ export class JobService {
   private approved:
     ((tx: Tx, videoId: string) => Promise<Pick<Advanced, "done">>) | undefined;
   private listeners: PipelineListener[] = [];
+  private stoodStill: ((found: Standstill) => void) | undefined;
 
   constructor(
     private readonly db: Db,
@@ -139,6 +146,11 @@ export class JobService {
   /** Pipeline events for the owner (FR-NT-1): gates, done videos, final failures, usage limits. */
   onEvent(listener: PipelineListener): void {
     this.listeners.push(listener);
+  }
+
+  /** A result was kept, but its video's next step did not start: for the log. */
+  onStandstill(listener: (found: Standstill) => void): void {
+    this.stoodStill = listener;
   }
 
   /** Tells every listener; a listener never throws into the pipeline. */
@@ -273,10 +285,11 @@ export class JobService {
       return accepted;
     });
     if (result.status === "ignored") return result;
-    const { stepStatus, videoId, kind, done } = result;
+    const { stepStatus, videoId, kind, done, problem } = result;
     if (stepStatus === "waiting_owner")
       this.emit({ type: "gate", videoId, kind });
     if (done) this.emit({ type: "done", videoId });
+    if (problem) this.stoodStill?.({ videoId, problem });
     return { status: "completed", stepStatus };
   }
 
@@ -326,24 +339,30 @@ export class JobService {
       stepStatus: next.to,
       videoId: row.videoId,
       kind: row.kind,
-      done: next.to === "approved" && (await this.moveOn(tx, row.videoId)),
+      ...(next.to === "approved"
+        ? await this.moveOn(tx, row.videoId)
+        : { done: false }),
     } as const;
   }
 
   /**
-   * True when the video is done. A next step that cannot be built from what is
-   * approved is for the owner to settle: this result is good, so it stays, and
-   * the worker does not make it again.
+   * Starts the next step, or finds the video done. Whatever goes wrong there,
+   * this result is good: only the start is undone, and the repair pass tries it
+   * again, so the worker never makes the result twice. When the connection is
+   * gone nothing can be kept: the caller's next write then fails, and with it
+   * the whole transaction.
    */
-  private async moveOn(tx: Tx, videoId: string): Promise<boolean> {
+  private async moveOn(
+    tx: Tx,
+    videoId: string,
+  ): Promise<{ done: boolean; problem?: string }> {
     try {
       const moved = await tx.transaction(async (inner) =>
         this.approved?.(inner, videoId),
       );
-      return moved?.done ?? false;
+      return { done: moved?.done ?? false };
     } catch (error) {
-      if (error instanceof RejectedError) return false;
-      throw error;
+      return { done: false, problem: reasonOf(error) };
     }
   }
 
