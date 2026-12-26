@@ -18,6 +18,7 @@ import { eq } from "drizzle-orm";
 import { recordEvent, type NewEvent } from "../activity/events.js";
 import {
   endRun,
+  resumesAt,
   runSeen,
   startRun,
   workerId,
@@ -37,10 +38,12 @@ import { currentAgents } from "../settings.js";
 import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
 import { inputAtStart } from "../pipeline/recent.js";
 import {
+  findStep,
   lockStep,
   markDownstreamStale,
   modeFor,
   type StepRow,
+  type Tx,
 } from "../pipeline/steps.js";
 import type {
   PipelineEvent,
@@ -75,6 +78,15 @@ type Applied =
     }
   | { status: "ignored" };
 
+/** What moving a video on did: the steps it started, or that the video is done. */
+export interface Advanced {
+  started: StepRow["kind"][];
+  done: boolean;
+}
+
+/** Enough of a step to send its job. */
+type JobStep = Pick<StepRow, "id" | "videoId" | "kind" | "version" | "status">;
+
 export interface ClaimOptions {
   /** TRD §4.2: long-poll for up to 30 s. */
   waitMs: number;
@@ -96,12 +108,15 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 /**
  * The worker side of the pipeline (TRD §4.2): queue a step, hand jobs out,
  * take results back. Every state change goes through the domain state machine
- * inside one transaction that locks the step row, so a job is idempotent on
- * (stepId, stepVersion): anything for an older version, or a step that has
- * already moved on, is ignored.
+ * inside one transaction that locks the video and the step, so a job is
+ * idempotent on (stepId, stepVersion): anything for an older version, or a
+ * step that has already moved on, is ignored. What the change does to the queue
+ * is in the same transaction, so a stop at any point leaves both or neither
+ * (TRD §6). The owner is told once it has committed.
  */
 export class JobService {
-  private approved: ((videoId: string) => Promise<void>) | undefined;
+  private approved:
+    ((tx: Tx, videoId: string) => Promise<Pick<Advanced, "done">>) | undefined;
   private listeners: PipelineListener[] = [];
 
   constructor(
@@ -116,9 +131,9 @@ export class JobService {
     private readonly styles?: StyleService,
   ) {}
 
-  /** Called after a job's result is approved with no gate (auto mode), to move the video on. */
-  onApproved(listener: (videoId: string) => Promise<void>): void {
-    this.approved = listener;
+  /** Moves the video on, in the transaction that approves a job's result with no gate (auto mode). */
+  onApproved(moveOn: NonNullable<JobService["approved"]>): void {
+    this.approved = moveOn;
   }
 
   /** Pipeline events for the owner (FR-NT-1): gates, done videos, final failures, usage limits. */
@@ -142,21 +157,51 @@ export class JobService {
     await this.queue.onFailed((payload) => this.retriesExhausted(payload));
   }
 
-  /** pending → running, and a job in the queue. */
+  /** `startStep` on its own. */
   async enqueueStep(stepId: string): Promise<void> {
-    const { kind, ...payload } = await this.db.transaction(async (tx) => {
-      const row = await lockStep(tx, stepId);
-      if (!hasJob(row.kind))
-        throw new RejectedError(`step kind ${row.kind} has no job`);
-      const next = transition(row.status, { type: "queued" });
-      await tx.update(step).set({ status: next.to }).where(eq(step.id, row.id));
-      return {
-        kind: StepJobKind.parse(row.kind),
-        stepId: row.id,
-        stepVersion: row.version,
-      };
-    });
-    await this.queue.send(payload, kind);
+    await this.db.transaction((tx) => this.startStep(tx, stepId));
+  }
+
+  /** pending → running, and a job in the queue, with what the caller's transaction does. */
+  async startStep(tx: Tx, stepId: string): Promise<void> {
+    const row = await lockStep(tx, stepId);
+    if (!hasJob(row.kind))
+      throw new RejectedError(`step kind ${row.kind} has no job`);
+    const next = transition(row.status, { type: "queued" });
+    await tx.update(step).set({ status: next.to }).where(eq(step.id, row.id));
+    await this.sendStep(tx, row);
+  }
+
+  /**
+   * Sends the job of a step that should have one and has none; false when it
+   * has. The caller has locked the video, so nothing else sends it meanwhile.
+   */
+  async restoreJob(tx: Tx, row: JobStep): Promise<boolean> {
+    const payload = { stepId: row.id, stepVersion: row.version };
+    if (await this.queue.holds(payload, tx)) return false;
+    if (row.status === "pending") {
+      await this.startStep(tx, row.id);
+      return true;
+    }
+    await endRun(tx, { stepId: row.id });
+    const retryAt =
+      row.status === "paused_usage_limit"
+        ? await resumesAt(tx, row.videoId, row)
+        : null;
+    await this.sendStep(tx, row, retryAt ? new Date(retryAt) : undefined);
+    return true;
+  }
+
+  private async sendStep(
+    tx: Tx,
+    row: Pick<JobStep, "id" | "kind" | "version">,
+    startAfter?: Date,
+  ): Promise<void> {
+    await this.queue.send(
+      { stepId: row.id, stepVersion: row.version },
+      StepJobKind.parse(row.kind),
+      { startAfter, tx },
+    );
   }
 
   /** Waits up to `waitMs` for a job whose step is still current. */
@@ -202,9 +247,9 @@ export class JobService {
     return active;
   }
 
-  /** The worker stops at its next heartbeat; the caller has already settled the step or the scan. */
-  async stop(jobId: string): Promise<void> {
-    await this.queue.cancel(jobId);
+  /** The worker stops at its next heartbeat; the caller settles the step in the same transaction. */
+  async stop(tx: Tx, jobId: string): Promise<void> {
+    await this.queue.cancel(jobId, tx);
   }
 
   async complete(jobId: string, body: unknown): Promise<CompleteResult> {
@@ -223,53 +268,83 @@ export class JobService {
       return this.completeTake(jobId, payload.takeId, request.data);
     const { stepId, stepVersion } = payload;
     const result = await this.db.transaction(async (tx) => {
-      const row = await lockStep(tx, stepId);
-      const run = await endRun(tx, { stepId });
-      if (row.version !== stepVersion || row.status !== "running")
-        return { status: "ignored" } as const;
-      const output = jobOutputSchema(row.kind, row.input).safeParse(
-        request.data.output,
-      );
-      if (!output.success)
-        throw new RejectedError(
-          `output does not match the ${row.kind} schema`,
-          output.error.issues,
-        );
-      const foreign = outputAssetIds(output.data).filter(
-        (id) => !request.data.assetIds.includes(id),
-      );
-      if (foreign.length > 0)
-        throw new RejectedError(
-          `the output names assets the job did not upload: ${foreign.join(", ")}`,
-        );
-      const mode = await modeFor(tx, row);
-      const next = transition(row.status, { type: "completed", mode });
-      await tx
-        .update(step)
-        .set({ status: next.to, output: output.data, failure: null })
-        .where(eq(step.id, row.id));
-      if (next.staleDownstream) await markDownstreamStale(tx, row);
-      const agent = run?.agent;
-      await recordEvent(tx, {
-        ...of(row),
-        agent,
-        ...(next.to === "approved"
-          ? { type: "step_auto_approved", actor: "system" }
-          : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
-      });
-      return {
-        status: "completed",
-        stepStatus: next.to,
-        videoId: row.videoId,
-        kind: row.kind,
-      } as const;
+      const accepted = await this.accept(tx, stepId, stepVersion, request.data);
+      await this.queue.complete(jobId, tx);
+      return accepted;
     });
-    await this.queue.complete(jobId);
     if (result.status === "ignored") return result;
-    if (result.stepStatus === "waiting_owner")
-      this.emit({ type: "gate", videoId: result.videoId, kind: result.kind });
-    if (result.stepStatus === "approved") await this.approved?.(result.videoId);
-    return { status: "completed", stepStatus: result.stepStatus };
+    const { stepStatus, videoId, kind, done } = result;
+    if (stepStatus === "waiting_owner")
+      this.emit({ type: "gate", videoId, kind });
+    if (done) this.emit({ type: "done", videoId });
+    return { status: "completed", stepStatus };
+  }
+
+  /** Saves a step's result and, when no gate holds it, moves its video on. */
+  private async accept(
+    tx: Tx,
+    stepId: string,
+    stepVersion: number,
+    request: CompleteRequest,
+  ) {
+    const row = await lockStep(tx, stepId);
+    const run = await endRun(tx, { stepId });
+    if (row.version !== stepVersion || row.status !== "running")
+      return { status: "ignored" } as const;
+    const output = jobOutputSchema(row.kind, row.input).safeParse(
+      request.output,
+    );
+    if (!output.success)
+      throw new RejectedError(
+        `output does not match the ${row.kind} schema`,
+        output.error.issues,
+      );
+    const foreign = outputAssetIds(output.data).filter(
+      (id) => !request.assetIds.includes(id),
+    );
+    if (foreign.length > 0)
+      throw new RejectedError(
+        `the output names assets the job did not upload: ${foreign.join(", ")}`,
+      );
+    const mode = await modeFor(tx, row);
+    const next = transition(row.status, { type: "completed", mode });
+    await tx
+      .update(step)
+      .set({ status: next.to, output: output.data, failure: null })
+      .where(eq(step.id, row.id));
+    if (next.staleDownstream) await markDownstreamStale(tx, row);
+    const agent = run?.agent;
+    await recordEvent(tx, {
+      ...of(row),
+      agent,
+      ...(next.to === "approved"
+        ? { type: "step_auto_approved", actor: "system" }
+        : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
+    });
+    return {
+      status: "completed",
+      stepStatus: next.to,
+      videoId: row.videoId,
+      kind: row.kind,
+      done: next.to === "approved" && (await this.moveOn(tx, row.videoId)),
+    } as const;
+  }
+
+  /**
+   * True when the video is done. A next step that cannot be built from what is
+   * approved is for the owner to settle: this result is good, so it stays, and
+   * the worker does not make it again.
+   */
+  private async moveOn(tx: Tx, videoId: string): Promise<boolean> {
+    try {
+      const moved = await tx.transaction(async (inner) =>
+        this.approved?.(inner, videoId),
+      );
+      return moved?.done ?? false;
+    } catch (error) {
+      if (error instanceof RejectedError) return false;
+      throw error;
+    }
   }
 
   async fail(jobId: string, body: unknown): Promise<FailResult> {
@@ -306,21 +381,23 @@ export class JobService {
         { type: "usage_limited" },
         failure,
         () => ({ type: "usage_limit", actor: "worker", data: { retryAt } }),
+        async (tx, paused) => {
+          await this.queue.complete(jobId, tx);
+          if (paused.status === "recorded")
+            await this.sendStep(
+              tx,
+              { id: stepId, kind: paused.kind, version: stepVersion },
+              new Date(retryAt!),
+            );
+        },
       );
-      await this.queue.complete(jobId);
-      if (result.status === "recorded") {
-        await this.queue.send(
-          { stepId, stepVersion },
-          StepJobKind.parse(result.kind),
-          new Date(retryAt!),
-        );
+      if (result.status === "recorded")
         this.emit({
           type: "usage_limit",
           videoId: result.videoId,
           kind: result.kind,
           retryAt: retryAt!,
         });
-      }
       return recorded(result);
     }
     const attempt = job.retryCount + 1;
@@ -337,16 +414,20 @@ export class JobService {
         agent,
         data: { reason, attempt, cause },
       }),
+      (tx) => this.failJob(jobId, failure, tx),
     );
-    await this.failJob(jobId, failure);
     this.failedForGood(result, reason, cause);
     return recorded(result);
   }
 
   /** pg-boss re-queues with backoff while retries remain (same limit as the domain); a lasting failure ends the job. */
-  private async failJob(jobId: string, failure: StepFailure): Promise<void> {
-    if (failure.cause) await this.queue.complete(jobId);
-    else await this.queue.fail(jobId, failure);
+  private async failJob(
+    jobId: string,
+    failure: StepFailure,
+    tx?: Tx,
+  ): Promise<void> {
+    if (failure.cause) await this.queue.complete(jobId, tx);
+    else await this.queue.fail(jobId, failure, tx);
   }
 
   /** A job used up its retries without a worker reporting it (missed heartbeats). */
@@ -374,6 +455,8 @@ export class JobService {
         actor: "system",
         data: { reason: EXPIRED.reason },
       }),
+      // pg-boss ends this job itself; reported twice, the second time is ignored.
+      async () => undefined,
     );
     this.failedForGood(result, "timeout");
   }
@@ -394,18 +477,20 @@ export class JobService {
       });
   }
 
+  /** Records how an attempt ended, and `settle`s its job in the same transaction. */
   private async apply(
     stepId: string,
     stepVersion: number,
     event: StepEvent,
     failure: StepFailure,
     news: (agent: AgentId | null | undefined) => NewEvent,
+    settle: (tx: Tx, result: Applied) => Promise<void>,
   ): Promise<Applied> {
-    return this.db.transaction(async (tx) => {
+    const record = async (tx: Tx): Promise<Applied> => {
       const row = await lockStep(tx, stepId);
       const run = await endRun(tx, { stepId });
       if (row.version !== stepVersion || row.status !== "running")
-        return { status: "ignored" } as const;
+        return { status: "ignored" };
       const next = transition(row.status, event);
       await tx
         .update(step)
@@ -417,7 +502,12 @@ export class JobService {
         stepStatus: next.to,
         videoId: row.videoId,
         kind: row.kind,
-      } as const;
+      };
+    };
+    return this.db.transaction(async (tx) => {
+      const result = await record(tx);
+      await settle(tx, result);
+      return result;
     });
   }
 
@@ -469,7 +559,7 @@ export class JobService {
         await this.queue.send(
           job.data,
           "scanId" in job.data ? "trend_scan" : "style",
-          new Date(request.retryAt!),
+          { startAfter: new Date(request.retryAt!) },
         );
       return result;
     }
@@ -559,11 +649,7 @@ export class JobService {
     by: string,
   ): Promise<ClaimedJob | undefined> {
     return this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(step)
-        .where(eq(step.id, payload.stepId))
-        .for("update");
+      const row = await findStep(tx, payload.stepId);
       if (!row || row.version !== payload.stepVersion) return undefined;
       if (row.status === "paused_usage_limit") {
         const next = transition(row.status, { type: "usage_reset" });

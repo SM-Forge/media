@@ -509,7 +509,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
       .update(step)
       .set({ status: "stale", stale: true })
       .where(eq(step.id, s1.id));
-    await pipeline.advance(videoId);
+    await db().transaction((tx) => pipeline.advance(tx, videoId));
     const scripts = (await detail(videoId)).steps.filter(
       (x) => x.kind === "script",
     );
@@ -611,10 +611,10 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
   test("once the publish pack is approved the video is done; a finished video does not move", async () => {
     const pipeline = new PipelineService(db(), jobs);
     const videoId = await approvedUpTo("publish_pack");
-    await pipeline.advance(videoId);
+    await db().transaction((tx) => pipeline.advance(tx, videoId));
     expect((await detail(videoId)).status).toBe("done");
-    await pipeline.advance(videoId);
-    await pipeline.advance(randomUUID());
+    await db().transaction((tx) => pipeline.advance(tx, videoId));
+    await db().transaction((tx) => pipeline.advance(tx, randomUUID()));
     expect(
       await db()
         .select()

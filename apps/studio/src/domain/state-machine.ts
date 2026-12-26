@@ -54,6 +54,12 @@ export class InvalidTransitionError extends Error {
   }
 }
 
+/** Whether a step in this status has a job, now or for later. */
+export const needsJob = (status: StepStatus): boolean =>
+  status === "pending" ||
+  status === "running" ||
+  status === "paused_usage_limit";
+
 const gate = (mode: Mode): Transition =>
   mode === "auto"
     ? { to: "approved", staleDownstream: true }

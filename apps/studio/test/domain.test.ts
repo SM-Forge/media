@@ -13,6 +13,7 @@ import {
   downstreamOf,
   hasJob,
   jobPriority,
+  needsJob,
   nextStep,
   retryDecision,
   transition,
@@ -217,6 +218,14 @@ describe("step state machine (TRD §6), every status × event", () => {
         }
       });
     }
+});
+
+test("a step has a job from its start to its result (V12-49)", () => {
+  expect(StepStatus.options.filter(needsJob).sort()).toEqual([
+    "paused_usage_limit",
+    "pending",
+    "running",
+  ]);
 });
 
 describe("FR-UI-3 the step a video is at", () => {

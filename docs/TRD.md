@@ -153,6 +153,9 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 - A step job is idempotent on `(stepId, stepVersion)`. A duplicate `complete`
   is a no-op.
+- `complete` and `fail` of a step change the step, end or repeat its job, and
+  send the next one in one transaction (§6). An error answer means that nothing
+  changed: the job is still the worker's.
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
   no assets. Retries and usage-limit pauses work as for steps (§6).
@@ -566,6 +569,31 @@ Every scene exports:
   exhaustively.
 - Retries: 2 automatic retries with exponential backoff, then `failed`. A
   cancelled job is not retried; the owner's retry starts a new version.
+- **A step and its job are saved together (V12-49).** What changes a step also
+  sends, ends or cancels its job, in one transaction (pg-boss writes through the
+  Studio's own, `fromDrizzle`). The next step starts in the transaction that
+  approves the one before it, by the owner or in auto mode, and `research` in
+  the one that creates the video. So a stop at any point leaves all of a change
+  or none of it. Telegram messages go out after the commit; a stop right there
+  loses the message, never the event in the notification centre.
+- **One lock order:** the video, then its steps, then what the library keeps
+  (sounds by key), then the queue. Whatever changes a step locks its video first
+  (`findStep`), so two changes of one video come one after the other and never
+  wait for each other.
+- A next step that cannot be built from the approved ones (an older format)
+  refuses the owner's approval with the reason. A worker's result stays approved
+  all the same, as making it again would not help; the repair pass then logs the
+  reason.
+- **The repair pass** (`PipelineService.repair`) runs at the Studio's start and
+  every 5 minutes, for what an older Studio or a lost job left behind. In each
+  video in progress it sends the job of a `pending`, `running` or
+  `paused_usage_limit` step that has none (a pause at its `retryAt`), and starts
+  the next step where the video stands at an approved or a stale one. A job that
+  waits, is with a worker, waits for a retry, or used up its retries and is not
+  noted yet (`media-jobs-failed`) counts as one. It leaves alone the gates, the
+  failed and cancelled steps, and archived and sample channels. It looks at one
+  video at a time, with the video locked, and passes by one that is locked: two
+  passes start nothing twice. Each repair is a line in the log.
 - The input of a retry or a `regenerate` is built anew, from the video and the
   channel as they are now and the same approved steps (V12-34). A retry keeps
   the `comment` of the version before.

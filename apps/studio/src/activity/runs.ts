@@ -281,8 +281,8 @@ export async function studioStatus(
 }
 
 /** When a paused step comes back: the usage-limit event says it. */
-async function resumesAt(
-  db: Db,
+export async function resumesAt(
+  db: Db | Tx,
   videoId: string,
   s: { kind: (typeof step.$inferSelect)["kind"]; version: number },
 ): Promise<string | null> {

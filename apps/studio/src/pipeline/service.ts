@@ -26,10 +26,13 @@ import { endRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import { channel, step, video, videoComment } from "../db/schema.js";
 import {
+  currentStep,
   hasJob,
   isEditable,
   InvalidTransitionError,
+  latestSteps,
   lineDiff,
+  needsJob,
   outputText,
   transition,
   type StepEvent,
@@ -38,10 +41,11 @@ import {
 import {
   CANCELLED,
   ConflictError,
+  errorCode,
   NotFoundError,
   RejectedError,
 } from "../errors.js";
-import type { JobService } from "../jobs/service.js";
+import type { Advanced, JobService } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
 import { versionFor } from "../voices/versions.js";
 import { keepDrawings } from "./drawings.js";
@@ -51,26 +55,29 @@ import {
   type InputBuilder,
   type InputContext,
 } from "./inputs.js";
-import { markDownstreamStale, type StepRow, type Tx } from "./steps.js";
+import {
+  findStep,
+  markDownstreamStale,
+  type StepRow,
+  type Tx,
+} from "./steps.js";
 
-/** What to do once the transaction has committed. */
-interface After {
-  videoId: string;
-  enqueue?: string;
-  advance?: true;
-  /** The job a worker runs for a cancelled step. */
-  stop?: string | undefined;
-}
+/** The video a change was about, to tell the owner once it has committed. */
+type After = { videoId: string } & Partial<Advanced>;
+
+/** What the repair pass did for a video, or why it could not. */
+export type Repair =
+  ({ videoId: string } & Advanced) | { videoId: string; problem: string };
+
+const NOTHING: Advanced = { started: [], done: false };
 
 /**
  * The owner's side of the pipeline: gate actions (PRD FR-PL-3), retries of
  * failed steps (TRD §6), and moving a video on to its next step once a step
  * is approved (FR-PL-1, FR-PL-6). Every change goes through the domain state
- * machine inside one transaction that locks the step and its video.
+ * machine inside one transaction that locks the video and its step, and that
+ * also sends or cancels the jobs it is about (TRD §6).
  */
-/** What `advance` did: queued a job, or finished the video. */
-type Advanced = { stepId: string } | { done: true } | undefined;
-
 export class PipelineService {
   constructor(
     private readonly db: Db,
@@ -79,12 +86,12 @@ export class PipelineService {
       Record<StepKind, InputBuilder>
     > = INPUT_BUILDERS,
   ) {
-    jobs.onApproved((videoId) => this.advance(videoId));
+    jobs.onApproved((tx, videoId) => this.advance(tx, videoId));
   }
 
   /** Applies a gate action to the latest version of a step; returns its video's id. */
   async gate(stepId: string, action: GateAction): Promise<string> {
-    const after = await this.db.transaction(async (tx) => {
+    const after = await this.db.transaction(async (tx): Promise<After> => {
       const row = await this.current(tx, stepId);
       const next = apply(row, { type: action.action });
       const done: After = { videoId: row.videoId };
@@ -98,7 +105,7 @@ export class PipelineService {
             .where(eq(step.id, row.id));
           await markDownstreamStale(tx, row);
           await record("step_approved");
-          return { ...done, advance: true } as const;
+          return { ...done, ...(await this.advance(tx, row.videoId)) };
         case "edit": {
           // FR-PL-3: the edit is saved as a new, approved version.
           if (!isEditable(row.kind))
@@ -128,7 +135,7 @@ export class PipelineService {
             .returning();
           await markDownstreamStale(tx, edited!);
           await record("step_edited", edited!.version);
-          return { ...done, advance: true } as const;
+          return { ...done, ...(await this.advance(tx, row.videoId)) };
         }
         case "regenerate": {
           if (!hasJob(row.kind))
@@ -153,7 +160,8 @@ export class PipelineService {
             ),
           );
           await record("step_regenerated", row.version + 1);
-          return { ...done, enqueue: id };
+          await this.jobs.startStep(tx, id);
+          return done;
         }
         case "reject":
           await tx
@@ -179,9 +187,9 @@ export class PipelineService {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId);
       apply(row, { type: "retry" });
-      const id = await this.startAgain(tx, row);
+      await this.startAgain(tx, row);
       await ownerDid(tx, { ...row, version: row.version + 1 }, "step_retried");
-      return { videoId: row.videoId, enqueue: id };
+      return row;
     });
     return this.finish(after);
   }
@@ -194,9 +202,9 @@ export class PipelineService {
   async cancel(stepId: string): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId);
-      const stop = await stopJob(tx, row);
+      await this.stopJob(tx, row);
       await ownerDid(tx, row, "step_cancelled");
-      return { videoId: row.videoId, stop };
+      return row;
     });
     return this.finish(after);
   }
@@ -245,12 +253,10 @@ export class PipelineService {
     videoId: string,
     choice: VideoVoiceChoice | null,
   ): Promise<void> {
-    const after = await this.db.transaction(async (tx): Promise<After> => {
+    await this.db.transaction(async (tx) => {
+      const { v, c } = await this.open(tx, videoId);
       const known = await latestVoice(tx, videoId);
       const row = known && (await this.current(tx, known.id));
-      const { v, c } = await this.open(tx, videoId);
-      if (!known && (await latestVoice(tx, videoId)))
-        throw new ConflictError("the voice has just started: try again");
       const chosen = choice && (await chosenVoice(tx, choice, c.language));
       const config = chosen?.config ?? null;
       const versionId = chosen?.versionId ?? null;
@@ -271,93 +277,147 @@ export class PipelineService {
       }
       const spoken = VoiceInput.safeParse(row?.input).data?.voice;
       const active = row?.status === "pending" || row?.status === "running";
-      if (!active || (spoken && sameSpeaker(spoken, voice, c.language)))
-        return { videoId };
+      if (!active || (spoken && sameSpeaker(spoken, voice, c.language))) return;
       // Not in the queue yet: its job reads the input when it starts.
       if (row.status === "pending") {
         await tx
           .update(step)
           .set({ input: await this.freshInput(tx, row) })
           .where(eq(step.id, row.id));
-        return { videoId };
+        return;
       }
-      const stop = await stopJob(tx, row);
-      return { videoId, stop, enqueue: await this.startAgain(tx, row) };
+      await this.stopJob(tx, row);
+      await this.startAgain(tx, row);
     });
-    await this.finish(after);
   }
 
   /**
    * FR-PL-1: start the first step that is not approved yet, if it has not
    * started (or went stale, FR-PL-6). Once `publish_pack` is approved the video is done.
+   * It is part of the transaction that approves a step, or creates the video.
    */
-  async advance(videoId: string): Promise<void> {
-    const enqueue = await this.db.transaction(async (tx): Promise<Advanced> => {
-      const [v] = await tx
-        .select()
-        .from(video)
-        .where(eq(video.id, videoId))
-        .for("update");
-      if (!v || v.status !== "in_progress") return undefined;
-      const latest = new Map<StepKind, StepRow>();
-      for (const row of await tx
-        .select()
-        .from(step)
-        .where(eq(step.videoId, videoId))
-        .orderBy(desc(step.version)))
-        if (!latest.has(row.kind)) latest.set(row.kind, row);
-      const approved: InputContext["approved"] = {};
-      for (const kind of STEP_KINDS) {
-        const row = latest.get(kind);
-        if (row?.status === "approved") {
-          approved[kind] = { version: row.version, output: row.output };
-          if (kind === "final") {
-            await keepDrawings(tx, v, approved);
-            await keepSounds(tx, v, approved);
-          }
-          continue;
+  async advance(tx: Tx, videoId: string): Promise<Advanced> {
+    const [v] = await tx
+      .select()
+      .from(video)
+      .where(eq(video.id, videoId))
+      .for("update");
+    if (!v || v.status !== "in_progress") return NOTHING;
+    const latest = new Map<StepKind, StepRow>();
+    for (const row of await tx
+      .select()
+      .from(step)
+      .where(eq(step.videoId, videoId))
+      .orderBy(desc(step.version)))
+      if (!latest.has(row.kind)) latest.set(row.kind, row);
+    const approved: InputContext["approved"] = {};
+    for (const kind of STEP_KINDS) {
+      const row = latest.get(kind);
+      if (row?.status === "approved") {
+        approved[kind] = { version: row.version, output: row.output };
+        if (kind === "final") {
+          await keepDrawings(tx, v, approved);
+          await keepSounds(tx, v, approved);
         }
-        // Running, waiting for the owner, failed or paused: nothing to start.
-        if (row && row.status !== "stale") return undefined;
-        const build = this.builders[kind];
-        if (!build) return undefined;
-        const [c] = await tx
-          .select()
-          .from(channel)
-          .where(eq(channel.id, v.channelId));
-        let input = build({ video: v, channel: c!, approved });
-        if (row) {
-          transition(row.status, { type: "rerun" });
-          // FR-PL-9: an earlier step was revised, this one follows. Its last
-          // answer fitted the old input, so the agent does not get it.
-          const open = await openComments(tx, row);
-          if (open.length > 0)
-            input = withComment(
-              input,
-              revisionComment({ comment: null, open }),
-            );
-        }
-        const [created] = await tx
-          .insert(step)
-          .values({
-            videoId,
-            kind,
-            version: row ? row.version + 1 : 1,
-            input,
-          })
-          .returning();
-        return { stepId: created!.id };
+        continue;
       }
+      // Running, waiting for the owner, failed or paused: nothing to start.
+      if (row && row.status !== "stale") return NOTHING;
+      const build = this.builders[kind];
+      if (!build) return NOTHING;
+      const [c] = await tx
+        .select()
+        .from(channel)
+        .where(eq(channel.id, v.channelId));
+      let input = built(kind, build, { video: v, channel: c!, approved });
+      if (row) {
+        transition(row.status, { type: "rerun" });
+        // FR-PL-9: an earlier step was revised, this one follows. Its last
+        // answer fitted the old input, so the agent does not get it.
+        const open = await openComments(tx, row);
+        if (open.length > 0)
+          input = withComment(input, revisionComment({ comment: null, open }));
+      }
+      const [created] = await tx
+        .insert(step)
+        .values({
+          videoId,
+          kind,
+          version: row ? row.version + 1 : 1,
+          input,
+        })
+        .returning();
+      await this.jobs.startStep(tx, created!.id);
+      return { started: [kind], done: false };
+    }
+    await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
+    await recordEvent(tx, { type: "video_done", actor: "system", videoId });
+    return { started: [], done: true };
+  }
+
+  /**
+   * Starts again what a stop or a lost job left behind: a step that runs, or is
+   * paused, without a job; and a video in progress whose next step never
+   * started. What waits, runs or failed as it should is not touched. Answers
+   * the videos it changed, and those it could not repair.
+   */
+  async repair(): Promise<Repair[]> {
+    const videos = await this.db
+      .select({ id: video.id })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(
+        and(
+          eq(video.status, "in_progress"),
+          eq(channel.sample, false),
+          isNull(channel.archivedAt),
+        ),
+      )
+      .orderBy(asc(video.createdAt));
+    const repairs: Repair[] = [];
+    for (const { id: videoId } of videos)
+      try {
+        const did = await this.db.transaction((tx) =>
+          this.repairVideo(tx, videoId),
+        );
+        this.finish({ videoId, ...did });
+        if (did.done || did.started.length > 0)
+          repairs.push({ videoId, ...did });
+      } catch (error) {
+        repairs.push({ videoId, problem: reasonOf(error) });
+      }
+    return repairs;
+  }
+
+  private async repairVideo(tx: Tx, videoId: string): Promise<Advanced> {
+    // Someone who holds it is moving it now, another repair pass included.
+    const [v] = await tx
+      .select({ status: video.status })
+      .from(video)
+      .where(eq(video.id, videoId))
+      .for("update", { skipLocked: true });
+    if (v?.status !== "in_progress") return NOTHING;
+    const steps = latestSteps(
       await tx
-        .update(video)
-        .set({ status: "done" })
-        .where(eq(video.id, videoId));
-      await recordEvent(tx, { type: "video_done", actor: "system", videoId });
-      return { done: true };
-    });
-    if (enqueue && "stepId" in enqueue)
-      await this.jobs.enqueueStep(enqueue.stepId);
-    else if (enqueue) this.jobs.emit({ type: "done", videoId });
+        .select({
+          id: step.id,
+          videoId: step.videoId,
+          kind: step.kind,
+          version: step.version,
+          status: step.status,
+        })
+        .from(step)
+        .where(eq(step.videoId, videoId)),
+    );
+    const started: StepKind[] = [];
+    for (const row of steps)
+      if (needsJob(row.status) && (await this.jobs.restoreJob(tx, row)))
+        started.push(row.kind);
+    // `advance` decides; this only spares it a video that waits, as it reads every output.
+    const at = currentStep(steps)?.status;
+    if (at !== "approved" && at !== "stale") return { started, done: false };
+    const next = await this.advance(tx, videoId);
+    return { started: [...started, ...next.started], done: next.done };
   }
 
   /** FR-PL-7: a version's output against the previous version's. */
@@ -382,10 +442,27 @@ export class PipelineService {
     };
   }
 
-  /** A new version of a step that is not running any more, with what the owner asked for. */
-  private async startAgain(tx: Tx, row: StepRow): Promise<string> {
+  /** Starts a new version of a step that is not running any more, with what the owner asked for. */
+  private async startAgain(tx: Tx, row: StepRow): Promise<void> {
     const input = await this.freshInput(tx, row);
-    return newVersion(tx, row, row.comment, withComment(input, askedIn(row)));
+    const id = await newVersion(
+      tx,
+      row,
+      row.comment,
+      withComment(input, askedIn(row)),
+    );
+    await this.jobs.startStep(tx, id);
+  }
+
+  /** Ends a running step as `cancelled`; a worker that has its job must drop it. */
+  private async stopJob(tx: Tx, row: StepRow): Promise<void> {
+    const next = apply(row, { type: "cancel" });
+    await tx
+      .update(step)
+      .set({ status: next.to, failure: CANCELLED })
+      .where(eq(step.id, row.id));
+    const run = await endRun(tx, { stepId: row.id });
+    if (run) await this.jobs.stop(tx, run.jobId);
   }
 
   /**
@@ -419,22 +496,14 @@ export class PipelineService {
       )
       .orderBy(asc(step.version)))
       approved[kind] = { version, output };
-    try {
-      const input = build({ ...now!, approved });
-      return row.kind === "voice" ? respoken(row.input, input, another) : input;
-    } catch (error) {
-      if ((error as Error).name !== "ZodError") throw error;
-      throw new RejectedError(
-        `the ${row.kind} cannot be made again: an earlier step is in the format of an older Studio. Make that one again first`,
-      );
-    }
+    const input = built(row.kind, build, { ...now!, approved });
+    return row.kind === "voice" ? respoken(row.input, input, another) : input;
   }
 
-  private async finish(after: After): Promise<string> {
-    if (after.stop) await this.jobs.stop(after.stop);
-    if (after.enqueue) await this.jobs.enqueueStep(after.enqueue);
-    if (after.advance) await this.advance(after.videoId);
-    return after.videoId;
+  /** After the commit: tells the owner what only then is true. */
+  private finish({ videoId, done }: After): string {
+    if (done) this.jobs.emit({ type: "done", videoId });
+    return videoId;
   }
 
   /** Locks a video that can still change; its channel comes with it. */
@@ -451,13 +520,9 @@ export class PipelineService {
     return found;
   }
 
-  /** Locks the step and its video; only the latest version of a video in progress can change. */
+  /** Locks the video and its step; only the latest version of a video in progress can change. */
   private async current(tx: Tx, stepId: string): Promise<StepRow> {
-    const [row] = await tx
-      .select()
-      .from(step)
-      .where(eq(step.id, stepId))
-      .for("update");
+    const row = await findStep(tx, stepId);
     if (!row) throw new NotFoundError(`unknown step ${stepId}`);
     await this.open(tx, row.videoId);
     const [newest] = await tx
@@ -504,15 +569,27 @@ async function chosenVoice(
   return { config, versionId: null, name, version: undefined };
 }
 
-/** Ends a running step as `cancelled`; returns the job its worker must drop. */
-async function stopJob(tx: Tx, row: StepRow): Promise<string | undefined> {
-  const next = apply(row, { type: "cancel" });
-  await tx
-    .update(step)
-    .set({ status: next.to, failure: CANCELLED })
-    .where(eq(step.id, row.id));
-  return (await endRun(tx, { stepId: row.id }))?.jobId;
+/** A step's input, or why the approved steps cannot give one. */
+function built(
+  kind: StepKind,
+  build: InputBuilder,
+  context: InputContext,
+): unknown {
+  try {
+    return build(context);
+  } catch (error) {
+    if ((error as Error).name !== "ZodError") throw error;
+    throw new RejectedError(
+      `the ${kind} cannot be made: an earlier step is in the format of an older Studio. Make that one again first`,
+    );
+  }
 }
+
+/** What went wrong, for the log: a database error's own text holds the values of its query. */
+const reasonOf = (error: unknown): string =>
+  error instanceof RejectedError
+    ? error.message
+    : (errorCode(error) ?? (error as Error).name);
 
 /** Records what the owner did with a step, and marks its notifications read. */
 async function ownerDid(

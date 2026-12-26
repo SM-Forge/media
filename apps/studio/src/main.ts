@@ -14,6 +14,7 @@ import {
   telegramSender,
   testMessage,
 } from "./notify/notifications.js";
+import { PipelineService } from "./pipeline/service.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
@@ -24,6 +25,8 @@ import { VoiceService } from "./voices/service.js";
 
 const config = loadConfig();
 
+/** TRD §6: how often the Studio looks for a step or a video that a stop left behind. */
+const REPAIR_CRON = "*/5 * * * *";
 /** TRD §9: the daily TTL sweep (rows only; the bucket's lifecycle rules delete the objects). */
 const SWEEP_CRON = "17 3 * * *";
 
@@ -165,7 +168,23 @@ if (process.argv[2] === "storage-setup") {
       enabled: notifications.enabled,
     }),
   );
+  const pipeline =
+    database && jobs ? new PipelineService(database.db, jobs) : undefined;
   await jobs?.start();
+  if (queue && pipeline) {
+    const repair = async () => {
+      for (const found of await pipeline.repair())
+        console.log(
+          JSON.stringify({
+            level: 40,
+            msg: "problem" in found ? "video not repaired" : "video repaired",
+            ...found,
+          }),
+        );
+    };
+    await repair();
+    await queue.schedule("pipeline-repair", REPAIR_CRON, repair);
+  }
   if (queue && assets) {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
       const deleted = await assets.sweep();
