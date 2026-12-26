@@ -131,6 +131,8 @@ export { mixed, mixTrack } from "./audio/mix.js";
 export {
   chromeModeFor,
   FRAME_TIMEOUT_MS,
+  browsersFor,
+  filmParts,
   remotionRender,
   remotionStill,
   remotionStills,
