@@ -66,6 +66,7 @@ export {
   DRAWING_TIMEOUT_MS,
   guessedWords,
   withDrawings,
+  type DrawingCount,
   type DrawingReport,
   type DrawingTools,
 } from "./drawing.js";
