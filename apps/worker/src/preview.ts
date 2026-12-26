@@ -16,6 +16,7 @@ import {
   type JobContext,
 } from "./handlers.js";
 import { soundLibrary, type SoundTools } from "./sounds/library.js";
+import { quietSounds } from "./sounds/levels.js";
 import type { OnlineTools } from "./sounds/online.js";
 import { placeSounds, type SoundCount } from "./sounds/place.js";
 
@@ -42,6 +43,7 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
       chosen: 0,
       placed: 0,
       unmatched: 0,
+      lowered: 0,
     };
     try {
       return await preview(job, ctx, count);
@@ -76,7 +78,7 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
     const library = soundLibrary({ ...tools, exec }, ctx.workdir);
     try {
       await library.ready();
-      const { sounds, assetIds } = await placeSounds(
+      const { sounds, assetIds, files } = await placeSounds(
         runners,
         library,
         input,
@@ -86,7 +88,9 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
         count,
         tools.online,
       );
-      const output: PreviewOutput = { ...versions, sounds };
+      const levels = await quietSounds(exec, ctx, input.voice, sounds, files);
+      count.lowered = levels.filter((sound, i) => sound !== sounds[i]).length;
+      const output: PreviewOutput = { ...versions, sounds: levels };
       return { output, assetIds };
     } catch (error) {
       ctx.signal.throwIfAborted();

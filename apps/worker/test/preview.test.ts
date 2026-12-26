@@ -8,6 +8,8 @@ import {
   composeStoryboard,
   CUT_LEAD_MS,
   heardSounds,
+  HeardSound,
+  levelOver,
   sectionStarts,
   narration,
   PreviewInput,
@@ -36,6 +38,8 @@ import {
   type MomentsAnswer,
   type StudioClient,
 } from "../src/index.js";
+import { mixed } from "../src/audio/mix.js";
+import { soundFindings } from "../src/checks/sound.js";
 import { closingWindow } from "../src/sounds/closing.js";
 import type { Cut } from "../src/sounds/library.js";
 import { readChoices, type ChoiceAnswer } from "../src/sounds/moments.js";
@@ -516,6 +520,9 @@ describe("the preview job", () => {
     return { exec, calls };
   }
 
+  const pcm = (amplitude: number, seconds = 2) =>
+    new Float32Array(seconds * 48_000 * 2).fill(amplitude);
+
   async function run(
     answers: Answer[],
     over: {
@@ -525,6 +532,7 @@ describe("the preview job", () => {
       folder?: string;
       signal?: AbortSignal;
       online?: OnlineTools;
+      amplitude?: (file: string) => number;
     } = {},
   ) {
     const { runners, tasks } = artist(...answers);
@@ -533,6 +541,29 @@ describe("the preview job", () => {
     const uploads: { kind: string; mime: string }[] = [];
     const said: { why: string }[] = [];
     const counts: SoundCount[] = [];
+    const downloads: string[] = [];
+    const takeId = PreviewInput.safeParse(over.input ?? input).data?.voice
+      .audioAssetId;
+    const exec: Exec = async (request) => {
+      if (request.command !== "ffmpeg") return (over.exec ?? lib.exec)(request);
+      const { args, cwd } = request;
+      const file = await readFile(
+        join(cwd, args[args.indexOf("-i") + 1]!),
+        "utf8",
+      );
+      const samples = pcm(
+        over.amplitude?.(file) ?? 0,
+        over.amplitude && file === takeId ? 43 : 2,
+      );
+      await writeFile(join(cwd, args.at(-1)!), new Uint8Array(samples.buffer));
+      return {
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        durationMs: 1,
+        code: 0,
+      };
+    };
     const ctx: JobContext = {
       workdir,
       runtime: "linux-cpu",
@@ -550,6 +581,11 @@ describe("the preview job", () => {
           };
         },
         upload: async () => undefined,
+        assetUrl: async (id: string) => id,
+        download: async (id: string) => {
+          downloads.push(id);
+          return Buffer.from(id);
+        },
       } as unknown as StudioClient,
     };
     const handler = previewHandler(
@@ -557,7 +593,7 @@ describe("the preview job", () => {
       over.installed === false
         ? undefined
         : {
-            exec: over.exec ?? lib.exec,
+            exec,
             folder: over.folder ?? workdir,
             say: (r) => said.push(r),
             sum: (count) => counts.push(count),
@@ -573,6 +609,7 @@ describe("the preview job", () => {
       uploads,
       said,
       counts,
+      downloads,
       calls: lib.calls,
     };
   }
@@ -879,6 +916,71 @@ describe("the preview job", () => {
     expect(r.tasks).toHaveLength(2);
   });
 
+  test("V12-60 (FR-SD-3): the louder swap sets the level used by the preview and mix", async () => {
+    const answers: Answer[] = [
+      asked(moment({ scene: scene(0), level: "big" })),
+      { choices: [pick("m1", ["m1-c1", "m1-c2"])] },
+    ];
+    const voice = pcm(0.3);
+    const loud = pcm(0.44);
+    const words = input.voice.words;
+    const r = await run(answers, {
+      amplitude: (file) =>
+        file === input.voice.audioAssetId
+          ? 0.3
+          : file === "sound-1.flac"
+            ? 0.44
+            : 0.1,
+    });
+    const placed = r.output.sounds!.find((s) => s.by === "moment")!;
+    expect(placed.gainDb).toBeCloseTo(-2.6, 1);
+    const passing = await run(answers, {
+      amplitude: (file) => (file === input.voice.audioAssetId ? 0.3 : 0.1),
+    });
+    expect(passing.counts[0]!.lowered).toBe(0);
+    expect(passing.output.sounds![0]!.gainDb).toBe(0);
+    const withoutUploadIds = (sound: PlacedSound) => ({
+      ...sound,
+      choices: sound.choices.map((choice) => ({ ...choice, assetId: "" })),
+    });
+    expect(
+      r.output.sounds!.map((s) =>
+        withoutUploadIds(s.id === placed.id ? { ...s, gainDb: 0 } : s),
+      ),
+    ).toEqual(passing.output.sounds!.map(withoutUploadIds));
+    expect(r.counts[0]!.lowered).toBe(1);
+    expect(r.downloads).toEqual([input.voice.audioAssetId]);
+
+    const preview = heardSounds([{ ...placed, chosen: 1 }])[0]!;
+    expect(preview.assetId).toBe(placed.choices[1]!.assetId);
+    const final = HeardSound.parse(preview);
+    const original = { ...final, gainDb: 0 };
+    expect(
+      soundFindings(
+        { voice, effects: [{ sound: original, samples: loud }] },
+        words,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        what: expect.stringContaining("may cover it"),
+      }),
+    ]);
+    expect(
+      soundFindings(
+        { voice, effects: [{ sound: final, samples: loud }] },
+        words,
+      ),
+    ).toEqual([]);
+    const frame = 9_600; // 200 ms, under the voice and away from an envelope ramp.
+    const expected = levelOver(words)(preview, 200);
+    const withSound = mixed(voice, [{ sound: final, samples: loud }], words);
+    const without = mixed(voice, [], words);
+    expect((withSound[2 * frame]! - without[2 * frame]!) / 0.22).toBeCloseTo(
+      expected,
+      5,
+    );
+  });
+
   test.each([true, false])(
     "an unusable choice answer is retried once (recovered: %s)",
     async (recovers) => {
@@ -906,6 +1008,7 @@ describe("the preview job", () => {
           chosen: placed,
           placed,
           unmatched: recovers ? 1 : 2,
+          lowered: 0,
         },
       ]);
     },
@@ -919,7 +1022,7 @@ describe("the preview job", () => {
     expect(r.tasks).toHaveLength(2);
     expect(r.output.sounds!.every((s) => s.by === "movement")).toBe(true);
     expect(r.counts).toEqual([
-      { asked: 2, offered: 2, chosen: 0, placed: 0, unmatched: 1 },
+      { asked: 2, offered: 2, chosen: 0, placed: 0, unmatched: 1, lowered: 0 },
     ]);
   });
 
@@ -1159,6 +1262,35 @@ describe("the preview job", () => {
       expect(byId(r.output.sounds!, "m2").atMs).toBeGreaterThan(
         byId(sounds, "m2").atMs,
       );
+    });
+
+    test("V12-60 (FR-SD-6): a kept sound is measured against the new, quieter take", async () => {
+      const newer = "6f1c1b7e-0000-4000-8000-0000000000a2";
+      const before = await run(
+        ordinary(moment({ scene: scene(0), level: "big" })),
+        {
+          amplitude: (file) => (file === input.voice.audioAssetId ? 0.5 : 0.3),
+        },
+      );
+      const sounds = before.output.sounds!;
+      const old = byId(sounds, "m1");
+      expect(old.gainDb).toBe(0);
+      const now = { ...input, voice: { ...input.voice, audioAssetId: newer } };
+      const after = await run([], {
+        input: again(sounds, { now, was: input }),
+        amplitude: (file) => (file === newer ? 0.2 : 0.3),
+      });
+      const kept = byId(after.output.sounds!, "m1");
+      expect(kept.gainDb).toBeCloseTo(-2.8, 1);
+      expect(kept).toEqual({ ...old, gainDb: kept.gainDb });
+      expect(after.downloads[0]).toBe(newer);
+      expect(after.downloads).not.toContain(input.voice.audioAssetId);
+      expect(after.downloads).toEqual(
+        expect.arrayContaining(old.choices.map((c) => c.assetId)),
+      );
+      expect(after.counts[0]!.lowered).toBe(1);
+      expect(after.tasks).toHaveLength(0);
+      expect(after.uploads).toHaveLength(0);
     });
 
     test("with one scene changed: the agent is asked about it only, and the others stay", async () => {

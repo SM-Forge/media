@@ -6,7 +6,7 @@ import type { CaptionWord, HeardSound } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { checkFilm } from "../src/checks/film.js";
 import { PictureWatch, SMALL } from "../src/checks/picture.js";
-import { soundFindings } from "../src/checks/sound.js";
+import { soundCoverage, soundFindings } from "../src/checks/sound.js";
 import { wordFindings } from "../src/checks/words.js";
 
 // V12-46 (FR-RD-4): what a viewer would notice in the finished film.
@@ -243,6 +243,18 @@ describe("the sound", () => {
     ]);
   });
 
+  test("V12-60 (FR-SD-3): a passing sound, a hit in silence and a single loud step keep their levels", () => {
+    const coverage = soundCoverage(words);
+    const voice = tone(8, 0.3);
+    const hit = effect(1_000, 0, 0.9);
+    const shortPeak = tone(0.6, (s) => (s < 0.1 ? 0.9 : 0.1));
+    expect(coverage(hit.sound)?.(voice, shortPeak)).toBeUndefined();
+    expect(coverage({ ...hit.sound, startMs: 6_500 })).toBeUndefined();
+    expect(
+      coverage({ ...hit.sound, gainDb: -8 })?.(voice, hit.samples),
+    ).toBeUndefined();
+  });
+
   test("a closing swell stays under speech, but a louder recording can cover it (V12-56)", () => {
     const captions = [
       { text: "Story.", startMs: 2000, endMs: 2300, highlight: false },
@@ -263,6 +275,16 @@ describe("the sound", () => {
         what: expect.stringContaining("may cover it"),
       }),
     ]);
+    const fit = soundCoverage(captions)(tooLoud.sound)!(
+      voice,
+      closing.samples,
+    )!;
+    expect(fit.gainDb).toBeLessThan(-8);
+    const adjusted = {
+      ...closing,
+      sound: { ...closing.sound, gainDb: fit.gainDb },
+    };
+    expect(soundFindings({ voice, effects: [adjusted] }, captions)).toEqual([]);
   });
 
   test("a phrase much louder or quieter than the others", () => {

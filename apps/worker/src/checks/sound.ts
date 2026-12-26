@@ -1,5 +1,6 @@
 import {
   FINAL_SPEC,
+  MIN_SOUND_GAIN_DB,
   levelOver,
   spokenSpans,
   type CaptionWord,
@@ -20,6 +21,8 @@ const AROUND_MS = 2_000;
 const CLEAR_DB = 3;
 /** Longer than a hit: long enough to cover a word. */
 const COVERS_MS = 200;
+const COVERS_STEPS = Math.ceil(COVERS_MS / STEP_MS);
+const MARGIN_DB = 1;
 /** The phrases of the accepted films are within 3 dB of each other. */
 const UNEVEN_DB = 6;
 const PHRASE_WORDS = 3;
@@ -40,14 +43,11 @@ function power(track: Float32Array, fromMs: number, toMs: number): number {
   return to > from ? sum / (to - from) : 0;
 }
 
-/** The effects that cover the voice while it speaks. */
-function covering(
-  { voice, effects }: Tracks,
-  words: readonly CaptionWord[],
-): FilmFinding[] {
+/** The same speech windows and levels drive preview placement and the film's finding. */
+export function soundCoverage(words: readonly CaptionWord[]) {
   const spans = spokenSpans(words);
   const levelOf = levelOver(words);
-  const speakingLevel = (ms: number) => {
+  const speakingLevel = (voice: Float32Array, ms: number) => {
     let energy = 0;
     let duration = 0;
     for (const span of spans) {
@@ -59,26 +59,66 @@ function covering(
     }
     return db(energy / duration);
   };
-  const loudness = (sound: HeardSound, samples: Float32Array, ms: number) =>
-    db(power(samples, ms - sound.startMs, ms - sound.startMs + STEP_MS)) +
-    20 * Math.log10(levelOf(sound, ms + STEP_MS / 2));
-  return effects.flatMap(({ sound, samples }) => {
-    const from = Math.max(0, sound.startMs);
-    let covered = 0;
-    let first = 0;
-    for (let ms = from; ms < sound.startMs + sound.durationMs; ms += STEP_MS) {
-      if (!spans.some((s) => s.startMs <= ms && s.endMs >= ms + STEP_MS))
-        continue;
-      const spoken = speakingLevel(ms);
-      if (loudness(sound, samples, ms) <= spoken - CLEAR_DB) continue;
-      if (covered === 0) first = ms;
-      covered += STEP_MS;
+
+  return (sound: HeardSound) => {
+    const windows: number[] = [];
+    for (
+      let ms = Math.max(0, sound.startMs);
+      ms < sound.startMs + sound.durationMs;
+      ms += STEP_MS
+    ) {
+      if (spans.some((s) => s.startMs <= ms && s.endMs >= ms + STEP_MS))
+        windows.push(ms);
     }
-    return covered >= COVERS_MS
+    if (windows.length < COVERS_STEPS) return undefined;
+
+    return (voice: Float32Array, samples: Float32Array) => {
+      const over = windows.flatMap((ms) => {
+        const offset = ms - sound.startMs;
+        const center = ms + STEP_MS / 2;
+        const effect = db(power(samples, offset, offset + STEP_MS));
+        const ceiling = speakingLevel(voice, ms) - CLEAR_DB;
+        const atGain = (gainDb: number) =>
+          effect + 20 * Math.log10(levelOf({ ...sound, gainDb }, center));
+        if (atGain(sound.gainDb) <= ceiling) return [];
+        // At the minimum gain the speech cap of a continuing sound is inactive.
+        // Below that cap, every dB of gain gives exactly one dB of output.
+        return [
+          {
+            ms,
+            gainDb: MIN_SOUND_GAIN_DB + ceiling - atGain(MIN_SOUND_GAIN_DB),
+          },
+        ];
+      });
+      if (over.length < COVERS_STEPS) return undefined;
+
+      // The check tolerates one loud step. Lower from the threshold of the
+      // second-loudest step, so an isolated peak does not turn the whole sound down.
+      const atMs = Math.round(over[0]!.ms);
+      over.sort((a, b) => a.gainDb - b.gainDb);
+      return {
+        atMs,
+        gainDb: Math.max(
+          MIN_SOUND_GAIN_DB,
+          over[COVERS_STEPS - 1]!.gainDb - MARGIN_DB,
+        ),
+      };
+    };
+  };
+}
+
+function covering(
+  { voice, effects }: Tracks,
+  words: readonly CaptionWord[],
+): FilmFinding[] {
+  const coverage = soundCoverage(words);
+  return effects.flatMap(({ sound, samples }) => {
+    const found = coverage(sound)?.(voice, samples);
+    return found
       ? [
           {
             check: "sound",
-            atMs: Math.round(first),
+            atMs: found.atMs,
             what: "A sound effect is as loud as the voice, and may cover it.",
           },
         ]
