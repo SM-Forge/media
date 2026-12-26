@@ -27,6 +27,7 @@ const JOB_LABELS: Record<ActiveJob["kind"], string> = {
   voice_test: "Voice test",
   style: "Style guide",
   drawing: "Drawing",
+  pictures: "Pictures of the film",
 };
 export const jobName = (job: ActiveJob) => JOB_LABELS[job.kind];
 
@@ -59,6 +60,11 @@ export function jobWords(
     return workers === "offline" || workers === "none"
       ? "Waiting: no worker is connected"
       : "Waiting for the worker";
+  if (job.kind === "pictures") {
+    const name = jobName(job);
+    if (job.phase === "checking") return name + " · Checking";
+    return job.percent === null ? name : name + ", " + job.percent + " %";
+  }
   const now = job.site
     ? `Reading ${job.site}`
     : job.phase
@@ -225,6 +231,7 @@ export function StopJob({
         detail: error.message,
       }),
   });
+  if (job.kind === "pictures") return null;
   const ask = async () => {
     const yes = await confirm({
       title: `Stop the ${name}?`,

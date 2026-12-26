@@ -38,7 +38,9 @@ export function createHandlers(
           style: styleHandler(runners, voice),
         }
       : {}),
-    ...(final ? { final: finalHandler(final) } : {}),
+    ...(final
+      ? { final: finalHandler(final), pictures: finalHandler(final) }
+      : {}),
     ...(still ? { publish_pack: publishPackHandler(runners, still) } : {}),
     ...(trends ? { trend_scan: trendScanHandler(runners, trends) } : {}),
   };

@@ -12,7 +12,7 @@ things: an agent's time, the GPU, the processor.
 ## Decision
 
 - **Three lanes:** `ai` (research, script, storyboard, preview, publish pack,
-  trends, style), `voice` (voice, voice tests), `render` (final). The worker runs
+  trends, style), `voice` (voice, voice tests), `render` (final and pictures drawn ahead). The worker runs
   one claim loop per place: 2, 1 and 1 by default.
 - **One queue, filtered at the claim.** The Studio writes on each waiting job what
   it is, `kind/channel`, in pg-boss's `group_id`, works out which of these may not
@@ -27,6 +27,10 @@ things: an agent's time, the GPU, the processor.
 - **A lane has its own address,** `POST /api/worker/lanes/:lane/claim`. An older
   Studio answers `404` and hands out nothing; the worker then does one job at a
   time, of any kind, and asks again after each.
+- **Pictures drawn ahead (V12-64)** have the last place in the queue. They
+  wait for finals and for an active voice or voice test because drawing and
+  speaking together slow both down. A voice can still start while pictures
+  are being drawn. Only one render job can use the store at a time.
 - **An update waits for all loops.** The first loop that sees it ends the open
   long-polls of the others, and none claims again.
 - **The way back:** `WORKER_LANES=off` is the single loop of before.

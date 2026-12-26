@@ -38,6 +38,8 @@ export interface RenderRequest {
   inputProps: StoryboardVideoProps;
   /** A private folder outside the job; omit for a whole-film render. */
   cacheDir?: string;
+  /** A silent film drawn ahead is useful only if it can be kept. */
+  ahead?: boolean;
   /**
    * V12-59: true draws every part again, false only the missing ones, none
    * when all are kept. Absent: the missing ones, or all when none is.
@@ -105,11 +107,12 @@ export const remotionRender: Render = async (request) => {
   const { inputProps: video, output, cacheDir, download, signal } = request;
   const opening = stopwatch();
   const bundle = renderBundleDir();
-  if (!cacheDir || video.presenter || !download)
-    return draw(request, bundle, opening);
+  const whole = () =>
+    request.ahead ? undefined : draw(request, bundle, opening);
+  if (!cacheDir || video.presenter || !download) return whole();
 
   const store = await openStore(cacheDir);
-  if (!store) return draw(request, bundle, opening);
+  if (!store) return whole();
   const local = await localPictures(
     dirname(output),
     bundle,
@@ -119,7 +122,7 @@ export const remotionRender: Render = async (request) => {
   ).catch(() => undefined);
   if (!local) {
     signal?.throwIfAborted();
-    return draw(request, bundle, opening);
+    return whole();
   }
   try {
     signal?.throwIfAborted();
@@ -127,7 +130,7 @@ export const remotionRender: Render = async (request) => {
     // x264 needs room for its reordered frames. Published shots last at
     // least a second. Never concatenate one- or two-frame fragments.
     if (parts.some(({ frames: [a, b] }) => b - a + 1 < video.storyboard.fps))
-      return await draw(request, bundle, opening);
+      return await whole();
     return await draw(
       { ...request, inputProps: local.video },
       local.serveUrl,

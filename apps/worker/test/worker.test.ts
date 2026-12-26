@@ -146,12 +146,17 @@ describe("Worker.runOnce", () => {
     await new Worker(
       { ...config, commit: "fdffb16" },
       studio,
-      { ...handlers, drawing: async () => ({ output: {}, assetIds: [] }) },
+      {
+        ...handlers,
+        drawing: async () => ({ output: {}, assetIds: [] }),
+        pictures: async () => ({ output: {}, assetIds: [] }),
+      },
       silentLog,
     ).runOnce();
     expect(studio.claim).toHaveBeenLastCalledWith(undefined, {
       ...info,
       drawsApart: true,
+      drawsAhead: true,
     });
   });
 

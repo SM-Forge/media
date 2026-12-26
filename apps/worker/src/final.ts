@@ -2,7 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { withSignal, type Exec } from "@media/agents";
-import { resolveScene, type TextSample } from "@media/scenes";
+import {
+  resolveScene,
+  storyboardMetadata,
+  type TextSample,
+} from "@media/scenes";
 import {
   composeStoryboard,
   FinalInput,
@@ -13,8 +17,10 @@ import {
   type HeardSound,
 } from "@media/schema";
 import { mixTrack } from "./audio/mix.js";
-import { checkMp4 } from "./audio/mp4.js";
+import { checkSilent, checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
+import { pictureFindings } from "./checks/picture.js";
+import { textFindings } from "./checks/texts.js";
 import { checkFilm } from "./checks/film.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import { stopwatch, type RenderTimes } from "./render-times.js";
@@ -47,6 +53,9 @@ export interface FinalReport {
 }
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const ordered = (texts: Map<number, TextSample>) =>
+  [...texts.values()].sort((a, b) => a.frame - b.frame);
 
 const REMUX_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -131,6 +140,68 @@ async function makeFinal(
   const cwd = ctx.workdir;
   const exec = withSignal(tools.exec, ctx.signal);
   ctx.report({ phase: "rendering" });
+  const ahead = job.kind === "pictures";
+  // By frame: a film drawn twice says each of them twice.
+  const texts = new Map<number, TextSample>();
+  const request: Parameters<Render>[0] = {
+    inputProps: {
+      storyboard,
+      brandKit,
+      avatar,
+      presenter,
+      zone,
+      visuals: await Promise.all(
+        visuals
+          .filter((v) => shown.includes(v.assetId))
+          .map(async (v) => ({
+            ...v,
+            url: await ctx.studio.assetUrl(v.assetId),
+          })),
+      ),
+      // The film's sound is mixed on its own, after the pictures.
+      audioSrc: null,
+    },
+    output: join(cwd, "render.mp4"),
+    // The parent is the configured WORKDIR_ROOT. Jobs themselves are removed.
+    cacheDir:
+      tools.cacheDir ?? join(dirname(cwd), `media-parts-${process.getuid?.()}`),
+    download: (url) => ctx.studio.download(url),
+    ...(ahead && { ahead }),
+    redraw: ahead ? false : redraw,
+    signal: ctx.signal,
+    onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
+    onTimes: (times) => report.renders.push(times),
+    ...((ahead || check) && {
+      onTexts: (sample) => texts.set(sample.frame, sample),
+    }),
+  };
+  if (ahead) {
+    // A failure leaves the work to the final.
+    const parts = await tools.render(request);
+    if (!parts)
+      throw new JobFailure("error", "the store of parts is unavailable");
+    ctx.report({ phase: "checking" });
+    const film = "render.mp4";
+    try {
+      await checkSilent(
+        exec,
+        cwd,
+        film,
+        storyboardMetadata(storyboard).durationInFrames,
+      );
+      const findings = [
+        ...(await pictureFindings(exec, cwd, film)),
+        ...(await textFindings(exec, cwd, film, ordered(texts))),
+      ];
+      ctx.signal.throwIfAborted();
+      if (findings.length) await parts.drop();
+      else await parts.keep();
+      return { output: { findings: findings.length }, assetIds: [] };
+    } catch (error) {
+      if (!ctx.signal.aborted) await parts.drop();
+      throw error;
+    }
+  }
   // Before the long part, and one after the other: they are small.
   const downloading = stopwatch();
   const file = async (assetId: string, name: string) => {
@@ -143,45 +214,10 @@ async function makeFinal(
   for (const [i, sound] of sounds.entries())
     effects.push({ sound, file: await file(sound.assetId, `sound-${i}`) });
   report.downloads = downloading();
-  // By frame: a film drawn twice says each of them twice.
-  const texts = new Map<number, TextSample>();
-  const parts = await renderWithRetry(
-    tools.render,
-    {
-      inputProps: {
-        storyboard,
-        brandKit,
-        avatar,
-        presenter,
-        zone,
-        visuals: await Promise.all(
-          visuals
-            .filter((v) => shown.includes(v.assetId))
-            .map(async (v) => ({
-              ...v,
-              url: await ctx.studio.assetUrl(v.assetId),
-            })),
-        ),
-        // The film's sound is mixed on its own, after the pictures.
-        audioSrc: null,
-      },
-      output: join(cwd, "render.mp4"),
-      // The parent is the configured WORKDIR_ROOT. Jobs themselves are removed.
-      cacheDir:
-        tools.cacheDir ??
-        join(dirname(cwd), `media-parts-${process.getuid?.()}`),
-      download: (url) => ctx.studio.download(url),
-      redraw,
-      signal: ctx.signal,
-      onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
-      onTimes: (times) => report.renders.push(times),
-      ...(check && { onTexts: (sample) => texts.set(sample.frame, sample) }),
-    },
-    (message) => {
-      report.firstFailure = message;
-      texts.clear();
-    },
-  );
+  const parts = await renderWithRetry(tools.render, request, (message) => {
+    report.firstFailure = message;
+    texts.clear();
+  });
   ctx.report({ phase: "mixing" });
   const mixing = stopwatch();
   const tracks = await mixTrack(exec, cwd, {
@@ -260,7 +296,7 @@ async function makeFinal(
           words: voice.words,
           language: storyboard.language,
           tracks,
-          texts: [...texts.values()].sort((a, b) => a.frame - b.frame),
+          texts: ordered(texts),
         },
         {
           whisperModel: tools.whisperModel,

@@ -11,6 +11,7 @@ const CHECK_TIMEOUT_MS = 3 * 60 * 1000;
 interface Stream {
   codec_type?: string;
   codec_name?: string;
+  nb_frames?: string;
   width?: number;
   height?: number;
   r_frame_rate?: string;
@@ -26,11 +27,10 @@ export interface Probe {
   format?: { duration?: string };
 }
 
-/** TRD §8, everything ffprobe can tell: size, rate, codecs, pixel format, BT.709, audio format, `+faststart`. */
-export function mp4Issues(probe: Probe, faststart: boolean): string[] {
+/** TRD §8, video stream checks shared by the silent film and the final. */
+function videoIssues(probe: Probe): string[] {
   const s = FINAL_SPEC;
   const video = probe.streams?.find((x) => x.codec_type === "video");
-  const audio = probe.streams?.find((x) => x.codec_type === "audio");
   const issues: string[] = [];
   if (!video) return ["the file has no video stream"];
   if (video.width !== s.width || video.height !== s.height)
@@ -50,6 +50,14 @@ export function mp4Issues(probe: Probe, faststart: boolean): string[] {
   ] as const)
     if (video[key] !== s.colorSpace)
       issues.push(`${key} is ${video[key] ?? "unset"}, not ${s.colorSpace}`);
+  return issues;
+}
+
+export function mp4Issues(probe: Probe, faststart: boolean): string[] {
+  const issues = videoIssues(probe);
+  if (!probe.streams?.some((x) => x.codec_type === "video")) return issues;
+  const s = FINAL_SPEC;
+  const audio = probe.streams.find((x) => x.codec_type === "audio");
   if (!audio) issues.push("the file has no audio stream");
   else if (
     audio.codec_name !== s.audioCodec ||
@@ -90,18 +98,7 @@ export async function checkMp4(
   truePeakDb: number;
 }> {
   const opts = { cwd, timeoutMs: CHECK_TIMEOUT_MS };
-  const probed = await runTool(
-    exec,
-    "ffprobe",
-    ["-v", "error", "-show_streams", "-show_format", "-of", "json", file],
-    opts,
-  );
-  let probe: Probe;
-  try {
-    probe = JSON.parse(probed.stdout) as Probe;
-  } catch {
-    throw new JobFailure("error", "ffprobe printed no JSON");
-  }
+  const probe = await inspect(exec, cwd, file);
   const loud = await runTool(
     exec,
     "ffmpeg",
@@ -125,4 +122,35 @@ export async function checkMp4(
     integratedLufs,
     truePeakDb,
   };
+}
+
+async function inspect(exec: Exec, cwd: string, file: string): Promise<Probe> {
+  const probed = await runTool(
+    exec,
+    "ffprobe",
+    ["-v", "error", "-show_streams", "-show_format", "-of", "json", file],
+    { cwd, timeoutMs: CHECK_TIMEOUT_MS },
+  );
+  try {
+    return JSON.parse(probed.stdout) as Probe;
+  } catch {
+    throw new JobFailure("error", "ffprobe printed no JSON");
+  }
+}
+
+/** The same video stream as a final, with exactly the frames asked for. */
+export async function checkSilent(
+  exec: Exec,
+  cwd: string,
+  file: string,
+  frames: number,
+) {
+  const probe = await inspect(exec, cwd, file);
+  const issues = videoIssues(probe);
+  if (
+    Number(probe.streams?.find((s) => s.codec_type === "video")?.nb_frames) !==
+    frames
+  )
+    issues.push("wrong number of frames");
+  if (issues.length) throw new JobFailure("invalid_output", issues.join("; "));
 }

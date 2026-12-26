@@ -140,7 +140,8 @@ describe("the queue's order (TRD §7): finish a video before starting the next",
       "style",
       "trend_scan",
     ]);
-    expect(order.slice(3).filter((kind) => kind !== "drawing")).toEqual(
+    expect(order.at(-1)).toBe("pictures");
+    expect(order.slice(3, -1).filter((kind) => kind !== "drawing")).toEqual(
       STEP_KINDS.filter((kind) => hasJob(kind)).toReversed(),
     );
   });
@@ -170,7 +171,9 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     expect(open("ai", false)).toEqual(
       JobKind.options.filter((kind) => LANE_OF[kind] === "ai"),
     );
-    expect(open(undefined, false)).toEqual(JobKind.options);
+    expect(open(undefined, false)).toEqual(
+      JobKind.options.filter((k) => k !== "pictures"),
+    );
   });
   test("an older worker gets no drawing, whatever it asks for (V12-62)", () => {
     for (const lane of ["ai", undefined] as const)
@@ -191,7 +194,35 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
       "script/c1",
       "storyboard/c1",
       "preview/c1",
+      "final/c1",
+      "pictures/c1",
     ]);
+  });
+  test("pictures wait for a voice and any final, never the reverse (FR-RD-2)", () => {
+    const pictures = { label: "pictures", active: false };
+    const blocked = (label: string, active = true) =>
+      barred([{ label, active }, pictures], undefined, false, true, true);
+    expect(blocked("voice/c")).toEqual(["pictures"]);
+    expect(blocked("voice_test")).toEqual(["pictures"]);
+    expect(blocked("voice/c", false)).toEqual([]);
+    expect(blocked("preview/c")).toEqual(["preview/c"]);
+    expect(blocked("final/c", false)).toEqual(["pictures"]);
+    expect(blocked("final/c")).toEqual(["final/c", "pictures"]);
+    expect(
+      barred(
+        [
+          { ...pictures, active: true },
+          { label: "voice/c", active: false },
+          { label: "final/c", active: false },
+        ],
+        undefined,
+        false,
+        true,
+        true,
+      ),
+    ).toEqual(["pictures", "final/c"]);
+    expect(barred([pictures], "render", false, true)).toEqual(["pictures"]);
+    expect(barred([pictures], "render", false, true, true)).toEqual([]);
   });
   test("a job that is about nothing any more is let through, to be dropped", () => {
     const gone = [{ label: "gone", active: true }];

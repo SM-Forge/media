@@ -86,11 +86,10 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
     if (!process.env.RECORD) await rm(dir, { recursive: true, force: true });
   });
 
-  /** Runs the final job on the fixture plan and the stand-in take. */
-  async function runFinal(
-    exec: Exec,
-    { signal, report }: Pick<JobContext, "signal" | "report">,
-  ) {
+  async function filmFixture({
+    signal,
+    report,
+  }: Pick<JobContext, "signal" | "report">) {
     const script = (await fixture("script/en-script")) as ScriptOutput;
     const { plan } = StoryboardOutput.parse(await fixture("storyboard/plan"));
     const heard = (
@@ -124,38 +123,104 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
       upload: async () => undefined,
     } as unknown as StudioClient;
     const workdir = await mkdtemp(join(dir, "job-"));
-    const result = await finalHandler({ exec, render: remotionRender })(
-      {
-        id: "6f1c1b7e-0000-4000-8000-000000000041",
-        kind: "final",
-        stepId: "6f1c1b7e-0000-4000-8000-000000000042",
-        stepVersion: 1,
-        attempt: 1,
-        input: {
-          plan,
-          script,
-          voice: {
-            audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
-            durationMs,
-            integratedLufs: -14,
-            longestGapMs: 0,
-            words,
-          },
-          brandKit: DEFAULT_BRAND_KIT,
-          zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
-          check: true,
+    const job = {
+      id: "6f1c1b7e-0000-4000-8000-000000000041",
+      kind: "final" as const,
+      stepId: "6f1c1b7e-0000-4000-8000-000000000042",
+      stepVersion: 1,
+      attempt: 1,
+      input: {
+        plan,
+        script,
+        voice: {
+          audioAssetId: "6f1c1b7e-0000-4000-8000-0000000000a1",
+          durationMs,
+          integratedLufs: -14,
+          longestGapMs: 0,
+          words,
         },
+        brandKit: DEFAULT_BRAND_KIT,
+        zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
+        check: true,
       },
-      {
-        workdir,
-        runtime: "macos-gpu",
-        signal,
-        report,
-        studio,
-      },
+    };
+    const ctx: JobContext = {
+      workdir,
+      runtime: "macos-gpu",
+      signal,
+      report,
+      studio,
+    };
+    return { job, ctx, uploads };
+  }
+
+  async function runFinal(
+    exec: Exec,
+    options: Pick<JobContext, "signal" | "report">,
+  ) {
+    const { job, ctx, uploads } = await filmFixture(options);
+    const result = await finalHandler({ exec, render: remotionRender })(
+      job,
+      ctx,
     );
     return { output: FinalOutput.parse(result.output), uploads };
   }
+
+  test("pictures ahead give the identical final with zero scenes drawn (FR-RD-2)", async () => {
+    const { job, ctx } = await filmFixture({
+      signal: new AbortController().signal,
+      report: () => undefined,
+    });
+    const { plan } = job.input;
+    // Short moving shots: the recorded plan also has stills that the
+    // picture check rightly refuses to keep.
+    plan.scenes = Array.from({ length: 24 }, (_, i) => ({
+      ...plan.scenes[0]!,
+      id: "shot" + i,
+      durationMs: 1758,
+      props: { words: "Step " + (i + 1), emphasis: "Step" },
+    }));
+    const cacheDir = join(dir, "ahead");
+    const run = async (kind: "pictures" | "final", redraw: boolean) => {
+      let drawn = -1;
+      const started = Date.now();
+      const render = finalHandler({
+        exec: execProcess,
+        render: remotionRender,
+        cacheDir,
+        say: ({ renders }) => {
+          expect(renders).toHaveLength(1);
+          drawn = renders[0]!.parts.filter((p) => !p.kept).length;
+        },
+      });
+      const folder = await mkdtemp(join(dir, "film-"));
+      const input = { ...job.input, redraw };
+      const answer = await render(
+        kind === "pictures"
+          ? { kind, id: job.id, attempt: 1, input }
+          : { ...job, input },
+        { ...ctx, workdir: folder },
+      );
+      console.log({
+        kind,
+        redraw,
+        drawn,
+        seconds: (Date.now() - started) / 1000,
+      });
+      return { answer, drawn, folder };
+    };
+    const ahead = await run("pictures", false);
+    expect(ahead.answer).toEqual({ output: { findings: 0 }, assetIds: [] });
+    expect(ahead.drawn).toBe(plan.scenes.length);
+    const joined = await run("final", false);
+    expect(joined.drawn).toBe(0);
+    const full = await run("final", true);
+    expect(full.drawn).toBe(ahead.drawn);
+    const bytes = (folder: string) => readFile(join(folder, "final.mp4"));
+    expect((await bytes(joined.folder)).equals(await bytes(full.folder))).toBe(
+      true,
+    );
+  }, 900_000);
 
   test("a cancelled job stops the render halfway (FR-PL-10)", async () => {
     const abort = new AbortController();

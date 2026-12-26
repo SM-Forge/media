@@ -91,6 +91,8 @@ export const WorkerInfo = z.object({
   takesRedraw: z.literal(true).optional().catch(undefined),
   /** It saves a storyboard's plan first and takes each drawing as a job (V12-62). */
   drawsApart: z.literal(true).optional().catch(undefined),
+  /** It checks and saves the silent film ahead of the final (V12-64). */
+  drawsAhead: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 
