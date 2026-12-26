@@ -1,4 +1,5 @@
 import {
+  FinalInput,
   PreviewInput,
   sceneKey,
   ScriptInput,
@@ -9,8 +10,8 @@ import {
   type RecentScript,
   type RecentStoryboard,
 } from "@media/schema";
-import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
-import { step, video } from "../db/schema.js";
+import { and, desc, eq, gt, isNotNull, lt, lte, max, ne } from "drizzle-orm";
+import { event, step, video } from "../db/schema.js";
 import { drawnBefore } from "./drawings.js";
 import { soundMemory, soundsBefore } from "./sounds.js";
 import type { StepRow, Tx } from "./steps.js";
@@ -70,6 +71,38 @@ async function lastOutputs(
 }
 
 /**
+ * V12-59: whether the owner asked for a new final (`regenerate`) and none has
+ * been made since: a retry, or a version after a failed one, still owes it.
+ */
+async function askedAgain(tx: Tx, row: StepRow): Promise<boolean> {
+  const [made] = await tx
+    .select({ version: max(step.version) })
+    .from(step)
+    .where(
+      and(
+        eq(step.videoId, row.videoId),
+        eq(step.kind, "final"),
+        lt(step.version, row.version),
+        isNotNull(step.output),
+      ),
+    );
+  const [asked] = await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(
+      and(
+        eq(event.type, "step_regenerated"),
+        eq(event.videoId, row.videoId),
+        eq(event.stepKind, "final"),
+        gt(event.stepVersion, made?.version ?? 0),
+        lte(event.stepVersion, row.version),
+      ),
+    )
+    .limit(1);
+  return asked !== undefined;
+}
+
+/**
  * The input a job starts with. The memory of a script, a storyboard or a preview is read
  * now and not when the job was queued: those queued together must differ as well.
  * So are the drawings a storyboard may keep, whichever way its new version was asked for.
@@ -114,6 +147,11 @@ export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
       // What an earlier attempt was given does not count.
       before: await soundsBefore(tx, row),
     };
+  }
+  if (row.kind === "final") {
+    const input = FinalInput.safeParse(row.input).data;
+    if (!input) return row.input;
+    return { ...input, redraw: await askedAgain(tx, row) };
   }
   return row.input;
 }

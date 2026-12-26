@@ -927,7 +927,11 @@ The sound effects (V12-31, FR-SD-1 to FR-SD-3, ADR-M15): the `preview` job
 composes the Storyboard as the browser will, so every time is real.
 `momentsPrompt` asks for a few moments (one per 7 s at most, one per 15 s in a
 sober video), each on a spoken word; `readMoments` keeps them 1.2 s apart, with
-one big hit at most. `apps/worker/sounds` (its own uv project, offline) then
+one big hit at most. A moment names its scene by id; one that names it by its
+kind, as a comment does (`journey`, `journey@2`), is read when only one scene
+that may be asked about is meant, by the word it falls on if several are of
+that kind (V12-59). The rest are dropped and counted (`unknownScene` in the log
+line "sounds of the preview"). `apps/worker/sounds` (its own uv project, offline) then
 proposes up to 18 recordings for each: the 10 a listening model (CLAP, at a
 pinned revision) hears closest to the words, two per collection at most, and 8
 by title. Its score only orders them, it never refuses or accepts one: in the
@@ -1121,8 +1125,13 @@ configured `WORKDIR_ROOT`, by default its temporary directory. On opening
 the store it removes unfinished writes and entries aged 14 days. It evicts
 the oldest entries first to stay within 5 GB. Each write uses a temporary
 file then a rename. A checksum covers the key, samples and video together.
-Missing or damaged records are drawn again. If every part exists, the worker
-draws the whole film again so a retry can repair an undetected drawing fault.
+Missing or damaged records are drawn again. If every part exists, the parts
+are only joined, and no browser opens: only a sound changed (V12-59). The
+Studio sets `redraw` in the final's input, only for a worker that says it takes
+it, when the job starts: true, so that everything is drawn again, when the
+owner asked for a new final (`step_regenerated`) and none has been made since,
+a retry included. Without the field (an older Studio) a film with every part
+kept is drawn whole, as is the second try after a failed render.
 The worker saves new parts only after MP4 validation and clean picture and
 text checks. A failed MP4 validation or a picture or text finding evicts all
 of the film's parts, including the ones it reused. Unavailable or disabled

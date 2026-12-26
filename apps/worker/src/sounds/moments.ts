@@ -51,6 +51,21 @@ export type ChoiceAnswer = z.infer<typeof ChoiceAnswer>;
 const leadingId = (text: string) =>
   /^[\s#`"'“”‘’]*([\p{L}\p{N}_-]+)/u.exec(text)?.[1];
 
+/** A moment of the closing breath names no scene. */
+const isClosing = (scene: string) => leadingId(scene) === CLOSING_SOUND;
+
+/** How many moments are dropped because which scene they mean is unknown. */
+export const unknownScenes = (
+  answer: MomentsAnswer,
+  storyboard: Storyboard,
+  closing?: ClosingWindow,
+  scope?: Scope,
+): number =>
+  answer.moments.filter(
+    (m) =>
+      !(closing && isClosing(m.scene)) && !namedScene(m, storyboard, scope),
+  ).length;
+
 type Choice = ChoiceAnswer["choices"][number];
 export type ReadChoices = ReadonlyMap<string, Choice>;
 
@@ -153,6 +168,40 @@ export interface Scope {
   breath?: { start: number; end: number } | undefined;
 }
 
+/**
+ * The scene a moment names: by its id, or by its kind (`journey`, `journey@2`,
+ * as a comment names it, V12-59) when that leaves only one. Undefined: nothing
+ * or more than one.
+ */
+export function namedScene(
+  { scene: named, on }: Pick<MomentsAnswer["moments"][number], "scene" | "on">,
+  { scenes, captions }: Storyboard,
+  scope?: Scope,
+): Storyboard["scenes"][number] | undefined {
+  const id = leadingId(named) ?? "";
+  const byId =
+    scenes.find((s) => s.id === named) ?? scenes.find((s) => s.id === id);
+  if (byId) return byId;
+  const version = /@\d+/.exec(named)?.[0];
+  const of = scenes.filter((s) => {
+    const [kind] = s.scene.split("@");
+    return (
+      kind === id &&
+      (!version || s.scene === kind + version) &&
+      (!scope || scope.scenes.includes(s.id))
+    );
+  });
+  if (of.length < 2 || !on) return of.length === 1 ? of[0] : undefined;
+  // The one whose own voice has the word, as the prompt lists it.
+  const said = of.filter((s) => {
+    const own = captions.words.filter(
+      (w) => w.startMs >= s.startMs - 80 && w.startMs < s.endMs - 80,
+    );
+    return cueTime(own, on, 0, Infinity) !== null;
+  });
+  return said.length === 1 ? said[0] : undefined;
+}
+
 /** The answer as moments of the video: on its real timing, few enough, far enough apart. */
 export function readMoments(
   answer: MomentsAnswer,
@@ -160,10 +209,9 @@ export function readMoments(
   closing?: ClosingWindow,
   scope?: Scope,
 ): Moment[] {
-  const { scenes, captions, audio, sober } = storyboard;
-  const byId = new Map(scenes.map((scene) => [scene.id, scene]));
+  const { captions, audio, sober } = storyboard;
   const placed = answer.moments.flatMap((m) => {
-    const scene = byId.get(m.scene) ?? byId.get(leadingId(m.scene) ?? "");
+    const scene = namedScene(m, storyboard, scope);
     if (!scene) return [];
     const cue = m.on
       ? cueTime(captions.words, m.on, scene.startMs, scene.endMs)
@@ -217,10 +265,7 @@ export function readMoments(
   const breath =
     closing &&
     answer.moments.find(
-      (m) =>
-        leadingId(m.scene) === CLOSING_SOUND &&
-        m.shape === "stretch" &&
-        m.hear.trim(),
+      (m) => isClosing(m.scene) && m.shape === "stretch" && m.hear.trim(),
     );
   return breath && closing
     ? [

@@ -136,6 +136,7 @@ export class Worker {
       ...(this.config.commit && { commit: this.config.commit }),
       keepsDrawings: true,
       keepsSounds: true,
+      takesRedraw: true,
     };
     return lane
       ? this.studio.claim(stop, info, lane)

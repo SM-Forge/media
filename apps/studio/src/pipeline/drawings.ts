@@ -135,7 +135,8 @@ export async function drawnBefore(
 
 /**
  * The job as this worker can take it: an older one refuses a storyboard with
- * earlier drawings (V12-52), or a preview with earlier sounds (V12-55).
+ * earlier drawings (V12-52), a preview with earlier sounds (V12-55), or a
+ * final that says what to draw (V12-59).
  */
 export function forWorker(
   job: ClaimedJob,
@@ -146,6 +147,8 @@ export function forWorker(
     return { ...job, input: { ...input, drawn: undefined } };
   if (job.kind === "preview" && !worker?.keepsSounds)
     return { ...job, input: { ...input, before: undefined } };
+  if (job.kind === "final" && !worker?.takesRedraw)
+    return { ...job, input: { ...input, redraw: undefined } };
   return job;
 }
 

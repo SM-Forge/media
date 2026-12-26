@@ -38,6 +38,11 @@ export interface RenderRequest {
   inputProps: StoryboardVideoProps;
   /** A private folder outside the job; omit for a whole-film render. */
   cacheDir?: string;
+  /**
+   * V12-59: true draws every part again, false only the missing ones, none
+   * when all are kept. Absent: the missing ones, or all when none is.
+   */
+  redraw?: boolean | undefined;
   download?: (url: string) => Promise<Uint8Array>;
   /** Absolute path of the MP4 to write. */
   output: string;
@@ -143,6 +148,7 @@ async function draw(
   {
     inputProps: video,
     output,
+    redraw,
     signal,
     onPercent,
     onTimes,
@@ -245,24 +251,29 @@ async function draw(
     const hits = new Map<number, TextSample[]>();
     for (const i of ranges.keys()) {
       const kept =
-        reuse && (await reuse.store.read(reuse.parts[i]!, files[i]!));
+        reuse && !redraw
+          ? await reuse.store.read(reuse.parts[i]!, files[i]!)
+          : undefined;
       signal?.throwIfAborted();
       if (!kept) waiting.push(i);
       else hits.set(i, kept);
     }
-    if (waiting.length === 0) waiting.push(...ranges.keys());
-    else
-      for (const [i, texts] of hits) {
-        for (const sample of texts) onTexts?.(sample);
-        times[i] = {
-          frames: ranges[i]!,
-          seconds: 0,
-          firstFrame: null,
-          drawn: 0,
-          kept: true,
-        };
-        progress(i, 1);
-      }
+    // Nobody said whether to draw a film of which every part is kept.
+    if (redraw === undefined && waiting.length === 0) {
+      waiting.push(...ranges.keys());
+      hits.clear();
+    }
+    for (const [i, texts] of hits) {
+      for (const sample of texts) onTexts?.(sample);
+      times[i] = {
+        frames: ranges[i]!,
+        seconds: 0,
+        firstFrame: null,
+        drawn: 0,
+        kept: true,
+      };
+      progress(i, 1);
+    }
     // Longest first avoids leaving a whole long shot to one browser at the end.
     if (reuse) waiting.sort((a, b) => length(b) - length(a));
     const queue = [...waiting];

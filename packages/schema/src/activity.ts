@@ -87,6 +87,8 @@ export const WorkerInfo = z.object({
   keepsDrawings: z.literal(true).optional().catch(undefined),
   /** The same for the earlier sounds in a preview's input (V12-55). */
   keepsSounds: z.literal(true).optional().catch(undefined),
+  /** It takes `redraw` in a final's input (V12-59). */
+  takesRedraw: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 
