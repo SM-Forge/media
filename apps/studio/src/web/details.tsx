@@ -25,6 +25,15 @@ export const MODE_LABELS: Record<Mode, string> = {
   auto: "Passes on its own",
 };
 
+/** What a step was given, without the earlier drawings (V12-52): the version before shows them. */
+export function withoutDrawings(input: unknown): unknown {
+  if (!input || typeof input !== "object" || !("drawn" in input)) return input;
+  const { drawn, ...rest } = input;
+  return Array.isArray(drawn)
+    ? { ...rest, drawn: `${drawn.length} not shown` }
+    : rest;
+}
+
 /** The video was rejected at this step: at its gate, or because it failed. */
 export const rejectedAt = (video: VideoDetail, latest: Step) =>
   video.status === "rejected" &&
@@ -197,7 +206,7 @@ export function Details({
         </Link>
         <details>
           <summary>What the step was given</summary>
-          <pre>{pretty(step.input)}</pre>
+          <pre>{pretty(withoutDrawings(step.input))}</pre>
         </details>
         <details>
           <summary>What it made, as data</summary>

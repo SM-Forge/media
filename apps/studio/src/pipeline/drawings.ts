@@ -1,12 +1,149 @@
+import { isDeepStrictEqual } from "node:util";
 import {
+  commentLine,
+  Drawing,
+  drawnFrom,
+  heardIn,
   isDrawing,
+  spokenWords,
+  StoryboardInput,
   StoryboardOutput,
+  wordsDuring,
+  type ClaimedJob,
+  type CommentContext,
+  type KeptDrawing,
   type LibraryItemInput,
+  type PlannedScene,
+  type StoryboardPlan,
+  type WorkerInfo,
 } from "@media/schema";
+import { and, asc, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
-import { libraryItem } from "../db/schema.js";
+import { libraryItem, step, videoComment } from "../db/schema.js";
 import type { InputContext } from "./inputs.js";
-import type { Tx } from "./steps.js";
+import type { StepRow, Tx } from "./steps.js";
+
+/** The drawing a scene shows; undefined for any other scene. */
+const drawingIn = (s: PlannedScene): Drawing | undefined =>
+  isDrawing(s.scene)
+    ? Drawing.safeParse((s.props as { drawing?: unknown } | null)?.drawing).data
+    : undefined;
+
+/** The owner's comments this version of the storyboard was asked to follow, or that came since. */
+const openFor = (tx: Tx, row: StepRow) =>
+  tx
+    .select({
+      atMs: videoComment.atMs,
+      text: videoComment.text,
+      context: videoComment.context,
+      createdAt: videoComment.createdAt,
+    })
+    .from(videoComment)
+    .where(
+      and(
+        eq(videoComment.videoId, row.videoId),
+        or(
+          isNull(videoComment.resolvedAt),
+          gt(videoComment.resolvedAt, row.createdAt),
+        ),
+      ),
+    )
+    .orderBy(asc(videoComment.atMs));
+
+/** The drawings (by scene) a comment was left on; all of them when it cannot be told which one. */
+function leftOn(
+  { scene, words }: CommentContext,
+  plan: StoryboardPlan,
+  script: StoryboardInput["script"],
+): number[] {
+  if (!scene || !isDrawing(scene)) return [];
+  const drawings = plan.scenes.flatMap((s, i) =>
+    isDrawing(s.scene) ? [i] : [],
+  );
+  const heard = spokenWords(words);
+  const found = drawings.filter((i) =>
+    heardIn(heard, wordsDuring(plan, script, i)),
+  );
+  return found.length > 0 ? found : drawings;
+}
+
+/**
+ * V12-52: the drawings of the last version of this storyboard, each with what
+ * it was made from. The worker keeps those the new plan asks for again, unless
+ * the agent that plans finds that the owner's words concern them. One the owner
+ * left a comment on since it was made is not sent, so it is drawn again. One
+ * that failed is not there: its place went to another scene, which is planned
+ * as any other.
+ */
+export async function drawnBefore(
+  tx: Tx,
+  row: StepRow,
+): Promise<KeptDrawing[]> {
+  const made = await tx
+    .select({
+      input: step.input,
+      output: step.output,
+      createdAt: step.createdAt,
+    })
+    .from(step)
+    .where(
+      and(
+        eq(step.videoId, row.videoId),
+        eq(step.kind, "storyboard"),
+        lt(step.version, row.version),
+        isNotNull(step.output),
+      ),
+    )
+    .orderBy(asc(step.version));
+  const versions = made.flatMap(({ output, ...rest }) => {
+    const plan = StoryboardOutput.safeParse(output).data?.plan;
+    return plan ? [{ ...rest, plan }] : [];
+  });
+  const last = versions.at(-1);
+  const script = StoryboardInput.safeParse(last?.input).data?.script;
+  if (!last || !script || !last.plan.scenes.some(drawingIn)) return [];
+  const open = await openFor(tx, row);
+  return last.plan.scenes.flatMap((s, i): KeptDrawing[] => {
+    const drawing = drawingIn(s);
+    if (!drawing) return [];
+    // The version it was made in: the owner may have edited the scene around it since.
+    const at = (plan: StoryboardPlan) =>
+      plan.scenes.findIndex((x) => isDeepStrictEqual(drawingIn(x), drawing));
+    const origin = versions.find((v) => at(v.plan) >= 0)!;
+    const input = StoryboardInput.safeParse(origin.input).data;
+    if (!input) return [];
+    // A comment that is still open was answered when that version was asked for with it.
+    const read = new Set(input.comment?.split("\n"));
+    const isAnswered = (c: (typeof open)[number]) =>
+      c.createdAt <= origin.createdAt && read.has(commentLine(c));
+    if (
+      open.some(
+        (c) =>
+          !isAnswered(c) && leftOn(c.context, last.plan, script).includes(i),
+      )
+    )
+      return [];
+    return [
+      {
+        drawing,
+        madeFrom: drawnFrom(input, origin.plan, at(origin.plan)),
+        answered: open.filter(isAnswered).map(commentLine),
+      },
+    ];
+  });
+}
+
+/** The job as this worker can take it: one from before V12-52 refuses a storyboard with earlier drawings. */
+export function forWorker(
+  job: ClaimedJob,
+  worker: WorkerInfo | undefined,
+): ClaimedJob {
+  if (job.kind !== "storyboard" || worker?.keepsDrawings) return job;
+  return {
+    ...job,
+    input: { ...(job.input as StoryboardInput), drawn: undefined },
+  };
+}
 
 /** The drawings of a storyboard as items of the channel's library (FR-SB-6, FR-LIB-2). */
 function drawingItems(

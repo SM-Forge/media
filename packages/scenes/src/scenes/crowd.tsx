@@ -25,6 +25,7 @@ import {
   Label,
   label,
   Slam,
+  source,
   SourceNote,
   Stamp,
   stamp,
@@ -54,7 +55,7 @@ const props = z.strictObject({
     })
     .nullable()
     .describe("some of them light up and the others fade, on a word"),
-  source: text(60).nullable(),
+  source,
   label,
   stamp,
 });
@@ -101,10 +102,14 @@ function Crowd({
   on,
   each,
   lit,
-  source,
+  source: from,
   label: tag,
   stamp: hit,
-}: z.infer<typeof props>) {
+  kept = false,
+}: z.infer<typeof props> & {
+  /** V12-44: no mark goes over the captions, also while the first ones are close. */
+  kept?: boolean;
+}) {
   const t = useT();
   const look = useLook();
   const seed = useSeed();
@@ -126,6 +131,8 @@ function Crowd({
   const zoom = lerp(close, 1, p);
   const count =
     marks ** lerp(Math.min(1, Math.log(OPENING) / Math.log(marks)), 1, p);
+  // They come out of a soft edge above the captions, that ends where the last row stands.
+  const edge = `linear-gradient(black ${(AREA.bottom - 90 * Math.min(1, zoom - 1)).toFixed(1)}px, transparent ${AREA.bottom + 12}px)`;
   const glow = isLit ? ease(t, litAt, 0.4) : 0;
   return (
     <Shot
@@ -134,14 +141,18 @@ function Crowd({
         <>
           <Label value={tag} x={540} y={AREA.bottom - (each ? 122 : 40)} />
           <Stamp value={hit} y={940} />
-          <SourceNote visuals={[]} note={source} />
+          <SourceNote visuals={[]} note={from} />
         </>
       }
     >
       <svg
         width={1080}
         height={1920}
-        style={{ position: "absolute", overflow: "visible" }}
+        style={{
+          position: "absolute",
+          overflow: "visible",
+          ...(kept && { maskImage: edge, WebkitMaskImage: edge }),
+        }}
       >
         <g
           transform={`translate(540 ${top + height / 2}) scale(${zoom.toFixed(4)})`}
@@ -260,4 +271,11 @@ export const crowd = defineScene({
     label: null,
     stamp: null,
   },
+});
+
+/** V12-44: the marks that come in never cover the captions. */
+export const crowd2 = defineScene({
+  ...crowd,
+  version: 2,
+  component: (values: z.infer<typeof props>) => <Crowd {...values} kept />,
 });

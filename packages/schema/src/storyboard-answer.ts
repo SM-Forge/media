@@ -15,10 +15,15 @@ import {
   paceIssues,
   pictureIssues,
   sharpIssues,
+  sourceIssues,
   truthIssues,
   varietyIssues,
 } from "./pace.js";
-import { STORYBOARD_SCHEMA_VERSION, type SceneResolver } from "./storyboard.js";
+import {
+  STORYBOARD_SCHEMA_VERSION,
+  type SceneBounds,
+  type SceneResolver,
+} from "./storyboard.js";
 import { guessedTake } from "./take.js";
 
 // V12-28: what the storyboard agent writes. Only what it decides: the channel,
@@ -64,17 +69,36 @@ const answer = <S extends z.ZodType>(scenes: S) =>
   });
 
 type Answer = z.infer<ReturnType<typeof answer<typeof scene>>>;
-/** A scene has its presenter only when one is on screen for the whole video. */
+/** V12-52: whether an earlier drawing must be made anew, for the worker only. */
+const redraw = {
+  redraw: z
+    .boolean()
+    .nullable()
+    .describe(
+      "for a drawing: false only when nothing the owner says concerns it; null for any other scene",
+    ),
+};
+/** A scene has its presenter only when one is on screen for the whole video, and `redraw` only when there are earlier drawings. */
 export type StoryboardAnswer = Omit<Answer, "scenes"> & {
   scenes: (z.infer<typeof scene> &
-    Partial<Pick<z.infer<typeof posed>, "presenter">>)[];
+    Partial<Pick<z.infer<typeof posed>, "presenter">> & {
+      redraw?: boolean | null;
+    })[];
 };
 
-/** Strict formats have no optional field: the presenter's is there or it is not. */
+/** Strict formats have no optional field: the presenter's and `redraw` are there or they are not. */
 export const storyboardAnswerFor = ({
   presenter,
-}: Pick<StoryboardInput, "presenter">): z.ZodType<StoryboardAnswer> =>
-  presenter ? answer(posed) : answer(scene);
+  drawn,
+}: Pick<
+  StoryboardInput,
+  "presenter" | "drawn"
+>): z.ZodType<StoryboardAnswer> => {
+  if (!drawn) return presenter ? answer(posed) : answer(scene);
+  return presenter
+    ? answer(posed.extend(redraw))
+    : answer(scene.extend(redraw));
+};
 
 /** What the library knows that an answer may leave out. */
 export interface AnswerLibrary {
@@ -141,6 +165,10 @@ export interface ReadStoryboard {
   broken: PlanIssue[];
   /** What a better plan would not do: worth another try, never a failure. */
   weak: PlanIssue[];
+  /** The ids of the scenes whose earlier drawing the owner's words leave alone (V12-52); not a part of the plan. */
+  untouched: string[];
+  /** What may be better: told with a correction that runs anyway, never a reason for one (V12-44). */
+  remarks: PlanIssue[];
 }
 
 /** The plan an answer means, and everything wrong with it (FR-SB-1, FR-SB-7). */
@@ -212,6 +240,23 @@ export function readStoryboard(
       closestScene: m.closestScene,
     })),
   };
+  /** What a scene says of its own props, once they are valid. */
+  const ownIssues = (
+    ask: (scene: SceneBounds, props: unknown) => string | undefined,
+  ): PlanIssue[] =>
+    scenes.flatMap((s, i) => {
+      const scene = resolve(s.scene);
+      const read = scene?.propsSchema.safeParse(s.props);
+      const why = scene && read?.success ? ask(scene, read.data) : undefined;
+      return why
+        ? [
+            {
+              path: ["plan", "scenes", i, "props"],
+              message: `scene ${s.id} (${s.scene}): ${why}`,
+            },
+          ]
+        : [];
+    });
   const broken = [
     ...unread,
     ...noTime,
@@ -222,19 +267,7 @@ export function readStoryboard(
       }),
     ),
     ...planIssues(output, input, resolve),
-    ...scenes.flatMap((s, i): PlanIssue[] => {
-      const scene = resolve(s.scene);
-      const read = scene?.propsSchema.safeParse(s.props);
-      const why = read?.success ? scene?.untrue?.(read.data) : undefined;
-      return why
-        ? [
-            {
-              path: ["plan", "scenes", i, "props"],
-              message: `scene ${s.id} (${s.scene}): ${why}`,
-            },
-          ]
-        : [];
-    }),
+    ...ownIssues((scene, props) => scene.untrue?.(props)),
     ...truthIssues(output, input),
     ...sharpIssues(output, input.visuals, resolve),
   ];
@@ -242,8 +275,23 @@ export function readStoryboard(
     ...pictureIssues(output, input.visuals, resolve),
     ...paceIssues(composed.storyboard, resolve),
   ];
+  const remarks = [
+    ...ownIssues((scene, props) => scene.unclear?.(props, input.visuals)),
+    ...sourceIssues(output, input),
+  ];
   // What the owner asks for wins over what the last videos looked like.
   const recent = input.comment === null ? (input.recent ?? []) : [];
   const variety = varietyIssues(output, recent, resolve);
-  return { output, composed, broken: [...broken, ...variety], weak };
+  // Anything but a clear no: it is drawn again.
+  const untouched = scenes
+    .filter((_, i) => answer.scenes[i]!.redraw === false)
+    .map((s) => s.id);
+  return {
+    output,
+    composed,
+    broken: [...broken, ...variety],
+    weak,
+    remarks,
+    untouched,
+  };
 }

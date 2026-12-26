@@ -144,7 +144,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 | Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                                               |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                               |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}, attempt?}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[], attempt?}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
 | `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?, attempt?}`                                                                                                                                                                                                                                                                                         |
@@ -341,6 +341,11 @@ Every scene exports:
   - A scene says `itself` when it shows the thing without a picture (a
     terminal, code, a map, a screen, somebody, a drawing), and `insets` when
     its `visual` is a small part of the frame.
+- **Nothing cut or covered (V12-44):** `versus@2` keeps the side that loses
+  between the credit and the captions, `big-number@4` starts a wide number
+  small enough to end inside the margins, `crowd@2` lets the marks come out of
+  a soft edge above the captions, and `size-comparison@3` gives each name and
+  amount a column of its own, a long name on two lines.
 - **Drawings (V12-27, FR-SB-6, [ADR-M14](adr/0014-drawings-are-data.md)):**
   `drawing@1`.
   - `svg.ts` in the schema is the only reader of an agent's SVG; `drawing.ts`
@@ -357,6 +362,28 @@ Every scene exports:
     and checks again against `DRAWING_BAR`. The word times are guesses from
     the script then, since the voice comes later (ADR-M10). The worker's log
     says how each one went and how long it took.
+  - **One that did not change is kept (V12-52).** When a storyboard job starts,
+    `drawnBefore` puts the drawings of the step's last version in its input
+    (`drawn`), each with what it was made from (`drawnFrom`). The agent that
+    plans still sees only their briefs. `withDrawings` keeps one, with no agent
+    run, when the new plan gives exactly the same: scene version, brief, words
+    spoken over it, length on the guessed take, look, side, `sober`, language,
+    caption style, script, facts and brand kit; and when it passes today's
+    checks untouched. The scene's id, its place and the scene planned instead
+    do not count.
+  - Whether the owner's words concern a drawing is for the agent that plans to
+    say: with earlier drawings in its input, its answer has `redraw` for each
+    drawing. Only a clear `false` keeps one. The field goes to the worker, not
+    into the plan. A drawing the owner left a comment on is not sent at all, so
+    it is always drawn again, unless the drawing was made after that comment
+    and with it (`answered`): one that stays open counts once. What the owner asks
+    of a drawing goes in its brief. One that failed is not in the version
+    before, only the scene that took its place, so nothing is kept for it: it
+    is drawn if a plan asks for it again.
+  - `drawn` is optional, and dropped when it cannot be read. A worker says
+    `keepsDrawings` in its claim; one that does not gets the job without it,
+    since it would refuse the field. The log line `drawings of the storyboard`
+    counts `kept`, `made` and `failed`.
   - `pipeline/drawings.ts` in the Studio adds them to the channel's library
     when `final` is approved, with the props that play them.
 - **The agent chooses the scenes (V12-28, FR-SB-7).**
@@ -375,7 +402,16 @@ Every scene exports:
     and never fails a plan.
   - **What a scene says about itself:** `real` (shows the research's
     pictures), `moves` (needs no word to change on), `bare` (empty until its
-    first word).
+    first word). `untrue` names what its valid props get wrong, which breaks
+    the plan. `unclear` (V12-44) names what a viewer would not see on the
+    pictures it shows: a label of `labels@3` gives the `size` of its thing, and
+    one under 100 px on the frame is lost under its own dot.
+  - **Remarks (V12-44):** what a rule sees but cannot prove (`unclear`,
+    `sourceIssues`). They go with a correction that runs anyway: they never
+    refuse a plan, nor ask for a run. `StoryboardInput.sources` holds where the
+    facts were found; `sourceIssues` remarks a `source` that names none of those
+    sites (http and https only) nor of the captured pages. A quote's is left
+    alone: it may be a speech or a book.
   - **On the real voice** `composeStoryboard` drops a scene that is left no
     time (`leftOut`, never the first or the last) and holds a cut until what
     landed last was seen (`LANDED_MS`).

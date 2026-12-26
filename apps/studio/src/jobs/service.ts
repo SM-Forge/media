@@ -36,6 +36,7 @@ import {
 } from "../domain/index.js";
 import { currentAgents } from "../settings.js";
 import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
+import { forWorker } from "../pipeline/drawings.js";
 import { inputAtStart } from "../pipeline/recent.js";
 import {
   findStep,
@@ -233,7 +234,10 @@ export class JobService {
         const attempt = job.retryCount + 1;
         const claimed = await this.take(job, attempt, by);
         if (claimed)
-          return { ...claimed, agents: await currentAgents(this.db) };
+          return {
+            ...forWorker(claimed, worker),
+            agents: await currentAgents(this.db),
+          };
         await this.queue.complete(job.id); // outdated: drop it
         continue;
       }

@@ -40,6 +40,22 @@ const props = z.strictObject({
 
 const SIZE = 58;
 const HEIGHT = 104;
+const NO_PICTURE = { width: 900, height: 1200 };
+/** The dot on a named thing: its radius. */
+const DOT = 20;
+/** V12-44: a thing no longer than this on the frame is lost under its dot, on a phone. */
+const SEEN = 5 * DOT;
+
+/** How much the picture is enlarged: all the named things stay in the frame, whatever its shape. */
+function enlarged(
+  labels: readonly { x: number }[],
+  { width, height }: { width: number; height: number },
+): number {
+  const xs = labels.map((l) => l.x);
+  const spread = (Math.max(...xs) - Math.min(...xs)) * width;
+  const cover = Math.max(1080 / width, 1920 / height);
+  return Math.max(1080 / width, Math.min(cover, 800 / Math.max(spread, 1)));
+}
 
 /** Names on a picture: a line grows out of each thing to its label, on its word. */
 function Labels({
@@ -55,21 +71,15 @@ function Labels({
     labels.map((l) => l.on),
     (i) => 0.4 + i * 0.7,
   );
-  const size = found ?? { width: 900, height: 1200 };
+  const size = found ?? NO_PICTURE;
   const xs = labels.map((l) => l.x);
   const ys = labels.map((l) => l.y);
   const centre = {
     x: (Math.min(...xs) + Math.max(...xs)) / 2,
     y: (Math.min(...ys) + Math.max(...ys)) / 2,
   };
-  const cover = Math.max(1080 / size.width, 1920 / size.height);
   const along = Math.min(1.1, t / Math.max(0.1, duration));
-  // All the named things stay in the frame, whatever the picture's shape.
-  const spreadX = (Math.max(...xs) - Math.min(...xs)) * size.width;
-  const fits = Math.min(cover, 800 / Math.max(spreadX, 1));
-  const whole = 1080 / size.width;
-  const base = Math.max(whole, fits);
-  const zoom = base * (1 + 0.07 * along);
+  const zoom = enlarged(labels, size) * (1 + 0.07 * along);
   const w = size.width * zoom;
   const h = size.height * zoom;
   const full = h >= 1920;
@@ -171,7 +181,7 @@ function Labels({
               <circle
                 cx={x}
                 cy={y}
-                r={20 + 3 * Math.sin(t * 5)}
+                r={DOT + 3 * Math.sin(t * 5)}
                 fill={look.accent}
                 stroke={look.card}
                 strokeWidth={7}
@@ -245,4 +255,44 @@ export const labels2 = defineScene({
   version: 2,
   component: LabelsOnDark,
   captionsOnOther: (_p, _t, _when, side) => side === "light",
+});
+
+const props3 = props.extend({
+  labels: z
+    .array(
+      props.shape.labels.element.extend({
+        size: z
+          .number()
+          .min(0)
+          .max(1)
+          .describe(
+            "how long the thing itself is, its longer side, as a part of the picture's width",
+          ),
+      }),
+    )
+    .min(1)
+    .max(4)
+    .describe(
+      "what is where: `x` and `y` from 0 to 1 of the picture's sides, on the thing itself; only things a viewer sees at a glance on a phone",
+    ),
+});
+
+/** V12-44: each label says how large its thing is, so that one nobody would see is told to the agent. */
+export const labels3 = defineScene({
+  ...labels2,
+  version: 3,
+  propsSchema: props3,
+  unclear: ({ visual: id, labels: named }, visuals) => {
+    const picture = visuals.find((v) => v.assetId === id);
+    if (!picture) return undefined;
+    const width = picture.width * enlarged(named, picture);
+    const lost = named.filter((l) => l.size * width < SEEN);
+    if (lost.length === 0) return undefined;
+    const least = Math.ceil((SEEN / width) * 100) / 100;
+    return `${lost.map((l) => `"${l.text}"`).join(", ")} would point at something too small to see (at least ${least} of this picture's width): name something larger, or show it close with a photo scene that zooms in on it`;
+  },
+  defaultProps: {
+    ...labels.defaultProps,
+    labels: labels.defaultProps.labels.map((l) => ({ ...l, size: 0.3 })),
+  },
 });

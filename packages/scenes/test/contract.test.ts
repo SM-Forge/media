@@ -67,7 +67,7 @@ test("the catalogue gives agents the scenes of today, in short, never code", () 
     expect(offered.join()).not.toContain(old);
     expect(sceneByRef(`${old}@1`)?.retired).toBe(true);
   }
-  expect(offered).toContain("big-number@3");
+  expect(offered).toContain("big-number@4");
   expect(sceneByRef("big-number@1")).toBeDefined();
   const withAvatar = catalogueForAgent(undefined, { avatar: true });
   expect(withAvatar.map((c) => c.scene)).toContain("presenter@2");
@@ -108,8 +108,8 @@ describe("props in short (V12-28)", () => {
     );
     expect(props("photo@2")).toContain("label?: Label, stamp?: Stamp}");
     expect(props("journey@2")).toContain("leaves?: Word, arrives?: Word");
-    expect(props("crowd@1")).toContain("marks: integer 5–1000");
-    expect(props("crowd@1")).toContain("mark: Icon");
+    expect(props("crowd@2")).toContain("marks: integer 5–1000");
+    expect(props("crowd@2")).toContain("mark: Icon");
     expect(SHARED_PROPS.Icon).toContain("person");
   });
 

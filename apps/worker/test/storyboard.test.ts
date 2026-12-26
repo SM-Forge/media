@@ -8,10 +8,12 @@ import {
   resolveScene,
 } from "@media/scenes";
 import {
+  drawnFrom,
   planIssues,
   StoryboardInput,
   StoryboardOutput,
   type ClaimedJob,
+  type Drawing,
   type JobProgress,
   type StoryboardAnswer,
   sentences,
@@ -22,9 +24,11 @@ import {
   measured,
   STORYBOARD_RUNS,
   STORYBOARD_TIMEOUT_MS,
+  storyboardCorrection,
   storyboardHandler,
   storyboardPrompt,
   withLastFailure,
+  type DrawingReport,
   type DrawingTools,
   type JobContext,
   type JobFailure,
@@ -237,6 +241,39 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     expect(tasks[1]!.prompt).toContain(message);
   });
 
+  test("a remark alone pays for no run; it goes with a correction that runs (V12-44)", async () => {
+    const payload = {
+      ...input,
+      sources: ["https://en.wikipedia.org/wiki/Git"],
+    };
+    const told = 'gives "Keys saved in a day" as its source';
+    // The recorded plan stands still at its end; this one has nothing to correct.
+    const plan = (source?: string) =>
+      changed((a) => {
+        const words = a.scenes.at(-2)!;
+        const { lines, ...props } = JSON.parse(words.props);
+        lines.push({ text: "with you", on: "you", accent: false });
+        words.props = JSON.stringify({ ...props, lines });
+        const number = a.scenes[1]!;
+        if (source)
+          number.props = JSON.stringify({
+            ...JSON.parse(number.props),
+            source,
+          });
+      });
+    const remarked = plan("Keys saved in a day");
+    expect((await run([plan()], { payload })).tasks).toHaveLength(1);
+    const alone = await run([remarked], { payload });
+    expect(alone.why).toBeUndefined();
+    expect(alone.tasks).toHaveLength(1);
+    // The look at its stills runs anyway: the remark goes with it, and one is enough.
+    const looked = await run([remarked, remarked], { payload, s: studio() });
+    expect(looked.why).toBeUndefined();
+    expect(looked.tasks).toHaveLength(2);
+    expect(looked.tasks[1]!.prompt).toContain(told);
+    expect(looked.tasks[1]!.prompt).not.toContain("What must change:");
+  });
+
   test("a correction that broke something never takes the place of what worked", async () => {
     const bad = changed((a) => (a.scenes[1]!.scene = "nope@1"));
     const { output } = await run([recorded[1]!, bad, bad, bad, bad]);
@@ -297,6 +334,165 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
   });
 });
 
+// V12-52: from the answer to the finished plan, the runs counted.
+describe("a storyboard made again", () => {
+  const BRIEF = "Seconds that fall like sand and bury a desk";
+  const INSTEAD = {
+    scene: "big-words@1",
+    props: {
+      lines: [{ text: "Seconds", on: null, accent: true }],
+      style: "slam",
+      backdrop: null,
+    },
+  };
+  const drawing: Drawing = {
+    idea: "A desk in sand.",
+    ground: "look",
+    light: "#ffffff",
+    svg: `<svg viewBox="0 0 1080 1920"><g id="sand">${'<rect width="9" height="9" fill="#cccccc"/>'.repeat(60)}</g></svg>`,
+    moves: Array.from({ length: 10 }, (_, i) => ({
+      id: "sand",
+      prop: "y",
+      from: 0,
+      to: 90,
+      on: null,
+      delayMs: i * 1000,
+      forMs: 500,
+      ease: "out",
+    })),
+    loops: [],
+    finish: [],
+    particles: [],
+    words: [],
+    camera: [],
+  };
+  /** The recorded plan, with a drawing for its third scene. */
+  const drawn = (change: (a: StoryboardAnswer) => void = () => {}) =>
+    changed((a) => {
+      Object.assign(a.scenes[2]!, {
+        scene: "drawing@1",
+        props: JSON.stringify({ brief: BRIEF, instead: INSTEAD }),
+      });
+      change(a);
+    });
+  const kinds = (tasks: { kind: string }[]) =>
+    tasks.filter((t) => t.kind === "drawing").length;
+
+  const PREVIOUS =
+    '\nYour previous version (JSON). Change only this:\n{"scene": "drawing@1"}';
+  /** What the agent that plans says of the third scene, once the owner spoke. */
+  const said = (
+    redraw: boolean | null,
+    change: (a: StoryboardAnswer) => void = () => {},
+  ) =>
+    drawn((a) => {
+      for (const s of a.scenes) s.redraw = null;
+      a.scenes[2]!.redraw = redraw;
+      change(a);
+    });
+  const again = (
+    plan: StoryboardOutput["plan"],
+    answer: StoryboardAnswer,
+    over: object = {},
+  ) =>
+    run([answer, answer, answer, drawing, drawing], {
+      payload: {
+        ...input,
+        comment: `Other words first.\n${PREVIOUS}`,
+        drawn: [{ drawing, madeFrom: drawnFrom(input, plan, 2) }],
+        ...over,
+      },
+      s: studio(),
+    });
+  const firstPlan = async () => {
+    const answer = drawn();
+    const r = await run([answer, answer, answer, drawing, drawing], {
+      s: studio(),
+    });
+    return r.output!.plan;
+  };
+
+  test("is drawn again when the owner's words concern the drawing, or nobody can tell", async () => {
+    const plan = await firstPlan();
+    for (const redraw of [true, null]) {
+      const r = await again(plan, said(redraw));
+      expect(kinds(r.tasks)).toBe(2);
+      // For the worker only.
+      expect(JSON.stringify(r.output)).not.toContain("redraw");
+    }
+  });
+
+  test("the agent that plans is told how to say so, and which comments are answered", async () => {
+    const plan = await firstPlan();
+    const line = "- At 0:07.4 (scene drawing@1): Darker";
+    const { prompt } = await again(plan, said(false), {
+      drawn: [
+        { drawing, madeFrom: drawnFrom(input, plan, 2), answered: [line] },
+      ],
+    });
+    expect(prompt).toContain("- true when you are not sure.");
+    expect(prompt).toContain("on another scene, or just after the drawing");
+    expect(prompt).toContain(`The drawing "${BRIEF}" was made after these`);
+    expect(prompt).toContain(line);
+    // With no version before to look at, none is spoken of.
+    const none = await again(plan, said(false), {
+      comment: "- At 0:07.4 (scene drawing@1): Darker",
+    });
+    expect(none.prompt).toContain("`redraw`");
+    expect(none.prompt).not.toContain("your previous version");
+  });
+
+  test("keeps the drawing when the scenes right before and after it changed", async () => {
+    const plan = await firstPlan();
+    const beside = said(false, (a) => {
+      a.scenes[1]!.props = a.scenes[1]!.props.replace("per developer", "each");
+      a.scenes[3]!.props = a.scenes[3]!.props.replace("~/.gitconfig", "config");
+    });
+    const r = await again(plan, beside);
+    expect(kinds(r.tasks)).toBe(0);
+    expect(r.output!.plan.scenes[2]).toEqual(plan.scenes[2]);
+    for (const i of [1, 3])
+      expect(r.output!.plan.scenes[i]).not.toEqual(plan.scenes[i]);
+  });
+
+  test("for a comment on another scene keeps the drawing, unseen by the agent that plans", async () => {
+    const reports: DrawingReport[] = [];
+    // A plan, a look at it, a last correction, then what is drawn.
+    const first = await run([drawn(), drawn(), drawn(), drawing, drawing], {
+      s: studio({ say: (r) => reports.push(r) }),
+    });
+    expect(first.why).toBeUndefined();
+    expect(kinds(first.tasks)).toBe(2);
+    expect(reports).toEqual([
+      { scene: "s3", drawn: true, seconds: expect.any(Number) },
+    ]);
+    const { plan } = first.output!;
+    const second = await again(
+      plan,
+      said(false, (a) => (a.scenes[0]!.side = "light")),
+    );
+    expect(second.why).toBeUndefined();
+    expect(kinds(second.tasks)).toBe(0);
+    // The same script gives the same length.
+    expect(second.output!.plan.scenes[2]).toEqual(plan.scenes[2]);
+    expect(second.output!.plan.scenes[0]!.side).toBe("light");
+    for (const t of second.tasks) expect(t.prompt).not.toContain("<svg");
+    expect(second.prompt).toContain("copy them letter for letter");
+    expect(first.prompt).not.toContain("copy them letter for letter");
+
+    const third = await again(
+      plan,
+      said(false, (a) => {
+        a.scenes[2]!.props = JSON.stringify({
+          brief: `${BRIEF}, at night`,
+          instead: INSTEAD,
+        });
+      }),
+    );
+    expect(kinds(third.tasks)).toBe(2);
+  });
+});
+
 describe("the research's pictures", () => {
   test("are files the agent opens, a clip as its moments, a logo as its name", async () => {
     const s = studio();
@@ -350,6 +546,25 @@ describe("storyboard prompt", () => {
     expect(text).toContain("More code on screen.");
     expect(about()).not.toContain("style guide");
     expect(about()).toContain("The research found no visuals");
+  });
+
+  test("where the facts were found is told, so that a source can be named (V12-44)", () => {
+    const text = about({
+      sources: ["https://www.bbc.co.uk/a", "https://www.bbc.co.uk/b"],
+    });
+    expect(text).toContain("It was found at: bbc.co.uk.");
+    expect(text).toContain("never what the number is");
+    expect(about()).not.toContain("It was found at");
+  });
+
+  test("each picture is held against its own sentence, first and when it looks again (V12-44)", () => {
+    expect(about()).toContain("without its label, would a viewer who hears");
+    const again = storyboardCorrection(about(), {
+      previous: recorded[0]!,
+      problems: [],
+      sheets: [{ file: "/tmp/sheet-1.jpg", stills: [{ scene: "s1", ms: 0 }] }],
+    });
+    expect(again).toContain("Take each picture with its sentence alone");
   });
 
   test("a long silence of the script is told, and the breath before every ending", () => {

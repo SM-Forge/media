@@ -2,7 +2,12 @@ import { z } from "zod";
 import { Expression, PresenterPose } from "./avatar.js";
 import { AgentId, Id, Language, SceneRef } from "./common.js";
 import { cuesOf, findCue, propsHave, shownBy, spokenWords } from "./cues.js";
-import { DrawingRequest, isDrawing, MAX_DRAWINGS } from "./drawing.js";
+import {
+  DrawingRequest,
+  isDrawing,
+  KeptDrawing,
+  MAX_DRAWINGS,
+} from "./drawing.js";
 import { BrandKit } from "./channel.js";
 import { LookName, MAX_SAME_SIDE, Side } from "./looks.js";
 import { ScriptOutput } from "./steps.js";
@@ -90,10 +95,17 @@ export const StoryboardInput = z.strictObject({
   visuals: z.array(Visual).default([]),
   /** The research's facts, so that a drawing is true (V12-27, FR-SB-6). */
   facts: z.array(z.string()).default([]),
+  /** The addresses those facts were found at: what a scene may name as its source (V12-44). */
+  sources: z.array(z.string()).default([]),
   /** The channel's colours and fonts, for the pictures an agent checks its work on. */
   brandKit: BrandKit.optional(),
   /** FR-SB-7: the channel's last videos, newest first, as they stood when the job started. */
   recent: z.array(RecentStoryboard).max(VARIETY.memory).optional(),
+  /**
+   * V12-52: the drawings of the version before, for the worker and never for
+   * the prompt. In a form this side does not know, all is drawn again.
+   */
+  drawn: z.array(KeptDrawing).max(MAX_DRAWINGS).optional().catch(undefined),
 });
 export type StoryboardInput = z.infer<typeof StoryboardInput>;
 

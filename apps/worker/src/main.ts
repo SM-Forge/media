@@ -83,6 +83,8 @@ const worker = new Worker(
           stills: remotionStills,
           say: (report) =>
             jsonLog(report.drawn ? "info" : "warn", "drawing", { ...report }),
+          sum: (count) =>
+            jsonLog("info", "drawings of the storyboard", { ...count }),
         },
         {
           exec: execProcess,

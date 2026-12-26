@@ -108,7 +108,12 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
       }
       try {
         [answer, read] = await ask(
-          storyboardCorrection(prompt, { previous: answer, problems, sheets }),
+          storyboardCorrection(prompt, {
+            previous: answer,
+            problems,
+            remarks: read.remarks.map((i) => i.message),
+            sheets,
+          }),
           sheets,
           inPhase(ctx, "reviewing"),
         );
@@ -127,8 +132,15 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
         "invalid_output",
         read.broken.map((i) => i.message).join("; "),
       );
-    const { output } = usable;
-    const plan = await withDrawings(runners, input, output.plan, ctx, tools);
+    const { output, untouched } = usable;
+    const plan = await withDrawings(
+      runners,
+      input,
+      output.plan,
+      ctx,
+      tools,
+      untouched,
+    );
     return { output: { ...output, plan }, assetIds: [] };
   };
 }
