@@ -287,6 +287,24 @@ describe("a correction by changes", () => {
       "only 2 things",
     ],
     ["is no list of changes", { nonsense: true }, "claude-cli"],
+    [
+      "brings too much that is not allowed",
+      {
+        ...none,
+        svg: {
+          replace: [],
+          add: [
+            {
+              before: null,
+              after: "key",
+              svg: "<image/><script/><style/><use/><rect/>",
+            },
+          ],
+          remove: [],
+        },
+      },
+      "4 things in it break a rule",
+    ],
   ])("one that %s gets the way of today", async (_, answer, why) => {
     const second = drawing({ idea: "Whole again." });
     const a = artist(drawing(), answer as Drawing, second);
