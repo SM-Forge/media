@@ -86,7 +86,7 @@ export interface SceneBounds {
   bare?: true;
   /** What valid props can still get wrong: told to the agent, never a reason not to play (FR-SB-7). */
   untrue?(props: unknown): string | undefined;
-  /** What the viewer would not see on these pictures: worth another try, never a failure (V12-44). */
+  /** What the viewer would not see on these pictures: told with a correction that runs anyway, never a reason for one (V12-44). */
   unclear?(props: unknown, visuals: readonly Visual[]): string | undefined;
 }
 export type SceneResolver = (ref: string) => SceneBounds | undefined;

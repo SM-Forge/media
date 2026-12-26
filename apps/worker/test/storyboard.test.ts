@@ -238,6 +238,39 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     expect(tasks[1]!.prompt).toContain(message);
   });
 
+  test("a remark alone pays for no run; it goes with a correction that runs (V12-44)", async () => {
+    const payload = {
+      ...input,
+      sources: ["https://en.wikipedia.org/wiki/Git"],
+    };
+    const told = 'gives "Keys saved in a day" as its source';
+    // The recorded plan stands still at its end; this one has nothing to correct.
+    const plan = (source?: string) =>
+      changed((a) => {
+        const words = a.scenes.at(-2)!;
+        const { lines, ...props } = JSON.parse(words.props);
+        lines.push({ text: "with you", on: "you", accent: false });
+        words.props = JSON.stringify({ ...props, lines });
+        const number = a.scenes[1]!;
+        if (source)
+          number.props = JSON.stringify({
+            ...JSON.parse(number.props),
+            source,
+          });
+      });
+    const remarked = plan("Keys saved in a day");
+    expect((await run([plan()], { payload })).tasks).toHaveLength(1);
+    const alone = await run([remarked], { payload });
+    expect(alone.why).toBeUndefined();
+    expect(alone.tasks).toHaveLength(1);
+    // The look at its stills runs anyway: the remark goes with it, and one is enough.
+    const looked = await run([remarked, remarked], { payload, s: studio() });
+    expect(looked.why).toBeUndefined();
+    expect(looked.tasks).toHaveLength(2);
+    expect(looked.tasks[1]!.prompt).toContain(told);
+    expect(looked.tasks[1]!.prompt).not.toContain("What must change:");
+  });
+
   test("a correction that broke something never takes the place of what worked", async () => {
     const bad = changed((a) => (a.scenes[1]!.scene = "nope@1"));
     const { output } = await run([recorded[1]!, bad, bad, bad, bad]);

@@ -230,10 +230,13 @@ export function storyboardCorrection(
   {
     previous,
     problems,
+    remarks = [],
     sheets,
   }: {
     previous: StoryboardAnswer;
     problems: readonly string[];
+    /** Seen by a rule that can be wrong: the agent decides. */
+    remarks?: readonly string[];
     sheets: readonly BoardSheet[];
   },
 ): string {
@@ -248,6 +251,12 @@ export function storyboardCorrection(
       "",
       "What must change:",
       ...problems.slice(0, 40).map((p) => `- ${p}`),
+    );
+  if (remarks.length > 0)
+    lines.push(
+      "",
+      "Look at these again, and change them only if you agree:",
+      ...remarks.slice(0, 20).map((p) => `- ${p}`),
     );
   if (sheets.length > 0)
     lines.push(

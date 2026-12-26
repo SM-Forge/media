@@ -478,6 +478,7 @@ describe("the source on screen (V12-44)", () => {
       "https://spectrum.ieee.org/c",
       "https://www.who.int/d",
       "https://www.lemonde.fr/e",
+      "https://www.nytimes.com/f",
       "repo:README.md",
     ],
   };
@@ -495,22 +496,27 @@ describe("the source on screen (V12-44)", () => {
     "World Health Organization",
     "Le Monde",
     "en.wikipedia.org",
+    "The New York Times",
   ])("%s is one", (source) => expect(issues(source)).toEqual([]));
 
-  test.each(["Price of one pixel", "Full HD: 1920 × 1080 pixels", "Our count"])(
-    "%s is none: it is told, with the sites there are",
-    (source) => {
-      const [message, ...rest] = issues(source);
-      expect(rest).toEqual([]);
-      expect(message).toContain(`gives "${source}" as its source`);
-      expect(message).toContain("(en.wikipedia.org, arabnews.jp, bbc.co.uk,");
-      expect(message).toContain("or leave `source` out");
-    },
-  );
+  test.each([
+    "Price of one pixel",
+    "Full HD: 1920 × 1080 pixels",
+    "Time per lap",
+  ])("%s is none: it is told, with the sites there are", (source) => {
+    const [message, ...rest] = issues(source);
+    expect(rest).toEqual([]);
+    expect(message).toContain(`gives "${source}" as its source`);
+    expect(message).toContain("(en.wikipedia.org, arabnews.jp, bbc.co.uk,");
+    expect(message).toContain("if it is what the number is");
+  });
 
   test("none is asked for, and without any site nothing can be held against it", () => {
     expect(issues(null)).toEqual([]);
     expect(issues("Our count", { sources: [] })).toEqual([]);
+    // An app promo reads files of the app: a file has no site.
+    expect(issues("README", { sources: ["repo:README.md"] })).toEqual([]);
+    expect(sitesOf({ sources: ["repo:README.md"], visuals: [] })).toEqual([]);
     // A quote may come from a speech or a book.
     expect(issues("Nobel lecture, 1965", {}, "quote@2")).toEqual([]);
   });
@@ -525,6 +531,18 @@ describe("the source on screen (V12-44)", () => {
       );
     expect(shown("99percentinvisible.org")).toEqual([]);
     expect(shown("99percentinvisible.org, 2017")).toHaveLength(1);
+    // It is only that in the source: as a number of the video it is made up.
+    const value = (props: object) =>
+      truthIssues(
+        {
+          plan: { scenes: [{ id: "s1", scene: "big-number@4", props }] },
+        } as never,
+        { ...input, sources: ["https://www.france24.com/a"] },
+      ).map((i) => i.message);
+    expect(value({ value: "24", source: "France 24" })).toEqual([
+      "scene s1 shows the number 24, which is neither in the script nor in the facts",
+    ]);
+    expect(value({ value: "7", source: "France 24" })).toEqual([]);
   });
 
   test("a captured page counts as read, a photo does not", () => {
@@ -533,13 +551,13 @@ describe("the source on screen (V12-44)", () => {
     expect(sitesOf({ sources: [], visuals: [page] })).toEqual(["example.com"]);
   });
 
-  test("a plan with one is refused; what nobody would see is only weak", () => {
+  test("a remark never refuses a plan nor makes it weak: a site cannot prove a name wrong", () => {
     const plan = good();
     plan.scenes[2]!.props = JSON.stringify({
       links: [{ on: "twist" }, { on: "broke" }],
       source: "Weight of the road",
     });
-    const { broken, weak } = readStoryboard(
+    const { broken, weak, remarks } = readStoryboard(
       plan,
       { ...input, sources: read.sources },
       {
@@ -553,12 +571,12 @@ describe("the source on screen (V12-44)", () => {
         }),
       },
     );
-    expect(broken.map((i) => i.message)).toEqual([
+    expect(broken).toEqual([]);
+    expect(weak).toEqual([]);
+    expect(remarks.map((i) => i.message)).toEqual([
+      "scene s1 (photo@1): is lost among 1",
       expect.stringContaining('gives "Weight of the road" as its source'),
     ]);
-    expect(weak.map((i) => i.message)).toContain(
-      "scene s1 (photo@1): is lost among 1",
-    );
   });
 });
 

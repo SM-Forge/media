@@ -106,7 +106,9 @@ function BigNumber2({
   /** The width a line may start with, to end inside the margins. */
   const room = (width: number) =>
     kept ? Math.min(width, (1080 - 2 * AREA.side) / grown) : width;
-  const size = fitSize([value], dial ? 520 : room(1000), dial ? 330 : 480);
+  // While it climbs, every figure is as wide as a 0, also a 1.
+  const drawn = kept && climbs ? value.replaceAll(/\d/g, "0") : value;
+  const size = fitSize([drawn], dial ? 520 : room(1000), dial ? 330 : 480);
   const unitSize = unit
     ? fitSize([unit], dial ? 480 : room(960), dial ? 96 : 190)
     : 0;

@@ -302,11 +302,15 @@ function SizeComparison({
 /** The smallest name that stays on one line. */
 const ONE_LINE = 36;
 
+/** The smallest name that can be read: a word still too long for its column is broken. */
+const READABLE = 24;
+
 /** A long name goes on two lines before it gets small. */
 function Name({ children, width }: { children: string; width: number }) {
   const b = useBrand();
   const line = fitSize([children], width, 54);
-  const whole = line >= ONE_LINE || !children.includes(" ");
+  const whole = line >= ONE_LINE;
+  const word = fitSize(children.split(/\s+/), width, 40);
   return (
     <div
       style={{
@@ -314,7 +318,13 @@ function Name({ children, width }: { children: string; width: number }) {
         textAlign: "center",
         fontFamily: b.font,
         fontWeight: 850,
-        fontSize: whole ? line : wrapSize(children, width, 82, 40),
+        fontSize: whole
+          ? line
+          : Math.max(
+              READABLE,
+              Math.min(word, wrapSize(children, width, 82, 40)),
+            ),
+        overflowWrap: "anywhere",
         whiteSpace: whole ? "nowrap" : "normal",
         textWrap: "balance",
         letterSpacing: "-0.04em",

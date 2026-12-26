@@ -146,6 +146,8 @@ export interface ReadStoryboard {
   broken: PlanIssue[];
   /** What a better plan would not do: worth another try, never a failure. */
   weak: PlanIssue[];
+  /** What may be better: told with a correction that runs anyway, never a reason for one (V12-44). */
+  remarks: PlanIssue[];
 }
 
 /** The plan an answer means, and everything wrong with it (FR-SB-1, FR-SB-7). */
@@ -246,16 +248,18 @@ export function readStoryboard(
     ...planIssues(output, input, resolve),
     ...ownIssues((scene, props) => scene.untrue?.(props)),
     ...truthIssues(output, input),
-    ...sourceIssues(output, input),
     ...sharpIssues(output, input.visuals, resolve),
   ];
   const weak = [
-    ...ownIssues((scene, props) => scene.unclear?.(props, input.visuals)),
     ...pictureIssues(output, input.visuals, resolve),
     ...paceIssues(composed.storyboard, resolve),
+  ];
+  const remarks = [
+    ...ownIssues((scene, props) => scene.unclear?.(props, input.visuals)),
+    ...sourceIssues(output, input),
   ];
   // What the owner asks for wins over what the last videos looked like.
   const recent = input.comment === null ? (input.recent ?? []) : [];
   const variety = varietyIssues(output, recent, resolve);
-  return { output, composed, broken: [...broken, ...variety], weak };
+  return { output, composed, broken: [...broken, ...variety], weak, remarks };
 }

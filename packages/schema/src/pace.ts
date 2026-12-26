@@ -225,7 +225,8 @@ export function sharpIssues(
 const NOT_READ = new Set<string>([
   ...VISUAL_KEYS,
   ...CUE_KEYS,
-  ...["each", "brief", "instead", "drawing"],
+  // `source` is read on its own: it may name a site with a figure in it.
+  ...["each", "brief", "instead", "drawing", "source"],
 ]);
 /** What somebody types in them is an example, not a claim. */
 const TYPED = ["terminal", "code-snippet"];
@@ -257,25 +258,29 @@ export function truthIssues(
 ): PlanIssue[] {
   const said = [...script.sections.map((s) => s.text), ...facts].join("\n");
   const known = figuresIn(
-    [
-      said,
-      ...sitesOf({ sources, visuals }),
-      ...visuals.map((v) => v.shows),
-    ].join("\n"),
+    [said, ...visuals.map((v) => v.shows)].join("\n"),
   ).add("1");
+  // The name of a site can hold a figure: it counts where a source is named, nowhere else.
+  const inNames = figuresIn(sitesOf({ sources, visuals }).join("\n"));
   const words = plain(said);
   return plan.scenes.flatMap((s, i) => {
     const key = sceneKey(s.scene);
     if (TYPED.includes(key)) return [];
     const path = ["plan", "scenes", i, "props"];
     const issues: PlanIssue[] = [
-      ...new Set(textsOf(s.props).flatMap(numbersIn)),
-    ]
-      .filter((n) => !known.has(n))
-      .map((n) => ({
-        path,
-        message: `scene ${s.id} shows the number ${n}, which is neither in the script nor in the facts`,
-      }));
+      ...new Set([
+        ...textsOf(s.props)
+          .flatMap(numbersIn)
+          .filter((n) => !known.has(n)),
+        // Those of the scene that would replace a drawing are not on screen.
+        ...(key === "drawing" ? [] : propsNamed(s.props, "source"))
+          .flatMap(numbersIn)
+          .filter((n) => !known.has(n) && !inNames.has(n)),
+      ]),
+    ].map((n) => ({
+      path,
+      message: `scene ${s.id} shows the number ${n}, which is neither in the script nor in the facts`,
+    }));
     const quote =
       key === "quote" ? (s.props as { text?: unknown }).text : undefined;
     if (typeof quote === "string" && !words.includes(plain(quote)))
@@ -287,7 +292,7 @@ export function truthIssues(
   });
 }
 
-/** The sites the research read: where its facts were found, and its pages. */
+/** The sites the research read: where its facts were found, and its pages. A file of an app has none. */
 export const sitesOf = ({
   sources,
   visuals,
@@ -297,12 +302,12 @@ export const sitesOf = ({
       ...sources,
       ...visuals.filter((v) => v.kind === "page").map((v) => v.source),
     ]
-      .filter((s) => URL.canParse(s))
+      .filter((s) => /^https?:\/\//.test(s) && URL.canParse(s))
       .map((s) => new URL(s).hostname.replace(/^www\./, "")),
   ),
 ];
 
-/** From this many letters, a word that is a part of a site's name names it. */
+/** From this many letters, a word that a site's name starts or ends with names it. */
 const TELLING = 4;
 
 /** "Arab News, 2025" names arabnews.com, "BBC" bbc.co.uk, "World Health Organization" who.int. */
@@ -315,14 +320,18 @@ function namesSite(note: string, site: string): boolean {
     (part) =>
       (part.length > 2 && initials.includes(part)) ||
       words.some(
-        (w) => w === part || (w.length >= TELLING && part.includes(w)),
+        (w) =>
+          w === part ||
+          (w.length >= TELLING && (part.startsWith(w) || part.endsWith(w))),
       ),
   );
 }
 
 /**
- * V12-44: the source under a number is somebody the research read, not what
- * the number is ("Price of one pixel"). A quote's may be a speech or a book.
+ * V12-44: the source under a number is who says so, not what the number is
+ * ("Price of one pixel"). Only a remark: a site's address cannot prove a name
+ * wrong ("The World Factbook" on books.google.com, or a name in another
+ * script). A quote's may be a speech or a book.
  */
 export function sourceIssues(
   { plan }: Pick<StoryboardOutput, "plan">,
@@ -337,7 +346,7 @@ export function sourceIssues(
           .filter((note) => !sites.some((site) => namesSite(note, site)))
           .map((note) => ({
             path: ["plan", "scenes", i, "props"],
-            message: `scene ${s.id} (${s.scene}) gives "${note}" as its source, which names none of the sites the research read: name the one the number comes from (${sites.join(", ")}), or leave \`source\` out`,
+            message: `scene ${s.id} (${s.scene}) gives "${note}" as its source, and that is no site the research read (${sites.join(", ")}): keep it if it names who says so; if it is what the number is, name the site or the publication, or leave \`source\` out`,
           })),
   );
 }

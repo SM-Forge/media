@@ -478,23 +478,49 @@ describe("nothing is cut, covered or lost (V12-44)", () => {
   test.each(["38,100", "1,234,567", "$1,234,567"])(
     "the number %s starts small enough to end inside the margins",
     async (value) => {
-      const size = async (ref: string, unit: string) => {
+      const size = async (ref: string, unit: string, value: string) => {
         const props = { value, unit, style: "count", line: null };
         const el = await show(ref, 100, { props });
         return [value, unit].map((x) => px(holds(el, x).style.fontSize));
       };
+      // As wide as it is drawn while it counts: every figure as wide as a 0.
+      const zeros = value.replaceAll(/\d/g, "0");
       const [before, now] = [
-        await size("big-number@3", "kilometres an hour"),
-        await size("big-number@4", "kilometres an hour"),
+        await size("big-number@3", "kilometres an hour", zeros),
+        await size("big-number@4", "kilometres an hour", value),
       ];
       // In four seconds the camera and the number itself add 13 %.
       const room = (1080 - 2 * AREA.side) / (1.084 * 1.043);
       expect(now[0]! / before[0]!).toBeCloseTo(room / 1000, 1);
       expect(now[1]! / before[1]!).toBeCloseTo(room / 960, 1);
       // A short one is as large as it was.
-      expect((await size("big-number@4", "km"))[1]).toBe(190);
+      expect((await size("big-number@4", "km", value))[1]).toBe(190);
     },
   );
+
+  test("a counted number is measured in figures of one width, as it is drawn", async () => {
+    const size = async (ref: string, value: string) => {
+      const props = { value, style: "count", unit: null, line: null };
+      const el = await show(ref, 100, { props });
+      return px(holds(el, value).style.fontSize);
+    };
+    expect(await size("big-number@4", "111111")).toBe(
+      await size("big-number@4", "888888"),
+    );
+    expect(await size("big-number@3", "111111")).toBeGreaterThan(400);
+  });
+
+  test("a word too long for its column is broken, never smaller than can be read", async () => {
+    const items = [1, 2, 3, 9].map((amount) => ({
+      ...{ name: `UK MICROELECTRONICS${amount}`, value: "9 m", amount },
+      ...{ on: null, visual: null },
+    }));
+    const el = await show("size-comparison@3", 110, { props: { items } });
+    const { style } = holds(el, "UK MICROELECTRONICS1");
+    expect(px(style.fontSize)).toBeGreaterThanOrEqual(24);
+    expect(style.overflowWrap).toBe("anywhere");
+    expect(style.whiteSpace).toBe("normal");
+  });
 
   test("the marks of a crowd end above the captions", async () => {
     const props = { marks: 1000, lit: null };

@@ -368,19 +368,22 @@ Every scene exports:
   - **The guess.** `guessedTake` times the script before there is a voice,
     from the length of its words and its pauses. The rules are checked by
     composing the plan on it: `paceIssues`, `varietyIssues`, `truthIssues`,
-    `sourceIssues`, `sharpIssues`, `pictureIssues`. The last one counts the scenes without
+    `sharpIssues`, `pictureIssues`. The last one counts the scenes without
     anything real. A picture carries about one scene and a half, so few
     pictures allow more plain scenes. Like the pace, it is worth another run
     and never fails a plan.
   - **What a scene says about itself:** `real` (shows the research's
     pictures), `moves` (needs no word to change on), `bare` (empty until its
     first word). `untrue` names what its valid props get wrong, which breaks
-    the plan; `unclear` (V12-44) what a viewer would not see on the pictures it
-    shows, which is only weak: a label of `labels@3` gives the `size` of its
-    thing, and one under 100 px on the frame is lost under its own dot.
-  - **Sources (V12-44):** `StoryboardInput.sources` holds where the facts were
-    found. `sourceIssues` refuses a `source` that names none of those sites nor
-    of the captured pages; a quote's may be a speech or a book, and is left alone.
+    the plan. `unclear` (V12-44) names what a viewer would not see on the
+    pictures it shows: a label of `labels@3` gives the `size` of its thing, and
+    one under 100 px on the frame is lost under its own dot.
+  - **Remarks (V12-44):** what a rule sees but cannot prove (`unclear`,
+    `sourceIssues`). They go with a correction that runs anyway: they never
+    refuse a plan, nor ask for a run. `StoryboardInput.sources` holds where the
+    facts were found; `sourceIssues` remarks a `source` that names none of those
+    sites (http and https only) nor of the captured pages. A quote's is left
+    alone: it may be a speech or a book.
   - **On the real voice** `composeStoryboard` drops a scene that is left no
     time (`leftOut`, never the first or the last) and holds a cut until what
     landed last was seen (`LANDED_MS`).

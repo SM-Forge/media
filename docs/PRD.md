@@ -260,9 +260,9 @@ owner on 2026-12-25; V12-25 to V12-28).
   - The Studio checks: something changes at least every 1.5 s, unless the shot
     moves by itself; what lands is seen before the cut; the same scene comes at
     most twice; every number on screen is in the script or in the research;
-    a quote is somebody's exact words; the source under a number names a site
-    the research read, never what the number is; a label points at something
-    large enough to see (V12-44).
+    a quote is somebody's exact words; a source under a number
+    that names no site the research read, and a label on something too small to
+    see, are told to the agent as remarks (V12-44).
   - Real pictures carry the video (V12-36; owner decision, 2026-12-26). With
     enough of them, one scene in four at most shows nothing real, and never two
     in a row; the same picture comes twice at most. What is asked follows how

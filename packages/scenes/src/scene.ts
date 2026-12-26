@@ -40,7 +40,7 @@ export interface SceneDefinition<S extends z.ZodType = z.ZodType> {
   bare?: true;
   /** What valid props can still get wrong: the picture would not say what it means to (FR-SB-7). */
   untrue?(props: z.infer<S>): string | undefined;
-  /** V12-44: what the viewer would not see on these pictures: worth another try, never a failure. */
+  /** V12-44: what the viewer would not see on these pictures: told with a correction that runs anyway, never a reason for one. */
   unclear?(props: z.infer<S>, visuals: readonly Visual[]): string | undefined;
   /**
    * V12-25: the words the scene writes large. The captions leave while they
