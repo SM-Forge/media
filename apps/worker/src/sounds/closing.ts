@@ -4,7 +4,10 @@ import { sectionStarts, type PreviewInput } from "@media/schema";
 // existing goesOn ducking, the peak sits about 20 dB below the voice.
 export const CLOSING_GAIN_DB = -17;
 
-export function closingWindow({ script, voice }: PreviewInput) {
+export function closingWindow({
+  script,
+  voice,
+}: Pick<PreviewInput, "script" | "voice">) {
   const section = script.sections.findIndex((s) => s.kind === "cta");
   if (section < 1) return undefined;
   const ending = sectionStarts(script, voice.words)[section]!;

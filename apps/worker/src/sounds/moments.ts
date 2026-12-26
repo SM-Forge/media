@@ -89,11 +89,26 @@ const SOBER = {
   quiet: "quiet",
 } as const satisfies Record<SoundLevel, SoundLevel>;
 
+/** What is left to place when other sounds of the video stay (V12-55). */
+export interface Scope {
+  /** The ids of the scenes that changed. */
+  scenes: readonly string[];
+  /** How many more moments the video can take. */
+  most: number;
+  /** Where the sounds that stay are. */
+  taken: readonly number[];
+  /** One of them is the big hit. */
+  big: boolean;
+  /** A closing breath that stays: nothing near it. */
+  breath?: { start: number; end: number } | undefined;
+}
+
 /** The answer as moments of the video: on its real timing, few enough, far enough apart. */
 export function readMoments(
   answer: MomentsAnswer,
   storyboard: Storyboard,
   closing?: ClosingWindow,
+  scope?: Scope,
 ): Moment[] {
   const { scenes, captions, audio, sober } = storyboard;
   const placed = answer.moments.flatMap((m) => {
@@ -105,6 +120,15 @@ export function readMoments(
     // A word that is not spoken there: the start of the scene is a fair guess.
     const atMs = scene.startMs + Math.round((cue ?? 0) * 1000);
     if (atMs > audio.durationMs - 300) return [];
+    if (
+      scope &&
+      (!scope.scenes.includes(scene.id) ||
+        scope.taken.some((t) => Math.abs(t - atMs) < APART_MS) ||
+        (scope.breath &&
+          atMs > scope.breath.start - APART_MS &&
+          atMs < scope.breath.end + APART_MS))
+    )
+      return [];
     const [min, max] = SECONDS[m.shape];
     const wholeScene = m.shape === "stretch" && atMs === scene.startMs;
     return [
@@ -127,11 +151,11 @@ export function readMoments(
   for (const m of [...placed].sort(
     (a, b) => WEIGHT[b.level] - WEIGHT[a.level] || a.atMs - b.atMs,
   )) {
-    if (kept.length === mostMoments(storyboard)) break;
+    if (kept.length >= (scope?.most ?? mostMoments(storyboard))) break;
     if (kept.some((k) => Math.abs(k.atMs - m.atMs) < APART_MS)) continue;
     // One big hit: a second one is only strong.
     const level =
-      m.level === "big" && kept.some((k) => k.level === "big")
+      m.level === "big" && (scope?.big || kept.some((k) => k.level === "big"))
         ? "strong"
         : m.level;
     kept.push({ ...m, level });

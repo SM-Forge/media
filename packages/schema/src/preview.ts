@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId } from "./common.js";
+import { AgentId, Id } from "./common.js";
 import { StoryboardPlan } from "./plan.js";
 import { NoSounds, PlacedSound, SoundId } from "./sounds.js";
 import { ScriptOutput } from "./steps.js";
@@ -10,6 +10,23 @@ const versions = {
   storyboardStepVersion: z.number().int().min(1),
   voiceStepVersion: z.number().int().min(1),
 };
+
+/**
+ * V12-55: the last preview of the video that has sounds, and what it was
+ * composed of. The worker keeps the sounds of what did not change.
+ */
+export const PreviewBefore = z.object({
+  plan: StoryboardPlan,
+  script: ScriptOutput,
+  voice: VoiceOutput,
+  /** With the owner's choices. */
+  sounds: z.array(PlacedSound).max(60),
+  /** Where the owner left a comment that preview did not read, on its timing. */
+  commented: z.array(z.number().int().min(0)).default([]),
+  /** Files that are deleted, or soon will be. */
+  gone: z.array(Id).default([]),
+});
+export type PreviewBefore = z.infer<typeof PreviewBefore>;
 
 /**
  * TRD §7 `preview` (V12-31): what the video is composed of, so that the
@@ -34,6 +51,8 @@ export const PreviewInput = z.strictObject({
   kept: z
     .array(z.strictObject({ sound: SoundId, heardAs: z.string() }))
     .default([]),
+  /** Absent when everything is placed anew. */
+  before: PreviewBefore.optional(),
 });
 export type PreviewInput = z.infer<typeof PreviewInput>;
 

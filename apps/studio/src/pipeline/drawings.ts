@@ -133,16 +133,20 @@ export async function drawnBefore(
   });
 }
 
-/** The job as this worker can take it: one from before V12-52 refuses a storyboard with earlier drawings. */
+/**
+ * The job as this worker can take it: an older one refuses a storyboard with
+ * earlier drawings (V12-52), or a preview with earlier sounds (V12-55).
+ */
 export function forWorker(
   job: ClaimedJob,
   worker: WorkerInfo | undefined,
 ): ClaimedJob {
-  if (job.kind !== "storyboard" || worker?.keepsDrawings) return job;
-  return {
-    ...job,
-    input: { ...(job.input as StoryboardInput), drawn: undefined },
-  };
+  const input = job.input as object;
+  if (job.kind === "storyboard" && !worker?.keepsDrawings)
+    return { ...job, input: { ...input, drawn: undefined } };
+  if (job.kind === "preview" && !worker?.keepsSounds)
+    return { ...job, input: { ...input, before: undefined } };
+  return job;
 }
 
 /** The drawings of a storyboard as items of the channel's library (FR-SB-6, FR-LIB-2). */
