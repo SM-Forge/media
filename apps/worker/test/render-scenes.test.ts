@@ -139,19 +139,13 @@ describe("FR-RD-2: a part owns whole frames, including the shot coming in", () =
   });
   test("the actual transition, even when only a much earlier scene determined it", () => {
     const v = film();
+    v.storyboard.sober = true;
     const scenes = v.storyboard.scenes;
     const before = sceneParts(v, "build");
-    const into = transitions(scenes, false);
-    for (let n = 0; n < 100; n++) {
-      scenes[1]!.id = "seed" + n;
-      const after = transitions(scenes, false);
-      const i = after.findIndex((t, k) => k >= 3 && t !== into[k]);
-      if (i >= 0) {
-        expect(sceneParts(v, "build")[i]!.key).not.toBe(before[i]!.key);
-        return;
-      }
-    }
-    throw new Error("no transition changed");
+    expect(transitions(scenes, true)[3]).toBe("dissolve");
+    scenes[1]!.scene = "silence@1";
+    expect(transitions(scenes, true)[3]).toBe("cut");
+    expect(sceneParts(v, "build")[3]!.key).not.toBe(before[3]!.key);
   });
   test("the built files and every encoder option are inputs", async () => {
     const v = film();
@@ -326,6 +320,7 @@ describe("FR-RD-4: text samples travel with the exact frames", () => {
     expect(await run()).toEqual([]);
     expect(renderer.openBrowser).not.toHaveBeenCalled();
     const target = sceneParts(inputProps, await buildId(bundle))[4]!;
+    await stat(join(cacheDir, target.key));
     await writeFile(join(cacheDir, target.key), "bad");
     expect(await run()).toEqual([238]);
   });

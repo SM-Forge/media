@@ -152,7 +152,7 @@ export function sceneParts(
         mouth: s.mouthCues?.filter(
           (c) => c.endMs >= shot.startMs - 1000 / fps && c.startMs <= to,
         ),
-        pictures: visuals?.filter((v) => ids.includes(v.assetId)),
+        pictures: (visuals ?? []).filter((v) => ids.includes(v.assetId)),
       }),
     );
     return { frames, key };
