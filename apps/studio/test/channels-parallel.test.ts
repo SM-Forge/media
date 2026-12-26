@@ -6,9 +6,11 @@ import {
   generateLook,
   PublishPackInput,
   ScriptInput,
+  STEP_KINDS,
   StoryboardInput,
   VideoDetail,
   VoiceInput,
+  type ActiveJob,
   type ChannelInput,
   type StepClaimedJob,
   type ScriptOutput,
@@ -31,8 +33,8 @@ import { freshStore } from "./helpers/storage.js";
 // V11-03 (PRD §7, v1.1: several channels in use): two channels that differ
 // in every setting the pipeline reads make videos at the same time, in
 // global auto. The worker takes their jobs in the order the queue gives
-// them, interleaved; each job carries its own channel's settings, and each
-// upload lands on its own video.
+// them, a video finished before the next one starts (V12-41); each job carries
+// its own channel's settings, and each upload lands on its own video.
 
 const TOKEN = "parallel-token";
 const auth = { authorization: `Bearer ${TOKEN}` };
@@ -148,6 +150,56 @@ async function detail(id: string): Promise<VideoDetail> {
   );
 }
 
+async function newVideo(channelId: string, title: string): Promise<string> {
+  const r = await app.inject({
+    method: "POST",
+    url: "/api/videos",
+    payload: {
+      channelId,
+      title,
+      topic: { type: "text", text: "git aliases that save typing" },
+    },
+  });
+  expect(r.statusCode).toBe(201);
+  return r.json().id as string;
+}
+
+interface Taken {
+  name: string;
+  kind: StepKind;
+  job: StepClaimedJob;
+}
+
+/** The next job the queue gives the worker, and which of `videos` it is for. */
+async function next(videos: Record<string, string>): Promise<Taken> {
+  for (let i = 0; i < 10; i += 1) {
+    const r = await app.inject({
+      method: "POST",
+      url: "/api/worker/jobs/claim",
+      headers: auth,
+    });
+    if (r.statusCode !== 200) continue;
+    const job = ClaimedJob.parse(r.json().job);
+    if (!("stepId" in job)) continue;
+    for (const [name, id] of Object.entries(videos)) {
+      const s = (await detail(id)).steps.find((x) => x.id === job.stepId);
+      if (s) return { name, kind: s.kind, job };
+    }
+    throw new Error(`step ${job.stepId} belongs to none of the videos`);
+  }
+  throw new Error("the queue is empty");
+}
+
+async function finish({ name, kind, job }: Taken): Promise<void> {
+  const done = await app.inject({
+    method: "POST",
+    url: `/api/worker/jobs/${job.id}/complete`,
+    headers: auth,
+    payload: await resultFor(kind, job),
+  });
+  expect(done.statusCode, `${name}:${kind} ${done.body}`).toBe(200);
+}
+
 async function upload(job: ClaimedJob, kind: string, mime: string) {
   const bytes = Buffer.from(`${kind} ${mime} ${job.id}`);
   const created = await app.inject({
@@ -261,63 +313,29 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
   }
 }
 
-describe("several channels at once (V11-03)", () => {
-  test("two channels' videos run interleaved, each with its own settings", async () => {
-    const video: Record<"en" | "fr", string> = { en: "", fr: "" };
-    for (const key of ["en", "fr"] as const) {
-      const r = await app.inject({
-        method: "POST",
-        url: "/api/videos",
-        payload: {
-          channelId: ids[key],
-          title: `Video ${key}`,
-          topic: { type: "text", text: "git aliases that save typing" },
-        },
-      });
-      expect(r.statusCode).toBe(201);
-      video[key] = r.json().id as string;
-    }
+/** Every step a worker does, in order. */
+const STEPS = STEP_KINDS.filter((kind) => kind !== "topic");
 
-    /** Which video a claimed job belongs to, from its step. */
-    const owner = async (stepId: string) => {
-      for (const key of ["en", "fr"] as const)
-        if ((await detail(video[key])).steps.some((s) => s.id === stepId))
-          return key;
-      throw new Error(`step ${stepId} belongs to neither video`);
+describe("several channels at once (V11-03)", () => {
+  test("two channels' videos, one finished before the next, each with its own settings", async () => {
+    const video = {
+      en: await newVideo(ids.en, "Video en"),
+      fr: await newVideo(ids.fr, "Video fr"),
     };
     const order: string[] = [];
     const inputs: Record<string, Record<string, unknown>> = {};
-    for (let i = 0; i < 40 && order.length < 14; i += 1) {
-      const r = await app.inject({
-        method: "POST",
-        url: "/api/worker/jobs/claim",
-        headers: auth,
-      });
-      if (r.statusCode !== 200) continue;
-      const job = ClaimedJob.parse(r.json().job);
-      if (!("stepId" in job)) continue;
-      const key = await owner(job.stepId);
-      const kind = (await detail(video[key])).steps.find(
-        (s) => s.id === job.stepId,
-      )!.kind;
-      order.push(`${key}:${kind}`);
-      inputs[`${key}:${kind}`] = job.input as Record<string, unknown>;
-      const done = await app.inject({
-        method: "POST",
-        url: `/api/worker/jobs/${job.id}/complete`,
-        headers: auth,
-        payload: await resultFor(kind, job),
-      });
-      expect(done.statusCode, `${key}:${kind} ${done.body}`).toBe(200);
+    for (let i = 0; i < 2 * STEPS.length; i += 1) {
+      const taken = await next(video);
+      const key = `${taken.name}:${taken.kind}`;
+      order.push(key);
+      inputs[key] = taken.job.input as Record<string, unknown>;
+      await finish(taken);
     }
-
-    // Both videos are done; neither waited for the other to finish.
     for (const key of ["en", "fr"] as const)
       expect((await detail(video[key])).status).toBe("done");
-    expect(order).toHaveLength(14);
-    const firstFr = order.findIndex((x) => x.startsWith("fr:"));
-    const lastEn = order.findLastIndex((x) => x.startsWith("en:"));
-    expect(firstFr).toBeLessThan(lastEn);
+    expect(order).toEqual(
+      ["en", "fr"].flatMap((key) => STEPS.map((kind) => `${key}:${kind}`)),
+    );
 
     // Each job carries its own channel's settings.
     for (const key of ["en", "fr"] as const)
@@ -388,6 +406,74 @@ describe("several channels at once (V11-03)", () => {
         "voice_take",
       ]);
       expect(mine.every((a) => a.channelId === ids[key])).toBe(true);
+    }
+  });
+
+  test("three videos on auto: the first reaches its last step before the second's script (V12-41)", async () => {
+    const videos = {
+      first: await newVideo(ids.en, "First"),
+      second: await newVideo(ids.en, "Second"),
+      third: await newVideo(ids.en, "Third"),
+    };
+    const order: string[] = [];
+    for (let i = 0; i < 3 * STEPS.length; i += 1) {
+      const taken = await next(videos);
+      order.push(`${taken.name}:${taken.kind}`);
+      await finish(taken);
+    }
+    expect(order.indexOf("first:publish_pack")).toBeLessThan(
+      order.indexOf("second:script"),
+    );
+    expect(order.indexOf("second:publish_pack")).toBeLessThan(
+      order.indexOf("third:script"),
+    );
+  });
+
+  test("a video that waits at a gate does not hold back the others (V12-41)", async () => {
+    const auto = (globalAuto: boolean) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/settings",
+        payload: { globalAuto },
+      });
+    await auto(false);
+    try {
+      const videos = {
+        first: await newVideo(ids.en, "At a gate"),
+        second: await newVideo(ids.en, "Behind it"),
+        third: await newVideo(ids.en, "Last"),
+      };
+      const research = await next(videos);
+      expect(research).toMatchObject({ name: "first", kind: "research" });
+      await finish(research);
+      expect(await next(videos)).toMatchObject({
+        name: "second",
+        kind: "research",
+      });
+      // Once approved, it goes on before a video that has not started.
+      const approved = await app.inject({
+        method: "POST",
+        url: `/api/steps/${research.job.stepId}/gate`,
+        payload: { action: "approve" },
+      });
+      expect(approved.statusCode, approved.body).toBe(200);
+      const { jobs } = (
+        await app.inject({ method: "GET", url: "/api/status" })
+      ).json();
+      expect(
+        jobs
+          .filter((j: ActiveJob) => j.state === "queued")
+          .map((j: ActiveJob) => [j.videoTitle, j.kind]),
+      ).toEqual([
+        ["At a gate", "script"],
+        ["Last", "research"],
+      ]);
+      expect(await next(videos)).toMatchObject({
+        name: "first",
+        kind: "script",
+      });
+    } finally {
+      await auto(true);
     }
   });
 });

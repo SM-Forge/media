@@ -661,7 +661,7 @@ describe("test takes (FR-VO-7)", () => {
         `select priority from pgboss.job where data->>'takeId' = '${first.id}'`,
       )
     ).rows;
-    expect(queued).toEqual({ priority: 1 });
+    expect(queued).toEqual({ priority: 100 });
     await ok("DELETE", `/api/voice-takes/${first.id}`);
     const second = await take(HEART, { text: "Two." });
     const job = await claim(second.id);

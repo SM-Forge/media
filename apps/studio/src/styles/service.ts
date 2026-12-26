@@ -40,7 +40,7 @@ export type StyleResult =
   | { status: "ignored" };
 
 export interface StyleQueue {
-  send(payload: { styleRunId: string }, startAfter?: Date): Promise<string>;
+  send(payload: { styleRunId: string }, kind: "style"): Promise<string>;
   cancel(jobId: string): Promise<void>;
 }
 
@@ -194,7 +194,7 @@ export class StyleService {
       return run!;
     });
     try {
-      await this.queue.send({ styleRunId: row.id });
+      await this.queue.send({ styleRunId: row.id }, "style");
     } catch (error) {
       await this.db.delete(styleRun).where(eq(styleRun.id, row.id));
       throw error;

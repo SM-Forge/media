@@ -84,7 +84,8 @@ async function newVideo() {
     .returning();
   return v!.id;
 }
-type Kind = "topic" | "script" | "storyboard" | "voice" | "preview";
+type Kind =
+  "topic" | "research" | "script" | "storyboard" | "voice" | "preview";
 async function newStep(
   kind: Kind,
   status: "pending" | "approved" = "pending",
@@ -429,7 +430,13 @@ describe("failures and retries (TRD §6)", () => {
       { type: "usage_limit", videoId: s.videoId, kind: "script", retryAt },
     ]);
 
-    const resumed = await claimFor(s.id);
+    // V12-41: it comes back at its place, before an earlier step of another
+    // video that waited all along.
+    const waiting = await newStep("research");
+    await jobs.enqueueStep(waiting.id);
+    await new Promise((r) => setTimeout(r, 1_200));
+    const resumed = (await claim()).json().job;
+    expect(resumed).toMatchObject({ stepId: s.id });
     expect(resumed.id).not.toBe(job.id);
     expect(resumed.attempt).toBe(1); // a pause uses up no retry
     expect((await stepRow(s.id)).status).toBe("running");

@@ -22,6 +22,7 @@ import {
   voiceTake,
   worker,
 } from "../db/schema.js";
+import { jobPriority } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
 
 /** A worker asks for a job at least every 30 s, and sends heartbeats during one. */
@@ -274,6 +275,8 @@ export async function studioStatus(
       styleRunId: style.id,
       ...live(run, style.status === "paused_usage_limit", now),
     });
+  // The queue's order: each list above is oldest first, and the sort keeps that.
+  jobs.sort((a, b) => jobPriority(b.kind) - jobPriority(a.kind));
   return { workers: await workers(db, now), jobs };
 }
 

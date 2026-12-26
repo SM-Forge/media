@@ -60,7 +60,7 @@ export type TakeResult =
   | { status: "ignored" };
 
 export interface TakeQueue {
-  send(payload: { takeId: string }): Promise<string>;
+  send(payload: { takeId: string }, kind: "voice_test"): Promise<string>;
   cancel(jobId: string): Promise<void>;
 }
 
@@ -250,7 +250,7 @@ export class VoiceService {
       })
       .returning();
     try {
-      await this.queue.send({ takeId: row!.id });
+      await this.queue.send({ takeId: row!.id }, "voice_test");
     } catch (error) {
       await this.db.delete(voiceTake).where(eq(voiceTake.id, row!.id));
       throw error;

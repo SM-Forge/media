@@ -144,15 +144,19 @@ export class JobService {
 
   /** pending → running, and a job in the queue. */
   async enqueueStep(stepId: string): Promise<void> {
-    const payload = await this.db.transaction(async (tx) => {
+    const { kind, ...payload } = await this.db.transaction(async (tx) => {
       const row = await lockStep(tx, stepId);
       if (!hasJob(row.kind))
         throw new RejectedError(`step kind ${row.kind} has no job`);
       const next = transition(row.status, { type: "queued" });
       await tx.update(step).set({ status: next.to }).where(eq(step.id, row.id));
-      return { stepId: row.id, stepVersion: row.version };
+      return {
+        kind: StepJobKind.parse(row.kind),
+        stepId: row.id,
+        stepVersion: row.version,
+      };
     });
-    await this.queue.send(payload);
+    await this.queue.send(payload, kind);
   }
 
   /** Waits up to `waitMs` for a job whose step is still current. */
@@ -305,7 +309,11 @@ export class JobService {
       );
       await this.queue.complete(jobId);
       if (result.status === "recorded") {
-        await this.queue.send({ stepId, stepVersion }, new Date(retryAt!));
+        await this.queue.send(
+          { stepId, stepVersion },
+          StepJobKind.parse(result.kind),
+          new Date(retryAt!),
+        );
         this.emit({
           type: "usage_limit",
           videoId: result.videoId,
@@ -458,7 +466,11 @@ export class JobService {
       const result = await service.paused(id, failure);
       await this.queue.complete(job.id);
       if (result.status === "recorded")
-        await this.queue.send(job.data, new Date(request.retryAt!));
+        await this.queue.send(
+          job.data,
+          "scanId" in job.data ? "trend_scan" : "style",
+          new Date(request.retryAt!),
+        );
       return result;
     }
     const { retry } = retryDecision(job.retryCount + 1, !!failure.cause);

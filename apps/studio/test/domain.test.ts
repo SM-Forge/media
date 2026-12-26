@@ -1,5 +1,6 @@
 import {
   effectiveMode,
+  JobKind,
   STEP_KINDS,
   StepStatus,
   type Mode,
@@ -11,6 +12,7 @@ import {
   currentStep,
   downstreamOf,
   hasJob,
+  jobPriority,
   nextStep,
   retryDecision,
   transition,
@@ -93,6 +95,22 @@ describe("pipeline order (FR-PL-1)", () => {
       "final",
       "publish_pack",
     ] satisfies StepKind[]);
+  });
+});
+
+describe("the queue's order (TRD §7): finish a video before starting the next", () => {
+  test("a voice test, then the short jobs, then the steps, the later one first", () => {
+    const order = JobKind.options.toSorted(
+      (a, b) => jobPriority(b) - jobPriority(a),
+    );
+    expect(order[0]).toBe("voice_test");
+    expect(order.slice(1, 3).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      "style",
+      "trend_scan",
+    ]);
+    expect(order.slice(3)).toEqual(
+      STEP_KINDS.filter((kind) => hasJob(kind)).toReversed(),
+    );
   });
 });
 

@@ -5,6 +5,7 @@ export {
   isEditable,
   nextStep,
 } from "./pipeline.js";
+export { jobPriority } from "./priority.js";
 export { currentStep, latestSteps } from "./current-step.js";
 export {
   MAX_AUTOMATIC_RETRIES,
