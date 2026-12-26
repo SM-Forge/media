@@ -105,6 +105,14 @@ export class PartStore {
     }
   }
 
+  async drop(parts: readonly ScenePart[]) {
+    await Promise.all(
+      parts.map((part) =>
+        rm(join(this.dir, part.key), { force: true }).catch(() => undefined),
+      ),
+    );
+  }
+
   async keep(part: ScenePart, source: string, samples: TextSample[]) {
     const temp = join(this.dir, randomUUID() + ".tmp");
     try {

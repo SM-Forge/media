@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import {
   chmod,
   mkdir,
@@ -148,6 +149,23 @@ describe("FR-RD-2: a part owns whole frames, including the shot coming in", () =
     expect(transitions(scenes, true)[3]).toBe("cut");
     expect(sceneParts(v, "build")[3]!.key).not.toBe(before[3]!.key);
   });
+  test("the outgoing shot can change its entrance without changing the incoming shot's entrance", () => {
+    const v = film();
+    const scenes = v.storyboard.scenes;
+    for (const [i, shot] of scenes.entries())
+      Object.assign(shot, {
+        id: `s1-${i}`,
+        startMs: 2000 * i,
+        endMs: 2000 * (i + 1),
+      });
+    const before = sceneParts(v, "build");
+    const previous = transitions(scenes, false);
+    scenes[1]!.scene = "silence@1";
+    const current = transitions(scenes, false);
+    expect(current[2]).not.toBe(previous[2]);
+    expect(current[3]).toBe(previous[3]);
+    expect(sceneParts(v, "build")[3]!.key).not.toBe(before[3]!.key);
+  });
   test("the built files and every encoder option are inputs", async () => {
     const v = film();
     const first = await buildId(bundle);
@@ -256,7 +274,9 @@ describe("FR-RD-4: text samples travel with the exact frames", () => {
       durationInFrames: 360,
       fps: 30,
     });
-    renderer.openBrowser.mockImplementation(async () => ({ close: vi.fn() }));
+    renderer.openBrowser.mockImplementation(async () =>
+      Object.assign(new EventEmitter(), { close: vi.fn() }),
+    );
     const busy = new Set();
     renderer.renderMedia.mockImplementation(
       async ({
@@ -281,14 +301,14 @@ describe("FR-RD-4: text samples travel with the exact frames", () => {
       },
     );
   });
-  test("four single-tab browsers, then only two shots, then none, then the damaged one", async () => {
+  test("redraws an overlap, redraws an unchanged film, and repairs damaged parts", async () => {
     const inputProps = film();
-    const run = async () => {
+    const run = async (decision: "keep" | "drop" | "skip" = "keep") => {
       renderer.renderMedia.mockClear();
       renderer.openBrowser.mockClear();
       const samples: TextSample[] = [];
       const progress: number[] = [];
-      await remotionRender({
+      const parts = await remotionRender({
         inputProps,
         output,
         cacheDir,
@@ -296,6 +316,7 @@ describe("FR-RD-4: text samples travel with the exact frames", () => {
         onTexts: (s) => samples.push(s),
         onPercent: (p) => progress.push(p),
       });
+      if (decision !== "skip") await parts?.[decision]();
       expect(progress.at(-1)).toBe(100);
       expect(samples.map((s) => s.frame).sort((a, b) => a - b)).toEqual(
         Array.from({ length: 72 }, (_, i) => i * 5),
@@ -314,16 +335,38 @@ describe("FR-RD-4: text samples travel with the exact frames", () => {
         sceneParts(inputProps, "build").map((p) => p.frames),
       );
     });
+    expect(await run("skip")).toHaveLength(6);
+    expect(await readdir(cacheDir)).toEqual([]);
     expect(await run()).toHaveLength(6);
     expect(renderer.openBrowser).toHaveBeenCalledTimes(4);
     inputProps.storyboard.scenes[1]!.props = { title: "After", subtitle: null };
     expect(await run()).toEqual([53, 117]);
-    expect(await run()).toEqual([]);
-    expect(renderer.openBrowser).not.toHaveBeenCalled();
+    expect(await run()).toHaveLength(6);
     const target = sceneParts(inputProps, await buildId(bundle))[4]!;
     await stat(join(cacheDir, target.key));
     await writeFile(join(cacheDir, target.key), "bad");
-    expect(await run()).toEqual([238]);
+    expect(await run("drop")).toEqual([238]);
+    expect(await run()).toHaveLength(6);
+  });
+  test("replaces a browser that Remotion closed during its last scene", async () => {
+    const opened: EventEmitter[] = [];
+    renderer.openBrowser.mockImplementation(async () => {
+      const browser = Object.assign(new EventEmitter(), { close: vi.fn() });
+      opened.push(browser);
+      return browser;
+    });
+    const draw = renderer.renderMedia.getMockImplementation()!;
+    const closed = new Set<EventEmitter>();
+    renderer.renderMedia.mockImplementation(async (request) => {
+      const browser = request.puppeteerInstance as EventEmitter;
+      expect(closed.has(browser)).toBe(false);
+      await draw(request);
+      closed.add(browser);
+      browser.emit("closed-silent");
+    });
+    await remotionRender({ inputProps: film(), output, cacheDir, download });
+    expect(opened).toHaveLength(6);
+    expect(renderer.renderMedia).toHaveBeenCalledTimes(6);
   });
   test("a continuous presenter always renders the whole film", async () => {
     const request = {

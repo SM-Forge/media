@@ -49,7 +49,12 @@ export interface RenderRequest {
   /** The texts on screen, frame by frame but in no order; asking for them makes the film report them. */
   onTexts?: ((sample: TextSample) => void) | undefined;
 }
-export type Render = (request: RenderRequest) => Promise<void>;
+/** Pending cache writes refer to files in the job directory. */
+export interface RenderedParts {
+  keep(): Promise<void>;
+  drop(): Promise<void>;
+}
+export type Render = (request: RenderRequest) => Promise<RenderedParts | void>;
 
 /** T4 finding 1: on macOS 27 the default headless shell never draws; Chrome for Testing does. */
 export const chromeModeFor = (platform: NodeJS.Platform) =>
@@ -233,17 +238,23 @@ async function draw(
       times[i] = watch.end();
     }
   }
+  let pending: RenderedParts | undefined;
   try {
     const waiting: number[] = [];
-    for (const [i, frames] of ranges.entries()) {
+    const hits = new Map<number, TextSample[]>();
+    for (const i of ranges.keys()) {
       const kept =
         reuse && (await reuse.store.read(reuse.parts[i]!, files[i]!));
       signal?.throwIfAborted();
       if (!kept) waiting.push(i);
-      else {
-        for (const sample of kept) onTexts?.(sample);
+      else hits.set(i, kept);
+    }
+    if (waiting.length === 0) waiting.push(...ranges.keys());
+    else
+      for (const [i, texts] of hits) {
+        for (const sample of texts) onTexts?.(sample);
         times[i] = {
-          frames,
+          frames: ranges[i]!,
           seconds: 0,
           firstFrame: null,
           drawn: 0,
@@ -251,7 +262,6 @@ async function draw(
         };
         progress(i, 1);
       }
-    }
     // Longest first avoids leaving a whole long shot to one browser at the end.
     if (reuse) waiting.sort((a, b) => length(b) - length(a));
     const queue = [...waiting];
@@ -259,14 +269,24 @@ async function draw(
       Array.from({ length: Math.min(browsers, queue.length) }, async () => {
         try {
           if (!reuse) return await render(queue.shift()!);
-          const browser = await openBrowser("chrome", { chromeMode });
+          let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
           try {
             for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
               signal?.throwIfAborted();
+              if (!browser) {
+                browser = await openBrowser("chrome", { chromeMode });
+                // Remotion can replace a crashed browser privately while finishing
+                // a scene. The replacement is scoped to that call.
+                const closed = () => {
+                  browser = undefined;
+                };
+                browser.once("closed", closed);
+                browser.once("closed-silent", closed);
+              }
               await render(i, browser);
             }
           } finally {
-            await browser.close({ silent: true });
+            await browser?.close({ silent: true });
           }
         } catch (error) {
           queue.length = 0;
@@ -297,15 +317,23 @@ async function draw(
     });
     if (reuse) await restoreFrameClock(joined, output, fps, signal);
     join = joining();
-    if (reuse)
-      for (const i of waiting) {
-        signal?.throwIfAborted();
-        await reuse.store.keep(
-          reuse.parts[i]!,
-          files[i]!,
-          [...samples[i]!.values()].sort((a, b) => a.frame - b.frame),
-        );
-      }
+    if (reuse) {
+      const { parts, store } = reuse;
+      pending = {
+        keep: async () => {
+          for (const i of waiting) {
+            signal?.throwIfAborted();
+            await store.keep(
+              parts[i]!,
+              files[i]!,
+              [...samples[i]!.values()].sort((a, b) => a.frame - b.frame),
+            );
+          }
+        },
+        drop: () => store.drop(parts),
+      };
+    }
+    return pending;
   } finally {
     onTimes?.({
       load,
@@ -315,8 +343,8 @@ async function draw(
       gaps: watches.flatMap((w) => w.gaps),
     });
     signal?.removeEventListener("abort", cancel);
-    if (reuse) files.push(joined);
-    await Promise.all(files.map((file) => rm(file, { force: true })));
+    const temporary = pending ? [joined] : reuse ? [...files, joined] : files;
+    await Promise.all(temporary.map((file) => rm(file, { force: true })));
   }
 }
 

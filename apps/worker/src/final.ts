@@ -55,14 +55,14 @@ async function renderWithRetry(
   render: Render,
   request: Parameters<Render>[0],
   onFirstFailure: (message: string) => void,
-): Promise<void> {
+): ReturnType<Render> {
   try {
-    await render(request);
+    return await render(request);
   } catch (first) {
     if (request.signal?.aborted) throw first;
     onFirstFailure(why(first).slice(0, 800));
     try {
-      await render(request);
+      return await render(request);
     } catch (second) {
       throw new JobFailure(
         "error",
@@ -140,7 +140,7 @@ async function makeFinal(
   report.downloads = downloading();
   // By frame: a film drawn twice says each of them twice.
   const texts = new Map<number, TextSample>();
-  await renderWithRetry(
+  const parts = await renderWithRetry(
     tools.render,
     {
       inputProps: {
@@ -173,6 +173,7 @@ async function makeFinal(
     },
     (message) => {
       report.firstFailure = message;
+      texts.clear();
     },
   );
   ctx.report({ phase: "mixing" });
@@ -218,7 +219,12 @@ async function makeFinal(
     ],
     { cwd, timeoutMs: REMUX_TIMEOUT_MS },
   );
-  const checked = await checkMp4(exec, cwd, "final.mp4");
+  const checked = await checkMp4(exec, cwd, "final.mp4").catch(
+    async (error) => {
+      if (!ctx.signal.aborted) await parts?.drop();
+      throw error;
+    },
+  );
   const candidate = {
     durationMs: checked.durationMs,
     integratedLufs: checked.integratedLufs,
@@ -232,8 +238,10 @@ async function makeFinal(
     ...checked.issues,
     ...(spec.error?.issues.map((i) => i.message) ?? []),
   ];
-  if (problems.length > 0)
+  if (problems.length > 0) {
+    await parts?.drop();
     throw new JobFailure("invalid_output", problems.join("; "));
+  }
 
   report.check = checking();
   const viewing = stopwatch();
@@ -256,7 +264,16 @@ async function makeFinal(
         },
       )
     : undefined;
-  if (checks) report.viewing = viewing();
+  if (checks) {
+    report.viewing = viewing();
+    ctx.signal.throwIfAborted();
+    if (
+      checks.findings.some((f) => f.check === "picture" || f.check === "text")
+    )
+      await parts?.drop();
+    else if (checks.ran.includes("picture") && checks.ran.includes("text"))
+      await parts?.keep();
+  }
   ctx.report({ phase: "uploading" });
   const uploading = stopwatch();
   const bytes = await readFile(join(cwd, "final.mp4"));

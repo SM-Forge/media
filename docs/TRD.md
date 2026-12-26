@@ -990,9 +990,9 @@ fixed chunk length is only for audio. A stream-copy remux aligns both kinds
 of video timestamps to the exact frame clock. Sound is mixed for the full
 take and muxed once. A continuous presenter always uses the whole-film path.
 
-The key covers the actual scene bundle and fonts, encoder options, dimensions,
+The key covers the actual scene bundle and fonts, renderer version, OS release, encoder options, dimensions,
 frame rate, absolute bounds, scene references with versions and props, the
-overlapping shot, the chosen entrance and direction, brand, avatar, look,
+overlapping shot, both chosen entrances and direction, brand, avatar, look,
 safe zone, captions, words and cue times. It includes the caption groups
 that can cross a cut and the preceding words a cue can use. The worker serves
 the exact pictures and clips it hashed from a private job copy of the bundle.
@@ -1004,7 +1004,12 @@ configured `WORKDIR_ROOT`, by default its temporary directory. On opening
 the store it removes unfinished writes and entries aged 14 days. It evicts
 the oldest entries first to stay within 5 GB. Each write uses a temporary
 file then a rename. A checksum covers the key, samples and video together.
-Missing or damaged records are drawn again. A store failure costs only reuse.
+Missing or damaged records are drawn again. If every part exists, the worker
+draws the whole film again so a retry can repair an undetected drawing fault.
+The worker saves new parts only after MP4 validation and clean picture and
+text checks. A failed MP4 validation or a picture or text finding evicts all
+of the film's parts, including the ones it reused. Unavailable or disabled
+checks skip new cache writes. A store failure costs only reuse.
 
 ## 9. Storage and TTL
 

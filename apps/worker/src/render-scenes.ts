@@ -7,6 +7,8 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { release } from "node:os";
 import { join } from "node:path";
 import {
   captionGroups,
@@ -16,6 +18,12 @@ import {
   type StoryboardVideoProps,
 } from "@media/scenes";
 import { visualsShown } from "@media/schema";
+
+const rendererVersion = (
+  createRequire(import.meta.url)("@remotion/renderer/package.json") as {
+    version: string;
+  }
+).version;
 
 export const encoder = {
   codec: "h264-ts",
@@ -104,6 +112,8 @@ export function sceneParts(
   );
   const common = {
     build,
+    rendererVersion,
+    osRelease: release(),
     settings,
     brandKit,
     zone,
@@ -147,7 +157,7 @@ export function sceneParts(
         visible,
         words,
         shown,
-        into: into[i],
+        into: into.slice(Math.max(0, i - 1), i + 1),
         way: i % 2,
         mouth: s.mouthCues?.filter(
           (c) => c.endMs >= shot.startMs - 1000 / fps && c.startMs <= to,
