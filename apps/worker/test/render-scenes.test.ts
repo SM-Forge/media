@@ -38,6 +38,7 @@ vi.mock("@remotion/renderer", async (original) => ({
   ...(await original<typeof import("@remotion/renderer")>()),
   ...renderer,
 }));
+vi.mock("../src/render-clock.js", () => ({ restoreFrameClock: vi.fn() }));
 vi.mock("@media/scenes/node", () => ({ renderBundleDir: () => bundle }));
 vi.mock("node:os", async (original) => ({
   ...(await original<typeof import("node:os")>()),

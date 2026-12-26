@@ -906,7 +906,8 @@ its rounded end. Its first 300 ms can also show the preceding shot. The
 worker keeps one silent H.264 transport stream per scene, each independently
 encoded from a keyframe. The longest missing shots go first. Remotion's
 `combineChunks` copies the streams in film order without re-encoding. Its
-fixed chunk length is only for audio. Sound is always mixed for the full
+fixed chunk length is only for audio. A stream-copy remux aligns both kinds
+of video timestamps to the exact frame clock. Sound is mixed for the full
 take and muxed once. A continuous presenter always uses the whole-film path.
 
 The key covers the actual scene bundle and fonts, encoder options, dimensions,

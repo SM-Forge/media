@@ -24,6 +24,7 @@ import {
   encoder,
   type ScenePart,
 } from "./render-scenes.js";
+import { restoreFrameClock } from "./render-clock.js";
 import { openStore, type PartStore } from "./render-store.js";
 import {
   PartWatch,
@@ -179,6 +180,7 @@ async function draw(
   const ranges = reuse
     ? reuse.parts.map((p) => p.frames)
     : filmParts(durationInFrames, browsers).ranges;
+  const joined = reuse ? `${output}.joined.mp4` : output;
   const files = ranges.map((_, i) => `${output}.part${i}.ts`);
   const drawn = ranges.map(() => 0);
   const samples = ranges.map(() => new Map<number, TextSample>());
@@ -282,7 +284,7 @@ async function draw(
       );
     const joining = stopwatch();
     await combineChunks({
-      outputLocation: output,
+      outputLocation: joined,
       videoFiles: files,
       audioFiles: [],
       codec: "h264",
@@ -293,6 +295,7 @@ async function draw(
       preferLossless: false,
       cancelSignal,
     });
+    if (reuse) await restoreFrameClock(joined, output, fps, signal);
     join = joining();
     if (reuse)
       for (const i of waiting) {
@@ -312,6 +315,7 @@ async function draw(
       gaps: watches.flatMap((w) => w.gaps),
     });
     signal?.removeEventListener("abort", cancel);
+    if (reuse) files.push(joined);
     await Promise.all(files.map((file) => rm(file, { force: true })));
   }
 }
