@@ -161,6 +161,7 @@ async function momentSounds(
         hear: others.find((o) => o.id === m.id)?.hear ?? m.hear,
         why: m.why || choice.why,
         gainDb: SOUND_LEVELS[m.level],
+        ...(m.shape === "stretch" ? { goesOn: true } : {}),
         from: choice.candidates.map((candidate) => ({
           candidate,
           cut: {

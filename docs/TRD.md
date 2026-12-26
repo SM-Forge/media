@@ -717,6 +717,15 @@ up to three, the best first, or gives other words for one second search.
 `movements` places the small sounds of transitions and landings, at most 9 a
 minute, from the sets in `movement.json`, in an order that is the video's own.
 
+A sound that goes on (V12-39, `goesOn` on a placed sound): a `stretch` the
+agent puts on no word starts with its scene and lasts as long as it, up to
+10 s, whatever length was asked (`readMoments`). `levelOver` in the schema is
+the one place that says how loud a sound is at a moment; the preview and the
+mix both ask it. Under the voice, such a sound is never above an ordinary one
+(−8 dB, then −4.7); it comes up to its own level over 350 ms, and stays low in
+a pause under 0.7 s, or it would pump. Previews made before have no `goesOn`
+and play as they did.
+
 `sounds.py cut` writes each recording from its attack to where it dies away, at
 one reference level (its loudest 0.4 s at −12 LUFS, peaks at −1 dBFS), so a
 level in dB means the same for every file. `SOUND_LEVELS` and `MOVEMENT_DB` are

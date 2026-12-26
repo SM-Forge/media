@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
   fromDb,
+  levelOver,
   heardSounds,
   PlacedSound,
   PreviewOutput,
+  SOUND_LEVELS,
   soundCredits,
   SoundId,
   spokenSpans,
@@ -105,6 +107,47 @@ describe("under the voice (FR-SD-3)", () => {
     expect(underVoice(spans, 2_045)).toBeCloseTo(0.79);
     expect(underVoice(spans, 2_500)).toBe(1);
     expect(underVoice([], 1_500)).toBe(1);
+  });
+
+  // V12-39: the owner on a team that claps while the voice still speaks.
+  test("a sound that goes on stays low until the voice stops, then comes up", () => {
+    const words = [
+      { startMs: 1_000, endMs: 2_000 },
+      { startMs: 2_600, endMs: 4_000 },
+      { startMs: 7_000, endMs: 8_000 },
+    ];
+    const level = levelOver(words);
+    const crowd = { gainDb: SOUND_LEVELS.strong, goesOn: true };
+    // As low as an ordinary sound, though it is a strong one.
+    const low = fromDb(SOUND_LEVELS.normal) * 0.58;
+    expect(level(crowd, 1_500)).toBeCloseTo(low);
+    // Not between two sentences: it would pump.
+    expect(level(crowd, 2_300)).toBeCloseTo(low);
+    const rising = [4_050, 4_150, 4_250, 4_350].map((ms) => level(crowd, ms));
+    expect(rising).toEqual(rising.toSorted((a, b) => a - b));
+    expect(rising[0]).toBeLessThan(low * 1.5);
+    expect(level(crowd, 5_500)).toBeCloseTo(fromDb(SOUND_LEVELS.strong));
+    expect(level(crowd, 7_500)).toBeCloseTo(low);
+  });
+
+  test("a hit, and a quiet sound that goes on, are as loud as before", () => {
+    const level = levelOver([{ startMs: 1_000, endMs: 2_000 }]);
+    expect(level({ gainDb: -4 }, 1_500)).toBeCloseTo(fromDb(-4) * 0.58);
+    expect(level({ gainDb: -14, goesOn: true }, 1_500)).toBeCloseTo(
+      fromDb(-14) * 0.58,
+    );
+    expect(level({ gainDb: -14, goesOn: true }, 3_000)).toBeCloseTo(
+      fromDb(-14),
+    );
+  });
+
+  test("the film is told which sounds go on", () => {
+    const [door, crowd] = heardSounds([
+      placed(),
+      placed({ id: "m2", atMs: 9_000, goesOn: true }),
+    ]);
+    expect(door).not.toHaveProperty("goesOn");
+    expect(crowd).toMatchObject({ goesOn: true });
   });
 
   test("decibels as a factor", () => {
