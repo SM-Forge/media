@@ -405,6 +405,8 @@ describe("failures and retries (TRD §6)", () => {
       reason: "error",
       detail: "new",
     });
+    // Its retry would come first in a later test: voice goes before script.
+    await queue.cancel(job.id);
   });
 
   test("a usage-limit failure pauses the step and resumes it at retryAt", async () => {
