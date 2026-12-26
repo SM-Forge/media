@@ -65,6 +65,46 @@ describe("words are never timed inside a silence (FR-VO-5)", () => {
     ).toEqual(["back.@1000-1500", "Never.@2100-2400"]);
   });
 
+  test("the pause is after the sentence, not after the comma that follows (V12-43)", () => {
+    // A real take: "Okay," was shown before the pause, 1.4 s too early.
+    const timed = outOfSilences(
+      words(
+        ...["wanted@53060-53500", "somebody@53500-54100", "there.@54100-54680"],
+        ...["Okay,@54680-55370", "be@55370-55600"],
+      ),
+      [silence(53843, 55244)],
+    );
+    expect(timed[2]).toMatchObject({ text: "there.", endMs: 53843 });
+    expect(shown(timed.slice(3))).toEqual([
+      "Okay,@55244-55370",
+      "be@55370-55600",
+    ]);
+  });
+
+  test("a short opening said before the pause stays before it", () => {
+    expect(
+      shown(
+        outOfSilences(
+          words("back.@1000-1500", "Then,@1520-2600", "days@2650-2900"),
+          [silence(1480, 1490), silence(1800, 2640)],
+        ),
+      ),
+    ).toEqual(["back.@1000-1500", "Then,@1520-1800", "days@2650-2900"]);
+  });
+
+  test("every word heard in the silence gets its time after it", () => {
+    const timed = outOfSilences(
+      words(
+        ...["sense.@55170-55820", "So,@55830-56480", "what@56480-57140"],
+        ...["about@57140-57970", "you?@57970-58980"],
+      ),
+      [silence(55819, 57225)],
+    );
+    expect(timed[1]).toMatchObject({ text: "So,", startMs: 57225 });
+    timed.forEach((w) => expect(w.endMs).toBeGreaterThan(w.startMs));
+    expect(timed[3]!.endMs).toBe(57970);
+  });
+
   test("a pause in the middle of a phrase", () => {
     expect(
       shown(

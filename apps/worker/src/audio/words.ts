@@ -135,6 +135,7 @@ const CLEAR_MS = 300;
 /** A word this close to the end of a silence may be the one after it. */
 const NEAR_MS = 150;
 const PHRASE_END = /[.,?!:;…]["»”’)]*$/;
+const SENTENCE_END = /[.?!…]["»”’)]*$/;
 
 /** Which word is the last one before the silence, or -1 when there is nothing to put right. */
 function lastBefore(
@@ -148,7 +149,11 @@ function lastBefore(
   const ends = inside.filter((i) => PHRASE_END.test(words[i]!.text));
   if (ends.length > 1 && words[ends.at(-1)!]!.startMs > to - NEAR_MS)
     ends.pop();
+  // V12-43: the pause is after "there.", not after the "Okay," heard in it.
+  const sentence = ends.findLast((i) => SENTENCE_END.test(words[i]!.text));
+  const said = ends.findLast((i) => words[i]!.startMs < from);
   return (
+    (sentence === undefined ? undefined : Math.max(sentence, said ?? -1)) ??
     ends.at(-1) ??
     inside.findLast((i) => words[i]!.startMs < from || words[i]!.endMs <= to) ??
     // Only the word after it was heard too early.
@@ -186,11 +191,16 @@ export function outOfSilences(
         Object.assign(timed[first + k]!, w);
     } else timed[last]!.endMs = Math.min(endMs, from);
     settled = last + 1;
-    for (const w of timed.slice(settled)) {
-      if (w.startMs >= to) break;
-      w.startMs = to;
-      w.endMs = Math.max(w.endMs, to);
-    }
+    // The words heard in the silence are said after it, up to the first one heard past it.
+    const past = timed.findIndex((w, i) => i >= settled && w.endMs > to);
+    const after = timed.slice(settled, past < 0 ? undefined : past + 1);
+    if (!after[0] || after[0].startMs >= to) continue;
+    const said = spread(
+      after.map((w) => w.text),
+      to,
+      Math.max(after.at(-1)!.endMs, to),
+    );
+    for (const [k, w] of said.entries()) Object.assign(after[k]!, w);
   }
   return timed;
 }
