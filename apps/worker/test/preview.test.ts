@@ -1410,6 +1410,21 @@ describe("the preview job", () => {
       expect(new Set(played).size).toBe(played.length);
     });
 
+    test("V12-60: a kept big sound lowered under the voice is still the one big one", async () => {
+      const sounds = (await first()).map((s) =>
+        s.id === "m1" ? { ...s, gainDb: -2 } : s,
+      );
+      const r = await run(
+        ordinary(
+          moment({ scene: scene(0) }),
+          moment({ scene: scene(4), hear: "a glass breaks", level: "big" }),
+        ),
+        { input: again(sounds, { now: otherSide(4), was: input }) },
+      );
+      const added = r.output.sounds!.find((s) => s.hear === "a glass breaks")!;
+      expect(added.gainDb).toBe(-4);
+    });
+
     test("with a scene added in the middle: the sounds around it stay", async () => {
       const sounds = await first();
       const was: PreviewInput = {

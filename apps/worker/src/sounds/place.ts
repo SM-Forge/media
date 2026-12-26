@@ -115,7 +115,8 @@ async function momentSounds(
     scenes: kept.open,
     most: kept.open.length > 0 ? mostMoments(storyboard) - stays.length : 0,
     taken: stays.map((s) => s.atMs),
-    big: stays.some((s) => s.gainDb === SOUND_LEVELS.big),
+    // Above strong only a big one lies, also once lowered under the voice (V12-60).
+    big: stays.some((s) => s.gainDb > SOUND_LEVELS.strong),
     breath: stays.some((s) => s.id === CLOSING_SOUND)
       ? closingWindow(input)
       : undefined,
