@@ -102,7 +102,9 @@ export function sentence(e: StudioEvent): string {
     case "attempt_failed":
       return `The ${step} did not work${why}. It is tried again`;
     case "gate_opened":
-      return `The ${step} is waiting for you`;
+      return data.beside
+        ? "The storyboard and the voice are waiting for you"
+        : `The ${step} is waiting for you`;
     case "step_auto_approved":
       return `The ${step} passed its gate by itself`;
     case "step_kept":

@@ -1,4 +1,5 @@
 import {
+  besideOf,
   hasAgent,
   hasJob,
   isCommentable,
@@ -12,6 +13,7 @@ import {
   STEP_KINDS,
   STEP_NEEDS,
   STEP_LABELS,
+  stepsBefore,
   StoryboardOutput,
   TopicOutput,
   VoiceOutput,
@@ -139,7 +141,18 @@ function Review({ video }: { video: VideoDetail }) {
   const [choosingVoice, setChoosingVoice] = useState(false);
 
   const versions = versionsByKind(video);
-  const kind = search.step ?? currentStep(video.steps)?.kind ?? "topic";
+  // Without a step in the address the page follows the video, but it never
+  // leaves one that waits for the owner: they may be typing there, or playing
+  // it, when the step beside it gets ready.
+  const followed = currentStep(video.steps)?.kind ?? "topic";
+  const [held, setHeld] = useState(followed);
+  // Behind a step that is made again, what waits is no longer the owner's turn.
+  const waits =
+    versions.get(held)?.[0]?.status === "waiting_owner" &&
+    stepsBefore(held).every((k) => versions.get(k)?.[0]?.status === "approved");
+  const at = video.status === "in_progress" && waits ? held : followed;
+  if (at !== held) setHeld(at);
+  const kind = search.step ?? at;
   const all = versions.get(kind)!;
   const latest = all[0];
   const step = all.find((s) => s.version === search.v) ?? latest;
@@ -262,6 +275,7 @@ function Review({ video }: { video: VideoDetail }) {
             channel={channel.data}
             channelError={channel.error}
             auto={mode(kind)?.mode === "auto"}
+            besideAuto={mode(besideOf(kind) ?? kind)?.mode === "auto"}
             playback={playback}
             sample={sample}
             onDone={() => show(undefined)}
@@ -491,6 +505,7 @@ function Stage({
   channel,
   channelError,
   auto,
+  besideAuto,
   playback,
   sample,
   onDone,
@@ -503,6 +518,8 @@ function Stage({
   channel: Channel | undefined;
   channelError: Error | null;
   auto: boolean;
+  /** The step made beside this one passes its gate by itself. */
+  besideAuto: boolean;
   playback: Playback;
   /** Of the sample workspace: to look at, with nothing to run. */
   sample: boolean;
@@ -640,7 +657,9 @@ function Stage({
         onCancel={stop}
       />
     );
-  else if (atGate)
+  else if (atGate) {
+    const turn = turnAt(video, step.kind, besideAuto);
+    const mine = turn.count ? `Your turn, ${turn.count}` : "Your turn";
     bar = (
       <Bar
         icon="hand"
@@ -649,8 +668,8 @@ function Stage({
           auto
             ? "It waits for you: its mode changed after it stopped here."
             : openHere > 0
-              ? `${openCount(openHere)}. Revise the storyboard to send ${openHere === 1 ? "it" : "them"} to the agent.`
-              : "Your turn: check it, then decide."
+              ? `${turn.count ? `${mine}: ` : ""}${openCount(openHere)}. Revise the storyboard to send ${openHere === 1 ? "it" : "them"} to the agent.`
+              : `${mine}: ${turn.text}`
         }
       >
         <button
@@ -690,7 +709,7 @@ function Stage({
         </button>
       </Bar>
     );
-  else if (open && step.status === "failed")
+  } else if (open && step.status === "failed")
     bar = (
       <Failed
         video={video}
@@ -752,6 +771,46 @@ function Stage({
       )}
     </>
   );
+}
+
+/**
+ * What the owner reads at a gate. The storyboard and the voice can wait
+ * together: "1 of 2" while both do, "2 of 2" once the owner approved the other.
+ */
+function turnAt(
+  video: VideoDetail,
+  kind: StepKind,
+  besideAuto: boolean,
+): { count?: string; text: string } {
+  const plain = { text: "check it, then decide." };
+  const beside = besideOf(kind);
+  const latest = latestSteps(video.steps);
+  const other = latest.find((s) => s.kind === beside);
+  if (!beside || !other) return plain;
+  const name = nameOf(beside);
+  const ask = `${kind === "voice" ? "listen" : "check the scenes"}, then decide.`;
+  switch (other.status) {
+    case "waiting_owner":
+      return { count: "1 of 2", text: `${ask} The ${name} waits for you too.` };
+    case "approved": {
+      // A later change of one of them: there was no second thing to check.
+      if (latest.some((s) => s.kind === "preview")) return plain;
+      const then = "The preview starts as soon as you approve it.";
+      return besideAuto
+        ? { text: `${plain.text} ${then}` }
+        : { count: "2 of 2", text: `${ask} ${then}` };
+    }
+    case "failed":
+      return {
+        text: `${plain.text} The ${name} did not work; the preview starts when both are approved.`,
+      };
+    case "stale":
+      return plain;
+    default:
+      return {
+        text: `you can decide now. The ${name} is ${other.status === "paused_usage_limit" ? "paused at a usage limit" : "still being made"}; the preview starts when both are approved.`,
+      };
+  }
 }
 
 /** The steps that are a sound or a picture: a sample has neither. */

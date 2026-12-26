@@ -28,6 +28,7 @@ import { runMigrations } from "../../src/db/migrate.js";
 import { step } from "../../src/db/schema.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { JobService } from "../../src/jobs/service.js";
+import { Notifications } from "../../src/notify/notifications.js";
 import { AssetService } from "../../src/storage/assets.js";
 import type { ObjectStore } from "../../src/storage/object-store.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
@@ -1602,4 +1603,251 @@ test("the Settings page switches global auto on and off (FR-PL-5)", async () => 
   await click(box());
   await until(() => expect(on()).toBe(false));
   expect((await api.settings()).globalAuto).toBe(false);
+});
+
+// V12-63: the storyboard and the voice are made, and checked, side by side.
+
+const statuses = async (id: string, ...kinds: string[]) => {
+  const out: string[] = [];
+  for (const kind of kinds) {
+    const s = await latest(id, kind);
+    out.push(s ? `v${s.version} ${s.status}` : "none");
+  }
+  return out;
+};
+
+async function arrange(id: string): Promise<void> {
+  const storyboard = fixture("storyboard/plan");
+  storyboard.plan.channelId = channelId;
+  await work((await latest(id, "storyboard")).id, storyboard);
+}
+
+/** A video whose storyboard and voice both wait for the owner. */
+async function atBoth(title: string): Promise<string> {
+  const id = await atScript(title);
+  await approve(id, "script");
+  await arrange(id);
+  await speak(id);
+  return id;
+}
+
+const previews = async (id: string) =>
+  (await api.video(id)).steps.filter((s) => s.kind === "preview").length;
+
+test("both wait: 1 of 2 on either, then 2 of 2 on the other; one preview, by the keyboard (FR-PL-1)", async () => {
+  const id = await atBoth("Both orders");
+  await render(api, `/videos/${id}?step=voice`);
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn, 1 of 2: listen, then decide. The storyboard waits for you too.",
+    ),
+  );
+  await click(railLink("Storyboard"));
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn, 1 of 2: check the scenes, then decide. The voice waits for you too.",
+    ),
+  );
+  expect(rail().filter((r) => r.includes("Waiting for you"))).toHaveLength(2);
+
+  // A key held down approves one step, not the one after it too.
+  await press("Enter", { metaKey: true });
+  await until(() => expect(stage()).toContain("Voicev1Waiting for you"));
+  await press("Enter", { metaKey: true, repeat: true });
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn, 2 of 2: listen, then decide. The preview starts as soon as you approve it.",
+    ),
+  );
+  expect(await previews(id)).toBe(0);
+  await press("Enter", { metaKey: true });
+  await until(async () => expect(await previews(id)).toBe(1));
+
+  // The other order.
+  const other = await atBoth("Voice first");
+  await approve(other, "voice");
+  expect(await previews(other)).toBe(0);
+  cleanup();
+  await render(api, `/videos/${other}`);
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn, 2 of 2: check the scenes, then decide. The preview starts",
+    ),
+  );
+  await approve(other, "storyboard");
+  expect(await previews(other)).toBe(1);
+});
+
+test("one ready first: no count, and the page stays on it when the other is ready", async () => {
+  const id = await atScript("Voice ready first");
+  await approve(id, "script");
+  await speak(id);
+  await render(api, `/videos/${id}`);
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn: you can decide now. The storyboard is still being made; the preview starts when both are approved.",
+    ),
+  );
+  expect(bar()).not.toContain("of 2");
+  await arrange(id);
+  await until(
+    () => expect(bar()).toContain("Your turn, 1 of 2: listen"),
+    REFRESH_MS + 5_000,
+  );
+  expect(stage()).toContain("Voicev1");
+
+  // The other way round.
+  cleanup();
+  const scenes = await atStoryboard("Scenes ready first");
+  await render(api, `/videos/${scenes}`);
+  await until(() =>
+    expect(bar()).toContain("The voice is still being made; the preview"),
+  );
+}, 30_000);
+
+test("a step that fails or is made again leaves the other one alone; discarding stops both", async () => {
+  const id = await atScript("One fails");
+  await approve(id, "script");
+  await api.cancelStep((await latest(id, "storyboard")).id);
+  expect(await statuses(id, "storyboard", "voice")).toEqual([
+    "v1 failed",
+    "v1 running",
+  ]);
+  await speak(id);
+  await render(api, `/videos/${id}`);
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn: check it, then decide. The storyboard did not work; the preview starts when both are approved.",
+    ),
+  );
+  await api.retryStep((await latest(id, "storyboard")).id);
+  expect(await statuses(id, "storyboard", "voice")).toEqual([
+    "v2 running",
+    "v1 waiting_owner",
+  ]);
+  await arrange(id);
+  await api.gate((await latest(id, "storyboard")).id, {
+    action: "regenerate",
+    comment: "Shorter scenes.",
+  });
+  expect(await statuses(id, "storyboard", "voice")).toEqual([
+    "v3 running",
+    "v1 waiting_owner",
+  ]);
+
+  const gone = await atScript("Discarded");
+  await approve(gone, "script");
+  await api.cancelStep((await latest(gone, "storyboard")).id);
+  await api.gate((await latest(gone, "storyboard")).id, {
+    action: "reject",
+    reason: "No.",
+  });
+  expect((await api.video(gone)).status).toBe("rejected");
+  // The voice was running: it is stopped too.
+  expect((await latest(gone, "voice")).status).toBe("failed");
+});
+
+test("approvals at one moment start one preview", async () => {
+  const id = await atBoth("At once");
+  await Promise.all([approve(id, "storyboard"), approve(id, "voice")]);
+  expect(await previews(id)).toBe(1);
+  expect((await latest(id, "preview")).status).toBe("running");
+});
+
+test("a new script keeps a voice that says the same, running or waiting (FR-PL-6)", async () => {
+  const edit = async (id: string, output: ScriptOutput) =>
+    api.gate((await latest(id, "script")).id, { action: "edit", output });
+  const id = await atScript("Script again");
+  await approve(id, "script");
+  const same = { ...script(), rationale: "Another reason, the same words." };
+  await edit(id, same);
+  expect(await statuses(id, "storyboard", "voice")).toEqual([
+    "v2 running",
+    "v1 running",
+  ]);
+  await speak(id);
+  await edit(id, { ...same, rationale: "A third reason." });
+  expect(await statuses(id, "voice")).toEqual(["v1 waiting_owner"]);
+  const other = script();
+  other.sections.at(-1)!.text = "Comment GATE for the whole list of aliases.";
+  await edit(id, other);
+  expect(await statuses(id, "voice")).toEqual(["v2 running"]);
+});
+
+test("on auto beside a manual step there is no count", async () => {
+  const id = await atScript("Half auto");
+  await api.setMode(id, "voice", "auto");
+  await approve(id, "script");
+  await speak(id);
+  await arrange(id);
+  await render(api, `/videos/${id}`);
+  await until(() =>
+    expect(bar()).toContain(
+      "Your turn: check it, then decide. The preview starts as soon as you approve it.",
+    ),
+  );
+  expect(bar()).not.toContain("of 2");
+});
+
+test("the Inbox, the videos list and one notification say that both wait (FR-NT-1, FR-UI-3)", async () => {
+  // A channel of its own: the Inbox shows the video first.
+  const before = channelId;
+  channelId = (
+    await api.createChannel({
+      ...NEW_CHANNEL,
+      slug: "pair",
+      name: "Pair",
+      ctaKeyword: "GATE",
+    })
+  ).id;
+  const id = await atBoth("Pair in the Inbox");
+  const { events } = await api.notifications();
+  const gates = events.filter((e) => e.videoId === id && !e.read);
+  expect(gates.map((e) => [e.stepKind, e.data.beside])).toEqual([
+    ["voice", "storyboard"],
+  ]);
+
+  const sent: string[] = [];
+  const telegram = new Notifications(
+    fresh.database.db,
+    async (m) => (sent.push(m), true),
+    "https://studio.example",
+    { warn: () => {} },
+  );
+  const ring = async (kind: "storyboard" | "voice") => {
+    telegram.handle({ type: "gate", videoId: id, kind });
+    await telegram.drain();
+  };
+  await ring("storyboard");
+  await ring("voice");
+  // The second one is silent: the owner was told and has not been back.
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain("Storyboard is waiting for you");
+  // Back to ask for other scenes: they ring when they are ready.
+  await api.gate((await latest(id, "storyboard")).id, {
+    action: "regenerate",
+    comment: "Shorter.",
+  });
+  await arrange(id);
+  await ring("storyboard");
+  expect(sent[1]).toContain("Storyboard and voice are waiting for you");
+
+  await render(api, `/inbox?channel=${channelId}`);
+  channelId = before;
+  await until(() =>
+    expect(text()).toContain(
+      "The scenes and the voice are ready.Check both, in any order. The preview starts when both are approved.",
+    ),
+  );
+  expect(link("Listen to the voice")!.getAttribute("href")).toBe(
+    `/videos/${id}?step=voice`,
+  );
+  expect(link("See the scenes")!.getAttribute("href")).toBe(
+    `/videos/${id}?step=storyboard`,
+  );
+  cleanup();
+  await render(api, "/videos");
+  await until(() =>
+    expect(text()).toContain("Storyboard and voice: waiting for you"),
+  );
 });

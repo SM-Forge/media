@@ -29,7 +29,7 @@ import { MakingScene } from "./making-scenes.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { EmptyState, Segmented, usePageHead } from "./ui.js";
-import { needsYou, type Show } from "./video-filter.js";
+import { bothWait, needsYou, type Show } from "./video-filter.js";
 import { ChannelTag, Poster } from "./video-parts.js";
 
 const route = getRouteApi("/inbox");
@@ -103,7 +103,9 @@ export const urgent = (a: AtStep, b: AtStep) =>
   Date.parse(a.step.since) - Date.parse(b.step.since);
 
 /** What happened to the step, in one sentence. */
-function news({ step }: AtStep): string {
+function news(video: AtStep): string {
+  const { step } = video;
+  if (bothWait(video)) return "The scenes and the voice are ready.";
   const name = STEP_LABELS[step.kind].toLowerCase();
   if (step.status !== "failed") return ASKS[step.kind][2];
   return step.failure === "cancelled"
@@ -133,6 +135,7 @@ function Next({
 }) {
   const { step } = video;
   const over = step.status === "failed";
+  const both = bothWait(video);
   const [button, , , todo] = ASKS[step.kind];
   return (
     <article className={failed(video) ? "next failed" : "next"}>
@@ -149,7 +152,9 @@ function Next({
             ? explain(step.failure, step.cause)
             : over
               ? "Try it again."
-              : todo}
+              : both
+                ? "Check both, in any order. The preview starts when both are approved."
+                : todo}
         </p>
         <div className="actions">
           {over && (
@@ -159,17 +164,31 @@ function Next({
               className={step.cause ? "btn" : "btn primary"}
             />
           )}
-          <Link
-            className={over && !step.cause ? "btn" : "btn primary"}
-            to="/videos/$videoId"
-            params={{ videoId: video.id }}
-          >
-            {!over
-              ? button
-              : stopped(video)
-                ? "Open the video"
-                : "See what happened"}
-          </Link>
+          {both ? (
+            (["storyboard", "voice"] as const).map((kind) => (
+              <Link
+                key={kind}
+                className={kind === "storyboard" ? "btn primary" : "btn"}
+                to="/videos/$videoId"
+                params={{ videoId: video.id }}
+                search={{ step: kind }}
+              >
+                {ASKS[kind][0]}
+              </Link>
+            ))
+          ) : (
+            <Link
+              className={over && !step.cause ? "btn" : "btn primary"}
+              to="/videos/$videoId"
+              params={{ videoId: video.id }}
+            >
+              {!over
+                ? button
+                : stopped(video)
+                  ? "Open the video"
+                  : "See what happened"}
+            </Link>
+          )}
         </div>
       </div>
     </article>

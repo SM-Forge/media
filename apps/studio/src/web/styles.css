@@ -5966,6 +5966,21 @@ input[type="range"] {
   border-radius: 14px;
   background: var(--bg-1);
 }
+/* A phone: one column, and the card that waits keeps the width for its words. */
+@media (max-width: 600px) {
+  .inbox-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .next {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .next > :first-child {
+    display: none;
+  }
+  .next .actions {
+    flex-wrap: wrap;
+  }
+}
 .next + .card,
 .next + .rows {
   margin-top: 12px;

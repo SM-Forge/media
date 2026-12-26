@@ -15,6 +15,13 @@ export const STEP_NEEDS: Readonly<Record<StepKind, readonly StepKind[]>> = {
   publish_pack: ["final"],
 };
 
+/**
+ * The other one of the storyboard and the voice: the two that are made, and can
+ * wait for the owner, side by side.
+ */
+export const besideOf = (kind: StepKind): StepKind | undefined =>
+  kind === "storyboard" ? "voice" : kind === "voice" ? "storyboard" : undefined;
+
 const follows = (kind: StepKind, earlier: StepKind): boolean =>
   STEP_NEEDS[kind].some((k) => k === earlier || follows(k, earlier));
 

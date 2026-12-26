@@ -36,6 +36,8 @@ export function useKeys(keys: Record<string, (() => void) | undefined>) {
       const name = nameOf(e);
       const run = latest.current[name];
       if (!run) return;
+      // A key held down would approve the step the page goes to next, unseen.
+      if (e.repeat && name === "mod+enter") return;
       const at = e.target instanceof Element ? e.target : null;
       const ends = ["mod+enter", "mod+s", "escape"].includes(name);
       if (!ends && at?.closest(TYPING)) return;

@@ -925,7 +925,8 @@ describe("two active steps in one video (FR-PL-1)", () => {
             ),
           )
       ).map((e) => e.stepKind);
-    expect((await unread()).sort()).toEqual(["storyboard", "voice"]);
+    // One notification for the video: the newest, which speaks for both.
+    expect(await unread()).toEqual(["voice"]);
     await pipeline.gate((await latest(id, "storyboard")).id, {
       action: "reject",
       reason: "no",

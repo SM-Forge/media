@@ -1,4 +1,5 @@
 import {
+  besideOf,
   EventData,
   NOTIFICATION_TYPES,
   type Actor,
@@ -26,7 +27,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { channel, event, post, video } from "../db/schema.js";
+import { channel, event, post, step, video } from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
 
 export interface NewEvent {
@@ -43,6 +44,7 @@ export interface NewEvent {
 
 /** Records an event, in the transaction of the change it is about. */
 export async function recordEvent(tx: Tx | Db, e: NewEvent): Promise<void> {
+  const beside = await alsoWaits(tx, e);
   await tx.insert(event).values({
     type: e.type,
     actor: e.actor,
@@ -53,8 +55,39 @@ export async function recordEvent(tx: Tx | Db, e: NewEvent): Promise<void> {
     videoId: e.videoId ?? null,
     stepKind: e.step?.kind ?? null,
     stepVersion: e.step?.version ?? null,
-    data: EventData.parse(e.data ?? {}),
+    data: EventData.parse({ ...e.data, ...(beside && { beside }) }),
   });
+}
+
+/**
+ * A gate that opens while the one beside it still waits: the video has one
+ * notification, the new one, which speaks for both.
+ */
+async function alsoWaits(
+  tx: Tx | Db,
+  { type, videoId, step: of }: NewEvent,
+): Promise<StepKind | undefined> {
+  const beside = of && besideOf(of.kind);
+  if (type !== "gate_opened" || !videoId || !beside) return;
+  const [other] = await tx
+    .select({ status: step.status })
+    .from(step)
+    .where(and(eq(step.videoId, videoId), eq(step.kind, beside)))
+    .orderBy(desc(step.version))
+    .limit(1);
+  if (other?.status !== "waiting_owner") return;
+  await tx
+    .update(event)
+    .set({ readAt: sql`now()` })
+    .where(
+      and(
+        eq(event.videoId, videoId),
+        eq(event.stepKind, beside),
+        eq(event.type, "gate_opened"),
+        isNull(event.readAt),
+      ),
+    );
+  return beside;
 }
 
 /** The owner acted on a step, or on the whole video: what it asked for is no longer news. */
