@@ -1,7 +1,9 @@
 import { cueTime } from "@media/scenes";
 import { CLOSING_SOUND, SoundLevel, type Storyboard } from "@media/schema";
 import { z } from "zod";
+import { codeOf } from "../prompts/sounds.js";
 import type { ClosingWindow } from "./closing.js";
+import type { Candidate } from "./library.js";
 import { APART_MS } from "./movement.js";
 
 // What the agents answer when they place sounds (FR-SD-1), and how the worker
@@ -44,6 +46,54 @@ export const ChoiceAnswer = z.strictObject({
   ),
 });
 export type ChoiceAnswer = z.infer<typeof ChoiceAnswer>;
+
+/** Read the leading id of a heading or a bare, possibly quoted id. */
+const leadingId = (text: string) =>
+  /^[\s#`"'“”‘’]*([\p{L}\p{N}_-]+)/u.exec(text)?.[1];
+
+type Choice = ChoiceAnswer["choices"][number];
+export type ReadChoices = ReadonlyMap<string, Choice>;
+
+/** Resolve only ids and codes offered in this choice prompt. */
+export function readChoices(
+  answer: ChoiceAnswer,
+  offered: readonly Moment[],
+  found: Readonly<Record<string, readonly Candidate[]>>,
+): { choices: ReadChoices; unmatched: number } {
+  const ids = new Set(offered.map((m) => m.id));
+  const codes = new Map(
+    offered.flatMap(({ id }) =>
+      (found[id] ?? []).map((_, i) => [codeOf(id, i), id] as const),
+    ),
+  );
+  const choices = new Map<string, Choice>();
+  let unmatched = 0;
+  for (const choice of answer.choices) {
+    const sounds = choice.sounds
+      .map(leadingId)
+      .filter((code) => code !== undefined);
+    const fromCodes = new Set(sounds.flatMap((code) => codes.get(code) ?? []));
+    const named = leadingId(choice.moment);
+    const id =
+      named && ids.has(named)
+        ? named
+        : fromCodes.size === 1
+          ? [...fromCodes][0]
+          : undefined;
+    if (id === undefined) {
+      unmatched++;
+      continue;
+    }
+
+    const valid = sounds.filter((code) => codes.get(code) === id);
+    // A row with broken codes must not hide a later pick or become a request to search again.
+    if (valid.length === 0 && choice.sounds.length > 0) continue;
+    const previous = choices.get(id);
+    if (!previous || (previous.sounds.length === 0 && valid.length > 0))
+      choices.set(id, { ...choice, moment: id, sounds: valid });
+  }
+  return { choices, unmatched };
+}
 
 export interface Moment {
   id: string;
@@ -111,8 +161,9 @@ export function readMoments(
   scope?: Scope,
 ): Moment[] {
   const { scenes, captions, audio, sober } = storyboard;
+  const byId = new Map(scenes.map((scene) => [scene.id, scene]));
   const placed = answer.moments.flatMap((m) => {
-    const scene = scenes.find((s) => s.id === m.scene);
+    const scene = byId.get(m.scene) ?? byId.get(leadingId(m.scene) ?? "");
     if (!scene) return [];
     const cue = m.on
       ? cueTime(captions.words, m.on, scene.startMs, scene.endMs)
@@ -167,7 +218,9 @@ export function readMoments(
     closing &&
     answer.moments.find(
       (m) =>
-        m.scene === CLOSING_SOUND && m.shape === "stretch" && m.hear.trim(),
+        leadingId(m.scene) === CLOSING_SOUND &&
+        m.shape === "stretch" &&
+        m.hear.trim(),
     );
   return breath && closing
     ? [
@@ -188,10 +241,10 @@ export function readMoments(
 /** The moments nothing fits, in the other words the agent gave for them. */
 export const secondSearch = (
   moments: readonly Moment[],
-  { choices }: ChoiceAnswer,
+  choices: ReadChoices,
 ): Moment[] =>
   moments.flatMap((m) => {
-    const answer = choices.find((c) => c.moment === m.id);
+    const answer = choices.get(m.id);
     const words = answer?.instead && inWords(answer.instead);
     return answer?.sounds.length === 0 && words?.hear
       ? [

@@ -17,11 +17,13 @@ import {
 } from "./handlers.js";
 import { soundLibrary, type SoundTools } from "./sounds/library.js";
 import type { OnlineTools } from "./sounds/online.js";
-import { placeSounds } from "./sounds/place.js";
+import { placeSounds, type SoundCount } from "./sounds/place.js";
 
 export interface PreviewTools extends SoundTools {
   /** Told why a video has no effects, for the worker's log. */
   say?: (report: { why: NoSounds; detail: string }) => void;
+  /** One tally of new sound moments for the worker's log. */
+  sum?: (count: SoundCount) => void;
   /** Where to look for what the library lacks (FR-SD-5); without it, only the library. */
   online?: OnlineTools;
 }
@@ -34,6 +36,25 @@ export interface PreviewTools extends SoundTools {
  */
 export function previewHandler(runners: Runners, tools?: PreviewTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
+    const count: SoundCount = {
+      asked: 0,
+      offered: 0,
+      chosen: 0,
+      placed: 0,
+      unmatched: 0,
+    };
+    try {
+      return await preview(job, ctx, count);
+    } finally {
+      tools?.sum?.(count);
+    }
+  };
+
+  async function preview(
+    job: ClaimedJob,
+    ctx: JobContext,
+    count: SoundCount,
+  ): Promise<CompleteRequest> {
     const input = validInput(PreviewInput.safeParse(job.input), "preview");
     const { storyboardStepVersion, voiceStepVersion } = input;
     const versions = { storyboardStepVersion, voiceStepVersion };
@@ -62,6 +83,7 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
         storyboard,
         job.id,
         ctx,
+        count,
         tools.online,
       );
       const output: PreviewOutput = { ...versions, sounds };
@@ -75,5 +97,5 @@ export function previewHandler(runners: Runners, tools?: PreviewTools) {
         error instanceof Error ? error.message : String(error),
       );
     }
-  };
+  }
 }

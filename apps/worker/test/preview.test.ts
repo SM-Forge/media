@@ -38,7 +38,9 @@ import {
 } from "../src/index.js";
 import { closingWindow } from "../src/sounds/closing.js";
 import type { Cut } from "../src/sounds/library.js";
+import { readChoices, type ChoiceAnswer } from "../src/sounds/moments.js";
 import type { OnlineTools } from "../src/sounds/online.js";
+import type { SoundCount } from "../src/sounds/place.js";
 import { artist, fixture, type Answer } from "./helpers.js";
 
 // V12-31 (PRD FR-SD-1…2): the preview job. The agents and the library are
@@ -145,7 +147,7 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
     const read = readMoments(
       asked(
         moment({ scene: second!.id, on: said.text }),
-        moment({ scene: first!.id }),
+        moment({ scene: `## "${first!.id}", 0 to 2.4 s, the first scene` }),
         moment({ scene: "nowhere" }),
       ),
       storyboard,
@@ -256,9 +258,12 @@ describe("the recordings for them", () => {
     m1: [candidate("sonniss-a"), candidate("sonniss-b")],
     m2: [candidate("sonniss-a"), candidate("sonniss-c")],
   };
+  const read = (...choices: ChoiceAnswer["choices"]) =>
+    readChoices({ choices }, moments, found).choices;
 
   test("the agent reads their titles and codes; the second search is the last", () => {
     const first = choicePrompt(moments, found);
+    expect(first).toContain("give only the id before the colon");
     expect(first).toContain("- m2-c2 (ear): sonniss-c | A set | 8.0 s");
     expect(first).toContain("other words for one more search");
     expect(choicePrompt(moments, found, { again: true })).toContain(
@@ -272,12 +277,14 @@ describe("the recordings for them", () => {
   });
 
   test("unknown codes are left out, and no recording plays twice", () => {
-    const chosen = chosenFor(moments, found, {
-      choices: [
+    const chosen = chosenFor(
+      moments,
+      found,
+      read(
         pick("m1", ["m1-c1", "m1-c9", "m1-c1"]),
         pick("m2", ["m2-c1", "m2-c2"]),
-      ],
-    });
+      ),
+    );
     expect(
       [...chosen].map(([id, c]) => [id, c.candidates.map((x) => x.sound)]),
     ).toEqual([
@@ -285,10 +292,58 @@ describe("the recordings for them", () => {
       ["m2", ["sonniss-c"]],
     ]);
     expect(
-      chosenFor(moments, found, { choices: [pick("m1", ["m1-c1"])] }, [
-        "sonniss-a",
-      ]).size,
+      chosenFor(moments, found, read(pick("m1", ["m1-c1"])), ["sonniss-a"])
+        .size,
     ).toBe(0);
+  });
+
+  test("V12-58 reads full headings, wrapped codes and known codes with a stray moment label", () => {
+    const offered = [
+      ...moments,
+      { ...moments[0]!, id: "m10" },
+      { ...moments[0]!, id: CLOSING_SOUND },
+    ];
+    const recordings = {
+      ...found,
+      m1: [...found.m1, candidate("bees-near"), candidate("bees-branch")],
+      m10: [candidate("another-moment")],
+      [CLOSING_SOUND]: Array.from({ length: 17 }, (_, i) =>
+        candidate(`breath-${i + 1}`),
+      ),
+    };
+    const { choices, unmatched } = readChoices(
+      {
+        choices: [
+          pick("m1", ["m1-c99"]),
+          pick("m1: Honeybee swarm humming in a dense cluster on a branch", [
+            "m1-c3",
+            "m1-c4",
+          ]),
+          pick(
+            "closing-breath: soft continuous hum of a distant bee swarm in open air (2.924 s)",
+            ["m1-c3", '# `"closing-breath-c17"` (ear)'],
+          ),
+          pick("# `m10` [another moment]", []),
+          pick("unknown heading", ["'m2-c2' title"]),
+          pick("another unknown", ["m1-c1", "m10-c1"]),
+          pick("m100", ["m10-c19", "m1-c31"]),
+        ],
+      },
+      offered,
+      recordings,
+    );
+    expect(unmatched).toBe(2);
+    expect(choices.get("m10")?.sounds).toEqual([]);
+    expect(
+      [...chosenFor(offered, recordings, choices)].map(([id, choice]) => [
+        id,
+        choice.candidates.map((c) => c.sound),
+      ]),
+    ).toEqual([
+      ["m1", ["bees-near", "bees-branch"]],
+      ["m2", ["sonniss-c"]],
+      [CLOSING_SOUND, ["breath-17"]],
+    ]);
   });
 
   test("only what nothing fitted is searched again, in its other words", () => {
@@ -298,13 +353,17 @@ describe("the recordings for them", () => {
       titles: ["lever"],
     };
     expect(
-      secondSearch(moments, {
-        choices: [pick("m1", ["m1-c1"], other), pick("m2", [], other)],
-      }),
+      secondSearch(
+        moments,
+        read(
+          pick("m1", ["m1-c1"], other),
+          pick("m2 [a long moment heading]", [], other),
+        ),
+      ),
     ).toEqual([{ ...moments[1], ...other }]);
-    expect(
-      secondSearch(moments, { choices: [pick("m1", []), pick("m2", [])] }),
-    ).toEqual([]);
+    expect(secondSearch(moments, read(pick("m1", []), pick("m2", [])))).toEqual(
+      [],
+    );
   });
 });
 
@@ -473,6 +532,7 @@ describe("the preview job", () => {
     const phases: JobPhase[] = [];
     const uploads: { kind: string; mime: string }[] = [];
     const said: { why: string }[] = [];
+    const counts: SoundCount[] = [];
     const ctx: JobContext = {
       workdir,
       runtime: "linux-cpu",
@@ -500,6 +560,7 @@ describe("the preview job", () => {
             exec: over.exec ?? lib.exec,
             folder: over.folder ?? workdir,
             say: (r) => said.push(r),
+            sum: (count) => counts.push(count),
             ...(over.online && { online: over.online }),
           },
     );
@@ -511,6 +572,7 @@ describe("the preview job", () => {
       phases,
       uploads,
       said,
+      counts,
       calls: lib.calls,
     };
   }
@@ -564,7 +626,10 @@ describe("the preview job", () => {
         asked(
           moment({ scene: "s1", level: "big" }),
           moment({ scene: "s12", level: "strong" }),
-          breath(),
+          {
+            ...breath(),
+            scene: '# "closing-breath": a moment before the closing',
+          },
           breath(),
         ),
         {
@@ -757,7 +822,11 @@ describe("the preview job", () => {
         asked(moment({ scene: "s12" }), breath()),
         {
           choices: [
-            pick("m1", [], { hear: "a hum", names: ["hum"], titles: ["hum"] }),
+            pick("m1: a long description of what is heard", [], {
+              hear: "a hum",
+              names: ["hum"],
+              titles: ["hum"],
+            }),
             pick(CLOSING_SOUND, [`${CLOSING_SOUND}-c1`]),
           ],
         },
@@ -808,6 +877,50 @@ describe("the preview job", () => {
     expect(r.phases).toContain("listening");
     expect(r.phases.at(-1)).toBe("uploading");
     expect(r.tasks).toHaveLength(2);
+  });
+
+  test.each([true, false])(
+    "an unusable choice answer is retried once (recovered: %s)",
+    async (recovers) => {
+      const unknown = { choices: [pick("m10: another heading", ["m10-c1"])] };
+      const r = await run([
+        two(),
+        unknown,
+        recovers ? { choices: [pick("m1: a heading", ["m1-c1"])] } : unknown,
+      ]);
+      expect(r.tasks.map((t) => t.kind)).toEqual([
+        "sounds",
+        "sound choice",
+        "sound choice",
+      ]);
+      expect(r.tasks[2]!.prompt).toContain("previous answer did not identify");
+      expect(r.calls.filter((c) => c.what === "find")).toHaveLength(1);
+      const placed = recovers ? 1 : 0;
+      expect(r.output.sounds!.filter((s) => s.by === "moment")).toHaveLength(
+        placed,
+      );
+      expect(r.counts).toEqual([
+        {
+          asked: 2,
+          offered: 2,
+          chosen: placed,
+          placed,
+          unmatched: recovers ? 1 : 2,
+        },
+      ]);
+    },
+  );
+
+  test("a matched answer with no fitting sounds is not retried", async () => {
+    const r = await run([
+      two(),
+      { choices: [pick("unknown", []), pick("`m1`", [])] },
+    ]);
+    expect(r.tasks).toHaveLength(2);
+    expect(r.output.sounds!.every((s) => s.by === "movement")).toBe(true);
+    expect(r.counts).toEqual([
+      { asked: 2, offered: 2, chosen: 0, placed: 0, unmatched: 1 },
+    ]);
   });
 
   test("searches once more, in other words, for what nothing fitted", async () => {
