@@ -1,7 +1,8 @@
 import {
   AssetCreateResponse,
   AssetUrlResponse,
-  ClaimedJob,
+  ClaimResponse,
+  type ClaimedJob,
   type AssetCreateRequest,
   type CompleteRequest,
   type FailRequest,
@@ -23,6 +24,8 @@ type Fetch = typeof fetch;
 
 /** The worker side of the Worker ↔ Studio API (TRD §4.2). */
 export class StudioClient {
+  private reportsAttempt = false;
+
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
@@ -64,30 +67,57 @@ export class StudioClient {
     const body = (await this.ok(
       await this.post("/api/worker/jobs/claim", { worker }, signal),
       "claim",
-    )) as { job: unknown } | undefined;
-    return body ? ClaimedJob.parse(body.job) : undefined;
+    )) as unknown;
+    if (!body) return undefined;
+    const { job, reportsAttempt } = ClaimResponse.parse(body);
+    this.reportsAttempt = reportsAttempt === true;
+    return job;
+  }
+
+  /** The attempt, for a Studio that said at the claim that it takes one. */
+  private of(attempt: number | undefined): { attempt?: number } {
+    return this.reportsAttempt && attempt !== undefined ? { attempt } : {};
   }
 
   /** False when the Studio says the job is no longer ours (409): stop working on it. */
-  async heartbeat(jobId: string, progress?: JobProgress): Promise<boolean> {
+  async heartbeat(
+    jobId: string,
+    progress?: JobProgress,
+    attempt?: number,
+  ): Promise<boolean> {
     const response = await this.post(`/api/worker/jobs/${jobId}/heartbeat`, {
       progress,
+      ...this.of(attempt),
     });
     if (response.status === 409) return false;
     await this.ok(response, "heartbeat");
     return true;
   }
 
-  async complete(jobId: string, body: CompleteRequest): Promise<unknown> {
+  async complete(
+    jobId: string,
+    body: CompleteRequest,
+    attempt?: number,
+  ): Promise<unknown> {
     return this.ok(
-      await this.post(`/api/worker/jobs/${jobId}/complete`, body),
+      await this.post(`/api/worker/jobs/${jobId}/complete`, {
+        ...body,
+        ...this.of(attempt),
+      }),
       "complete",
     );
   }
 
-  async fail(jobId: string, body: FailRequest): Promise<unknown> {
+  async fail(
+    jobId: string,
+    body: FailRequest,
+    attempt?: number,
+  ): Promise<unknown> {
     return this.ok(
-      await this.post(`/api/worker/jobs/${jobId}/fail`, body),
+      await this.post(`/api/worker/jobs/${jobId}/fail`, {
+        ...body,
+        ...this.of(attempt),
+      }),
       "fail",
     );
   }

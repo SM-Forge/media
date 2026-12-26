@@ -14,6 +14,7 @@ import {
   type StyleRun,
   type StyleRunStatus,
 } from "@media/schema";
+import { direct, type Report } from "../jobs/report.js";
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { recordEvent, settleStyleNews } from "../activity/events.js";
 import { ACTIVE_STYLE, endRun, startRun } from "../activity/runs.js";
@@ -293,7 +294,11 @@ export class StyleService {
   }
 
   /** The worker's guide, which now waits for the owner, and what each reference measured. */
-  async complete(id: string, body: unknown): Promise<StyleResult> {
+  async complete(
+    id: string,
+    body: unknown,
+    report: Report = direct,
+  ): Promise<StyleResult> {
     const output = StyleJobOutput.safeParse(body);
     if (!output.success)
       throw new RejectedError(
@@ -303,29 +308,31 @@ export class StyleService {
     const { guide, measures } = output.data;
     return this.db.transaction(async (tx) => {
       const row = await lockRun(tx, id);
-      const run = await endRun(tx, { styleRunId: id });
-      if (row?.status !== "running") return { status: "ignored" };
-      const ids = row.input.referenceAssetIds;
-      if (measures.length !== ids.length)
-        throw new RejectedError(
-          `the output measures ${measures.length} references of ${ids.length}`,
+      return report<StyleResult>(tx, async () => {
+        const run = await endRun(tx, { styleRunId: id });
+        if (row?.status !== "running") return { status: "ignored" };
+        const ids = row.input.referenceAssetIds;
+        if (measures.length !== ids.length)
+          throw new RejectedError(
+            `the output measures ${measures.length} references of ${ids.length}`,
+          );
+        for (const [i, assetId] of ids.entries())
+          await tx
+            .update(channelReference)
+            .set({ measures: measures[i]! })
+            .where(eq(channelReference.assetId, assetId));
+        await this.change(
+          tx,
+          row,
+          { status: "done", guide, failure: null },
+          {
+            type: "style_ready",
+            actor: run?.agent ? "agent" : "worker",
+            agent: run?.agent,
+          },
         );
-      for (const [i, assetId] of ids.entries())
-        await tx
-          .update(channelReference)
-          .set({ measures: measures[i]! })
-          .where(eq(channelReference.assetId, assetId));
-      await this.change(
-        tx,
-        row,
-        { status: "done", guide, failure: null },
-        {
-          type: "style_ready",
-          actor: run?.agent ? "agent" : "worker",
-          agent: run?.agent,
-        },
-      );
-      return { status: "recorded", styleStatus: "done" };
+        return { status: "recorded", styleStatus: "done" };
+      });
     });
   }
 
@@ -334,15 +341,21 @@ export class StyleService {
     id: string,
     failure: StepFailure,
     retry: boolean,
+    report?: Report,
   ): Promise<StyleResult> {
     return retry
-      ? this.settle(id, "queued", failure, "style_attempt_failed")
-      : this.settle(id, "failed", failure, "style_failed");
+      ? this.settle(id, "queued", failure, "style_attempt_failed", report)
+      : this.settle(id, "failed", failure, "style_failed", report);
   }
 
   /** Every agent hit its usage limit: the run waits, the queue brings it back at the reset. */
-  paused(id: string, failure: StepFailure): Promise<StyleResult> {
-    return this.settle(id, "paused_usage_limit", failure, "style_paused");
+  paused(
+    id: string,
+    failure: StepFailure,
+    report?: Report,
+  ): Promise<StyleResult> {
+    const status = "paused_usage_limit";
+    return this.settle(id, status, failure, "style_paused", report);
   }
 
   private async settle(
@@ -350,22 +363,25 @@ export class StyleService {
     status: StyleRunStatus,
     failure: StepFailure,
     type: EventType,
+    report: Report = direct,
   ): Promise<StyleResult> {
     return this.db.transaction(async (tx) => {
       const row = await lockRun(tx, id);
-      await endRun(tx, { styleRunId: id });
-      if (row?.status !== "running") return { status: "ignored" };
-      await this.change(
-        tx,
-        row,
-        { status, failure },
-        {
-          type,
-          actor: "worker",
-          data: { reason: failure.reason, cause: failure.cause },
-        },
-      );
-      return { status: "recorded", styleStatus: status };
+      return report<StyleResult>(tx, async () => {
+        await endRun(tx, { styleRunId: id });
+        if (row?.status !== "running") return { status: "ignored" };
+        await this.change(
+          tx,
+          row,
+          { status, failure },
+          {
+            type,
+            actor: "worker",
+            data: { reason: failure.reason, cause: failure.cause },
+          },
+        );
+        return { status: "recorded", styleStatus: status };
+      });
     });
   }
 

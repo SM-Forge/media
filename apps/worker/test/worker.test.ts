@@ -86,6 +86,29 @@ describe("Worker.runOnce", () => {
     expect(existsSync(seen)).toBe(false);
   });
 
+  test("each report names the attempt it was given", async () => {
+    const attempt = 2;
+    for (const fails of [false, true]) {
+      const { studio } = fakeStudio({ ...job(), attempt });
+      const worker = new Worker(
+        config,
+        studio,
+        {
+          script: async (_job, ctx) => {
+            ctx.report({ phase: "writing" });
+            if (fails) throw new Error("boom");
+            return { output: {}, assetIds: [] };
+          },
+        },
+        () => undefined,
+      );
+      await worker.runOnce();
+      const report = vi.mocked(fails ? studio.fail : studio.complete);
+      expect(report.mock.calls[0]![2]).toBe(attempt);
+      expect(vi.mocked(studio.heartbeat).mock.calls[0]![2]).toBe(attempt);
+    }
+  });
+
   test("says what it is when it claims, and each phase at once", async () => {
     const { studio } = fakeStudio(job());
     const handlers: HandlerRegistry = {

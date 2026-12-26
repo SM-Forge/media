@@ -125,12 +125,37 @@ export class JobQueue {
   }
 
   /** True when the job was active and its heartbeat was refreshed. */
-  async touch(id: string): Promise<boolean> {
-    return (await this.boss.touch(JOB_QUEUE, id)).affected > 0;
+  async touch(id: string, tx?: Tx): Promise<boolean> {
+    return (await this.boss.touch(JOB_QUEUE, id, inside(tx))).affected > 0;
   }
 
-  async complete(id: string, tx?: Tx): Promise<void> {
-    await this.boss.complete(JOB_QUEUE, id, undefined, inside(tx));
+  /**
+   * Whether `attempt` is the job's current one, counted as at the claim. The
+   * job's row stays locked until `tx` ends, so no claim, expiry or retry moves
+   * it meanwhile. Whoever also locks a step, scan, take or run locks that first.
+   */
+  async isAttempt(id: string, attempt: number, tx: Tx): Promise<boolean> {
+    const find = async () =>
+      (
+        await tx.execute<{ retry_count: number }>(
+          sql`select retry_count from pgboss.job where name = ${JOB_QUEUE} and id = ${id} for update`,
+        )
+      ).rows[0];
+    // pg-boss ends an attempt by deleting the row and inserting it again. Who
+    // waited for that finds no row, and the new one only when it asks again.
+    const job = (await find()) ?? (await find());
+    return job !== undefined && job.retry_count + 1 === attempt;
+  }
+
+  /** Ends a job a worker has; with `waiting`, also one that waits for its retry. */
+  async complete(
+    id: string,
+    { tx, waiting = false }: { tx?: Tx; waiting?: boolean } = {},
+  ): Promise<void> {
+    await this.boss.complete(JOB_QUEUE, id, undefined, {
+      ...inside(tx),
+      includeQueued: waiting,
+    });
   }
 
   /** Ends this attempt as failed: pg-boss retries it, or moves it to FAILED_QUEUE when retries are used up. */
