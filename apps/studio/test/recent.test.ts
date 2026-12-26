@@ -134,8 +134,13 @@ test("a script starts knowing the latest script of the channel's other videos, n
       hookKind: "result",
       shape: "scale",
       ending: "vote",
+      closing: "Comment GIT and I will send you the full alias list.",
     },
-    { title: "From before", hook: "Three aliases, one minute, less typing." },
+    {
+      title: "From before",
+      hook: "Three aliases, one minute, less typing.",
+      closing: "Comment GIT and I will send you the full alias list.",
+    },
   ];
   expect(recentOf(a)).toEqual(known);
   await jobs.complete(a.id, { output: written, assetIds: [] });
@@ -149,6 +154,7 @@ test("a script starts knowing the latest script of the channel's other videos, n
     hookKind: "result",
     shape: "how_to",
     ending: "offer",
+    closing: "Comment GIT and I will send you the full alias list.",
   });
   // The page reads the same memory, to flag a repeat.
   const [row] = await db().select().from(step).where(eq(step.id, b.stepId));

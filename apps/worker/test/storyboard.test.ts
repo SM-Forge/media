@@ -352,13 +352,15 @@ describe("storyboard prompt", () => {
     expect(about()).toContain("The research found no visuals");
   });
 
-  test("a long silence of the script is told; most scripts have none (V12-35)", () => {
-    expect(about()).not.toContain("[then nobody speaks");
+  test("a long silence of the script is told, and the breath before every ending", () => {
+    const silences = (text: string) =>
+      text.match(/\[then nobody speaks until \d+\.\d\]/g) ?? [];
+    expect(silences(about())).toHaveLength(1);
     const script = structuredClone(input.script);
     script.sections[1]!.pauses = sentences(script.sections[1]!.text).map(
       () => "rest" as const,
     );
-    expect(about({ script })).toMatch(/\[then nobody speaks until \d+\.\d\]/);
+    expect(silences(about({ script })).length).toBeGreaterThan(1);
   });
 
   test("the scenes that were replaced are no longer offered", () => {

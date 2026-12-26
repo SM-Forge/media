@@ -18,6 +18,8 @@ export const SpokenLine = z.strictObject({
   text: z.string().min(1),
   mood: z.string().min(1).nullable(),
   pause: Pause,
+  /** The video's ending: no longer the story, said to the viewer (V12-40). */
+  closing: z.literal(true).optional(),
 });
 export type SpokenLine = z.infer<typeof SpokenLine>;
 
@@ -99,7 +101,25 @@ export function speechLines(
   }));
 }
 
+/**
+ * The ending in one breath, whatever its sentences: apart, the question that
+ * follows "So, what about you?" climbs again (V12-40).
+ */
+function closingLine({
+  text,
+  moods = [],
+}: ScriptOutput["sections"][number]): SpokenLine {
+  return {
+    text: sentences(text).join(" "),
+    mood: [...new Set(moods)].join(", then ") || null,
+    pause: "long",
+    closing: true,
+  };
+}
+
 /** The lines of a whole script; a line never crosses from one section to the next. */
 export function scriptLines(script: ScriptOutput): SpokenLine[] {
-  return script.sections.flatMap((s) => speechLines(s.text, s));
+  return script.sections.flatMap((s) =>
+    s.kind === "cta" ? [closingLine(s)] : speechLines(s.text, s),
+  );
 }

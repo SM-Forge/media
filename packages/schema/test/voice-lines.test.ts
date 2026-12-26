@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   asLibraryConfig,
   DEFAULT_PACE,
+  guessedTake,
   libraryVoice,
   scriptLines,
   sentences,
@@ -115,6 +116,46 @@ describe("the lines of a directed voice (FR-VO-10)", () => {
     ).toMatchObject([
       { path: ["lines"], message: "the lines are not the text" },
     ]);
+  });
+});
+
+// The owner on Voyager's last question: "as if it's the continuity of the story".
+describe("the ending turns to the viewer (V12-40)", () => {
+  const script = (text: string, moods?: string[]) =>
+    ({
+      sections: [
+        { kind: "reveal", text: "And it finally made sense.", moods: ["warm"] },
+        { kind: "cta", text, moods, pauses: ["long", "normal"] },
+      ],
+    }) as ScriptOutput;
+
+  test("it is one line of its own, said in one breath", () => {
+    expect(
+      scriptLines(
+        script("So, what about you? What still works in your house?", [
+          "warm",
+          "curious",
+        ]),
+      ),
+    ).toEqual([
+      { text: "And it finally made sense.", mood: "warm", pause: "long" },
+      {
+        text: "So, what about you? What still works in your house?",
+        mood: "warm, then curious",
+        pause: "long",
+        closing: true,
+      },
+    ]);
+    expect(scriptLines(script("One last thought."))[1]).toMatchObject({
+      mood: null,
+      closing: true,
+    });
+  });
+
+  test("a guessed take has the breath before it", () => {
+    const { words } = guessedTake(script("So, what about you?"));
+    const i = words.findIndex((w) => w.text === "So,");
+    expect(words[i]!.startMs - words[i - 1]!.startMs).toBeGreaterThan(1_560);
   });
 });
 

@@ -18,6 +18,8 @@ export const RecentScript = z.strictObject({
   hookKind: z.enum(HOOK_KINDS).optional(),
   shape: z.enum(STORY_SHAPES).optional(),
   ending: z.enum(ENDINGS).optional(),
+  /** The words of its ending (V12-40). */
+  closing: z.string().optional(),
 });
 export type RecentScript = z.infer<typeof RecentScript>;
 
@@ -46,8 +48,8 @@ export const WORDS_PER_SECOND = 2.5;
 export const SCRIPT_LIMITS = {
   /** Hook: about 3 s; the one the owner approved as the model has 9 words. */
   hookMaxWords: 10,
-  /** CTA: the last 3–5 s. */
-  ctaWords: [5, 15],
+  /** CTA: the last 3–6 s, the few words that turn to the viewer included (V12-40). */
+  ctaWords: [5, 18],
   /** The whole video: 30–90 s (TRD §8). */
   totalWords: [30 * WORDS_PER_SECOND, 90 * WORDS_PER_SECOND],
 } as const;
@@ -205,7 +207,7 @@ export function scriptIssues(
     if (n < min || n > max)
       issues.push({
         path: ["sections", sections.length - 1, "text"],
-        message: `the CTA has ${min}–${max} words (3–5 s); it has ${n}`,
+        message: `the CTA has ${min}–${max} words (3–6 s); it has ${n}`,
       });
   }
   const total = sections.reduce((sum, s) => sum + wordCount(s.text), 0);
@@ -308,6 +310,20 @@ export function repeatIssues(
     issues.push({
       path: ["ending"],
       message: `the same kind of ending as “${closed}”`,
+    });
+  const cta = script.sections.at(-1);
+  const turned =
+    cta?.kind === "cta" &&
+    last(
+      VARIETY.memory,
+      (video) =>
+        video.closing !== undefined &&
+        opening(video.closing) === opening(cta.text),
+    );
+  if (typeof turned === "string")
+    issues.push({
+      path: ["sections", script.sections.length - 1, "text"],
+      message: `the ending starts with the same words as “${turned}”`,
     });
   return issues;
 }

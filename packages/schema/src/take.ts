@@ -18,6 +18,8 @@ const PAUSE_MS = {
   hold: 990,
   rest: 2100,
 } as const;
+/** At least this long between the story and the ending (V12-40). */
+const BEFORE_ENDING_MS = 1560;
 
 /** What a storyboard is composed on: the voice's take, or a guess of it. */
 export interface Take {
@@ -32,7 +34,7 @@ export const spokenMs = (word: string) => WORD_MS + LETTER_MS * word.length;
 export function guessedTake(script: Pick<ScriptOutput, "sections">): Take {
   const words: CaptionWord[] = [];
   let at = 0;
-  for (const section of script.sections) {
+  for (const [i, section] of script.sections.entries()) {
     let sentence = 0;
     for (const text of spokenWords(section.text)) {
       const startMs = at;
@@ -42,6 +44,12 @@ export function guessedTake(script: Pick<ScriptOutput, "sections">): Take {
       else if (/[,;:]$/.test(text)) at += COMMA_MS;
       words.push({ text, startMs, endMs: at, highlight: false });
     }
+    const last = words.at(-1);
+    if (last && script.sections[i + 1]?.kind === "cta")
+      last.endMs = at = Math.max(
+        at,
+        last.startMs + spokenMs(last.text) + BEFORE_ENDING_MS,
+      );
   }
   return { audioAssetId: "guessed", durationMs: Math.max(1, at), words };
 }

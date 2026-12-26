@@ -101,7 +101,7 @@ export function scriptPrompt(input: ScriptInput): string {
     `- \`hooks\`: 2 or 3 hooks of different kinds, at most ${SCRIPT_LIMITS.hookMaxWords} words each, 5 to 8 is better (count the words of every hook), each with \`why\` it works. Most viewers who leave do it in the second second: the hook says the most surprising thing in its plainest form, and someone who knows nothing of the subject understands it at once. A statement, not a question. Kinds:`,
     ...family(HOOK_KINDS, hooks, (h) => HOOKS[h].how),
     "- `chosenHook`: the index of the hook you recommend, and `rationale`: why you chose it. In both `why` and `rationale`, talk about the viewer, to someone who has not read these rules: quote a hook, never give its index or its word count.",
-    `- \`ending\`: how the last 3–5 s (${ctaMin}–${ctaMax} words) turn the story to the viewer. It belongs to this story: it would make no sense under another video. It is said like the rest, by one person to one friend: a light question or a last thought that makes them want to answer, in words they would really use. Never ask for a like, a follow or a share. Kinds:`,
+    `- \`ending\`: how the last 3–6 s (${ctaMin}–${ctaMax} words) turn the story to the viewer. It belongs to this story: it would make no sense under another video. It is said like the rest, by one person to one friend: a light question or a last thought that makes them want to answer, in words they would really use. Never ask for a like, a follow or a share. The story is over and the voice turns to the one listening: when the ending asks or invites, two to five words say so first, then comes the one thing you ask, short and easy to say in one breath, as in "So, what about you? What do you still use every day, broken part and all?" or "Your turn. Which one would you keep?". Find the turn this story calls for, not these. An ending that asks for nothing goes straight to its thought. Kinds:`,
     ...family(ENDINGS, endings, (e) => ENDING_STYLES[e].how),
     input.comment === null
       ? "- There is nothing to send to viewers: never ask them to comment a keyword, and never promise them anything."
@@ -145,8 +145,11 @@ export function scriptPrompt(input: ScriptInput): string {
   if (recent.length > 0)
     lines.push(
       "",
-      "The channel's last videos, newest first. This one must not feel like any of them: another way in, other turns of phrase, and a hook that does not start with the same words:",
-      ...recent.map((v) => `- ${JSON.stringify(v.hook)} (${v.title})`),
+      "The channel's last videos, newest first. This one must not feel like any of them: another way in, other turns of phrase, and a hook and an ending that do not start with the same words:",
+      ...recent.map(
+        (v) =>
+          `- ${JSON.stringify(v.hook)} (${v.title})${v.closing ? `; it ended on ${JSON.stringify(v.closing)}` : ""}`,
+      ),
     );
   const styleMd = (
     override ? input.styleMd : styleForStory(input.styleMd)

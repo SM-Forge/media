@@ -7,6 +7,7 @@ import { asLibraryConfig, takeIssues } from "@media/schema";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   BASE_DIRECTION,
+  CLOSING_DIRECTION,
   direction,
   askedGapMs,
   heldMs,
@@ -34,6 +35,7 @@ const take = (over: Partial<LineTake> = {}): LineTake => ({
   medianHz: 140,
   topHz: 190,
   rangeSt: 9,
+  endSt: 0,
   ...over,
 });
 
@@ -44,6 +46,13 @@ describe("the direction of a line (V12-21)", () => {
       `${BASE_DIRECTION} Quietly intrigued.`,
     );
     expect(BASE_DIRECTION).toContain("Never shouting, never theatrical.");
+  });
+
+  test("the ending is said to the viewer, no longer as the story (V12-40)", () => {
+    expect(direction("quiet, respectful", true)).toBe(
+      `${CLOSING_DIRECTION} Quiet, respectful.`,
+    );
+    expect(direction(null, true)).toBe(CLOSING_DIRECTION);
   });
 });
 
@@ -92,6 +101,18 @@ describe("the pick of a take", () => {
           "calm.wav": right,
         }),
       ).toBe("calm.wav");
+  });
+
+  test("an ending that settles comes before one that climbs; elsewhere it may", () => {
+    const takes = [
+      take({ file: "climbs.wav", endSt: 8 }),
+      take({ file: "settles.wav", endSt: 1, topHz: 215 }),
+    ];
+    const heard = new Map(takes.map((t) => [t.file, "One dead chip"]));
+    const file = (closing?: number) =>
+      pickTakes([["One dead chip."]], takes, heard, closing)[0]!.take.file;
+    expect(file(0)).toBe("settles.wav");
+    expect(file()).toBe("climbs.wav");
   });
 
   test("a word the owner respelled counts as said either way", () => {
@@ -356,6 +377,12 @@ describe("speaking a take with a directed voice", () => {
     const rest = [{ ...four[0]!, pause: "rest" as const }, four[1]!];
     expect(heldMs(rest, 1)).toBe(1940);
     expect(askedGapMs(rest, 1.1)).toBe(2150);
+    // The breath before the ending is no slow speech either (V12-40).
+    const ending = [four[0]!, { ...four[1]!, closing: true as const }];
+    expect(pausesAfter(ending)).toEqual([1600, 0]);
+    expect(heldMs(ending, 1)).toBe(1340);
+    // A longer silence stays.
+    expect(pausesAfter([rest[0]!, ending[1]!])).toEqual([2200, 0]);
   });
 
   test("a text without moods is cut in lines; its own speed wins", async () => {
