@@ -18,8 +18,12 @@ const PAUSE_MS = {
   hold: 990,
   rest: 2100,
 } as const;
-/** At least this long between the story and the ending (V12-40). */
-const BEFORE_ENDING_MS = 1560;
+/** V12-56: the fixed pause before the ending, before tempo and quiet word edges. */
+export const CLOSING_PAUSE_MS = 385;
+export const DIRECTED_TEMPO = { own: 1.1, min: 1, max: 1.2 } as const;
+
+export const directedGapMs = (pauseMs: number, tempo: number) =>
+  Math.round(pauseMs / tempo) + 150;
 
 /** What a storyboard is composed on: the voice's take, or a guess of it. */
 export interface Take {
@@ -45,11 +49,10 @@ export function guessedTake(script: Pick<ScriptOutput, "sections">): Take {
       words.push({ text, startMs, endMs: at, highlight: false });
     }
     const last = words.at(-1);
-    if (last && script.sections[i + 1]?.kind === "cta")
-      last.endMs = at = Math.max(
-        at,
-        last.startMs + spokenMs(last.text) + BEFORE_ENDING_MS,
-      );
+    if (last && script.sections[i + 1]?.kind === "cta") {
+      last.endMs = last.startMs + spokenMs(last.text);
+      at = last.endMs + directedGapMs(CLOSING_PAUSE_MS, DIRECTED_TEMPO.own);
+    }
   }
   return { audioAssetId: "guessed", durationMs: Math.max(1, at), words };
 }

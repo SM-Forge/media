@@ -827,10 +827,11 @@ worker without the model, or a `linux-cpu` one, fails the job as
 `worker_setup`. About 3 min per 60 s of audio on the Mac, up to 6 when lines
 are spoken again; 7 GB of memory at the peak.
 
-The ending (V12-40): `scriptLines` marks the `cta` section as `closing`, one
-line whatever its sentences. The worker leaves at least `BEFORE_ENDING_MS`
-before it (about 1.4 s at the usual tempo; the guessed take counts it too, so
-the storyboard and the sounds know), gives it `CLOSING_DIRECTION` instead of
+The ending (V12-40, V12-56): `scriptLines` marks the `cta` section as
+`closing`, one line whatever its sentences. `CLOSING_PAUSE_MS` replaces
+the script's pause there (about 0.5 s between words at the usual tempo).
+The guessed take counts it too, and the cut follows the closing words.
+The worker gives the ending `CLOSING_DIRECTION` instead of
 the base one, and `distance` puts off a take that ends more than 2 semitones
 above its usual pitch (`endSt`). Measured on six kinds of endings, 4 takes
 each. The words matter most: a bare question climbed 8 semitones, the same one
@@ -858,6 +859,15 @@ mix both ask it. Under the voice, such a sound is never above an ordinary one
 (−8 dB, then −4.7); it comes up to its own level over 350 ms, and stays low in
 a pause under 0.7 s, or it would pump. Previews made before have no `goesOn`
 and play as they did.
+
+The closing breath (V12-56): the same sound agent runs can choose one quiet,
+continuous sound specific to the subject or place, outside the ordinary
+moment and hit limits. It starts about a second before the last word ends,
+peaks in the breath and fades out about 1.4 s into the closing words. The rise
+and fade are in the cut file and it plays as a `goesOn` sound. Other effects
+stay clear, and a sound already running through the breath takes precedence.
+The owner can swap, silence or ban the recording. With no fitting recording
+or when silenced, the breath is a short plain pause.
 
 `sounds.py cut` writes each recording from its attack to where it dies away, at
 one reference level (its loudest 0.4 s at −12 LUFS, peaks at −1 dBFS), so a

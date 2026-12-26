@@ -395,7 +395,7 @@ describe("a storyboard made again", () => {
     answer: StoryboardAnswer,
     over: object = {},
   ) =>
-    run([answer, answer, answer, drawing, drawing], {
+    run([answer, answer, drawing, drawing], {
       payload: {
         ...input,
         comment: `Other words first.\n${PREVIOUS}`,
@@ -406,7 +406,7 @@ describe("a storyboard made again", () => {
     });
   const firstPlan = async () => {
     const answer = drawn();
-    const r = await run([answer, answer, answer, drawing, drawing], {
+    const r = await run([answer, answer, drawing, drawing], {
       s: studio(),
     });
     return r.output!.plan;
@@ -457,8 +457,8 @@ describe("a storyboard made again", () => {
 
   test("for a comment on another scene keeps the drawing, unseen by the agent that plans", async () => {
     const reports: DrawingReport[] = [];
-    // A plan, a look at it, a last correction, then what is drawn.
-    const first = await run([drawn(), drawn(), drawn(), drawing, drawing], {
+    // A plan, a look at it, then what is drawn.
+    const first = await run([drawn(), drawn(), drawing, drawing], {
       s: studio({ say: (r) => reports.push(r) }),
     });
     expect(first.why).toBeUndefined();
@@ -582,10 +582,10 @@ describe("storyboard prompt", () => {
     }
   });
 
-  test("a long silence of the script is told, and the breath before every ending", () => {
+  test("a long silence of the script is told; the short closing pause is not marked as a rest", () => {
     const silences = (text: string) =>
       text.match(/\[then nobody speaks until \d+\.\d\]/g) ?? [];
-    expect(silences(about())).toHaveLength(1);
+    expect(silences(about())).toHaveLength(0);
     const script = structuredClone(input.script);
     script.sections[1]!.pauses = sentences(script.sections[1]!.text).map(
       () => "rest" as const,

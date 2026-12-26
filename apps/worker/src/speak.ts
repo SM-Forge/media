@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  DIRECTED_TEMPO,
   DEFAULT_VOICE_SETTINGS,
   speechLines,
   VOICE_TARGETS,
@@ -19,12 +20,7 @@ import {
   sayWords,
   toWav,
 } from "./audio/chatterbox.js";
-import {
-  askedGapMs,
-  DIRECTED_TEMPO,
-  directedSpeak,
-  heldMs,
-} from "./audio/directed.js";
+import { askedGapMs, directedSpeak, heldMs } from "./audio/directed.js";
 import { kokoro, type Speaker } from "./audio/kokoro.js";
 import { measureTake, type TakeMeasure } from "./audio/measure.js";
 import { beatAddMs, fitSpeed } from "./audio/pace.js";

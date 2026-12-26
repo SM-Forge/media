@@ -5,6 +5,9 @@ import type { Exec } from "@media/agents";
 import { resolveScene } from "@media/scenes";
 import {
   composeStoryboard,
+  CUT_LEAD_MS,
+  heardSounds,
+  sectionStarts,
   narration,
   PreviewInput,
   PreviewOutput,
@@ -31,6 +34,7 @@ import {
   type MomentsAnswer,
   type StudioClient,
 } from "../src/index.js";
+import { CLOSING_SOUND, closingWindow } from "../src/sounds/closing.js";
 import type { Cut } from "../src/sounds/library.js";
 import type { OnlineTools } from "../src/sounds/online.js";
 import { artist, fixture, type Answer } from "./helpers.js";
@@ -378,7 +382,7 @@ describe("the preview job", () => {
   });
 
   /** The library's script, played: what it finds, knows and cuts. */
-  function library(over: { code?: number } = {}) {
+  function library(over: { code?: number; unusableClosing?: boolean } = {}) {
     const calls: { what: string; ask: unknown }[] = [];
     const exec: Exec = async ({ args, cwd }) => {
       const [what, ask, answer] = args.slice(-3) as [string, string, string];
@@ -393,7 +397,12 @@ describe("the preview job", () => {
           Object.fromEntries(
             (given as { moments: { id: string }[] }).moments.map(({ id }) => [
               id,
-              ["a", "b", "c", "d"].map((x) => candidate(`sonniss-${id}${x}`)),
+              ["a", "b", "c", "d"].map((x) => {
+                const c = candidate(`sonniss-${id}${x}`);
+                return over.unusableClosing && id === CLOSING_SOUND
+                  ? { ...c, seconds: c.at + 0.1 }
+                  : c;
+              }),
             ]),
           ),
         settle: () => ({ deleted: [] }),
@@ -420,7 +429,7 @@ describe("the preview job", () => {
           Object.fromEntries(
             (given as Cut[]).map((c) => [
               c.file,
-              { durationMs: c.maxMs, leadMs: 40 },
+              { durationMs: c.maxMs, leadMs: c.shape === "stretch" ? 0 : 40 },
             ]),
           ),
       };
@@ -506,6 +515,168 @@ describe("the preview job", () => {
         seconds: 3,
       }),
     );
+
+  function withClosingGap(gap = 500) {
+    const { voice } = input;
+    const words = voice.words;
+    const ending = sectionStarts(input.script, words).at(-1)!;
+    const previous = words.findLast((w) => w.startMs < ending)!;
+    const shift = gap - (ending - previous.endMs);
+    return {
+      ...input,
+      voice: {
+        ...voice,
+        durationMs: voice.durationMs + shift,
+        words: words.map((w) =>
+          w.startMs < ending
+            ? w
+            : { ...w, startMs: w.startMs + shift, endMs: w.endMs + shift },
+        ),
+      },
+    };
+  }
+
+  const breath = () =>
+    moment({
+      scene: CLOSING_SOUND,
+      hear: "steadily humming desktop computer",
+      shape: "stretch",
+      level: "big", // The worker fixes the level regardless of the answer.
+    });
+
+  test("a closing sound rises across the cut, with its own quiet level and no extra agent round (V12-56)", async () => {
+    const payload = withClosingGap();
+    const window = closingWindow(payload)!;
+    const r = await run(
+      [
+        asked(
+          moment({ scene: "s1", level: "big" }),
+          moment({ scene: "s12", level: "strong" }),
+          breath(),
+          breath(),
+        ),
+        {
+          choices: [
+            pick("m1", ["m1-c1"]),
+            pick("m2", ["m2-c1"]),
+            pick(CLOSING_SOUND, [`${CLOSING_SOUND}-c1`, `${CLOSING_SOUND}-c2`]),
+          ],
+        },
+      ],
+      { input: payload },
+    );
+    expect(r.output.noSounds).toBeUndefined();
+    expect(r.tasks).toHaveLength(2);
+    expect(r.tasks[0]!.prompt).toContain(CLOSING_SOUND);
+    expect(r.tasks[1]!.prompt).toContain("no attack, music or voices");
+    const placed = r.output.sounds!;
+    expect(placed[0]).toMatchObject({ id: "m1", gainDb: 0 });
+    expect(placed.some((s) => s.id === "m2")).toBe(false);
+    const closing = placed.filter((s) => s.id === CLOSING_SOUND);
+    expect(closing).toEqual([
+      expect.objectContaining({
+        atMs: window.before - 1000,
+        goesOn: true,
+        gainDb: -17,
+        hear: "Sound before the closing words. Without this sound, there is a short silence.",
+      }),
+    ]);
+    const [sound] = closing;
+    const durationMs = window.end - window.start;
+    expect(heardSounds(closing)).toEqual([
+      expect.objectContaining({ startMs: window.start, durationMs }),
+    ]);
+    const cuts = r.calls.find((c) => c.what === "cut")!.ask as Cut[];
+    expect(cuts.filter((c) => c.peakMs !== undefined)).toEqual([
+      expect.objectContaining({
+        shape: "stretch",
+        maxMs: durationMs,
+        peakMs: 1250,
+      }),
+      expect.objectContaining({
+        shape: "stretch",
+        maxMs: durationMs,
+        peakMs: 1250,
+      }),
+    ]);
+    expect(window.end).toBe(
+      Math.min(payload.voice.durationMs, window.ending + 1400),
+    );
+    const composed = composeStoryboard(
+      payload.plan,
+      payload.script,
+      payload.voice,
+      resolveScene,
+    );
+    expect(composed.issues).toEqual([]);
+    expect(composed.storyboard.scenes.at(-1)!.startMs).toBe(
+      window.ending - CUT_LEAD_MS,
+    );
+    expect(sound!.choices).toHaveLength(2);
+    expect(heardSounds([{ ...sound!, chosen: null }])).toEqual([]);
+  });
+
+  test("the plain pause remains if the agent declines or no recording fits (V12-56)", async () => {
+    const payload = withClosingGap();
+    const declined = await run([asked()], { input: payload });
+    const missing = await run(
+      [
+        asked(breath()),
+        {
+          choices: [
+            pick(CLOSING_SOUND, [], {
+              hear: "a hum",
+              names: ["hum"],
+              titles: ["hum"],
+            }),
+          ],
+        },
+      ],
+      { input: payload },
+    );
+    for (const result of [declined, missing]) {
+      expect(result.output.noSounds).toBeUndefined();
+      expect(result.output.sounds!.every((s) => s.id !== CLOSING_SOUND)).toBe(
+        true,
+      );
+    }
+    expect(declined.tasks).toHaveLength(1);
+    expect(missing.tasks).toHaveLength(2);
+    const tooShort = await run([asked(breath())], {
+      input: payload,
+      exec: library({ unusableClosing: true }).exec,
+    });
+    expect(tooShort.tasks).toHaveLength(1);
+    expect(tooShort.output.noSounds).toBeUndefined();
+  });
+
+  test("a running sound already heard across the breath takes its place (V12-56)", async () => {
+    const payload = withClosingGap();
+    const r = await run(
+      [
+        asked(moment({ scene: "s11", shape: "stretch" }), breath()),
+        {
+          choices: [
+            pick("m1", ["m1-c1"]),
+            pick(CLOSING_SOUND, [`${CLOSING_SOUND}-c1`]),
+          ],
+        },
+      ],
+      { input: payload },
+    );
+    const sounds = r.output.sounds!.filter((s) => s.by === "moment");
+    expect(sounds).toEqual([
+      expect.objectContaining({ id: "m1", goesOn: true }),
+    ]);
+  });
+
+  test("a preview from an older take with the long pause is still accepted (V12-56)", async () => {
+    const r = await run([asked(breath())], { input: withClosingGap(1500) });
+    expect(r.output.noSounds).toBeUndefined();
+    expect(r.tasks).toHaveLength(1);
+    expect(r.tasks[0]!.prompt).not.toContain(CLOSING_SOUND);
+    expect(r.output.sounds!.every((s) => s.id !== CLOSING_SOUND)).toBe(true);
+  });
 
   test("places the agent's sounds, then the small ones; a moment nothing fits stays silent", async () => {
     const r = await run([

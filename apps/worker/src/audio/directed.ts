@@ -2,7 +2,12 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Exec } from "@media/agents";
-import type { Pause, SpokenLine } from "@media/schema";
+import {
+  CLOSING_PAUSE_MS,
+  directedGapMs,
+  type Pause,
+  type SpokenLine,
+} from "@media/schema";
 import { JobFailure } from "../handlers.js";
 import { spokenNumbers } from "./numbers.js";
 import { runTool } from "./tools.js";
@@ -26,9 +31,6 @@ export const TAKES = 4;
 /** A line whose best take is further than this from the approved voice is spoken again, up to so many times more. */
 const FAR = 3.5;
 const RETAKES = 2;
-/** The tempo of the take the owner approved, and how far the pace may move it. */
-export const DIRECTED_TEMPO = { own: 1.1, min: 1, max: 1.2 } as const;
-
 /** The silence after a line, in ms before the tempo; measured on the take the owner approved. */
 export const PAUSE_MS: Readonly<Record<Pause, number>> = {
   quick: 120,
@@ -38,8 +40,6 @@ export const PAUSE_MS: Readonly<Record<Pause, number>> = {
   // The approved video holds 2.3 s after its strongest line (V12-35).
   rest: 2200,
 };
-/** The breath between the story and the ending, at least: the owner's choice on Voyager (V12-40). */
-const BEFORE_ENDING_MS = 1600;
 /** Nobody pauses twice for the same time: equal pauses were heard as "too steady" (V12-21). */
 const PAUSE_SWAY = [1, 0.86, 1.12, 0.94, 1.07, 0.8];
 
@@ -47,18 +47,14 @@ const PAUSE_SWAY = [1, 0.86, 1.12, 0.94, 1.07, 0.8];
 export function pausesAfter(lines: readonly SpokenLine[]): number[] {
   return lines.map((l, i) => {
     if (i === lines.length - 1) return 0;
-    const ms = Math.round(
-      PAUSE_MS[l.pause] * PAUSE_SWAY[i % PAUSE_SWAY.length]!,
-    );
-    return lines[i + 1]!.closing ? Math.max(ms, BEFORE_ENDING_MS) : ms;
+    if (lines[i + 1]!.closing) return CLOSING_PAUSE_MS;
+    return Math.round(PAUSE_MS[l.pause] * PAUSE_SWAY[i % PAUSE_SWAY.length]!);
   });
 }
 
-/** What a line's quiet edges add to a pause when it is measured at −40 dB. */
-const EDGES_MS = 150;
 /** The longest silence to expect in the take at `tempo`, because the script asked for it. */
 export function askedGapMs(lines: readonly SpokenLine[], tempo: number) {
-  return Math.round(Math.max(0, ...pausesAfter(lines)) / tempo) + EDGES_MS;
+  return directedGapMs(Math.max(0, ...pausesAfter(lines)), tempo);
 }
 const HELD: ReadonlySet<Pause> = new Set(["hold", "rest"]);
 /** The time the held silences take, which is not slow speech. */

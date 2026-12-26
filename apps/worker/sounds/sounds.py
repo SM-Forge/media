@@ -220,6 +220,18 @@ def event(x: np.ndarray, most: int) -> tuple[np.ndarray, int]:
     return y[: lead + most], lead
 
 
+def closing_envelope(n: int, peak: int) -> np.ndarray:
+    """A gentle swell, loudest in the breath, with smooth ends."""
+    at = np.arange(n)
+    if n < 3:
+        return np.zeros(n)
+    peak = min(peak, n - 2)
+    phase = np.interp(at, [0, peak, n - 1], [0, np.pi / 2, np.pi])
+    gain = np.sin(phase) ** 1.2
+    gain[-1] = 0
+    return gain
+
+
 def cut(cuts: list[dict]) -> dict:
     lib = Library(waiting=True)
     made = {}
@@ -234,12 +246,15 @@ def cut(cuts: list[dict]) -> dict:
             y, lead = event(x, most)
             y, rise = y.copy(), 0.002
         n = len(y)
-        up = min(int(rise * RATE), n // 4)
-        # It dies away rather than stops.
-        down = min(max(int(0.03 * RATE), n // 4), n - min(n, lead), int(0.8 * RATE))
-        y[:up] *= np.linspace(0, 1, up)[:, None]
-        if down > 0:
-            y[-down:] *= (np.cos(np.linspace(0, np.pi, down)) / 2 + 0.5)[:, None]
+        if "peakMs" in c:
+            y *= closing_envelope(n, round(c["peakMs"] * RATE / 1000))[:, None]
+        else:
+            up = min(int(rise * RATE), n // 4)
+            # It dies away rather than stops.
+            down = min(max(int(0.03 * RATE), n // 4), n - min(n, lead), int(0.8 * RATE))
+            y[:up] *= np.linspace(0, 1, up)[:, None]
+            if down > 0:
+                y[-down:] *= (np.cos(np.linspace(0, np.pi, down)) / 2 + 0.5)[:, None]
         out = in_job(c["file"])
         subprocess.run(
             ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "-"]

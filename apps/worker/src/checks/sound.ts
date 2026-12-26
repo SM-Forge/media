@@ -47,6 +47,18 @@ function covering(
 ): FilmFinding[] {
   const spans = spokenSpans(words);
   const levelOf = levelOver(words);
+  const speakingLevel = (ms: number) => {
+    let energy = 0;
+    let duration = 0;
+    for (const span of spans) {
+      const start = Math.max(span.startMs, ms - AROUND_MS);
+      const end = Math.min(span.endMs, ms + AROUND_MS);
+      if (end <= start) continue;
+      energy += power(voice, start, end) * (end - start);
+      duration += end - start;
+    }
+    return db(energy / duration);
+  };
   const loudness = (sound: HeardSound, samples: Float32Array, ms: number) =>
     db(power(samples, ms - sound.startMs, ms - sound.startMs + STEP_MS)) +
     20 * Math.log10(levelOf(sound, ms + STEP_MS / 2));
@@ -57,7 +69,7 @@ function covering(
     for (let ms = from; ms < sound.startMs + sound.durationMs; ms += STEP_MS) {
       if (!spans.some((s) => s.startMs <= ms && s.endMs >= ms + STEP_MS))
         continue;
-      const spoken = db(power(voice, ms - AROUND_MS, ms + AROUND_MS));
+      const spoken = speakingLevel(ms);
       if (loudness(sound, samples, ms) <= spoken - CLEAR_DB) continue;
       if (covered === 0) first = ms;
       covered += STEP_MS;

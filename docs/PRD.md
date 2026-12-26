@@ -337,9 +337,9 @@ owner on 2026-12-25; V12-25 to V12-28).
     steady and less emotional"): the script's pauses are kept, up to about a
     second before a reveal and two after the strongest moment, and the loud and soft of the acting are not evened
     out. A generated voice has no noise to reduce.
-  - The ending is no longer the story: a clear breath before it, then the voice
-    turns to the viewer, relaxed, down to the last word (V12-40, the owner's
-    choice on Voyager).
+  - The voice leaves about half a second before it turns to the viewer,
+    relaxed, down to the last word. This short breath replaces any pause the
+    script asks for there (V12-40, V12-56, the owner's choice after listening).
   - Speak each line several times. Keep the takes that say the right words,
     then the calmest and most even one.
 - **FR-VO-11** MUST (v1.2, #134): a video can have a voice of its own, a saved
@@ -393,6 +393,10 @@ owner on 2026-12-25; V12-25 to V12-28).
   - A sound of something that goes on in the picture (a crowd, rain, an engine)
     starts with the picture and lasts as long as it. It stays under the voice,
     and comes up when the voice stops (V12-39).
+  - A fitting sound of the video's subject or place can swell quietly under the
+    last words of the story and fade under the first words of the ending. A sound
+    already running through the breath takes its place. When no sound fits, or
+    the owner silences it, a short plain pause remains (V12-56).
 - **FR-SD-4** MUST: let the owner change each sound in the preview, and learn
   from it.
   - They swap it for another of the agent's choices, silence it, or say they
