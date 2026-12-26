@@ -183,7 +183,7 @@ export function pictureIssues(
   if (without.length > most)
     issues.push({
       path: ["plan", "scenes"],
-      message: `${without.length} of the ${scenes.length} scenes show nothing real (${without.map((s) => s.id).join(", ")}): ${most} at most. Give some of them a picture that is about their words, in a card (\`visual\`) or behind them (\`backdrop\`), or show another scene there`,
+      message: `${without.length} of the ${scenes.length} scenes show nothing real (${without.map((s) => s.id).join(", ")}): ${most} at most. Give some of them a picture that is about their words, in a card (\`visual\`) or behind them (\`backdrop\`), or, where none is, show another scene there`,
     });
   // Two in a row are for a subject without pictures enough to part them.
   if (most === share)
@@ -225,7 +225,8 @@ export function sharpIssues(
 const NOT_READ = new Set<string>([
   ...VISUAL_KEYS,
   ...CUE_KEYS,
-  ...["each", "brief", "instead", "drawing"],
+  // `source` is read on its own: it may name a site with a figure in it.
+  ...["each", "brief", "instead", "drawing", "source"],
 ]);
 /** What somebody types in them is an example, not a claim. */
 const TYPED = ["terminal", "code-snippet"];
@@ -251,26 +252,35 @@ export function truthIssues(
   {
     script,
     facts,
+    sources,
     visuals,
-  }: Pick<StoryboardInput, "script" | "facts" | "visuals">,
+  }: Pick<StoryboardInput, "script" | "facts" | "sources" | "visuals">,
 ): PlanIssue[] {
   const said = [...script.sections.map((s) => s.text), ...facts].join("\n");
   const known = figuresIn(
     [said, ...visuals.map((v) => v.shows)].join("\n"),
   ).add("1");
+  // The name of a site can hold a figure: it counts where a source is named, nowhere else.
+  const inNames = figuresIn(sitesOf({ sources, visuals }).join("\n"));
   const words = plain(said);
   return plan.scenes.flatMap((s, i) => {
     const key = sceneKey(s.scene);
     if (TYPED.includes(key)) return [];
     const path = ["plan", "scenes", i, "props"];
     const issues: PlanIssue[] = [
-      ...new Set(textsOf(s.props).flatMap(numbersIn)),
-    ]
-      .filter((n) => !known.has(n))
-      .map((n) => ({
-        path,
-        message: `scene ${s.id} shows the number ${n}, which is neither in the script nor in the facts`,
-      }));
+      ...new Set([
+        ...textsOf(s.props)
+          .flatMap(numbersIn)
+          .filter((n) => !known.has(n)),
+        // Those of the scene that would replace a drawing are not on screen.
+        ...(key === "drawing" ? [] : propsNamed(s.props, "source"))
+          .flatMap(numbersIn)
+          .filter((n) => !known.has(n) && !inNames.has(n)),
+      ]),
+    ].map((n) => ({
+      path,
+      message: `scene ${s.id} shows the number ${n}, which is neither in the script nor in the facts`,
+    }));
     const quote =
       key === "quote" ? (s.props as { text?: unknown }).text : undefined;
     if (typeof quote === "string" && !words.includes(plain(quote)))
@@ -280,4 +290,63 @@ export function truthIssues(
       });
     return issues;
   });
+}
+
+/** The sites the research read: where its facts were found, and its pages. A file of an app has none. */
+export const sitesOf = ({
+  sources,
+  visuals,
+}: Pick<StoryboardInput, "sources" | "visuals">): string[] => [
+  ...new Set(
+    [
+      ...sources,
+      ...visuals.filter((v) => v.kind === "page").map((v) => v.source),
+    ]
+      .filter((s) => /^https?:\/\//.test(s) && URL.canParse(s))
+      .map((s) => new URL(s).hostname.replace(/^www\./, "")),
+  ),
+];
+
+/** From this many letters, a word that a site's name starts or ends with names it. */
+const TELLING = 4;
+
+/** "Arab News, 2025" names arabnews.com, "BBC" bbc.co.uk, "World Health Organization" who.int. */
+function namesSite(note: string, site: string): boolean {
+  const words = plain(note.normalize("NFD").replace(/\p{M}/gu, "")).split(" ");
+  const initials = words.map((w) => w[0]).join("");
+  // The ending of an address says nothing: "com", "org".
+  const parts = site.split(".").slice(0, -1);
+  return parts.some(
+    (part) =>
+      (part.length > 2 && initials.includes(part)) ||
+      words.some(
+        (w) =>
+          w === part ||
+          (w.length >= TELLING && (part.startsWith(w) || part.endsWith(w))),
+      ),
+  );
+}
+
+/**
+ * V12-44: the source under a number is who says so, not what the number is
+ * ("Price of one pixel"). Only a remark: a site's address cannot prove a name
+ * wrong ("The World Factbook" on books.google.com, or a name in another
+ * script). A quote's may be a speech or a book.
+ */
+export function sourceIssues(
+  { plan }: Pick<StoryboardOutput, "plan">,
+  input: Pick<StoryboardInput, "sources" | "visuals">,
+): PlanIssue[] {
+  const sites = sitesOf(input);
+  if (sites.length === 0) return [];
+  return plan.scenes.flatMap((s, i) =>
+    sceneKey(s.scene) === "quote"
+      ? []
+      : propsNamed(s.props, "source")
+          .filter((note) => !sites.some((site) => namesSite(note, site)))
+          .map((note) => ({
+            path: ["plan", "scenes", i, "props"],
+            message: `scene ${s.id} (${s.scene}) gives "${note}" as its source, and that is no site the research read (${sites.join(", ")}): keep it if it names who says so; if it is what the number is, name the site or the publication, or leave \`source\` out`,
+          })),
+  );
 }

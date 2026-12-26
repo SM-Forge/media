@@ -1,19 +1,29 @@
 import { z } from "zod";
-import { fade } from "../brand.js";
+import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
 import { back, ease, inOut, lerp, shake, useCues, useT } from "../time.js";
-import { Heavy, Inset, visual } from "./parts.js";
+import { Heavy, Inset, visual, wrapSize } from "./parts.js";
 import { inTurn, text } from "./text.js";
-import { AREA, cue, Label, label, SourceNote, Stamp, stamp } from "./type.js";
+import {
+  AREA,
+  cue,
+  fitSize,
+  Label,
+  label,
+  source,
+  SourceNote,
+  Stamp,
+  stamp,
+} from "./type.js";
 
 const props = z.strictObject({
   items: z
     .array(
       z.strictObject({
         name: text(20).describe(
-          "short: names longer than 12 run into each other under the bars",
+          "short: a name longer than 12 is written small",
         ),
         value: text(14).describe("the amount as it is written: 35 mph"),
         amount: z
@@ -28,7 +38,7 @@ const props = z.strictObject({
   style: z
     .enum(["bars", "circles"])
     .describe("bars: heights to scale; circles: areas to scale"),
-  source: text(60).nullable().describe("where the numbers come from"),
+  source,
   label,
   stamp,
 });
@@ -55,15 +65,38 @@ type Values = Omit<z.infer<typeof props>, "items"> & {
 const BASE = 1262;
 const TALLEST = 730;
 const WIDEST = 950;
+const SPACE = 44;
+/** The widest bar, and the widest column one stands in. */
+const BAR = 300;
+const COLUMN = 400;
+/** The part of its column a line may take, so that two of them do not touch. */
+const WORDS = 0.9;
+
+/** The narrowest column of a circle, as a part of an even share of the frame. */
+const LEAST = 0.85;
+
+/** How large the largest circle can be, so that each one's words keep a column to be read in. */
+function largestCircle(parts: readonly number[], least: number): number {
+  let size = WIDEST * 0.62;
+  const total = () =>
+    parts.reduce((n, p) => n + Math.max(least, p * size), 0) +
+    SPACE * (parts.length - 1);
+  while (total() > WIDEST) size -= 2;
+  return size;
+}
 
 /** Amounts drawn to scale; the camera pulls back when a bigger one comes in. */
 function SizeComparison({
   items,
   style,
-  source,
+  source: from,
   label: tag,
   stamp: mark,
-}: Values) {
+  kept = false,
+}: Values & {
+  /** V12-44: every name and amount has its own column, inside the frame's margins. */
+  kept?: boolean;
+}) {
   const t = useT();
   const look = useLook();
   const at = useCues(
@@ -75,8 +108,7 @@ function SizeComparison({
   const round = style === "circles";
   const size = items.map((i) => (round ? Math.sqrt(i.amount) : i.amount));
   const biggest = Math.max(...size);
-  const GAP = 44;
-  const slot = (WIDEST - GAP * (items.length - 1)) / items.length;
+  const slot = (WIDEST - SPACE * (items.length - 1)) / items.length;
   // What fills the frame's height, item after item: the scale of the whole drawing.
   let full = size[0]! / 0.62;
   size.forEach((s, i) => {
@@ -90,26 +122,49 @@ function SizeComparison({
   });
   // A label at the top keeps clear of the tallest one.
   const tallest = tag ? TALLEST - 110 : TALLEST;
-  const room = round ? Math.min(tallest, WIDEST * 0.62) : tallest;
+  const least = slot * LEAST;
+  const circle = kept
+    ? largestCircle(
+        size.map((s) => s / biggest),
+        least,
+      )
+    : WIDEST * 0.62;
+  const room = round ? Math.min(tallest, circle) : tallest;
   const px = (s: number) => Math.max(8, (s / full) * room);
-  const widths = size.map((s) =>
-    round ? Math.max(slot * 0.72, px(s)) : Math.min(slot, 300),
-  );
-  const total = widths.reduce((n, w) => n + w, 0) + GAP * (items.length - 1);
+  const widths = size.map((s, i) => {
+    if (!round) return Math.min(slot, kept ? COLUMN : BAR);
+    if (!kept) return Math.max(slot * 0.72, px(s));
+    // One that is not there yet takes no more than its words need.
+    const there = i === 0 ? 1 : inOut(t, at[i]! - 0.12, 0.6);
+    return lerp(least, Math.max(least, px(s)), there);
+  });
+  const total = widths.reduce((n, w) => n + w, 0) + SPACE * (items.length - 1);
   const fit = Math.min(1, WIDEST / total);
   const lefts = widths.map(
     (_, i) =>
       540 -
       (total * fit) / 2 +
-      widths.slice(0, i).reduce((n, w) => n + (w + GAP) * fit, 0),
+      widths.slice(0, i).reduce((n, w) => n + (w + SPACE) * fit, 0),
   );
+  // How wide each one's words may be: up to halfway to its neighbours, and the margins.
+  const middles = widths.map((w, i) => lefts[i]! + (w * fit) / 2);
+  const wordsOf = (i: number) => {
+    if (!kept) return Math.max(slot, widths[i]! * fit);
+    const middle = middles[i]!;
+    const left = i === 0 ? AREA.side : (middles[i - 1]! + middle) / 2;
+    const right =
+      i === items.length - 1
+        ? 1080 - AREA.side
+        : (middle + middles[i + 1]!) / 2;
+    return 2 * Math.min(middle - left, right - middle) * WORDS;
+  };
   return (
     <Shot
       over={
         <>
           <Label value={tag} x={540} y={AREA.top + 40} />
           <Stamp value={mark} y={760} />
-          <SourceNote visuals={items.map((i) => i.visual)} note={source} />
+          <SourceNote visuals={items.map((i) => i.visual)} note={from} />
         </>
       }
     >
@@ -144,7 +199,7 @@ function SizeComparison({
       {items.map((item, i) => {
         const start = at[i]!;
         const w = widths[i]! * fit;
-        const middle = lefts[i]! + w / 2;
+        const middle = middles[i]!;
         const top = size[i] === biggest;
         const colour = top ? look.accent : look.dim;
         const shown = t >= start || i === 0;
@@ -155,7 +210,7 @@ function SizeComparison({
               ? ease(t, start, 0.7)
               : back(t, start, 0.42);
         const h = px(size[i]!) * fit * p;
-        const d = round ? h : w * 0.78;
+        const d = round ? h : Math.min(w, BAR) * 0.78;
         return (
           <div key={i}>
             <div
@@ -167,9 +222,13 @@ function SizeComparison({
                 opacity: shown ? 1 : 0.32,
               }}
             >
-              <Heavy width={Math.max(slot, w)} max={54}>
-                {item.name}
-              </Heavy>
+              {kept ? (
+                <Name width={wordsOf(i)}>{item.name}</Name>
+              ) : (
+                <Heavy width={wordsOf(i)} max={54}>
+                  {item.name}
+                </Heavy>
+              )}
             </div>
             {!shown && (
               <div
@@ -224,7 +283,7 @@ function SizeComparison({
                   }}
                 >
                   <Heavy
-                    width={Math.max(slot, w)}
+                    width={wordsOf(i)}
                     max={top ? 132 : 88}
                     colour={top ? look.accent : look.ink}
                   >
@@ -237,6 +296,43 @@ function SizeComparison({
         );
       })}
     </Shot>
+  );
+}
+
+/** The smallest name that stays on one line. */
+const ONE_LINE = 36;
+
+/** The smallest name that can be read: a word still too long for its column is broken. */
+const READABLE = 24;
+
+/** A long name goes on two lines before it gets small. */
+function Name({ children, width }: { children: string; width: number }) {
+  const b = useBrand();
+  const line = fitSize([children], width, 54);
+  const whole = line >= ONE_LINE;
+  const word = fitSize(children.split(/\s+/), width, 40);
+  return (
+    <div
+      style={{
+        width,
+        textAlign: "center",
+        fontFamily: b.font,
+        fontWeight: 850,
+        fontSize: whole
+          ? line
+          : Math.max(
+              READABLE,
+              Math.min(word, wrapSize(children, width, 82, 40)),
+            ),
+        overflowWrap: "anywhere",
+        whiteSpace: whole ? "nowrap" : "normal",
+        textWrap: "balance",
+        letterSpacing: "-0.04em",
+        lineHeight: 1.02,
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -280,4 +376,13 @@ export const sizeComparison2 = defineScene({
       visual: i === 2 ? "example" : null,
     })),
   },
+});
+
+/** V12-44: no name or amount is cut at an edge or runs into the next one. */
+export const sizeComparison3 = defineScene({
+  ...sizeComparison2,
+  version: 3,
+  component: (values: z.infer<typeof props2>) => (
+    <SizeComparison {...values} kept />
+  ),
 });
