@@ -156,14 +156,9 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 - `complete` and `fail` of a step change the step, end or repeat its job, and
   send the next one in one transaction (§6). An error answer means that nothing
   changed: the job is still the worker's.
-- **A late report** (V12-50): the worker names the `attempt` it was given. When
-  that is no longer the job's (pg-boss's retry count + 1), the heartbeat
-  answers `409`, `complete` and `fail` answer `ignored`, and nothing changes: no
-  event, no retry used. The Studio holds the job's row locked from that check to
-  the end of the change, taking the step, scan, take or run first. Between a
-  take-back and the next claim the old attempt is still the current one.
-  `attempt` is optional for one release, and the worker sends it only when the
-  claim answered `reportsAttempt`: an older Studio refuses the field.
+- `attempt` is the claim's: a report of an older one is ignored (§6). It is
+  optional for one release, and the worker sends it only when the claim answered
+  `reportsAttempt`, because an older Studio refuses the field.
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
   no assets. Retries and usage-limit pauses work as for steps (§6).
@@ -584,6 +579,12 @@ Every scene exports:
   the one that creates the video. So a stop at any point leaves all of a change
   or none of it. Telegram messages go out after the commit; a stop right there
   loses the message, never the event in the notification centre.
+- **A late report** (V12-50): the worker names the `attempt` it was given. When
+  that is no longer the job's (pg-boss's retry count + 1), the heartbeat
+  answers `409`, `complete` and `fail` answer `ignored`, and nothing changes: no
+  event, no retry used. The Studio holds the job's row locked from that check to
+  the end of the change, taking the step, scan, take or run first. Between a
+  take-back and the next claim the old attempt is still the current one.
 - **One lock order:** the video, then its steps, then what the library keeps
   (sounds by key), then the queue. Whatever changes a step locks its video first
   (`findStep`), so two changes of one video come one after the other and never
