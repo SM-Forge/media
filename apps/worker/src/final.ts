@@ -112,7 +112,6 @@ export function finalHandler(tools: FinalTools) {
         audioSrc: null,
       },
       output: join(cwd, "render.mp4"),
-      runtime: ctx.runtime,
       signal: ctx.signal,
       onPercent: (percent) => ctx.report({ phase: "rendering", percent }),
     });
