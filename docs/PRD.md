@@ -300,6 +300,8 @@ owner on 2026-12-25; V12-25 to V12-28).
   available.
 - **FR-VO-5** MUST: produce word-level timestamps for captions. No word is timed
   inside a silence of the take.
+  A pause belongs after the end of a sentence, not after a comma that follows
+  it (V12-43).
 - **FR-VO-6** MUST (v1.2): clone the owner's voice from the Studio. The owner
   records samples in the browser or uploads them, listens to them, and removes
   them. Samples are personal data (C-PRIV).
