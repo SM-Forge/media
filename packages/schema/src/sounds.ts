@@ -25,6 +25,7 @@ export const SOUND_LEVELS = {
   normal: -8,
   quiet: -14,
 } as const;
+export const MIN_SOUND_GAIN_DB = -40;
 export type SoundLevel = keyof typeof SOUND_LEVELS;
 export const SoundLevel = z.enum(["big", "strong", "normal", "quiet"]);
 /** The small sounds of what moves on screen: a scene that comes in, something that lands. */
@@ -68,7 +69,7 @@ export const PlacedSound = z
     /** What is heard, in words. */
     hear: z.string().min(1).max(300),
     why: z.string().max(400),
-    gainDb: z.number().min(-40).max(0),
+    gainDb: z.number().min(MIN_SOUND_GAIN_DB).max(0),
     goesOn: GoesOn,
     /** The best first. */
     choices: z.array(SoundChoice).min(1).max(4),
@@ -118,29 +119,34 @@ export const HeardSound = z.strictObject({
   /** When the file starts; before 0, its start is cut. */
   startMs: z.number().int(),
   durationMs: z.number().int().positive(),
-  gainDb: z.number().min(-40).max(0),
+  gainDb: z.number().min(MIN_SOUND_GAIN_DB).max(0),
   goesOn: GoesOn,
 });
 export type HeardSound = z.infer<typeof HeardSound>;
+
+/** One choice as it would play, even if it is not selected. */
+export function heardChoice(
+  { atMs, gainDb, goesOn }: PlacedSound,
+  choice: SoundChoice,
+): HeardSound {
+  return {
+    assetId: choice.assetId,
+    startMs: atMs - choice.leadMs,
+    durationMs: choice.durationMs,
+    gainDb,
+    ...(goesOn ? { goesOn } : {}),
+  };
+}
 
 /** The sounds that play, in order. */
 export const heardSounds = (
   sounds: readonly PlacedSound[] | undefined,
 ): HeardSound[] =>
   (sounds ?? [])
-    .flatMap(({ atMs, gainDb, goesOn, choices, chosen }) => {
-      const choice = chosen === null ? undefined : choices[chosen];
-      return choice
-        ? [
-            {
-              assetId: choice.assetId,
-              startMs: atMs - choice.leadMs,
-              durationMs: choice.durationMs,
-              gainDb,
-              ...(goesOn ? { goesOn } : {}),
-            },
-          ]
-        : [];
+    .flatMap((sound) => {
+      const choice =
+        sound.chosen === null ? undefined : sound.choices[sound.chosen];
+      return choice ? [heardChoice(sound, choice)] : [];
     })
     .sort((a, b) => a.startMs - b.startMs);
 

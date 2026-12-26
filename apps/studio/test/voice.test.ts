@@ -280,7 +280,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       atMs,
       hear: "one key pressed",
       why: "The first alias",
-      gainDb: -8,
+      gainDb: -8.375,
       choices: [choice(effect), choice(other)],
       chosen,
     });
@@ -312,8 +312,8 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       visuals: [],
       // FR-SD-3: the sounds the preview played, silenced ones left out.
       sounds: [
-        { assetId: effect, startMs: 1_970, durationMs: 400, gainDb: -8 },
-        { assetId: other, startMs: 8_970, durationMs: 400, gainDb: -8 },
+        { assetId: effect, startMs: 1_970, durationMs: 400, gainDb: -8.375 },
+        { assetId: other, startMs: 8_970, durationMs: 400, gainDb: -8.375 },
       ],
     });
 
