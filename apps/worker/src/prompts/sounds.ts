@@ -1,6 +1,7 @@
 import {
   CLOSING_SOUND,
   SOUND_LEVELS,
+  type PlacedSound,
   type PreviewInput,
   type Storyboard,
 } from "@media/schema";
@@ -51,6 +52,12 @@ export function momentsPrompt(
   storyboard: Storyboard,
   most: number,
   closing?: ClosingWindow,
+  /** V12-55: what stays of the last version; only the rest is asked for. */
+  stays?: {
+    /** The scenes that changed. */
+    scenes: readonly string[];
+    sounds: readonly PlacedSound[];
+  },
 ): string {
   const pictures = new Map(input.visuals.map((v) => [v.assetId, v.shows]));
   const sober = storyboard.sober ?? false;
@@ -61,7 +68,9 @@ export function momentsPrompt(
     "",
     "How to work:",
     "1. Read the whole video below as a viewer who hears it. First, the sounds the voice itself names or tells: what screeches, groans, knocks, rings, is poured, torn or switched on. A viewer who hears the word expects the sound. Then what a film editor would not leave silent: a thing that breaks, falls, starts, stops or arrives; a place that has its own sound; the turn of the story; the very first scene, when it shows a thing that makes a sound.",
-    `2. Keep the best ones: ${Math.ceil(most * 0.6)} to ${most} for this video, spread over it and at least 2 s apart. Fewer only when nothing else in it makes a sound.`,
+    stays
+      ? `2. Keep only the best ones: ${most} new at most, at least 2 s apart from one another and from the sounds that are there. None is a fine answer.`
+      : `2. Keep the best ones: ${Math.ceil(most * 0.6)} to ${most} for this video, spread over it and at least 2 s apart. Fewer only when nothing else in it makes a sound.`,
     '3. Say what is heard as if you asked a sound recordist for it: the material, the action, its size and its speed. "thin glass cracking slowly under pressure", never "tension", "a dramatic effect" or "innovation". An idea, a feeling or a number has no sound: find the real thing behind it, or leave it silent.',
     "",
     "Rules:",
@@ -112,6 +121,19 @@ export function momentsPrompt(
     const seen = shown(s.props, pictures).join("; ").slice(0, 500);
     lines.push(
       `- ${s.id}, ${seconds(s.startMs)} to ${seconds(s.endMs)} s, ${s.scene.split("@")[0]}. Voice: "${said}". On screen: ${seen || "nothing written"}`,
+    );
+  }
+  if (stays) {
+    lines.push(
+      "",
+      stays.scenes.length > 0
+        ? `Only these scenes changed: ${stays.scenes.join(", ")}. Ask for moments in them only; the rest of the video has its sounds already.`
+        : "No scene changed: ask for no ordinary moment.",
+      "These sounds are there and stay, so do not ask for them again, nor for the same kind of sound next to them:",
+      ...stays.sounds.map(
+        (s) =>
+          `- at ${seconds(s.atMs)} s: ${s.hear}${s.chosen === null ? " (the owner silenced it)" : ""}`,
+      ),
     );
   }
   if (input.comment !== null)

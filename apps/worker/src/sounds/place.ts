@@ -17,6 +17,7 @@ import {
   closingWindow,
   type ClosingWindow,
 } from "./closing.js";
+import { keptSounds, playsOf, type Kept } from "./keep.js";
 import type { Candidate, Cut, SoundLibrary } from "./library.js";
 import {
   ChoiceAnswer,
@@ -25,8 +26,14 @@ import {
   readMoments,
   secondSearch,
   type Moment,
+  type Scope,
 } from "./moments.js";
-import { APART_MS, movements, pickMovements } from "./movement.js";
+import {
+  APART_MS,
+  movements,
+  pickMovements,
+  type Movement,
+} from "./movement.js";
 import { onlineSounds, type OnlineTools } from "./online.js";
 
 /** Per run. */
@@ -38,6 +45,8 @@ const TAIL_MS = 300;
 /** A movement is short, whatever its recording is. */
 const MOVEMENT_MS = { enters: 900, lands: 500 } as const;
 const UPLOADS = 6;
+/** A movement this close to where it was, on the new timing, is the same one. */
+const SAME_MS = 300;
 
 /** A sound before its files are cut: the recordings that may play it. */
 type Wanted = Omit<PlacedSound, "choices" | "chosen"> & {
@@ -82,8 +91,22 @@ async function momentSounds(
   storyboard: Storyboard,
   ctx: JobContext,
   closing: ClosingWindow | undefined,
+  kept: Kept | undefined,
   online?: OnlineTools,
 ): Promise<Wanted[]> {
+  const stays = kept?.moments ?? [];
+  const scope: Scope | undefined = kept && {
+    scenes: kept.open,
+    most: kept.open.length > 0 ? mostMoments(storyboard) - stays.length : 0,
+    taken: stays.map((s) => s.atMs),
+    big: stays.some((s) => s.gainDb === SOUND_LEVELS.big),
+    breath: stays.some((s) => s.id === CLOSING_SOUND)
+      ? closingWindow(input)
+      : undefined,
+  };
+  // Nothing to ask: the limit is reached, or nothing changed.
+  if (scope && scope.most <= 0 && !closing) return [];
+  const heard = stays.map(playsOf);
   const ask = <T extends MomentsAnswer | ChoiceAnswer>(
     kind: RunKind,
     prompt: string,
@@ -98,10 +121,16 @@ async function momentSounds(
     });
   const asked = await ask(
     "sounds",
-    momentsPrompt(input, storyboard, mostMoments(storyboard), closing),
+    momentsPrompt(
+      input,
+      storyboard,
+      scope ? Math.max(0, scope.most) : mostMoments(storyboard),
+      closing,
+      kept && { scenes: scope!.most > 0 ? kept.open : [], sounds: stays },
+    ),
     MomentsAnswer,
   );
-  const moments = readMoments(asked.output, storyboard, closing);
+  const moments = readMoments(asked.output, storyboard, closing, scope);
   if (moments.length === 0) return [];
   ctx.report({ phase: "listening" });
   const chosen: Chosen = new Map();
@@ -146,14 +175,12 @@ async function momentSounds(
       choicePrompt(offered, found, { again, kept: input.kept }),
       ChoiceAnswer,
     );
-    for (const [id, choice] of chosenFor(
-      offered,
-      found,
-      output,
-      [...chosen].flatMap(([id, c]) =>
+    for (const [id, choice] of chosenFor(offered, found, output, [
+      ...heard,
+      ...[...chosen].flatMap(([id, c]) =>
         id === CLOSING_SOUND ? [] : [c.candidates[0]!.sound],
       ),
-    ))
+    ]))
       chosen.set(id, choice);
     return output;
   };
@@ -171,7 +198,12 @@ async function momentSounds(
   const placed = ordinary.flatMap((m, i): Wanted[] => {
     const choice = chosen.get(m.id);
     if (!choice) return [];
-    const until = (ordinary[i + 1]?.atMs ?? Infinity) - m.atMs + TAIL_MS;
+    // The next one, new or staying, so that no tail covers it.
+    const next = Math.min(
+      ordinary[i + 1]?.atMs ?? Infinity,
+      ...stays.map((s) => s.atMs).filter((at) => at > m.atMs),
+    );
+    const until = next - m.atMs + TAIL_MS;
     return [
       {
         id: m.id,
@@ -199,13 +231,25 @@ async function momentSounds(
   const { start, before, ending, peak, end } = closing;
   const length = ({ candidate, cut }: Wanted["from"][number]) =>
     Math.min(cut.maxMs, (candidate.seconds - cut.at) * 1000);
-  const running = placed.find(
-    (m) =>
-      m.goesOn && m.atMs <= before && m.atMs + length(m.from[0]!) >= ending,
-  );
+  const running =
+    placed.some(
+      (m) =>
+        m.goesOn && m.atMs <= before && m.atMs + length(m.from[0]!) >= ending,
+    ) ||
+    // A sound that stays is the owner's: the breath gives way to it.
+    stays.some(
+      (s) =>
+        s.chosen !== null &&
+        ((s.goesOn &&
+          s.atMs <= before &&
+          s.atMs + s.choices[s.chosen]!.durationMs >= ending) ||
+          (s.atMs >= start && s.atMs < end + APART_MS)),
+    );
   if (running) return placed;
-  const recordings = choice.candidates.filter((candidate) =>
-    placed.every((m) => m.from[0]!.candidate.sound !== candidate.sound),
+  const recordings = choice.candidates.filter(
+    (candidate) =>
+      !heard.includes(candidate.sound) &&
+      placed.every((m) => m.from[0]!.candidate.sound !== candidate.sound),
   );
   if (recordings.length === 0) return placed;
   const apart = placed.filter(
@@ -245,7 +289,7 @@ const settle = (
 ) => library.settle({ kept: kept.map((k) => k.sound), banned, unused });
 
 /** Cuts every recording to its moment and uploads it, once for all who play the same cut. */
-async function made(
+async function cutAndUpload(
   library: SoundLibrary,
   wanted: readonly Wanted[],
   jobId: string,
@@ -260,6 +304,7 @@ async function made(
     from,
     file: `sound-${i}.flac`,
   }));
+  if (files.length === 0) return { sounds: [], assetIds: [] };
   const cuts = await library.cut(
     files.map(({ from, file }) => ({ file, ...from.cut })),
   );
@@ -323,31 +368,78 @@ export async function placeSounds(
 ): Promise<{ sounds: PlacedSound[]; assetIds: string[] }> {
   await settle(library, input);
   const closing = closingWindow(input);
-  const moments = await momentSounds(
-    runners,
-    library,
-    input,
-    storyboard,
-    ctx,
-    closing,
-    online,
-  );
+  const kept = keptSounds(input, storyboard);
+  const asks = !kept || kept.open.length > 0 || kept.askClosing;
+  const moments = asks
+    ? await momentSounds(
+        runners,
+        library,
+        input,
+        storyboard,
+        ctx,
+        !kept || kept.askClosing ? closing : undefined,
+        kept,
+        online,
+      )
+    : [];
+  const stays = kept?.moments ?? [];
+  const all = [...stays, ...moments];
   const moves = movements(
     storyboard,
-    moments.map((m) => m.atMs),
-    moments.some((m) => m.id === CLOSING_SOUND) ? closing : undefined,
+    all.map((m) => m.atMs),
+    all.some((m) => m.id === CLOSING_SOUND) ? closing : undefined,
   );
-  const small = moves.length === 0 ? [] : await movementSounds(moves);
-  return made(library, [...moments, ...small], jobId, ctx);
+  // A movement that was there keeps its recordings, and the owner's choice.
+  const before = [...(kept?.movements ?? [])];
+  const same = moves.map((m) => {
+    const i = before.findIndex(
+      (b) => b.hear === m.hear && Math.abs(b.atMs - m.atMs) <= SAME_MS,
+    );
+    return i < 0 ? undefined : before.splice(i, 1)[0];
+  });
+  const fresh = moves.flatMap((m, i) =>
+    same[i]?.choices.length ? [] : [{ ...m, i }],
+  );
+  const small = fresh.length === 0 ? [] : await movementSounds(fresh);
+  const made = await cutAndUpload(library, [...moments, ...small], jobId, ctx);
+
+  const byTime = (sounds: PlacedSound[]) =>
+    sounds.sort((a, b) => a.atMs - b.atMs);
+  const isNew = new Map(made.sounds.map((s) => [s.id, s]));
+  const ordinary = byTime([
+    ...stays,
+    ...moments.map((m) => isNew.get(m.id)!),
+  ]).map((s, i) => ({
+    ...s,
+    id: s.id === CLOSING_SOUND ? s.id : `m${i + 1}`,
+  }));
+  const moved = moves.flatMap((m, i): PlacedSound[] => {
+    const id = `s${i + 1}`;
+    const old = same[i];
+    if (old?.choices.length) return [{ ...old, id, atMs: m.atMs }];
+    const added = isNew.get(id);
+    // Silenced, and its files are gone: still silent.
+    return added ? [old ? { ...added, chosen: null } : added] : [];
+  });
+  const sounds = [...ordinary, ...moved];
+  return {
+    sounds,
+    assetIds: [
+      ...new Set(sounds.flatMap((s) => s.choices.map((c) => c.assetId))),
+    ],
+  };
 
   async function movementSounds(
-    all: ReturnType<typeof movements>,
+    some: (Movement & { i: number })[],
   ): Promise<Wanted[]> {
     const sets = await library.movement();
-    const picks = pickMovements(all, sets, storyboard.audio.assetId, input);
+    const picks = pickMovements(some, sets, storyboard.audio.assetId, {
+      banned: input.banned,
+      recent: [...input.recent, ...(kept?.movements ?? []).map(playsOf)],
+    });
     const known = await library.about([...new Set(picks.flat())]);
-    return all.flatMap((m, i): Wanted[] => {
-      const from = picks[i]!.flatMap((sound) => {
+    return some.flatMap((m, k): Wanted[] => {
+      const from = picks[k]!.flatMap((sound) => {
         const candidate = known[sound];
         return candidate
           ? [
@@ -368,7 +460,7 @@ export async function placeSounds(
         ? []
         : [
             {
-              id: `s${i + 1}`,
+              id: `s${m.i + 1}`,
               by: "movement",
               atMs: m.atMs,
               hear: m.hear,

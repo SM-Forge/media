@@ -1,19 +1,31 @@
 import {
+  commentLine,
+  PreviewInput,
   PreviewOutput,
   SoundMemory,
   type LibraryItemInput,
   type PlacedSound,
-  type PreviewInput,
+  type PreviewBefore,
   type SoundAbout,
 } from "@media/schema";
-import { and, desc, eq } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+} from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { libraryItem } from "../db/schema.js";
+import { asset, event, libraryItem, step, videoComment } from "../db/schema.js";
 import { licenceProblem } from "../domain/index.js";
 import { ConflictError, RejectedError } from "../errors.js";
 import type { InputContext } from "./inputs.js";
-import type { Tx } from "./steps.js";
+import { KEPT_FILES_LAST_MS, type StepRow, type Tx } from "./steps.js";
 
 // What the owner's choices teach the Studio about sounds (FR-SD-4): one
 // global library item of the kind `sfx` per recording, whose key is its id.
@@ -184,4 +196,97 @@ export function samePreview(before: unknown, after: unknown): boolean {
     return JSON.stringify([rest, sounds?.map((s) => ({ ...s, chosen: null }))]);
   };
   return bare(before) === bare(after);
+}
+
+/**
+ * V12-55: the sounds of the last preview that has some, with what it was
+ * composed of, so that the worker keeps those of what did not change. None
+ * when the owner asked for this version: then everything is placed anew.
+ */
+export async function soundsBefore(
+  tx: Tx,
+  row: StepRow,
+): Promise<PreviewBefore | undefined> {
+  const [asked] = await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(
+      and(
+        eq(event.type, "step_regenerated"),
+        eq(event.videoId, row.videoId),
+        eq(event.stepKind, "preview"),
+        eq(event.stepVersion, row.version),
+      ),
+    )
+    .limit(1);
+  if (asked) return undefined;
+  const made = await tx
+    .select({
+      input: step.input,
+      output: step.output,
+      createdAt: step.createdAt,
+    })
+    .from(step)
+    .where(
+      and(
+        eq(step.videoId, row.videoId),
+        eq(step.kind, "preview"),
+        lt(step.version, row.version),
+        isNotNull(step.output),
+      ),
+    )
+    .orderBy(desc(step.version));
+  const last = made.find((m) => PreviewOutput.safeParse(m.output).data?.sounds);
+  const input = PreviewInput.safeParse(last?.input).data;
+  if (!last || !input) return undefined;
+  const sounds = PreviewOutput.parse(last.output).sounds!;
+  const ids = [
+    ...new Set(sounds.flatMap((s) => s.choices.map((c) => c.assetId))),
+  ];
+  const there = new Set(
+    ids.length === 0
+      ? []
+      : (
+          await tx
+            .select({ id: asset.id })
+            .from(asset)
+            .where(
+              and(
+                inArray(asset.id, ids),
+                or(
+                  isNull(asset.expiresAt),
+                  gt(
+                    asset.expiresAt,
+                    new Date(Date.now() + KEPT_FILES_LAST_MS),
+                  ),
+                ),
+              ),
+            )
+        ).map((a) => a.id),
+  );
+  const left = await tx
+    .select({
+      atMs: videoComment.atMs,
+      text: videoComment.text,
+      context: videoComment.context,
+    })
+    .from(videoComment)
+    .where(
+      and(
+        eq(videoComment.videoId, row.videoId),
+        or(
+          isNull(videoComment.resolvedAt),
+          gt(videoComment.resolvedAt, last.createdAt),
+        ),
+      ),
+    );
+  const read = new Set(input.comment?.split("\n"));
+  return {
+    plan: input.plan,
+    script: input.script,
+    voice: input.voice,
+    sounds,
+    commented: left.filter((c) => !read.has(commentLine(c))).map((c) => c.atMs),
+    gone: ids.filter((id) => !there.has(id)),
+  };
 }

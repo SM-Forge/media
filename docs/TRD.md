@@ -144,7 +144,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
 
 | Method & path                         | Purpose                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                               |
+| `POST /api/worker/jobs/claim`         | Body `{worker?: {runtime, commit?, keepsDrawings?, keepsSounds?}}`. Long-poll for up to 30 s. Returns `200 {job, reportsAttempt?}` or `204`                                                                                                                                                                                                 |
 | `POST /api/worker/jobs/:id/heartbeat` | Body `{progress?: {phase, agent?, percent?, site?, pages?, tookOverFrom?}, attempt?}`. Every 10 s, and at once when the phase, the agent or the page changes. Missing heartbeats for 2 min → the job is re-queued. `409` → the job is no longer the worker's (taken back, or cancelled by the owner): it stops the work and reports nothing |
 | `POST /api/worker/jobs/:id/complete`  | Body `{output, assetIds[], attempt?}`; the output is validated against the job kind's schema                                                                                                                                                                                                                                                |
 | `POST /api/worker/jobs/:id/fail`      | Body `{reason, detail, retryAt?, cause?, attempt?}`                                                                                                                                                                                                                                                                                         |
@@ -919,6 +919,24 @@ and fade are in the cut file and it plays as a `goesOn` sound. Other effects
 stay clear, and a sound already running through the breath takes precedence.
 The owner can swap, silence or ban the recording. With no fitting recording
 or when silenced, the breath is a short plain pause.
+
+Kept sounds (V12-55, FR-SD-6): a `preview` job gets `before`, the last preview
+that has sounds (with the owner's choices) and the plan, script and take it was
+composed of, where the owner left a comment it did not read, and the files that
+are deleted or expire within a day (only the Studio knows). Not when the owner
+asked for the version. As with `drawn`, a worker says `keepsSounds` in its
+claim; one that does not gets the job without it. The worker (`sounds/keep.ts`)
+composes both and matches scenes by content, never by id or place: format,
+props, side and words, and a length within 400 ms or 10 %. A sound of a matched
+scene keeps its recordings and choice and moves with its word, or else with the
+start of its scene; a voice made again that moves a word across a cut changes
+both scenes. A movement sound of a shot that comes in also needs the same scene
+before it. Kept files are named again, not uploaded again. A recording that
+plays and is banned or gone is chosen anew; a silenced sound stays silent. The
+agent is asked only about the other scenes, told what stays, and gets what is
+left of the limits; with no such scene it does not run. The closing breath
+stays when the scenes from the one it starts in to the end, and the pause, are
+unchanged.
 
 `sounds.py cut` writes each recording from its attack to where it dies away, at
 one reference level (its loudest 0.4 s at −12 LUFS, peaks at −1 dBFS), so a

@@ -13,6 +13,7 @@ import {
   PreviewInput,
   PreviewOutput,
   StoryboardOutput,
+  type PlacedSound,
   type ClaimedJob,
   type JobPhase,
   type ScriptOutput,
@@ -950,5 +951,236 @@ describe("the preview job", () => {
     await expect(run([], { input: {} })).rejects.toThrow(
       /^invalid preview input/,
     );
+  });
+
+  // V12-55: a preview made again keeps the sounds of what did not change.
+  describe("made again", () => {
+    const ordinary = (...moments: MomentsAnswer["moments"]) => [
+      asked(...moments),
+      {
+        choices: moments.map((_, i) =>
+          pick(`m${i + 1}`, [`m${i + 1}-c1`, `m${i + 1}-c2`]),
+        ),
+      },
+    ];
+    /** The input, after a preview of `was` that placed these sounds. */
+    const again = (
+      sounds: PlacedSound[],
+      {
+        now = input,
+        was = now,
+        ...rest
+      }: {
+        now?: PreviewInput;
+        was?: PreviewInput;
+        commented?: number[];
+        gone?: string[];
+        banned?: string[];
+      } = {},
+    ): PreviewInput => ({
+      ...now,
+      banned: rest.banned ?? [],
+      before: {
+        plan: was.plan,
+        script: was.script,
+        voice: was.voice,
+        sounds,
+        commented: rest.commented ?? [],
+        gone: rest.gone ?? [],
+      },
+    });
+    /** Two moments, the second silenced by the owner, and the movement sounds. */
+    async function first() {
+      const r = await run(
+        ordinary(moment({ scene: scene(0) }), moment({ scene: scene(4) })),
+      );
+      return r.output.sounds!.map((s) =>
+        s.id === "m2" ? { ...s, chosen: null } : s,
+      );
+    }
+    const byId = (sounds: PlacedSound[], id: string) =>
+      sounds.find((s) => s.id === id)!;
+    const otherSide = (i: number): PreviewInput => ({
+      ...input,
+      plan: {
+        ...input.plan,
+        scenes: input.plan.scenes.map((s, k) =>
+          k === i ? { ...s, side: s.side === "dark" ? "light" : "dark" } : s,
+        ),
+      },
+    });
+
+    test("with nothing changed: the same sounds and files, and no agent run", async () => {
+      const sounds = await first();
+      const r = await run([], { input: again(sounds) });
+      expect(r.tasks).toHaveLength(0);
+      expect(r.uploads).toHaveLength(0);
+      expect(r.output.sounds).toEqual(sounds);
+      expect(new Set(r.assetIds)).toEqual(
+        new Set(sounds.flatMap((s) => s.choices.map((c) => c.assetId))),
+      );
+    });
+
+    test("with the voice made again: they move with their scene and word", async () => {
+      const sounds = await first();
+      const slower = (ms: number) => Math.round(ms * 1.005);
+      const now: PreviewInput = {
+        ...input,
+        voice: {
+          ...input.voice,
+          durationMs: slower(input.voice.durationMs),
+          words: input.voice.words.map((w) => ({
+            ...w,
+            startMs: slower(w.startMs),
+            endMs: slower(w.endMs),
+          })),
+        },
+      };
+      const r = await run([], { input: again(sounds, { now, was: input }) });
+      expect(r.tasks).toHaveLength(0);
+      expect(r.output.sounds!.map((s) => [s.id, s.chosen])).toEqual(
+        sounds.map((s) => [s.id, s.chosen]),
+      );
+      for (const [i, s] of r.output.sounds!.entries())
+        expect(Math.abs(s.atMs - slower(sounds[i]!.atMs))).toBeLessThan(150);
+      expect(byId(r.output.sounds!, "m2").atMs).toBeGreaterThan(
+        byId(sounds, "m2").atMs,
+      );
+    });
+
+    test("with one scene changed: the agent is asked about it only, and the others stay", async () => {
+      const sounds = await first();
+      const now = otherSide(4);
+      const r = await run(
+        ordinary(
+          moment({ scene: scene(0), hear: "a door slams" }),
+          moment({ scene: scene(4), hear: "a glass breaks" }),
+        ),
+        { input: again(sounds, { now, was: input }) },
+      );
+      expect(r.tasks[0]!.prompt).toContain(
+        `Only these scenes changed: ${scene(4)}.`,
+      );
+      expect(r.tasks[0]!.prompt).toContain(
+        `${mostMoments(storyboard) - 1} new at most`,
+      );
+      const moments = r.output.sounds!.filter((s) => s.by === "moment");
+      expect(moments.map((s) => s.hear)).toEqual([
+        byId(sounds, "m1").hear,
+        "a glass breaks",
+      ]);
+      expect(moments[0]).toEqual(byId(sounds, "m1"));
+      // A recording that stays is not chosen twice.
+      const played = moments.map((s) => s.choices[s.chosen!]!.sound);
+      expect(new Set(played).size).toBe(played.length);
+    });
+
+    test("with a scene added in the middle: the sounds around it stay", async () => {
+      const sounds = await first();
+      const was: PreviewInput = {
+        ...input,
+        plan: {
+          ...input.plan,
+          scenes: input.plan.scenes.filter((_, i) => i !== 2),
+        },
+      };
+      const before = composeStoryboard(
+        was.plan,
+        was.script,
+        was.voice,
+        resolveScene,
+      );
+      expect(before.issues).toEqual([]);
+      const old = await run(
+        ordinary(
+          moment({ scene: before.storyboard.scenes[0]!.id }),
+          moment({ scene: before.storyboard.scenes.at(-2)!.id }),
+        ),
+        { input: was },
+      );
+      const r = await run([asked()], {
+        input: again(old.output.sounds!, { now: input, was }),
+      });
+      expect(r.tasks[0]!.prompt).toContain(`Only these scenes changed: `);
+      expect(r.tasks[0]!.prompt).toContain(scene(2));
+      expect(
+        r.output.sounds!.filter((s) => s.by === "moment").map((s) => s.choices),
+      ).toEqual(
+        old.output
+          .sounds!.filter((s) => s.by === "moment")
+          .map((s) => s.choices),
+      );
+      expect(sounds.length).toBeGreaterThan(0);
+    });
+
+    test("a banned or expired recording goes; a silenced sound stays silent", async () => {
+      const sounds = await first();
+      const [one, two] = [byId(sounds, "m1"), byId(sounds, "m2")];
+      // Only what did not play: nothing to ask.
+      const spare = await run([], {
+        input: again(sounds, {
+          banned: [one.choices[1]!.sound],
+          gone: [two.choices[0]!.assetId],
+        }),
+      });
+      expect(spare.tasks).toHaveLength(0);
+      expect(byId(spare.output.sounds!, "m1").choices).toEqual([
+        one.choices[0],
+      ]);
+      expect(byId(spare.output.sounds!, "m2")).toMatchObject({
+        chosen: null,
+        choices: [two.choices[1]],
+      });
+      // What played: its scene is asked about again.
+      for (const over of [
+        { banned: [one.choices[0]!.sound] },
+        { gone: [one.choices[0]!.assetId] },
+      ]) {
+        const r = await run([asked()], { input: again(sounds, over) });
+        expect(r.tasks[0]!.prompt).toContain(
+          `Only these scenes changed: ${scene(0)}.`,
+        );
+        expect(
+          r.output.sounds!.some(
+            (s) =>
+              s.id !== "m1" &&
+              s.choices.some((c) => c.sound === one.choices[0]!.sound),
+          ),
+        ).toBe(false);
+        expect(r.output.sounds!.filter((s) => s.by === "moment")).toEqual([
+          { ...two, id: "m1" },
+        ]);
+      }
+    });
+
+    test("what a comment is on is not kept", async () => {
+      const sounds = await first();
+      const r = await run([asked()], {
+        input: again(sounds, { commented: [500] }),
+      });
+      expect(r.tasks[0]!.prompt).toContain(
+        `Only these scenes changed: ${scene(0)}.`,
+      );
+      expect(r.output.sounds!.filter((s) => s.by === "moment")).toHaveLength(1);
+    });
+
+    test("the closing breath stays with its ending, and is chosen anew when the pause changes", async () => {
+      const was = withClosingGap();
+      const placed = await run(
+        [
+          asked(breath()),
+          { choices: [pick(CLOSING_SOUND, [`${CLOSING_SOUND}-c1`])] },
+        ],
+        { input: was },
+      );
+      const sounds = placed.output.sounds!;
+      const same = await run([], { input: again(sounds, { now: was }) });
+      expect(same.output.sounds).toEqual(sounds);
+      const r = await run([asked()], {
+        input: again(sounds, { now: withClosingGap(200), was }),
+      });
+      expect(r.tasks[0]!.prompt).toContain(CLOSING_SOUND);
+      expect(r.output.sounds!.some((s) => s.id === CLOSING_SOUND)).toBe(false);
+    });
   });
 });

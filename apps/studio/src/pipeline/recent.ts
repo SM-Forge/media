@@ -12,7 +12,7 @@ import {
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { step, video } from "../db/schema.js";
 import { drawnBefore } from "./drawings.js";
-import { soundMemory } from "./sounds.js";
+import { soundMemory, soundsBefore } from "./sounds.js";
 import type { StepRow, Tx } from "./steps.js";
 
 /** What a script used, as the next ones must know it (FR-SC-4). */
@@ -111,6 +111,8 @@ export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
         tx,
         last.map((l) => l.output),
       )),
+      // What an earlier attempt was given does not count.
+      before: await soundsBefore(tx, row),
     };
   }
   return row.input;

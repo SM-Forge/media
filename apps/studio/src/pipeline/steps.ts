@@ -5,6 +5,9 @@ import { channel, settings, step, video } from "../db/schema.js";
 import { stepsAfter, transition } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
 
+/** A file that expires within this is not used again. */
+export const KEPT_FILES_LAST_MS = 24 * 60 * 60 * 1000;
+
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type StepRow = typeof step.$inferSelect;
 

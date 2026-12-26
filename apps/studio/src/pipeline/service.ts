@@ -84,6 +84,7 @@ import {
   markDownstreamStale,
   type StepRow,
   type Tx,
+  KEPT_FILES_LAST_MS,
 } from "./steps.js";
 
 /** The video a change was about, to tell the owner once it has committed. */
@@ -93,9 +94,6 @@ type After = { videoId: string } & Partial<Advanced>;
 export type Repair = ({ videoId: string } & Advanced) | Standstill;
 
 const NOTHING: Advanced = { started: [], done: false };
-
-/** The files of an earlier version must outlive the steps that read them next, and a night at a gate. */
-const KEPT_FILES_LAST_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The owner's side of the pipeline: gate actions (PRD FR-PL-3), retries of
