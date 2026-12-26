@@ -398,6 +398,10 @@ owner on 2026-12-25; V12-25 to V12-28).
 - **FR-SD-3** MUST: play the same sounds in the preview and in the final video,
   at the same moments and levels, lower while the voice speaks. The whole
   stays inside the output spec (TRD §8).
+  - The preview automatically lowers an effect that would cover speech, using
+    every recording the owner can swap to. A sound that already passes with
+    all its choices keeps its level. Kept sounds are measured against the new
+    take when the voice is made again (V12-60).
   - A sound of something that goes on in the picture (a crowd, rain, an engine)
     starts with the picture and lasts as long as it. It stays under the voice,
     and comes up when the voice stops (V12-39).

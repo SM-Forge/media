@@ -946,8 +946,16 @@ agent puts on no word starts with its scene and lasts as long as it, up to
 the one place that says how loud a sound is at a moment; the preview and the
 mix both ask it. Under the voice, such a sound is never above an ordinary one
 (−8 dB, then −4.7); it comes up to its own level over 350 ms, and stays low in
-a pause under 0.7 s, or it would pump. Previews made before have no `goesOn`
+a pause under 0.7 s, or it would pump. Previews made before V12-39 have no `goesOn`
 and play as they did.
+
+V12-60 (`sounds/levels.ts`): placement decodes the current take and the cut
+choices that could cover speech, reusing local cuts and downloading kept
+recordings as needed. It shares the final sound check's 100 ms speech windows,
+3 dB clearance and 200 ms threshold. When a choice would be flagged, placement
+lowers the shared `gainDb` enough to pass with 1 dB of margin at the threshold,
+within the existing gain range. The strictest choice sets the gain; swapping
+uses it immediately in both players. The final still checks the saved gain.
 
 The closing breath (V12-56): the same sound agent runs can choose one quiet,
 continuous sound specific to the subject or place, outside the ordinary

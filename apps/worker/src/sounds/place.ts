@@ -65,6 +65,7 @@ export interface SoundCount {
   chosen: number;
   placed: number;
   unmatched: number;
+  lowered: number;
   /** Moments asked for that name no scene (V12-59). */
   unknownScene: number;
 }
@@ -114,7 +115,8 @@ async function momentSounds(
     scenes: kept.open,
     most: kept.open.length > 0 ? mostMoments(storyboard) - stays.length : 0,
     taken: stays.map((s) => s.atMs),
-    big: stays.some((s) => s.gainDb === SOUND_LEVELS.big),
+    // Above strong only a big one lies, also once lowered under the voice (V12-60).
+    big: stays.some((s) => s.gainDb > SOUND_LEVELS.strong),
     breath: stays.some((s) => s.id === CLOSING_SOUND)
       ? closingWindow(input)
       : undefined,
@@ -326,7 +328,7 @@ async function cutAndUpload(
   wanted: readonly Wanted[],
   jobId: string,
   ctx: JobContext,
-): Promise<{ sounds: PlacedSound[]; assetIds: string[] }> {
+): Promise<{ sounds: PlacedSound[]; files: Map<string, string> }> {
   const keyOf = ({ cut }: Wanted["from"][number]) => JSON.stringify(cut);
   const all = new Map(
     wanted.flatMap((w) => w.from).map((f) => [keyOf(f), f] as const),
@@ -336,7 +338,7 @@ async function cutAndUpload(
     from,
     file: `sound-${i}.flac`,
   }));
-  if (files.length === 0) return { sounds: [], assetIds: [] };
+  if (files.length === 0) return { sounds: [], files: new Map() };
   const cuts = await library.cut(
     files.map(({ from, file }) => ({ file, ...from.cut })),
   );
@@ -364,7 +366,9 @@ async function cutAndUpload(
       choices: from.map((f) => choices.get(keyOf(f))!),
       chosen: 0,
     })),
-    assetIds: [...choices.values()].map((c) => c.assetId),
+    files: new Map(
+      files.map(({ key, file }) => [choices.get(key)!.assetId, file]),
+    ),
   };
 }
 
@@ -398,7 +402,11 @@ export async function placeSounds(
   ctx: JobContext,
   count: SoundCount,
   online?: OnlineTools,
-): Promise<{ sounds: PlacedSound[]; assetIds: string[] }> {
+): Promise<{
+  sounds: PlacedSound[];
+  assetIds: string[];
+  files: Map<string, string>;
+}> {
   await settle(library, input);
   const closing = closingWindow(input);
   const kept = keptSounds(input, storyboard);
@@ -459,6 +467,7 @@ export async function placeSounds(
   const sounds = [...ordinary, ...moved];
   return {
     sounds,
+    files: made.files,
     assetIds: [
       ...new Set(sounds.flatMap((s) => s.choices.map((c) => c.assetId))),
     ],
