@@ -1,0 +1,2 @@
+ALTER TABLE "post" ADD COLUMN "channel_id" uuid;--> statement-breakpoint
+CREATE UNIQUE INDEX "post_hour_once" ON "post" USING btree ("channel_id","platform","planned_at") WHERE "post"."state" in ('planned', 'handed', 'sending');

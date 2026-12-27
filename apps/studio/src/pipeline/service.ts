@@ -82,6 +82,7 @@ import {
   reasonOf,
   RejectedError,
 } from "../errors.js";
+import { planFinished } from "../posting/planning.js";
 import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
 import { versionFor } from "../voices/versions.js";
@@ -585,7 +586,8 @@ export class PipelineService {
    * FR-PL-1: start every step that has all it needs approved and has not
    * started, or went stale and uses something that changed (FR-PL-6). A stale
    * one that would be made from the same things is approved again, as it is.
-   * Once every step is approved the video is done. It is part of the
+   * Once every step is approved the video is done, and takes the next free hour
+   * of its channel (FR-PO-3). It is part of the
    * transaction that approves a step, or creates the video; the lock on the
    * video makes two approvals at one moment start the next step once. Nothing
    * starts for a video that waits for its hour (FR-PL-12, `StartService`).
@@ -670,6 +672,7 @@ export class PipelineService {
       return { started, done: false };
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
+    await planFinished(tx, v);
     return { started, done: true };
   }
 

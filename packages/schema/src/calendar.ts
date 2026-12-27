@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { Id, Platform } from "./common.js";
+import { Obstacle, POST_STATES, PostingPlatform } from "./posting.js";
 
-// The calendar of the videos the owner posts by hand (PRD FR-CA-1 to
-// FR-CA-3). The Studio plans, reminds and keeps track; it never posts.
+// The calendar (PRD FR-CA-1 to FR-CA-3, FR-PO-3 to FR-PO-5): the videos the
+// owner posts by hand, and those that wait for the Studio to post them.
 
 /** The address of a post; what is pasted without `https://` gets it. */
 const PostLink = z
@@ -24,6 +25,12 @@ export const CalendarPost = z.strictObject({
   /** Null until the owner says it is posted. */
   postedAt: z.iso.datetime().nullable(),
   link: z.string().nullable(),
+  /** `hand`: the owner posts it. See `phaseOf` for what it means now. */
+  state: z.enum(POST_STATES),
+  /** The owner's yes, where the channel waits for one. */
+  approvedAt: z.iso.datetime().nullable(),
+  /** What stops a post of the Studio now, known before its hour (FR-PO-11). */
+  obstacle: Obstacle.nullable(),
 });
 export type CalendarPost = z.infer<typeof CalendarPost>;
 
@@ -35,6 +42,19 @@ export const CalendarQuery = z.strictObject({
   videoId: Id.optional(),
 });
 export type CalendarQuery = z.infer<typeof CalendarQuery>;
+
+/** Why a finished video has no date. */
+export const WAITING_REASONS = [
+  "no_account",
+  /** No platform with an account can take it: `obstacle` says why. */
+  "blocked",
+  "taken_off",
+  "no_hours",
+  /** No free hour in the next four weeks. */
+  "full",
+  /** Nothing is in the way any more. */
+  "free",
+] as const;
 
 export const Calendar = z.strictObject({
   /**
@@ -49,8 +69,17 @@ export const Calendar = z.strictObject({
       channelId: true,
       title: true,
       thumbnailAssetId: true,
+    }).extend({
+      reason: z.enum(WAITING_REASONS),
+      obstacle: z
+        .strictObject({ platform: PostingPlatform, what: Obstacle })
+        .nullable(),
+      /** Where it goes when it is planned: by the Studio, and by hand. */
+      platforms: z.array(Platform),
     }),
   ),
+  /** The hours in the range that no video has. */
+  free: z.array(z.strictObject({ channelId: Id, at: z.iso.datetime() })),
 });
 export type Calendar = z.infer<typeof Calendar>;
 
@@ -60,6 +89,16 @@ export const PostPlan = z.strictObject({
   plannedAt: z.iso.datetime().nullable(),
 });
 export type PostPlan = z.infer<typeof PostPlan>;
+
+/**
+ * `POST /api/videos/:id/posts`: the next free hour of its channel, or the
+ * owner's yes, their stop, and that taken back.
+ */
+export const PostAction = z.strictObject({
+  action: z.enum(["next", "approve", "stop", "resume"]),
+  platforms: z.array(Platform).min(1),
+});
+export type PostAction = z.infer<typeof PostAction>;
 
 /** What the owner says about one post. A link belongs to a post that is out. */
 export const PostUpdate = z
@@ -72,8 +111,9 @@ export const PostUpdate = z
   });
 export type PostUpdate = z.infer<typeof PostUpdate>;
 
-/** Still to post, and its time has come. */
+/** By hand, still to post, and its time has come. */
 export const isDue = (
-  p: Pick<CalendarPost, "plannedAt" | "postedAt">,
+  p: Pick<CalendarPost, "plannedAt" | "postedAt" | "state">,
   now: number,
-): boolean => p.postedAt === null && Date.parse(p.plannedAt) <= now;
+): boolean =>
+  p.state === "hand" && p.postedAt === null && Date.parse(p.plannedAt) <= now;

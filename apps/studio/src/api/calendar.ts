@@ -1,6 +1,7 @@
 import {
   CalendarQuery,
   Platform,
+  PostAction,
   PostPlan,
   PostUpdate,
   type Calendar,
@@ -10,7 +11,7 @@ import type { CalendarService } from "../calendar/service.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** The calendar of the videos posted by hand (FR-CA-1, FR-CA-3). A change answers with the video's posts. */
+/** The calendar (FR-CA-1, FR-CA-3, FR-PO-3 to FR-PO-5). A change answers with the video's posts. */
 export function registerCalendarRoutes(
   app: FastifyInstance,
   deps: { calendar: CalendarService | undefined },
@@ -27,6 +28,15 @@ export function registerCalendarRoutes(
       calendar().plan(
         request.params.id,
         parse(PostPlan, request.body, "invalid plan"),
+      ),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/api/videos/:id/posts",
+    { preHandler: uuidParam },
+    async (request) =>
+      calendar().act(
+        request.params.id,
+        parse(PostAction, request.body, "invalid action"),
       ),
   );
   app.patch<{ Params: { id: string; platform: string } }>(

@@ -142,6 +142,7 @@ export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
     .where(
       and(
         eq(post.videoId, videoId),
+        eq(post.state, "hand"),
         isNull(post.postedAt),
         lte(post.plannedAt, sql`now()`),
       ),

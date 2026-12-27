@@ -129,6 +129,9 @@ describe("the plan (FR-CA-1)", () => {
         plannedAt: evening,
         postedAt: null,
         link: null,
+        state: "hand",
+        approvedAt: null,
+        obstacle: null,
       })),
     );
     expect((await calendar()).ready).toEqual([]);

@@ -225,6 +225,13 @@
       "when": 1798410196785,
       "tag": "0031_channel_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798412668918,
+      "tag": "0032_posting_hours",
+      "breakpoints": true
     }
   ]
 }

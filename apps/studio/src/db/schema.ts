@@ -68,6 +68,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -608,6 +609,8 @@ export const post = pgTable(
     remindedAt: timestamp("reminded_at", { withTimezone: true }),
     postedAt: timestamp("posted_at", { withTimezone: true }),
     link: text("link"),
+    /** Its video's channel, on what the Studio plans: for `post_hour_once`. */
+    channelId: uuid("channel_id"),
     /** `hand`: the owner posts it. Once `posted_at` is set, it says nothing more. */
     state: text("state").$type<PostState>().notNull().default("hand"),
     /** The owner's yes, where the channel waits for one. */
@@ -628,6 +631,10 @@ export const post = pgTable(
   (t) => [
     primaryKey({ columns: [t.videoId, t.platform] }),
     index("post_planned_at_idx").on(t.plannedAt),
+    // Two videos never go out at one hour of a channel (FR-PO-3).
+    uniqueIndex("post_hour_once")
+      .on(t.channelId, t.platform, t.plannedAt)
+      .where(sql`${t.state} in ('planned', 'handed', 'sending')`),
     check(
       "post_link_when_posted",
       sql`${t.link} IS NULL OR ${t.postedAt} IS NOT NULL`,
