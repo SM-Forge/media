@@ -48,7 +48,7 @@ const ON_A_PHONE = 5;
 const SIDE_BY_SIDE = 4;
 
 /** What a step asks of the owner: the button, the row's word, what is there and what to do. */
-const ASKS: Record<
+export const ASKS: Record<
   StepKind,
   [button: string, word: string, there: string, todo: string]
 > = {

@@ -86,7 +86,7 @@ const server = createServer(async (request, answer) => {
   }
 });
 
-/** Runs in the page. `.segmented` may scroll inside itself: that is its design. */
+/** Runs in the page. `.segmented` may scroll inside itself: that is its design. A film cuts its own scenes at the edge of its `.screen`. */
 const LOOK = (inside: string) => `(() => {
   const within = ${JSON.stringify(inside)};
   const wide = innerWidth;
@@ -118,7 +118,7 @@ const LOOK = (inside: string) => `(() => {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
       ...all.filter((e) => scrolls(e) && !e.matches(".segmented")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
-      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented")).map((e) => "outside: " + name(e)),
+      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen")).map((e) => "outside: " + name(e)),
     ],
     small: targets.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => name(e) + " " + px(e)),
     zooms: all.filter((e) => e.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=range])") && font(e) < 16).map(name),

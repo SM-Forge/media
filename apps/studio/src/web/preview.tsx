@@ -29,12 +29,14 @@ import {
 } from "@media/schema";
 import { Player, type PlayerRef } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { CommentMarks, Comments, openComments } from "./comments.js";
 import { FilmChecks } from "./film-checks.js";
 import { Icon } from "./icons.js";
+import { usePhone } from "./phone.js";
+import { PhoneFilm, type Panel } from "./phone-film.js";
 import {
   Scrub,
   SegmentList,
@@ -140,8 +142,9 @@ function Monitor({
   zone,
   comments,
   captions,
+  file = false,
   screen,
-  children,
+  parts,
 }: {
   playback: Playback;
   segments: readonly Segment[];
@@ -149,10 +152,31 @@ function Monitor({
   /** The open ones are marked on the timeline (FR-PL-9). */
   comments: readonly VideoComment[];
   captions?: { on: boolean; toggle: () => void };
+  /** It plays a file, not the scenes. */
+  file?: boolean;
   screen: ReactNode;
-  children: ReactNode;
+  /** What goes beside it, in order; on a phone, each in its sheet. */
+  parts: readonly (readonly [Panel, ReactNode])[];
 }) {
   const [zones, toggleZones] = useRemembered("safe-zones", false);
+  if (usePhone())
+    return (
+      <PhoneFilm
+        playback={playback}
+        segments={segments}
+        marks={comments.map((c) => c.atMs)}
+        zones={{ on: zones, toggle: toggleZones }}
+        captions={captions}
+        nativeFullscreen={file}
+        screen={
+          <>
+            {screen}
+            {zones && <SafeZones zone={zone} />}
+          </>
+        }
+        parts={parts.filter(([, part]) => Boolean(part))}
+      />
+    );
   return (
     <div className="player-wrap">
       <div className="monitor still">
@@ -181,7 +205,11 @@ function Monitor({
           </button>
         </Transport>
       </div>
-      <div>{children}</div>
+      <div>
+        {parts.map(([, part], i) => (
+          <Fragment key={i}>{part}</Fragment>
+        ))}
+      </div>
     </div>
   );
 }
@@ -314,7 +342,7 @@ export function Preview({
     const detach = playback.attach({
       durationMs,
       now: () => (player.getCurrentFrame() * 1000) / FPS,
-      play: () => player.play(),
+      play: (tap) => player.play(tap),
       pause: () => player.pause(),
       seek: (ms) => player.seekTo(frameAt(ms)),
       sound: (volume, muted) => {
@@ -390,31 +418,44 @@ export function Preview({
           style={{ width: "100%", height: "100%" }}
         />
       }
-    >
-      <Comments
-        video={video}
-        step={step}
-        playback={playback}
-        storyboard={storyboard}
-      />
-      {chosen && <SoundList sounds={chosen} playback={playback} />}
-      <Problems error={others.error} />
-      <Scenes playback={playback} storyboard={storyboard} />
-      {composed.noSounds && <p className="muted">{composed.noSounds}</p>}
-      {composed.leftOut.length > 0 && (
-        <p className="muted">
-          The voice is faster than planned: {composed.leftOut.length} of the
-          storyboard’s scenes had no time left, and the ones around them take
-          their place.
-        </p>
-      )}
-      <p className="muted">
-        Caption style:{" "}
-        {CAPTION_STYLE_LABELS[storyboard.captions.style]?.split(":")[0] ??
-          storyboard.captions.style}
-        . This plays in your browser; the MP4 is rendered once you approve.
-      </p>
-    </Monitor>
+      parts={[
+        [
+          "comments",
+          <Comments
+            video={video}
+            step={step}
+            playback={playback}
+            storyboard={storyboard}
+          />,
+        ],
+        ["sounds", chosen && <SoundList sounds={chosen} playback={playback} />],
+        ["sounds", others.error && <Problems error={others.error} />],
+        ["scenes", <Scenes playback={playback} storyboard={storyboard} />],
+        [
+          "sounds",
+          composed.noSounds && <p className="muted">{composed.noSounds}</p>,
+        ],
+        [
+          "scenes",
+          composed.leftOut.length > 0 && (
+            <p className="muted">
+              The voice is faster than planned: {composed.leftOut.length} of the
+              storyboard’s scenes had no time left, and the ones around them
+              take their place.
+            </p>
+          ),
+        ],
+        [
+          "scenes",
+          <p className="muted">
+            Caption style:{" "}
+            {CAPTION_STYLE_LABELS[storyboard.captions.style]?.split(":")[0] ??
+              storyboard.captions.style}
+            . This plays in your browser; the MP4 is rendered once you approve.
+          </p>,
+        ],
+      ]}
+    />
   );
 }
 
@@ -438,6 +479,7 @@ export function FinalVideo({
         .storyboard,
     [input],
   );
+  const phone = usePhone();
   const media = useMedia(playback, final?.durationMs ?? 0);
   const url = useAssetUrl(final?.videoAssetId);
   const download = useQuery({
@@ -457,6 +499,7 @@ export function FinalVideo({
     );
   return (
     <Monitor
+      file
       playback={playback}
       segments={storyboard ? sceneSegments(storyboard) : []}
       comments={openComments(video)}
@@ -467,45 +510,61 @@ export function FinalVideo({
             ref={media}
             playsInline
             preload="metadata"
-            src={url.data}
+            // An iPhone shows a first picture only of a video that starts past 0.
+            src={phone ? `${url.data}#t=0.001` : url.data}
             aria-label="Final video"
             onClick={playback.toggle}
             onError={url.renew}
           />
         )
       }
-    >
-      <Comments
-        video={video}
-        step={step}
-        playback={playback}
-        storyboard={storyboard}
-      />
-      {final.checks && <FilmChecks checks={final.checks} playback={playback} />}
-      <section className="sub">
-        <h3>The file</h3>
-        <Facts
-          rows={[
-            ["Length", `${(final.durationMs / 1000).toFixed(1)} s`],
-            ["Format", "1080×1920, 30 fps, MP4 (H.264)"],
-            [
-              "Loudness",
-              `${final.integratedLufs} LUFS (target ${FINAL_SPEC.integratedLufs} ±${FINAL_SPEC.lufsTolerance})`,
-            ],
-            [
-              "Highest peak",
-              `${final.truePeakDb} dBTP (at most ${FINAL_SPEC.maxTruePeakDb})`,
-            ],
-          ]}
-        />
-        {download.data && (
-          <a className="btn" href={download.data}>
-            <Icon name="download" size={13} />
-            Download the MP4
-          </a>
-        )}
-      </section>
-      {storyboard && <Scenes playback={playback} storyboard={storyboard} />}
-    </Monitor>
+      parts={[
+        [
+          "comments",
+          <Comments
+            video={video}
+            step={step}
+            playback={playback}
+            storyboard={storyboard}
+          />,
+        ],
+        [
+          "checks",
+          final.checks && (
+            <FilmChecks checks={final.checks} playback={playback} />
+          ),
+        ],
+        [
+          "checks",
+          <section className="sub">
+            <h3>The file</h3>
+            <Facts
+              rows={[
+                ["Length", `${(final.durationMs / 1000).toFixed(1)} s`],
+                ["Format", "1080×1920, 30 fps, MP4 (H.264)"],
+                [
+                  "Loudness",
+                  `${final.integratedLufs} LUFS (target ${FINAL_SPEC.integratedLufs} ±${FINAL_SPEC.lufsTolerance})`,
+                ],
+                [
+                  "Highest peak",
+                  `${final.truePeakDb} dBTP (at most ${FINAL_SPEC.maxTruePeakDb})`,
+                ],
+              ]}
+            />
+            {download.data && (
+              <a className="btn" href={download.data}>
+                <Icon name="download" size={13} />
+                Download the MP4
+              </a>
+            )}
+          </section>,
+        ],
+        [
+          "scenes",
+          storyboard && <Scenes playback={playback} storyboard={storyboard} />,
+        ],
+      ]}
+    />
   );
 }
