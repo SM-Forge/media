@@ -26,7 +26,7 @@ const PAGE_SIDE = 1400;
 const CLIP_FRAMES = 6;
 
 /** Lines on every tenth, thicker in the middle. */
-const RULER =
+export const RULER =
   "drawgrid=w=iw/10:h=ih/10:t=1:c=0xff2bd6@0.55,drawgrid=w=iw/2:h=ih/2:t=3:c=0xff2bd6@0.6";
 const fit = (side: number) =>
   `scale=${side}:${side}:force_original_aspect_ratio=decrease`;
@@ -37,6 +37,7 @@ async function pictureOf(
   dir: string,
   exec: Exec,
   studio: JobContext["studio"],
+  side: number,
 ): Promise<VisualPicture> {
   const raw = join(dir, `${name}.raw`);
   await writeFile(raw, await studio.download(await studio.assetUrl(v.assetId)));
@@ -44,8 +45,8 @@ async function pictureOf(
   const step = (v.durationMs ?? 0) / CLIP_FRAMES;
   const filter =
     v.kind === "video"
-      ? `fps=${1000 / step}:round=up,${fit(SIDE / 2)},${RULER},tile=3x${CLIP_FRAMES / 3}`
-      : `${fit(v.kind === "page" ? PAGE_SIDE : SIDE)},${RULER}`;
+      ? `fps=${1000 / step}:round=up,${fit(side / 2)},${RULER},tile=3x${CLIP_FRAMES / 3}`
+      : `${fit(v.kind === "page" ? PAGE_SIDE : side)},${RULER}`;
   await runTool(
     exec,
     "ffmpeg",
@@ -70,6 +71,7 @@ export async function visualPictures(
   { visuals }: Pick<StoryboardInput, "visuals">,
   { exec }: Pick<DrawingTools, "exec">,
   ctx: Pick<JobContext, "workdir" | "studio" | "signal">,
+  side = SIDE,
 ): Promise<VisualPicture[]> {
   const dir = await mkdtemp(join(ctx.workdir, "visuals-"));
   const names = [...visualNames(visuals).keys()];
@@ -78,7 +80,7 @@ export async function visualPictures(
       // A logo is known by its name, and is a drawing no agent can open.
       v.kind === "logo"
         ? undefined
-        : pictureOf(names[i]!, v, dir, exec, ctx.studio).catch(() => {
+        : pictureOf(names[i]!, v, dir, exec, ctx.studio, side).catch(() => {
             ctx.signal.throwIfAborted();
             return undefined;
           }),

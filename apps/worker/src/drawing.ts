@@ -7,6 +7,7 @@ import {
   brandTone,
   DEFAULT_BRAND_KIT,
   drawingRests,
+  guessedWords,
   toneFor,
   type StoryboardVideoProps,
 } from "@media/scenes";
@@ -91,26 +92,6 @@ export interface DrawingTools {
   say?: (report: DrawingReport) => void;
   /** Told once for each storyboard, for the worker's log (V12-52). */
   sum?: (count: DrawingCount) => void;
-}
-
-/** About when each word is spoken, before the voice exists: longer words take longer. */
-export function guessedWords(
-  words: readonly string[],
-  durationMs: number,
-): CaptionWord[] {
-  const weight = (w: string) => w.length + 2;
-  const all = words.reduce((sum, w) => sum + weight(w), 0);
-  let spoken = 0;
-  return words.map((text) => {
-    const startMs = Math.round((spoken / all) * durationMs);
-    spoken += weight(text);
-    return {
-      text,
-      startMs,
-      endMs: Math.round((spoken / all) * durationMs),
-      highlight: false,
-    };
-  });
 }
 
 interface Shot extends DrawingShot {

@@ -852,6 +852,7 @@ Every scene exports:
 | `preview`           | The sound effects (V12-31): AgentRunner chooses the moments, the worker's sound library proposes recordings, AgentRunner chooses among them; 2 runs, 3 when it searches again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The versions to compose, and the placed sounds                                               |
 | `final`             | `@remotion/renderer` renderMedia without sound, in parts, **one tab per browser** (V12-38, below), then the mix of the voice and the preview's effects, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | MP4 asset                                                                                    |
 | `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Zip asset                                                                                    |
+| `thumbnail`         | AgentRunner: three ideas, then the same agent sees them drawn, large and at 120 px, corrects them and chooses one (FR-PL-1). Two runs, a third only for a rule still broken; `redraw` runs no agent. Below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Topic list                                                                                   |
 | `style` (v1.2)      | FFmpeg and whisper.cpp measure each reference video, then AgentRunner writes the rules from the measures and contact sheets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | A style guide, and what each reference measured                                              |
 
@@ -1205,6 +1206,26 @@ when the result comes back, topics seen since the scan started are dropped
 again. The owner's list is the newest finished scan's topics, best first. A
 topic becomes a video as a URL topic (FR-TP-1), or is dismissed, which the
 owner can take back; either way no later scan offers it again.
+
+The thumbnail (V12-100, PRD FR-PL-1, FR-PL-8, ADR-M19): `ThumbnailImage` of
+`packages/scenes` draws an option from twelve layouts (`THUMBNAIL_LAYOUTS`), in
+the look and accent of the video, 1080×1920, as the page and the worker do.
+The agent names pictures and crops; the code turns the names into ids and
+writes the credit of a picture whose licence asks for one. `thumbnailIssues`
+holds the rules of an option: the words fit their places at a size that reads in
+a grid, inside the middle square, with a contrast of 4.5 or more, and each
+number is said in the video. The worker adds the rules of three: other layouts,
+pictures and words, and a choice that has not the layout of the channel's last
+two. It measures the contrast of words on a picture on the drawn image. Taste, a
+cliché, an ending given away and a real child who can be recognised stay with the
+agent, in its prompt and when it looks. Each option goes up as a PNG and a JPEG,
+each under 8 MB. When the usage limit comes in the second run, three options that
+break no rule are kept; otherwise the step waits for the limit.
+Measured on six videos with Claude Opus 5.6 at medium effort, two runs each:
+about 100 to 120 s for a video made alone (the agent 73 and 83 s, the rest is
+drawing); 16,000 to 47,000 new input tokens, 36,000 to 85,000 from the cache and
+3,000 to 9,000 output tokens. Changed words (`redraw`) take 3 to 4 s and no
+agent.
 
 STYLE.md from reference videos (PRD FR-CH-3, FR-CH-5): the owner uploads 3 to
 5 videos in the new-channel wizard or on the channel's page, and asks for a
