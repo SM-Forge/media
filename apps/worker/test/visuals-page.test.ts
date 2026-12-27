@@ -10,7 +10,11 @@ import {
   withChrome,
   type WithPage,
 } from "../src/visuals/browser.js";
-import { clearTheWay, findWords } from "../src/visuals/in-page.js";
+import {
+  clearTheWay,
+  findWords,
+  stillLoading,
+} from "../src/visuals/in-page.js";
 import { onPicture, photographer, SCREEN } from "../src/visuals/page.js";
 
 // V12-22: a source page as a picture, with the place of the quoted words.
@@ -89,6 +93,33 @@ describe("inside the page", () => {
     expect(images.map((i) => i.style.display)).toEqual(["none", "", ""]);
   });
 
+  test("a picture with an empty address goes away, a place without one stays (V12-77)", () => {
+    document.body.innerHTML = '<img id="empty" src=""><img id="place">';
+    for (const image of document.querySelectorAll("img"))
+      Object.defineProperties(image, {
+        complete: { value: true },
+        naturalWidth: { value: 0 },
+        currentSrc: { value: "" },
+      });
+    clearTheWay();
+    expect(
+      [...document.querySelectorAll("img")].map((i) => i.style.display),
+    ).toEqual(["none", ""]);
+  });
+
+  test("only the pictures on the screen are waited for (V12-77)", () => {
+    document.body.innerHTML = "<img><img><img>";
+    const put = (i: number, top: number, complete: boolean) => {
+      const image = document.querySelectorAll("img")[i]!;
+      Object.defineProperty(image, "complete", { value: complete });
+      image.getBoundingClientRect = () => new DOMRect(0, top, 100, 100);
+    };
+    put(0, 10, true);
+    put(1, 10, false);
+    put(2, innerHeight + 10, false);
+    expect(stillLoading()).toBe(1);
+  });
+
   test("a cookie box and a wall go away, the header stays", () => {
     document.body.innerHTML = `
       <header style="position:sticky">The Paper</header>
@@ -139,6 +170,8 @@ describe("a visit", () => {
     text = "A real page. ".repeat(20),
     lines = null as unknown,
     errorText = undefined as string | undefined,
+    /** How many pictures are on their way, look after look. */
+    loading = [] as number[],
   } = {}) => {
     const sent: [string, object | undefined][] = [];
     const withPage: WithPage = async ({ proxy }, use) => {
@@ -161,6 +194,8 @@ describe("a visit", () => {
             return { data: Buffer.from("a picture").toString("base64") };
           if (method === "Runtime.evaluate") {
             const { expression } = params as { expression: string };
+            if (expression.includes("function stillLoading"))
+              return { result: { value: loading.shift() ?? 0 } };
             return {
               result: {
                 value: expression.includes("createTreeWalker") ? lines : text,
@@ -198,6 +233,25 @@ describe("a visit", () => {
     ]);
     const agent = sent.find(([m]) => m === "Emulation.setUserAgentOverride");
     expect(JSON.stringify(agent)).toContain("SM-Forge/media");
+  }, 15_000);
+
+  test("waits for the pictures on the screen, then clears the way once more (V12-77)", async () => {
+    const { sent, withPage } = browser({ loading: [2, 1] });
+    await take(withPage);
+    const asked = sent
+      .filter(([m]) => m === "Runtime.evaluate")
+      .map(
+        ([, p]) =>
+          /function (\w+)/.exec((p as { expression: string }).expression)?.[1],
+      );
+    expect(asked).toEqual([
+      "clearTheWay",
+      "stillLoading",
+      "stillLoading",
+      "stillLoading",
+      "clearTheWay",
+    ]);
+    expect(sent.at(-1)![0]).toBe("Page.captureScreenshot");
   }, 15_000);
 
   test("without the words, the top of the page, with nothing to point at", async () => {
