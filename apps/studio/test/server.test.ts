@@ -4,6 +4,14 @@ import { PassThrough } from "node:stream";
 import { describe, expect, test } from "vitest";
 import { buildServer, type AuthHook } from "../src/index.js";
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 describe("V12-75: Studio server shutdown", () => {
   test("closes unused sockets immediately, including one accepted during preClose", async () => {
     const app = buildServer();
@@ -36,7 +44,7 @@ describe("V12-75: Studio server shutdown", () => {
     const app = buildServer();
     const body = new PassThrough();
     app.get("/stream", async () => body);
-    const draining = Promise.withResolvers<void>();
+    const draining = deferred();
     app.addHook("preClose", async () => draining.resolve());
     const url = await app.listen({ port: 0 });
 
@@ -54,8 +62,8 @@ describe("V12-75: Studio server shutdown", () => {
   });
 
   test("cuts a response still pending at the two-second shutdown deadline", async () => {
-    const entered = Promise.withResolvers<void>();
-    const pending = Promise.withResolvers<void>();
+    const entered = deferred();
+    const pending = deferred();
     const app = buildServer({
       ping: () => {
         entered.resolve();
