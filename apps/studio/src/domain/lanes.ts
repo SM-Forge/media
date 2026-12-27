@@ -7,6 +7,7 @@ export const LANE_OF: Record<JobKind, Lane> = {
   storyboard: "ai",
   drawing: "ai",
   preview: "ai",
+  thumbnail: "ai",
   publish_pack: "ai",
   trend_scan: "ai",
   style: "ai",
@@ -44,6 +45,8 @@ export function barred(
   /** The worker takes drawings; an older one would refuse the job. */
   draws: boolean,
   ahead = false,
+  /** The step is on, and the worker makes thumbnails. */
+  thumbnails = false,
 ): string[] {
   // A voice can start beside pictures, never the reverse. Only one job
   // may use the store, even if a second worker asks.
@@ -71,6 +74,7 @@ export function barred(
         (kind === "pictures" && wait) ||
         (limited && its === "ai") ||
         (kind === "drawing" && !draws) ||
+        (kind === "thumbnail" && !thumbnails) ||
         (active && ONE_PER_CHANNEL.has(kind))
       );
     })

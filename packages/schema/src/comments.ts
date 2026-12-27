@@ -5,6 +5,7 @@ import { StoryboardOutput } from "./plan.js";
 import { PreviewOutput } from "./preview.js";
 import { PublishPackOutput } from "./publish.js";
 import { ResearchBrief } from "./steps.js";
+import { agentIdeas, ThumbnailOutput } from "./thumbnail.js";
 import type { Storyboard } from "./storyboard.js";
 import type { VisualIdea } from "./visuals.js";
 
@@ -68,7 +69,7 @@ const READERS: readonly StepKind[] = [
 /**
  * The steps whose agent gets the open comments: those that decide what the
  * video says, shows and sounds like. The voice and the render have no agent, and the
- * publish pack writes about the video, it does not change it.
+ * publish pack and the thumbnail are about the video, they do not change it.
  */
 export const readsComments = (kind: StepKind): boolean =>
   READERS.includes(kind);
@@ -78,7 +79,7 @@ export const readsComments = (kind: StepKind): boolean =>
  * again (FR-PL-3). The voice and the render have no agent to read it.
  */
 export const hasAgent = (kind: StepKind): boolean =>
-  kind === "publish_pack" || readsComments(kind);
+  kind === "publish_pack" || kind === "thumbnail" || readsComments(kind);
 
 /** `0:07.4` */
 export function timecode(ms: number): string {
@@ -162,6 +163,10 @@ export function agentAnswer(kind: StepKind, output: unknown): unknown {
               ? "silenced by the owner"
               : s.choices[s.chosen]!.title,
         }));
+    }
+    case "thumbnail": {
+      const made = ThumbnailOutput.safeParse(output).data;
+      return made && agentIdeas(made);
     }
     case "publish_pack": {
       const pack = PublishPackOutput.safeParse(output).data;

@@ -690,6 +690,11 @@ Every scene exports:
   | `final`        | `preview`             | plan, script, voice, pictures, sounds heard             |
   | `publish_pack` | `final`               | title, script, sound credits                            |
 
+- **The thumbnail step is prepared, and off (ADR-M19, V12-99).** `THUMBNAIL_STEP`
+  (`packages/schema/src/thumbnail-switch.ts`) turns it on; its contract is
+  `thumbnail.ts` beside it. While it is off, `STEP_KINDS` leaves it out: a
+  `thumbnail` step found in the database goes stale like any other, and is
+  otherwise not started, needed, shown or handed to a worker.
 - **`PipelineService.advance`** goes through the steps in order, and starts each
   one that has all it needs approved, those steps' own needs included: nothing
   starts from a step while an earlier one is made again. The storyboard and the
@@ -1663,6 +1668,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M15 | The preview is a job: the worker places the sound effects, the browser plays them, and the final mixes the same files itself                                                                                                    | Accepted: [0015](adr/0015-sounds-are-placed-at-the-preview.md) (V12-31) |
 | ADR-M16 | Steps depend on what they use: the storyboard and the voice both follow the script, and a new version redoes only the later steps that use what changed                                                                         | Accepted (V12-54, `docs/adr/0016-steps-depend-on-what-they-use.md`)     |
 | ADR-M17 | Lanes: voice, AI and render jobs run side by side, from one queue filtered at the claim                                                                                                                                         | Accepted: [0017](adr/0017-lanes.md) (V12-61)                            |
+| ADR-M19 | The thumbnail is a step that ships in two releases: the first reads it, the second makes it                                                                                                                                     |
 | ADR-M20 | Every platform behind one interface, sending in two halves, tokens sealed, films by link or by the worker                                                                                                                       | Accepted: [0020](adr/0020-platforms-behind-one-interface.md) (V13-1)    |
 
 ## 14. Testing requirements

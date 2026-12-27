@@ -26,6 +26,7 @@ const WORK: Record<AgentWork, readonly [title: string, note: string]> = {
   storyboard: ["Storyboard", "Chooses the scenes, the look and the pictures"],
   drawing: ["Drawings", "Draws a scene: the longest runs of a video"],
   sounds: ["Sounds", "Chooses the moments and what plays there"],
+  thumbnail: ["Thumbnails", "Makes three options and chooses one"],
   publish_pack: [
     "Publish texts",
     "Writes the title, the posts and the hashtags",

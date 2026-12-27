@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { STEP_LABELS } from "@media/schema";
+import { STEP_KINDS, STEP_LABELS } from "@media/schema";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -160,7 +160,7 @@ test("help explains every step and lists the shortcuts", async () => {
   await render(api, "/help");
   const steps = [...document.querySelectorAll(".help-steps li")];
   expect(steps.map((s) => s.querySelector("h3")!.textContent)).toEqual(
-    Object.values(STEP_LABELS),
+    STEP_KINDS.map((kind) => STEP_LABELS[kind]),
   );
   for (const s of steps)
     expect(s.querySelectorAll("p")[1]!.textContent!.length).toBeGreaterThan(10);

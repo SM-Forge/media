@@ -109,6 +109,7 @@ const OUTPUTS: Record<StepKind, unknown> = {
       findings: [{ check: "picture", atMs: 5_000, what: "Nothing moves." }],
     },
   },
+  thumbnail: { type: "title_card" },
   publish_pack: {
     coverTitle: "Stop typing git twice",
     posts: {
@@ -404,6 +405,14 @@ describe("the steps", () => {
       await cleanup();
     }
   }, 30_000);
+
+  test("a thumbnail a later Studio left is not shown, and hides nothing (V12-99)", async () => {
+    at("preview");
+    video.steps.push(step("thumbnail", { status: "waiting_owner" }));
+    await open();
+    await until(() => expect(choices()).toEqual(["Change…", "Approve"]));
+    expect(text()).not.toContain("Thumbnail");
+  });
 
   test("the details, the versions and the mode are in a sheet", async () => {
     at("script", { status: "waiting_owner", version: 2, comment: "Shorter" });

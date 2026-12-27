@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentChoices } from "./agent-choices.js";
+import { AgentChoices, knownChoices } from "./agent-choices.js";
 import { AssetKind, Id, Sha256 } from "./common.js";
 import { FailCause } from "./steps.js";
 
@@ -19,6 +19,7 @@ export const JobKind = z.enum([
   "style",
   "drawing",
   "pictures",
+  "thumbnail",
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -88,9 +89,10 @@ const claimed = {
   /**
    * The model and the effort of each kind of work, as the owner has them now
    * (FR-PL-11). A model this worker does not know is dropped, not refused: a
-   * Studio and a worker are never updated at the same moment.
+   * Studio and a worker are never updated at the same moment. For the same
+   * reason a kind of work only one of them knows changes nothing for the others.
    */
-  agents: AgentChoices.optional().catch(undefined),
+  agents: z.preprocess(knownChoices, AgentChoices).optional().catch(undefined),
 };
 
 export const ClaimedJob = z.union([

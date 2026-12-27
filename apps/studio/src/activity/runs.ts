@@ -1,3 +1,4 @@
+import { isStepOn } from "@media/schema";
 import type {
   ActiveJob,
   JobKind,
@@ -268,6 +269,8 @@ export async function studioStatus(
   // The drawings of a storyboard are one job here: what the longest at work does.
   const shown = new Map<string, (typeof steps)[number]>();
   for (const row of steps) {
+    // A later Studio left it (V12-99): nothing makes it here.
+    if (!isStepOn(row.step.kind)) continue;
     if (row.run?.kind === "pictures") {
       if (!isLost(row.run, now))
         jobs.push({

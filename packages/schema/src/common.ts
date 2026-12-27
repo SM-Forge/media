@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THUMBNAIL_STEP } from "./thumbnail-switch.js";
 
 // Shared vocabulary (PRD §2 glossary, TRD §5–§7). Use these exact terms.
 
@@ -34,19 +35,29 @@ export const CHANNEL_PLATFORMS: readonly Platform[] = Platform.options.filter(
   (p) => p !== "facebook",
 );
 
-/** Pipeline steps in their fixed order (PRD FR-PL-1). */
-export const STEP_KINDS = [
+/** Every kind of step that can be stored, in the pipeline's order. */
+export const ALL_STEP_KINDS = [
   "topic",
   "research",
   "script",
   "storyboard",
   "voice",
   "preview",
+  "thumbnail",
   "final",
   "publish_pack",
 ] as const;
-export const StepKind = z.enum(STEP_KINDS);
+export const StepKind = z.enum(ALL_STEP_KINDS);
 export type StepKind = z.infer<typeof StepKind>;
+
+/**
+ * Pipeline steps in their fixed order (PRD FR-PL-1). A kind left out is read
+ * and kept, but not made, needed, or shown: a later Studio left it there.
+ */
+export const STEP_KINDS: readonly StepKind[] = ALL_STEP_KINDS.filter(
+  (kind) => THUMBNAIL_STEP || kind !== "thumbnail",
+);
+export const isStepOn = (kind: StepKind): boolean => STEP_KINDS.includes(kind);
 
 /** How the owner reads a step's name, in the Studio and in notifications. */
 export const STEP_LABELS: Record<StepKind, string> = {
@@ -56,6 +67,7 @@ export const STEP_LABELS: Record<StepKind, string> = {
   storyboard: "Storyboard",
   voice: "Voice",
   preview: "Preview",
+  thumbnail: "Thumbnail",
   final: "Final render",
   publish_pack: "Publish pack",
 };
@@ -145,6 +157,10 @@ export const ASSET_TTL = {
   frames: "14d",
   final: "60d",
   publish_pack: "60d",
+  /** The images of a thumbnail step's options (V12-99). */
+  thumbnail: "60d",
+  /** The same as JPEG: the lists show the chosen one as long as the video is there. */
+  thumbnail_jpeg: "keep",
 } as const;
 export const AssetKind = z.enum(
   Object.keys(ASSET_TTL) as [
@@ -153,6 +169,10 @@ export const AssetKind = z.enum(
   ],
 );
 export type AssetKind = z.infer<typeof AssetKind>;
+/** Those the database knows. */
+export const ASSET_KINDS: readonly AssetKind[] = AssetKind.options.filter(
+  (kind) => THUMBNAIL_STEP || !kind.startsWith("thumbnail"),
+);
 export const TtlClass = z.enum(["keep", "14d", "60d"]);
 export type TtlClass = z.infer<typeof TtlClass>;
 

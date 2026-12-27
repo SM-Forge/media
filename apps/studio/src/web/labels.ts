@@ -59,6 +59,7 @@ export const STEP_ICONS: Record<StepKind, IconName> = {
   storyboard: "layout",
   voice: "mic",
   preview: "eye",
+  thumbnail: "frame",
   final: "clapper",
   publish_pack: "package",
 };

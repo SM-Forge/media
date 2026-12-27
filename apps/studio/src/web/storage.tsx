@@ -15,6 +15,8 @@ import { PageHead } from "./ui.js";
 const KINDS: Record<AssetKind, string> = {
   final: "Films",
   publish_pack: "Covers and publish packs",
+  thumbnail: "Thumbnails",
+  thumbnail_jpeg: "Thumbnails, copies to keep",
   visual: "Pictures and clips",
   sound: "Sounds of one video",
   voice_take: "Voices",

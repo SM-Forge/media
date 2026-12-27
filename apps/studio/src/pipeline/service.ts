@@ -5,6 +5,7 @@ import {
   commentLine,
   asLibraryConfig,
   hasAgent,
+  isStepOn,
   libraryVoice,
   revisionComment,
   sameSpeaker,
@@ -667,6 +668,10 @@ export class PipelineService {
   private async current(tx: Tx, stepId: string): Promise<StepRow> {
     const row = await findStep(tx, stepId);
     if (!row) throw new NotFoundError(`unknown step ${stepId}`);
+    if (!isStepOn(row.kind))
+      throw new ConflictError(
+        `this version of the Studio has no ${STEP_LABELS[row.kind].toLowerCase()} step`,
+      );
     await this.open(tx, row.videoId);
     const [newest] = await tx
       .select({ version: step.version })
