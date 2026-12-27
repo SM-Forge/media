@@ -53,7 +53,9 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
 
 - The version before works on the new database: every column is new and has a default.
 - #366 or #367 adds Facebook to `CHANNEL_PLATFORMS`, no earlier than the release after
-  this one. A text for Facebook in a publish pack needs the same two steps.
+  this one. A text for Facebook in a publish pack (#367) comes in one step: its key
+  is left out where there is none, so the version before reads every pack but those with
+  one. It shows such a pack as plain data, without its downloads, and loses nothing.
 - **Before going back from a version that posts, stop all posting.** An older one
   would move a video in the calendar without telling YouTube.
 - Without the key, or with another one, the owner signs in again. Nothing else is lost

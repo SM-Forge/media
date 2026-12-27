@@ -514,10 +514,16 @@ owner on 2026-12-25; V12-25 to V12-28).
   the final MP4 on its own, and a zip containing:
   - the cover, 1080×1920: the chosen thumbnail as PNG and JPEG, or a title card
     as PNG for a video without one
-  - post text per platform in `channel.platforms`, within each platform's
-    length limit
+  - post text per platform in `channel.platforms`, and per platform the channel
+    has an account on, within each platform's length limit
   - a hashtag set
   - the CTA keyword, when the script asks for it (FR-SC-5)
+- **FR-PP-2** MUST: show what each platform gets, one below the other. The text for
+  Facebook is written for Facebook: never the Instagram caption again, and without
+  hashtags. The owner can change every text, also after the video is posted; what is
+  online stays as it is, and the page says so. A platform without a text, as in an
+  older pack, gets one from the owner or, when asked, from an agent, which leaves the others
+  word for word. A video that is done stays done.
 
 ### 3.10 Notifications — Release v1
 
@@ -657,6 +663,10 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 - **FR-PO-9** MUST: tell each platform that a video is made with AI, unless the
   channel's setting says otherwise.
 - **FR-PO-10** MUST: keep the story of each post, step by step.
+- **FR-PO-11** MUST: say what stops a platform before its hour: no account, an
+  account that wants a new sign-in or may not post, a film that is too long there, a text
+  that is missing, too long, or holds a character the platform refuses. Each comes with
+  the way to its fix, where there is one. The other platforms go on without it.
 
 ### 3.15 Statistics — Release v1.3
 
