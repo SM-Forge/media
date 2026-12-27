@@ -1,0 +1,14 @@
+/* The phone layout (PRD FR-UI-12). "A phone" is a window under 768 px wide:
+   ../phone.ts says it for the components, and the imports below for every rule
+   in this folder. So a file here holds plain rules without a media query, and
+   nothing in it can change the computer layout.
+
+   frame.css and sheet.css are shared by all pages. Each task that repairs
+   pages has a file of its own; it comes later, so it wins over the shared one. */
+@import "./frame.css" (width < 768px);
+@import "./sheet.css" (width < 768px);
+@import "./video.css" (width < 768px);
+@import "./pack-storyboard.css" (width < 768px);
+@import "./lists.css" (width < 768px);
+@import "./calendar.css" (width < 768px);
+@import "./other-pages.css" (width < 768px);

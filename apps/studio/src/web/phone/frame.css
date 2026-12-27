@@ -1,0 +1,406 @@
+/* The frame on a phone, and the sizes every page shares: targets of 44 px,
+   fields of 16 px, text of 12 px or more. */
+:root {
+  --hit: 44px;
+  /* The phone's own bars: the clock at the top, the line at the bottom. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* The browser's bars come and go: dvh is what is in sight now. */
+html,
+body,
+#root {
+  height: 100dvh;
+}
+/* The two bars and the sheets leave the room themselves. */
+#root {
+  padding-block: 0;
+}
+html {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+a,
+label {
+  touch-action: manipulation;
+}
+/* No keys on a phone, so no hints for them. */
+kbd,
+.card:has(> .shortcut-groups) {
+  display: none;
+}
+
+/* ── The bars ── */
+.app {
+  grid-template-columns: minmax(0, 1fr);
+}
+.phone-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: calc(52px + var(--safe-top));
+  padding: var(--safe-top) 6px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.phone-top:has(> .btn:first-child) {
+  gap: 4px;
+  padding-left: 4px;
+}
+.phone-top > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-top .bell .count {
+  top: 2px;
+  right: 1px;
+}
+.phone-bar {
+  display: flex;
+  flex: none;
+  height: calc(58px + var(--safe-bottom));
+  padding: 0 4px var(--safe-bottom);
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.phone-bar > * {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.phone-bar [aria-current] {
+  color: var(--fg);
+}
+.phone-bar .new {
+  color: var(--fg-2);
+}
+.tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 28px;
+  border-radius: 14px;
+}
+[aria-current] > .tab-icon {
+  background: rgb(var(--ink) / 0.09);
+}
+.new > .tab-icon {
+  background: var(--fg);
+  color: var(--on-fg);
+}
+.tab-icon .count {
+  position: absolute;
+  top: -4px;
+  right: 3px;
+}
+.count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ── The page and its title ── */
+.page {
+  padding: 18px 16px 28px;
+}
+/* The buttons go under the title. */
+.page-head {
+  flex-wrap: wrap;
+  gap: 14px 12px;
+  margin-bottom: 16px;
+}
+.page-head > div:not(.actions, .channel-mark) {
+  flex: 1;
+  min-width: 0;
+}
+.page-head h1 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.page-head > .channel-mark {
+  margin-right: 0;
+}
+.page-head > .actions {
+  flex: 1 0 100%;
+}
+.toolbar {
+  gap: 10px;
+}
+.toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.toolbar :is(label, select, .input) {
+  min-width: 0;
+  max-width: 100%;
+}
+.view {
+  height: auto;
+  min-height: var(--hit);
+  padding: 0 15px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+.search-box {
+  max-width: none;
+  height: 48px;
+  border-radius: 10px;
+}
+
+/* ── Buttons ── */
+.btn,
+.btn.sm {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--hit);
+  padding: 8px 15px;
+  border-radius: 9px;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: normal;
+}
+.btn.sm {
+  padding-inline: 12px;
+  font-size: 14px;
+}
+.btn.icon-only {
+  width: var(--hit);
+  padding: 0;
+}
+.btn.icon-only > .icon {
+  width: 20px;
+  height: 20px;
+}
+.btn:active {
+  opacity: 0.65;
+}
+/* A target of 46 × 44 px around a track of 28 px. */
+.switch {
+  width: 46px;
+  height: var(--hit);
+  border: solid transparent;
+  border-width: 8px 0;
+  border-radius: 14px / 22px;
+  background: rgb(var(--ink) / 0.2) padding-box;
+}
+.switch::after {
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+}
+.switch[aria-checked="true"] {
+  border-color: transparent;
+  background: var(--accent) padding-box;
+}
+.switch[aria-checked="true"]::after {
+  transform: translateX(18px);
+}
+/* A long row scrolls inside itself, never the page. */
+.segmented {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 11px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  position: relative;
+  scrollbar-width: none;
+}
+.segmented button {
+  flex: 1 0 auto;
+  min-width: var(--hit);
+  height: auto;
+  min-height: var(--hit);
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ── Fields ── */
+.input,
+.field > :is(textarea, select),
+.field > input:not([type="color"], [type="file"], [type="range"]) {
+  height: 48px;
+  padding: 0 13px;
+  border-radius: 10px;
+}
+.field > textarea {
+  height: auto;
+  min-height: 74px;
+  padding: 11px 13px;
+  font-family: var(--font);
+  line-height: 1.45;
+}
+/* An iPhone zooms into a field with smaller text and stays there: no page may
+   go below, so this wins over every rule of a page. */
+input:not([type="checkbox"], [type="radio"], [type="range"]),
+select,
+textarea {
+  font-size: 16px !important;
+}
+input:is([type="checkbox"], [type="radio"]) {
+  width: 22px;
+  height: 22px;
+}
+input[type="range"] {
+  height: var(--hit);
+}
+.field > span:first-child {
+  font-size: 14px;
+}
+.field > small,
+.start-choice > small {
+  font-size: 12.5px;
+}
+label.inline {
+  min-height: var(--hit);
+}
+
+/* ── Small parts ── */
+.muted,
+small,
+.mono {
+  font-size: 13px;
+}
+code,
+pre,
+th {
+  font-size: 12.5px;
+}
+.status,
+.chip {
+  height: auto;
+  min-height: 24px;
+  padding-block: 3px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  white-space: normal;
+}
+.status::before {
+  flex: none;
+}
+.card-head {
+  min-height: 48px;
+  padding-left: 14px;
+}
+.card-head h2 {
+  font-size: 15px;
+}
+.event-text small,
+.event time,
+.events h4,
+.worker-state {
+  font-size: 12.5px;
+}
+.event {
+  min-height: var(--hit);
+}
+
+/* ── More ── */
+.more > * + * {
+  margin-top: 12px;
+}
+.more .row {
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.more .row > .icon {
+  color: var(--fg-3);
+}
+.more .row-text b {
+  font-size: 15px;
+}
+.more .row-text small {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.auto-row,
+.setup-widget,
+.more-theme {
+  min-height: 64px;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+.auto-row b,
+.setup-widget b,
+.more-theme b {
+  font-size: 15px;
+  font-weight: 500;
+}
+.auto-row small,
+.setup-widget small {
+  font-size: 13px;
+}
+.more-theme {
+  display: grid;
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.more > .worker-state {
+  justify-content: center;
+  min-height: var(--hit);
+  font-size: 14px;
+}
+.setup-list :is(b, small) {
+  font-size: 14px;
+}
+.setup-list li {
+  min-height: 52px;
+}
+.sample-banner {
+  flex-wrap: wrap;
+}
+.sample-banner p {
+  flex: 1 1 200px;
+}
+
+/* ── Messages: at the top, where they cover no button ── */
+.toasts {
+  inset: calc(var(--safe-top) + 58px) 12px auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: auto;
+}
+body:has(.overlay) .toasts {
+  top: calc(var(--safe-top) + 4px);
+}
+.toast {
+  border-radius: 14px;
+}
+.skip-link:focus {
+  top: calc(var(--safe-top) + 10px);
+}

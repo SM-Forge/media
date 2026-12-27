@@ -4,6 +4,7 @@ import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -12,6 +13,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon, type IconName } from "./icons.js";
 import { useSetup } from "./sample.js";
+import { isPhone, usePhone } from "./phone.js";
 import { Modal, useUi } from "./ui.js";
 
 // PRD FR-UI-7: the first visit, the tour, what is left to set up, and the
@@ -357,6 +359,7 @@ export function Welcome({
   const navigate = useNavigate();
   const { data: setup } = useSetup();
   const { add } = useSample();
+  const phone = usePhone();
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState<Start>();
   const starts = (Object.keys(STARTS) as Start[]).filter(
@@ -437,8 +440,9 @@ export function Welcome({
             </span>
             <h2 id="welcome">You are ready</h2>
             <p>
-              “Finish the setup”, at the bottom of the menu, keeps track of what
-              is left. Help explains every step, and shows this again.
+              “Finish the setup”,{" "}
+              {phone ? "under More" : "at the bottom of the menu"}, keeps track
+              of what is left. Help explains every step, and shows this again.
             </p>
           </div>
         )}
@@ -584,6 +588,63 @@ const TOUR: readonly Stop[] = [
   },
 ];
 
+/** A phone has a bar at the bottom, and the rest is on the page More. */
+const under = (to: (typeof PAGE_STOPS)[number][0]): Stop => {
+  const [, title, text] = PAGE_STOPS.find(([page]) => page === to)!;
+  return { to: "/more", at: `.more a[href="${to}"]`, title, text };
+};
+const inBar = (to: (typeof PAGE_STOPS)[number][0]): Stop => ({
+  ...under(to),
+  to,
+  at: `.phone-bar a[href="${to}"]`,
+});
+const PHONE_TOUR: readonly Stop[] = [
+  inBar("/inbox"),
+  inBar("/videos"),
+  {
+    at: ".phone-bar .new",
+    title: "New video",
+    text: "Give a topic, and say when to make it.",
+  },
+  {
+    ...inBar("/calendar"),
+    text: "Plan a finished video on a day. You post it yourself: the files and texts are there, and a reminder comes in time.",
+  },
+  {
+    at: ".phone-top .bell",
+    title: "Notifications",
+    text: "What you may have missed: a step that waits, a failure, a post that is due.",
+  },
+  {
+    to: "/more",
+    at: '.phone-bar a[href="/more"]',
+    title: "More",
+    text: "The other pages, and what applies to the whole Studio.",
+  },
+  {
+    to: "/more",
+    at: ".more-search",
+    title: "Search",
+    text: "Finds videos, scripts and topics, and runs any action.",
+  },
+  under("/topics"),
+  under("/voices"),
+  under("/avatars"),
+  under("/channels"),
+  {
+    to: "/more",
+    at: ".more .auto-row",
+    title: "Global auto",
+    text: "Off, each step waits or passes as you set it. On, every step passes on its own, up to the finished video.",
+  },
+  {
+    to: "/more",
+    at: '.more a[href="/help"]',
+    title: "Help",
+    text: "What each step does, the words, and this tour again.",
+  },
+];
+
 /** Where the stop is on the screen; nothing on a screen without the menu. */
 function placeOf(at: string): CSSProperties | undefined {
   const target = document.querySelector(at);
@@ -593,38 +654,50 @@ function placeOf(at: string): CSSProperties | undefined {
   const r = target.getBoundingClientRect();
   const beside = r.right + 350 < window.innerWidth;
   const px = (n: number) => `${Math.round(n)}px`;
+  // On a phone the words go across the screen, on the side with more room.
+  const above = isPhone() && r.top > window.innerHeight / 2;
   return {
     "--x": px(r.left - 4),
     "--y": px(r.top - 4),
     "--w": px(r.width + 8),
     "--h": px(r.height + 8),
     "--pop-x": px(beside ? r.right + 16 : Math.max(12, r.right - 320)),
-    "--pop-y": px(
-      beside
-        ? Math.min(
-            Math.max(12, r.top - 6),
-            Math.max(12, window.innerHeight - 220),
-          )
-        : r.bottom + 14,
-    ),
+    "--pop-y": above
+      ? "auto"
+      : px(
+          beside
+            ? Math.min(
+                Math.max(12, r.top - 6),
+                Math.max(12, window.innerHeight - 220),
+              )
+            : r.bottom + 14,
+        ),
+    "--pop-bottom": above ? px(window.innerHeight - r.top + 14) : "auto",
   } as CSSProperties;
 }
 
 export function Tour({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const stops = usePhone() ? PHONE_TOUR : TOUR;
   const [at, setAt] = useState(0);
-  const [place, setPlace] = useState(() => placeOf(TOUR[0]!.at));
-  const stop = TOUR[at]!;
-  const last = at === TOUR.length - 1;
+  const asked = useRef(0);
+  const [place, setPlace] = useState(() => placeOf(stops[0]!.at));
+  const stop = stops[at]!;
+  const last = at === stops.length - 1;
   const go = useCallback(
     (to: number) => {
-      const next = TOUR[to];
+      const next = stops[to];
       if (!next) return;
-      if (next.to) void navigate({ to: next.to });
       setAt(to);
       setPlace(placeOf(next.at));
+      asked.current = to;
+      // What it points at can be on the page it opens.
+      if (next.to)
+        void navigate({ to: next.to }).then(() => {
+          if (asked.current === to) setPlace(placeOf(next.at));
+        });
     },
-    [navigate],
+    [navigate, stops],
   );
   useEffect(() => void navigate({ to: PAGE_STOPS[0][0] }), [navigate]);
   useEffect(() => {
@@ -632,21 +705,21 @@ export function Tour({ onClose }: { onClose: () => void }) {
       if (e.key === "ArrowRight") go(at + 1);
       if (e.key === "ArrowLeft") go(at - 1);
     };
-    const onResize = () => setPlace(placeOf(TOUR[at]!.at));
+    const onResize = () => setPlace(placeOf(stops[at]!.at));
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
     };
-  }, [at, go]);
+  }, [at, go, stops]);
   return (
     <div className={place ? "tour" : "tour nowhere"} style={place}>
       {place && <div className="tour-hole" />}
       <Modal labelledBy="tour" className="tour-pop" onClose={onClose}>
         <div aria-live="polite">
           <small className="mono">
-            {at + 1} / {TOUR.length}
+            {at + 1} / {stops.length}
           </small>
           <h2 id="tour">{stop.title}</h2>
           <p>{stop.text}</p>

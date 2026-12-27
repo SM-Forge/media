@@ -5,6 +5,7 @@ import { App } from "./app.js";
 import { loadSceneFonts } from "./fonts.js";
 import { startTheme } from "./theme.js";
 import "./styles.css";
+import "./phone/index.css";
 
 startTheme();
 loadSceneFonts();
