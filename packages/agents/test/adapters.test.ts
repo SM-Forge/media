@@ -2,13 +2,14 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   ClaudeCliRunner,
   CodexCliRunner,
   claudeActivity,
   cliEnv,
   codexActivity,
+  runWithFallback,
   type AgentActivity,
   type AgentTask,
 } from "../src/index.js";
@@ -275,16 +276,112 @@ describe("usage limits (recorded formats, reconstructed)", () => {
       resetsAt: "2026-12-24T16:00:00.000Z",
     });
   });
-  test("claude: session limit without a parsable time", async () => {
+  test("claude: session limit with a local clock in a named zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-27T11:00:00Z"));
+    try {
+      const result = await new ClaudeCliRunner(
+        replay("claude/usage-limit-session.json"),
+      ).run(task());
+      expect(result).toEqual({
+        ok: false,
+        reason: "usage_limit",
+        agent: "claude-cli",
+        resetsAt: "2026-12-27T14:00:00.000Z",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  test("claude: the last rejected window beats the allowed window and text", async () => {
     const result = await new ClaudeCliRunner(
-      replay("claude/usage-limit-session.json"),
+      replay("claude/usage-limit-stream.json"),
     ).run(task());
     expect(result).toEqual({
       ok: false,
       reason: "usage_limit",
       agent: "claude-cli",
+      resetsAt: new Date(1798531200 * 1000).toISOString(),
     });
   });
+  test("claude: a terminal API rate-limit error can use the event without reset text", async () => {
+    const f = fixture("claude/usage-limit-stream.json");
+    const stdout = f.stdout.replace(
+      "You've hit your weekly limit · resets Dec 29 at 8am (Europe/Paris)",
+      "Request refused",
+    );
+    const result = await new ClaudeCliRunner(replay({ ...f, stdout })).run(
+      task(),
+    );
+    expect(result).toMatchObject({
+      reason: "usage_limit",
+      resetsAt: new Date(1798531200 * 1000).toISOString(),
+    });
+  });
+  test.each(["missing", "invalid", "allowed"] as const)(
+    "claude: a %s rejected reset leaves the weekly date to text and fallback",
+    async (variant) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-26T11:00:00Z"));
+      try {
+        const f = fixture("claude/usage-limit-stream.json");
+        const [earlier, stopped, allowed, terminal] = f.stdout.split("\n");
+        const changed = stopped!
+          .replace("1798531200", '"invalid"')
+          .replace(
+            '"rejected"',
+            variant === "allowed" ? '"allowed"' : '"rejected"',
+          );
+        const stdout =
+          variant === "missing"
+            ? [allowed, terminal].join("\n")
+            : [
+                variant === "invalid" ? earlier : "",
+                changed,
+                allowed,
+                terminal,
+              ].join("\n");
+        const claude = new ClaudeCliRunner(replay({ ...f, stdout }));
+        const result = await runWithFallback(
+          ["claude-cli"],
+          { "claude-cli": claude },
+          task(),
+        );
+        expect(result).toEqual({
+          ok: false,
+          reason: "usage_limit",
+          agent: "claude-cli",
+          resetsAt: "2026-12-29T07:00:00.000Z",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+  test.each([
+    ["success", true, undefined],
+    ["bad-model", false, "error"],
+  ] as const)(
+    "claude: a rejection event and assistant prose cannot change a %s run",
+    async (name, ok, reason) => {
+      const f = fixture(`claude/${name}.json`);
+      const rejected = fixture("claude/usage-limit-stream.json").stdout.split(
+        "\n",
+      )[1];
+      const assistant = JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [{ text: "Weekly limit reached · resets 9:40pm" }],
+        },
+      });
+      const stdout = [rejected, assistant, f.stdout].join("\n");
+      const result = await new ClaudeCliRunner(replay({ ...f, stdout })).run(
+        task(),
+      );
+      expect(result.ok).toBe(ok);
+      if (!result.ok) expect(result.reason).toBe(reason);
+    },
+  );
   test("codex: relative reset time", async () => {
     const before = Date.now();
     const result = await new CodexCliRunner(

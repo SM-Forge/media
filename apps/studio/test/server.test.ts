@@ -1,5 +1,88 @@
+import { once } from "node:events";
+import { connect, type AddressInfo } from "node:net";
+import { PassThrough } from "node:stream";
 import { describe, expect, test } from "vitest";
 import { buildServer, type AuthHook } from "../src/index.js";
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("V12-75: Studio server shutdown", () => {
+  test("closes unused sockets immediately, including one accepted during preClose", async () => {
+    const app = buildServer();
+    const openSocket = () => {
+      const socket = connect(address.port, address.address);
+      socket.setTimeout(1_500, () => socket.destroy());
+      return socket;
+    };
+    let lateClosed: ReturnType<typeof once> | undefined;
+    app.addHook("preClose", async () => {
+      const late = openSocket();
+      lateClosed = once(late, "close");
+      await once(app.server, "connection");
+    });
+    await app.listen({ port: 0 });
+    const address = app.server.address() as AddressInfo;
+    const accepted = once(app.server, "connection");
+    const earlyClosed = once(openSocket(), "close");
+    await accepted;
+
+    const started = performance.now();
+    await app.close();
+    await earlyClosed;
+    expect(lateClosed).toBeDefined();
+    await lateClosed;
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  test("lets an in-flight response finish and closes its keep-alive socket", async () => {
+    const app = buildServer();
+    const body = new PassThrough();
+    app.get("/stream", async () => body);
+    const draining = deferred();
+    app.addHook("preClose", async () => draining.resolve());
+    const url = await app.listen({ port: 0 });
+
+    body.write("first ");
+    const response = await fetch(`${url}/stream`);
+    const closed = app.close();
+    await draining.promise;
+    body.end("last");
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("first last");
+    const started = performance.now();
+    await closed;
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  test("cuts a response still pending at the two-second shutdown deadline", async () => {
+    const entered = deferred();
+    const pending = deferred();
+    const app = buildServer({
+      ping: () => {
+        entered.resolve();
+        return pending.promise;
+      },
+    });
+    const url = await app.listen({ port: 0 });
+    const interrupted = expect(fetch(`${url}/ready`)).rejects.toThrow();
+    await entered.promise;
+
+    const started = performance.now();
+    await app.close();
+    const elapsed = performance.now() - started;
+    await interrupted;
+    pending.resolve();
+    expect(elapsed).toBeGreaterThanOrEqual(1_900);
+    expect(elapsed).toBeLessThan(3_500);
+  });
+});
 
 describe("probes", () => {
   test("/health answers without a database", async () => {
