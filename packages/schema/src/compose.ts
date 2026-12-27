@@ -51,14 +51,18 @@ export interface SafeZone {
 }
 
 /**
- * TRD §8 ⏳: per-platform margins are to be measured from each platform's
- * current UI during v1. Until then every platform gets the same
- * conservative margins, those the scene stage already keeps clear.
+ * TRD §8: the sides of Instagram and YouTube Shorts are measured (2026-12-27,
+ * iPhone, 402 × 874 points). On the left the app cuts the video off, by 97 px
+ * and 45 px; on the right its buttons cover 190 px and 156 px. TikTok is not
+ * measured. Top and bottom stay as they were for every platform: the apps cover
+ * less, at most 216 px and 377 px, but the captions are good at this height,
+ * and the rest is room for the row of buttons Instagram adds to some posts
+ * (476 px).
  */
 export const SAFE_ZONES: Record<Platform, SafeZone> = {
-  instagram: { top: 260, bottom: 420, left: 90, right: 150 },
+  instagram: { top: 260, bottom: 420, left: 120, right: 195 },
   tiktok: { top: 260, bottom: 420, left: 90, right: 150 },
-  youtube_shorts: { top: 260, bottom: 420, left: 90, right: 150 },
+  youtube_shorts: { top: 260, bottom: 420, left: 90, right: 160 },
 };
 
 const ALL_PLATFORMS = Object.keys(SAFE_ZONES) as Platform[];

@@ -7,6 +7,7 @@ import {
 import { useMemo } from "react";
 import { useVideoConfig } from "remotion";
 import { fade, useBrand } from "./brand.js";
+import { CAPTION_ROOM, fittingSize, textEm } from "./caption-fit.js";
 import { useLook } from "./look.js";
 import { back, lerp, useT } from "./time.js";
 
@@ -15,6 +16,11 @@ import { back, lerp, useT } from "./time.js";
 
 const MAX_WORDS = 4;
 const MAX_CHARS = 20;
+/** Round each word, on each side, and between the letters. */
+const GAP_EM = 0.05;
+const PAD_EM = 0.17;
+const WORD_EM = 2 * (GAP_EM + PAD_EM);
+const TIGHT_EM = 0.035;
 const PHRASE_END = /[.,?!:;…]["»”’)]*$/;
 /** A lone word this short joins the group before it. */
 const ORPHAN = 7;
@@ -110,14 +116,23 @@ export function LookCaptions({
     )
   )
     return null;
-  // Centred like the scenes, so both sides keep the larger margin.
-  const side = Math.max(zone.left, zone.right - 30);
-  const room = width - 2 * side;
   const chars = group.reduce((n, w) => n + w.text.length, 0);
-  const size = Math.max(
+  const asked = Math.max(
     46,
-    Math.min(76, Math.floor(room / (chars * 0.59 + group.length * 0.48))),
+    Math.min(
+      76,
+      Math.floor(CAPTION_ROOM / (chars * 0.59 + group.length * 0.48)),
+    ),
   );
+  // Centred like the scenes, so both sides keep the larger margin.
+  const room = width - 2 * Math.max(zone.left, zone.right);
+  const size = fittingSize(
+    asked,
+    group.reduce((em, w) => em + textEm(w.text) + WORD_EM, 0) -
+      chars * TIGHT_EM,
+    room,
+  );
+  const side = (width - CAPTION_ROOM) / 2;
   const pill = captionStyle(style).highlight !== "colour";
   const p = look.sober ? 1 : back(t, group[0]!.startMs / 1000 - 0.03, 0.2);
   return (
@@ -135,7 +150,7 @@ export function LookCaptions({
         fontFamily: b.font,
         fontWeight: 850,
         fontSize: size,
-        letterSpacing: "-0.035em",
+        letterSpacing: `-${TIGHT_EM}em`,
         lineHeight: 1.18,
       }}
     >
@@ -149,8 +164,8 @@ export function LookCaptions({
             aria-current={on ? "true" : undefined}
             style={{
               display: "inline-block",
-              margin: "0 0.05em",
-              padding: "0 0.17em",
+              margin: `0 ${GAP_EM}em`,
+              padding: `0 ${PAD_EM}em`,
               borderRadius: "0.22em",
               background: on && pill ? look.accent : "transparent",
               color: on

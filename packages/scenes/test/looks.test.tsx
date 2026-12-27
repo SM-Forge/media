@@ -4,6 +4,7 @@ import {
   type CaptionWord,
   type Storyboard,
   type Visual,
+  safeZoneFor,
 } from "@media/schema";
 import { Thumbnail } from "@remotion/player";
 import { act } from "react";
@@ -344,7 +345,7 @@ describe("a video with a look", () => {
             storyboard,
             brandKit: DEFAULT_BRAND_KIT,
             audioSrc: null,
-            zone: { top: 260, bottom: 420, left: 90, right: 150 },
+            zone: safeZoneFor([]),
             visuals: [{ ...PHOTO, url: "https://files.test/tank.jpg" }],
           }}
         />,
@@ -364,6 +365,22 @@ describe("a video with a look", () => {
     expect(
       el.querySelector('[data-caption-style="look"]')?.textContent,
     ).toContain("Then");
+  });
+  test("only a caption too wide for the platforms' buttons shrinks (V12-96)", async () => {
+    const said = async (text: string) => {
+      const el = await show(
+        video({ captions: { style: "pop", words: say(text) } }),
+        1,
+      );
+      const box = el.querySelector<HTMLElement>('[data-caption-style="look"]')!;
+      return [box.style.fontSize, box.style.left, box.style.right];
+    };
+    expect(await said("Then the tank")).toEqual(["76px", "120px", "120px"]);
+    expect(await said("Everything changes today.")).toEqual([
+      "51px",
+      "120px",
+      "120px",
+    ]);
   });
   test("what is in the scene lands on its word", async () => {
     // "burst" is said at 900 ms.

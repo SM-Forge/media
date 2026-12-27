@@ -1498,7 +1498,12 @@ function Output({
     case "final":
       return (
         <Suspense fallback={loading}>
-          <FinalVideo video={video} step={step} playback={playback} />
+          <FinalVideo
+            video={video}
+            step={step}
+            channel={channel}
+            playback={playback}
+          />
         </Suspense>
       );
     case "publish_pack":

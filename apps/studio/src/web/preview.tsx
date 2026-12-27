@@ -20,16 +20,23 @@ import {
   type Channel,
   type Composition,
   type HeardSound,
+  type Platform,
   type SafeZone,
   type Step,
   type Storyboard,
-  type VideoComment,
   type VideoDetail,
   type Visual,
 } from "@media/schema";
 import { Player, type PlayerRef } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { CommentMarks, Comments, openComments } from "./comments.js";
@@ -37,6 +44,7 @@ import { FilmChecks } from "./film-checks.js";
 import { Icon } from "./icons.js";
 import { usePhone } from "./phone.js";
 import { PhoneFilm, type Panel } from "./phone-film.js";
+import { OverFilmControl, OverFilmLayer, useOverFilm } from "./platform-ui.js";
 import {
   Scrub,
   SegmentList,
@@ -99,6 +107,7 @@ export function composeFor(
   };
 }
 
+const NO_PLATFORMS: Platform[] = [];
 const NO_VISUALS: Visual[] = [];
 const NO_EFFECTS: HeardSound[] = [];
 /** The voice, and the sounds that are loaded ahead or still ring (FR-SD-3). */
@@ -120,37 +129,23 @@ const sceneSegments = (sb: Storyboard): Segment[] =>
     label: sceneName(s.scene),
   }));
 
-/** What the platforms' own buttons and texts cover (TRD §8). */
-function SafeZones({ zone }: { zone: SafeZone }) {
-  const inset = (["top", "right", "bottom", "left"] as const)
-    .map((side) => {
-      const of = side === "top" || side === "bottom" ? 1920 : 1080;
-      return `${(zone[side] / of) * 100}%`;
-    })
-    .join(" ");
-  return (
-    <div className="safe-zones" style={{ inset }}>
-      <span>Safe on every platform</span>
-    </div>
-  );
-}
-
 /** The screen, its timeline and its controls, with what goes beside them. */
 function Monitor({
+  video,
+  channel,
   playback,
   segments,
   zone,
-  comments,
   captions,
   file = false,
   screen,
   parts,
 }: {
+  video: VideoDetail;
+  channel: Channel | undefined;
   playback: Playback;
   segments: readonly Segment[];
   zone: SafeZone;
-  /** The open ones are marked on the timeline (FR-PL-9). */
-  comments: readonly VideoComment[];
   captions?: { on: boolean; toggle: () => void };
   /** It plays a file, not the scenes. */
   file?: boolean;
@@ -158,31 +153,46 @@ function Monitor({
   /** What goes beside it, in order; on a phone, each in its sheet. */
   parts: readonly (readonly [Panel, ReactNode])[];
 }) {
-  const [zones, toggleZones] = useRemembered("safe-zones", false);
+  const over = useOverFilm(channel?.platforms ?? NO_PLATFORMS);
+  // The open ones are marked on the timeline (FR-PL-9).
+  const comments = openComments(video);
+  const frame = useRef<HTMLDivElement>(null);
+  // What lies over the film goes with it into full screen; the film alone would leave it behind.
+  const fullscreen = () => {
+    if (over.shown && frame.current?.requestFullscreen)
+      frame.current.requestFullscreen().catch(playback.fullscreen);
+    else playback.fullscreen();
+  };
+  const film = (
+    <>
+      {screen}
+      <OverFilmLayer
+        shown={over.shown}
+        zone={zone}
+        account={channel?.name ?? ""}
+        video={video}
+      />
+    </>
+  );
   if (usePhone())
     return (
       <PhoneFilm
         playback={playback}
         segments={segments}
         marks={comments.map((c) => c.atMs)}
-        zones={{ on: zones, toggle: toggleZones }}
+        over={over}
         captions={captions}
-        nativeFullscreen={file}
-        screen={
-          <>
-            {screen}
-            {zones && <SafeZones zone={zone} />}
-          </>
-        }
+        // The phone's own full screen has the file alone.
+        nativeFullscreen={file && !over.shown}
+        screen={film}
         parts={parts.filter(([, part]) => Boolean(part))}
       />
     );
   return (
     <div className="player-wrap">
       <div className="monitor still">
-        <div className="screen">
-          {screen}
-          {zones && <SafeZones zone={zone} />}
+        <div ref={frame} className="screen">
+          {film}
         </div>
         <div className="timeline">
           <Scrub playback={playback} segments={segments} />
@@ -190,19 +200,10 @@ function Monitor({
         </div>
         <Transport
           playback={playback}
-          fullscreen
+          fullscreen={fullscreen}
           {...(captions ? { captions } : {})}
         >
-          <button
-            type="button"
-            className="btn ghost sm icon-only"
-            aria-label="Safe zones"
-            aria-pressed={zones}
-            title="Safe zones: what stays clear of the platforms' buttons"
-            onClick={toggleZones}
-          >
-            <Icon name="frame" size={14} />
-          </button>
+          <OverFilmControl over={over} />
         </Transport>
       </div>
       <div>
@@ -397,10 +398,11 @@ export function Preview({
   const { storyboard } = composed;
   return (
     <Monitor
+      video={video}
+      channel={channel}
       playback={playback}
       segments={sceneSegments(storyboard)}
       zone={zone}
-      comments={openComments(video)}
       captions={{ on: captions, toggle: toggleCaptions }}
       screen={
         <Player
@@ -463,10 +465,12 @@ export function Preview({
 export function FinalVideo({
   video,
   step,
+  channel,
   playback,
 }: {
   video: VideoDetail;
   step: Step;
+  channel: Channel | undefined;
   playback: Playback;
 }) {
   const api = useApi();
@@ -500,9 +504,10 @@ export function FinalVideo({
   return (
     <Monitor
       file
+      video={video}
+      channel={channel}
       playback={playback}
       segments={storyboard ? sceneSegments(storyboard) : []}
-      comments={openComments(video)}
       zone={input?.zone ?? { top: 0, right: 0, bottom: 0, left: 0 }}
       screen={
         url.data && (

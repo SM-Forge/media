@@ -227,7 +227,13 @@ describe("captions and safe zones (FR-RD-3, TRD §8)", () => {
   });
   test("the safe zone is the intersection of the channel's platforms", () => {
     const zone = safeZoneFor(["tiktok", "instagram"]);
-    expect(zone).toEqual({ top: 260, bottom: 420, left: 90, right: 150 });
+    expect(zone).toEqual({ top: 260, bottom: 420, left: 120, right: 195 });
+    expect(safeZoneFor(["tiktok", "youtube_shorts"])).toEqual({
+      top: 260,
+      bottom: 420,
+      left: 90,
+      right: 160,
+    });
     expect(safeZoneFor([])).toEqual(zone);
     for (const z of Object.values(SAFE_ZONES))
       expect(z.top + z.bottom).toBeLessThan(1920 / 2);
