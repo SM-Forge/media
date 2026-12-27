@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Platform } from "./common.js";
-import { POST_LIMITS } from "./publish.js";
+import { POST_LIMITS, type PostText } from "./publish.js";
 
 // Posting by the Studio itself (PRD FR-PO-*, ADR-M20): what each platform can
 // do, the settings of a channel, and the state and the story of one post.
@@ -32,6 +32,8 @@ export interface PlatformCan {
 /**
  * From the official documents, 2026-12-27 (#365), except the longest films of
  * Instagram and YouTube: #373 checks those. #374 tests all on real accounts.
+ * Facebook's 90 seconds: "Reels Publishing API", developers.facebook.com
+ * /docs/video-api/guides/reels-publishing. The texts: see `POST_LIMITS`.
  */
 export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   instagram: {
@@ -50,7 +52,7 @@ export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
     cover: true,
     maxSeconds: 90,
     postsPerDay: 30,
-    texts: { text: null },
+    texts: POST_LIMITS.facebook,
     maxHashtags: null,
     refuses: "",
   },
@@ -141,6 +143,54 @@ export interface PostStoryLine {
   problem?: PlatformProblem;
 }
 
+/**
+ * What stops a video on one platform, known before its hour (FR-PO-11). The
+ * other platforms go on without it.
+ */
+export type Obstacle =
+  | { type: "account"; state: "off" | "sign_in" | "refused" }
+  /** Nothing helps but another film: the platform is left out. */
+  | { type: "film"; seconds: number; max: number }
+  | { type: "no_text" }
+  | { type: "too_long"; field: string; over: number }
+  | { type: "refused_characters"; field: string };
+
+/**
+ * Everything that stops this platform now, in the order to solve it.
+ * `account`: undefined when accounts cannot be connected at all, so that the
+ * owner posts by hand and misses none.
+ */
+export function obstacles(
+  platform: PostingPlatform,
+  {
+    account,
+    durationMs,
+    texts,
+  }: {
+    account: AccountState | "ending" | "off" | undefined;
+    /** Null: not known yet. */
+    durationMs: number | null;
+    /** All the texts of the pack, or only those of this platform. */
+    texts: readonly Pick<PostText, "platform" | "field" | "limit" | "file">[];
+  },
+): Obstacle[] {
+  const found: Obstacle[] = [];
+  if (account === "off" || account === "sign_in" || account === "refused")
+    found.push({ type: "account", state: account });
+  const { maxSeconds: max, refuses } = PLATFORM_CAN[platform];
+  if (durationMs !== null && durationMs > max * 1000)
+    found.push({ type: "film", seconds: durationMs / 1000, max });
+  const own = texts.filter((t) => t.platform === platform);
+  if (own.length === 0) found.push({ type: "no_text" });
+  for (const { field, limit, file } of own) {
+    if (limit !== null && file.text.length > limit)
+      found.push({ type: "too_long", field, over: file.text.length - limit });
+    if ([...refuses].some((c) => file.text.includes(c)))
+      found.push({ type: "refused_characters", field });
+  }
+  return found;
+}
+
 /** An account the owner connected; without one there is no row. */
 export type AccountState =
   /** In use. That its access ends soon is read from `ends_at`. */
@@ -216,6 +266,8 @@ export type PostNumbers = z.infer<typeof PostNumbers>;
 /** Public projection only. Neither sign-in answers nor platform URLs belong here. */
 export const ChannelAccounts = z.object({
   available: z.boolean(),
+  /** The channel's setting: its posts say that they are made with AI (FR-PO-9). */
+  aiLabel: z.boolean(),
   accounts: z.array(
     z.object({
       platform: PostingPlatform,
@@ -250,6 +302,7 @@ export const AccountAction = z.discriminatedUnion("action", [
     action: z.literal("picture"),
     assetId: z.uuid().nullable(),
   }),
+  z.strictObject({ action: z.literal("ai_label"), on: z.boolean() }),
 ]);
 export type AccountAction = z.infer<typeof AccountAction>;
 

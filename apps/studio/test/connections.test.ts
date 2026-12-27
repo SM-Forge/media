@@ -4,7 +4,14 @@ import { eq } from "drizzle-orm";
 import { buildServer } from "../src/api/server.js";
 import { ChannelDeletion } from "../src/channels/delete.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { account, asset, channel, post, video } from "../src/db/schema.js";
+import {
+  account,
+  asset,
+  channel,
+  channelPosting,
+  post,
+  video,
+} from "../src/db/schema.js";
 import { Connections } from "../src/posting/connections.js";
 import { simulatedPlatforms } from "../src/posting/simulated.js";
 import { Vault } from "../src/posting/vault.js";
@@ -254,4 +261,22 @@ test("take back an early upload before removing access, keep it on uncertain ans
   await remove();
   expect((await part.look(who, started)).state).toBe("gone");
   expect((await service.list(id)).accounts).toHaveLength(0);
+});
+
+test("the AI label is on by default, can go off for a channel, and touches no other setting (FR-PO-9)", async () => {
+  const id = await make("ai-label");
+  expect((await service.list(id)).aiLabel).toBe(true);
+  expect(
+    (await service.change(id, { action: "ai_label", on: false })).aiLabel,
+  ).toBe(false);
+  await db()
+    .update(channelPosting)
+    .set({ lateHours: 6 })
+    .where(eq(channelPosting.channelId, id));
+  await service.change(id, { action: "ai_label", on: true });
+  const [row] = await db()
+    .select()
+    .from(channelPosting)
+    .where(eq(channelPosting.channelId, id));
+  expect(row).toMatchObject({ aiLabel: true, lateHours: 6, before: "yes" });
 });

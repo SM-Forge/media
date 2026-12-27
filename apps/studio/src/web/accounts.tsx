@@ -111,7 +111,7 @@ export function AccountsPanel({
     ) : (
       <p role="status">Loading accounts…</p>
     );
-  const { available, accounts } = list.data;
+  const { available, accounts, aiLabel } = list.data;
   const busy = change.isPending || locked;
   const picture = (assetId: string | null) =>
     change.mutate({ action: "picture", assetId });
@@ -198,6 +198,33 @@ export function AccountsPanel({
             <span className="muted">Post by hand</span>
           </div>
         </div>
+      )}
+      {!compact && (
+        <section className="card" aria-label="AI label">
+          <div className="card-head">
+            <h2>AI label</h2>
+          </div>
+          <div className="setting">
+            <div>
+              <b>Say that it is made with AI</b>
+              <small>
+                On Instagram, Facebook and YouTube, with every video the Studio
+                posts. On TikTok you say it yourself.
+              </small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              className="switch"
+              aria-label="Say that it is made with AI"
+              aria-checked={aiLabel}
+              disabled={busy}
+              onClick={() =>
+                change.mutate({ action: "ai_label", on: !aiLabel })
+              }
+            />
+          </div>
+        </section>
       )}
       {!compact && (
         <section className="card">

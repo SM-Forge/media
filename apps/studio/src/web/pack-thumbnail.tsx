@@ -1,7 +1,7 @@
 import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
-  type PackPlatform,
+  type Platform,
   type PublishPackOutput,
   type VideoDetail,
 } from "@media/schema";
@@ -14,8 +14,9 @@ import { useThumbnailOpen } from "./thumbnail-open.js";
 // The chosen thumbnail in the publish pack (V12-102, FR-PP-1), instead of the
 // cover of a video without the step.
 
-const USES: Record<PackPlatform, string> = {
+const USES: Record<Platform, string> = {
   instagram: "Takes the JPEG. The words are inside every cut.",
+  facebook: "Takes the JPEG as the cover of the reel.",
   youtube_shorts: "Shows the whole picture.",
   tiktok: "Add it by hand when you post.",
 };
@@ -29,7 +30,7 @@ export function PackThumbnail({
   pack: PublishPackOutput;
   urls: ReturnType<typeof usePackUrls>;
 }) {
-  const platforms = (Object.keys(USES) as PackPlatform[]).filter(
+  const platforms = (Object.keys(USES) as Platform[]).filter(
     (p) => pack.posts[p],
   );
   const { open } = useThumbnailOpen(video, urls.sample);

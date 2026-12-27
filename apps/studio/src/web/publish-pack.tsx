@@ -1,8 +1,5 @@
-import { PlatformIcon } from "./platform-icon.js";
 import {
   FinalOutput,
-  PLATFORM_LABELS,
-  postTexts,
   PublishPackOutput,
   type Step,
   type VideoDetail,
@@ -11,11 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ApiError, useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
-import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
 import { usePhone } from "./phone.js";
 import { PhonePack } from "./phone-pack.js";
 import { PackThumbnail } from "./pack-thumbnail.js";
+import { OldZip, PlatformTexts } from "./platform-texts.js";
 import { useIsSample } from "./sample.js";
 import { chosenOf } from "./thumbnail-video.js";
 
@@ -131,46 +128,9 @@ export function PackGone({
   );
 }
 
-function PostText({
-  platform,
-  label,
-  text,
-  limit,
-}: {
-  platform: import("@media/schema").Platform;
-  label: string;
-  text: string;
-  limit: number;
-}) {
-  const { copied, failed, copy } = useCopy(text);
-  return (
-    <section className="post">
-      <header>
-        <h4>
-          <PlatformIcon platform={platform} decorative />
-          {label}
-        </h4>
-        <span className="mono muted">
-          {text.length} / {limit}
-        </span>
-        <button
-          type="button"
-          className="btn sm"
-          aria-label={`Copy the ${label}`}
-          onClick={copy}
-        >
-          <Icon name={copied ? "check" : "copy"} size={12} />
-          {copied ? "Copied" : failed ? "Not copied" : "Copy"}
-        </button>
-      </header>
-      <pre aria-label={label}>{text}</pre>
-    </section>
-  );
-}
-
 /**
  * PRD FR-PP-1: the two downloads (the MP4 on its own, the zip without it),
- * the cover and each platform's paste-ready text, at the gate and once the
+ * the cover and what each platform gets (FR-PP-2), at the gate and once the
  * video is done.
  */
 export function PublishPack({
@@ -184,9 +144,16 @@ export function PublishPack({
   const urls = usePackUrls(video, pack && { step, output: pack });
   const phone = usePhone();
   if (!pack) return null;
-  // Another version has other texts: none of them is copied yet.
   if (phone)
-    return <PhonePack key={step.id} video={video} pack={pack} urls={urls} />;
+    return (
+      <PhonePack
+        key={step.id}
+        video={video}
+        step={step}
+        pack={pack}
+        urls={urls}
+      />
+    );
   const chosen = chosenOf(video) !== undefined;
   return (
     <div className={chosen ? "pack alone" : "pack"}>
@@ -225,6 +192,7 @@ export function PublishPack({
             </p>
           )}
           <PackGone urls={urls.data} />
+          {urls.data?.zip && <OldZip video={video} step={step} pack={pack} />}
           <p className="muted">
             You post it yourself
             {video.status === "done" && urls.data?.mp4 !== null && (
@@ -241,20 +209,7 @@ export function PublishPack({
             texts and the hashtags; the MP4 is on its own.
           </p>
         </section>
-        <section className="sub">
-          <h3>Texts to paste</h3>
-          {postTexts(pack.posts, pack.hashtags).map(
-            ({ platform, field, limit, file }) => (
-              <PostText
-                platform={platform}
-                key={file.path}
-                label={`${PLATFORM_LABELS[platform]} ${field}`}
-                text={file.text}
-                limit={limit}
-              />
-            ),
-          )}
-        </section>
+        <PlatformTexts video={video} step={step} pack={pack} />
         <section className="sub">
           <h3>{pack.ctaKeyword ? "Hashtags and keyword" : "Hashtags"}</h3>
           <ul className="checks">

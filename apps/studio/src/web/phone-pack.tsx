@@ -1,21 +1,18 @@
-import { PlatformIcon } from "./platform-icon.js";
 import {
-  PLATFORM_LABELS,
-  postTexts,
-  type Platform,
   type PublishPackOutput,
+  type Step,
   type VideoDetail,
 } from "@media/schema";
 import type { MouseEvent, ReactNode } from "react";
 import { Problems } from "./channel-form.js";
-import { useCopy } from "./copy.js";
 import { Icon, type IconName } from "./icons.js";
 import { PackThumbnail } from "./pack-thumbnail.js";
+import { OldZip, PlatformTexts } from "./platform-texts.js";
 import { PackGone, type usePackUrls } from "./publish-pack.js";
 import { chosenOf } from "./thumbnail-video.js";
 
-// The publish pack on a phone (PRD FR-UI-12): the files, then a card per
-// platform with its texts. How it looks: phone/pack-storyboard.css.
+// The publish pack on a phone (PRD FR-UI-12): the files, then what
+// each platform gets (platform-texts.tsx). How it looks: phone/pack-storyboard.css.
 
 type Urls = ReturnType<typeof usePackUrls>;
 
@@ -63,58 +60,18 @@ export function Download({
   );
 }
 
-function PlatformText({
-  platform,
-  field,
-  text,
-  limit,
-}: {
-  platform: Platform;
-  field: string;
-  text: string;
-  limit: number;
-}) {
-  const { copied, failed, copy } = useCopy(text);
-  const name = `${PLATFORM_LABELS[platform]} ${field}`;
-  return (
-    <div className="pack-text">
-      <header>
-        <h4>{field}</h4>
-        <span className="mono muted">
-          {text.length} / {limit}
-        </span>
-      </header>
-      <p aria-label={name}>{text}</p>
-      {failed && (
-        <p role="alert" className="error">
-          The phone did not allow the copy. Press and hold the text to copy it.
-        </p>
-      )}
-      <button
-        type="button"
-        className={copied ? "btn copied" : "btn"}
-        aria-label={copied ? `Copied: the ${name}` : `Copy the ${name}`}
-        onClick={copy}
-      >
-        <Icon name={copied ? "check" : "copy"} size={17} />
-        {copied ? "Copied" : `Copy the ${field}`}
-      </button>
-    </div>
-  );
-}
-
 export function PhonePack({
   video,
+  step,
   pack,
   urls,
 }: {
   video: VideoDetail;
+  step: Step;
   pack: PublishPackOutput;
   urls: Urls;
 }) {
-  const texts = postTexts(pack.posts, pack.hashtags);
   const chosen = chosenOf(video) !== undefined;
-  const platforms = [...new Set(texts.map((t) => t.platform))];
   return (
     <div className="phone-pack">
       <Problems error={urls.error} />
@@ -152,30 +109,7 @@ export function PhonePack({
         </section>
       )}
       {chosen && <PackThumbnail video={video} pack={pack} urls={urls} />}
-      {platforms.map((platform) => (
-        <section key={platform} className="card pack-platform">
-          <div className="card-head">
-            <PlatformIcon platform={platform} decorative size={19} />
-            <h2>{PLATFORM_LABELS[platform]}</h2>
-            {/* Seen once every text of the card is copied. */}
-            <span className="pack-done">
-              <Icon name="check" size={15} />
-              Copied
-            </span>
-          </div>
-          {texts
-            .filter((t) => t.platform === platform)
-            .map(({ field, limit, file }) => (
-              <PlatformText
-                key={file.path}
-                platform={platform}
-                field={field}
-                text={file.text}
-                limit={limit}
-              />
-            ))}
-        </section>
-      ))}
+      <PlatformTexts video={video} step={step} pack={pack} />
       {pack.ctaKeyword && (
         <p>
           People comment <strong>{pack.ctaKeyword}</strong> to get what the
@@ -185,6 +119,7 @@ export function PhonePack({
       <Download urls={urls} file="zip" icon="package">
         Download the pack
       </Download>
+      {urls.data?.zip && <OldZip video={video} step={step} pack={pack} />}
       {urls.data?.zip && (
         <p className="muted">
           The pack is a zip with the {chosen ? "thumbnail" : "cover"}, the texts

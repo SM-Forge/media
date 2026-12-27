@@ -7,8 +7,12 @@ import {
   hasAgent,
   isStepOn,
   libraryVoice,
+  PLATFORM_LABELS,
+  PublishPackInput,
+  PublishPackOutput,
   revisionComment,
   sameSpeaker,
+  savedPosts,
   STEP_LABELS,
   STEP_OUTPUTS,
   ThumbnailInput,
@@ -23,6 +27,8 @@ import {
   type GateAction,
   type Language,
   type Mode,
+  type PackTextsAction,
+  type Posts,
   type StepDiff,
   type StepKind,
   type VideoVoiceChoice,
@@ -43,9 +49,11 @@ import { recordEvent, settleNotifications } from "../activity/events.js";
 import { endRuns } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import {
+  account,
   asset,
   channel,
   event,
+  post,
   step,
   video,
   videoComment,
@@ -303,6 +311,85 @@ export class PipelineService {
     return this.finish(after);
   }
 
+  /**
+   * V13-3 (FR-PP-2): what the owner does with the texts of a pack. The film and the
+   * cover stay, so it can be done after the video is posted too: what is
+   * online does not change. A new version each time, which stands where the one before stood:
+   * at its gate, or approved. A video that is done stays done.
+   */
+  async texts(stepId: string, action: PackTextsAction): Promise<string> {
+    return this.db.transaction(async (tx) => {
+      const { row, newest } = await this.known(tx, stepId, textsOnly);
+      const { data: pack } = PublishPackOutput.safeParse(row.output);
+      if (row.kind !== "publish_pack" || !pack)
+        throw new RejectedError("this step has no texts for the platforms");
+      // After one that failed, the owner can still go on with the last good one.
+      if (newest.id !== row.id && newest.status !== "failed")
+        isLatest(row, newest);
+      if (!["waiting_owner", "approved"].includes(row.status))
+        throw new ConflictError(
+          `the publish pack is ${row.status.replaceAll("_", " ")}`,
+        );
+      const { videoId } = row;
+      const next = { ...row, version: newest.version + 1 };
+      if (action.action === "save") {
+        await notOnItsWay(tx, videoId, action.posts);
+        const output = PublishPackOutput.safeParse({
+          ...pack,
+          posts: savedPosts(pack.posts, action.posts),
+        });
+        if (!output.success)
+          throw new RejectedError(
+            output.error.issues[0]!.message,
+            output.error.issues,
+          );
+        if (isDeepStrictEqual(output.data, pack)) return videoId;
+        await tx.insert(step).values({
+          videoId,
+          kind: row.kind,
+          version: next.version,
+          status: row.status,
+          input: row.input,
+          output: output.data,
+        });
+        // Not `ownerDid`: a gate that waits still asks for a yes.
+        await recordEvent(tx, {
+          type: "step_edited",
+          actor: "owner",
+          videoId,
+          step: { kind: row.kind, version: next.version },
+        });
+        return videoId;
+      }
+      if (action.action === "write" && pack.posts[action.platform])
+        throw new ConflictError(
+          `there is a text for ${PLATFORM_LABELS[action.platform]} already`,
+        );
+      const { coverTitle, posts, hashtags, ctaKeyword } = pack;
+      const input: PublishPackInput = {
+        ...((await this.freshInput(tx, row, {
+          another: true,
+        })) as PublishPackInput),
+        // The kept texts name the keyword of their own time.
+        ctaKeyword,
+        kept: {
+          approved: row.status === "approved",
+          texts: { coverTitle, posts, hashtags },
+        },
+        ...(action.action === "write" && { write: [action.platform] }),
+      };
+      const id = await newVersion(
+        tx,
+        { ...row, version: newest.version },
+        null,
+        input,
+      );
+      await ownerDid(tx, next, "step_regenerated");
+      await this.jobs.startStep(tx, id);
+      return videoId;
+    });
+  }
+
   /** The owner takes an option of `row`, whatever became of the versions since. */
   private async choose(
     tx: Tx,
@@ -524,7 +611,13 @@ export class PipelineService {
     for (const row of latest.values())
       if (row.status === "stale" && row.draft) await this.stopRuns(tx, row);
     const approved: InputContext["approved"] = {};
-    const context: InputContext = { video: v, channel: c!, approved };
+    const accounts = await accountsOf(tx, v.channelId);
+    const context: InputContext = {
+      video: v,
+      channel: c!,
+      approved,
+      accounts,
+    };
     const started: StepKind[] = [];
     for (const kind of kinds) {
       // A step it needs is still made, waits for the owner, failed or is paused.
@@ -784,7 +877,8 @@ export class PipelineService {
       )
       .orderBy(asc(step.version)))
       approved[kind] = { version, output };
-    const input = built(row.kind, build, { ...now!, approved });
+    const accounts = await accountsOf(tx, now!.channel.id);
+    const input = built(row.kind, build, { ...now!, approved, accounts });
     if (row.kind === "voice") return respoken(row.input, input, another);
     if (row.kind === "publish_pack" && !another)
       return sameTexts(row, input) ?? input;
@@ -799,9 +893,10 @@ export class PipelineService {
 
   /**
    * Locks a video that can still change; its channel comes with it. With
-   * `late`, a finished one can too, until it is posted (V12-99).
+   * `late`, a finished one can too, until it is posted (V12-99); with
+   * `posted`, after that as well.
    */
-  private async open(tx: Tx, videoId: string, late = false) {
+  private async open(tx: Tx, videoId: string, late: Late = false) {
     const [found] = await tx
       .select({ v: video, c: channel })
       .from(video)
@@ -813,7 +908,7 @@ export class PipelineService {
     if (found.v.status === "done" && late) {
       if (found.c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
-      await notPosted(tx, videoId);
+      if (late !== "posted") await notPosted(tx, videoId);
     } else if (found.v.status !== "in_progress") throw closed(found.v.status);
     return found;
   }
@@ -822,7 +917,7 @@ export class PipelineService {
   private async current(
     tx: Tx,
     stepId: string,
-    late?: (row: StepRow) => boolean,
+    late?: (row: StepRow) => Late,
   ): Promise<StepRow> {
     const { row, newest } = await this.known(tx, stepId, late);
     isLatest(row, newest);
@@ -833,7 +928,7 @@ export class PipelineService {
   private async known(
     tx: Tx,
     stepId: string,
-    late?: (row: StepRow) => boolean,
+    late?: (row: StepRow) => Late,
   ): Promise<{ row: StepRow; newest: StepRow }> {
     const row = await findStep(tx, stepId);
     if (!row) throw new NotFoundError(`unknown step ${stepId}`);
@@ -861,7 +956,47 @@ function isLatest(row: StepRow, newest: StepRow): void {
 
 /** What another thumbnail of a finished video makes again (V12-99). */
 const COVER_STEPS: readonly StepKind[] = ["thumbnail", "publish_pack"];
-const coverOnly = ({ kind }: StepRow) => COVER_STEPS.includes(kind);
+/** How late a finished video can still change: not, until it is posted, or after that too. */
+type Late = boolean | "posted";
+const textsOnly = ({ kind }: StepRow): Late =>
+  kind === "publish_pack" && "posted";
+/** A pack that keeps its texts changes no post: it can be stopped and tried again after one is out. */
+const coverOnly = ({ kind, input }: StepRow): Late =>
+  PublishPackInput.safeParse(kind === "publish_pack" && input).data?.kept
+    ? "posted"
+    : COVER_STEPS.includes(kind);
+
+/** Where the channel has an account: its packs get a text for each. */
+const accountsOf = async (tx: Tx, channelId: string) =>
+  (
+    await tx
+      .select({ platform: account.platform })
+      .from(account)
+      .where(eq(account.channelId, channelId))
+  ).map((a) => a.platform);
+
+/** What a platform is getting, or has with an hour of its own, no longer follows a text saved here. */
+async function notOnItsWay(
+  tx: Tx,
+  videoId: string,
+  posts: Partial<Posts>,
+): Promise<void> {
+  const going = await tx
+    .select({ platform: post.platform })
+    .from(post)
+    .where(
+      and(
+        eq(post.videoId, videoId),
+        isNull(post.postedAt),
+        inArray(post.state, ["sending", "handed"]),
+      ),
+    );
+  const [on] = going.filter((p) => posts[p.platform]);
+  if (on)
+    throw new ConflictError(
+      `This video is already on its way to ${PLATFORM_LABELS[on.platform]}, so its text there cannot change now.`,
+    );
+}
 
 /** A finished video whose new thumbnail, or the pack for it, is not there yet. */
 const coverUnderWay = (db: Db) =>

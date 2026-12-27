@@ -4,22 +4,21 @@ import { AgentId, Id, Language, Platform } from "./common.js";
 import { FinalInput } from "./final.js";
 import { ScriptOutput } from "./steps.js";
 
-/** The platforms the pack has a text for. Facebook's comes with V13-3. */
-export const PackPlatform = Platform.exclude(["facebook"]);
-export type PackPlatform = z.infer<typeof PackPlatform>;
-
 /**
  * PRD FR-PP-1: how long the text pasted on each platform may be, in UTF-16
  * code units (`string.length`), which is never fewer than the characters a
  * platform counts. The hashtags are part of the pasted text, so they count.
  * Instagram and TikTok captions: 2,200. YouTube: a 100-character title and a
- * 5,000-character description.
+ * 5,000-character description (YouTube Data API, `videos` resource,
+ * `snippet.title` and `snippet.description`). Facebook documents no limit for
+ * the text of a reel (ADR-M20): null, so nothing is ever too long there.
  */
 export const POST_LIMITS = {
   instagram: { caption: 2200 },
+  facebook: { text: null },
   tiktok: { caption: 2200 },
   youtube_shorts: { title: 100, description: 5000 },
-} as const;
+} as const satisfies Record<Platform, Record<string, number | null>>;
 
 /** One hashtag set for every platform: Instagram takes at most 5 a post. */
 export const HASHTAG_COUNT = { min: 3, max: 5 } as const;
@@ -33,9 +32,15 @@ const Hashtag = z
 
 const Text = z.string().trim().min(1);
 
-/** One post per platform; `null` for a platform the channel does not use (strict structured output wants every key). */
+/**
+ * One post per platform; `null` for a platform the channel does not use (strict
+ * structured output wants every key, so an agent always answers Facebook too).
+ * Facebook's is left out where there is none: a pack from before V13-3 has no
+ * such key, and a Studio from before reads only packs without it.
+ */
 export const Posts = z.strictObject({
   instagram: z.strictObject({ caption: Text }).nullable(),
+  facebook: z.strictObject({ text: Text }).nullable().optional(),
   tiktok: z.strictObject({ caption: Text }).nullable(),
   youtube_shorts: z.strictObject({ title: Text, description: Text }).nullable(),
 });
@@ -55,56 +60,52 @@ export interface PackText {
   text: string;
 }
 
+/** One text of a post, as it is pasted. */
+export interface PostText {
+  platform: Platform;
+  field: string;
+  /** Null: the platform documents none. */
+  limit: number | null;
+  /** What was written, without the hashtags. */
+  body: string;
+  /** The hashtags under it, and how they are set off; empty where there are none. */
+  tail: string;
+  file: PackText;
+}
+
 /**
  * The paste-ready texts of each platform in the posts, in platform order:
- * a caption (or a description) ends with the hashtags; a title has none.
+ * a caption (or a description) ends with the hashtags. A title has none, and
+ * neither has Facebook's text: they are no habit there.
  */
 export function postTexts(
   posts: Posts,
   hashtags: readonly string[],
-): {
-  platform: PackPlatform;
-  field: string;
-  limit: number;
-  /** What the agent wrote, without the hashtags. */
-  body: string;
-  file: PackText;
-}[] {
-  const tags = hashtags.join(" ");
-  const withTags = (text: string) => `${text.trim()}\n\n${tags}`;
-  const out: ReturnType<typeof postTexts> = [];
-  for (const platform of PackPlatform.options) {
-    const post = posts[platform];
-    if (!post) continue;
-    if ("caption" in post)
-      out.push({
-        platform,
-        field: "caption",
-        body: post.caption,
-        limit: POST_LIMITS[platform as "instagram" | "tiktok"].caption,
-        file: { path: `${platform}/caption.txt`, text: withTags(post.caption) },
-      });
-    else {
-      out.push({
-        platform,
-        field: "title",
-        body: post.title,
-        limit: POST_LIMITS.youtube_shorts.title,
-        file: { path: `${platform}/title.txt`, text: post.title.trim() },
-      });
-      out.push({
-        platform,
-        field: "description",
-        body: post.description,
-        limit: POST_LIMITS.youtube_shorts.description,
-        file: {
-          path: `${platform}/description.txt`,
-          text: withTags(post.description),
-        },
-      });
-    }
-  }
-  return out;
+): PostText[] {
+  return Platform.options.flatMap((platform) => {
+    const post: Record<string, string> | null | undefined = posts[platform];
+    if (!post) return [];
+    return Object.entries<number | null>(POST_LIMITS[platform]).map(
+      ([field, limit]) => {
+        const body = post[field]!;
+        const tail =
+          field === "title" || platform === "facebook"
+            ? ""
+            : `\n\n${hashtags.join(" ")}`;
+        return {
+          platform,
+          field,
+          limit,
+          body,
+          tail,
+          file: {
+            path: `${platform}/${field}.txt`,
+            text: `${body.trim()}${tail}`,
+          },
+        };
+      },
+    );
+  });
 }
 
 /**
@@ -123,8 +124,11 @@ export function withCredits(
     text.includes(lines)
       ? text
       : `${text.trim().slice(0, limit - tags - lines.length - 2)}\n\n${lines}`;
-  const { instagram, tiktok, youtube_shorts: youtube } = posts;
+  const { instagram, facebook, tiktok, youtube_shorts: youtube } = posts;
   return {
+    ...(facebook && {
+      facebook: { text: add(facebook.text, Number.MAX_SAFE_INTEGER) },
+    }),
     instagram: instagram && {
       caption: add(instagram.caption, POST_LIMITS.instagram.caption),
     },
@@ -169,7 +173,7 @@ function textIssues(
     t.posts,
     t.hashtags,
   )) {
-    if (file.text.length > limit)
+    if (limit !== null && file.text.length > limit)
       issues.push({
         path: ["posts", platform, field],
         message: `the ${platform} ${field} is ${file.text.length} characters${field === "title" ? "" : " with the hashtags"}; at most ${limit}`,
@@ -200,7 +204,7 @@ export const PublishPackInput = z.strictObject({
   language: Language,
   title: z.string().min(1),
   script: ScriptOutput,
-  platforms: z.array(PackPlatform).min(1),
+  platforms: z.array(Platform).min(1),
   /** Null when the script asks for no keyword (FR-SC-5). */
   ctaKeyword: CtaKeyword.nullable(),
   styleMd: z.string(),
@@ -218,21 +222,44 @@ export const PublishPackInput = z.strictObject({
   /**
    * V12-99: only the cover is new. The texts are those of the pack before, so
    * no agent writes; `approved` when the owner's gate was passed with them.
-   * A worker that takes a cover takes this too.
+   * A worker that takes a cover takes this too. Also a pack whose zip is made
+   * again after the owner changed a text (V13-3).
    */
   kept: z
     .strictObject({ approved: z.boolean(), texts: PublishTextsShape })
     .optional(),
+  /**
+   * V13-3: with `kept`, the platforms an agent still writes for; everything
+   * else of the kept texts stays word for word.
+   */
+  write: z.array(Platform).min(1).optional(),
 });
 export type PublishPackInput = z.infer<typeof PublishPackInput>;
 
-/** The agent's answer for this input: a post for each of the channel's platforms, and no other. */
+const firstLine = (text: string | undefined) =>
+  text?.trim().split("\n", 1)[0]!.trim().toLowerCase();
+
+/** The agent's answer for this input: a post for each of the platforms it writes for, and no other. */
 export function publishTextsFor(
-  input: Pick<PublishPackInput, "platforms" | "ctaKeyword">,
+  input: Pick<PublishPackInput, "platforms" | "ctaKeyword" | "write" | "kept">,
 ) {
+  const platforms = input.write ?? input.platforms;
   return PublishTextsShape.superRefine((t, ctx) => {
-    for (const p of PackPlatform.options) {
-      const wanted = input.platforms.includes(p);
+    const { facebook } = t.posts;
+    const instagram = t.posts.instagram ?? input.kept?.texts.posts.instagram;
+    if (
+      facebook &&
+      instagram &&
+      firstLine(facebook.text) === firstLine(instagram.caption)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["posts", "facebook", "text"],
+        message:
+          "the facebook text opens with the line of the instagram caption: write it for Facebook, in its own words",
+      });
+    for (const p of Platform.options) {
+      const wanted = platforms.includes(p);
       if (wanted && !t.posts[p])
         ctx.addIssue({
           code: "custom",
@@ -243,7 +270,9 @@ export function publishTextsFor(
         ctx.addIssue({
           code: "custom",
           path: ["posts", p],
-          message: `${p} is not one of the channel's platforms`,
+          message: input.write
+            ? `the text for ${p} stays as it is: answer null`
+            : `${p} is not one of the channel's platforms`,
         });
     }
     for (const issue of textIssues(t, input.ctaKeyword))
@@ -260,7 +289,7 @@ export const PublishPackOutput = z
     ctaKeyword: CtaKeyword.nullable(),
   })
   .superRefine((o, ctx) => {
-    if (Object.values(o.posts).every((p) => p === null))
+    if (Object.values(o.posts).every((p) => !p))
       ctx.addIssue({
         code: "custom",
         path: ["posts"],
@@ -283,4 +312,29 @@ export function packTexts(
     { path: "hashtags.txt", text: o.hashtags.join(" ") },
     ...(o.ctaKeyword === null ? [] : [{ path: "cta.txt", text: o.ctaKeyword }]),
   ];
+}
+
+/**
+ * `POST /api/steps/:id/texts`, which answers with the video: what the owner
+ * can do with the texts of a pack (V13-3). The film and the cover stay.
+ */
+export const PackTextsAction = z.discriminatedUnion("action", [
+  /** The owner's own words, for the platforms named; no job. */
+  z.strictObject({
+    action: z.literal("save"),
+    posts: Posts.partial().refine((p) => Object.values(p).some(Boolean), {
+      message: "nothing to save",
+    }),
+  }),
+  /** An agent writes the text a platform does not have yet. */
+  z.strictObject({ action: z.literal("write"), platform: Platform }),
+  /** The zip again, with the texts as they are now; no agent. */
+  z.strictObject({ action: z.literal("zip") }),
+]);
+export type PackTextsAction = z.infer<typeof PackTextsAction>;
+
+/** The posts with what the owner saved in place of theirs. */
+export function savedPosts(posts: Posts, saved: Partial<Posts>): Posts {
+  const given = Object.entries(saved).filter(([, post]) => post);
+  return { ...posts, ...Object.fromEntries(given) };
 }

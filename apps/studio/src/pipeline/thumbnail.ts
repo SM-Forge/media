@@ -89,7 +89,9 @@ export function sameTexts(
     : made.kept;
   if (!kept) return undefined;
   // Without one it is left out as the input is saved: a title card.
-  return { ...made, comment: null, cover: next.cover, kept };
+  // A text that was still to be written is, unless a pack with it was made.
+  const write = pack ? undefined : made.write;
+  return { ...made, comment: null, cover: next.cover, kept, write };
 }
 
 /** A finished video's thumbnail can change until the video is out (V12-99). */

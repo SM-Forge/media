@@ -1,0 +1,128 @@
+/* What each platform gets (V13-3), in platform-texts.tsx: a card per platform
+   with its texts. The wider buttons of a phone: phone/pack-storyboard.css. */
+.pack-platform {
+  margin-bottom: 12px;
+}
+.pack-platform .card-head {
+  flex-wrap: wrap;
+}
+.pack-platform .card-head h4 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+.pack-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--red) 8%, var(--bg-1));
+}
+.pack-stop > .icon {
+  flex: none;
+  color: var(--red);
+}
+.pack-stop p {
+  flex: 1 1 200px;
+  margin: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.pack-text {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px 14px 14px;
+}
+.pack-text + .pack-text {
+  border-top: 1px solid var(--line);
+}
+.pack-text header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.pack-text label {
+  color: var(--fg-2);
+  font-weight: 500;
+}
+.pack-text label::first-letter {
+  text-transform: uppercase;
+}
+.pack-text .over {
+  color: var(--red);
+  font-weight: 600;
+}
+.pack-text textarea {
+  width: 100%;
+  min-height: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+/* As tall as its text: then the rows are not needed. */
+@supports (field-sizing: content) {
+  .pack-text textarea {
+    field-sizing: content;
+    resize: none;
+  }
+}
+.pack-text textarea[readonly] {
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+}
+.pack-text textarea[aria-invalid] {
+  border-color: var(--red);
+}
+.pack-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pack-foot:not(:empty) {
+  display: grid;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+.pack-foot p {
+  margin: 0;
+}
+.old-zip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0;
+}
+.old-zip p {
+  margin: 0;
+}
+@media (max-width: 767px) {
+  .pack-platform .card-head h4 {
+    font-size: 16px;
+  }
+  /* 16px: an iPhone zooms into a smaller field. */
+  .pack-text textarea {
+    font-size: 16px;
+  }
+  .pack-stop p,
+  .pack-foot p,
+  .pack-text label {
+    font-size: 14px;
+  }
+  .pack-foot .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

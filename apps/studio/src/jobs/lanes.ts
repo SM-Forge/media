@@ -77,6 +77,7 @@ async function label(tx: Tx): Promise<void> {
       select j.id, coalesce(
         case when j.data ? 'sceneId' then 'drawing' else ${step.kind}::text end || '/' || ${video.channelId}::text || case
           when ${step.input} -> 'task' ->> 'type' = 'redraw' then ${mark("redraw")}
+          when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'write') = 'array' then ${mark("cover")}
           when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'kept') = 'object' then ${mark("kept")}
           when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'cover') = 'object' then ${mark("cover")}
           else '' end,

@@ -244,3 +244,15 @@ test("without a key Accounts explains the disabled buttons and the channel remai
     await off.close();
   }
 });
+
+test("the AI label of the channel is on until the owner switches it off (FR-PO-9)", async () => {
+  const id = await open("ai-label");
+  const label = () => button("Say that it is made with AI");
+  await waitFor("Say that it is made with AI");
+  expect(label()?.getAttribute("aria-checked")).toBe("true");
+  await click(label());
+  await until(() =>
+    expect(label()?.getAttribute("aria-checked")).toBe("false"),
+  );
+  expect((await api.accounts(id)).aiLabel).toBe(false);
+});

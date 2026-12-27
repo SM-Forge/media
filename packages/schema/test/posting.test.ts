@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
   CHANNEL_PLATFORMS,
+  obstacles,
+  postTexts,
   ChannelInput,
   ChannelSave,
   DEFAULT_POSTING,
@@ -97,4 +99,62 @@ test("a number a platform does not give is null, never left out", () => {
   expect(PostNumbers.safeParse({ ...none, saves: undefined }).success).toBe(
     false,
   );
+});
+
+describe("what stops a platform, before its hour (FR-PO-11)", () => {
+  const posts = {
+    instagram: { caption: "A caption" },
+    facebook: { text: "A text" },
+    tiktok: null,
+    youtube_shorts: { title: "A title", description: "More" },
+  };
+  const texts = postTexts(posts, ["#a", "#b", "#c"]);
+  const fine = { account: "connected" as const, durationMs: 90_000, texts };
+
+  test("nothing: a film of exactly the limit, and an access that ends soon", () => {
+    for (const p of PostingPlatform.options) {
+      expect(obstacles(p, fine)).toEqual([]);
+      expect(obstacles(p, { ...fine, account: "ending" })).toEqual([]);
+      // No accounts at all: the owner posts by hand. No film yet: not judged.
+      expect(
+        obstacles(p, { ...fine, account: undefined, durationMs: null }),
+      ).toEqual([]);
+    }
+  });
+
+  test.each(["off", "sign_in", "refused"] as const)(
+    "the account: %s",
+    (account) => {
+      expect(obstacles("instagram", { ...fine, account })).toEqual([
+        { type: "account", state: account },
+      ]);
+    },
+  );
+
+  test("a film over 90 seconds stops Facebook, and only Facebook", () => {
+    const long = { ...fine, durationMs: 90_001 };
+    expect(obstacles("facebook", long)).toEqual([
+      { type: "film", seconds: 90.001, max: 90 },
+    ]);
+    expect(obstacles("instagram", long)).toEqual([]);
+    expect(obstacles("youtube_shorts", long)).toEqual([]);
+  });
+
+  test("a text that is missing, too long, or holds what YouTube refuses", () => {
+    const some = texts.filter((t) => t.platform !== "facebook");
+    expect(obstacles("facebook", { ...fine, texts: some })).toEqual([
+      { type: "no_text" },
+    ]);
+    const youtube = postTexts(
+      {
+        ...posts,
+        youtube_shorts: { title: "x".repeat(103), description: "a < b" },
+      },
+      ["#a"],
+    );
+    expect(obstacles("youtube_shorts", { ...fine, texts: youtube })).toEqual([
+      { type: "too_long", field: "title", over: 3 },
+      { type: "refused_characters", field: "description" },
+    ]);
+  });
 });

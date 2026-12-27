@@ -1,4 +1,5 @@
 import {
+  DEFAULT_POSTING,
   PostingPlatform,
   type AccountAction,
   type ChannelAccounts,
@@ -6,7 +7,14 @@ import {
 import { and, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
-import { account, asset, channel, post, video } from "../db/schema.js";
+import {
+  account,
+  asset,
+  channel,
+  channelPosting,
+  post,
+  video,
+} from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
 import type { AssetService } from "../storage/assets.js";
@@ -69,8 +77,13 @@ export class Connections {
       .select({ platform: post.platform })
       .from(post)
       .where(pending(this.db, id));
+    const [posting] = await this.db
+      .select({ aiLabel: channelPosting.aiLabel })
+      .from(channelPosting)
+      .where(eq(channelPosting.channelId, id));
     return {
       available: !!this.vault && !!this.platforms,
+      aiLabel: posting?.aiLabel ?? DEFAULT_POSTING.aiLabel,
       accounts: rows.map((a) => ({
         ...a,
         state: a.state === "connected" && ending(a.endsAt) ? "ending" : a.state,
@@ -117,6 +130,19 @@ export class Connections {
           .update(channel)
           .set({ pictureSource: "owner", pictureAssetId: input.assetId })
           .where(eq(channel.id, id));
+      });
+    } else if (input.action === "ai_label") {
+      const { on: aiLabel } = input;
+      await this.db.transaction(async (tx) => {
+        await editable(tx, id);
+        // Without a row the channel has the defaults; the new one keeps them.
+        await tx
+          .insert(channelPosting)
+          .values({ channelId: id, aiLabel })
+          .onConflictDoUpdate({
+            target: channelPosting.channelId,
+            set: { aiLabel },
+          });
       });
     } else if (input.action === "connect") await this.connect(id, input);
     else if (input.action === "disconnect") await this.disconnect(id, input);

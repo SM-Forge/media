@@ -1287,11 +1287,12 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   expect(href("Download PNG").pathname).toContain(chosen.pngAssetId);
   const caption =
     "Three aliases, hours saved. Comment GATE.\n\n#git #devtips #terminal";
-  expect(text()).toContain(`Instagram caption${caption.length} / 2200`);
-  expect(text()).toContain("TikTok caption");
+  expect(text()).toContain(`caption${caption.length} / 2200`);
+  expect(field("instagram-caption")).toBeTruthy();
+  expect(field("tiktok-caption")).toBeTruthy();
   expect(parts()).toEqual([
     "The files",
-    "Texts to paste",
+    "What each platform gets",
     "Hashtags and keyword",
   ]);
   expect(text()).not.toContain("YouTube Shorts");
