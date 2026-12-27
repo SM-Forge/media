@@ -382,8 +382,9 @@ Every scene exports:
     the script then, since the voice comes later (ADR-M10). The worker's log
     says how each one went and how long it took. For each
     run it also says its way, its seconds and the characters it wrote.
-  - **Correction by changes (V12-67), off by default:** with
-    `WORKER_DRAWING_CORRECTION=changes` (default `whole`), the second run
+  - **Correction by changes (V12-67), on by default:** with the default
+    `WORKER_DRAWING_CORRECTION=changes` (`whole` sets the whole way back; the
+    owner compared both ways blind on three drawings on 2026-12-27), the second run
     answers `done`, or what to replace, add and remove
     (`drawing-changes.ts`): elements of the svg by id (those without one are
     given an id for the prompt, not kept), moves, loops, finishes, particles,
