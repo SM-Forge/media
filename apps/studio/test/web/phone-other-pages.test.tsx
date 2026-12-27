@@ -139,3 +139,9 @@ test("the list of voices is one row, opened by a tap, on a phone only", async ()
   );
   expect(link("Blind test")).toBeTruthy();
 });
+
+test("the settings of a computer's menu are not on a phone", async () => {
+  await render(lab.api, "/settings");
+  await until(() => expect(button("As the phone")).toBeTruthy());
+  expect(button("Collapsed")).toBeFalsy();
+});
