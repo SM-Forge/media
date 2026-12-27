@@ -164,8 +164,8 @@ function Review({ video }: { video: VideoDetail }) {
   const [playback] = useState(() => new Playback());
   const [choosingVoice, setChoosingVoice] = useState(false);
   const phone = usePhone();
-  /** On a phone: the details are open, and what the owner just approved. */
-  const [reading, setReading] = useState(false);
+  /** On a phone: whose details are open, and what the owner just approved. */
+  const [reading, setReading] = useState<string | null>(null);
   const [approved, setApproved] = useState<{
     kind: StepKind;
     title: string;
@@ -192,6 +192,9 @@ function Review({ video }: { video: VideoDetail }) {
   const all = versions.get(kind)!;
   const latest = all[0];
   const step = all.find((s) => s.version === search.v) ?? latest;
+  // Another version, or another step, closes them.
+  const onScreen = step?.id ?? kind;
+  const openDetails = () => setReading(onScreen);
   const mode = (k: StepKind) =>
     k === "topic" ? null : modeOf(video, k, channel.data, globalAuto);
 
@@ -213,7 +216,7 @@ function Review({ video }: { video: VideoDetail }) {
     j: () => move(1),
     k: () => move(-1),
     "\\": toggleRail,
-    "]": phone ? () => setReading(true) : toggleDetails,
+    "]": phone ? openDetails : toggleDetails,
   });
 
   const modeSwitch = video.status === "in_progress" &&
@@ -233,7 +236,7 @@ function Review({ video }: { video: VideoDetail }) {
       onVoice={
         changeVoice &&
         (() => {
-          setReading(false);
+          setReading(null);
           changeVoice();
         })
       }
@@ -303,7 +306,7 @@ function Review({ video }: { video: VideoDetail }) {
             kind={kind}
             step={step}
             versions={versions}
-            onDetails={() => setReading(true)}
+            onDetails={openDetails}
           />
         ) : (
           <header className="stage-head">
@@ -395,18 +398,12 @@ function Review({ video }: { video: VideoDetail }) {
           {read}
         </aside>
       )}
-      {phone && reading && (
+      {phone && reading === onScreen && (
         <Sheet
           title={`${STEP_LABELS[kind]}: details`}
-          onClose={() => setReading(false)}
+          onClose={() => setReading(null)}
         >
-          <div
-            className="details"
-            // Another version is on the page behind it.
-            onClick={(e) => {
-              if ((e.target as Element).closest("a")) setReading(false);
-            }}
-          >
+          <div className="details">
             {modeSwitch && (
               <section>
                 <h3>Mode of this step</h3>

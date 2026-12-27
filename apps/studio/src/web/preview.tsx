@@ -174,7 +174,7 @@ function Monitor({
             {zones && <SafeZones zone={zone} />}
           </>
         }
-        parts={parts.filter(([, part]) => part)}
+        parts={parts.filter(([, part]) => Boolean(part))}
       />
     );
   return (

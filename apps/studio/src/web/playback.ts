@@ -36,6 +36,8 @@ export interface PlaybackState {
   muted: boolean;
   /** Set in two presses: where it starts, then where it ends (`null` until then). */
   loop: { startMs: number; endMs: number | null } | null;
+  /** How often it was sent to another moment: a sheet over the film closes then. */
+  jumps: number;
 }
 
 /** The frame on screen at `ms`; a seek to a frame lands just inside it. */
@@ -54,6 +56,7 @@ export class Playback {
     volume: 1,
     muted: false,
     loop: null,
+    jumps: 0,
   };
   #engine: Engine | null = null;
   #listeners = new Set<() => void>();
@@ -105,7 +108,7 @@ export class Playback {
     if (!this.#engine || !this.state.playing) return;
     const { loop } = this.state;
     const ms = this.#engine.now();
-    if (loop?.endMs && ms >= loop.endMs) this.seek(loop.startMs);
+    if (loop?.endMs && ms >= loop.endMs) this.#move(loop.startMs);
     else if (ms !== this.state.ms) this.#set({ ms });
     this.#timer = requestAnimationFrame(this.#tick);
   };
@@ -115,16 +118,21 @@ export class Playback {
     if (this.state.playing) this.#engine.pause();
     else {
       // From its end, it starts over.
-      if (this.state.ms >= this.state.durationMs - 1000 / FPS) this.seek(0);
+      if (this.state.ms >= this.state.durationMs - 1000 / FPS) this.#move(0);
       this.#engine.play(tap);
     }
   };
   seek = (ms: number) => {
     if (!this.#engine) return;
+    this.#move(ms);
+    this.#set({ jumps: this.state.jumps + 1 });
+  };
+  #move(ms: number) {
+    if (!this.#engine) return;
     const to = clamp(Math.round(ms), 0, this.state.durationMs);
     this.#engine.seek(to);
     this.#set({ ms: to });
-  };
+  }
   /** Plays from there, whatever it was doing. */
   playFrom = (ms: number, tap?: SyntheticEvent) => {
     this.seek(ms);

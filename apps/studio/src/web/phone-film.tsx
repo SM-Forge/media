@@ -46,7 +46,13 @@ export function PhoneFilm({
   parts: readonly (readonly [Panel, ReactNode])[];
 }) {
   const [full, setFull] = useState(false);
-  const [open, setOpen] = useState<Panel | "player" | null>(null);
+  const jumps = usePlayback(playback, (s) => s.jumps);
+  // What jumps to a moment shows it: the panel is open until the next jump.
+  const [asked, setAsked] = useState<{
+    panel: Panel | "player";
+    jumps: number;
+  } | null>(null);
+  const open = asked?.jumps === jumps ? asked.panel : null;
   const playing = usePlayback(playback, (s) => s.playing);
   const fill = () => {
     if (!nativeFullscreen) return setFull(true);
@@ -57,12 +63,12 @@ export function PhoneFilm({
       setFull(true);
     }
   };
-  const show = (panel: typeof open) => {
+  const show = (panel: Panel | "player") => {
     // A comment goes where the film is now.
     if (panel === "comments" && playback.state.playing) playback.toggle();
-    setOpen(panel);
+    setAsked({ panel, jumps });
   };
-  const close = () => setOpen(null);
+  const close = () => setAsked(null);
   usePlayerKeys(playback, { captions, fullscreen: fill });
   useKeys({
     c: () => show("comments"),
@@ -146,14 +152,7 @@ export function PhoneFilm({
           light={open !== "comments"}
           onClose={close}
         >
-          <div
-            className="film-panel"
-            // What jumps to a moment shows it.
-            onClick={(e) => {
-              if ((e.target as Element).closest(".comment-time, .segments"))
-                close();
-            }}
-          >
+          <div className="film-panel">
             {parts.map(
               ([panel, part], i) => panel === open && <div key={i}>{part}</div>,
             )}
