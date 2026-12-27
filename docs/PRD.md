@@ -408,7 +408,10 @@ owner on 2026-12-25; V12-25 to V12-28).
   caption style. Captions stay inside the platform safe zones (TRD §8). In a
   video with a look (FR-SB-4), a group never runs across the end of a sentence
   or into the next scene, and it leaves when the scene writes the same words
-  large.
+  large. Over the preview and the final, the owner can show what the app of one
+  of the channel's platforms covers (Instagram, YouTube Shorts), drawn as plain
+  shapes with the channel's name and the video's own text. A channel with none
+  of these has a plain frame of the safe zone instead.
 - **FR-RD-4** MUST: check the finished film for what a viewer would notice, and
   show the owner what was found, each with its moment (step 6 of the quality
   pass, #134). It never fails or stops a video: the owner decides.

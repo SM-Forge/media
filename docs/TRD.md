@@ -1205,8 +1205,26 @@ The same code runs on local files, without the Studio, as
   stereo, −14 LUFS integrated (±1), true peak ≤ −1 dBTP.
 - Safe zones: one config per platform (px margins: top, bottom, left, right);
   captions and key text MUST stay inside the intersection of the channel's
-  platform safe zones. Defaults ⏳ are measured from each platform's current UI
-  during v1, not guessed.
+  platform safe zones (`safeZoneFor`: the largest margin on each side).
+  Measured on 2026-12-27 on an iPhone, 402 × 874 points, where the app enlarges
+  a 9:16 video and cuts its sides off. Covered → margin, in px of the video:
+
+  | Side   | Instagram      | YouTube Shorts | TikTok (not measured) |
+  | ------ | -------------- | -------------- | --------------------- |
+  | Left   | 97 (cut) → 120 | 45 (cut) → 90  | 90                    |
+  | Right  | 190 → 195      | 156 → 160      | 150                   |
+  | Top    | 75 → 260       | 216 → 260      | 260                   |
+  | Bottom | 377 → 420      | 170 → 420      | 420                   |
+
+  Top and bottom stay as they were (2026-12-27): the captions
+  are good at this height, and it leaves some room for the row of buttons that
+  Instagram adds to some posts (476 px). What each app draws is in `SCREENS`
+  (the Studio's `platform-ui.tsx`). The scenes keep their own stage.
+
+- Captions keep their place and size, and only a group too wide for the margins
+  shrinks, at the same line breaks, down to 40 px (`caption-fit.ts`, by the real
+  widths of Inter's letters). Headline captions, above the buttons, only start
+  at the left margin. A final keeps the zone in its own input.
 - Length: 30–90 s. Scene duration defaults to 1.5–6 s; STYLE.md may tighten it.
 
 ### Reusing the pictures of a final (V12-51, FR-RD-2, FR-RD-4)

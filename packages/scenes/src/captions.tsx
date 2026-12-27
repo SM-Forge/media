@@ -7,6 +7,12 @@ import {
 } from "@media/schema";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { ACCENT_SERIF_CSS, useBrand } from "./brand.js";
+import {
+  CAPTION_MIN_PX,
+  CAPTION_ROOM,
+  fittingSize,
+  textEm,
+} from "./caption-fit.js";
 
 /** What is on screen at `ms`: the group of `maxWords` holding the word being spoken, and which one it is. */
 export function captionAt(
@@ -27,7 +33,7 @@ export function captionAt(
 }
 
 export const CAPTION_MAX_PX = 72;
-export const CAPTION_MIN_PX = 40;
+export { CAPTION_MIN_PX };
 /** A bold sans character is about 0.62 em wide; a pill adds about 1 em. */
 const CHAR_EM = 0.62;
 const PILL_EM = 1;
@@ -49,6 +55,28 @@ export function captionFontSize(
     (2 * width) / Math.max(total, 1),
   );
   return Math.max(CAPTION_MIN_PX, Math.floor(size));
+}
+
+/** The captions stand this much left of the middle, away from the buttons. */
+const LEFT_OF_MIDDLE = 30;
+/** The padding of a word in a pill, on both sides. */
+const PADDING_EM = 0.5;
+
+/** The widest line of the words at `size`, in em, broken where CAPTION_ROOM ends. */
+export function widestLine(
+  words: readonly string[],
+  size: number,
+  pill: boolean,
+): number {
+  let line = 0;
+  let widest = 0;
+  for (const word of words) {
+    const em = textEm(word) + (pill ? PADDING_EM : 0);
+    const longer = line === 0 ? em : line + 0.25 + em;
+    line = longer * size <= CAPTION_ROOM ? longer : em;
+    widest = Math.max(widest, line);
+  }
+  return widest;
 }
 
 /**
@@ -95,18 +123,26 @@ function BottomCaptions({
   const { maxWords, highlight } = captionStyle(style);
   const shown = captionAt(words, (frame / fps) * 1000, maxWords);
   if (!shown) return null;
-  const inner = width - zone.left - zone.right;
-  const fontSize = captionFontSize(
-    shown.words.map((w) => w.text),
-    inner,
+  const pill = highlight === "pill";
+  const texts = shown.words.map((w) => w.text);
+  const asked = captionFontSize(texts, CAPTION_ROOM);
+  // The same distance to both sides of where the captions stand.
+  const middle = width / 2 - LEFT_OF_MIDDLE;
+  const fontSize = fittingSize(
+    asked,
+    widestLine(texts, asked, pill),
+    2 * Math.min(middle - zone.left, width - zone.right - middle),
   );
+  // The room shrinks with the words: a line never breaks at another one.
+  const inner = Math.round((CAPTION_ROOM * fontSize) / asked);
+  const left = middle - inner / 2;
   return (
     <AbsoluteFill
       data-caption-zone=""
       style={{
         justifyContent: "flex-end",
         alignItems: "center",
-        padding: `${zone.top}px ${zone.right}px ${zone.bottom}px ${zone.left}px`,
+        padding: `${zone.top}px ${width - left - inner}px ${zone.bottom}px ${left}px`,
       }}
     >
       <div
@@ -124,7 +160,6 @@ function BottomCaptions({
       >
         {shown.words.map((w, i) => {
           const on = i === shown.current;
-          const pill = highlight === "pill";
           return (
             <span
               key={`${w.startMs}-${i}`}
@@ -260,7 +295,9 @@ function HeadlineCaptions({
   const shown = headlineAt(words, ms, captionStyle("headline").maxWords);
   if (!shown) return null;
   const phrase = words.slice(shown.from, shown.to);
-  const inner = width - zone.left - zone.right;
+  // Above the platforms' buttons only the sides that an app cuts off matter:
+  // the headline starts inside them, as wide as ever.
+  const inner = CAPTION_ROOM;
   const fontSize = headlineFontSize(
     phrase.map((w) => w.text),
     inner,
@@ -273,7 +310,7 @@ function HeadlineCaptions({
       style={{
         justifyContent: "flex-start",
         alignItems: "flex-start",
-        padding: `${zone.top}px ${zone.right}px 0 ${zone.left}px`,
+        padding: `${zone.top}px ${width - zone.left - inner}px 0 ${zone.left}px`,
       }}
     >
       {label && (

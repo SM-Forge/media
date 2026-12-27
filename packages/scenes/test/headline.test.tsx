@@ -162,7 +162,7 @@ describe("headline captions in a storyboard", () => {
     const zone = el.querySelector<HTMLElement>(
       '[data-caption-style="headline"]',
     )!;
-    expect(zone.style.padding).toBe("260px 150px 0px 90px");
+    expect(zone.style.padding).toBe("260px 120px 0px");
     expect(el.querySelector("[data-section-label]")!.textContent).toBe(
       "// 01 — hook",
     );

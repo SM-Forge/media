@@ -3,6 +3,11 @@ import { useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { CommentDots, Scrub, usePlayerKeys, type Segment } from "./player.js";
+import {
+  chooseOverFilm,
+  overFilmOptions,
+  type OverFilm,
+} from "./platform-ui.js";
 import { RATES, usePlayback, type Playback } from "./playback.js";
 import { Sheet } from "./sheet.js";
 import { Segmented } from "./ui.js";
@@ -28,7 +33,7 @@ export function PhoneFilm({
   playback,
   segments,
   marks,
-  zones,
+  over,
   captions,
   nativeFullscreen,
   screen,
@@ -38,7 +43,7 @@ export function PhoneFilm({
   segments: readonly Segment[];
   /** Where the open comments are. */
   marks: readonly number[];
-  zones: Layer;
+  over: OverFilm;
   captions?: Layer | undefined;
   /** A video file has the phone's own full screen; the preview is no file. */
   nativeFullscreen: boolean;
@@ -138,11 +143,7 @@ export function PhoneFilm({
       )}
       {open === "player" && (
         <Sheet title="Player" onClose={close}>
-          <PlayerSettings
-            playback={playback}
-            zones={zones}
-            captions={captions}
-          />
+          <PlayerSettings playback={playback} over={over} captions={captions} />
         </Sheet>
       )}
       {open && open !== "player" && (
@@ -194,11 +195,11 @@ function Time({ playback }: { playback: Playback }) {
 
 function PlayerSettings({
   playback,
-  zones,
+  over,
   captions,
 }: {
   playback: Playback;
-  zones: Layer;
+  over: OverFilm;
   captions: Layer | undefined;
 }) {
   const rate = usePlayback(playback, (s) => s.rate);
@@ -214,6 +215,18 @@ function PlayerSettings({
           onChange={(r) => playback.setRate(Number(r))}
         />
       </div>
+      {over.platforms.length > 0 && (
+        <div className="field">
+          <span>Platform buttons</span>
+          <Segmented
+            label="Platform buttons"
+            value={over.shown ?? "off"}
+            options={overFilmOptions(over)}
+            onChange={(option) => chooseOverFilm(over, option)}
+          />
+          <small>What the app covers; the dark sides are cut off</small>
+        </div>
+      )}
       <ul className="phone-switches">
         {captions && (
           <Switch
@@ -222,11 +235,14 @@ function PlayerSettings({
             note="The words on the screen"
           />
         )}
-        <Switch
-          {...zones}
-          label="Safe zones"
-          note="What stays clear of the platforms' buttons"
-        />
+        {over.platforms.length === 0 && (
+          <Switch
+            on={over.shown !== null}
+            toggle={() => over.show(over.shown ? null : "plain")}
+            label="Safe zones"
+            note="What stays clear of the platforms' buttons"
+          />
+        )}
         <Switch
           on={loops}
           toggle={playback.toggleLoopAll}
