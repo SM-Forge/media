@@ -136,13 +136,18 @@ export function publishPackHandler(runners: Runners, still: Still) {
       PublishPackInput.safeParse(job.input),
       "publish_pack",
     );
-    const { output: written } = await runAgent(runners, input.agentOrder, ctx, {
-      kind: "publish_pack",
-      prompt: withLastFailure(publishPrompt(input), job),
-      cwd: ctx.workdir,
-      outputSchema: publishTextsFor(input),
-      timeoutMs: PUBLISH_TIMEOUT_MS,
-    });
+    // V12-99: with only a new cover, the texts stay as they are.
+    const written =
+      input.kept?.texts ??
+      (
+        await runAgent(runners, input.agentOrder, ctx, {
+          kind: "publish_pack",
+          prompt: withLastFailure(publishPrompt(input), job),
+          cwd: ctx.workdir,
+          outputSchema: publishTextsFor(input),
+          timeoutMs: PUBLISH_TIMEOUT_MS,
+        })
+      ).output;
 
     const texts = {
       ...written,

@@ -229,7 +229,8 @@ export async function studioStatus(
     .leftJoin(jobRun, eq(jobRun.stepId, step.id))
     .where(
       and(
-        eq(video.status, "in_progress"),
+        // A finished one may get another thumbnail (V12-99).
+        inArray(video.status, ["in_progress", "done"]),
         or(
           inArray(step.status, ["pending", "running", "paused_usage_limit"]),
           eq(jobRun.kind, "pictures"),

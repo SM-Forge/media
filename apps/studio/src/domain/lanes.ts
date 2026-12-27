@@ -33,8 +33,9 @@ const ONE_PER_CHANNEL: ReadonlySet<JobKind> = new Set([
  * What a label ends with when a job is not like the others of its kind (V12-99).
  * `redraw`: a thumbnail with other words, which no agent makes and which reads
  * no other video. `cover`: a pack that takes its cover from the thumbnail.
+ * `kept`: a pack with a new cover and its old texts, so no agent makes it either.
  */
-export type LabelMark = "redraw" | "cover";
+export type LabelMark = "redraw" | "cover" | "kept";
 
 /** The jobs with one label: a kind, and for a step `/` and its channel, maybe with a mark. */
 export interface LabelledJobs {
@@ -84,10 +85,10 @@ export function barred(
         (lane !== undefined && its !== lane) ||
         (its === "render" && rendering) ||
         (kind === "pictures" && wait) ||
-        (limited && its === "ai" && !redraw) ||
+        (limited && its === "ai" && !redraw && mark !== "kept") ||
         (kind === "drawing" && !draws) ||
         (kind === "thumbnail" && !thumbnails) ||
-        (mark === "cover" && !covers) ||
+        ((mark === "cover" || mark === "kept") && !covers) ||
         (active && !redraw && ONE_PER_CHANNEL.has(kind))
       );
     })

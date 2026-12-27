@@ -77,6 +77,7 @@ async function label(tx: Tx): Promise<void> {
       select j.id, coalesce(
         case when j.data ? 'sceneId' then 'drawing' else ${step.kind}::text end || '/' || ${video.channelId}::text || case
           when ${step.input} -> 'task' ->> 'type' = 'redraw' then ${mark("redraw")}
+          when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'kept') = 'object' then ${mark("kept")}
           when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'cover') = 'object' then ${mark("cover")}
           else '' end,
         case
@@ -110,7 +111,7 @@ const labels = async (tx: Tx) =>
  * Whether every agent is at its usage limit: the last job that said so still
  * waits for the reset. Nothing is stored, so nothing can stay behind: the
  * reset comes, or the owner stops that job, and the lane goes on. An agent's job
- * that started after it means newer news: the wait was over; a redraw has no agent. The limit of a
+ * that started after it means newer news: the wait was over; a redraw and a pack with its old texts have none. The limit of a
  * channel that uses fewer agents says nothing about the others.
  */
 async function agentsLimited(tx: Tx): Promise<boolean> {
@@ -122,6 +123,7 @@ async function agentsLimited(tx: Tx): Promise<boolean> {
       where later.name = ${JOB_QUEUE} and later.started_on > j.created_on
         and split_part(later.group_id, '/', 1) in ${kinds}
         and later.group_id not like ${"%/redraw"}
+        and later.group_id not like ${"%/kept"}
     ) as limited
     from pgboss.job j
     left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid

@@ -69,11 +69,15 @@ export async function modeFor(tx: Tx, row: StepRow) {
     .select({
       modes: video.modes,
       startAt: video.startAt,
+      status: video.status,
       defaultModes: channel.defaultModes,
     })
     .from(video)
     .innerJoin(channel, eq(channel.id, video.channelId))
     .where(eq(video.id, row.videoId));
+  // V12-99: the owner asked for another thumbnail of a finished video, so they
+  // choose it. The cover it has stays until then.
+  if (row.kind === "thumbnail" && c?.status === "done") return "manual";
   return effectiveMode({
     globalAuto: s?.globalAuto ?? false,
     stepOverride: c?.modes[row.kind],

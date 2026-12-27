@@ -557,7 +557,7 @@ export class JobService {
     output: unknown,
     agent: AgentId | null,
   ): Promise<Saved> {
-    // Words the owner approved before they were drawn.
+    // What the owner approved before it was made.
     const ahead = approvedAhead(row);
     const mode = ahead ? "auto" : await modeFor(tx, row);
     const next = transition(row.status, { type: "completed", mode });
@@ -569,7 +569,7 @@ export class JobService {
     await recordEvent(tx, {
       ...of(row),
       agent,
-      ...(ahead
+      ...(ahead && row.kind === "thumbnail"
         ? { type: "step_approved", actor: "owner" }
         : next.to === "approved"
           ? { type: "step_auto_approved", actor: "system" }

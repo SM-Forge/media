@@ -289,6 +289,18 @@ describe("the publish_pack job (FR-PP-1)", () => {
     expect(zipped[1]!.data.equals(jpeg)).toBe(true);
   });
 
+  test("a pack with a new cover only keeps its texts, and no agent runs (V12-99)", async () => {
+    const [pngAssetId, jpegAssetId] = [ASSETS[0]!, ASSETS[1]!];
+    const kept = { approved: true, texts: texts() as PublishTexts };
+    const { result, exec } = await run(
+      texts({ coverTitle: "Written again" }),
+      input({ cover: { pngAssetId, jpegAssetId }, kept }),
+      { files: { [pngAssetId]: COVER_PNG, [jpegAssetId]: Buffer.from("j") } },
+    );
+    expect(exec.calls).toEqual([]);
+    expect(result.ok && result.r.output).toMatchObject(kept.texts);
+  });
+
   test("a video that asks for no keyword gets none in its texts or its zip (FR-SC-5)", async () => {
     const plain = texts({
       posts: {

@@ -7,6 +7,7 @@ import {
   VideoDetail,
   VideoList,
   type PublishPackInput,
+  type PublishPackOutput,
   type StepClaimedJob,
   type StepKind,
   type StoryboardOutput,
@@ -26,7 +27,15 @@ import {
   vi,
 } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
-import { asset, channel, event, step, video } from "../src/db/schema.js";
+import {
+  asset,
+  channel,
+  event,
+  post as calendarPost,
+  step,
+  video,
+} from "../src/db/schema.js";
+import { ChannelDeletion } from "../src/channels/delete.js";
 import { buildServer } from "../src/index.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
@@ -428,7 +437,8 @@ describe("the step in the pipeline (FR-PL-1)", () => {
       const gates = await db()
         .select()
         .from(event)
-        .where(and(eq(event.videoId, id), eq(event.type, "gate_opened")));
+        .where(and(eq(event.videoId, id), eq(event.type, "gate_opened")))
+        .orderBy(asc(event.id));
       expect(gates.filter((e) => !e.readAt)).toHaveLength(1);
       expect(gates.at(-1)!.data.beside).toBe(order[0]);
     }
@@ -754,6 +764,210 @@ describe("what the owner asks for (FR-PL-3)", () => {
   });
 });
 
+describe("a finished video that is not posted yet", () => {
+  async function finished() {
+    const id = await atPack();
+    await pipeline.gate((await latest(id, "publish_pack")).id, {
+      action: "approve",
+    });
+    await notifications.drain();
+    sent.length = 0;
+    return id;
+  }
+  const status = async (id: string) => (await videos.get(id)).status;
+  const pack = async (id: string) =>
+    (await latest(id, "publish_pack")).output as PublishPackOutput;
+  /** As the worker does: the texts it was given, and new files. */
+  async function newCover(id: string) {
+    const { kept } = (await latest(id, "publish_pack"))
+      .input as PublishPackInput;
+    const before = (await all(id)).find((s) => s.kind === "publish_pack")!
+      .output as PublishPackOutput;
+    const { coverTitle, posts, hashtags } = before;
+    expect(kept).toEqual({
+      approved: true,
+      texts: { coverTitle, posts, hashtags },
+    });
+    const f = await file(id, "publish_pack");
+    await jobs.complete((await jobOf(id, "publish_pack")).id, {
+      output: { ...before, coverAssetId: f, zipAssetId: f },
+      assetIds: [f],
+    });
+    const now = await pack(id);
+    expect(now).toEqual({ ...before, coverAssetId: f, zipAssetId: f });
+  }
+
+  test("another choice, also of an older version: only the image and the zip are new, with no new yes", async () => {
+    const id = await finished();
+    const film = await latest(id, "final");
+    const at1 = new Date(Date.now() + 864e5);
+    await db()
+      .insert(calendarPost)
+      .values({ videoId: id, platform: "instagram", plannedAt: at1 });
+    await act(id, { action: "choose", option: 0 });
+    expect(await status(id)).toBe("done");
+    expect(await cover(id)).toEqual(await chosen(id));
+    expect(await shown(id)).toBe((await chosen(id)).jpegAssetId);
+    await newCover(id);
+    expect(await at(id, "publish_pack")).toBe("2:approved");
+    await act(id, { action: "choose", option: 2 }, { version: 1 });
+    // Before the pack of the choice before is there: the texts still stay.
+    await act(id, { action: "choose", option: 1 }, { version: 1 });
+    expect(await at(id, "publish_pack")).toBe("4:running");
+    await newCover(id);
+    expect(await at(id, "thumbnail")).toBe("4:approved");
+    expect(await status(id)).toBe("done");
+    expect(await latest(id, "final")).toEqual(film);
+    const posts = await db()
+      .select()
+      .from(calendarPost)
+      .where(eq(calendarPost.videoId, id));
+    expect(posts).toMatchObject([{ plannedAt: at1, postedAt: null }]);
+    await notifications.drain();
+    expect(sent).toEqual([]);
+    const done = await db()
+      .select()
+      .from(event)
+      .where(and(eq(event.videoId, id), eq(event.type, "video_done")));
+    expect(done).toHaveLength(1);
+  });
+
+  test("words and others: a video made on auto still waits for the owner's choice, with the cover it had", async () => {
+    const id = await finished();
+    await db()
+      .update(video)
+      .set({ modes: { thumbnail: "auto" } })
+      .where(eq(video.id, id));
+    const before = await shown(id);
+    await act(id, {
+      action: "words",
+      option: 0,
+      words: ["Two guns"],
+      approve: true,
+    });
+    expect((await get("/api/status")).jobs).toContainEqual(
+      expect.objectContaining({ kind: "thumbnail", videoId: id }),
+    );
+    await work(id, ["thumbnail"]);
+    expect(await at(id, "thumbnail")).toBe("2:approved");
+    await newCover(id);
+    const drawn = await shown(id);
+    expect(drawn).not.toBe(before);
+    await act(id, { action: "others", comment: "Wilder", variantsOf: null });
+    await work(id, ["thumbnail"]);
+    expect(await at(id, "thumbnail")).toBe("3:waiting_owner");
+    expect(await shown(id)).toBe(drawn);
+    expect(await at(id, "publish_pack")).toBe("2:approved");
+    const { id: stepId } = await latest(id, "thumbnail");
+    await expect(
+      pipeline.gate(stepId, { action: "reject", reason: "no" }),
+    ).rejects.toThrow("the video is done");
+    await pipeline.gate(stepId, { action: "approve" });
+    await newCover(id);
+    expect(await status(id)).toBe("done");
+  });
+
+  test("a job that was lost, stopped or failed can go on; the film and the old pack stay", async () => {
+    const id = await finished();
+    await act(id, { action: "choose", option: 0 });
+    await forgetJobs(db());
+    await pipeline.repair(id);
+    const row = await latest(id, "publish_pack");
+    await expect(
+      pipeline.gate(row.id, { action: "reject", reason: "no" }),
+    ).rejects.toThrow("the video is done");
+    await expect(
+      new SpaceService(db(), assets).free([id], true),
+    ).rejects.toThrow("still being made");
+    await pipeline.cancel(row.id);
+    expect(await status(id)).toBe("done");
+    await pipeline.retry(row.id);
+    await newCover(id);
+    expect(await at(id, "publish_pack")).toBe("3:approved");
+    // Its pack could not be started then: the next look does it.
+    await db()
+      .update(step)
+      .set({ status: "stale", keepable: true, input: {} })
+      .where(eq(step.id, (await latest(id, "publish_pack")).id));
+    await pipeline.repair(id);
+    expect(await at(id, "publish_pack")).toBe("4:running");
+    // Its input cannot be read, so an agent writes, and that waits for a yes.
+    expect((await latest(id, "publish_pack")).input).not.toHaveProperty("kept");
+    await work(id, ["publish_pack"]);
+    expect(await at(id, "publish_pack")).toBe("4:waiting_owner");
+    const { id: packId } = await latest(id, "publish_pack");
+    await expect(
+      pipeline.gate(packId, { action: "reject", reason: "no" }),
+    ).rejects.toThrow("the video is done");
+    await pipeline.gate(packId, { action: "approve" });
+    expect(await status(id)).toBe("done");
+  });
+
+  test("posted, on its way, discarded or of an archived channel: refused, and other steps too", async () => {
+    const id = await finished();
+    const choose = { action: "choose" as const, option: 0 };
+    await expect(
+      pipeline.gate((await latest(id, "publish_pack")).id, {
+        action: "regenerate",
+        comment: "again",
+      }),
+    ).rejects.toThrow("the video is done");
+    await expect(
+      pipeline.gate((await latest(id, "final")).id, {
+        action: "regenerate",
+        comment: "",
+      }),
+    ).rejects.toThrow("the video is done");
+    await db().insert(calendarPost).values({
+      videoId: id,
+      platform: "instagram",
+      plannedAt: new Date(),
+      postedAt: new Date(),
+    });
+    const url = `/api/steps/${(await latest(id, "thumbnail")).id}/thumbnail`;
+    for (const body of [
+      choose,
+      { action: "words", option: 0, words: ["x"], approve: true },
+      { action: "others", comment: "x", variantsOf: null },
+    ]) {
+      const r = await post(url, body);
+      expect(r.statusCode).toBe(409);
+      expect(r.body).toContain("already posted on Instagram");
+    }
+    await db()
+      .update(calendarPost)
+      .set({ postedAt: null, state: "handed" })
+      .where(eq(calendarPost.videoId, id));
+    expect((await post(url, choose)).body).toContain("on its way to Instagram");
+    await db().delete(calendarPost).where(eq(calendarPost.videoId, id));
+    const archive = (archivedAt: Date | null) =>
+      db().update(channel).set({ archivedAt }).where(eq(channel.id, channelId));
+    await archive(new Date());
+    await act(id, choose, { status: 409 });
+    await archive(null);
+    await db()
+      .update(video)
+      .set({ status: "rejected" })
+      .where(eq(video.id, id));
+    await act(id, choose, { status: 409 });
+    expect(await at(id, "thumbnail")).toBe("1:approved");
+  });
+
+  test("one from before the step stays as it is", async () => {
+    const id = await finished();
+    await db()
+      .delete(step)
+      .where(and(eq(step.videoId, id), eq(step.kind, "thumbnail")));
+    const before = await all(id);
+    await pipeline.repair(id);
+    expect(await db().transaction((tx) => pipeline.advance(tx, id))).toEqual({
+      started: [],
+      done: false,
+    });
+    expect(await all(id)).toEqual(before);
+  });
+});
+
 describe("after a change of the script or the storyboard (FR-PL-6)", () => {
   const scene = () => plan().plan.scenes[0]!.id;
   const uses = () => [
@@ -902,6 +1116,27 @@ describe("its files (FR-UI-8, TRD §9)", () => {
     expect(removed.toSorted()).toEqual(files.toSorted());
     expect(await jobs.heartbeat(job.id)).toBe(false);
   });
+});
+
+test("a channel that is deleted takes its thumbnails with it, one under way included (FR-CH-6)", async () => {
+  const id = await atThumbnail();
+  await act(id, { action: "others", comment: "More", variantsOf: null });
+  const job = await jobOf(id, "thumbnail");
+  const files = await db().select().from(asset).where(eq(asset.videoId, id));
+  removed.length = 0;
+  const [c] = await db()
+    .select()
+    .from(channel)
+    .where(eq(channel.id, channelId));
+  await new ChannelDeletion(db(), jobs, videos, assets).remove(channelId, {
+    name: c!.name,
+    voiceIds: [],
+  });
+  expect(removed).toEqual(
+    expect.arrayContaining(files.map((f) => f.objectKey)),
+  );
+  expect(await all(id)).toEqual([]);
+  expect(await jobs.heartbeat(job.id)).toBe(false);
 });
 
 test("the step is in the list between the preview and the final", () => {

@@ -215,6 +215,14 @@ export const PublishPackInput = z.strictObject({
    * card, which the job draws itself; an older worker knows only that.
    */
   cover: z.strictObject({ pngAssetId: Id, jpegAssetId: Id }).optional(),
+  /**
+   * V12-99: only the cover is new. The texts are those of the pack before, so
+   * no agent writes; `approved` when the owner's gate was passed with them.
+   * A worker that takes a cover takes this too.
+   */
+  kept: z
+    .strictObject({ approved: z.boolean(), texts: PublishTextsShape })
+    .optional(),
 });
 export type PublishPackInput = z.infer<typeof PublishPackInput>;
 

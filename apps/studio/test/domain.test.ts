@@ -260,6 +260,20 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     expect(at(false, "render")).toContain(redraw);
   });
   test("a pack with a chosen cover waits for a worker that takes one; another does not (V12-99)", () => {
+    const old = "publish_pack/c1/kept";
+    const kept = (limited: boolean, covers: boolean) =>
+      barred(
+        [{ label: old, active: false }],
+        "ai",
+        limited,
+        true,
+        true,
+        true,
+        covers,
+      );
+    // No agent writes it, so their limit does not hold it.
+    expect(kept(true, true)).toEqual([]);
+    expect(kept(false, false)).toEqual([old]);
     const packs = ["publish_pack/c1", "publish_pack/c1/cover"].map((label) => ({
       label,
       active: false,

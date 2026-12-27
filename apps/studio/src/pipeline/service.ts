@@ -97,9 +97,11 @@ import {
 import {
   chosenBy,
   imagesThere,
+  notPosted,
   optionsOf,
   redrawn,
   sameTask,
+  sameTexts,
 } from "./thumbnail.js";
 
 /** The video a change was about, to tell the owner once it has committed. */
@@ -142,7 +144,14 @@ export class PipelineService {
   /** Applies a gate action to the latest version of a step; returns its video's id. */
   async gate(stepId: string, action: GateAction): Promise<string> {
     const after = await this.db.transaction(async (tx): Promise<After> => {
-      const row = await this.current(tx, stepId);
+      const row = await this.current(
+        tx,
+        stepId,
+        ({ kind, status }) =>
+          ["approve", "regenerate"].includes(action.action) &&
+          (kind === "thumbnail" ||
+            (kind === "publish_pack" && status === "waiting_owner")),
+      );
       const next = apply(row, { type: action.action });
       const done: After = { videoId: row.videoId };
       const record = (type: EventType, version = row.version) =>
@@ -254,7 +263,7 @@ export class PipelineService {
    */
   async thumbnail(stepId: string, action: ThumbnailAction): Promise<string> {
     const after = await this.db.transaction(async (tx): Promise<After> => {
-      const { row, newest } = await this.known(tx, stepId);
+      const { row, newest } = await this.known(tx, stepId, coverOnly);
       if (row.kind !== "thumbnail")
         throw new RejectedError(`the ${row.kind} step is no thumbnail`);
       if (action.action !== "choose") isLatest(row, newest);
@@ -366,7 +375,7 @@ export class PipelineService {
    */
   async retry(stepId: string): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
-      const row = await this.current(tx, stepId);
+      const row = await this.current(tx, stepId, coverOnly);
       apply(row, { type: "retry" });
       await this.startAgain(tx, row);
       await ownerDid(tx, { ...row, version: row.version + 1 }, "step_retried");
@@ -382,7 +391,7 @@ export class PipelineService {
    */
   async cancel(stepId: string): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
-      const row = await this.current(tx, stepId);
+      const row = await this.current(tx, stepId, coverOnly);
       // The film goes on without a thumbnail, and so do its pictures.
       if (row.kind !== "thumbnail")
         await this.jobs.stopPictures(tx, row.videoId);
@@ -492,6 +501,8 @@ export class PipelineService {
    * transaction that approves a step, or creates the video; the lock on the
    * video makes two approvals at one moment start the next step once. Nothing
    * starts for a video that waits for its hour (FR-PL-12, `StartService`).
+   * A finished one stays finished: after another thumbnail only its pack is
+   * made again (V12-99).
    */
   async advance(tx: Tx, videoId: string): Promise<Advanced> {
     const [v] = await tx
@@ -499,13 +510,15 @@ export class PipelineService {
       .from(video)
       .where(eq(video.id, videoId))
       .for("update");
-    if (!v || v.status !== "in_progress" || waitsForItsHour(v)) return NOTHING;
+    if (!v || v.status === "rejected" || waitsForItsHour(v)) return NOTHING;
+    const finished = v.status === "done";
     const [c] = await tx
       .select()
       .from(channel)
       .where(eq(channel.id, v.channelId));
     const all = await tx.select().from(step).where(eq(step.videoId, videoId));
     const latest = new Map(latestSteps(all).map((row) => [row.kind, row]));
+    if (finished && !latest.has("thumbnail")) return NOTHING;
     const kinds = stepsOf(all);
     // What it was drawn for changed: its drawings are for nothing (V12-62).
     for (const row of latest.values())
@@ -524,7 +537,7 @@ export class PipelineService {
         (row?.status === "stale" && (await this.keep(tx, row, context)))
       ) {
         approved[kind] = { version: row.version, output: row.output };
-        if (kind === "final") {
+        if (kind === "final" && !finished) {
           await keepDrawings(tx, v, approved);
           await keepSounds(tx, v, approved);
         }
@@ -543,6 +556,7 @@ export class PipelineService {
         const open = await openComments(tx, row);
         if (open.length > 0)
           input = withComment(input, revisionComment({ comment: null, open }));
+        if (kind === "publish_pack") input = sameTexts(row, input) ?? input;
       }
       const [created] = await tx
         .insert(step)
@@ -558,7 +572,8 @@ export class PipelineService {
         await this.jobs.pictures(tx, latest.get("voice")!, created!.id);
       started.push(kind);
     }
-    if (!kinds.every((kind) => approved[kind])) return { started, done: false };
+    if (finished || !kinds.every((kind) => approved[kind]))
+      return { started, done: false };
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
     return { started, done: true };
@@ -614,7 +629,7 @@ export class PipelineService {
       .innerJoin(channel, eq(channel.id, video.channelId))
       .where(
         and(
-          eq(video.status, "in_progress"),
+          or(eq(video.status, "in_progress"), coverUnderWay(this.db)),
           eq(channel.sample, false),
           isNull(channel.archivedAt),
           only ? eq(video.id, only) : undefined,
@@ -643,7 +658,7 @@ export class PipelineService {
       .from(video)
       .where(eq(video.id, videoId))
       .for("update", { skipLocked: true });
-    if (v?.status !== "in_progress") return NOTHING;
+    if (!v || v.status === "rejected") return NOTHING;
     const all = await tx
       .select({
         id: step.id,
@@ -771,6 +786,8 @@ export class PipelineService {
       approved[kind] = { version, output };
     const input = built(row.kind, build, { ...now!, approved });
     if (row.kind === "voice") return respoken(row.input, input, another);
+    if (row.kind === "publish_pack" && !another)
+      return sameTexts(row, input) ?? input;
     return row.kind === "thumbnail" && !another ? sameTask(row, input) : input;
   }
 
@@ -780,8 +797,11 @@ export class PipelineService {
     return videoId;
   }
 
-  /** Locks a video that can still change; its channel comes with it. */
-  private async open(tx: Tx, videoId: string) {
+  /**
+   * Locks a video that can still change; its channel comes with it. With
+   * `late`, a finished one can too, until it is posted (V12-99).
+   */
+  private async open(tx: Tx, videoId: string, late = false) {
     const [found] = await tx
       .select({ v: video, c: channel })
       .from(video)
@@ -790,13 +810,21 @@ export class PipelineService {
       .for("update", { of: video });
     if (!found) throw new NotFoundError(`unknown video ${videoId}`);
     notInSample(found.c);
-    if (found.v.status !== "in_progress") throw closed(found.v.status);
+    if (found.v.status === "done" && late) {
+      if (found.c.archivedAt)
+        throw new ConflictError("the channel is archived: restore it first");
+      await notPosted(tx, videoId);
+    } else if (found.v.status !== "in_progress") throw closed(found.v.status);
     return found;
   }
 
-  /** Locks the video and its step; only the latest version of a video in progress can change. */
-  private async current(tx: Tx, stepId: string): Promise<StepRow> {
-    const { row, newest } = await this.known(tx, stepId);
+  /** Locks the video and its step; only the latest version of a video in progress can change, or what `late` allows of a finished one. */
+  private async current(
+    tx: Tx,
+    stepId: string,
+    late?: (row: StepRow) => boolean,
+  ): Promise<StepRow> {
+    const { row, newest } = await this.known(tx, stepId, late);
     isLatest(row, newest);
     return row;
   }
@@ -805,6 +833,7 @@ export class PipelineService {
   private async known(
     tx: Tx,
     stepId: string,
+    late?: (row: StepRow) => boolean,
   ): Promise<{ row: StepRow; newest: StepRow }> {
     const row = await findStep(tx, stepId);
     if (!row) throw new NotFoundError(`unknown step ${stepId}`);
@@ -812,7 +841,7 @@ export class PipelineService {
       throw new ConflictError(
         `this version of the Studio has no ${STEP_LABELS[row.kind].toLowerCase()} step`,
       );
-    await this.open(tx, row.videoId);
+    await this.open(tx, row.videoId, late?.(row));
     const [newest] = await tx
       .select()
       .from(step)
@@ -829,6 +858,34 @@ function isLatest(row: StepRow, newest: StepRow): void {
       `version ${row.version} of the ${row.kind} step is not the latest (${newest.version})`,
     );
 }
+
+/** What another thumbnail of a finished video makes again (V12-99). */
+const COVER_STEPS: readonly StepKind[] = ["thumbnail", "publish_pack"];
+const coverOnly = ({ kind }: StepRow) => COVER_STEPS.includes(kind);
+
+/** A finished video whose new thumbnail, or the pack for it, is not there yet. */
+const coverUnderWay = (db: Db) =>
+  isStepOn("thumbnail")
+    ? and(
+        eq(video.status, "done"),
+        sql`exists (${db
+          .select({ n: sql`1` })
+          .from(step)
+          .where(
+            and(
+              eq(step.videoId, video.id),
+              inArray(step.kind, [...COVER_STEPS]),
+              inArray(step.status, [
+                "pending",
+                "running",
+                "paused_usage_limit",
+                "stale",
+              ]),
+              sql`not exists (select 1 from ${step} newer where newer.video_id = ${step.videoId} and newer.kind = ${step.kind} and newer.version > ${step.version})`,
+            ),
+          )})`,
+      )
+    : undefined;
 
 const closed = (status: string) => new ConflictError(`the video is ${status}`);
 
