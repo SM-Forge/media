@@ -1127,8 +1127,25 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
       .querySelectorAll(".segments button")[3]!
       .getAttribute("aria-current"),
   ).toBe("true");
-  await click(button("Safe zones"));
-  expect(text()).toContain("Safe on every platform");
+  // Instagram has its own buttons to show; TikTok has none (FR-RD-3).
+  expect(button("Safe zones")).toBeFalsy();
+  const over = document.querySelector<HTMLSelectElement>(
+    '[aria-label="Platform buttons"]',
+  )!;
+  expect([...over.options].map((o) => o.textContent)).toEqual([
+    "Off",
+    "Instagram",
+  ]);
+  await type(over, "instagram");
+  expect(document.querySelector('[data-platform="instagram"]')).toBeTruthy();
+  // In full screen they stay on the film: its frame fills the screen.
+  const filled: string[] = [];
+  const frame = document.querySelector<HTMLElement>(".screen")!;
+  frame.requestFullscreen = async () => void filled.push(frame.className);
+  await click(button("Full screen"));
+  expect(filled).toEqual(["screen"]);
+  await type(over, "off");
+  expect(document.querySelector("[data-platform]")).toBeNull();
   // Its sounds can be made again; the pictures change through the storyboard.
   expect(button("Edit")).toBeFalsy();
   await click(button("Redo the sounds"));

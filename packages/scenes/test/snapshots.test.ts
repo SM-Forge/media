@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { refOf, SCENES } from "../src/index.js";
 import { decodePng, diffRatio } from "./png.js";
 import { OUTFIT_IDS, POSE_IDS, RICH_IDS } from "./snapshot/poses.js";
-import { LOOK_IDS } from "./snapshot/looks.js";
+import { LOOK_IDS, WIDE_IDS } from "./snapshot/looks.js";
 
 // TRD TS-3: each scene rendered with renderStill at fixed frames, compared
 // with the stored PNG in test/__snapshots__ within a pixel-diff tolerance.
@@ -62,7 +62,12 @@ const cases = [
     frame: 30,
   })),
   // V12-25: whole frames of a video with a look, on each of its sides.
-  ...LOOK_IDS.map((id) => ({ id, file: `${id}-f40`, frame: 40 })),
+  // V12-96: captions that shrink beside the platforms' buttons.
+  ...[...LOOK_IDS, ...WIDE_IDS].map((id) => ({
+    id,
+    file: `${id}-f40`,
+    frame: 40,
+  })),
   // V11-02f, V12-09: the presenter's poses, expressions and outfits, settled (500 ms in).
   ...[...POSE_IDS, ...RICH_IDS, ...OUTFIT_IDS].map((id) => ({
     id,
