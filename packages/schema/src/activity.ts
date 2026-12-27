@@ -95,6 +95,8 @@ export const WorkerInfo = z.object({
   drawsAhead: z.literal(true).optional().catch(undefined),
   /** It makes thumbnails (V12-99); one from before would refuse the job. */
   makesThumbnails: z.literal(true).optional().catch(undefined),
+  /** It takes `cover` in a publish pack's input (V12-99). */
+  takesCover: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 
@@ -180,6 +182,11 @@ export const VideoSummary = Video.extend({
   durationMs: z.number().int().positive().nullable(),
   /** The cover of its publish pack, until the pack expires. */
   coverAssetId: Id.nullable(),
+  /**
+   * V12-102: the chosen thumbnail, a JPEG. It stays as long as the video is
+   * listed; null for a video without one, which shows its `coverAssetId`.
+   */
+  thumbnailAssetId: Id.nullable(),
 });
 export type VideoSummary = z.infer<typeof VideoSummary>;
 export const VideoList = z.array(VideoSummary);

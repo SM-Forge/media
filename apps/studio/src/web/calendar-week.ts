@@ -73,6 +73,7 @@ export interface Outing {
   videoId: string;
   channelId: string;
   title: string;
+  thumbnailAssetId: string | null;
   at: Date;
   posts: CalendarPost[];
 }
@@ -90,6 +91,7 @@ export function outings(posts: readonly CalendarPost[]): Outing[] {
         videoId: p.videoId,
         channelId: p.channelId,
         title: p.title,
+        thumbnailAssetId: p.thumbnailAssetId,
         at: new Date(p.plannedAt),
         posts: [p],
       });

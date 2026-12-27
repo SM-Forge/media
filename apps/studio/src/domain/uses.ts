@@ -24,7 +24,7 @@ export const STEP_USES: Readonly<Record<StepKind, readonly string[]>> = {
   // Only what the chosen option uses counts: `thumbnailFits`.
   thumbnail: ["title", "script", "plan", "visuals", "facts"],
   final: ["plan", "script", "voice", "visuals", "sounds"],
-  publish_pack: ["title", "script", "credits"],
+  publish_pack: ["title", "script", "credits", "cover"],
 };
 
 /** As the database gives it back: no `undefined`, no order of keys. */

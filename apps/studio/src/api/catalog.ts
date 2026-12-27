@@ -30,6 +30,7 @@ import {
   type SetHour,
 } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
+import { chosenImages } from "../pipeline/thumbnail.js";
 import { need } from "./errors.js";
 
 /** The most rows one list returns; the pages filter, sort and page what they get. */
@@ -186,6 +187,10 @@ async function videoSummaries(
             .where(inArray(asset.id, covers))
         ).map((a) => a.id),
   );
+  const thumbnails = await chosenImages(
+    db,
+    rows.map((r) => r.id),
+  );
   return rows.map((r) => {
     const latest = latestSteps(byVideo.get(r.id) ?? []);
     const at = currentStep(latest);
@@ -199,6 +204,7 @@ async function videoSummaries(
       steps: latest.map(({ kind, status }) => ({ kind, status })),
       durationMs: of("final")?.durationMs ?? of("voice")?.durationMs ?? null,
       coverAssetId: cover && kept.has(cover) ? cover : null,
+      thumbnailAssetId: thumbnails.get(r.id) ?? null,
       step: at
         ? {
             id: at.id,

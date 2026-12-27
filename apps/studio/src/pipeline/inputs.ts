@@ -16,11 +16,15 @@ import {
   type FinalInput,
   type PublishPackInput,
   heardSounds,
+  isStepOn,
   soundCredits,
   PreviewOutput,
   type PreviewInput,
   type Visual,
   type VoiceInput,
+  chosenThumbnail,
+  type ThumbnailInput,
+  ThumbnailOutput,
 } from "@media/schema";
 import type { channel, video } from "../db/schema.js";
 
@@ -167,6 +171,33 @@ export function previewInput({
 }
 
 /**
+ * TRD §7 `thumbnail`: three new ideas from the approved storyboard (V12-99).
+ * The Studio puts another task in it when the owner asks for one.
+ */
+export function thumbnailInput({
+  video,
+  channel,
+  approved,
+}: InputContext): ThumbnailInput {
+  return {
+    task: { type: "ideas" },
+    language: channel.language,
+    title: video.title,
+    script: outputOf("script", approved),
+    plan: outputOf("storyboard", approved).plan,
+    visuals: visualsOf(approved),
+    facts: factsOf(approved).map((f) => f.claim),
+    brandKit: channel.brandKit,
+    avatar: channel.avatar?.look ?? null,
+    styleMd: channel.styleMd,
+    agentOrder: channel.agentOrder,
+    comment: null,
+    // Read when the job starts (`inputAtStart`).
+    recent: [],
+  };
+}
+
+/**
  * TRD §7 `final`: what the approved preview composed, so the worker
  * composes the same Storyboard (ADR-M10) and renders it in the channel's
  * brand, inside its platforms' safe zone.
@@ -216,6 +247,8 @@ export function publishPackInput({
   approved,
 }: InputContext): PublishPackInput {
   const script = outputOf("script", approved);
+  const thumbnail = ThumbnailOutput.safeParse(approved.thumbnail?.output).data;
+  const cover = thumbnail && chosenThumbnail(thumbnail);
   return {
     language: channel.language,
     title: video.title,
@@ -232,6 +265,10 @@ export function publishPackInput({
     credits: soundCredits(
       PreviewOutput.safeParse(approved.preview?.output).data?.sounds,
     ),
+    // Left out for a title card: a pack from before this step has no such part.
+    ...(cover && {
+      cover: { pngAssetId: cover.pngAssetId, jpegAssetId: cover.jpegAssetId },
+    }),
   };
 }
 
@@ -246,6 +283,7 @@ export const INPUT_BUILDERS: Partial<Record<StepKind, InputBuilder>> = {
   storyboard: storyboardInput,
   voice: voiceInput,
   preview: previewInput,
+  ...(isStepOn("thumbnail") && { thumbnail: thumbnailInput }),
   final: finalInput,
   publish_pack: publishPackInput,
 };

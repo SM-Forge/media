@@ -124,6 +124,7 @@ describe("the plan (FR-CA-1)", () => {
         videoId: id,
         channelId,
         title: "Git stash",
+        thumbnailAssetId: null,
         platform,
         plannedAt: evening,
         postedAt: null,

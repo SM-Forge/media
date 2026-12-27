@@ -59,6 +59,7 @@ const postOf = (
   videoId,
   channelId,
   title,
+  thumbnailAssetId: null,
   platform,
   plannedAt,
   postedAt: null,
@@ -138,7 +139,7 @@ function fixture(initial: CalendarPost[] = []) {
     assetUrl: async (_id, name) => `https://files.example/${name}`,
     calendar: async (): Promise<Calendar> => ({
       posts: [...posts].sort((a, b) => a.plannedAt.localeCompare(b.plannedAt)),
-      ready: [ready].filter(
+      ready: [{ ...ready, thumbnailAssetId: null }].filter(
         (video) => !posts.some((p) => p.videoId === video.videoId),
       ),
     }),

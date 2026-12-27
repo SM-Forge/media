@@ -17,6 +17,8 @@ export const CalendarPost = z.strictObject({
   videoId: Id,
   channelId: Id,
   title: z.string().min(1),
+  /** The video's chosen thumbnail, a JPEG, as in `VideoSummary`. */
+  thumbnailAssetId: Id.nullable(),
   platform: Platform,
   plannedAt: z.iso.datetime(),
   /** Null until the owner says it is posted. */
@@ -42,7 +44,12 @@ export const Calendar = z.strictObject({
   posts: z.array(CalendarPost),
   /** Finished videos with no post planned and their files still stored, the newest first. */
   ready: z.array(
-    CalendarPost.pick({ videoId: true, channelId: true, title: true }),
+    CalendarPost.pick({
+      videoId: true,
+      channelId: true,
+      title: true,
+      thumbnailAssetId: true,
+    }),
   ),
 });
 export type Calendar = z.infer<typeof Calendar>;

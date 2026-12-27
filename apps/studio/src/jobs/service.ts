@@ -55,6 +55,7 @@ import { jobOutputSchema, outputAssetIds } from "../pipeline/outputs.js";
 import { forWorker } from "../pipeline/drawings.js";
 import { pictureInput } from "../pipeline/inputs.js";
 import { inputAtStart } from "../pipeline/recent.js";
+import { approvedAhead } from "../pipeline/thumbnail.js";
 import {
   findStep,
   lockStep,
@@ -320,6 +321,7 @@ export class JobService {
         signal,
         worker?.drawsAhead === true,
         isStepOn("thumbnail") && worker?.makesThumbnails === true,
+        worker?.takesCover === true,
       );
       if (job) {
         const attempt = job.retryCount + 1;
@@ -555,7 +557,9 @@ export class JobService {
     output: unknown,
     agent: AgentId | null,
   ): Promise<Saved> {
-    const mode = await modeFor(tx, row);
+    // Words the owner approved before they were drawn.
+    const ahead = approvedAhead(row);
+    const mode = ahead ? "auto" : await modeFor(tx, row);
     const next = transition(row.status, { type: "completed", mode });
     await tx
       .update(step)
@@ -565,9 +569,11 @@ export class JobService {
     await recordEvent(tx, {
       ...of(row),
       agent,
-      ...(next.to === "approved"
-        ? { type: "step_auto_approved", actor: "system" }
-        : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
+      ...(ahead
+        ? { type: "step_approved", actor: "owner" }
+        : next.to === "approved"
+          ? { type: "step_auto_approved", actor: "system" }
+          : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
     });
     return {
       status: "completed",

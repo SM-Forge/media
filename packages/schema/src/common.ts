@@ -66,10 +66,11 @@ export function hasJob(kind: StepKind): boolean {
 
 /**
  * Steps whose output describes files the job built (the MP4, the cover and
- * the zip): an edit would not rebuild them, so they change only by
- * regenerating.
+ * the zip, the thumbnails): an edit would not rebuild them, so they change only
+ * by regenerating. A thumbnail has actions of its own (`ThumbnailAction`).
  */
 export const FILE_STEPS: ReadonlySet<StepKind> = new Set([
+  "thumbnail",
   "final",
   "publish_pack",
 ]);

@@ -23,12 +23,18 @@ export const STEP_NEEDS: Readonly<Record<StepKind, readonly StepKind[]>> = {
   publish_pack: THUMBNAIL_STEP ? ["thumbnail", "final"] : ["final"],
 };
 
+const PAIRS: readonly (readonly [StepKind, StepKind])[] = [
+  ["storyboard", "voice"],
+  ...(THUMBNAIL_STEP ? [["preview", "thumbnail"] as const] : []),
+];
 /**
- * The other one of the storyboard and the voice: the two that are made, and can
- * wait for the owner, side by side.
+ * The other one of two steps that are made, and can wait for the owner, side by
+ * side: the storyboard and the voice, the preview and the thumbnail.
  */
-export const besideOf = (kind: StepKind): StepKind | undefined =>
-  kind === "storyboard" ? "voice" : kind === "voice" ? "storyboard" : undefined;
+export const besideOf = (kind: StepKind): StepKind | undefined => {
+  const pair = PAIRS.find((p) => p.includes(kind));
+  return pair?.find((k) => k !== kind);
+};
 
 const follows = (kind: StepKind, earlier: StepKind): boolean =>
   STEP_NEEDS[kind].some((k) => k === earlier || follows(k, earlier));

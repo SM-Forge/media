@@ -20,6 +20,7 @@ const post = (over: Partial<CalendarPost>): CalendarPost => ({
   videoId: "v1",
   channelId: "c1",
   title: "Git stash",
+  thumbnailAssetId: null,
   platform: "instagram",
   plannedAt: local("2026-12-24T18:30").toISOString(),
   postedAt: null,

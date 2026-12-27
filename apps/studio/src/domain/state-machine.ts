@@ -17,6 +17,10 @@ export type StepEvent =
   /** Owner gate actions (FR-PL-3). */
   | { type: "approve" }
   | { type: "edit" }
+  /** They take one of its results, also of an older version (V12-99). */
+  | { type: "choose" }
+  /** They go on without what could not be made (V12-99). */
+  | { type: "title_card" }
   | { type: "regenerate" }
   | { type: "reject" }
   /** The owner cancels a job that has not finished (FR-PL-10); a retry starts it again. */
@@ -69,6 +73,13 @@ const gate = (mode: Mode): Transition =>
     ? { to: "approved", staleDownstream: true }
     : { to: "waiting_owner" };
 
+/** The owner's own version, approved as it is saved. */
+const SAVED = {
+  to: "approved",
+  saveEditAsVersion: true,
+  staleDownstream: true,
+} as const satisfies Transition;
+
 /** Applies `event` to a step in status `from`. Throws InvalidTransitionError when the table has no row for it. */
 export function transition(from: StepStatus, event: StepEvent): Transition {
   switch (from) {
@@ -96,12 +107,7 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
     case "waiting_owner":
       if (event.type === "approve")
         return { to: "approved", staleDownstream: true };
-      if (event.type === "edit")
-        return {
-          to: "approved",
-          saveEditAsVersion: true,
-          staleDownstream: true,
-        };
+      if (event.type === "edit" || event.type === "choose") return SAVED;
       if (event.type === "regenerate")
         return { to: "pending", newVersion: true };
       if (event.type === "reject")
@@ -109,6 +115,7 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
       if (event.type === "upstream_approved") return { to: "stale" };
       break;
     case "failed":
+      if (event.type === "choose" || event.type === "title_card") return SAVED;
       if (event.type === "retry") return { to: "pending", newVersion: true };
       // The owner discards a video whose step cannot be made.
       if (event.type === "reject") return { to: "failed", rejectVideo: true };
@@ -119,18 +126,14 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
         return { to: "stale", keepable: true };
       // FR-PL-6: the owner revises an approved step; its new approved
       // version makes the steps that need it stale.
-      if (event.type === "edit")
-        return {
-          to: "approved",
-          saveEditAsVersion: true,
-          staleDownstream: true,
-        };
+      if (event.type === "edit" || event.type === "choose") return SAVED;
       if (event.type === "regenerate")
         return { to: "pending", newVersion: true };
       break;
     case "stale":
       // Not a new version: the steps after it are compared on their own.
       if (event.type === "unchanged") return { to: "approved" };
+      if (event.type === "choose") return SAVED;
       if (event.type === "rerun") return { to: "pending", newVersion: true };
       if (event.type === "upstream_approved") return { to: "stale" };
       break;

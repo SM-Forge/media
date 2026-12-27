@@ -3,6 +3,7 @@ import {
   CAUSE_LABELS,
   PLATFORM_LABELS,
   PRODUCT_NAME,
+  STEP_KINDS,
   STEP_LABELS,
   type FailCause,
   type Platform,
@@ -47,6 +48,14 @@ function when(iso: string): string {
   return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
+/** "Preview is", or "Preview and thumbnail are". */
+function waits(kind: StepKind, both: boolean): string {
+  const pair = STEP_KINDS.filter((k) => k === kind || k === besideOf(kind));
+  if (!both || pair.length < 2) return `${STEP_LABELS[kind]} is`;
+  const [first, second] = pair.map((k) => STEP_LABELS[k]);
+  return `${first} and ${second!.toLowerCase()} are`;
+}
+
 /**
  * The message for an event (FR-NT-1): the video title and a link to the
  * Studio, never a secret, a path or an agent's error text (the Studio shows
@@ -56,7 +65,7 @@ export function messageFor(
   event: PipelineEvent,
   title: string,
   studioUrl: string,
-  /** The storyboard and the voice both wait. */
+  /** The one beside it waits too: the storyboard and the voice, or the preview and the thumbnail. */
   both = false,
 ): string {
   const base = studioUrl.replace(/\/+$/, "");
@@ -66,7 +75,7 @@ export function messageFor(
   const name = `“${title}”`;
   switch (event.type) {
     case "gate":
-      return `⏸ ${both ? "Storyboard and voice are" : `${STEP_LABELS[event.kind]} is`} waiting for you: ${name}\n${link}`;
+      return `⏸ ${waits(event.kind, both)} waiting for you: ${name}\n${link}`;
     case "done":
       return `✅ Video done: ${name}. The MP4 and the publish pack are ready.\n${link}`;
     case "failed":

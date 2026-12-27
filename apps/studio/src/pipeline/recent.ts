@@ -7,6 +7,9 @@ import {
   StoryboardInput,
   StoryboardOutput,
   VARIETY,
+  chosenThumbnail,
+  ThumbnailInput,
+  ThumbnailOutput,
   type RecentScript,
   type RecentStoryboard,
 } from "@media/schema";
@@ -59,7 +62,7 @@ const looked = (
 async function lastOutputs(
   tx: Tx,
   videoId: string,
-  kind: "script" | "storyboard" | "preview",
+  kind: "script" | "storyboard" | "preview" | "thumbnail",
 ): Promise<{ title: string; output: unknown }[]> {
   const [own] = await tx
     .select({ channelId: video.channelId })
@@ -121,7 +124,7 @@ async function askedAgain(tx: Tx, row: StepRow): Promise<boolean> {
 }
 
 /**
- * The input a job starts with. The memory of a script, a storyboard or a preview is read
+ * The input a job starts with. The memory of a script, a storyboard, a preview or a thumbnail is read
  * now and not when the job was queued: those queued together must differ as well.
  * So are the drawings a storyboard may keep, whichever way its new version was asked for.
  */
@@ -165,6 +168,17 @@ export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
       // What an earlier attempt was given does not count.
       before: await soundsBefore(tx, row),
     };
+  }
+  if (row.kind === "thumbnail") {
+    const input = ThumbnailInput.safeParse(row.input).data;
+    if (!input) return row.input;
+    const last = await lastOutputs(tx, row.videoId, "thumbnail");
+    const recent = last.flatMap(({ title, output }) => {
+      const made = ThumbnailOutput.safeParse(output).data;
+      const shown = made && chosenThumbnail(made);
+      return shown ? [{ title, layout: shown.layout, words: shown.words }] : [];
+    });
+    return { ...input, recent };
   }
   if (row.kind === "final") {
     const input = FinalInput.safeParse(row.input).data;

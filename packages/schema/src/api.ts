@@ -131,6 +131,11 @@ export const VideoDetail = Video.extend({
   voice: VideoVoice.nullable(),
   /** The owner's timecoded comments (FR-PL-9), in the order of the video. */
   comments: z.array(VideoComment),
+  /**
+   * V12-99: made before the thumbnail step, so it has none and gets none: its
+   * cover is the title card of its pack. The pages leave the step out.
+   */
+  noThumbnailStep: z.literal(true).optional(),
 });
 export type VideoDetail = z.infer<typeof VideoDetail>;
 

@@ -311,6 +311,7 @@ const other = (kind: StepKind): VideoSummary => ({
   steps: [],
   durationMs: null,
   coverAssetId: null,
+  thumbnailAssetId: null,
 });
 
 const open = async (search = "") => {
