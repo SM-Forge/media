@@ -13,7 +13,9 @@ things: an agent's time, the GPU, the processor.
 
 - **Three lanes:** `ai` (research, script, storyboard, preview, publish pack,
   trends, style), `voice` (voice, voice tests), `render` (final and pictures drawn ahead). The worker runs
-  one claim loop per place: 2, 1 and 1 by default.
+  one claim loop per place: 3, 1 and 1 by default. `ai` had 2 until V12-72:
+  three videos made together took 36.8 min, and one storyboard waited 14 min
+  while another video's drawings held both places. `WORKER_AI_PLACES=2` goes back.
 - **One queue, filtered at the claim.** The Studio writes on each waiting job what
   it is, `kind/channel`, in pg-boss's `group_id`, works out which of these may not
   start now (`barred`), and pg-boss fetches the first of the others
@@ -44,7 +46,7 @@ things: an agent's time, the GPU, the processor.
   channel. It also counts after it claimed and gives the excess back: two that race
   can both give back. It knows no group of the jobs already queued.
 - **The lane as a field of the claim.** An older Studio drops fields it does not
-  know, and would give each of four loops a job of any kind. An answer that says
+  know, and would give each loop a job of any kind. An answer that says
   "I know lanes" comes after the job was handed out, and is out of date after a
   rollback.
 - **A stored "agents are limited" until a time.** One more thing to clear when the

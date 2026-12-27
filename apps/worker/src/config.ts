@@ -41,7 +41,7 @@ export interface WorkerConfig {
   commit?: string;
 }
 
-const PLACES: Record<Lane, number> = { ai: 2, voice: 1, render: 1 };
+const PLACES: Record<Lane, number> = { ai: 3, voice: 1, render: 1 };
 /** One voice model fits the GPU, and the store of drawn scenes serves one final (`render-store.ts`). */
 const MOST: Record<Lane, number> = { ai: 4, voice: 1, render: 1 };
 

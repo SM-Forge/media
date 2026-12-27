@@ -883,7 +883,7 @@ side, in one worker.
 
 | Lane     | Jobs                                                                        | At once |
 | -------- | --------------------------------------------------------------------------- | ------- |
-| `ai`     | research, script, storyboard, drawing, preview, publish pack, trends, style | 2       |
+| `ai`     | research, script, storyboard, drawing, preview, publish pack, trends, style | 3       |
 | `voice`  | voice, voice tests                                                          | 1       |
 | `render` | final, pictures                                                             | 1       |
 
