@@ -1138,6 +1138,12 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   ]);
   await type(over, "instagram");
   expect(document.querySelector('[data-platform="instagram"]')).toBeTruthy();
+  // In full screen they stay on the film: its frame fills the screen.
+  const filled: string[] = [];
+  const frame = document.querySelector<HTMLElement>(".screen")!;
+  frame.requestFullscreen = async () => void filled.push(frame.className);
+  await click(button("Full screen"));
+  expect(filled).toEqual(["screen"]);
   await type(over, "off");
   expect(document.querySelector("[data-platform]")).toBeNull();
   // Its sounds can be made again; the pictures change through the storyboard.

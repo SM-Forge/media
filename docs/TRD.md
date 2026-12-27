@@ -1197,7 +1197,11 @@ The same code runs on local files, without the Studio, as
 - Safe zones: one config per platform (px margins: top, bottom, left, right);
   captions and key text MUST stay inside the intersection of the channel's
   platform safe zones. Defaults ⏳ are measured from each platform's current UI
-  during v1, not guessed.
+  during v1, not guessed. The margins (`SAFE_ZONES`) are still one guess for
+  all; what the Instagram and YouTube Shorts apps draw over a video is measured
+  (`SCREENS` in the Studio's `platform-ui.tsx`: iPhone, 402 × 874 points,
+  2026-12-27). There a 9:16 video is enlarged and its sides are cut: 97 px each
+  on Instagram, 45 px on YouTube Shorts.
 - Length: 30–90 s. Scene duration defaults to 1.5–6 s; STYLE.md may tighten it.
 
 ### Reusing the pictures of a final (V12-51, FR-RD-2, FR-RD-4)

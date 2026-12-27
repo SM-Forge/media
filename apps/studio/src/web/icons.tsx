@@ -315,7 +315,13 @@ const PATHS = {
   ),
   bookmark: <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />,
   share: <path d="m15 17 5-5-5-5M4 18v-2a4 4 0 0 1 4-4h12" />,
-  more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </>
+  ),
   lines: <path d="M4 9h16M4 15h11" />,
   keyboard: (
     <>
