@@ -364,12 +364,18 @@ describe("the final job", () => {
       check: true,
       ran: ["picture", "text"],
       findings: ["text"],
+      result: "keep",
+    },
+    {
+      check: true,
+      ran: ["picture", "text"],
+      findings: ["picture", "text"],
       result: "drop",
     },
     { check: true, ran: ["picture"], findings: [], result: "skip" },
     { check: false, ran: [], findings: [], result: "skip" },
   ] as const)(
-    "stores parts only after clean picture and text checks ($result)",
+    "stores parts unless the picture has a finding (V12-69: $result)",
     async ({ check, ran, findings, result }) => {
       const spy = vi.spyOn(filmChecks, "checkFilm").mockResolvedValue({
         ran: [...ran],
@@ -597,21 +603,27 @@ describe("pictures before the final (FR-RD-2, FR-RD-4)", () => {
     expect(parts.keep).not.toHaveBeenCalled();
     expect(calls).toEqual({ download: [], upload: [], create: [] });
   });
-  test.each(["clean", "picture", "text", "unavailable"])(
-    "silent checks: %s",
-    async (problem) => {
+  test.each([
+    { problem: "clean", findings: 0, kept: true },
+    { problem: "text", findings: 1, kept: true },
+    { problem: "picture", findings: 1, kept: false },
+    { problem: "both", findings: 2, kept: false },
+    { problem: "unavailable", findings: 0, kept: false },
+  ])(
+    "silent checks: $problem (V12-69)",
+    async ({ problem, findings, kept }) => {
       const parts = { keep: vi.fn(), drop: vi.fn() };
       const picture = vi
         .spyOn(pictureChecks, "pictureFindings")
         .mockResolvedValue(
-          problem === "picture"
+          problem === "picture" || problem === "both"
             ? [{ check: "picture", what: "still", atMs: 0 }]
             : [],
         );
       const text = vi
         .spyOn(textChecks, "textFindings")
         .mockResolvedValue(
-          problem === "text"
+          problem === "text" || problem === "both"
             ? [{ check: "text", what: "hidden", atMs: 0 }]
             : [],
         );
@@ -631,12 +643,12 @@ describe("pictures before the final (FR-RD-2, FR-RD-4)", () => {
         );
         if (problem === "unavailable")
           await expect(run).rejects.toThrow("no samples");
-        else await run;
+        else expect((await run).output).toEqual({ findings });
         expect(text.mock.calls[0]![3].map((sample) => sample.frame)).toEqual([
           0, 3,
         ]);
-        expect(parts.keep).toHaveBeenCalledTimes(problem === "clean" ? 1 : 0);
-        expect(parts.drop).toHaveBeenCalledTimes(problem === "clean" ? 0 : 1);
+        expect(parts.keep).toHaveBeenCalledTimes(Number(kept));
+        expect(parts.drop).toHaveBeenCalledTimes(Number(!kept));
       } finally {
         picture.mockRestore();
         text.mockRestore();
