@@ -9,9 +9,14 @@ import {
   delayRender,
   registerRoot,
 } from "remotion";
-import { generateLook, type AvatarLook, type Storyboard } from "@media/schema";
+import {
+  generateLook,
+  safeZoneFor,
+  type AvatarLook,
+  type Storyboard,
+} from "@media/schema";
 import { beatsOf, OUTFIT_IDS, outfitOf, POSE_IDS, RICH_IDS } from "./poses.js";
-import { LOOK_IDS, lookOf } from "./looks.js";
+import { LOOK_IDS, lookOf, WIDE_IDS } from "./looks.js";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
@@ -116,10 +121,14 @@ function Root() {
       })}
       <Headlines />
       <Looks />
+      <WideCaptions />
       <Poses />
     </>
   );
 }
+
+/** The largest margins of all platforms. */
+const ZONE = safeZoneFor([]);
 
 /** V11-02g: a whole frame with headline captions, with and without a presenter. */
 export const HEADLINE_IDS = ["headline-v1", "headline-v1-presenter"] as const;
@@ -181,7 +190,7 @@ function Headlines() {
         storyboard: HEADLINE_STORYBOARD,
         brandKit: DEFAULT_BRAND_KIT,
         audioSrc: null,
-        zone: { top: 260, bottom: 420, left: 90, right: 150 },
+        zone: ZONE,
         avatar: LOOK,
         presenter: id.endsWith("-presenter"),
       }}
@@ -230,7 +239,48 @@ function Looks() {
           brandKit: DEFAULT_BRAND_KIT,
           ...(presenter && { presenter, avatar: LOOK }),
           audioSrc: null,
-          zone: { top: 260, bottom: 420, left: 90, right: 150 },
+          zone: ZONE,
+        }}
+      />
+    );
+  });
+}
+
+/** V12-96: captions too wide for the platforms' buttons, with a look and without. */
+function WideCaptions() {
+  return WIDE_IDS.map((id) => {
+    const withLook = id.endsWith("-look");
+    return (
+      <Composition
+        key={id}
+        id={id}
+        component={StoryboardVideo as FC<StoryboardVideoProps>}
+        width={1080}
+        height={1920}
+        fps={30}
+        durationInFrames={180}
+        defaultProps={{
+          storyboard: {
+            ...HEADLINE_STORYBOARD,
+            captions: {
+              style: "pop",
+              words: withLook
+                ? [
+                    w("Everything", 0, 700),
+                    w("changes", 700, 1200),
+                    w("today.", 1200, 1600),
+                  ]
+                : [
+                    w("Kubernetes", 0, 700),
+                    w("restarts", 700, 1200),
+                    w("everything", 1200, 1600),
+                  ],
+            },
+            ...(withLook && { look: "night" as const }),
+          },
+          brandKit: DEFAULT_BRAND_KIT,
+          audioSrc: null,
+          zone: ZONE,
         }}
       />
     );

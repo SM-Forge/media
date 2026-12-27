@@ -8,6 +8,9 @@ export const LOOK_IDS = [
   "look-night-dark-presenter",
 ];
 
+/** Captions as wide as they get (V12-96). */
+export const WIDE_IDS = ["captions-wide", "captions-wide-look"] as const;
+
 export function lookOf(id: string): {
   look: LookName;
   side: Side;

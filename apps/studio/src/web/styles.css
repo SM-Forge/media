@@ -2379,6 +2379,8 @@ label.hook:has(input:enabled):hover {
 }
 .platform-ui {
   color: #ffffff;
+  /* The apps keep theirs readable on a light picture too. */
+  text-shadow: 0 0 3px rgb(0 0 0 / 0.7);
 }
 .platform-ui > * {
   position: absolute;
@@ -2431,6 +2433,7 @@ label.hook:has(input:enabled):hover {
   flex: none;
 }
 .platform-ui .account i {
+  box-shadow: 0 0 2px rgb(0 0 0 / 0.6);
   height: 100%;
   border-radius: 50%;
   background: rgb(255 255 255 / 0.85);
@@ -2451,6 +2454,7 @@ label.hook:has(input:enabled):hover {
   font-weight: 600;
 }
 .platform-ui .account .filled {
+  text-shadow: none;
   border-radius: 99px;
   background: #ffffff;
   color: #000000;
