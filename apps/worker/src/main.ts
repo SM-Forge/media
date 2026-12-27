@@ -12,6 +12,7 @@ import {
   remotionRender,
   remotionStill,
   remotionStills,
+  remotionThumbnails,
 } from "./render.js";
 import { selfUpdate } from "./self-update.js";
 import { parseStyleArgs, runStyleCommand } from "./style/command.js";
@@ -106,6 +107,11 @@ const worker = new Worker(
             web: new PublicWeb(),
             say: (report) => jsonLog("info", "sounds online", { ...report }),
           },
+        },
+        {
+          exec: execProcess,
+          thumbnails: remotionThumbnails,
+          say: (report) => jsonLog("info", "thumbnails", { ...report }),
         },
       ),
   jsonLog,

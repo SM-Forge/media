@@ -54,6 +54,13 @@ const BrandContext = createContext<Brand>(toBrand(DEFAULT_BRAND_KIT));
 export const ACCENT_SERIF = "Instrument Serif";
 export const ACCENT_SERIF_CSS = `"${ACCENT_SERIF}", Georgia, serif`;
 
+/**
+ * The same face upright, for the quiet words of a thumbnail (V12-100). A name
+ * of its own: without the italic, the scenes would take this one instead.
+ */
+export const UPRIGHT_SERIF = "Instrument Serif Upright";
+export const UPRIGHT_SERIF_CSS = `"${UPRIGHT_SERIF}", Georgia, serif`;
+
 /** Every scene reads colours and fonts from here, never from literals (TRD §4.4). */
 export function BrandProvider({
   kit,

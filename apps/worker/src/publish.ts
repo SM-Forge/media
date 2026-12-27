@@ -75,9 +75,10 @@ export function pngSize(
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-async function upload(
+/** Registers a file of the job and uploads it. */
+export async function upload(
   ctx: JobContext,
-  job: ClaimedJob,
+  job: Pick<ClaimedJob, "id">,
   kind: AssetKind,
   bytes: Uint8Array<ArrayBuffer>,
   mime: string,
