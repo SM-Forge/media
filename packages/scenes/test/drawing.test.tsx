@@ -271,7 +271,7 @@ describe("the scene", () => {
   });
 
   test("an agent is asked for the brief, never for the drawing", () => {
-    const entry = catalogueForAgent().find((c) => c.scene === "drawing@1")!;
+    const entry = catalogueForAgent().find((c) => c.scene === "drawing@2")!;
     expect(entry.props).toMatch(/^\{brief: text≤500 .*, instead\?: \{scene/);
     expect(entry.props).not.toContain("svg");
     expect(SCENES).toContain(scene);

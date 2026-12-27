@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sized, lineEm, useRoom, withClearText } from "../clear.js";
 import { fade } from "../brand.js";
 import { COUNTRIES, OTHER_LAND, WORLD_WIDTH } from "../countries.js";
 import { Shot } from "../finish.js";
@@ -82,6 +83,7 @@ function WorldMap({
     (i) => 0.35 + i * 0.9,
   );
   const codes = places.map((p) => p.country);
+  const room = useRoom();
   const first = viewOf(codes.slice(0, 1));
   let view: View = {
     x: lerp(first.x, WORLD_WIDTH / 2, 0.35),
@@ -180,13 +182,23 @@ function WorldMap({
         if (t < at[i]!) return null;
         const [x, y] = px(COUNTRIES[p.country]!.at);
         const enter = look.sober ? ease(t, at[i]!, 0.5) : back(t, at[i]!, 0.34);
+        const name = p.name ?? COUNTRIES[p.country]!.name.slice(0, 22);
+        const low = clamp(y, AREA.top + 130, AREA.bottom);
+        // Its words are clear wherever the country is, and point at it.
+        const type = { tracking: -0.04 };
+        const half =
+          (lineEm(name, type) * sized([name], 480, 74, type)) / 2 + 8;
+        const free = room.sides(low - 160, low - 40, 0, 1080);
+        const [from, to] = room.clear
+          ? [free.left + half, free.right - half]
+          : [220, 860];
         return (
           <div
             key={i}
             style={{
               position: "absolute",
-              left: clamp(x, 220, 860),
-              top: clamp(y, AREA.top + 130, AREA.bottom),
+              left: clamp(x, from, to),
+              top: low,
               opacity: Math.min(1, enter * 2),
               transform: `translate(-50%, -100%) translateY(-30px) scale(${lerp(0.5, 1, enter)})`,
               transformOrigin: "50% 100%",
@@ -201,13 +213,17 @@ function WorldMap({
               }}
             >
               <Heavy width={480} max={74} colour={look.onCard}>
-                {p.name ?? COUNTRIES[p.country]!.name.slice(0, 22)}
+                {name}
               </Heavy>
             </div>
             <div
               style={{
                 width: 0,
                 margin: "-2px auto 0",
+                // Its tip goes on pointing at the country.
+                ...(room.clear && {
+                  transform: `translateX(${clamp(x - clamp(x, from, to), 20 - half, half - 20)}px)`,
+                }),
                 borderLeft: "18px solid transparent",
                 borderRight: "18px solid transparent",
                 borderTop: `22px solid ${look.card}`,
@@ -242,3 +258,6 @@ export const map = defineScene({
     stamp: null,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const map2 = withClearText(map);

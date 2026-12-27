@@ -3,6 +3,7 @@ import { Img } from "remotion";
 import { z } from "zod";
 import { fade, useBrand } from "../brand.js";
 import { GLYPH_NAMES, GLYPHS, type GlyphName } from "../glyphs.js";
+import { sized, useRoom } from "../clear.js";
 import { useLook } from "../look.js";
 import { useT } from "../time.js";
 import { useVisual } from "../visuals.js";
@@ -152,12 +153,15 @@ export function Heavy({
 }) {
   const b = useBrand();
   const { ink } = useLook();
+  const { clear } = useRoom();
   return (
     <div
       style={{
         fontFamily: b.font,
         fontWeight: 850,
-        fontSize: fitSize([children], width, max),
+        fontSize: clear
+          ? sized([children], width, max, { tracking: -0.04 })
+          : fitSize([children], width, max),
         letterSpacing: "-0.04em",
         lineHeight: 1.02,
         whiteSpace: "nowrap",

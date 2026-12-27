@@ -8,6 +8,7 @@ import {
 import { AbsoluteFill, Img, random } from "remotion";
 import type { z } from "zod";
 import { fade, useBrand } from "../brand.js";
+import { sized, useRoom } from "../clear.js";
 import { useLook } from "../look.js";
 import { defineScene, type SceneDefinition } from "../scene.js";
 import {
@@ -320,6 +321,18 @@ export function Print({
   const edge = 16;
   const foot = caption ? 84 : edge;
   const turn = rotate + (sober ? 0 : Math.sin(t * 0.9 + x) * 0.35);
+  // The caption stands where the print can be read, not always in its middle.
+  const room = useRoom(1.05);
+  const slant = 30;
+  const free = room.sides(
+    y + height - foot,
+    y + height,
+    x + 25 - slant,
+    x + width - 25 + slant,
+  );
+  const words = room.clear
+    ? { left: free.left + slant - x, right: free.right - slant - x }
+    : { left: 25, right: width - 25 };
   return (
     <div
       style={{
@@ -359,11 +372,19 @@ export function Print({
         <div
           style={{
             height: foot,
+            ...(room.clear && {
+              marginLeft: words.left - edge,
+              width: words.right - words.left,
+            }),
             display: "grid",
             placeItems: "center",
             fontFamily: b.font,
             fontWeight: 750,
-            fontSize: Math.min(42, (width - 50) / (caption.length * 0.56)),
+            fontSize: room.clear
+              ? sized([caption], words.right - words.left, 42, {
+                  tracking: -0.02,
+                })
+              : Math.min(42, (width - 50) / (caption.length * 0.56)),
             letterSpacing: "-0.02em",
             color: onCard,
             whiteSpace: "nowrap",

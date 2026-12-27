@@ -97,10 +97,8 @@ function Still({
         avatar: look,
         presenter,
         audioSrc: null,
-        // The captions, as high as the apps leave room for them.
-        zone: caption
-          ? safeZoneFor([])
-          : { top: 0, bottom: 0, left: 0, right: 0 },
+        // As in a film for every platform: captions and scenes keep its margins.
+        zone: safeZoneFor([]),
       }}
       frameToDisplay={frames - 1}
       durationInFrames={frames}
@@ -126,7 +124,7 @@ export function BrandStill({
   useEffect(loadSceneFonts, []);
   return (
     <Still
-      scene={sceneByRef(avatar && !presenter ? "presenter@2" : "big-words@2")!}
+      scene={sceneByRef(avatar && !presenter ? "presenter@3" : "big-words@3")!}
       on={{ look: "night", side }}
       brandKit={brandKit}
       look={avatar?.look}

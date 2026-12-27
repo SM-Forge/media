@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Easing } from "remotion";
 import { z } from "zod";
 import { ACCENT_SERIF_CSS, fade, useBrand } from "../brand.js";
+import { sized, useRoom } from "../clear.js";
 import { useLook } from "../look.js";
 import { back, ease, lerp, shake, useCue, useT } from "../time.js";
 import { useVisuals, sourceLine } from "../visuals.js";
@@ -136,8 +137,11 @@ export function Label({
   const b = useBrand();
   const { card, onCard, sober } = useLook();
   const at = useCue(value?.on, fallback);
+  const room = useRoom();
   if (!value || t < at) return null;
   const p = sober ? ease(t, at, 0.4) : back(t, at, 0.3);
+  // The card itself stays clear, so its edges count too.
+  const wide = room.width(820, y - 50, y + 50, x) - 1.3 * size;
   return (
     <div
       style={{
@@ -149,7 +153,9 @@ export function Label({
         whiteSpace: "nowrap",
         fontFamily: b.font,
         fontWeight: 800,
-        fontSize: Math.min(size, fitSize([value.text], 820, size)),
+        fontSize: room.clear
+          ? sized([value.text], wide, size, { tracking: -0.02 })
+          : Math.min(size, fitSize([value.text], 820, size)),
         letterSpacing: "-0.02em",
         background: card,
         color: onCard,
@@ -181,9 +187,13 @@ export function Stamp({
   const b = useBrand();
   const { alert, onAlert, sober } = useLook();
   const at = useCue(value?.on, fallback);
+  const room = useRoom();
   if (!value || sober || t < at) return null;
   const p = ease(t, at, 0.14, Easing.in(Easing.quad));
-  const size = fitSize([value.text.toUpperCase()], 640, 128);
+  const words = value.text.toUpperCase();
+  const size = room.clear
+    ? sized([words], room.width(640, y - 60, y + 60, x), 128)
+    : fitSize([words], 640, 128);
   return (
     <div
       style={{
@@ -226,6 +236,7 @@ export function SourceNote({
 }) {
   const b = useBrand();
   const { side, ground, ink } = useLook();
+  const room = useRoom();
   const line = sourceLine(
     useVisuals(visuals.filter((v) => typeof v === "string")),
     note,
@@ -245,7 +256,8 @@ export function SourceNote({
       <span
         style={{
           display: "inline-block",
-          maxWidth: 900,
+          // Its padding and its border may stand at the edge.
+          maxWidth: Math.min(900, room.width(900, 262, 400) + 44),
           boxSizing: "border-box",
           fontFamily: b.mono,
           fontWeight: 600,

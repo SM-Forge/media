@@ -67,10 +67,10 @@ test("the catalogue gives agents the scenes of today, in short, never code", () 
     expect(offered.join()).not.toContain(old);
     expect(sceneByRef(`${old}@1`)?.retired).toBe(true);
   }
-  expect(offered).toContain("big-number@4");
+  expect(offered).toContain("big-number@5");
   expect(sceneByRef("big-number@1")).toBeDefined();
   const withAvatar = catalogueForAgent(undefined, { avatar: true });
-  expect(withAvatar.map((c) => c.scene)).toContain("presenter@2");
+  expect(withAvatar.map((c) => c.scene)).toContain("presenter@3");
   // The owner approved 28 scenes (V12-25).
   expect(withAvatar).toHaveLength(28);
   // A presenter on screen for the whole video replaces the avatar scenes (V11-02e).
@@ -99,17 +99,17 @@ describe("props in short (V12-28)", () => {
       .props;
 
   test("say what may be left out, the limits, and the shared types by name", () => {
-    expect(props("silence@1")).toBe(
+    expect(props("silence@2")).toBe(
       "{text: text≤60 (the few words that matter, from the script), on?: Word}",
     );
-    expect(props("photo@2")).toContain("visual: Visual");
-    expect(props("photo@2")).toContain(
+    expect(props("photo@3")).toContain("visual: Visual");
+    expect(props("photo@3")).toContain(
       'focus?: {box: Box, on?: Word, how: "light"|"circle"|"zoom"}',
     );
-    expect(props("photo@2")).toContain("label?: Label, stamp?: Stamp}");
-    expect(props("journey@2")).toContain("leaves?: Word, arrives?: Word");
-    expect(props("crowd@2")).toContain("marks: integer 5–1000");
-    expect(props("crowd@2")).toContain("mark: Icon");
+    expect(props("photo@3")).toContain("label?: Label, stamp?: Stamp}");
+    expect(props("journey@3")).toContain("leaves?: Word, arrives?: Word");
+    expect(props("crowd@3")).toContain("marks: integer 5–1000");
+    expect(props("crowd@3")).toContain("mark: Icon");
     expect(SHARED_PROPS.Icon).toContain("person");
   });
 

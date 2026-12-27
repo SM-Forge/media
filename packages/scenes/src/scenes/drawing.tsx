@@ -6,13 +6,20 @@ import {
 } from "@media/schema";
 import { AbsoluteFill } from "remotion";
 import type { z } from "zod";
+import {
+  blockFor,
+  inLines,
+  largest,
+  useRoom,
+  withClearText,
+} from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { DrawingGroundView, DrawingView, useTimed } from "../drawing-player.js";
 import { EXAMPLE_DRAWING } from "../example-drawing.js";
 import { Grain, Ground, Vignette } from "../finish.js";
 import { OtherSide, useLook } from "../look.js";
 import { defineScene } from "../scene.js";
-import { clamp, useT } from "../time.js";
+import { useDuration, clamp, useT } from "../time.js";
 import { wrapSize } from "./parts.js";
 import { AREA, fitSize, Slam, useTypeShadow } from "./type.js";
 
@@ -39,10 +46,24 @@ function Words({ words }: { words: Drawing["words"] }) {
   const t = useT();
   const look = useLook();
   const shadow = useTypeShadow();
+  const room = useRoom();
+  const duration = useDuration();
   return useTimed(words).map((w, i) => {
     const stamp = w.style === "stamp";
     if (t < w.at || t > w.end || (stamp && look.sober)) return null;
-    const size = fitSize([w.text], stamp ? 760 : 940, clamp(w.size, 70, 280));
+    const most = clamp(w.size, 70, 280);
+    const top = clamp(w.y, AREA.top, AREA.bottom - most);
+    const { lines, size } = room.clear
+      ? largest(
+          w.text,
+          room.width(stamp ? 760 : 940, top, top + most) /
+            (1 + 0.01 * duration) -
+            (stamp ? 40 : 0),
+          stamp ? 1 : most * 1.3,
+          most,
+          { tracking: -0.05 },
+        )
+      : { lines: [w.text], size: fitSize([w.text], stamp ? 760 : 940, most) };
     return (
       <div
         key={i}
@@ -70,7 +91,7 @@ function Words({ words }: { words: Drawing["words"] }) {
               : { textShadow: shadow }
           }
         >
-          {w.text}
+          {inLines(lines)}
         </Slam>
       </div>
     );
@@ -81,6 +102,11 @@ function Words({ words }: { words: Drawing["words"] }) {
 function Shown({ brief, drawing }: z.infer<typeof props>) {
   const b = useBrand();
   const look = useLook();
+  const room = useRoom();
+  const block = blockFor(room, brief, {
+    ...{ top: 700, bottom: 1200, left: 64, right: 1016, max: 64 },
+    ...{ leading: 1.12, tracking: 0 },
+  });
   return (
     <AbsoluteFill
       style={{
@@ -100,8 +126,8 @@ function Shown({ brief, drawing }: z.infer<typeof props>) {
         <div
           style={{
             position: "absolute",
-            left: AREA.side,
-            right: AREA.side,
+            left: block.left,
+            width: block.width,
             top: 700,
             textAlign: "center",
           }}
@@ -110,7 +136,7 @@ function Shown({ brief, drawing }: z.infer<typeof props>) {
             style={{
               fontFamily: b.font,
               fontWeight: 750,
-              fontSize: wrapSize(brief, 940, 420, 64),
+              fontSize: room.clear ? block.size : wrapSize(brief, 940, 420, 64),
               lineHeight: 1.12,
             }}
           >
@@ -165,3 +191,6 @@ export const drawing = defineScene({
     drawing: EXAMPLE_DRAWING,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const drawing2 = withClearText(drawing);

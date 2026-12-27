@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { sized, stacked, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -108,9 +109,40 @@ function BigNumber2({
     kept ? Math.min(width, (1080 - 2 * AREA.side) / grown) : width;
   // While it climbs, every figure is as wide as a 0, also a 1.
   const drawn = kept && climbs ? value.replaceAll(/\d/g, "0") : value;
-  const size = fitSize([drawn], dial ? 520 : room(1000), dial ? 330 : 480);
+  const words = useRoom(ZOOM);
+  // The number and its words, as large as they get together; a dial holds its own.
+  const rows = [
+    ...(line
+      ? [{ text: line, max: 70, width: 900, leading: 1.5, tracking: -0.03 }]
+      : []),
+    { text: drawn, max: 480, width: 1000, leading: 0.94, tracking: -0.05 },
+    ...(unit
+      ? [{ text: unit, max: 190, width: 960, leading: 1.05, tracking: -0.05 }]
+      : []),
+  ];
+  const stack =
+    words.clear && !dial
+      ? stacked(
+          words,
+          rows,
+          { top: AREA.top, bottom: 1355, gap: 0 },
+          grown / lerp(1, ZOOM, 1.2),
+        )
+      : null;
+  const lineSize = !line
+    ? 0
+    : stack
+      ? stack.sizes[0]!
+      : words.clear
+        ? sized([line], 480, 48, { tracking: -0.03 })
+        : fitSize([line], dial ? 480 : room(900), dial ? 48 : 70);
+  const size =
+    stack?.sizes[line ? 1 : 0] ??
+    fitSize([drawn], dial ? 520 : room(1000), dial ? 330 : 480);
   const unitSize = unit
-    ? fitSize([unit], dial ? 480 : room(960), dial ? 96 : 190)
+    ? stack
+      ? stack.sizes.at(-1)!
+      : fitSize([unit], dial ? 480 : room(960), dial ? 96 : 190)
     : 0;
   const p = climbs ? inOut(t, 0.05, at) : 1;
   const hit = look.sober ? 0 : 1 - ease(t, at, 0.4);
@@ -236,7 +268,7 @@ function BigNumber2({
       <AbsoluteFill
         style={{
           height: 1040,
-          top: 330,
+          top: 330 + (stack?.shift ?? 0),
           justifyContent: "center",
           alignItems: "center",
         }}
@@ -248,11 +280,7 @@ function BigNumber2({
                 textAlign: "center",
                 fontFamily: b.font,
                 fontWeight: 800,
-                fontSize: fitSize(
-                  [line],
-                  dial ? 480 : room(900),
-                  dial ? 48 : 70,
-                ),
+                fontSize: lineSize,
                 letterSpacing: "-0.03em",
                 color: look.ink,
                 textShadow: shadow,
@@ -309,3 +337,6 @@ export const bigNumber4 = defineScene({
   }),
   version: 4,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const bigNumber5 = withClearText(bigNumber4);

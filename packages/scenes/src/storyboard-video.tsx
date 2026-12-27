@@ -8,6 +8,7 @@ import {
   type Storyboard,
 } from "@media/schema";
 import { useMemo, type FC, type ReactNode } from "react";
+import { PlaceProvider } from "./clear.js";
 import { AbsoluteFill, Html5Audio, Sequence, useCurrentFrame } from "remotion";
 import { Avatar, AvatarProvider, SceneStart } from "./avatar/avatar.js";
 import { cuesFromWords } from "./avatar/mouth.js";
@@ -126,7 +127,7 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
                 kit={brandKit}
               >
                 {withPresenter ? (
-                  <PresenterWindow>
+                  <PresenterWindow zone={zone}>
                     <Entrance into={into[i]!} way={i % 2 ? 1 : -1}>
                       {shot}
                     </Entrance>
@@ -148,50 +149,53 @@ export const StoryboardVideo: FC<StoryboardVideoProps> = ({
   return (
     <BrandProvider kit={brandKit}>
       <VisualsProvider visuals={visuals}>
-        <AbsoluteFill style={{ background: brandKit.palette.bg }}>
-          {avatar ? (
-            // Rhubarb's cues when the take has them (V11-02b); else the words.
-            <AvatarProvider
-              look={avatar}
-              cues={
-                storyboard.mouthCues ?? cuesFromWords(storyboard.captions.words)
-              }
-              // V11-02f: poses and expressions, for the presenter only.
-              {...(withPresenter && storyboard.presenterBeats
-                ? { beats: storyboard.presenterBeats }
-                : {})}
-            >
-              {scenes}
-              {withPresenter && (
-                <AbsoluteFill
-                  data-presenter=""
-                  style={{ justifyContent: "flex-end", alignItems: "center" }}
-                >
-                  <Avatar height={PRESENTER_HEIGHT} />
-                </AbsoluteFill>
-              )}
-            </AvatarProvider>
-          ) : (
-            scenes
-          )}
-          {look ? (
-            <CaptionsOnLook
-              storyboard={storyboard}
-              brandKit={brandKit}
-              zone={captionZone}
-            />
-          ) : (
-            <Captions
-              words={words}
-              style={storyboard.captions.style}
-              sections={storyboard.captions.sections}
-              language={storyboard.language}
-              zone={captionZone}
-            />
-          )}
-          {audioSrc && <Html5Audio src={audioSrc} />}
-          {sounds && <Effects sounds={sounds} words={words} fps={fps} />}
-        </AbsoluteFill>
+        <PlaceProvider zone={zone}>
+          <AbsoluteFill style={{ background: brandKit.palette.bg }}>
+            {avatar ? (
+              // Rhubarb's cues when the take has them (V11-02b); else the words.
+              <AvatarProvider
+                look={avatar}
+                cues={
+                  storyboard.mouthCues ??
+                  cuesFromWords(storyboard.captions.words)
+                }
+                // V11-02f: poses and expressions, for the presenter only.
+                {...(withPresenter && storyboard.presenterBeats
+                  ? { beats: storyboard.presenterBeats }
+                  : {})}
+              >
+                {scenes}
+                {withPresenter && (
+                  <AbsoluteFill
+                    data-presenter=""
+                    style={{ justifyContent: "flex-end", alignItems: "center" }}
+                  >
+                    <Avatar height={PRESENTER_HEIGHT} />
+                  </AbsoluteFill>
+                )}
+              </AvatarProvider>
+            ) : (
+              scenes
+            )}
+            {look ? (
+              <CaptionsOnLook
+                storyboard={storyboard}
+                brandKit={brandKit}
+                zone={captionZone}
+              />
+            ) : (
+              <Captions
+                words={words}
+                style={storyboard.captions.style}
+                sections={storyboard.captions.sections}
+                language={storyboard.language}
+                zone={captionZone}
+              />
+            )}
+            {audioSrc && <Html5Audio src={audioSrc} />}
+            {sounds && <Effects sounds={sounds} words={words} fps={fps} />}
+          </AbsoluteFill>
+        </PlaceProvider>
       </VisualsProvider>
     </BrandProvider>
   );
@@ -237,7 +241,10 @@ function Effects({
  * the frame plays in a window above it, whole but for its empty edges, on the
  * ground of its own side.
  */
-function PresenterWindow({ children }: { children: ReactNode }) {
+function PresenterWindow({
+  zone,
+  children,
+}: Pick<StoryboardVideoProps, "zone"> & { children: ReactNode }) {
   const { ink } = useLook();
   const { left, top, width, height, from } = PRESENTER_WINDOW;
   const scale = width / 1080;
@@ -267,7 +274,14 @@ function PresenterWindow({ children }: { children: ReactNode }) {
             transformOrigin: "0 0",
           }}
         >
-          {children}
+          <PlaceProvider
+            zone={zone}
+            x={left}
+            y={top - from * scale}
+            scale={scale}
+          >
+            {children}
+          </PlaceProvider>
         </div>
       </div>
     </AbsoluteFill>

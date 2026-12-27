@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { useRoom, withClearText, wrapped } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -50,7 +51,14 @@ function Chain({
   const height = Math.min(pictured ? 330 : 250, step - 62);
   const width = pictured ? 830 : 720;
   const middle = (i: number) => AREA.top + step * (i + 0.5);
-  const left = (i: number) => (i % 2 ? 1080 - 60 - width : 60);
+  const room = useRoom(1.05);
+  /** The edges of a card: its words, a little inside them, are clear. */
+  const left = (i: number) => {
+    if (!room.clear) return i % 2 ? 1080 - 60 - width : 60;
+    const y = middle(i);
+    const free = room.sides(y - height / 2, y + height / 2, 60 + 34, 1020 - 36);
+    return i % 2 ? free.right + 30 - width : free.left - 24;
+  };
   return (
     <Shot
       over={
@@ -112,6 +120,21 @@ function Chain({
         const now = on && (last || t < at[i + 1]!);
         const p = look.sober ? ease(t, start, 0.5) : back(t, start, 0.34);
         const bad = last && end === "alarm";
+        const disc = Math.min(168, height - 50);
+        const before = inset
+          ? beside + 30
+          : (l.visual ?? l.icon)
+            ? 34 + disc + 30
+            : 34;
+        const y = middle(i);
+        const words = room.clear
+          ? Math.min(
+              width - 40,
+              room.sides(y, y + height / 2).right - left(i),
+            ) -
+            before -
+            12
+          : width - (inset ? beside + 76 : (l.visual ?? l.icon) ? 280 : 90);
         const fill = bad ? look.alert : last ? look.accent : look.card;
         const ink = bad ? look.onAlert : last ? look.onAccent : look.onCard;
         const place = {
@@ -163,7 +186,7 @@ function Chain({
               <Disc
                 visual={l.visual}
                 icon={l.icon}
-                size={Math.min(168, height - 50)}
+                size={disc}
                 style={{ flexShrink: 0 }}
               />
             )}
@@ -174,13 +197,11 @@ function Chain({
                 letterSpacing: "-0.035em",
                 lineHeight: 1.06,
                 color: ink,
-                fontSize: wrapSize(
-                  l.text,
-                  width -
-                    (inset ? beside + 76 : (l.visual ?? l.icon) ? 280 : 90),
-                  height - 40,
-                  84,
-                ),
+                fontSize: room.clear
+                  ? wrapped(l.text, words, height - 40, 84, {
+                      ...{ leading: 1.06, tracking: -0.035 },
+                    })
+                  : wrapSize(l.text, words, height - 40, 84),
               }}
             >
               {l.text}
@@ -222,3 +243,6 @@ export const chain2 = defineScene({
     "Two to four links: each one causes the next, and lands on its word with an arrow from the one before. A real picture fills a side of its card. For a cause and what followed, a plan that went wrong, a reaction.",
   component: (p) => <Chain {...p} insets />,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const chain3 = withClearText(chain2);

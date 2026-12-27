@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { blockFor, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Camera, Grain, Ground, Vignette } from "../finish.js";
 import { OtherSide, useLook } from "../look.js";
@@ -29,12 +30,16 @@ const props = z.strictObject({
 /** Seconds until it changes, when no word says so. */
 const CHANGE = 1.1;
 
+/** The sides and the middle of a state that has the frame to itself. */
+const WHOLE = { left: 100, right: 980, at: 540 };
+
 /** One of the two states: its picture, or its words on the ground. */
 function State({
   value,
   from,
   centre,
   wide,
+  words,
 }: {
   value: z.infer<typeof state>;
   /** Seconds into the scene when it is first seen. */
@@ -43,6 +48,8 @@ function State({
   centre: number;
   /** The room its words have. */
   wide: number;
+  /** V12-98: the sides of that room once all has moved, and its middle then. */
+  words: { left: number; right: number; at: number; half?: true };
 }) {
   const t = useT();
   const b = useBrand();
@@ -50,6 +57,17 @@ function State({
   const shadow = useTypeShadow();
   const found = useVisual(value.visual);
   const picture = value.visual !== null;
+  const room = useRoom(1.05);
+  // The words settle from a little larger; the name stands above them.
+  const block = blockFor(room, value.text ?? "", {
+    ...{
+      top: room.clear ? 490 : 560,
+      bottom: words.half ? Math.min(1220, room.buttons) : 1220,
+    },
+    ...{ left: words.left, right: words.right, centred: !words.half },
+    ...{ max: 220, leading: 0.98, tracking: -0.05 },
+  });
+  const middle = block.left + block.width / 2 + centre - words.at;
   return (
     <AbsoluteFill style={{ background: look.ground, overflow: "hidden" }}>
       {picture ? (
@@ -74,16 +92,18 @@ function State({
           <div
             style={{
               position: "absolute",
-              top: 560,
-              height: 660,
-              left: centre - wide / 2,
-              width: wide,
+              top: block.top,
+              height: block.bottom - block.top,
+              left: room.clear ? middle - block.width / 2 : centre - wide / 2,
+              width: room.clear ? block.width : wide,
               display: "grid",
               placeItems: "center",
               textAlign: "center",
               fontFamily: b.font,
               fontWeight: 900,
-              fontSize: wrapSize(value.text, wide, 640, 220, { em: 0.6 }),
+              fontSize: room.clear
+                ? block.size
+                : wrapSize(value.text, wide, 640, 220, { em: 0.6 }),
               letterSpacing: "-0.05em",
               lineHeight: 0.98,
               color: look.ink,
@@ -99,7 +119,7 @@ function State({
         style={{
           position: "absolute",
           top: AREA.top + 20,
-          left: centre,
+          left: room.clear ? middle : centre,
           transform: "translateX(-50%)",
           background: look.accent,
           padding: "14px 34px",
@@ -107,7 +127,11 @@ function State({
           boxShadow: `0 18px 40px ${fade("black", 38)}`,
         }}
       >
-        <Heavy width={420} max={62} colour={look.onAccent}>
+        <Heavy
+          width={room.clear ? Math.min(420, block.width) : 420}
+          max={62}
+          colour={look.onAccent}
+        >
           {value.name}
         </Heavy>
       </div>
@@ -131,7 +155,8 @@ function BeforeAfter({
   const edge = lerp(1120, stop, p);
   // In a pair each half shows the middle of its own words.
   const half = keep === "both" ? p : 0;
-  const wide = keep === "both" ? 430 : 880;
+  const pair = keep === "both";
+  const wide = pair ? 430 : 880;
   return (
     <AbsoluteFill style={{ background: look.ground, overflow: "hidden" }}>
       <OtherSide>
@@ -140,6 +165,7 @@ function BeforeAfter({
           from={0}
           centre={lerp(540, 270, half)}
           wide={wide}
+          words={pair ? { left: 55, right: 505, at: 270, half: true } : WHOLE}
         />
       </OtherSide>
       <AbsoluteFill style={{ clipPath: `inset(0 0 0 ${Math.max(0, edge)}px)` }}>
@@ -148,6 +174,7 @@ function BeforeAfter({
           from={at}
           centre={lerp(540, 810, half)}
           wide={wide}
+          words={pair ? { left: 575, right: 1025, at: 810, half: true } : WHOLE}
         />
       </AbsoluteFill>
       {edge < 1110 && edge > -30 && (
@@ -210,3 +237,6 @@ export const beforeAfter = defineScene({
     stamp: null,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const beforeAfter2 = withClearText(beforeAfter);

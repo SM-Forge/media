@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { broken, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -36,7 +37,10 @@ const GAP = 26;
 const HEAD = 176;
 
 /** How a message breaks, so the bubbles can be stacked before they are drawn. */
-function linesOf(message: string): number {
+function linesOf(message: string, widest: number, clear: boolean): number {
+  if (clear)
+    return broken(message, widest - PAD.x * 2, SIZE, { tracking: -0.025 })
+      .length;
   const most = (WIDEST - PAD.x * 2) / (SIZE * 0.53);
   let lines = 1;
   let used = 0;
@@ -63,8 +67,17 @@ function Conversation({
     messages.map((m) => m.on),
     (i) => 0.15 + i * 1,
   );
+  // Both sides' words end clear, wherever the thread has scrolled to; a
+  // bubble may stand a little further out than its words.
+  const clear = useRoom(1.05);
+  const free = clear.sides(AREA.top, AREA.bottom, 96, 984);
+  const thread = { left: free.left - PAD.x, right: 1080 - free.right - PAD.x };
+  // Each still leaves room at the other one's side.
+  const widest = clear.clear
+    ? Math.min(WIDEST, 1080 - thread.left - thread.right - 90)
+    : WIDEST;
   const heights = messages.map(
-    (m) => linesOf(m.text) * SIZE * LEADING + PAD.y * 2,
+    (m) => linesOf(m.text, widest, clear.clear) * SIZE * LEADING + PAD.y * 2,
   );
   const tops = heights.map((_, i) =>
     heights.slice(0, i).reduce((n, h) => n + h + GAP, 0),
@@ -95,8 +108,7 @@ function Conversation({
         <div
           style={{
             position: "absolute",
-            left: 56,
-            right: 56,
+            ...thread,
             top: 30 - scroll,
           }}
         >
@@ -111,7 +123,7 @@ function Conversation({
                   position: "absolute",
                   top: tops[i],
                   ...(mine ? { right: 0 } : { left: 0 }),
-                  maxWidth: WIDEST,
+                  maxWidth: widest,
                   width: "max-content",
                   boxSizing: "border-box",
                   padding: `${PAD.y}px ${PAD.x}px`,
@@ -162,8 +174,7 @@ function Conversation({
         style={{
           position: "absolute",
           top: AREA.top - 10,
-          left: 56,
-          right: 56,
+          ...thread,
           height: HEAD - 20,
           display: "flex",
           alignItems: "center",
@@ -232,3 +243,6 @@ export const conversation = defineScene({
     ],
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const conversation2 = withClearText(conversation);

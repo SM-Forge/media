@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Easing, random } from "remotion";
 import { z } from "zod";
+import { inLines, largest, useRoom, withClearText } from "../clear.js";
 import { fade } from "../brand.js";
 import { Shot } from "../finish.js";
 import { GLYPHS } from "../glyphs.js";
@@ -15,6 +16,7 @@ import {
   useCues,
   useSeed,
   useT,
+  useDuration,
 } from "../time.js";
 import { glyph } from "./parts.js";
 import { text } from "./text.js";
@@ -110,6 +112,19 @@ function Grid({
     latest >= 0
       ? { text: changes[latest]!.title!, at: at[latest]! }
       : title && { text: title.text, at: titleAt };
+  const room = useRoom(1.03);
+  const duration = useDuration();
+  const head = !line
+    ? null
+    : room.clear
+      ? largest(
+          line.text,
+          room.width(950, AREA.top, top) / (1 + 0.01 * duration),
+          196,
+          168,
+          { tracking: -0.05 },
+        )
+      : { lines: [line.text], size: fitSize([line.text], 950, 168) };
   const struck = changes.findLastIndex(
     (c, i) => c.how === "break" && t >= at[i]!,
   );
@@ -126,18 +141,18 @@ function Grid({
         </>
       }
     >
-      {line && (
+      {line && head && (
         <div style={{ position: "absolute", top: AREA.top, left: 0, right: 0 }}>
           <Slam
             key={latest}
             at={line.at}
-            size={fitSize([line.text], 950, 168)}
+            size={head.size}
             style={{
               color: latest >= 0 ? look.accent : look.ink,
               textShadow: shadow,
             }}
           >
-            {line.text}
+            {inLines(head.lines)}
           </Slam>
         </div>
       )}
@@ -249,3 +264,6 @@ export const grid = defineScene({
     stamp: null,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const grid2 = withClearText(grid);
