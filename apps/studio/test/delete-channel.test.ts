@@ -706,7 +706,7 @@ test("creating, planning, claiming and uploading against the deletion: no deadlo
 test.each(["stop", "videos", "finish", "bucket"] as const)(
   "stopped at %s, it goes on when it is asked again",
   async (stage) => {
-    const { db, api, jobs } = lab;
+    const { api, jobs } = lab;
     const other = await newChannel();
     const c = await newChannel({
       topicSources: [{ type: "hacker_news" }] as never,
