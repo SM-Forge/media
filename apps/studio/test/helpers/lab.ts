@@ -7,6 +7,7 @@ import { JobQueue } from "../../src/jobs/queue.js";
 import { JobService } from "../../src/jobs/service.js";
 import { AssetService } from "../../src/storage/assets.js";
 import { VoiceService } from "../../src/voices/service.js";
+import { TrendService } from "../../src/trends/service.js";
 import { StyleService } from "../../src/styles/service.js";
 import { createApi } from "../../src/web/api.js";
 import { freshDatabase } from "./db.js";
@@ -24,12 +25,14 @@ export async function startLab() {
   const queue = new JobQueue(fresh.url);
   const voices = new VoiceService(db, queue, assets);
   const styles = new StyleService(db, queue, { assets, store });
-  const jobs = new JobService(db, queue, assets, undefined, voices, styles);
+  const trends = new TrendService(db, queue);
+  const jobs = new JobService(db, queue, assets, trends, voices, styles);
   await jobs.start();
   const app = buildServer({
     db,
     jobs,
     voices,
+    trends,
     styles,
     assets,
     store,
@@ -91,6 +94,9 @@ export async function startLab() {
     assets,
     queue,
     jobs,
+    trends,
+    styles,
+    voices,
     post,
     stop: async () => {
       await app.close();

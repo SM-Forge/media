@@ -108,6 +108,13 @@ export function savedViews(): SavedView[] {
   }
 }
 
+/** A view of a channel that is deleted would show nothing. */
+export function forgetChannel(channelId: string): void {
+  const views = savedViews();
+  const left = views.filter((v) => v.filter.channel !== channelId);
+  if (left.length < views.length) keepViews(left);
+}
+
 export function keepViews(views: readonly SavedView[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(views));

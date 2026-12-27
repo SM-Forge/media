@@ -15,7 +15,7 @@ import {
   sameAvatar,
   voiceIssues,
 } from "@media/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Tx } from "../pipeline/steps.js";
 import type { Db } from "../db/client.js";
@@ -23,7 +23,6 @@ import {
   asset,
   channel,
   libraryItem,
-  video,
   voice,
   voiceVersion,
 } from "../db/schema.js";
@@ -38,6 +37,7 @@ import type { ObjectStore } from "../storage/object-store.js";
 import { requireAssets, requireSamples, samplesOf } from "../voices/samples.js";
 import { versionFor } from "../voices/versions.js";
 import { wearAvatar } from "./avatars.js";
+import { BEING_DELETED } from "./delete.js";
 import { settingsOf, toChannel, type ChannelRow } from "./row.js";
 import { readTar, TarError, writeTar, type TarFile } from "./tar.js";
 
@@ -143,6 +143,7 @@ export class ChannelService {
   /** Replaces the settings. The slug names the channel's storage folder, so it never changes. */
   async update(id: string, input: ChannelSave): Promise<Channel> {
     const current = await this.row(id);
+    if (current.deletingAt) throw new ConflictError(BEING_DELETED);
     if (input.slug !== current.slug)
       throw new RejectedError("the slug of a channel cannot change");
     await this.check(input);
@@ -174,8 +175,10 @@ export class ChannelService {
       const [row] = await tx
         .update(channel)
         .set({ archivedAt: archived ? this.now() : null })
-        .where(eq(channel.id, id))
+        // Checked in the update: a deletion that begins now stays begun.
+        .where(and(eq(channel.id, id), isNull(channel.deletingAt)))
         .returning();
+      if (!row) throw new ConflictError(BEING_DELETED);
       await ownerDid(
         tx,
         archived ? "channel_archived" : "channel_restored",
@@ -183,58 +186,6 @@ export class ChannelService {
       );
       return toChannel(row!);
     });
-  }
-
-  /**
-   * Deletes an archived channel without videos, its channel-scoped library
-   * items, and the assets it owns, objects included (an explicit owner
-   * action, TRD §9). Export it first: the archive is the only backup. `quiet`
-   * leaves no trace in the activity, for a channel that was a sample.
-   */
-  async remove(id: string, { quiet = false } = {}): Promise<void> {
-    const current = await this.row(id);
-    if (!current.archivedAt)
-      throw new ConflictError("archive the channel before deleting it");
-    const [used] = await this.db
-      .select({ id: video.id })
-      .from(video)
-      .where(eq(video.channelId, id))
-      .limit(1);
-    if (used)
-      throw new ConflictError("the channel has videos: keep it archived");
-    const owned = await this.db
-      .select({ id: asset.id, key: asset.objectKey })
-      .from(asset)
-      .where(eq(asset.channelId, id));
-    const saved = new Set(
-      (
-        await this.db.select({ config: voiceVersion.config }).from(voiceVersion)
-      ).flatMap((v) => samplesOf(v.config)),
-    );
-    const gone = owned.filter((o) => !saved.has(o.id)).map((o) => o.key);
-    const store = gone.length > 0 ? this.requireStore() : undefined;
-    try {
-      await this.db.transaction(async (tx) => {
-        await tx.delete(libraryItem).where(eq(libraryItem.channelId, id));
-        // A saved voice (FR-VO-8) keeps its samples.
-        const kept = owned.filter((o) => saved.has(o.id)).map((o) => o.id);
-        await tx
-          .update(asset)
-          .set({ channelId: null })
-          .where(inArray(asset.id, kept));
-        await tx.delete(asset).where(eq(asset.channelId, id));
-        await tx.delete(channel).where(eq(channel.id, id));
-        if (!quiet)
-          await ownerDid(tx, "channel_deleted", { name: current.name });
-      });
-    } catch (error) {
-      if (errorCode(error) === "23503")
-        throw new ConflictError(
-          "an asset of this channel is still used elsewhere",
-        );
-      throw error;
-    }
-    await store?.remove(gone);
   }
 
   private requireStore(): ObjectStore {

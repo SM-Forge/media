@@ -26,6 +26,7 @@ import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { VoiceService } from "../src/voices/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { deleteChannel } from "./helpers/channels.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
 
@@ -448,7 +449,7 @@ describe("the voice of a channel (FR-VO-8)", () => {
     };
     const drop = async (id: string) => {
       await ok("POST", `/api/channels/${id}/archive`);
-      await ok("DELETE", `/api/channels/${id}`);
+      expect((await deleteChannel(app, id)).statusCode).toBe(204);
     };
 
     // The sample was the channel's; the saved voice still needs it.

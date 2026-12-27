@@ -4,7 +4,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { studioStatus } from "../activity/runs.js";
 import { wearAvatar } from "../channels/avatars.js";
-import type { ChannelService } from "../channels/service.js";
+import type { ChannelDeletion } from "../channels/delete.js";
 import type { Db } from "../db/client.js";
 import {
   channel,
@@ -32,7 +32,7 @@ const HOUR = 60 * 60_000;
 export class OnboardingService {
   constructor(
     private readonly db: Db,
-    private readonly channels: ChannelService,
+    private readonly deletion: ChannelDeletion,
     private readonly telegram: boolean,
   ) {}
 
@@ -118,7 +118,7 @@ export class OnboardingService {
           .set({ archivedAt: new Date() })
           .where(and(inArray(channel.id, ids), isNull(channel.archivedAt)));
       });
-      for (const id of ids) await this.channels.remove(id, { quiet: true });
+      for (const id of ids) await this.deletion.finish(id, { quiet: true });
       await recordEvent(this.db, { type: "sample_removed", actor: "owner" });
     }
     return this.setup();

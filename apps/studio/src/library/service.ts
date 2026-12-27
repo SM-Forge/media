@@ -7,6 +7,7 @@ import type {
 } from "@media/schema";
 import { and, asc, desc, eq, ne, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
+import { BEING_DELETED } from "../channels/delete.js";
 import type { Db } from "../db/client.js";
 import { asset, channel, libraryItem } from "../db/schema.js";
 import {
@@ -105,10 +106,11 @@ export class LibraryService {
     if (problem) throw new RejectedError(problem);
     if (input.channelId) {
       const [c] = await this.db
-        .select({ id: channel.id })
+        .select({ deletingAt: channel.deletingAt })
         .from(channel)
         .where(eq(channel.id, input.channelId));
       if (!c) throw new RejectedError("unknown channelId");
+      if (c.deletingAt) throw new ConflictError(BEING_DELETED);
     }
     if (input.assetId) {
       const [a] = await this.db

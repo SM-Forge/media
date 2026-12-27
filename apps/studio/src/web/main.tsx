@@ -6,6 +6,7 @@ import { loadSceneFonts } from "./fonts.js";
 import { startTheme } from "./theme.js";
 import "./styles.css";
 import "./storage.css";
+import "./delete-channel.css";
 import "./phone/index.css";
 
 startTheme();

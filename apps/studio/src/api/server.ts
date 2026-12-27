@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import Fastify, { type FastifyInstance } from "fastify";
+import { ChannelDeletion } from "../channels/delete.js";
 import { ChannelService } from "../channels/service.js";
 import { LibraryService } from "../library/service.js";
 import type { Db } from "../db/client.js";
@@ -201,16 +202,6 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   const channels =
     deps.db &&
     new ChannelService(deps.db, { store: deps.store, assets: deps.assets });
-  registerOnboardingRoutes(app, {
-    onboarding:
-      deps.db &&
-      channels &&
-      new OnboardingService(deps.db, channels, deps.telegram ?? false),
-  });
-  registerChannelRoutes(app, {
-    channels,
-    avatars: deps.db && new AvatarService(deps.db),
-  });
   registerLibraryRoutes(app, {
     library: deps.db
       ? new LibraryService(deps.db, { assets: deps.assets, store: deps.store })
@@ -224,6 +215,19 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
       : undefined;
   const starts =
     deps.db && pipeline ? new StartService(deps.db, pipeline) : undefined;
+  const deletion =
+    deps.db && new ChannelDeletion(deps.db, deps.jobs, videos, deps.assets);
+  registerOnboardingRoutes(app, {
+    onboarding:
+      deps.db &&
+      deletion &&
+      new OnboardingService(deps.db, deletion, deps.telegram ?? false),
+  });
+  registerChannelRoutes(app, {
+    channels,
+    deletion,
+    avatars: deps.db && new AvatarService(deps.db),
+  });
   registerVideoRoutes(app, { videos, starts });
   registerStepRoutes(app, { pipeline, videos });
   registerTrendRoutes(app, { trends: deps.trends, videos });

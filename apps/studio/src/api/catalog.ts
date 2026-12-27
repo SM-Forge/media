@@ -56,6 +56,7 @@ export function registerCatalogRoutes(
           platforms: channel.platforms,
           ctaKeyword: channel.ctaKeyword,
           archivedAt: channel.archivedAt,
+          deletingAt: channel.deletingAt,
           voiceVersionId: channel.voiceVersionId,
           agentOrder: channel.agentOrder,
           brandKit: channel.brandKit,
@@ -75,6 +76,7 @@ export function registerCatalogRoutes(
         styleToReview: r.archivedAt === null && toReview.has(r.id),
         ...r,
         archivedAt: r.archivedAt?.toISOString() ?? null,
+        deletingAt: r.deletingAt?.toISOString() ?? null,
         palette: brandKit.palette,
       }));
     },

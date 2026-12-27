@@ -172,6 +172,11 @@ export const channel = pgTable("channel", {
   /** Of the sample workspace (FR-UI-7): no job ever starts for it. */
   sample: boolean("sample").notNull().default(false),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
+  /**
+   * V12-93: its deletion has begun, so part of it may be gone. Always archived
+   * too, which is what stops new work; nothing takes it back.
+   */
+  deletingAt: timestamp("deleting_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

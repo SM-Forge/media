@@ -35,6 +35,7 @@ describe("GET /api/channels", () => {
       platforms: ["youtube_shorts"],
       ctaKeyword: seed.chaine.ctaKeyword,
       archivedAt: null,
+      deletingAt: null,
       voiceVersionId: null,
       agentOrder: seed.chaine.agentOrder,
       styleToReview: false,

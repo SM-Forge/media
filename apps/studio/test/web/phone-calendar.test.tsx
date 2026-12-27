@@ -38,6 +38,7 @@ const channel: ChannelSummary = {
   ctaKeyword: brand.ctaKeyword,
   agentOrder: brand.agentOrder,
   archivedAt: null,
+  deletingAt: null,
   voiceVersionId: null,
   styleToReview: false,
   sample: false,

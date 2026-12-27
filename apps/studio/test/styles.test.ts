@@ -26,6 +26,7 @@ import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { StyleService } from "../src/styles/service.js";
 import { freshDatabase } from "./helpers/db.js";
+import { deleteChannel } from "./helpers/channels.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
 import { styleGuide, styleOutput } from "./helpers/style.js";
@@ -309,9 +310,7 @@ describe("the reference videos", () => {
     const { channelId, ids } = await withReferences("refs-channel", 1);
     const [row] = await db().select().from(asset).where(eq(asset.id, ids[0]!));
     await post(`/api/channels/${channelId}/archive`);
-    expect(
-      (await call("DELETE", `/api/channels/${channelId}`)).statusCode,
-    ).toBe(204);
+    expect((await deleteChannel(app, channelId)).statusCode).toBe(204);
     expect(await store.size(row!.objectKey)).toBeUndefined();
   });
 });

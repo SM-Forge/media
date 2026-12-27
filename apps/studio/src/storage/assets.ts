@@ -102,8 +102,11 @@ export class AssetService {
     } catch (error) {
       // The FK takes a key-share lock. Either deletion collects this row,
       // or the video disappeared between resolving the job and registering it.
-      if (owner.videoId && errorCode(error) === "23503")
-        throw new NotFoundError("This video has been deleted.");
+      // The same for a channel (V12-93).
+      if (errorCode(error) === "23503")
+        throw new NotFoundError(
+          `This ${owner.videoId ? "video" : "channel"} has been deleted.`,
+        );
       throw error;
     }
     return { assetId: id, uploadUrl };
