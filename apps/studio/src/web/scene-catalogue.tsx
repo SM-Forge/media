@@ -116,16 +116,18 @@ function Still({
 export function BrandStill({
   brandKit,
   avatar,
+  side,
 }: {
   brandKit: BrandKit;
   avatar: ChannelAvatar | null;
+  side: Side;
 }) {
   const presenter = avatar?.presence === "always";
   useEffect(loadSceneFonts, []);
   return (
     <Still
       scene={sceneByRef(avatar && !presenter ? "presenter@2" : "big-words@2")!}
-      on={{ look: "night", side: "dark" }}
+      on={{ look: "night", side }}
       brandKit={brandKit}
       look={avatar?.look}
       presenter={presenter}

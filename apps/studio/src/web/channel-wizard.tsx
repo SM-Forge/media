@@ -21,6 +21,7 @@ import {
 import {
   AvatarSwitch,
   BasicsFields,
+  AccentPreview,
   BrandPreview,
   BriefField,
   PaletteFields,
@@ -260,7 +261,7 @@ function Wizard() {
               <div>
                 <PaletteFields {...part} />
               </div>
-              <BrandPreview draft={draft} />
+              <AccentPreview draft={draft} />
             </div>
           )}
           {step === 3 && (

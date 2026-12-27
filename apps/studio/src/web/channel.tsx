@@ -21,6 +21,7 @@ import {
 } from "./channel-draft.js";
 import { describeLook, Problems } from "./channel-form.js";
 import {
+  AccentPreview,
   AgentFields,
   DrawingFields,
   AvatarSwitch,
@@ -377,7 +378,7 @@ function TabBody({
     return (
       <div className="channel-cols">
         <div>
-          <Card title="Colours">
+          <Card title="Colour">
             <PaletteFields {...part} />
           </Card>
           <Card title="Letters and logo">
@@ -386,10 +387,11 @@ function TabBody({
           </Card>
         </div>
         <Card title="How it looks">
-          <BrandPreview draft={draft} />
+          <AccentPreview draft={draft} />
           <p className="hint">
-            The scenes take their colours from here only. A change shows at
-            once; videos already rendered stay as they are.
+            A dark and a light scene of one look, Night; there are three more.
+            Where the accent is hard to read, a darker or lighter shade of it
+            takes its place. Videos already rendered stay as they are.
           </p>
         </Card>
       </div>

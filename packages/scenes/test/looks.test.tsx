@@ -21,6 +21,8 @@ import {
   toneFor,
   transitions,
 } from "../src/index.js";
+import { distance, fromOklch, toOklch } from "../src/colour.js";
+import { tonePalette } from "../src/looks.js";
 
 // V12-25: looks, word timing, captions and sources of the scenes that show
 // real things.
@@ -44,6 +46,115 @@ const say = (text: string, from = 0): CaptionWord[] =>
   }));
 const groups = (words: CaptionWord[], cuts?: number[]) =>
   captionGroups(words, cuts).map((g) => g.map((w) => w.text).join(" "));
+
+/** Every hue, from very dull to very vivid and from very dark to very pale. */
+const EVERY_ACCENT = Array.from({ length: 24 }, (_, h) =>
+  [0.04, 0.12, 0.3].flatMap((c) =>
+    [0.12, 0.3, 0.5, 0.7, 0.85, 0.96].map((l) =>
+      fromOklch([l, c, ((h * 15 - 180) * Math.PI) / 180]),
+    ),
+  ),
+).flat();
+const GREYS = [
+  "#000000",
+  "#101010",
+  "#5a5a5a",
+  "#808080",
+  "#fafafa",
+  "#ffffff",
+];
+const SIDES = LOOK_NAMES.flatMap((look) =>
+  (["dark", "light"] as const).map((side) => [look, side] as const),
+);
+/** Degrees between two hues, 0 to 180. */
+const turn = (a: string, b: string) => {
+  const d = Math.abs(toOklch(a)[2] - toOklch(b)[2]) * (180 / Math.PI);
+  return Math.min(d, 360 - d);
+};
+
+describe("the channel's accent in every look (V12-91)", () => {
+  test.each(SIDES)(
+    "%s, %s: the hue is the channel's and the contrast is enough",
+    (look, side) => {
+      for (const accent of [...EVERY_ACCENT, ...GREYS]) {
+        const tone = toneFor(look, side, { accent });
+        if (tone.ground === accent) {
+          // Bold: the accent is the ground, and black or white stands on it.
+          expect(contrast(tone.ink, accent), accent).toBeGreaterThan(4.2);
+          expect(tone.accent).toBe(tone.ink);
+          continue;
+        }
+        expect(
+          contrast(tone.accent, tone.ground),
+          accent,
+        ).toBeGreaterThanOrEqual(side === "dark" ? 5 : 3);
+        expect(contrast(tone.onAccent, tone.accent), accent).toBeGreaterThan(3);
+        const [, was] = toOklch(accent);
+        const [, chroma] = toOklch(tone.accent);
+        expect(chroma, accent).toBeLessThan(was + 0.01);
+        // Eight bits a colour: the hue of a near-grey is only a rounding.
+        if (chroma > 0.03)
+          expect(turn(tone.accent, accent), accent).toBeLessThan(5);
+      }
+    },
+  );
+
+  test("an accent that can be read stays as it is, another moves no further than it must", () => {
+    expect(toneFor("night", "dark", { accent: "#4fd1c5" }).accent).toBe(
+      "#4fd1c5",
+    );
+    const { accent, onAccent, ground } = toneFor("night", "light", {
+      accent: "#4fd1c5",
+    });
+    expect(contrast(accent, ground)).toBeLessThan(3.1);
+    expect(onAccent).toBe("#ffffff");
+    // A deep teal, not a grey.
+    expect(toOklch(accent)[1]).toBeGreaterThan(0.09);
+  });
+
+  test("a grey stays grey", () => {
+    for (const accent of GREYS)
+      for (const [look, side] of SIDES)
+        if (look !== "bold")
+          expect(
+            toOklch(toneFor(look, side, { accent }).accent)[1],
+          ).toBeLessThan(0.005);
+  });
+
+  test("an alert is seen on a ground of nearly its own colour", () => {
+    const red = toneFor("bold", "dark", { accent: "#e5484d" });
+    expect(red.ground).toBe("#e5484d");
+    expect(distance(red.alert, red.ground)).toBeGreaterThan(0.2);
+    expect(contrast(red.onAlert, red.alert)).toBeGreaterThan(4.5);
+    // Elsewhere the look keeps its own.
+    expect(toneFor("bold", "dark", { accent: "#1e3a8a" }).alert).toBe(
+      "#ff3d57",
+    );
+  });
+
+  test("words in the accent can be read on its soft tint, in the scenes from before", () => {
+    for (const [look, side] of SIDES)
+      for (const accent of EVERY_ACCENT) {
+        const { accent: ink, accentSoft } = tonePalette(
+          toneFor(look, side, { accent }),
+        );
+        const [, a, share, b] = /(#\w{6}) (\d+)%, (#\w{6})/.exec(accentSoft)!;
+        const part = Number(share) / 100;
+        const mixed = [1, 3, 5].map((i) =>
+          Math.round(
+            parseInt(a!.slice(i, i + 2), 16) * part +
+              parseInt(b!.slice(i, i + 2), 16) * (1 - part),
+          )
+            .toString(16)
+            .padStart(2, "0"),
+        );
+        expect(
+          contrast(ink, `#${mixed.join("")}`),
+          `${look} ${side} ${accent}`,
+        ).toBeGreaterThan(2.7);
+      }
+  });
+});
 
 describe("a look's tones", () => {
   const accents = ["#3d5afe", "#ffc51f", "#101010", "#fafafa", "#2be07b"];

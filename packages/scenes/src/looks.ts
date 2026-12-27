@@ -1,5 +1,5 @@
 import type { BrandKit, LookName, Side } from "@media/schema";
-import { contrast, luminance } from "./colour.js";
+import { contrast, distance, luminance, readableShade } from "./colour.js";
 
 // V12-25: the four looks of a video, as data. A scene never names a colour:
 // it takes the tone of the side it is on.
@@ -152,10 +152,13 @@ const readableOn = (ground: string): string =>
 /** Big type needs less contrast than small, but a dull accent on black never lands. */
 const ENOUGH: Record<Side, number> = { dark: 5, light: 3 };
 
+/** Two colours closer than this pass for one: a red alert on a red ground. */
+const ALIKE = 0.14;
+
 /**
- * One side of a look in a channel's colours: the brand's accent where it
- * stands out, the look's own where it would not. `bold` fills the side that
- * suits the accent with it.
+ * One side of a look in a channel's colours: the brand's accent, or its
+ * nearest shade that can be read on that ground (V12-91). `bold` fills the
+ * side that suits the accent with it.
  */
 export function toneFor(
   look: LookName,
@@ -176,11 +179,21 @@ export function toneFor(
       accent: ink,
       onAccent: brand,
       line: `color-mix(in srgb, ${ink} 24%, ${brand})`,
+      ...(distance(base.alert, brand) < ALIKE && {
+        alert: MARKER,
+        onAlert: INK,
+      }),
     };
   }
-  const accent =
-    contrast(brand, base.ground) >= ENOUGH[side] ? brand : base.accent;
-  return { ...base, side, accent, onAccent: readableOn(accent) };
+  const accent = readableShade(brand, base.ground, ENOUGH[side]);
+  // A shade made darker for a light ground is deep: dark words on it look muddy.
+  const deep = side === "light" && accent !== brand;
+  return {
+    ...base,
+    side,
+    accent,
+    onAccent: deep ? PALE : readableOn(accent),
+  };
 }
 
 /** The brand kit's own colours as a tone, for a scene in a video without a look. */
@@ -204,6 +217,11 @@ export function brandTone(palette: BrandKit["palette"]): Tone {
 
 /** A look's tone as a brand palette, so scenes made before the looks take it too. */
 export function tonePalette(tone: Tone): BrandKit["palette"] {
+  // Words in the accent stand on it: on a light ground there is no contrast to spare.
+  const soft =
+    tone.side === "light" && tone.accent !== tone.ink
+      ? `${tone.accent} 10%, ${tone.card}`
+      : `${tone.accent} 22%, ${tone.ground}`;
   return {
     bg: tone.ground,
     grid: tone.line,
@@ -211,7 +229,7 @@ export function tonePalette(tone: Tone): BrandKit["palette"] {
     muted: tone.dim,
     card: tone.side === "light" ? tone.card : tone.line,
     accent: tone.accent,
-    accentSoft: `color-mix(in srgb, ${tone.accent} 22%, ${tone.ground})`,
+    accentSoft: `color-mix(in srgb, ${soft})`,
     warn: tone.alert,
   };
 }
