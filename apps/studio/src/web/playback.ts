@@ -1,4 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type SyntheticEvent,
+} from "react";
 
 // One transport for everything that plays at a gate: the voice take, the
 // final MP4 (HTML media) and the preview (Remotion Player).
@@ -11,7 +16,8 @@ export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export interface Engine {
   durationMs: number;
   now: () => number;
-  play: () => void;
+  /** With the tap that asks for it: an iPhone lets the preview sound only then. */
+  play: (tap?: SyntheticEvent) => void;
   pause: () => void;
   seek: (ms: number) => void;
   /** Volume from 0 to 1. */
@@ -30,6 +36,8 @@ export interface PlaybackState {
   muted: boolean;
   /** Set in two presses: where it starts, then where it ends (`null` until then). */
   loop: { startMs: number; endMs: number | null } | null;
+  /** How often it was sent to another moment: a sheet over the film closes then. */
+  jumps: number;
 }
 
 /** The frame on screen at `ms`; a seek to a frame lands just inside it. */
@@ -48,6 +56,7 @@ export class Playback {
     volume: 1,
     muted: false,
     loop: null,
+    jumps: 0,
   };
   #engine: Engine | null = null;
   #listeners = new Set<() => void>();
@@ -99,30 +108,35 @@ export class Playback {
     if (!this.#engine || !this.state.playing) return;
     const { loop } = this.state;
     const ms = this.#engine.now();
-    if (loop?.endMs && ms >= loop.endMs) this.seek(loop.startMs);
+    if (loop?.endMs && ms >= loop.endMs) this.#move(loop.startMs);
     else if (ms !== this.state.ms) this.#set({ ms });
     this.#timer = requestAnimationFrame(this.#tick);
   };
 
-  toggle = () => {
+  toggle = (tap?: SyntheticEvent) => {
     if (!this.#engine) return;
     if (this.state.playing) this.#engine.pause();
     else {
       // From its end, it starts over.
-      if (this.state.ms >= this.state.durationMs - 1000 / FPS) this.seek(0);
-      this.#engine.play();
+      if (this.state.ms >= this.state.durationMs - 1000 / FPS) this.#move(0);
+      this.#engine.play(tap);
     }
   };
   seek = (ms: number) => {
     if (!this.#engine) return;
+    this.#move(ms);
+    this.#set({ jumps: this.state.jumps + 1 });
+  };
+  #move(ms: number) {
+    if (!this.#engine) return;
     const to = clamp(Math.round(ms), 0, this.state.durationMs);
     this.#engine.seek(to);
     this.#set({ ms: to });
-  };
+  }
   /** Plays from there, whatever it was doing. */
-  playFrom = (ms: number) => {
+  playFrom = (ms: number, tap?: SyntheticEvent) => {
     this.seek(ms);
-    if (!this.state.playing) this.#engine?.play();
+    if (!this.state.playing) this.#engine?.play(tap);
   };
   nudge = (ms: number) => this.seek(this.state.ms + ms);
   /** To the start of a frame before or after the one on screen. */
@@ -148,6 +162,13 @@ export class Playback {
       this.#set({ loop: { ...loop, endMs: ms } });
     else this.#set({ loop: null });
   };
+  /** The whole of it again and again: a little before its end, where it would stop. */
+  toggleLoopAll = () =>
+    this.#set({
+      loop: this.state.loop
+        ? null
+        : { startMs: 0, endMs: Math.max(1, this.state.durationMs - 100) },
+    });
   fullscreen = () => this.#engine?.fullscreen?.();
 }
 
@@ -157,6 +178,15 @@ export function usePlayback<T extends string | number | boolean | null>(
   pick: (state: PlaybackState) => T,
 ): T {
   return useSyncExternalStore(playback.subscribe, () => pick(playback.state));
+}
+
+/** An iPhone fills its screen with a video by a name of its own, and with nothing else. */
+function fillScreen(video: HTMLVideoElement) {
+  if (video.requestFullscreen) void video.requestFullscreen();
+  else
+    (
+      video as HTMLVideoElement & { webkitEnterFullscreen: () => void }
+    ).webkitEnterFullscreen();
 }
 
 /** Plays an `<audio>` or `<video>`: give it the returned ref and its duration. */
@@ -181,7 +211,7 @@ export function useMedia(playback: Playback, durationMs: number) {
         media.playbackRate = rate;
       },
       ...(media instanceof HTMLVideoElement
-        ? { fullscreen: () => void media.requestFullscreen() }
+        ? { fullscreen: () => fillScreen(media) }
         : {}),
     });
     // The file's address was renewed: carry on where it was.

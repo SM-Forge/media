@@ -109,7 +109,7 @@ export const startedText = (video: Video) =>
 
 type Waiting = Pick<Video, "id" | "title"> & { startAt: string | null };
 
-function useStartActions(video: Waiting, onDone?: () => void) {
+export function useStartActions(video: Waiting, onDone?: () => void) {
   const api = useApi();
   const queryClient = useQueryClient();
   const refresh = useStartRefresh();
@@ -160,7 +160,7 @@ function useStartActions(video: Waiting, onDone?: () => void) {
 }
 
 /** `all`: from a list, where the other two ways are not beside it. */
-function HourDialog({
+export function HourDialog({
   video,
   all = false,
   onClose,

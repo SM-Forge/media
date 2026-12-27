@@ -16,6 +16,7 @@ import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
+import { usePhone } from "./phone.js";
 import { usePlayback, type Playback } from "./playback.js";
 import { useRemembered } from "./player.js";
 import { useUi } from "./ui.js";
@@ -143,6 +144,7 @@ export function Comments({
   const api = useApi();
   const queryClient = useQueryClient();
   const { confirm } = useUi();
+  const phone = usePhone();
   // Where the new comment goes: the playhead when the owner started it.
   const [at, setAt] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -293,9 +295,9 @@ export function Comments({
       </ul>
       {writable && video.comments.length === 0 && at === null && (
         <p className="muted">
-          Pause where something is off and press C. Open comments go to the
-          agent when you regenerate the script or the storyboard, or redo the
-          sounds.
+          Pause where something is off and {phone ? "comment there" : "press C"}
+          . Open comments go to the agent when you regenerate the script or the
+          storyboard, or redo the sounds.
         </p>
       )}
     </section>

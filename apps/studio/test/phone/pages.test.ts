@@ -104,9 +104,6 @@ async function look(...args: string[]) {
   );
 }
 
-/** Not repaired yet: the storyboard (#332) and the calendar (#334). */
-const LATER = "/calendar,/videos/";
-
 const there = test.skipIf(!chrome && !process.env.CI);
 
 there(
@@ -116,7 +113,6 @@ there(
     expect(chrome, "CI needs a Chrome").toBeTruthy();
     const { said, code } = await look(
       ...["--sizes", "360,430", "--themes", "dark", "--only", "sideways"],
-      ...["--skip", LATER],
     );
     expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=references 360/);
     expect(code, said).toBe(0);
