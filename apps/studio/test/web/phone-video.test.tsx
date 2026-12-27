@@ -749,10 +749,16 @@ describe("what plays", () => {
     film().currentTime = durationMs / 1_000 - 0.05;
     await until(() => expect(film().currentTime).toBeLessThan(1));
     await click(button("Loop"));
-    await click(button("Safe zones"));
-    expect(text()).toContain("Safe on every platform");
-    await click(button("Safe zones"));
+    await click(button("Instagram"));
+    expect(document.querySelector(".screen [data-platform]")).toBeTruthy();
     await click(button("Close"));
+    // The phone's own full screen has the file alone: over the page instead.
+    await click(button("Full screen"));
+    expect(full).toBe(1);
+    expect(
+      document.querySelector(".phone-film.full [data-platform]"),
+    ).toBeTruthy();
+    await click(button("Close full screen"));
     // Approving stops the film: the sheet has the next one.
     await click(inBar("Approve"));
     await click(button("Approve anyway"));

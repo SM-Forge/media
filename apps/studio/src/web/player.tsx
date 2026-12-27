@@ -4,8 +4,10 @@ import {
   useEffect,
   useRef,
   useState,
+  type Dispatch,
   type PointerEvent,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
@@ -156,12 +158,12 @@ export function usePlayerKeys(
 export function Transport({
   playback,
   captions,
-  fullscreen = false,
+  fullscreen,
   children,
 }: {
   playback: Playback;
   captions?: { on: boolean; toggle: () => void };
-  fullscreen?: boolean;
+  fullscreen?: () => void;
   children?: ReactNode;
 }) {
   const playing = usePlayback(playback, (s) => s.playing);
@@ -173,10 +175,7 @@ export function Transport({
   const loop = usePlayback(playback, (s) =>
     !s.loop ? "none" : s.loop.endMs === null ? "open" : "set",
   );
-  usePlayerKeys(playback, {
-    captions,
-    fullscreen: fullscreen ? playback.fullscreen : undefined,
-  });
+  usePlayerKeys(playback, { captions, fullscreen });
   return (
     <div className="transport">
       <button
@@ -246,7 +245,7 @@ export function Transport({
             icon="maximize"
             label="Full screen"
             keys="⇧F"
-            onClick={playback.fullscreen}
+            onClick={fullscreen}
           />
         )}
       </div>
@@ -331,16 +330,25 @@ export function Words({
   );
 }
 
+/** A choice that is still there the next time the page is open. */
+export function useKept(
+  key: string,
+  initial: string,
+): [string, Dispatch<SetStateAction<string>>] {
+  const [kept, keep] = useState(() => localStorage.getItem(key) ?? initial);
+  useEffect(() => localStorage.setItem(key, kept), [key, kept]);
+  return [kept, keep];
+}
+
 /** Remembers a panel or a layer as open or closed, for every video. */
 export function useRemembered(
   key: string,
   initial: boolean,
 ): [boolean, () => void] {
-  const [on, setOn] = useState(() => {
-    const kept = localStorage.getItem(key);
-    return kept === null ? initial : kept === "1";
-  });
-  useEffect(() => localStorage.setItem(key, on ? "1" : "0"), [key, on]);
-  const toggle = useCallback(() => setOn((was) => !was), []);
-  return [on, toggle];
+  const [kept, keep] = useKept(key, initial ? "1" : "0");
+  const toggle = useCallback(
+    () => keep((was) => (was === "1" ? "0" : "1")),
+    [keep],
+  );
+  return [kept === "1", toggle];
 }
