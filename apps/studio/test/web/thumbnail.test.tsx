@@ -608,15 +608,120 @@ describe("the other states", () => {
   });
 });
 
+const row = (title: string) =>
+  [...dialog()!.querySelectorAll(".phone-rows button")].find(
+    (b) => b.querySelector("b")!.textContent === title,
+  );
+
+describe.each([false, true])("a finished video (phone: %s)", (small) => {
+  /** Done, planned on YouTube, and maybe posted on Instagram. */
+  const finished = (postedAt: string | null) => {
+    phone = small;
+    at({});
+    video.steps.push(step("publish_pack"));
+    video = { ...video, status: "done" };
+    const post = { videoId: made.id, channelId: owner.id, title: made.title };
+    const plannedAt = new Date().toISOString();
+    calendar = {
+      posts: [
+        { ...post, platform: "youtube_shorts", plannedAt, postedAt: null },
+        { ...post, platform: "instagram", plannedAt, postedAt },
+        // Of another video: it says nothing about this one.
+        { ...post, videoId: id(3), platform: "tiktok", postedAt: plannedAt },
+      ],
+      ready: [],
+    } as unknown as Calendar;
+  };
+  const toThumbnail = async (label: string) => {
+    await open("?step=publish_pack");
+    const there = () =>
+      [...document.querySelectorAll<HTMLElement>(".pack-thumbnail a")].find(
+        (a) => a.textContent === label,
+      );
+    await until(() => expect(there()).toBeTruthy());
+    await click(there()!);
+    await until(() => expect(radios()).toHaveLength(3));
+  };
+
+  test("posted nowhere: another one can be chosen, and only the pack is made again", async () => {
+    finished(null);
+    await toThumbnail("Change it");
+    expect(note()).toContain("the pack is made again, with new texts");
+    expect(note()).toContain("the film stays");
+    await click(radios()[2]);
+    expect(note()).toContain("Option 3 is not in use yet. With it the pack");
+    await click(inBar("Use option 3"));
+    await until(() =>
+      expect(asked).toEqual([[of(), { action: "choose", option: 2 }]]),
+    );
+  });
+
+  test("posted nowhere: its words can change, and others be asked for", async () => {
+    finished(null);
+    await open();
+    await until(() => expect(words()).toBeTruthy());
+    await type(words(1), "since 1932");
+    await click(inBar("Use option 2"));
+    await until(() =>
+      expect(asked.pop()?.[1]).toEqual({
+        action: "words",
+        option: 1,
+        words: ["Wanted", "since 1932"],
+        approve: true,
+      }),
+    );
+    await cleanup();
+    finished(null);
+    await open();
+    await until(() => expect(words()).toBeTruthy());
+    if (small) {
+      await click(inBar("Change…"));
+      // The film and what is before it are finished.
+      expect(text()).not.toContain("Go back to an earlier step");
+      expect(text()).not.toContain("Reject this video");
+      await click(row("Make it again"));
+    } else await click(inBar("Make it again"));
+    await type(field<HTMLTextAreaElement>("comment"), "Closer");
+    await click(button("Send"));
+    await until(() =>
+      expect(asked.pop()?.[1]).toEqual({
+        action: "others",
+        comment: "Closer",
+        variantsOf: null,
+      }),
+    );
+  });
+
+  test("posted: only to look at, and it says why", async () => {
+    finished(new Date().toISOString());
+    await toThumbnail("See the options");
+    await until(() =>
+      expect(note()).toBe(
+        "Posted on Instagram, so its thumbnail cannot change any more.",
+      ),
+    );
+    expect(choices()).toEqual([]);
+    expect(document.querySelector("[name=words-0]")).toBeNull();
+  });
+
+  test("its posts cannot be read: the Studio decides, and what it says is shown", async () => {
+    finished(null);
+    api.calendar = async () => Promise.reject(new ApiError(400, "no"));
+    api.thumbnail = async () => {
+      throw new ApiError(409, "the video is posted");
+    };
+    await open();
+    await until(() => expect(words()).toBeTruthy());
+    await click(radios()[0]);
+    await click(inBar("Use option 1"));
+    await until(() => expect(bar()!.textContent).toContain("is posted"));
+  });
+});
+
 describe("on a phone", () => {
   beforeEach(() => {
     phone = true;
   });
-  const row = (title: string) =>
-    [...dialog()!.querySelectorAll(".phone-rows button")].find(
-      (b) => b.querySelector("b")!.textContent === title,
-    );
-
   test("the selected one is large; approving it says what is next", async () => {
     at(waiting);
     await open();

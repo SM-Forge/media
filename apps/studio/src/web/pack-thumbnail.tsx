@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { Icon } from "./icons.js";
 import { Download } from "./phone-pack.js";
 import type { usePackUrls } from "./publish-pack.js";
+import { useThumbnailOpen } from "./thumbnail-open.js";
 
 // The chosen thumbnail in the publish pack (V12-102, FR-PP-1), instead of the
 // cover of a video without the step.
@@ -30,6 +31,7 @@ export function PackThumbnail({
   const platforms = (Object.keys(USES) as PackPlatform[]).filter(
     (p) => pack.posts[p],
   );
+  const { open } = useThumbnailOpen(video, urls.sample);
   return (
     <section className="card pack-thumbnail">
       <div className="card-head">
@@ -41,7 +43,7 @@ export function PackThumbnail({
             params={{ videoId: video.id }}
             search={{ step: "thumbnail" }}
           >
-            {video.status === "in_progress" ? "Change it" : "See the options"}
+            {open ? "Change it" : "See the options"}
           </Link>
         </div>
       </div>

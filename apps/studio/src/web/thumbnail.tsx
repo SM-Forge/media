@@ -43,6 +43,7 @@ import {
   type Words,
 } from "./thumbnail-parts.js";
 import { LiveThumbnail } from "./thumbnail-live.js";
+import { postedNote, useThumbnailOpen } from "./thumbnail-open.js";
 import { scriptSince } from "./thumbnail-video.js";
 import { useUi } from "./ui.js";
 
@@ -97,7 +98,9 @@ export function ThumbnailStage({
   const output = ThumbnailOutput.safeParse(step.output).data;
   const options = output?.type === "options" ? output : null;
   const old = step.id !== latest.id;
-  const open = video.status === "in_progress" && !sample;
+  const { open, posted } = useThumbnailOpen(video, sample);
+  /** Finished: another one makes the pack again, and nothing else. */
+  const done = video.status === "done";
   const atGate = open && !old && step.status === "waiting_owner";
   const approved = step.status === "approved";
   const stale = open && !old && step.status === "stale" && options !== null;
@@ -230,7 +233,9 @@ export function ThumbnailStage({
   if (old)
     foot = bar(
       "history",
-      `An older version. The latest is v${latest.version}.`,
+      posted.length > 0
+        ? postedNote(posted)
+        : `An older version. The latest is v${latest.version}.`,
       open && options
         ? main(`Use option ${number} of v${step.version}`, choose)
         : null,
@@ -302,9 +307,7 @@ export function ThumbnailStage({
     foot = inUse
       ? bar(
           "check",
-          phone
-            ? "Approved. If you change it, the pack is made again."
-            : "Approved. If you change it, the pack is made again; the film is not.",
+          inUseNote(done, phone),
           <button
             type="button"
             className={phone ? "btn primary" : "btn"}
@@ -316,10 +319,11 @@ export function ThumbnailStage({
         )
       : bar(
           "check",
-          `Option ${number}${changed ? " with your words" : ""} is not in use yet.`,
+          `Option ${number}${changed ? " with your words" : ""} is not in use yet.${done ? " With it the pack is made again, with new texts; the film stays." : ""}`,
           main(`Use option ${number}`, approve),
           again,
         );
+  else if (posted.length > 0) foot = bar("check", postedNote(posted), null);
   else if (phone)
     foot = <PhoneIdle video={video} kind="thumbnail" step={step} auto={auto} />;
   else if (rejectedAt(video, step))
@@ -450,6 +454,14 @@ export function ThumbnailStage({
       )}
     </>
   );
+}
+
+function inUseNote(done: boolean, phone: boolean): string {
+  if (done)
+    return `${phone ? "Done." : "This video is done."} If you change the thumbnail, the pack is made again, with new texts; the film stays.`;
+  return phone
+    ? "Approved. If you change it, the pack is made again."
+    : "Approved. If you change it, the pack is made again; the film is not.";
 }
 
 const isThumbnail = (option: number) => `Option ${option} is the thumbnail`;
@@ -870,14 +882,15 @@ function ThumbnailChange({
             onClick={onWords}
           />
         )}
-        {earlier(video, "thumbnail").length > 0 && (
-          <Row
-            icon="rewind"
-            title="Go back to an earlier step"
-            note="Then the later steps that use it run again"
-            onClick={onBack}
-          />
-        )}
+        {video.status === "in_progress" &&
+          earlier(video, "thumbnail").length > 0 && (
+            <Row
+              icon="rewind"
+              title="Go back to an earlier step"
+              note="Then the later steps that use it run again"
+              onClick={onBack}
+            />
+          )}
       </ul>
       {onReject && (
         <ul className="phone-rows">
