@@ -201,7 +201,7 @@ test("the sample is marked, runs nothing, and goes without the owner's own work"
   }
   await render(api, `/videos/${done!.id}?step=publish_pack`);
   await until(() => expect(text()).toContain("A sample has no files:"));
-  expect(text()).toContain("Texts to paste");
+  expect(text()).toContain("What each platform gets");
   expect(link("Download the pack")).toBeUndefined();
   await cleanup();
   await render(api, `/calendar?video=${done!.id}`);
