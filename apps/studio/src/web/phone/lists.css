@@ -356,6 +356,26 @@
 .modal > .card-head + form > .modal-body {
   padding-top: 4px;
 }
+/* A thumb's row, and a title that can be read. */
+.top-topics li button {
+  min-height: var(--hit);
+  padding-block: 8px;
+}
+.top-topics li span {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.top-head > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+}
+.top-none a {
+  display: inline-block;
+  padding-block: 12px;
+}
 /* Discard and Start now, over Cancel and Save. */
 .hour-dialog .modal-foot:has(> :nth-child(3)) {
   display: grid;

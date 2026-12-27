@@ -44,7 +44,7 @@ export function registerTrendRoutes(
         await trends().makeVideo(
           request.params.id,
           need(deps.videos, "the database and the job queue"),
-          body.data.startAt,
+          body.data,
         ),
       );
   });

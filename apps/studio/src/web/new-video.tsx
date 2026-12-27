@@ -1,4 +1,8 @@
-import { appRepoProblem, type TopicInput } from "@media/schema";
+import {
+  appRepoProblem,
+  type ChannelTopic,
+  type TopicInput,
+} from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
@@ -8,6 +12,7 @@ import { StartFields, startedText, useStartChoice } from "./make-tonight.js";
 import { isPhone, usePhone } from "./phone.js";
 import { SheetHead } from "./sheet.js";
 import { QueryState } from "./status.js";
+import { TopTopics } from "./top-topics.js";
 import { Segmented, useUi } from "./ui.js";
 
 type TopicType = TopicInput["type"];
@@ -74,18 +79,61 @@ export function NewVideo({
   const [refused, setRefused] = useState<string | null>(null);
   const choice = useStartChoice();
   const phone = usePhone();
+  /** The topic of the trends in the form, and what was written before it. */
+  const [picked, setPicked] = useState<{
+    topic: ChannelTopic;
+    filled: string;
+    before: { type: TopicType; value: string; title: string };
+  } | null>(null);
+  const pickTopic = (topic: ChannelTopic) => {
+    const filled = topic.title.replace(/\s+/g, " ").trim().slice(0, 120);
+    setPicked({
+      topic,
+      filled,
+      before: picked?.before ?? { type, value, title },
+    });
+    setType("url");
+    setValue(topic.url);
+    setTitle(filled);
+    setRefused(null);
+    start.reset();
+  };
+  const undoTopic = () => {
+    if (!picked) return;
+    setType(picked.before.type);
+    setValue(picked.before.value);
+    setTitle(picked.before.title);
+    setPicked(null);
+    start.reset();
+  };
+  /**
+   * The owner writes another subject: it is a video of their own. The topic's
+   * title goes with it, unless they changed it.
+   */
+  const ownSubject = () => {
+    if (!picked) return;
+    if (title === picked.filled) setTitle(picked.before.title);
+    setPicked(null);
+    start.reset();
+  };
   const pickType = (to: TopicType) => {
+    if (picked && to !== type) {
+      setValue(picked.before.value);
+      ownSubject();
+    }
     setType(to);
     setRefused(null);
   };
   const start = useMutation({
     mutationFn: () =>
-      api.createVideo({
-        channelId: channel,
-        title: title.trim(),
-        topic: topicOf(type, value),
-        startAt: choice.startAt,
-      }),
+      picked
+        ? api.videoFromTopic(picked.topic.id, choice.startAt, title.trim())
+        : api.createVideo({
+            channelId: channel,
+            title: title.trim(),
+            topic: topicOf(type, value),
+            startAt: choice.startAt,
+          }),
     onSuccess: async (video) => {
       choice.used();
       onClose();
@@ -101,8 +149,14 @@ export function NewVideo({
             }),
         },
       });
-      await queryClient.invalidateQueries({ queryKey: ["videos"] });
+      await Promise.all(
+        ["videos", "topics"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
     },
+    // Another tab may have taken the topic: the list shows what is left.
+    onError: () => queryClient.invalidateQueries({ queryKey: ["topics"] }),
   });
 
   return (
@@ -144,7 +198,10 @@ export function NewVideo({
               name="channel"
               data-autofocus={!channelId || undefined}
               value={channel}
-              onChange={(e) => setChannel(e.target.value)}
+              onChange={(e) => {
+                undoTopic();
+                setChannel(e.target.value);
+              }}
             >
               <option value="">Choose a channel</option>
               {own?.map((c) => (
@@ -154,6 +211,15 @@ export function NewVideo({
               ))}
             </select>
           </label>
+          {channel && (
+            <TopTopics
+              channelId={channel}
+              picked={picked?.topic}
+              onPick={pickTopic}
+              onUndo={undoTopic}
+              onLeave={onClose}
+            />
+          )}
           {phone ? (
             <div className="field">
               <span>Topic type</span>
@@ -188,7 +254,10 @@ export function NewVideo({
                 data-autofocus={channelId || undefined}
                 rows={2}
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => {
+                  ownSubject();
+                  setValue(e.target.value);
+                }}
               />
             ) : (
               <input
@@ -203,6 +272,7 @@ export function NewVideo({
                 }
                 aria-invalid={refused !== null}
                 onChange={(e) => {
+                  ownSubject();
                   setValue(e.target.value);
                   setRefused(null);
                 }}
@@ -232,7 +302,7 @@ export function NewVideo({
           )}
           <Problems error={start.error} />
         </div>
-        <div className="modal-foot">
+        <div className="modal-foot new-video-foot">
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>

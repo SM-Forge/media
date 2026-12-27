@@ -494,6 +494,26 @@ describe("using the list", () => {
     ).toBe(409);
   });
 
+  test("make a video with an edited title; two requests make one video", async () => {
+    const { channelId, topics } = await listWithTopics("make-titled");
+    const make = (i: number, body: object) =>
+      inject("POST", `/api/topics/${topics[i]!.id}/video`, body);
+    expect((await make(0, { title: "" })).statusCode).toBe(422);
+    expect((await make(0, { title: "x".repeat(121) })).statusCode).toBe(422);
+    const both = await Promise.all([
+      make(0, { title: "Layouts, my way" }),
+      make(0, { title: "Layouts, my way" }),
+    ]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(both.find((r) => r.statusCode === 409)!.body).toContain(
+      "a video was already made from this topic",
+    );
+    const videos = (
+      await inject("GET", `/api/videos?channelId=${channelId}`)
+    ).json() as { title: string }[];
+    expect(videos.map((v) => v.title)).toEqual(["Layouts, my way"]);
+  });
+
   test("make a video at a set hour (FR-PL-12); a refused hour leaves the topic", async () => {
     const { topics } = await listWithTopics("make-tonight");
     const make = (startAt: string) =>
@@ -554,6 +574,7 @@ describe("using the list", () => {
     ).toEqual({
       latest: null,
       topics: [],
+      topicsDate: null,
     });
   });
 });

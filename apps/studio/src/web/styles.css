@@ -6304,3 +6304,60 @@ input[type="range"] {
     justify-content: flex-end;
   }
 }
+
+/* ── New video: the channel's best topics ── */
+/* The button that starts stays in sight, however high the dialog gets. */
+.new-video-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-pop);
+}
+.top-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.top-topics ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.top-topics li {
+  min-width: 0;
+}
+.top-topics li button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.top-topics li button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.top-topics li b {
+  grid-row: span 2;
+  align-self: center;
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+}
+.top-topics li :is(span, small) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.top-topics li small {
+  color: var(--fg-3);
+  font-size: 12px;
+}

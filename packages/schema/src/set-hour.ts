@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { VideoSummary } from "./activity.js";
-import { StartAt } from "./api.js";
+import { StartAt, VideoCreate } from "./api.js";
 import type { Mode, StepKind } from "./common.js";
 
 // A video that starts at a set hour (PRD FR-PL-12): it exists at once, its
@@ -13,11 +13,18 @@ export const START_WITHIN_DAYS = 7;
 export const StartAtUpdate = z.strictObject({ startAt: StartAt });
 export type StartAtUpdate = z.infer<typeof StartAtUpdate>;
 
-/** `POST /api/topics/:id/video`: as in `VideoCreate`; the body may be left out. */
+/**
+ * `POST /api/topics/:id/video`: as in `VideoCreate`; the body may be left out.
+ * Without a title the video takes the topic's.
+ */
 export const TopicVideo = z
-  .strictObject({ startAt: StartAt.optional() })
+  .strictObject({
+    title: VideoCreate.shape.title.optional(),
+    startAt: StartAt.optional(),
+  })
   .nullish()
   .transform((body) => body ?? {});
+export type TopicVideo = z.infer<typeof TopicVideo>;
 
 /** Its own modes when it is created (FR-PL-4); the owner changes them as any other. */
 export const SET_HOUR_MODES: Partial<Record<StepKind, Mode>> = {
