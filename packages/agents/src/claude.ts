@@ -18,9 +18,12 @@ import type {
 
 interface ClaudeJson {
   type?: string;
+  rate_limit_info?: { status?: string; resetsAt?: unknown };
   subtype?: string;
   is_error?: boolean;
   result?: string;
+  errors?: string[];
+  api_error_status?: number;
   structured_output?: unknown;
   usage?: Partial<
     Record<
@@ -31,6 +34,29 @@ interface ClaudeJson {
       number
     >
   >;
+}
+
+function rejectedReset(stdout: string): string | undefined {
+  // The top-level status describes the window that refused the request.
+  // Allowed observations can report a different window.
+  const rejected = stdout
+    .split("\n")
+    .filter((line) => line.includes('"rate_limit_event"'))
+    .map((line) => tryJson(line) as ClaudeJson | undefined)
+    .findLast(
+      (event) =>
+        event?.type === "rate_limit_event" &&
+        event.rate_limit_info?.status === "rejected",
+    );
+  const seconds = rejected?.rate_limit_info?.resetsAt;
+  if (
+    typeof seconds !== "number" ||
+    !Number.isSafeInteger(seconds) ||
+    seconds <= 0
+  )
+    return undefined;
+  const reset = new Date(seconds * 1000);
+  return Number.isNaN(reset.getTime()) ? undefined : reset.toISOString();
 }
 
 const usageOf = ({ usage: u }: ClaudeJson): AgentUsage | undefined =>
@@ -125,11 +151,20 @@ export class ClaudeCliRunner implements AgentRunner {
       .map((line) => tryJson(line) as ClaudeJson | undefined)
       .findLast((e) => e?.type === "result");
     const failed = r.code !== 0 || !json || json.is_error === true;
+    // Read a result's text after JSON decoding so its clock and zone are
+    // parsed as printed. A non-error result can contain the agent's answer.
+    const errorWords = [ownWords(said, () => false)];
+    if (json?.is_error === true) {
+      errorWords.push(json.result ?? "");
+      if (Array.isArray(json.errors)) errorWords.push(json.errors.join("\n"));
+      if (json.api_error_status === 429) errorWords.push("429");
+    }
     const failure = processFailure<T>(
       this.id,
-      { ...r, stdout: said },
+      { ...r, stdout: errorWords.join("\n") },
       failed,
       task.timeoutMs,
+      () => rejectedReset(r.stdout),
     );
     if (failure) return failure;
     if (!json)

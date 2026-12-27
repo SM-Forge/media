@@ -1,0 +1,8 @@
+{
+  "code": 1,
+  "stdout": "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"rejected\",\"rateLimitType\":\"five_hour\",\"resetsAt\":1798128000}}\n{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"rejected\",\"rateLimitType\":\"seven_day\",\"resetsAt\":1798531200}}\n{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"rateLimitType\":\"five_hour\",\"resetsAt\":1798128000}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"terminal_reason\":\"api_error\",\"api_error_status\":429,\"api_error_type\":\"rate_limit_error\",\"result\":\"You've hit your weekly limit · resets Dec 29 at 8am (Europe/Paris)\"}",
+  "stderr": "",
+  "timedOut": false,
+  "durationMs": 1497,
+  "note": "reconstructed: see README.md"
+}
