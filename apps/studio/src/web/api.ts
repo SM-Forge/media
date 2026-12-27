@@ -220,6 +220,7 @@ export interface StudioApi {
   /** Starts a trend scan now. */
   scanTopics(channelId: string): Promise<TrendScanSummary>;
   dismissTopic(topicId: string): Promise<ChannelTopic>;
+  restoreTopic(topicId: string): Promise<ChannelTopic>;
   /** Starts a video on the topic's page (a URL topic); the topic is marked used. */
   videoFromTopic(topicId: string, startAt?: string): Promise<Video>;
 }
@@ -561,6 +562,12 @@ export function createApi(
     dismissTopic: (topicId) =>
       json(
         `/api/topics/${encodeURIComponent(topicId)}/dismiss`,
+        ChannelTopic,
+        send("POST", {}),
+      ),
+    restoreTopic: (topicId) =>
+      json(
+        `/api/topics/${encodeURIComponent(topicId)}/restore`,
         ChannelTopic,
         send("POST", {}),
       ),

@@ -208,6 +208,7 @@ export const EventType = z.enum([
   "scan_failed",
   "scan_cancelled",
   "topic_dismissed",
+  "topic_restored",
   "channel_created",
   "channel_imported",
   "channel_updated",

@@ -29,6 +29,7 @@ import { ChangeStart } from "./make-tonight.js";
 import { MakingScene } from "./making-scenes.js";
 import { NightCard } from "./night-card.js";
 import { askedByCard, isNews, looked } from "./night.js";
+import { usePhone } from "./phone.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { EmptyState, Segmented, usePageHead } from "./ui.js";
@@ -41,6 +42,8 @@ const route = getRouteApi("/inbox");
 const FINISHED = 5;
 const LATEST = 5;
 const QUEUED = 3;
+/** On a phone what follows must stay in reach: the rest is behind "Show all". */
+const ON_A_PHONE = 5;
 /** With more channels than this, their names no longer fit side by side. */
 const SIDE_BY_SIDE = 4;
 
@@ -325,6 +328,8 @@ function JobRow({
   workers: ReturnType<typeof workersState>;
 }) {
   const now = useNow();
+  const phone = usePhone();
+  const paused = job.state === "paused";
   const at = STEP_KINDS.indexOf(job.kind as StepKind) + 1;
   const where = `${jobName(job)}: step ${at} of ${STEP_KINDS.length}`;
   return (
@@ -334,15 +339,17 @@ function JobRow({
         <b>
           <JobTitle job={job} />
         </b>
-        <small>
+        <small className={paused ? "paused" : undefined}>
+          {phone && paused && <Icon name="pause" size={12} />}
           {jobWords(job, workers)}
+          {phone && paused && " · usage limit"}
           {job.state === "running" &&
             job.startedAt &&
             ` · ${duration(now - Date.parse(job.startedAt))}`}
         </small>
         {at > 0 && (
           <span
-            className="steps-bar"
+            className={paused ? "steps-bar paused" : "steps-bar"}
             role="img"
             aria-label={where}
             title={where}
@@ -388,6 +395,7 @@ function BeingMade({
   channels: readonly ChannelSummary[];
   workers: readonly WorkerStatus[];
 }) {
+  const phone = usePhone();
   const state = workersState({ workers: [...workers], jobs: [] });
   const active = jobs.filter((j) => j.state !== "queued");
   // Without one at work, the first in line show what is about to start.
@@ -435,7 +443,10 @@ function BeingMade({
                     {v.title}
                   </Link>
                 </b>
-                <small>{videoState(v).text}</small>
+                <small>
+                  {phone && <Icon name="clock" size={12} />}
+                  {videoState(v).text}
+                </small>
               </span>
               <ChangeStart video={v} />
             </li>
@@ -681,6 +692,7 @@ function ChannelFilter({
   value: string | undefined;
 }) {
   const navigate = useNavigate();
+  const phone = usePhone();
   if (channels.length < 2) return null;
   const options = [
     ["", "All channels"] as const,
@@ -688,7 +700,7 @@ function ChannelFilter({
   ];
   const pick = (channel: string) =>
     void navigate({ to: "/inbox", search: channel ? { channel } : {} });
-  if (channels.length <= SIDE_BY_SIDE)
+  if (!phone && channels.length <= SIDE_BY_SIDE)
     return (
       <Segmented
         label="Channel"
@@ -744,6 +756,8 @@ export function InboxPage() {
   });
   /** Whose card is on the page: it stays until the owner leaves the page. */
   const [cardOf, setCardOf] = useState<string | null>(null);
+  const phone = usePhone();
+  const [showAll, setShowAll] = useState(false);
   if (!videos.data || !channels.data || !status.data)
     return (
       <section>
@@ -802,6 +816,60 @@ export function InboxPage() {
   );
   const [first, ...others] = waiting.filter((v) => !inCard.has(v.id));
   const styleRows = first ? styles : styles.slice(1);
+  const rows = [
+    ...others.map((v) => (
+      <WaitingRow key={v.id} video={v} channel={channelOf(v)} />
+    )),
+    ...styleRows.map((c) => <StyleRow key={c.id} channel={c} />),
+  ];
+  const cut = phone && !showAll && rows.length > ON_A_PHONE;
+  const needs = (
+    <>
+      {card && <NightCard videos={ofNight} channels={channels.data} />}
+      <section aria-label="Needs you">
+        {first ? (
+          <Next video={first} channel={channelOf(first)} />
+        ) : styles[0] ? (
+          <StyleNext channel={styles[0]} />
+        ) : card ? null : (
+          <Calm
+            job={jobs.find((j) => j.stepId !== null)}
+            channels={live.filter((c) => mine(c.id))}
+          />
+        )}
+        {rows.length > 0 && (
+          <ul className="rows boxed">
+            {cut ? rows.slice(0, ON_A_PHONE) : rows}
+            {cut && (
+              <li>
+                <button
+                  type="button"
+                  className="btn ghost show-all"
+                  onClick={() => setShowAll(true)}
+                >
+                  Show {rows.length - ON_A_PHONE} more
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+  const finished = (
+    <Finished videos={done} channels={channels.data} channelId={only} />
+  );
+  const made = (
+    <BeingMade
+      jobs={jobs}
+      toStart={all
+        .filter(waitsForItsHour)
+        .sort((a, b) => Date.parse(a.startAt!) - Date.parse(b.startAt!))}
+      channels={channels.data}
+      workers={status.data.workers}
+    />
+  );
+  const recent = <Recent channelId={only} />;
   return (
     <section>
       <header className="inbox-head">
@@ -834,45 +902,26 @@ export function InboxPage() {
         </div>
         <ChannelFilter channels={live} value={only} />
       </header>
-      <div className="inbox-cols">
-        <div>
-          {card && <NightCard videos={ofNight} channels={channels.data} />}
-          <section aria-label="Needs you">
-            {first ? (
-              <Next video={first} channel={channelOf(first)} />
-            ) : styles[0] ? (
-              <StyleNext channel={styles[0]} />
-            ) : card ? null : (
-              <Calm
-                job={jobs.find((j) => j.stepId !== null)}
-                channels={live.filter((c) => mine(c.id))}
-              />
-            )}
-            {others.length + styleRows.length > 0 && (
-              <ul className="rows boxed">
-                {others.map((v) => (
-                  <WaitingRow key={v.id} video={v} channel={channelOf(v)} />
-                ))}
-                {styleRows.map((c) => (
-                  <StyleRow key={c.id} channel={c} />
-                ))}
-              </ul>
-            )}
-          </section>
-          <Finished videos={done} channels={channels.data} channelId={only} />
+      {phone ? (
+        // One column: what is being made comes before what is finished.
+        <div className="inbox-phone">
+          {needs}
+          {made}
+          {finished}
+          {recent}
         </div>
-        <div>
-          <BeingMade
-            jobs={jobs}
-            toStart={all
-              .filter(waitsForItsHour)
-              .sort((a, b) => Date.parse(a.startAt!) - Date.parse(b.startAt!))}
-            channels={channels.data}
-            workers={status.data.workers}
-          />
-          <Recent channelId={only} />
+      ) : (
+        <div className="inbox-cols">
+          <div>
+            {needs}
+            {finished}
+          </div>
+          <div>
+            {made}
+            {recent}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

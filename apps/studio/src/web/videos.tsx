@@ -11,6 +11,7 @@ import { useApi } from "./api.js";
 import { Icon } from "./icons.js";
 import { moment, REFRESH_MS } from "./live.js";
 import { ChangeStart } from "./make-tonight.js";
+import { usePhone } from "./phone.js";
 import { useRemembered } from "./player.js";
 import { TYPING_MS, useSearch } from "./search.js";
 import { useShell } from "./shell.js";
@@ -36,6 +37,7 @@ import {
   videoLength,
   videoState,
 } from "./video-parts.js";
+import { PhoneFilters } from "./videos-phone.js";
 
 const route = getRouteApi("/videos");
 
@@ -208,10 +210,13 @@ function SaveView({
 function Views({
   filter,
   suggestion,
+  own = false,
   onPick,
 }: {
   filter: VideoFilter;
   suggestion: string;
+  /** Only the owner's own: the page has the others already. */
+  own?: boolean;
   onPick: (filter: VideoFilter) => void;
 }) {
   const { toast } = useUi();
@@ -224,7 +229,7 @@ function Views({
   const known = [...VIEWS, ...mine].some((v) => sameFilter(v.filter, filter));
   return (
     <div className="views" role="group" aria-label="Views">
-      {VIEWS.map((v) => (
+      {(own ? [] : VIEWS).map((v) => (
         <button
           key={v.name}
           type="button"
@@ -380,6 +385,7 @@ export function VideosPage() {
   const filter = route.useSearch();
   const { channel, show = "all", sort = "newest", q = "" } = filter;
   const navigate = useNavigate();
+  const phone = usePhone();
   const [grid, toggleGrid] = useRemembered("videos-grid", false);
   // Archived channels too: their videos still need a channel name.
   const channels = useQuery({
@@ -433,15 +439,32 @@ export function VideosPage() {
     .filter(Boolean)
     .join(" · ");
   const days = settings.data?.ttlDays;
-  const View = grid ? VideoGrid : VideoTable;
+  // A table does not fit a phone.
+  const covers = grid || phone;
+  const View = covers ? VideoGrid : VideoTable;
+  const searchBox = (
+    <SearchBox q={q} onSearch={(text) => set({ q: text || undefined }, true)} />
+  );
+  const viewsOf = (own: boolean) => (
+    <Views
+      own={own}
+      filter={filter}
+      suggestion={suggestion}
+      onPick={(view) => void navigate({ to: "/videos", search: view })}
+    />
+  );
 
   return (
     <section>
       <PageHead title="Videos">
-        Each video goes from its topic to a pack you can publish; open one to
-        see its step and decide.
-        {days &&
-          ` Voice takes are deleted after ${days["14d"]} days, finals and packs after ${days["60d"]}.`}
+        {!phone && (
+          <>
+            Each video goes from its topic to a pack you can publish; open one
+            to see its step and decide.
+            {days &&
+              ` Voice takes are deleted after ${days["14d"]} days, finals and packs after ${days["60d"]}.`}
+          </>
+        )}
       </PageHead>
       <QueryState
         pending={videos.isPending}
@@ -473,81 +496,93 @@ export function VideosPage() {
       ) : (
         videos.data && (
           <>
-            <Views
-              filter={filter}
-              suggestion={suggestion}
-              onPick={(view) => void navigate({ to: "/videos", search: view })}
-            />
-            <div className="toolbar">
-              <Segmented<Show>
-                label="Show"
-                value={show}
-                options={(Object.keys(SHOWS) as Show[]).map((k) => [
-                  k,
-                  <>
-                    {SHOWS[k][0]}{" "}
-                    <small>{found.filter(SHOWS[k][1]).length}</small>
-                  </>,
-                ])}
-                onChange={(k) => set({ show: k === "all" ? undefined : k })}
+            {phone ? (
+              <PhoneFilters
+                filter={filter}
+                count={(k) => found.filter(SHOWS[k][1]).length}
+                channels={channels.data ?? []}
+                search={searchBox}
+                views={viewsOf(true)}
+                onChange={set}
               />
-              <SearchBox
-                q={q}
-                onSearch={(text) => set({ q: text || undefined }, true)}
-              />
-              <div className="actions">
-                <select
-                  className="input"
-                  name="channel"
-                  aria-label="Channel"
-                  value={channel ?? ""}
-                  onChange={(e) =>
-                    set({ channel: e.target.value || undefined })
-                  }
-                >
-                  <option value="">All channels</option>
-                  {channels.data?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="input"
-                  name="sort"
-                  aria-label="Order"
-                  value={sort}
-                  onChange={(e) =>
-                    set({
-                      sort:
-                        e.target.value === "newest"
-                          ? undefined
-                          : (e.target.value as Sort),
-                    })
-                  }
-                >
-                  {Object.entries(SORTS).map(([k, [label]]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <Segmented
-                  label="Layout"
-                  value={grid ? "grid" : "list"}
-                  options={[
-                    ["list", <LayoutIcon key="l" name="list" label="List" />],
-                    ["grid", <LayoutIcon key="g" name="grid" label="Grid" />],
-                  ]}
-                  onChange={(to) => {
-                    if ((to === "grid") !== grid) toggleGrid();
-                  }}
-                />
-              </div>
-            </div>
+            ) : (
+              <>
+                {viewsOf(false)}
+                <div className="toolbar">
+                  <Segmented<Show>
+                    label="Show"
+                    value={show}
+                    options={(Object.keys(SHOWS) as Show[]).map((k) => [
+                      k,
+                      <>
+                        {SHOWS[k][0]}{" "}
+                        <small>{found.filter(SHOWS[k][1]).length}</small>
+                      </>,
+                    ])}
+                    onChange={(k) => set({ show: k === "all" ? undefined : k })}
+                  />
+                  {searchBox}
+                  <div className="actions">
+                    <select
+                      className="input"
+                      name="channel"
+                      aria-label="Channel"
+                      value={channel ?? ""}
+                      onChange={(e) =>
+                        set({ channel: e.target.value || undefined })
+                      }
+                    >
+                      <option value="">All channels</option>
+                      {channels.data?.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="input"
+                      name="sort"
+                      aria-label="Order"
+                      value={sort}
+                      onChange={(e) =>
+                        set({
+                          sort:
+                            e.target.value === "newest"
+                              ? undefined
+                              : (e.target.value as Sort),
+                        })
+                      }
+                    >
+                      {Object.entries(SORTS).map(([k, [label]]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <Segmented
+                      label="Layout"
+                      value={grid ? "grid" : "list"}
+                      options={[
+                        [
+                          "list",
+                          <LayoutIcon key="l" name="list" label="List" />,
+                        ],
+                        [
+                          "grid",
+                          <LayoutIcon key="g" name="grid" label="Grid" />,
+                        ],
+                      ]}
+                      onChange={(to) => {
+                        if ((to === "grid") !== grid) toggleGrid();
+                      }}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
             {!ready ? (
               <QueryState
-                shape={grid ? "videoGrid" : "videoRows"}
+                shape={covers ? "videoGrid" : "videoRows"}
                 pending
                 error={null}
               />

@@ -1,1 +1,388 @@
-/* Inbox, Videos, Topics and New video (#333). */
+/* Inbox, Videos, Topics and New video (#333), and Activity. */
+
+/* ── Rows: a title has two lines before it is cut ── */
+.row-text b {
+  display: -webkit-box;
+  font-size: 15px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.row-text small {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.row-text small > .icon {
+  margin-right: 5px;
+  vertical-align: -1.5px;
+}
+.row {
+  min-height: 68px;
+  padding: 11px 14px;
+}
+.poster.small {
+  width: 36px;
+}
+
+/* ── Inbox ── */
+.inbox-head {
+  display: block;
+  margin-bottom: 14px;
+}
+.inbox-head .input {
+  width: 100%;
+  margin-top: 8px;
+}
+.stats {
+  gap: 0 16px;
+  margin-top: 4px;
+}
+.stats li > * {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+/* What there is none of only takes room. */
+.stats li:has(> span) {
+  display: none;
+}
+.inbox-phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.inbox-phone :is(.next, .card, .night) {
+  margin: 0;
+}
+.next {
+  display: block;
+  padding: 16px;
+}
+/* The words say which video it is: the first button stays in sight. */
+.next > :is(.poster, .next-icon) {
+  display: none;
+}
+.next.failed {
+  border-color: color-mix(in srgb, var(--red) 35%, transparent);
+}
+.next-top {
+  font-size: 13px;
+}
+.next h2 {
+  margin: 8px 0 10px;
+  font-size: 21px;
+}
+.next p {
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+.next .actions,
+.calm .actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+:is(.next, .calm) .actions .btn {
+  height: auto;
+  min-height: 50px;
+  font-size: 16px;
+}
+/* Who waits: since when, over what to do. */
+.boxed > .row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 3px 12px;
+}
+.boxed > .row > :is(.poster, .row-icon, .row-text) {
+  grid-row: 1 / 3;
+}
+.boxed > .row > .row-icon {
+  width: 36px;
+}
+.boxed > .row > time {
+  grid-column: 3;
+  align-self: end;
+  justify-self: end;
+}
+.boxed > .row > :is(.row-do, .btn) {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: start;
+  justify-self: end;
+  min-width: 0;
+  font-size: 14px;
+}
+.boxed > .row > .row-do {
+  color: var(--accent-text);
+}
+.boxed > .row > .row-do:last-of-type:not(time ~ *) {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.boxed > .row > .icon {
+  display: none;
+}
+.show-all {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 0;
+}
+.row-text .paused {
+  color: var(--orange);
+}
+.steps-bar.paused i {
+  background: var(--orange);
+}
+.calm {
+  padding: 10px 16px 18px;
+}
+.calm h2 {
+  font-size: 18px;
+}
+.finished-head {
+  align-items: center;
+  margin: 0;
+}
+.finished-head h2 {
+  font-size: 16px;
+}
+.finished-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
+  font-size: 14px;
+}
+/* Three beside each other, whole rows only. */
+.finished {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.finished > :nth-child(n + 4) {
+  display: none;
+}
+.finished a {
+  font-size: 13px;
+}
+.poster-length {
+  font-size: 12px;
+}
+.card-more {
+  font-size: 13px;
+}
+.recent .event {
+  min-height: var(--hit);
+}
+.recent .event-text > span {
+  font-size: 14px;
+}
+/* The night: the buttons go under the words. */
+.night .row {
+  flex-wrap: wrap;
+}
+.night .row > .actions {
+  flex: 1 0 100%;
+}
+.night .row > .actions .btn {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+/* ── Videos ── */
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.search-row .search-box {
+  flex: 1;
+  min-width: 0;
+}
+.search-row .search-box input {
+  align-self: stretch;
+}
+.search-row > .btn {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.search-row .count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+}
+.views {
+  gap: 8px;
+}
+.view > small {
+  color: inherit;
+  opacity: 0.7;
+}
+.view-add {
+  max-width: 100%;
+}
+.video-filters .views {
+  margin: 0;
+}
+.grid-v {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 14px;
+}
+.vcard {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vcard .cover-link {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.vcard .change-start {
+  position: relative;
+  margin: 8px 0 0;
+}
+.vcard small,
+.vcard-foot,
+.chan,
+.pager {
+  font-size: 13px;
+}
+.vcard-foot {
+  max-width: 100%;
+}
+
+/* ── Topics: a card for each ── */
+.toolbar > select {
+  flex: 1;
+}
+.own-idea {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-1);
+}
+.own-idea > .icon {
+  flex: none;
+  color: var(--fg-3);
+}
+.own-idea > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.own-idea b {
+  font-size: 15px;
+  font-weight: 500;
+}
+.own-idea small {
+  color: var(--fg-3);
+}
+.sources {
+  width: 100%;
+  margin-left: 0;
+  font-size: 13px;
+}
+.sources small,
+.source-note {
+  font-size: 13px;
+}
+.topic {
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 14px;
+}
+/* The reasons take the whole width, under the score too. */
+.topic-text {
+  display: contents;
+}
+.topic-text > :is(h3, p) {
+  grid-column: 2;
+}
+.topic > .score {
+  grid-row: 1 / 3;
+}
+.topic h3 {
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.topic-text > p {
+  margin-top: -8px;
+  font-size: 13px;
+}
+.topic .why {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14.5px;
+}
+.why dt {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.topic > .actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+.topic > .actions > .btn.primary {
+  flex: 1;
+}
+.topic-dismissed .why {
+  display: none;
+}
+/* `contents` has no box of its own to fade. */
+.topic-dismissed .topic-text > * {
+  opacity: 0.55;
+}
+
+/* ── New video, and when to make it ── */
+.start-choice {
+  justify-items: stretch;
+}
+.start-hour .input {
+  width: 100%;
+}
+.start-mac {
+  font-size: 13px;
+}
+.modal .field > .segmented {
+  width: 100%;
+}
+.modal > .card-head + form > .modal-body {
+  padding-top: 4px;
+}
+/* Discard and Start now, over Cancel and Save. */
+.hour-dialog .modal-foot:has(> :nth-child(3)) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* ── Activity: the filters under each other, and nothing cut ── */
+.toolbar.actions > label {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 6px;
+  font-size: 14px;
+}
+.toolbar.actions > label > .input {
+  width: 100%;
+}
+.event {
+  padding-inline: 4px;
+}
+.recent .event,
+.notifications .event {
+  padding-inline: 14px;
+}
+.event-text {
+  overflow-wrap: anywhere;
+}
+.event-text small {
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: normal;
+}

@@ -6,7 +6,7 @@ import type { VideoService } from "../videos/service.js";
 import { need } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** Trend discovery (PRD FR-TP-2): a channel's topics, scan now, dismiss, make a video. */
+/** Trend discovery (PRD FR-TP-2): a channel's topics, scan now, dismiss and take it back, make a video. */
 export function registerTrendRoutes(
   app: FastifyInstance,
   deps: { trends: TrendService | undefined; videos: VideoService | undefined },
@@ -30,6 +30,9 @@ export function registerTrendRoutes(
   );
   app.post<ById>("/api/topics/:id/dismiss", opts, async (request) =>
     trends().dismiss(request.params.id),
+  );
+  app.post<ById>("/api/topics/:id/restore", opts, async (request) =>
+    trends().restore(request.params.id),
   );
   app.post<ById>("/api/topics/:id/video", opts, async (request, reply) => {
     const body = TopicVideo.safeParse(request.body);
