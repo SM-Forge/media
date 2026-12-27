@@ -70,7 +70,7 @@ for it where §6 says so; do not build for it.
   back. The archive holds the channel's settings, brand kit, STYLE.md and its
   channel-scoped library items.
   - Acceptance: export, delete, import yields an identical configuration.
-  - Reason: the platform has no backups.
+  - The archive can move one channel and its bundled files between Studios.
 - **FR-CH-3** SHOULD: generate STYLE.md from 3–5 uploaded reference videos.
   - Input: one frame every 0.5 s, plus a transcript.
   - Output: 15–25 _measurable_ rules (for example "cut every 1.5–2.5 s",
@@ -181,6 +181,8 @@ for it where §6 says so; do not build for it.
   - Produce a daily scored list per channel.
   - Remove duplicates against the channel's past videos.
   - Use only free APIs or feeds.
+  - The New video dialog offers the chosen channel's 3 best topics that are
+    still new (V12-95).
 - **FR-TP-3** MUST: for app promos, read the app repo **read-only**. Extract its
   features, benefits, target user and key screens. MUST NOT modify the app repo.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
@@ -580,6 +582,17 @@ closely, except where this file says otherwise.
   when it is restored.
 - **FR-CA-3** MUST: let the owner mark a post as published, with an optional
   link. The Studio never posts by itself (§6).
+
+### 3.14 Database backups — Release v1.2
+
+- **FR-BK-1** MUST: with object storage connected, save a full database backup
+  daily and catch up when the Studio starts after a missed backup. Keep copies
+  for 14 days. The Settings page shows the last successful backup and explains
+  that stored files such as final videos and voice samples are outside it.
+  Send one Telegram alert after two days without a successful backup and
+  rearm the alert after the next success.
+- **FR-BK-2** MUST: restore a backup with one documented command into an empty
+  database. Refuse a target that already has tables.
 
 ## 4. Quality requirements
 

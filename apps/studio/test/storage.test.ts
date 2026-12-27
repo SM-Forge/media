@@ -7,9 +7,13 @@ import {
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
-import { asset, channel } from "../src/db/schema.js";
+import { asset, channel, objectDeletion } from "../src/db/schema.js";
 import { NotFoundError, RejectedError } from "../src/errors.js";
-import { AssetService, CAPACITY_ALERT_BYTES } from "../src/storage/assets.js";
+import {
+  AssetService,
+  CAPACITY_ALERT_BYTES,
+  queueDeletion,
+} from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { S3_TEST_CREDENTIALS } from "./setup/services.js";
 import { freshDatabase } from "./helpers/db.js";
@@ -220,4 +224,20 @@ describe("upload → verify → expire against MinIO (V1-07)", () => {
     });
     expect((await assets.capacity()).alert).toBe(true);
   });
+});
+
+test("FR-BK-1: asset deletion cannot enqueue or sweep a backup, even with a stray pending row", async () => {
+  const { db } = fresh.database;
+  const objectKey = "backups/retained.dump";
+  await store.write(objectKey, new Uint8Array([1]), "application/octet-stream");
+  expect(
+    await db.transaction((tx) =>
+      queueDeletion(tx, [{ objectKey, createdAt: new Date(0) }]),
+    ),
+  ).toEqual([]);
+  await db
+    .insert(objectDeletion)
+    .values({ objectKey, finishAfter: new Date(0) });
+  await assets.sweep();
+  expect(await store.size(objectKey)).toBe(1);
 });

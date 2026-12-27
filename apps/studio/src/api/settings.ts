@@ -10,6 +10,8 @@ import {
   STORAGE_LIMIT_BYTES,
   type AssetService,
 } from "../storage/assets.js";
+import { backupStatus } from "../storage/backups.js";
+import type { ObjectStore } from "../storage/object-store.js";
 import { need } from "./errors.js";
 
 /**
@@ -25,20 +27,28 @@ export function registerSettingsRoutes(
     db: Db | undefined;
     assets: AssetService | undefined;
     telegram: boolean;
+    store: ObjectStore | undefined;
   },
 ): void {
   const db = (): Db => need(deps.db, "the database");
   app.get("/api/settings", async () => readSettings(db()));
-  app.get("/api/system", async (): Promise<SystemInfo> => ({
-    telegram: deps.telegram,
-    storage: deps.assets
-      ? {
-          bytes: await deps.assets.usage(),
-          limitBytes: STORAGE_LIMIT_BYTES,
-          alertBytes: CAPACITY_ALERT_BYTES,
-        }
-      : null,
-  }));
+  // Older Studio tabs still parse the original strict response.
+  app.get<{ Querystring: { backup?: string } }>(
+    "/api/system",
+    async (request): Promise<SystemInfo> => ({
+      telegram: deps.telegram,
+      ...(request.query.backup === "1" && {
+        lastBackupAt: await backupStatus(deps.db ? deps.store : undefined),
+      }),
+      storage: deps.assets
+        ? {
+            bytes: await deps.assets.usage(),
+            limitBytes: STORAGE_LIMIT_BYTES,
+            alertBytes: CAPACITY_ALERT_BYTES,
+          }
+        : null,
+    }),
+  );
   app.put("/api/settings", async (request) => {
     const body = SettingsUpdate.safeParse(request.body);
     if (!body.success)

@@ -24,10 +24,18 @@ import {
   lt,
   lte,
   notExists,
+  notInArray,
   sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { channel, event, post, step, video } from "../db/schema.js";
+import {
+  BACKUP_EVENT_TYPES,
+  channel,
+  event,
+  post,
+  step,
+  video,
+} from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
 
 export interface NewEvent {
@@ -176,7 +184,8 @@ const toEvent = ({
 }: Awaited<ReturnType<typeof select>>[number]): StudioEvent => ({
   id: e.id,
   at: e.at.toISOString(),
-  type: e.type,
+  // Both callers filter out internal backup state before mapping the rows.
+  type: e.type as EventType,
   actor: e.actor,
   agent: e.agent,
   channelId: e.channelId,
@@ -186,13 +195,14 @@ const toEvent = ({
   stepKind: e.stepKind,
   stepVersion: e.stepVersion,
   data: e.data,
-  read: !notified.has(e.type) || e.readAt !== null,
+  read: !notified.has(e.type as EventType) || e.readAt !== null,
 });
 
 export async function listEvents(db: Db, q: EventQuery): Promise<EventPage> {
   const rows = await select(db)
     .where(
       and(
+        notInArray(event.type, [...BACKUP_EVENT_TYPES]),
         q.channelId ? eq(event.channelId, q.channelId) : undefined,
         q.videoId ? eq(event.videoId, q.videoId) : undefined,
         q.before ? lt(event.id, q.before) : undefined,

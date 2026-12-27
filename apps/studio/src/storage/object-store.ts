@@ -6,6 +6,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  paginateListObjectsV2,
   PutBucketLifecycleConfigurationCommand,
   PutObjectCommand,
   S3Client,
@@ -49,6 +50,7 @@ const httpStatus = (error: unknown) =>
 export class ObjectStore {
   private readonly client: S3Client;
   private readonly signer: S3Client;
+  private readonly streamWriter: S3Client;
 
   constructor(readonly config: StorageConfig) {
     const base = {
@@ -60,6 +62,12 @@ export class ObjectStore {
       },
     };
     this.client = new S3Client({ ...base, endpoint: config.endpoint });
+    this.streamWriter = new S3Client({
+      ...base,
+      endpoint: config.endpoint,
+      // Use a regular length-delimited PUT for streams, supported by R2.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+    });
     this.signer = config.publicEndpoint
       ? new S3Client({ ...base, endpoint: config.publicEndpoint })
       : this.client;
@@ -88,10 +96,14 @@ export class ObjectStore {
   }
 
   /** The object's size, or undefined when it does not exist. */
-  async size(key: string): Promise<number | undefined> {
+  async size(
+    key: string,
+    abortSignal?: AbortSignal,
+  ): Promise<number | undefined> {
     try {
       const head = await this.client.send(
         new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+        { abortSignal },
       );
       return head.ContentLength;
     } catch (error) {
@@ -125,8 +137,36 @@ export class ObjectStore {
     );
   }
 
-  /** Deletes objects; missing ones are not an error. Only on an explicit owner action (TRD §9). */
-  async remove(keys: string[]): Promise<void> {
+  async *list(prefix: string, abortSignal: AbortSignal) {
+    for await (const page of paginateListObjectsV2(
+      { client: this.client, stopOnSameToken: true },
+      { Bucket: this.config.bucket, Prefix: prefix },
+      { abortSignal },
+    )) {
+      yield* page.Contents ?? [];
+    }
+  }
+
+  async writeStream(
+    key: string,
+    body: Readable,
+    bytes: number,
+    abortSignal: AbortSignal,
+  ): Promise<void> {
+    await this.streamWriter.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        Body: body,
+        ContentType: "application/octet-stream",
+        ContentLength: bytes,
+      }),
+      { abortSignal },
+    );
+  }
+
+  /** Deletes objects; missing ones are not an error. Owner actions and backup retention (TRD §9). */
+  async remove(keys: string[], abortSignal?: AbortSignal): Promise<void> {
     for (let i = 0; i < keys.length; i += 1000) {
       const batch = keys.slice(i, i + 1000);
       const result = await this.client.send(
@@ -134,6 +174,7 @@ export class ObjectStore {
           Bucket: this.config.bucket,
           Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
         }),
+        { abortSignal },
       );
       if (result.Errors?.length)
         throw new Error(
@@ -195,6 +236,7 @@ export class ObjectStore {
 
   destroy(): void {
     this.client.destroy();
+    this.streamWriter.destroy();
     if (this.signer !== this.client) this.signer.destroy();
   }
 }

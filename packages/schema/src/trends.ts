@@ -200,5 +200,7 @@ export type ChannelTopic = z.infer<typeof ChannelTopic>;
 export const ChannelTopics = z.strictObject({
   latest: TrendScanSummary.nullable(),
   topics: z.array(ChannelTopic),
+  /** The day of the scan the topics come from; null without one. */
+  topicsDate: z.iso.date().nullable(),
 });
 export type ChannelTopics = z.infer<typeof ChannelTopics>;

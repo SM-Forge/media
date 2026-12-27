@@ -3,15 +3,17 @@ import {
   TrendScanOutput,
   type Actor,
   type ChannelTopic,
+  type ChannelTopics,
   type ClaimedJob,
   type EventType,
   type StepFailure,
   type TrendScanStatus,
   type TrendScanSummary,
+  type TopicVideo,
   type Video,
 } from "@media/schema";
 import { direct, type Report } from "../jobs/report.js";
-import { and, asc, desc, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
@@ -327,9 +329,7 @@ export class TrendService {
   }
 
   /** The latest scan of the channel and the topics of its latest finished one. */
-  async topics(
-    channelId: string,
-  ): Promise<{ latest: TrendScanSummary | null; topics: ChannelTopic[] }> {
+  async topics(channelId: string): Promise<ChannelTopics> {
     const [c] = await this.db
       .select({ id: channel.id })
       .from(channel)
@@ -342,7 +342,7 @@ export class TrendService {
       .orderBy(desc(trendScan.createdAt))
       .limit(1);
     const [lastDone] = await this.db
-      .select({ id: trendScan.id })
+      .select({ id: trendScan.id, date: trendScan.date })
       .from(trendScan)
       .where(
         and(eq(trendScan.channelId, channelId), eq(trendScan.status, "done")),
@@ -359,6 +359,7 @@ export class TrendService {
     return {
       latest: latest ? toSummary(latest) : null,
       topics: topics.map(toTopic),
+      topicsDate: lastDone?.date ?? null,
     };
   }
 
@@ -415,30 +416,46 @@ export class TrendService {
     });
   }
 
-  /** Starts a video on the topic's page (a URL topic, FR-TP-1), now or at its hour, and marks the topic used. */
+  /**
+   * Starts a video on the topic's page (a URL topic, FR-TP-1), now or at its
+   * hour, and marks the topic used. The topic is taken first, in one statement,
+   * so of two requests only one makes a video.
+   */
   async makeVideo(
     topicId: string,
     videos: VideoService,
-    startAt?: string,
+    input: TopicVideo = {},
   ): Promise<Video> {
     const [row] = await this.db
       .select()
       .from(trendTopic)
       .where(eq(trendTopic.id, topicId));
     if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
-    if (row.status === "used")
-      throw new ConflictError("a video was already made from this topic");
-    const created = await videos.create({
-      channelId: row.channelId,
-      title: videoTitle(row.title),
-      topic: { type: "url", url: row.url },
-      ...(startAt && { startAt }),
-    });
-    await this.db
+    const taken = await this.db
       .update(trendTopic)
-      .set({ status: "used", videoId: created.id })
-      .where(eq(trendTopic.id, topicId));
-    return created;
+      .set({ status: "used" })
+      .where(and(eq(trendTopic.id, topicId), ne(trendTopic.status, "used")))
+      .returning({ id: trendTopic.id });
+    if (taken.length === 0)
+      throw new ConflictError("a video was already made from this topic");
+    try {
+      return await videos.create(
+        {
+          channelId: row.channelId,
+          title: input.title ?? videoTitle(row.title),
+          topic: { type: "url", url: row.url },
+          ...(input.startAt && { startAt: input.startAt }),
+        },
+        topicId,
+      );
+    } catch (error) {
+      // No video: the topic is as it was.
+      await this.db
+        .update(trendTopic)
+        .set({ status: row.status })
+        .where(eq(trendTopic.id, topicId));
+      throw error;
+    }
   }
 
   private async settle(

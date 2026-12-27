@@ -14,7 +14,14 @@ import type { Db } from "../db/client.js";
 import { exclusiveFiles } from "./delete.js";
 import type { Tx } from "../pipeline/steps.js";
 import { queueDeletion, type AssetService } from "../storage/assets.js";
-import { post, channel, step, video, videoComment } from "../db/schema.js";
+import {
+  post,
+  channel,
+  step,
+  trendTopic,
+  video,
+  videoComment,
+} from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
 import { hourToStart } from "../pipeline/starts.js";
@@ -111,7 +118,7 @@ export class VideoService {
     return queueDeletion(tx, files);
   }
 
-  async create(input: VideoCreate): Promise<Video> {
+  async create(input: VideoCreate, topicId?: string): Promise<Video> {
     const startAt = input.startAt ? hourToStart(input.startAt) : null;
     const created = await this.db.transaction(async (tx) => {
       const [c] = await tx
@@ -133,6 +140,13 @@ export class VideoService {
           ...(startAt && { startAt, modes: SET_HOUR_MODES }),
         })
         .returning();
+      // Publish the link with the video. A deletion can then only see both,
+      // and the FK clears the link without changing the topic's used status.
+      if (topicId)
+        await tx
+          .update(trendTopic)
+          .set({ videoId: created!.id })
+          .where(eq(trendTopic.id, topicId));
       await tx.insert(step).values({
         videoId: created!.id,
         kind: "topic",

@@ -223,7 +223,11 @@ export interface StudioApi {
   dismissTopic(topicId: string): Promise<ChannelTopic>;
   restoreTopic(topicId: string): Promise<ChannelTopic>;
   /** Starts a video on the topic's page (a URL topic); the topic is marked used. */
-  videoFromTopic(topicId: string, startAt?: string): Promise<Video>;
+  videoFromTopic(
+    topicId: string,
+    startAt?: string,
+    title?: string,
+  ): Promise<Video>;
 }
 
 interface Schema<T> {
@@ -575,15 +579,15 @@ export function createApi(
         ChannelTopic,
         send("POST", {}),
       ),
-    videoFromTopic: (topicId, startAt) =>
+    videoFromTopic: (topicId, startAt, title) =>
       json(
         `/api/topics/${encodeURIComponent(topicId)}/video`,
         Video,
-        send("POST", { startAt }),
+        send("POST", { startAt, title }),
       ),
     search: (q) =>
       json(`/api/search?q=${encodeURIComponent(q)}`, SearchResults),
-    system: () => json("/api/system", SystemInfo),
+    system: () => json("/api/system?backup=1", SystemInfo),
     setup: () => json("/api/setup", Setup),
     addSample: () => json("/api/sample", Setup, send("POST", {})),
     removeSample: () => json("/api/sample", Setup, send("DELETE")),

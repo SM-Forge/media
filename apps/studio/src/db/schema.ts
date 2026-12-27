@@ -595,6 +595,14 @@ export const jobRun = pgTable(
   ],
 );
 
+/** Internal backup watch state. These rows are excluded from the activity feed. */
+export const BACKUP_EVENT_TYPES = [
+  "backup_monitoring_started",
+  "backup_saved",
+  "backup_overdue",
+] as const;
+type BackupEventType = (typeof BACKUP_EVENT_TYPES)[number];
+
 /**
  * What happened, when and who did it (FR-UI-4). `type` and `actor` are text:
  * a new kind of event needs no migration. `data` is `EventData`, which has no
@@ -605,7 +613,7 @@ export const event = pgTable(
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-    type: text("type").$type<EventType>().notNull(),
+    type: text("type").$type<EventType | BackupEventType>().notNull(),
     actor: text("actor").$type<Actor>().notNull(),
     agent: text("agent").$type<AgentId>(),
     channelId: uuid("channel_id").references(() => channel.id, {

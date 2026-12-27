@@ -38,19 +38,24 @@ export interface Capacity {
   alert: boolean;
 }
 
+// Backups share the bucket but only the backup service owns their retention.
+const isAssetKey = (key: string) =>
+  Object.values(PREFIX).some((prefix) => key.startsWith(prefix));
+
 /** Keep recent keys for a second pass: a signed PUT may land after the first DELETE. */
 export async function queueDeletion(
   tx: Tx,
   files: { objectKey: string; createdAt: Date }[],
 ) {
-  if (files.length)
+  const owned = files.filter((f) => isAssetKey(f.objectKey));
+  if (owned.length)
     await tx.insert(objectDeletion).values(
-      files.map(({ objectKey, createdAt }) => ({
+      owned.map(({ objectKey, createdAt }) => ({
         objectKey,
         finishAfter: new Date(createdAt.getTime() + UNVERIFIED_GRACE_MS),
       })),
     );
-  return files.map((f) => f.objectKey);
+  return owned.map((f) => f.objectKey);
 }
 
 /** Asset rows and their objects (TRD §9): presigned upload and download, verification, capacity, TTL sweep. */
@@ -168,7 +173,8 @@ export class AssetService {
   }
 
   /** A failed or partial batch stays durable. DELETE is idempotent on a missing key. */
-  async removeCommitted(keys: string[]): Promise<void> {
+  async removeCommitted(pending: string[]): Promise<void> {
+    const keys = pending.filter(isAssetKey);
     if (!keys.length) return;
     try {
       await this.store.remove(keys);

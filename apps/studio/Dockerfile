@@ -19,9 +19,21 @@ COPY apps/studio/package.json apps/studio/
 COPY apps/worker/package.json apps/worker/
 RUN npm ci --omit=dev --ignore-scripts -w @media/studio
 
+# PostgreSQL clients from the same Debian release as the distroless runtime.
+# Bring only the clients and their libraries, using the runtime's glibc.
+FROM postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8 AS pg-client
+RUN mkdir -p /pg-client/bin /pg-client/lib \
+ && cp /usr/lib/postgresql/17/bin/pg_dump /usr/lib/postgresql/17/bin/pg_restore /usr/lib/postgresql/17/bin/psql /pg-client/bin/ \
+ && ldd /pg-client/bin/* \
+    | awk '$2 == "=>" && $1 !~ /^lib(c|m|pthread|resolv|dl|rt)\.so\./ { print $3 }' \
+    | sort -u \
+    | xargs -r cp -L -t /pg-client/lib
+
 FROM gcr.io/distroless/nodejs22-debian12:nonroot@sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080
+ENV PATH="/opt/pg-client/bin:${PATH}" PG_CLIENT_LIB=/opt/pg-client/lib
+COPY --from=pg-client /pg-client /opt/pg-client
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/packages/schema/package.json packages/schema/
 COPY --from=build /app/packages/schema/dist packages/schema/dist
