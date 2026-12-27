@@ -26,7 +26,7 @@ export const NEW_CHANNEL: ChannelInput = {
   language: "en",
   platforms: ["instagram", "tiktok"],
   brandKit: {
-    palette: PALETTES.Night!,
+    palette: PALETTES.Teal!,
     font: "Inter",
     mono: "JetBrains Mono",
     radius: 16,

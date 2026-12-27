@@ -214,12 +214,7 @@ export function PaletteFields(props: PartProps) {
           <small className="mono">{accent}</small>
         </label>
       </div>
-      <p className="hint">
-        A new video takes this one colour from the channel. Its background and
-        text come from the look the storyboard picks. The other colours of the
-        kit stay stored, for older videos without a look and the channel&apos;s
-        small pictures in the Studio; a starting point sets them too.
-      </p>
+      <p className="hint">New videos use this colour in every scene.</p>
     </>
   );
 }

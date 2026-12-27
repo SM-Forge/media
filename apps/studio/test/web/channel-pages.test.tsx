@@ -143,7 +143,7 @@ describe("the wizard (FR-CH-4)", () => {
     await next();
 
     expect(at()).toBe("3Brand kit");
-    await click(option("Start from", "Ember"));
+    await click(option("Start from", "Orange"));
     await type(field("palette-accent"), "#ff5500");
     await next();
 
@@ -177,7 +177,7 @@ describe("the wizard (FR-CH-4)", () => {
       platforms: ["instagram", "youtube_shorts"],
       ctaKeyword: "RUST",
       voice: { source: "library", engine: "kokoro", voice: "ff_siwis" },
-      brandKit: { palette: { ...PALETTES.Ember, accent: "#ff5500" } },
+      brandKit: { palette: { ...PALETTES.Orange, accent: "#ff5500" } },
       defaultModes: {},
       topicSources: [
         { type: "github_trending", language: "rust" },

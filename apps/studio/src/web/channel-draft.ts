@@ -123,9 +123,9 @@ export function inChannelLanguage(
   };
 }
 
-/** Colours to start from; each one can be changed. */
+/** Colours to start from, named after their accent; only the colours are saved. */
 export const PALETTES: Record<string, BrandKit["palette"]> = {
-  Night: {
+  Teal: {
     bg: "#0f1115",
     grid: "#1c2028",
     fg: "#f2f4f8",
@@ -135,7 +135,7 @@ export const PALETTES: Record<string, BrandKit["palette"]> = {
     accentSoft: "#285e61",
     warn: "#f6ad55",
   },
-  Graphite: {
+  Purple: {
     bg: "#111318",
     grid: "#1d2129",
     fg: "#f1f3f7",
@@ -145,7 +145,7 @@ export const PALETTES: Record<string, BrandKit["palette"]> = {
     accentSoft: "#3a3360",
     warn: "#f6ad55",
   },
-  Paper: {
+  Green: {
     bg: "#f6f4ef",
     grid: "#e7e4dc",
     fg: "#17181c",
@@ -155,7 +155,7 @@ export const PALETTES: Record<string, BrandKit["palette"]> = {
     accentSoft: "#d6f5e0",
     warn: "#e5484d",
   },
-  Ember: {
+  Orange: {
     bg: "#14110f",
     grid: "#231e1a",
     fg: "#f6efe7",
