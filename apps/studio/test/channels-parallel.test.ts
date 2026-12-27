@@ -25,6 +25,7 @@ import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
+import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
@@ -176,6 +177,7 @@ async function next(videos: Record<string, string>): Promise<Taken> {
       method: "POST",
       url: "/api/worker/jobs/claim",
       headers: auth,
+      payload: { worker: NEW_WORKER },
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
@@ -268,6 +270,11 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
         output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
         assetIds: [],
       };
+    case "thumbnail": {
+      const png = await upload(job, "thumbnail", "image/png");
+      const jpeg = await upload(job, "thumbnail_jpeg", "image/jpeg");
+      return { output: thumbnailOutput(png, jpeg), assetIds: [png, jpeg] };
+    }
     case "final": {
       const a = await upload(job, "final", "video/mp4");
       return {
@@ -319,7 +326,9 @@ const STEPS = [
   "voice",
   "storyboard",
   "preview",
+  // The film goes first.
   "final",
+  "thumbnail",
   "publish_pack",
 ] as const;
 
@@ -410,6 +419,8 @@ describe("several channels at once (V11-03)", () => {
         "final",
         "publish_pack",
         "publish_pack",
+        "thumbnail",
+        "thumbnail_jpeg",
         "voice_take",
       ]);
       expect(mine.every((a) => a.channelId === ids[key])).toBe(true);

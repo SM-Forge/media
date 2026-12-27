@@ -8,8 +8,15 @@ export {
   STEP_NEEDS,
   stepsAfter,
   stepsBefore,
+  stepsOf,
 } from "./pipeline.js";
-export { barred, EVERY_AGENT, LANE_OF, type LabelledJobs } from "./lanes.js";
+export {
+  barred,
+  EVERY_AGENT,
+  LANE_OF,
+  type LabelledJobs,
+  type LabelMark,
+} from "./lanes.js";
 export { jobPriority } from "./priority.js";
 export { STEP_USES, thumbnailFits, usesTheSame } from "./uses.js";
 export {

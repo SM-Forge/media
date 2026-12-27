@@ -113,9 +113,12 @@ for it where §6 says so; do not build for it.
 
 - **FR-PL-1** MUST: start a step once every step it needs is approved. The steps
   are `topic`, `research`, `script`, then `storyboard` and `voice`, which both
-  need only the script, then `preview`, which needs both, `final` and
-  `publish_pack`. The storyboard and the voice are made, and checked, side by
-  side, in either order.
+  need only the script, then `preview`, which needs both, `thumbnail`, which
+  needs the storyboard, `final`, which needs the preview, and `publish_pack`,
+  which needs the final and the thumbnail. The storyboard and the voice are made,
+  and checked, side by side, in either order; so are the preview and the
+  thumbnail. A video from before the thumbnail step that was past its final keeps
+  the title card of its pack.
 - **FR-PL-2** MUST: store each step's output as an immutable **version**.
   Regenerating a step creates a new version. Older versions are kept until
   their asset TTL expires (TRD §9) or the owner deletes the video's files
@@ -129,6 +132,15 @@ for it where §6 says so; do not build for it.
     voice and the final have no agent to read one: they need none
   - `reject`: ends the video with status `rejected`; also offered, as
     "Discard the video", when a step failed or was stopped
+
+  The thumbnail has its own (V12-99) besides approve, reject and a comment: choose
+  one of the three options, also of an older version; change the words of one,
+  drawn again without an agent; ask for three others, or variants of one; and,
+  after a failure, go on with a plain title card. It cannot be edited.
+  All of it works on a finished video too, until it is posted or on its way to a
+  platform: the video stays finished, its film and its planned posts stay, and what
+  is made again waits for the owner's choice, on auto too.
+
 - **FR-PL-4** MUST: resolve a step's effective mode as follows:
   `globalAuto ? auto : (step override ?? channel default ?? manual)`.
   One exception: the final of a video set to start at an hour (FR-PL-12), while
@@ -140,9 +152,13 @@ for it where §6 says so; do not build for it.
   hand included. In auto mode they are redone on their own. A step that was never
   approved, or that has a comment it has not read, is redone, except a voice
   being spoken or waiting for the owner when the new script changes nothing it
-  says: it is left as it is.
+  says: it is left as it is. So is a thumbnail that waits when a new storyboard
+  changes nothing its option uses. Another thumbnail makes the publish pack again,
+  never the film: with its image and the texts it had, and no new approval when the
+  pack was approved.
   A step that is retried or regenerated uses the channel's settings as they are
-  then, and keeps what the owner asked for. Finished videos do not change.
+  then, and keeps what the owner asked for. Finished videos do not change, but for
+  their thumbnail (FR-PL-3).
 - **FR-PL-7** MUST: when the owner opens a gate in manual mode, show the
   inputs, the output, and a diff against the previous version.
 - **FR-PL-8** MUST: in auto mode, record the rationale for every choice the
@@ -158,8 +174,8 @@ for it where §6 says so; do not build for it.
   being made shows a scene of it, with the agent at work; it says only what
   the worker reported, and stands still for who asks for less motion.
 - **FR-PL-11** MUST (v1.2): the owner sets, for each kind of work an agent does
-  (research, script, storyboard, drawings, sounds, publish texts, trends, style
-  guide), the model and the effort, for Claude and for Codex, in the Settings.
+  (research, script, storyboard, drawings, sounds, thumbnail, publish texts,
+  trends, style guide), the model and the effort, for Claude and for Codex, in the Settings.
   - A change counts from the next job, for every channel. A retry and an agent
     that takes over follow it too.
   - The recommended choices are the starting point, and one click brings them
@@ -496,7 +512,8 @@ owner on 2026-12-25; V12-25 to V12-28).
 
 - **FR-PP-1** MUST: offer two downloads, so the MP4 is not stored twice:
   the final MP4 on its own, and a zip containing:
-  - a cover PNG (1080×1920)
+  - the cover, 1080×1920: the chosen thumbnail as PNG and JPEG, or a title card
+    as PNG for a video without one
   - post text per platform in `channel.platforms`, within each platform's
     length limit
   - a hashtag set
@@ -510,8 +527,9 @@ owner on 2026-12-25; V12-25 to V12-28).
   - a job has failed (after retries, or at once when trying again cannot help)
   - the worker is paused on a usage limit, with the reset time
 
-  A video whose storyboard and voice both wait gets one message, not two: the
-  second gate is silent unless the owner acted on the video since the first.
+  A video whose storyboard and voice both wait gets one message, not two; so
+  does one whose preview and thumbnail both wait. The second gate is silent unless
+  the owner acted on the video since the first.
 
 - Messages MUST contain no secrets. Include the video title and a link to the
   Studio.

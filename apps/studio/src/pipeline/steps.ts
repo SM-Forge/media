@@ -1,10 +1,25 @@
-import { effectiveMode, type StepKind } from "@media/schema";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  effectiveMode,
+  ThumbnailInput,
+  ThumbnailOutput,
+  type StepKind,
+} from "@media/schema";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { channel, settings, step, video } from "../db/schema.js";
-import { stepsAfter, transition, usesTheSame } from "../domain/index.js";
+import {
+  stepsAfter,
+  thumbnailFits,
+  transition,
+  usesTheSame,
+} from "../domain/index.js";
 import { RejectedError } from "../errors.js";
-import { voiceInput } from "./inputs.js";
+import {
+  OldFormatError,
+  thumbnailInput,
+  voiceInput,
+  type InputContext,
+} from "./inputs.js";
 
 /** A file that expires within this is not used again. */
 export const KEPT_FILES_LAST_MS = 24 * 60 * 60 * 1000;
@@ -54,11 +69,15 @@ export async function modeFor(tx: Tx, row: StepRow) {
     .select({
       modes: video.modes,
       startAt: video.startAt,
+      status: video.status,
       defaultModes: channel.defaultModes,
     })
     .from(video)
     .innerJoin(channel, eq(channel.id, video.channelId))
     .where(eq(video.id, row.videoId));
+  // V12-99: the owner asked for another thumbnail of a finished video, so they
+  // choose it. The cover it has stays until then.
+  if (row.kind === "thumbnail" && c?.status === "done") return "manual";
   return effectiveMode({
     globalAuto: s?.globalAuto ?? false,
     stepOverride: c?.modes[row.kind],
@@ -86,6 +105,7 @@ export async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
       .for("update");
     if (!latest) continue;
     if (await saysTheSame(tx, row, latest)) continue;
+    if (await stillFits(tx, row, latest)) continue;
     const next = transition(latest.status, { type: "upstream_approved" });
     if (next.to !== latest.status)
       await tx
@@ -128,4 +148,50 @@ async function saysTheSame(
       approved: { script: { version: now.version, output: now.output } },
     }),
   );
+}
+
+/**
+ * FR-PL-6: the same for a thumbnail that waits for the owner: a new storyboard
+ * that changes nothing its option uses leaves it at its gate. While it is being
+ * made there is no option to compare yet.
+ */
+async function stillFits(
+  tx: Tx,
+  board: StepRow,
+  thumbnail: StepRow,
+): Promise<boolean> {
+  if (
+    board.kind !== "storyboard" ||
+    thumbnail.kind !== "thumbnail" ||
+    thumbnail.status !== "waiting_owner"
+  )
+    return false;
+  const output = ThumbnailOutput.safeParse(thumbnail.output).data;
+  const made = ThumbnailInput.safeParse(thumbnail.input).data;
+  if (!output || !made) return false;
+  const [now] = await tx
+    .select({ video, channel })
+    .from(video)
+    .innerJoin(channel, eq(channel.id, video.channelId))
+    .where(eq(video.id, board.videoId));
+  const approved: InputContext["approved"] = {};
+  for (const { kind, version, output } of await tx
+    .select()
+    .from(step)
+    .where(
+      and(
+        eq(step.videoId, board.videoId),
+        eq(step.status, "approved"),
+        inArray(step.kind, ["research", "script", "storyboard"]),
+      ),
+    )
+    .orderBy(asc(step.version)))
+    approved[kind] = { version, output };
+  try {
+    return thumbnailFits(output, made, thumbnailInput({ ...now!, approved }));
+  } catch (error) {
+    // An older format cannot be compared.
+    if (error instanceof OldFormatError) return false;
+    throw error;
+  }
 }

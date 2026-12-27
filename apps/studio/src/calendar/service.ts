@@ -28,6 +28,7 @@ import { asset, channel, post, video } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import { filmOf } from "../storage/space.js";
 import type { Tx } from "../pipeline/steps.js";
+import { chosenImages } from "../pipeline/thumbnail.js";
 
 /** The finished videos offered for planning. */
 const READY_LIMIT = 100;
@@ -108,7 +109,14 @@ export class CalendarService {
       )
       .orderBy(desc(video.createdAt), desc(video.id))
       .limit(READY_LIMIT);
-    return { posts: rows.map(toPost), ready };
+    const thumbnails = await chosenImages(
+      this.db,
+      [...rows, ...ready].map((v) => v.videoId),
+    );
+    return {
+      posts: rows.map((row) => toPost(row, thumbnails)),
+      ready: ready.map((v) => withImage(v, thumbnails)),
+    };
   }
 
   /** Plans, moves or (`plannedAt: null`) takes off; answers with every post of the video. */
@@ -250,26 +258,36 @@ export class CalendarService {
   }
 }
 
-function toPost(row: {
-  [K in keyof typeof postColumns]: K extends "plannedAt"
-    ? Date
-    : K extends "postedAt"
-      ? Date | null
-      : CalendarPost[K];
-}): CalendarPost {
+/** V12-102: a video as it is shown, with its chosen thumbnail. */
+const withImage = <T extends { videoId: string }>(
+  row: T,
+  thumbnails: ReadonlyMap<string, string>,
+) => ({ ...row, thumbnailAssetId: thumbnails.get(row.videoId) ?? null });
+
+function toPost(
+  row: {
+    [K in keyof typeof postColumns]: K extends "plannedAt"
+      ? Date
+      : K extends "postedAt"
+        ? Date | null
+        : CalendarPost[K];
+  },
+  thumbnails: ReadonlyMap<string, string>,
+): CalendarPost {
   return {
-    ...row,
+    ...withImage(row, thumbnails),
     plannedAt: row.plannedAt.toISOString(),
     postedAt: row.postedAt?.toISOString() ?? null,
   };
 }
 
-const postsOf = async (tx: Tx, videoId: string): Promise<CalendarPost[]> =>
-  (
-    await tx
-      .select(postColumns)
-      .from(post)
-      .innerJoin(video, eq(video.id, post.videoId))
-      .where(eq(post.videoId, videoId))
-      .orderBy(asc(post.plannedAt), asc(post.platform))
-  ).map(toPost);
+async function postsOf(tx: Tx, videoId: string): Promise<CalendarPost[]> {
+  const rows = await tx
+    .select(postColumns)
+    .from(post)
+    .innerJoin(video, eq(video.id, post.videoId))
+    .where(eq(post.videoId, videoId))
+    .orderBy(asc(post.plannedAt), asc(post.platform));
+  const thumbnails = await chosenImages(tx, [videoId]);
+  return rows.map((row) => toPost(row, thumbnails));
+}

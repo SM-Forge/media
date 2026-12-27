@@ -21,6 +21,7 @@ import {
   STEP_NEEDS,
   stepsAfter,
   stepsBefore,
+  stepsOf,
   retryDecision,
   transition,
   type StepEvent,
@@ -96,7 +97,6 @@ describe("pipeline order (FR-PL-1)", () => {
     expect(stepsBefore("voice")).toEqual(["topic", "research", "script"]);
     expect(stepsBefore("publish_pack")).toEqual(STEP_KINDS.slice(0, -1));
     // A new storyboard does not touch the voice, nor a new voice the storyboard.
-    // The thumbnail is off, but one that is there goes stale (V12-99).
     expect(stepsAfter("storyboard")).toEqual([
       "preview",
       "thumbnail",
@@ -131,6 +131,44 @@ describe("pipeline order (FR-PL-1)", () => {
     ).toBe(true);
     expect(canMove(video({ script: "running", voice: "stale" }))).toBe(false);
   });
+  test("a video past its final before the thumbnail step goes on without one, until a new storyboard (V12-99)", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 27, 9, minute));
+    const row = (
+      kind: StepKind,
+      minute: number,
+      status: StepStatus = "approved",
+      keepable = false,
+    ) => ({ kind, status, keepable, createdAt: at(minute) });
+    const without = STEP_KINDS.filter((k) => k !== "thumbnail");
+    const board = row("storyboard", 1);
+    expect(stepsOf([])).toBe(STEP_KINDS);
+    expect(stepsOf([board, row("final", 2, "waiting_owner")])).toBe(STEP_KINDS);
+    // Before its final is approved, or once it has the step, it is as any other.
+    expect(
+      stepsOf([board, row("thumbnail", 2, "failed"), row("final", 3)]),
+    ).toBe(STEP_KINDS);
+    for (const final of [row("final", 2), row("final", 2, "stale", true)]) {
+      expect(stepsOf([board, final])).toEqual(without);
+      // Also when another final is being made.
+      expect(stepsOf([board, final, row("final", 3, "running")])).toEqual(
+        without,
+      );
+      expect(stepsOf([board, final, row("storyboard", 3)])).toBe(STEP_KINDS);
+    }
+    const steps = without.map((kind) => ({
+      kind,
+      version: 1,
+      status: "approved" as const,
+    }));
+    expect(canMove(steps, without)).toBe(true);
+    const waits = steps.map((s) =>
+      s.kind === "publish_pack"
+        ? { ...s, status: "waiting_owner" as const }
+        : s,
+    );
+    expect(canMove(waits, without)).toBe(false);
+    expect(canMove(steps.slice(0, -1), without)).toBe(true);
+  });
   test("the topic is a gate with no job; every other step has one", () => {
     const withJob = STEP_KINDS.filter(hasJob);
     expect(withJob).toEqual([
@@ -139,6 +177,7 @@ describe("pipeline order (FR-PL-1)", () => {
       "storyboard",
       "voice",
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ] satisfies StepKind[]);
@@ -160,10 +199,14 @@ describe("the queue's order (TRD §7): finish a video before starting the next",
       order
         .slice(3, -1)
         .filter((kind) => !["drawing", "thumbnail"].includes(kind)),
-    ).toEqual(STEP_KINDS.filter((kind) => hasJob(kind)).toReversed());
+    ).toEqual(
+      STEP_KINDS.filter((k) => hasJob(k) && k !== "thumbnail").toReversed(),
+    );
   });
-  test("a thumbnail has the place of the preview it is made beside (V12-99)", () => {
-    expect(jobPriority("thumbnail")).toBe(jobPriority("preview"));
+  test("a thumbnail goes after the preview it is made beside, before a new storyboard (V12-99)", () => {
+    const rank = jobPriority("thumbnail");
+    expect(rank).toBeLessThan(jobPriority("preview"));
+    expect(rank).toBeGreaterThan(jobPriority("storyboard"));
   });
   test("a drawing finishes a storyboard: before a new one, after what is further on (V12-62)", () => {
     const rank = jobPriority("drawing");
@@ -202,6 +245,49 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
       expect(barred(thumbnail, lane, false, true, true, true)).toEqual([]);
     }
   });
+  test("a thumbnail that is only drawn again waits for no agent and no other video (V12-99)", () => {
+    const redraw = "thumbnail/c1/redraw";
+    const at = (active: boolean, lane: Lane, limited = true) =>
+      barred(
+        [
+          { label: "thumbnail/c1", active: true },
+          { label: redraw, active },
+        ],
+        lane,
+        limited,
+        true,
+        true,
+        true,
+      );
+    for (const active of [true, false])
+      expect(at(active, "ai")).toEqual(["thumbnail/c1"]);
+    expect(at(false, "render")).toContain(redraw);
+  });
+  test("a pack with a chosen cover waits for a worker that takes one; another does not (V12-99)", () => {
+    const old = "publish_pack/c1/kept";
+    const kept = (limited: boolean, covers: boolean) =>
+      barred(
+        [{ label: old, active: false }],
+        "ai",
+        limited,
+        true,
+        true,
+        true,
+        covers,
+      );
+    // No agent writes it, so their limit does not hold it.
+    expect(kept(true, true)).toEqual([]);
+    expect(kept(false, false)).toEqual([old]);
+    const packs = ["publish_pack/c1", "publish_pack/c1/cover"].map((label) => ({
+      label,
+      active: false,
+    }));
+    const no = (limited: boolean, covers: boolean) =>
+      barred(packs, "ai", limited, true, true, true, covers);
+    expect(no(false, false)).toEqual(["publish_pack/c1/cover"]);
+    expect(no(false, true)).toEqual([]);
+    expect(no(true, true)).toHaveLength(2);
+  });
   test("an older worker gets no drawing, whatever it asks for (V12-62)", () => {
     for (const lane of ["ai", undefined] as const)
       expect(open(lane, false, false)).toEqual(
@@ -212,7 +298,7 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     expect(open("ai", true)).toEqual([]);
     expect(open(undefined, true)).toEqual(["voice", "final", "voice_test"]);
   });
-  test("one script, storyboard and preview at a time in a channel; the rest, drawings too, side by side", () => {
+  test("one script, storyboard, preview and thumbnail at a time in a channel; the rest, drawings too, side by side", () => {
     const active = JobKind.options.map((kind) => ({
       label: `${kind}/c1`,
       active: true,
@@ -223,6 +309,7 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
       "preview/c1",
       "final/c1",
       "pictures/c1",
+      "thumbnail/c1",
     ]);
   });
   test("pictures wait for a voice and any final, never the reverse (FR-RD-2)", () => {
@@ -283,6 +370,8 @@ describe("step state machine (TRD §6), every status × event", () => {
     { type: "usage_reset" },
     { type: "approve" },
     { type: "edit" },
+    { type: "choose" },
+    { type: "title_card" },
     { type: "regenerate" },
     { type: "reject" },
     { type: "cancel" },
@@ -298,6 +387,11 @@ describe("step state machine (TRD §6), every status × event", () => {
         ? `${e.type}:${e.retry}`
         : e.type;
 
+  const saved: Transition = {
+    to: "approved",
+    saveEditAsVersion: true,
+    staleDownstream: true,
+  };
   // The whole table. Any pair missing here must throw.
   const expected: Record<string, Record<string, Transition>> = {
     pending: {
@@ -321,17 +415,21 @@ describe("step state machine (TRD §6), every status × event", () => {
     waiting_owner: {
       approve: { to: "approved", staleDownstream: true },
       edit: { to: "approved", saveEditAsVersion: true, staleDownstream: true },
+      choose: saved,
       regenerate: { to: "pending", newVersion: true },
       reject: { to: "waiting_owner", rejectVideo: true },
       upstream_approved: { to: "stale" },
     },
     failed: {
+      choose: saved,
+      title_card: saved,
       retry: { to: "pending", newVersion: true },
       reject: { to: "failed", rejectVideo: true },
       upstream_approved: { to: "stale" },
     },
     approved: {
       upstream_approved: { to: "stale", keepable: true },
+      choose: saved,
       // FR-PL-6: the owner revises an approved step.
       edit: { to: "approved", saveEditAsVersion: true, staleDownstream: true },
       regenerate: { to: "pending", newVersion: true },
@@ -339,6 +437,7 @@ describe("step state machine (TRD §6), every status × event", () => {
     stale: {
       // FR-PL-6: nothing it uses changed. Not a new version: nothing after it goes stale.
       unchanged: { to: "approved" },
+      choose: saved,
       rerun: { to: "pending", newVersion: true },
       upstream_approved: { to: "stale" },
     },

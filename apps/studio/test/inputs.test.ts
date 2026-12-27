@@ -16,6 +16,7 @@ import {
 } from "../src/pipeline/inputs.js";
 import { STEP_USES } from "../src/domain/index.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { thumbnailOutput } from "./helpers/thumbnail.js";
 
 // V11-02c (FR-AV-1, FR-AV-2): a channel's avatar reaches the storyboard (its
 // scenes are offered), the voice (mouth shapes) and the final render (the look).
@@ -147,7 +148,7 @@ test("every part of an input is either compared when an earlier step changes, or
     ...["captionStyle", "avatar", "presenter", "brandKit", "zone", "platforms"],
     ...["voice", "pace", "lipSync", "check", "comment"],
     ...["storyboardStepVersion", "voiceStepVersion"],
-    ...["banned", "recent", "kept", "mostDrawings"],
+    ...["banned", "recent", "kept", "mostDrawings", "task"],
   ];
   const ctx = context(AVATAR);
   // This voice reads the script line by line.
@@ -156,6 +157,8 @@ test("every part of an input is either compared when an earlier step changes, or
     version: 1,
     output: worker("research/text-brief"),
   };
+  const ID = "6f1c1b7e-0000-4000-8000-0000000000a2";
+  ctx.approved.thumbnail = { version: 1, output: thumbnailOutput(ID, ID) };
   for (const kind of STEP_KINDS) {
     const parts = Object.keys((INPUT_BUILDERS[kind]?.(ctx) ?? {}) as object);
     const uses = STEP_USES[kind];

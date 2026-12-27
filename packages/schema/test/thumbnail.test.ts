@@ -4,6 +4,8 @@ import {
   AGENT_WORK,
   ALL_STEP_KINDS,
   ASSET_KINDS,
+  AssetKind,
+  besideOf,
   chosenThumbnail,
   ClaimedJob,
   DEFAULT_AGENT_CHOICES,
@@ -11,16 +13,17 @@ import {
   readsComments,
   SET_HOUR_MODES,
   STEP_KINDS,
-  STEP_NEEDS,
   STEP_OUTPUTS,
   stepsAfter,
+  stepsBefore,
+  type StepKind,
   ThumbnailAction,
   ThumbnailInput,
   ThumbnailOutput,
   type ThumbnailIdea,
 } from "../src/index.js";
 
-// V12-99 (FR-PL-1): the contract of the thumbnail step, and that it is off.
+// V12-99 (FR-PL-1): the contract of the thumbnail step.
 
 const ID = "6f1c1b7e-0000-4000-8000-0000000000a1";
 const idea = (over: Partial<ThumbnailIdea> = {}): ThumbnailIdea => ({
@@ -139,53 +142,61 @@ test("the owner chooses, changes words, asks for others, or goes on without", ()
   ).toBe(false);
 });
 
-describe("while the step is off", () => {
-  test("it is a kind that can be read, in no list that is shown, needed or written", () => {
-    expect(ALL_STEP_KINDS).toContain("thumbnail");
-    expect(STEP_KINDS).toEqual(ALL_STEP_KINDS.filter((k) => k !== "thumbnail"));
-    expect(STEP_NEEDS.publish_pack).toEqual(["final"]);
-    expect(ASSET_KINDS.filter((k) => k.startsWith("thumbnail"))).toEqual([]);
-    expect(AGENT_WORK).not.toContain("thumbnail");
-    expect(DEFAULT_AGENT_CHOICES).not.toHaveProperty("thumbnail");
-    expect(SET_HOUR_MODES).not.toHaveProperty("thumbnail");
-    // What a later version left is out of date after a change here too.
-    expect(stepsAfter("script")).toContain("thumbnail");
-  });
-
-  test("a worker keeps the owner's choices when the Studio knows other work than it does", () => {
-    const job = { id: "j", attempt: 1, input: {}, kind: "pictures" };
-    const mine = structuredClone(DEFAULT_AGENT_CHOICES);
-    mine.script["claude-cli"].effort = "max";
-    const fewer: Partial<typeof mine> = { ...mine };
-    delete fewer.style;
-    for (const agents of [{ ...mine, thumbnail: mine.script }, fewer])
-      expect(ClaimedJob.parse({ ...job, agents }).agents).toEqual(mine);
-    for (const agents of [null, "none"])
-      expect(ClaimedJob.parse({ ...job, agents }).agents).toBeUndefined();
-  });
+test("the step stands beside the preview, and only the pack waits for it", () => {
+  expect(STEP_KINDS).toEqual(ALL_STEP_KINDS);
+  expect(stepsBefore("thumbnail")).toEqual([
+    "topic",
+    "research",
+    "script",
+    "storyboard",
+  ]);
+  expect(stepsAfter("thumbnail")).toEqual(["publish_pack"]);
+  expect(stepsBefore("final")).not.toContain("thumbnail");
+  expect(AGENT_WORK).toContain("thumbnail");
+  expect(SET_HOUR_MODES.thumbnail).toBe("auto");
+  expect(ASSET_KINDS).toEqual(AssetKind.options);
+  expect(
+    ["storyboard", "preview", "thumbnail", "final"].map((k) =>
+      besideOf(k as StepKind),
+    ),
+  ).toEqual(["voice", "thumbnail", "preview", undefined]);
 });
 
-describe("switched on, in the one place", () => {
+test("a worker keeps the owner's choices when the Studio knows other work than it does", () => {
+  const job = { id: "j", attempt: 1, input: {}, kind: "pictures" };
+  const mine = structuredClone(DEFAULT_AGENT_CHOICES);
+  mine.script["claude-cli"].effort = "max";
+  const fewer: Partial<typeof mine> = { ...mine };
+  delete fewer.style;
+  for (const agents of [{ ...mine, dance: mine.script }, fewer])
+    expect(ClaimedJob.parse({ ...job, agents }).agents).toEqual(mine);
+  for (const agents of [null, "none"])
+    expect(ClaimedJob.parse({ ...job, agents }).agents).toBeUndefined();
+});
+
+describe("switched off, in the one place: as the version before reads it", () => {
   afterEach(() => {
     vi.doUnmock("../src/thumbnail-switch.js");
     vi.resetModules();
   });
 
-  test("the step stands beside the preview, and only the pack waits for it", async () => {
+  test("it is a kind that can be read, in no list that is shown, needed or written", async () => {
     vi.resetModules();
-    vi.doMock("../src/thumbnail-switch.js", () => ({ THUMBNAIL_STEP: true }));
-    const on = await import("../src/index.js");
-    expect(on.STEP_KINDS).toEqual(ALL_STEP_KINDS);
-    expect(on.stepsBefore("thumbnail")).toEqual([
-      "topic",
-      "research",
-      "script",
-      "storyboard",
-    ]);
-    expect(on.stepsAfter("thumbnail")).toEqual(["publish_pack"]);
-    expect(on.stepsBefore("final")).not.toContain("thumbnail");
-    expect(on.AGENT_WORK).toContain("thumbnail");
-    expect(on.SET_HOUR_MODES.thumbnail).toBe("auto");
-    expect(on.ASSET_KINDS).toEqual(on.AssetKind.options);
+    vi.doMock("../src/thumbnail-switch.js", () => ({ THUMBNAIL_STEP: false }));
+    const off = await import("../src/index.js");
+    expect(off.ALL_STEP_KINDS).toContain("thumbnail");
+    expect(off.STEP_KINDS).toEqual(
+      ALL_STEP_KINDS.filter((k) => k !== "thumbnail"),
+    );
+    expect(off.STEP_NEEDS.publish_pack).toEqual(["final"]);
+    expect(off.besideOf("preview")).toBeUndefined();
+    expect(off.ASSET_KINDS.filter((k) => k.startsWith("thumbnail"))).toEqual(
+      [],
+    );
+    expect(off.AGENT_WORK).not.toContain("thumbnail");
+    expect(off.DEFAULT_AGENT_CHOICES).not.toHaveProperty("thumbnail");
+    expect(off.SET_HOUR_MODES).not.toHaveProperty("thumbnail");
+    // What a later version left is out of date after a change there too.
+    expect(off.stepsAfter("script")).toContain("thumbnail");
   });
 });

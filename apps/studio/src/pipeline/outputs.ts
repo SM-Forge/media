@@ -1,9 +1,13 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   ScriptInput,
   scriptOutputFor,
   STEP_OUTPUTS,
   StoryboardInput,
   storyboardOutputFor,
+  thumbnailDesigns,
+  ThumbnailInput,
+  thumbnailOutputFor,
   type StepKind,
 } from "@media/schema";
 
@@ -22,7 +26,8 @@ export function jobOutputSchema(
 ):
   | (typeof STEP_OUTPUTS)[StepKind]
   | ReturnType<typeof scriptOutputFor>
-  | ReturnType<typeof storyboardOutputFor> {
+  | ReturnType<typeof storyboardOutputFor>
+  | ReturnType<typeof thumbnailOutputFor> {
   if (kind === "script") {
     const parsed = ScriptInput.safeParse(input);
     if (parsed.success) return scriptOutputFor(parsed.data);
@@ -31,7 +36,27 @@ export function jobOutputSchema(
     const parsed = StoryboardInput.safeParse(input);
     if (parsed.success) return storyboardOutputFor(parsed.data);
   }
+  if (kind === "thumbnail") {
+    const parsed = ThumbnailInput.safeParse(input);
+    if (parsed.success) return thumbnailFor(parsed.data);
+  }
   return STEP_OUTPUTS[kind];
+}
+
+/** V12-99: a redraw answers the options it was given, with new images. */
+function thumbnailFor(input: ThumbnailInput) {
+  const { task } = input;
+  const schema = thumbnailOutputFor(input);
+  if (task.type !== "redraw") return schema;
+  return schema.refine(
+    (o) =>
+      o.type === "options" &&
+      isDeepStrictEqual(
+        [thumbnailDesigns(o.options), o.tip, o.choice],
+        [task.options, task.tip, task.choice],
+      ),
+    { message: "a redraw changes nothing but the images", path: ["options"] },
+  );
 }
 
 /**

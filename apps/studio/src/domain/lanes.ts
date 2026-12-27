@@ -26,9 +26,18 @@ const ONE_PER_CHANNEL: ReadonlySet<JobKind> = new Set([
   "script",
   "storyboard",
   "preview",
+  "thumbnail",
 ]);
 
-/** The jobs with one label: a kind, and for a step `/` and its channel. */
+/**
+ * What a label ends with when a job is not like the others of its kind (V12-99).
+ * `redraw`: a thumbnail with other words, which no agent makes and which reads
+ * no other video. `cover`: a pack that takes its cover from the thumbnail.
+ * `kept`: a pack with a new cover and its old texts, so no agent makes it either.
+ */
+export type LabelMark = "redraw" | "cover" | "kept";
+
+/** The jobs with one label: a kind, and for a step `/` and its channel, maybe with a mark. */
 export interface LabelledJobs {
   label: string;
   /** A worker has one of them. */
@@ -47,6 +56,8 @@ export function barred(
   ahead = false,
   /** The step is on, and the worker makes thumbnails. */
   thumbnails = false,
+  /** The worker takes a pack's cover; an older one would refuse the job. */
+  covers = false,
 ): string[] {
   // A voice can start beside pictures, never the reverse. Only one job
   // may use the store, even if a second worker asks.
@@ -65,17 +76,20 @@ export function barred(
     });
   return jobs
     .filter(({ label, active }) => {
-      const kind = JobKind.safeParse(label.split("/")[0]).data;
+      const [first, , mark] = label.split("/");
+      const kind = JobKind.safeParse(first).data;
       if (!kind) return false;
+      const redraw = mark === "redraw";
       const its = LANE_OF[kind];
       return (
         (lane !== undefined && its !== lane) ||
         (its === "render" && rendering) ||
         (kind === "pictures" && wait) ||
-        (limited && its === "ai") ||
+        (limited && its === "ai" && !redraw && mark !== "kept") ||
         (kind === "drawing" && !draws) ||
         (kind === "thumbnail" && !thumbnails) ||
-        (active && ONE_PER_CHANNEL.has(kind))
+        ((mark === "cover" || mark === "kept") && !covers) ||
+        (active && !redraw && ONE_PER_CHANNEL.has(kind))
       );
     })
     .map(({ label }) => label);

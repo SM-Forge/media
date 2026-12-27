@@ -226,9 +226,27 @@ export class SpaceService {
         .selectDistinct({ id: post.videoId })
         .from(post)
         .where(and(inArray(post.videoId, locked), isNull(post.postedAt)));
+      // A finished video may be getting another thumbnail (V12-99).
+      const making = new Set(
+        (
+          await tx
+            .select({ id: step.videoId })
+            .from(step)
+            .where(
+              and(
+                inArray(step.videoId, locked),
+                inArray(step.status, [
+                  "pending",
+                  "running",
+                  "paused_usage_limit",
+                ]),
+              ),
+            )
+        ).map((s) => s.id),
+      );
       for (const row of rows) {
         notInSample(row);
-        if (row.status === "in_progress")
+        if (row.status === "in_progress" || making.has(row.id))
           throw new ConflictError(`“${row.title}” is still being made.`);
         if (planned.some((p) => p.id === row.id))
           throw new ConflictError(

@@ -34,6 +34,7 @@ import type { PipelineEvent } from "../src/notify/notifications.js";
 import { PipelineService } from "../src/pipeline/service.js";
 import type { AssetService } from "../src/storage/assets.js";
 import { VideoService } from "../src/videos/service.js";
+import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { channelInput } from "./helpers/fixtures.js";
@@ -70,6 +71,7 @@ const modes = {
   storyboard: "auto",
   voice: "auto",
   preview: "auto",
+  thumbnail: "auto",
   final: "auto",
 } as const;
 
@@ -150,6 +152,7 @@ async function resultFor(
       integratedLufs: -14,
       truePeakDb: -1.4,
     },
+    thumbnail: thumbnailOutput(a, a),
     publish_pack: {
       coverTitle: "Stop typing git twice",
       posts: {
@@ -173,7 +176,11 @@ async function claim(videoId: string, kind: StepKind): Promise<StepClaimedJob> {
   for (;;) {
     const at = held.findIndex((j) => j.stepId === id);
     if (at >= 0) return held.splice(at, 1)[0]!;
-    const job = await jobs.claim({ waitMs: 5_000, pollMs: 20 });
+    const job = await jobs.claim({
+      waitMs: 5_000,
+      pollMs: 20,
+      worker: NEW_WORKER,
+    });
     if (!job) throw new Error(`no job for the ${kind}`);
     held.push(job as StepClaimedJob);
   }
@@ -197,11 +204,13 @@ const all = (videoId: string) =>
     .orderBy(asc(step.kind), asc(step.version));
 const latest = async (videoId: string, kind: StepKind) =>
   (await all(videoId)).filter((s) => s.kind === kind).at(-1)!;
-/** The latest version of each step after the script, as `voice@1:approved`. */
+/** The latest version of each step after the script, as `voice@1:approved`. The thumbnail has a file of its own (`thumbnail-step.test.ts`). */
 const now = async (videoId: string) => {
   const last = new Map((await all(videoId)).map((s) => [s.kind, s]));
   return [...last.values()]
-    .filter((s) => !["topic", "research", "script"].includes(s.kind))
+    .filter(
+      (s) => !["topic", "research", "script", "thumbnail"].includes(s.kind),
+    )
     .map((s) => `${s.kind}@${s.version}:${s.status}`);
 };
 const jobsOf = async (videoId: string, kind: StepKind) =>
@@ -230,7 +239,13 @@ const create = async (title: string) =>
   ).id;
 
 const SCRIPTED = ["research", "script"] as const;
-const FILMED = ["storyboard", "voice", "preview", "final"] as const;
+const FILMED = [
+  "storyboard",
+  "voice",
+  "preview",
+  "thumbnail",
+  "final",
+] as const;
 /** A video at its last gate: all is approved, and the pack waits. */
 async function atPack(
   title: string,
@@ -441,7 +456,7 @@ describe("a new version starts again only what uses it (FR-PL-6)", () => {
     });
     expect(await jobsOf(id, "preview")).toBe(1);
     expect(await jobsOf(id, "final")).toBe(1);
-    expect(await keptOf(id)).toEqual(["preview@1", "final@1"]);
+    expect(await keptOf(id)).toEqual(["preview@1", "thumbnail@1", "final@1"]);
     expect(told).toHaveLength(gates);
     // The next change finds it as any approved version.
     await edit(id, "storyboard", shorter());
@@ -974,10 +989,12 @@ test("a video from before the migration: what was stale then is made again, what
     for (const r of await rows("asset", "true"))
       await copy("asset", { ...r, video_id: null, channel_id: null });
     for (const r of await rows("step", `video_id = '${id}'`))
-      await copy(
-        "step",
-        r.kind === "final" ? { ...r, status: "stale", stale: true } : r,
-      );
+      // There was no thumbnail then.
+      if (r.kind !== "thumbnail")
+        await copy(
+          "step",
+          r.kind === "final" ? { ...r, status: "stale", stale: true } : r,
+        );
     await runMigrations(old.database);
 
     const queue = new JobQueue(old.url);

@@ -210,6 +210,19 @@ export const PublishPackInput = z.strictObject({
   comment: z.string().min(1).nullable(),
   /** Who the licences of its sounds ask to name (FR-SD-5). */
   credits: z.array(z.string()).default([]),
+  /**
+   * V12-99: the chosen thumbnail is the cover. Left out for a plain title
+   * card, which the job draws itself; an older worker knows only that.
+   */
+  cover: z.strictObject({ pngAssetId: Id, jpegAssetId: Id }).optional(),
+  /**
+   * V12-99: only the cover is new. The texts are those of the pack before, so
+   * no agent writes; `approved` when the owner's gate was passed with them.
+   * A worker that takes a cover takes this too.
+   */
+  kept: z
+    .strictObject({ approved: z.boolean(), texts: PublishTextsShape })
+    .optional(),
 });
 export type PublishPackInput = z.infer<typeof PublishPackInput>;
 
@@ -238,7 +251,7 @@ export function publishTextsFor(
   });
 }
 
-/** PRD FR-PP-1: the zip holds the cover, the texts, the hashtags and the CTA keyword, if any; never the MP4. */
+/** PRD FR-PP-1: the zip holds the cover (a chosen thumbnail as JPEG too), the texts, the hashtags and the CTA keyword, if any; never the MP4. */
 export const PublishPackOutput = z
   .strictObject({
     ...PublishTextsShape.shape,

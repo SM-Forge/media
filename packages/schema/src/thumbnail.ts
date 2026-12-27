@@ -4,6 +4,7 @@ import { AgentId, Id, Language } from "./common.js";
 import { FinalInput } from "./final.js";
 import { StoryboardPlan } from "./plan.js";
 import { ScriptOutput } from "./steps.js";
+import { narration } from "./voice.js";
 import { PictureBox, Visual } from "./visuals.js";
 
 // The thumbnail step (V12-99, ADR-M19): three options as data, their images,
@@ -199,8 +200,68 @@ export const agentIdeas = (
     ? output.options.map((option) => IdeaOnly.parse(option))
     : undefined;
 
+const DesignOnly = z.object(ThumbnailDesign.shape);
+/** The options without their images, to draw them again. */
+export const thumbnailDesigns = (
+  options: readonly ThumbnailOption[],
+): ThumbnailDesign[] => options.map((option) => DesignOnly.parse(option));
+
 /**
- * What the owner can ask of the step besides a plain approval, a retry and a
+ * The output for this input. An option names only what the input holds, or
+ * nothing could tell later whether it is out of date (FR-PL-6). That a redraw
+ * changes only the images is checked where it is stored.
+ */
+export function thumbnailOutputFor({
+  task,
+  script,
+  plan,
+  visuals,
+  facts,
+}: ThumbnailInput) {
+  const said = narration(script);
+  const scenes = new Set(plan.scenes.map((s) => s.id));
+  const files = new Set(visuals.map((v) => v.assetId));
+  return ThumbnailOutput.superRefine((output, ctx) => {
+    const wrong = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    if (output.type !== "options")
+      return wrong(["type"], "only the owner goes on without a thumbnail");
+    // It may be of an older plan's pictures, and the owner's choice.
+    if (task.type === "redraw") return;
+    if (output.choice.by !== "agent")
+      wrong(["choice", "by"], "the agent chooses until the owner does");
+    output.options.forEach(({ pictures, uses, firstWords }, i) => {
+      const at = ["options", i];
+      if (firstWords)
+        wrong([...at, "firstWords"], "only the owner changes the words");
+      for (const { from } of pictures)
+        if (
+          from.type === "visual"
+            ? !files.has(from.visual)
+            : !scenes.has(from.scene)
+        )
+          wrong(
+            [...at, "pictures"],
+            from.type === "visual"
+              ? `there is no picture ${from.visual}`
+              : `there is no scene ${from.scene}`,
+          );
+      for (const scene of uses.scenes)
+        if (!scenes.has(scene))
+          wrong([...at, "uses", "scenes"], `there is no scene ${scene}`);
+      for (const fact of uses.facts)
+        if (!facts.includes(fact))
+          wrong([...at, "uses", "facts"], `not one of the facts: ${fact}`);
+      for (const line of uses.lines)
+        if (!said.includes(line))
+          wrong([...at, "uses", "lines"], `the script does not say: ${line}`);
+    });
+  });
+}
+
+/**
+ * `POST /api/steps/:id/thumbnail`, which answers with the video like the other
+ * step actions: what the owner can ask of the step besides a plain approval, a retry and a
  * rejection. Each makes a new version.
  */
 export const ThumbnailAction = z.discriminatedUnion("action", [

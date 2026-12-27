@@ -282,10 +282,9 @@ describe("PublishPackOutput", () => {
   });
 });
 
-test("the final and publish-pack outputs describe files, so only they are not editable", () => {
-  expect([...FILE_STEPS]).toEqual(["final", "publish_pack"]);
-  expect(STEP_KINDS.filter((k) => !isEditable(k))).toEqual([
-    "final",
-    "publish_pack",
-  ]);
+test("the thumbnail, final and publish-pack outputs describe files, so only they are not editable", () => {
+  expect([...FILE_STEPS]).toEqual(["thumbnail", "final", "publish_pack"]);
+  expect(STEP_KINDS.filter((k) => !isEditable(k))).toEqual(
+    STEP_KINDS.filter((k) => FILE_STEPS.has(k)),
+  );
 });

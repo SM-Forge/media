@@ -7,6 +7,7 @@ import {
   EVERY_AGENT,
   LANE_OF,
   type LabelledJobs,
+  type LabelMark,
 } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
 import { JOB_QUEUE, type JobQueue, type QueuedJob } from "./queue.js";
@@ -31,6 +32,7 @@ export async function nextJob(
   signal?: AbortSignal,
   ahead = false,
   thumbnails = false,
+  covers = false,
 ): Promise<QueuedJob | undefined> {
   try {
     return await db.transaction(async (tx) => {
@@ -48,6 +50,7 @@ export async function nextJob(
           draws,
           ahead,
           thumbnails,
+          covers,
         ),
       );
       // Sent since the labels were read, so not checked; or nobody listens any more.
@@ -60,9 +63,11 @@ export async function nextJob(
   }
 }
 
+const mark = (of: LabelMark) => sql.raw(`'/${of}'`);
+
 /**
- * Writes what each job is on the job itself, as pg-boss's group: its kind, and
- * the channel of a step. Done here and not when it is sent, so the jobs an older
+ * Writes what each job is on the job itself, as pg-boss's group: its kind, the
+ * channel of a step, and what sets it apart from others of its kind. Done here and not when it is sent, so the jobs an older
  * Studio left count too. A row in use is passed by: a claim waits for nobody.
  */
 async function label(tx: Tx): Promise<void> {
@@ -70,7 +75,11 @@ async function label(tx: Tx): Promise<void> {
     update pgboss.job set group_id = found.label
     from (
       select j.id, coalesce(
-        case when j.data ? 'sceneId' then 'drawing' else ${step.kind}::text end || '/' || ${video.channelId}::text,
+        case when j.data ? 'sceneId' then 'drawing' else ${step.kind}::text end || '/' || ${video.channelId}::text || case
+          when ${step.input} -> 'task' ->> 'type' = 'redraw' then ${mark("redraw")}
+          when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'kept') = 'object' then ${mark("kept")}
+          when ${step.kind} = 'publish_pack' and jsonb_typeof(${step.input} -> 'cover') = 'object' then ${mark("cover")}
+          else '' end,
         case
           when j.data ? 'picturesFor' then 'pictures'
           when j.data ->> 'scanId' is not null then 'trend_scan'
@@ -102,7 +111,7 @@ const labels = async (tx: Tx) =>
  * Whether every agent is at its usage limit: the last job that said so still
  * waits for the reset. Nothing is stored, so nothing can stay behind: the
  * reset comes, or the owner stops that job, and the lane goes on. An agent's job
- * that started after it means newer news: the wait was over. The limit of a
+ * that started after it means newer news: the wait was over; a redraw and a pack with its old texts have none. The limit of a
  * channel that uses fewer agents says nothing about the others.
  */
 async function agentsLimited(tx: Tx): Promise<boolean> {
@@ -113,6 +122,8 @@ async function agentsLimited(tx: Tx): Promise<boolean> {
       select 1 from pgboss.job later
       where later.name = ${JOB_QUEUE} and later.started_on > j.created_on
         and split_part(later.group_id, '/', 1) in ${kinds}
+        and later.group_id not like ${"%/redraw"}
+        and later.group_id not like ${"%/kept"}
     ) as limited
     from pgboss.job j
     left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid

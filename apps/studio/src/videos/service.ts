@@ -1,5 +1,6 @@
 import {
   isCommentable,
+  isStepOn,
   SET_HOUR_MODES,
   STEP_KINDS,
   type CommentCreate,
@@ -11,6 +12,7 @@ import {
 import { asc, eq, inArray } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
+import { stepsOf } from "../domain/index.js";
 import { exclusiveFiles } from "./delete.js";
 import type { Tx } from "../pipeline/steps.js";
 import { queueDeletion, type AssetService } from "../storage/assets.js";
@@ -242,8 +244,12 @@ export class VideoService {
       .innerJoin(step, eq(step.id, videoComment.stepId))
       .where(eq(videoComment.videoId, id))
       .orderBy(asc(videoComment.atMs), asc(videoComment.createdAt));
+    const without =
+      !steps.some((s) => s.kind === "thumbnail") &&
+      (row.status !== "in_progress" || !stepsOf(steps).includes("thumbnail"));
     return {
       ...toVideo(row),
+      ...(isStepOn("thumbnail") && without && { noThumbnailStep: true }),
       modes: row.modes,
       voice: row.voice && {
         config: row.voice,
