@@ -294,7 +294,7 @@
   /* The picture is higher than its cell: that is what gets cut. */
   min-height: 0;
   overflow: hidden;
-  background: var(--bg-3);
+  background: var(--bg-4);
   aspect-ratio: 3 / 4;
 }
 .feed .thumb-cell {
@@ -382,6 +382,9 @@ label.thumb-cell:has(:focus-visible) {
 }
 .thumb-words .warn {
   color: var(--orange);
+}
+.gatebar.thumb-again {
+  justify-content: stretch;
 }
 .thumb-again .segmented {
   justify-self: start;

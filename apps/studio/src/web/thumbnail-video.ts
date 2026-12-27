@@ -34,17 +34,14 @@ export function chosenOf(video: VideoDetail): ThumbnailOption | undefined {
   return output && chosenThumbnail(output);
 }
 
-/** The steps to list: a video that was past its film before the thumbnail step came does not miss it. */
-export function stepsOf(video: VideoDetail): readonly StepKind[] {
-  const has = (kind: StepKind) => video.steps.some((s) => s.kind === kind);
-  const past =
-    video.status === "done" ||
-    has("publish_pack") ||
-    video.steps.some((s) => s.kind === "final" && s.status === "approved");
-  return has("thumbnail") || !past
-    ? STEP_KINDS
-    : STEP_KINDS.filter((kind) => kind !== "thumbnail");
-}
+/**
+ * The steps to list. The Studio says when a video was past its film before the
+ * thumbnail step came (`noThumbnailStep`, V12-99): it does not miss one.
+ */
+export const stepsOf = (video: VideoDetail): readonly StepKind[] =>
+  "noThumbnailStep" in video && video.noThumbnailStep
+    ? STEP_KINDS.filter((kind) => kind !== "thumbnail")
+    : STEP_KINDS;
 
 const scriptOf = (value: unknown) => ScriptOutput.safeParse(value).data;
 

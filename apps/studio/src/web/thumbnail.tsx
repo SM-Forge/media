@@ -1,6 +1,4 @@
 import {
-  latestSteps,
-  stepsBefore,
   ThumbnailInput,
   ThumbnailOutput,
   type Channel,
@@ -293,34 +291,14 @@ export function ThumbnailStage({
         onTitleCard={() => ask.mutate({ action: "title_card" })}
       />
     );
-  else if (stale) {
-    // While an earlier step is made again there is nothing to make it from.
-    const at = new Map(latestSteps(video.steps).map((s) => [s.kind, s.status]));
-    const ready = stepsBefore("thumbnail").every(
-      (k) => at.get(k) === "approved",
-    );
-    const keep = (
-      <button type="button" className="btn" disabled={busy} onClick={choose}>
-        Keep {selected === options.choice.option ? "it" : `option ${number}`}{" "}
-        anyway
-      </button>
-    );
+  // The Studio decides, not the owner: it stays or is made again by itself.
+  else if (stale)
     foot = bar(
       "alert",
-      ready
-        ? "Out of date. The post texts wait for your decision."
-        : "Out of date. It is checked again once the earlier steps are approved.",
-      <>
-        {keep}
-        {ready &&
-          main(
-            "Make new ones",
-            () => gate.mutate({ action: "regenerate", comment: "" }),
-            "refresh",
-          )}
-      </>,
+      "Out of date. It is checked once the earlier steps are approved.",
+      null,
     );
-  } else if (changeable)
+  else if (changeable)
     foot = inUse
       ? bar(
           "check",
@@ -570,8 +548,8 @@ function Notes({
           }
         >
           {script?.gone
-            ? `Script v${script.version} no longer says “${script.gone}”, which the chosen thumbnail uses.`
-            : "It stays if the chosen thumbnail uses nothing that changed. Otherwise it is out of date."}
+            ? `Script v${script.version} no longer says “${script.gone}”, which the chosen thumbnail uses. Three new ones are made once the earlier steps are approved; you can still use one of these then.`
+            : "It stays if the chosen thumbnail uses nothing that changed. Otherwise three new ones are made."}
         </ThumbnailNote>
       )}
       {step.status === "approved" && script && !script.gone && (

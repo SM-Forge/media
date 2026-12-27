@@ -571,7 +571,7 @@ describe("the other states", () => {
     await until(() => expect(location()).not.toContain("v=1"));
   });
 
-  test("the script changed: it stays, or it is out of date and the owner decides", async () => {
+  test("the script changed: it stays, or it is out of date until the Studio looks again", async () => {
     const changed = (line: string) =>
       video.steps.push(step("script", { version: 2, output: script(line) }));
     at({});
@@ -584,28 +584,14 @@ describe("the other states", () => {
     await open();
     expect(notes()[0]).toContain("no longer fits");
     expect(notes()[0]).toContain("Script v2 no longer says “The army lost.”");
-    expect(note()).toContain("wait for your decision");
-    await click(inBar("Keep it anyway"));
-    await until(() =>
-      expect(asked.pop()).toEqual([of(), { action: "choose", option: 1 }]),
-    );
+    expect(notes()[0]).toContain("Three new ones are made");
+    // The Studio keeps it or makes it again by itself: nothing to press.
+    expect(note()).toContain("checked once the earlier steps are approved");
+    expect(document.querySelectorAll(".gatebar button")).toHaveLength(0);
     await cleanup();
     at({ status: "stale" });
     await open();
-    await click(document.querySelector(".gatebar .primary"));
-    await until(() =>
-      expect(asked.pop()).toEqual([
-        of(),
-        { action: "regenerate", comment: "" },
-      ]),
-    );
-    await cleanup();
-    // While the storyboard is made again there is nothing to make it from.
-    at({ status: "stale" });
-    video.steps.push(step("storyboard", { version: 2, ...running }));
-    await open();
-    expect(note()).toContain("checked again");
-    expect(document.querySelector(".gatebar .primary")).toBeNull();
+    expect(notes()[0]).toContain("An earlier step changed");
   });
 
   test("a picture that is not stored any more says so; data of another shape is shown", async () => {
@@ -719,13 +705,14 @@ describe("the chosen one elsewhere", () => {
     for (const output of [{ type: "title_card" }, null]) {
       at(...(output ? [{ output }] : []));
       video.steps.push(step("publish_pack", waiting));
+      if (!output) Object.assign(video, { noThumbnailStep: true });
       await open("?step=publish_pack");
       await until(() => expect(image(".pack .still")).toContain(id(1)));
       expect(document.querySelector(".pack-thumbnail")).toBeNull();
       const steps = [...document.querySelectorAll(".step b")].map(
         (b) => b.textContent,
       );
-      // One that was past its film misses no step.
+      // The Studio says that it was past its film: it misses no step.
       expect(steps.includes("Thumbnail")).toBe(output !== null);
       await cleanup();
     }
