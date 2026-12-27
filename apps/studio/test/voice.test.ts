@@ -308,7 +308,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       avatar: null,
       presenter: false,
       check: true,
-      zone: { top: 260, bottom: 420, left: 90, right: 150 },
+      zone: { top: 260, bottom: 420, left: 120, right: 195 },
       visuals: [],
       // FR-SD-3: the sounds the preview played, silenced ones left out.
       sounds: [
@@ -367,7 +367,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       styleMd: expect.any(String),
       agentOrder: expect.any(Array),
       brandKit: expect.objectContaining({ captionStyle: "pop" }),
-      zone: { top: 260, bottom: 420, left: 90, right: 150 },
+      zone: { top: 260, bottom: 420, left: 120, right: 195 },
       comment: null,
       credits: [],
     });

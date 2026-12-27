@@ -295,7 +295,9 @@ function HeadlineCaptions({
   const shown = headlineAt(words, ms, captionStyle("headline").maxWords);
   if (!shown) return null;
   const phrase = words.slice(shown.from, shown.to);
-  const inner = width - zone.left - zone.right;
+  // Above the platforms' buttons only the sides that an app cuts off matter:
+  // the headline starts inside them, as wide as ever.
+  const inner = CAPTION_ROOM;
   const fontSize = headlineFontSize(
     phrase.map((w) => w.text),
     inner,
@@ -308,7 +310,7 @@ function HeadlineCaptions({
       style={{
         justifyContent: "flex-start",
         alignItems: "flex-start",
-        padding: `${zone.top}px ${zone.right}px 0 ${zone.left}px`,
+        padding: `${zone.top}px ${width - zone.left - inner}px 0 ${zone.left}px`,
       }}
     >
       {label && (

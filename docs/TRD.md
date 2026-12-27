@@ -1217,7 +1217,8 @@ The same code runs on local files, without the Studio, as
 
 - Captions keep their place and size, and only a group too wide for the margins
   shrinks, at the same line breaks, down to 40 px (`caption-fit.ts`, by the real
-  widths of Inter's letters). A final keeps the zone in its own input.
+  widths of Inter's letters). Headline captions, above the buttons, only start
+  at the left margin. A final keeps the zone in its own input.
 - Length: 30–90 s. Scene duration defaults to 1.5–6 s; STYLE.md may tighten it.
 
 ### Reusing the pictures of a final (V12-51, FR-RD-2, FR-RD-4)
