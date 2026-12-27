@@ -1,0 +1,1187 @@
+import { randomUUID } from "node:crypto";
+import {
+  lateAfter,
+  PLATFORM_CAN,
+  PostingPlatform,
+  UPLOAD_LEASE_MS,
+  type EventType,
+  type PlatformProblem,
+  type PostingSettings,
+  type PostProblem,
+  type PostStoryLine,
+  type UploadClaim,
+  type UploadNews,
+} from "@media/schema";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { recordEvent, settlePostNews } from "../activity/events.js";
+import type { Db } from "../db/client.js";
+import {
+  account,
+  channel,
+  post,
+  postingRun,
+  settings,
+  video,
+} from "../db/schema.js";
+import {
+  nextMove,
+  PREPARE_MS,
+  wanted,
+  type Doing,
+  type SendingPost,
+} from "../domain/sending.js";
+import {
+  postNews,
+  type NotifyLog,
+  type Sender,
+} from "../notify/notifications.js";
+import type { Tx } from "../pipeline/steps.js";
+import { place } from "./accounts.js";
+import { outgoing, type Outgoing } from "./outgoing.js";
+import { lockHours, storyLine } from "./planning.js";
+import {
+  PlatformError,
+  timed,
+  type Platforms,
+  type PostLook,
+  type Started,
+  type Who,
+} from "./platform.js";
+import type { Vault } from "./vault.js";
+
+// The part that posts (PRD FR-PO-5 to FR-PO-7, FR-PO-10, ADR-M20). One step for
+// one post is always the same three:
+//
+// 1. `claim`: in one transaction it reads what is wanted now, decides with
+//    `nextMove`, and writes down the call it is about to make;
+// 2. `call`: the platform, with no lock and no transaction, and a time limit;
+// 3. `settle`: in another transaction, what came of it.
+//
+// A cut anywhere leaves the call written down, and the next run looks at the
+// platform before it does anything else. Locks: video, the channel's row of
+// `channel_posting`, post, then `settings`, shared: a Stop waits for a claim, or
+// the claim sees it.
+
+/** Every minute: a post goes out at most a minute after its hour. */
+export const SENDING_CRON = "* * * * *";
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+/** Longer than any call: after it, whoever claimed a post is gone. */
+const LEASE_MS = 2 * MINUTE;
+/** A run that slept between its claim and its call does not call: the owner may have changed everything. */
+const FRESH_MS = 10 * SECOND;
+/** A `publish` without an answer may still be at work there: only after this is "not online" believed. */
+const SETTLES_MS = 2 * MINUTE;
+/** Sent and refused this often, the Studio stops. */
+const MAX_TRIES = 2;
+/** A gap in the runs from which the Studio was away, and not only updated. */
+const AWAY_MS = 5 * MINUTE;
+/** How long the answer to a change of the owner waits for the platforms. */
+const ANSWER_MS = 8 * SECOND;
+const COVER_TRIES = 3;
+/** More steps than one post can need at one moment. */
+const STEPS = 12;
+
+type Row = typeof post.$inferSelect;
+interface Key {
+  videoId: string;
+  platform: PostingPlatform;
+}
+interface Claim extends Key {
+  key: string;
+  at: number;
+  call: Doing | "look";
+  row: Row;
+  wanted: boolean;
+  plannedAt: Date;
+  rules: PostingSettings;
+  out: Outgoing;
+  title: string;
+  account: { id: string; externalId: string; sealed: string };
+}
+type Answer =
+  | { type: "started"; started: Started }
+  | { type: "looked"; look: PostLook }
+  | { type: "cover"; upload: string }
+  | { type: "done" }
+  | { type: "problem"; problem: PlatformProblem; retryAt: Date | null }
+  | { type: "not_called" };
+type Change = Partial<typeof post.$inferInsert>;
+
+/** What the owner is told, besides the notification centre. */
+interface News {
+  type: Extract<
+    EventType,
+    "post_asked" | "post_failed" | "post_stuck" | "post_published"
+  >;
+  why?: "late" | "unsure";
+}
+interface Settled {
+  change: Change;
+  story: PostStoryLine[];
+  news: News[];
+}
+
+/** Links to the files of a post; `AssetService` in the Studio. */
+export interface FileLinks {
+  downloadUrl(id: string): Promise<{ url: string }>;
+}
+
+const SENDS = ["planned", "handed", "sending"] as const;
+const isSending = (row: Pick<Row, "state" | "postedAt">) =>
+  !row.postedAt && (SENDS as readonly string[]).includes(row.state);
+/** Nothing of it is on the platform. */
+const NOTHING: Change = {
+  remote: null,
+  remoteRef: null,
+  sealedUpload: null,
+  remoteAt: null,
+  remoteTexts: null,
+  lookedAt: null,
+  doing: null,
+  coverAssetId: null,
+  uploadKey: null,
+  uploadUntil: null,
+  uploadTries: 0,
+  stuckAt: null,
+};
+const uploadPlace = (k: Key) => `post/${k.videoId}/${k.platform}`;
+
+export interface SendingOptions {
+  db: Db;
+  vault: Vault;
+  platforms: Platforms;
+  files: FileLinks;
+  tell?: Sender | undefined;
+  studioUrl?: string;
+  log?: NotifyLog;
+  now?: () => number;
+  /** Runs it again when a platform needs a moment; without it, the next run does. */
+  later?: (ms: number, run: () => void) => void;
+}
+
+export class Sending {
+  private readonly now: () => number;
+  private readonly atWork = new Set<Promise<unknown>>();
+
+  constructor(private readonly o: SendingOptions) {
+    this.now = o.now ?? Date.now;
+  }
+
+  /** Where the owner can change or take back what this platform has. */
+  manage(platform: PostingPlatform, ref: string | null): string | null {
+    return (ref && this.o.platforms.parts[platform].early?.manage(ref)) || null;
+  }
+
+  /** One pass over every post: the job of each minute, and the first thing after a start. */
+  async run(): Promise<void> {
+    await this.seen();
+    const keys = await this.open();
+    await Promise.all(
+      PostingPlatform.options.map(async (platform) => {
+        let silent = 0;
+        for (const key of keys.filter((k) => k.platform === platform)) {
+          // The internet is away: one more long wait for each post helps nobody.
+          // What must not go out is first in the list.
+          if (silent >= 2) break;
+          silent = (await this.advance(key)) ? 0 : silent + 1;
+        }
+      }),
+    );
+    await this.forgetSilence();
+  }
+
+  /**
+   * After a change of the owner: does now what follows from it, and waits a
+   * moment for it. What takes longer goes on by itself.
+   */
+  async settle(which: { videoId?: string; channelId?: string }): Promise<void> {
+    const its = [
+      which.videoId ? eq(post.videoId, which.videoId) : undefined,
+      which.channelId
+        ? inArray(
+            post.videoId,
+            this.o.db
+              .select({ id: video.id })
+              .from(video)
+              .where(eq(video.channelId, which.channelId)),
+          )
+        : undefined,
+    ];
+    const work = (async () => {
+      // A wait was for the plan before the change.
+      await this.o.db
+        .update(post)
+        .set({ retryAt: null })
+        .where(and(...its, isNotNull(post.retryAt), isNull(post.postedAt)));
+      const keys = await this.open(and(...its));
+      await Promise.all(keys.map((k) => this.advance(k)));
+    })();
+    await this.withLimit(work);
+  }
+
+  /** Waits for the calls that are being made (shutdown, tests). A cut one is found by the next run. */
+  async drain(): Promise<void> {
+    await Promise.allSettled([...this.atWork]);
+  }
+
+  private async withLimit(work: Promise<unknown>): Promise<void> {
+    const safe = work.catch(() =>
+      this.o.log?.warn({}, "posting: a change is tried again in a minute"),
+    );
+    this.atWork.add(safe);
+    void safe.finally(() => this.atWork.delete(safe));
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      safe,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, ANSWER_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+
+  /** The posts with something to do or to watch; first those that must not go out. */
+  private async open(which?: SQL): Promise<Key[]> {
+    const rows = await this.o.db
+      .select({
+        videoId: post.videoId,
+        platform: post.platform,
+        state: post.state,
+        remote: post.remote,
+      })
+      .from(post)
+      .where(
+        and(
+          which,
+          inArray(post.platform, [...PostingPlatform.options]),
+          or(
+            and(inArray(post.state, [...SENDS]), isNull(post.postedAt)),
+            inArray(post.remote, ["film", "ready", "scheduled"]),
+            isNotNull(post.doing),
+            and(
+              eq(post.remote, "online"),
+              isNull(post.coverAssetId),
+              gt(post.postedAt, new Date(this.now() - HOUR)),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(post.plannedAt), asc(post.videoId));
+    const first = (r: (typeof rows)[number]) =>
+      r.remote !== null && !(SENDS as readonly string[]).includes(r.state);
+    return [...rows.filter(first), ...rows.filter((r) => !first(r))].map(
+      ({ videoId, platform }) => ({
+        videoId,
+        platform: platform as PostingPlatform,
+      }),
+    );
+  }
+
+  /** Every step this post can take now. False when its platform gave no answer. */
+  async advance(k: Key): Promise<boolean> {
+    let answered = true;
+    for (let i = 0; i < STEPS; i += 1) {
+      const claim = await this.claim(k);
+      if (claim === "done") return answered;
+      if (claim === "again") continue;
+      const answer = await this.call(claim);
+      answered = !(answer.type === "problem" && answer.problem === "no_answer");
+      if (answer.type !== "not_called") await this.hear(k.platform, answered);
+      await this.write(claim, answer);
+    }
+    return answered;
+  }
+
+  // 1. What is wanted, and the call that follows from it.
+
+  private async claim(k: Key): Promise<Claim | "again" | "done"> {
+    const told: { title: string; news: News }[] = [];
+    const result = await this.o.db.transaction(async (tx) => {
+      const [v] = await tx
+        .select({
+          title: video.title,
+          status: video.status,
+          channelId: video.channelId,
+        })
+        .from(video)
+        .where(eq(video.id, k.videoId))
+        .for("update");
+      if (!v) return "done" as const;
+      const rules = await lockHours(tx, v.channelId);
+      const which = and(
+        eq(post.videoId, k.videoId),
+        eq(post.platform, k.platform),
+      );
+      const [row] = await tx.select().from(post).where(which).for("update");
+      const now = this.now();
+      if (!row || (row.busyUntil && row.busyUntil.getTime() > now))
+        return "done" as const;
+      await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
+      const [s] = await tx
+        .select({ stopped: settings.postingStopped })
+        .from(settings)
+        .for("share");
+      const [c] = await tx
+        .select({ archivedAt: channel.archivedAt, sample: channel.sample })
+        .from(channel)
+        .where(eq(channel.id, v.channelId));
+      const [a] = await tx
+        .select()
+        .from(account)
+        .where(
+          and(
+            eq(account.channelId, v.channelId),
+            eq(account.platform, k.platform),
+          ),
+        );
+      const out = await outgoing(tx, k.videoId, k.platform, rules.aiLabel);
+      const facts = this.facts(row, out, {
+        alive: v.status === "done" && !c!.archivedAt && !c!.sample,
+        clear:
+          a?.state === "connected" &&
+          (!a.closingAt || a.closingAt.getTime() < now - LEASE_MS) &&
+          !out.bad,
+      });
+      const all = { ...rules, stopped: s!.stopped };
+      const move = nextMove(facts, all, now);
+      const save = (change: Change, story: PostStoryLine[] = []) =>
+        tx
+          .update(post)
+          .set({ ...change, story: [...row.story, ...story] })
+          .where(which);
+      const tell = async (news: News) => {
+        await this.record(tx, k, news);
+        told.push({ title: v.title, news });
+      };
+      const back = row.state === "sending" ? { state: "planned" as const } : {};
+
+      if (move.type === "none") return "done" as const;
+      if (move.type === "forget") {
+        await save({ ...NOTHING, ...back });
+        return "again" as const;
+      }
+      if (move.type === "ask") {
+        await save(
+          { state: "ask", problem: "late", approvedAt: null, doing: null },
+          [line("asked", now)],
+        );
+        await tell({ type: "post_asked", why: "late" });
+        return "again" as const;
+      }
+      // Without an account there is nobody to ask: it is told, and tried on.
+      if (!a) return "done" as const;
+      if (move.call === "start" && !out.film) {
+        await save({ ...NOTHING, state: "failed", problem: "no_film" }, [
+          line("gave_up", now),
+        ]);
+        await tell({ type: "post_failed" });
+        return "done" as const;
+      }
+      const key = randomUUID();
+      const near = now >= row.plannedAt.getTime() - PREPARE_MS;
+      await save({
+        busyKey: key,
+        busyUntil: new Date(now + LEASE_MS),
+        ...(move.call !== "look" && {
+          doing: move.call,
+          calledAt: new Date(now),
+        }),
+        ...((move.call === "publish" || (move.call === "start" && near)) && {
+          state: "sending",
+        }),
+      });
+      return {
+        ...k,
+        key,
+        at: now,
+        call: move.call,
+        row,
+        wanted: wanted(facts, all),
+        plannedAt: row.plannedAt,
+        rules,
+        out,
+        title: v.title,
+        account: { id: a.id, externalId: a.externalId, sealed: a.sealed },
+      } satisfies Claim;
+    });
+    for (const { title, news } of told) await this.message(k, title, news);
+    return result;
+  }
+
+  private facts(
+    row: Row,
+    out: Outgoing,
+    more: Pick<SendingPost, "alive" | "clear">,
+  ): SendingPost {
+    const can = PLATFORM_CAN[row.platform as PostingPlatform];
+    return {
+      state: row.state,
+      posted: row.postedAt !== null,
+      plannedAt: row.plannedAt.getTime(),
+      approved: row.approvedAt !== null,
+      problem: row.problem,
+      early: can.early,
+      remote: row.remote,
+      remoteAt: row.remoteAt?.getTime() ?? null,
+      sameTexts: row.remoteTexts?.slice(1) === out.hash.slice(1),
+      sameLabel: row.remoteTexts?.[0] === out.hash[0],
+      doing: row.doing,
+      lookedAt: row.lookedAt?.getTime() ?? null,
+      retryAt: row.retryAt?.getTime() ?? null,
+      coverDue:
+        can.cover === "upload" &&
+        out.cover !== null &&
+        row.coverAssetId !== out.cover.id &&
+        (row.remote !== "online" ||
+          (row.postedAt?.getTime() ?? 0) > this.now() - HOUR),
+      ...more,
+    };
+  }
+
+  // 2. The platform. No transaction, no lock.
+
+  private async call(c: Claim): Promise<Answer> {
+    const part = this.o.platforms.parts[c.platform];
+    try {
+      const who: Who = {
+        externalId: c.account.externalId,
+        secret: this.o.vault.open(c.account.sealed, place(c.account.id)),
+      };
+      const link = async (id: string) =>
+        (await this.o.files.downloadUrl(id)).url;
+      const item =
+        c.call === "start"
+          ? {
+              film: {
+                url:
+                  part.can.film === "link" ? await link(c.out.film!.id) : null,
+                bytes: c.out.film!.bytes,
+              },
+              coverUrl:
+                part.can.cover === "link" && c.out.cover
+                  ? await link(c.out.cover.id)
+                  : null,
+              texts: c.out.texts,
+              aiLabel: c.rules.aiLabel,
+              publishAt: null,
+            }
+          : undefined;
+      // The Mac slept since the claim, or the database was slow.
+      if (this.now() - c.at > FRESH_MS) return { type: "not_called" };
+      const ref = c.row.remoteRef!;
+      const ask = <T>(work: (who: Who) => Promise<T>) =>
+        timed(c.platform, who, work);
+      switch (c.call) {
+        case "start":
+          return {
+            type: "started",
+            started: await ask((w) => part.start(w, item!)),
+          };
+        case "look": {
+          if (!c.row.remoteRef && !c.row.sealedUpload)
+            return { type: "looked", look: { state: "gone" } };
+          const its: Started = c.row.remoteRef
+            ? { ref: c.row.remoteRef, upload: null }
+            : {
+                ref: null,
+                upload: this.o.vault.open(c.row.sealedUpload!, uploadPlace(c)),
+              };
+          return { type: "looked", look: await ask((w) => part.look(w, its)) };
+        }
+        case "publish":
+          await ask((w) => part.publish(w, ref));
+          return { type: "done" };
+        case "schedule":
+          await ask((w) =>
+            part.early!.change(w, ref, {
+              publishAt: c.plannedAt,
+              texts: c.out.texts,
+            }),
+          );
+          return { type: "done" };
+        case "take_back":
+          await ask((w) => part.early!.takeBack(w, ref));
+          return { type: "done" };
+        case "cover": {
+          const { bytes, mime } = c.out.cover!;
+          return {
+            type: "cover",
+            upload: await ask((w) => part.cover!(w, ref, { bytes, mime })),
+          };
+        }
+      }
+    } catch (error) {
+      if (error instanceof PlatformError)
+        return {
+          type: "problem",
+          problem: error.problem,
+          retryAt: error.retryAt,
+        };
+      // Before the call: a key that is another one, or a file that has gone.
+      if (error instanceof Error && error.name === "SealError")
+        return { type: "problem", problem: "sign_in", retryAt: null };
+      return { type: "not_called" };
+    }
+  }
+
+  // 3. What came of it.
+
+  private async write(c: Claim, answer: Answer): Promise<void> {
+    if (
+      answer.type === "problem" &&
+      (answer.problem === "sign_in" || answer.problem === "account_refused")
+    )
+      // Not over a sign-in that came meanwhile.
+      await this.o.db
+        .update(account)
+        .set({
+          state: answer.problem === "sign_in" ? "sign_in" : "refused",
+          checkedAt: new Date(this.now()),
+        })
+        .where(
+          and(
+            eq(account.id, c.account.id),
+            eq(account.sealed, c.account.sealed),
+          ),
+        );
+    let news: News[] = [];
+    const saved = await this.o.db.transaction(async (tx) => {
+      await tx
+        .select({ id: video.id })
+        .from(video)
+        .where(eq(video.id, c.videoId))
+        .for("update");
+      const which = and(
+        eq(post.videoId, c.videoId),
+        eq(post.platform, c.platform),
+      );
+      const [row] = await tx.select().from(post).where(which).for("update");
+      // Another run has taken over: it looks for itself.
+      if (row?.busyKey !== c.key) return undefined;
+      const settled = this.after(c, row, answer);
+      await tx
+        .update(post)
+        .set({
+          busyKey: null,
+          busyUntil: null,
+          ...settled.change,
+          story: [...row.story, ...settled.story],
+        })
+        .where(which);
+      for (const n of settled.news) await this.record(tx, c, n);
+      await settlePostNews(tx, c.videoId);
+      news = settled.news;
+      return settled.change;
+    });
+    if (!saved) return;
+    // Development only: the film arrives without a worker.
+    if (answer.type === "started" && answer.started.upload)
+      this.o.platforms.receive?.(answer.started.upload);
+    if (answer.type === "cover" && this.o.platforms.receive) {
+      this.o.platforms.receive(answer.upload);
+      await this.coverSent(c);
+    }
+    for (const n of news) await this.message(c, c.title, n);
+    const wait = saved.retryAt && saved.retryAt.getTime() - this.now();
+    if (wait && wait < MINUTE)
+      this.o.later?.(Math.max(wait, SECOND), () => {
+        void this.withLimit(this.advance(c));
+      });
+  }
+
+  /** The new state of the row, which the owner may have changed during the call. */
+  private after(c: Claim, row: Row, answer: Answer): Settled {
+    const now = this.now();
+    const its: Settled = { change: {}, story: [], news: [] };
+    const set = (change: Change) => Object.assign(its.change, change);
+    const say = (
+      what: PostStoryLine["what"],
+      more: Partial<PostStoryLine> = {},
+    ) => its.story.push({ ...line(what, now), ...more });
+    const wait = (ms: number) => set({ retryAt: new Date(now + ms) });
+    /** Only while the Studio still sends it: a Stop during the call stays. */
+    const state = (to: Row["state"]) => {
+      if (isSending(row)) set({ state: to });
+    };
+    const stuck = () => {
+      // Told already, or the owner has said that this post is out.
+      if (row.stuckAt || (row.postedAt && row.remote !== "scheduled")) return;
+      set({ stuckAt: new Date(now) });
+      say("stuck");
+      its.news.push({ type: "post_stuck" });
+    };
+    const unsure = () => {
+      if (!isSending(row)) return stuck();
+      set({ state: "ask", problem: "unsure", approvedAt: null });
+      say("asked");
+      its.news.push({ type: "post_asked", why: "unsure" });
+    };
+    const fail = (problem: PostProblem) => {
+      if (!isSending(row)) return;
+      set({ state: "failed", problem });
+      say("gave_up");
+      its.news.push({ type: "post_failed" });
+    };
+    /** Refused before anybody could see it: once more from the start, then no more. */
+    const refused = (problem: PlatformProblem) => {
+      say("refused", { problem });
+      set({ ...NOTHING, tries: row.tries + 1 });
+      state("planned");
+      if (row.tries + 1 >= MAX_TRIES) fail(problem);
+      else wait(MINUTE);
+    };
+    /** It may be online, or may come online by itself. */
+    const exposed =
+      row.remote === "scheduled" ||
+      c.call === "publish" ||
+      c.call === "schedule" ||
+      row.doing === "publish" ||
+      row.doing === "schedule";
+    /** Whether the owner waits for a change there: a Stop, another hour, another text. */
+    const owed =
+      row.remote === "scheduled" &&
+      (!c.wanted ||
+        !isSending(row) ||
+        ["schedule", "take_back"].includes(row.doing ?? ""));
+    const failedOnce = () => {
+      set({ tries: row.tries + 1 });
+      if (owed && row.tries + 1 >= MAX_TRIES) stuck();
+    };
+    const undone = () => {
+      // A look that was not made leaves what it looks for unknown.
+      if (c.call === "look") return;
+      set({ doing: null });
+      state(row.remote === "scheduled" ? "handed" : "planned");
+    };
+
+    switch (answer.type) {
+      case "not_called":
+        undone();
+        wait(5 * SECOND);
+        break;
+      case "started": {
+        const { ref, upload } = answer.started;
+        set({
+          ...NOTHING,
+          remote: "film",
+          remoteRef: ref,
+          sealedUpload: upload && this.o.vault.seal(upload, uploadPlace(c)),
+          remoteTexts: c.out.hash,
+          retryAt: null,
+        });
+        say("sent");
+        break;
+      }
+      case "cover":
+        set({
+          doing: null,
+          sealedUpload: this.o.vault.seal(answer.upload, uploadPlace(c)),
+          coverAssetId: c.out.cover!.id,
+          uploadKey: null,
+          uploadUntil: null,
+          uploadTries: 0,
+        });
+        break;
+      case "done":
+        if (c.call === "schedule") {
+          say(row.remote === "scheduled" ? "changed" : "handed", {
+            hour: c.plannedAt.toISOString(),
+          });
+          set({
+            doing: null,
+            remote: "scheduled",
+            remoteAt: c.plannedAt,
+            remoteTexts: c.out.hash,
+            lookedAt: null,
+            retryAt: null,
+            stuckAt: null,
+            problem: null,
+            tries: 0,
+          });
+          state("handed");
+        } else if (c.call === "take_back") {
+          this.takenBack(row, set, say, state);
+        }
+        // After `publish` it looks at once: `doing` stays until it is seen.
+        else set({ retryAt: null });
+        break;
+      case "looked": {
+        set({ lookedAt: new Date(now), retryAt: null });
+        this.looked(c, row, answer.look, now, {
+          set,
+          say,
+          wait,
+          state,
+          stuck,
+          unsure,
+          fail,
+          refused,
+          failedOnce,
+          exposed,
+          owed,
+        });
+        if (answer.look.state === "online") {
+          its.news.push({ type: "post_published" });
+          // It was faster than the Stop.
+          if (!row.postedAt && row.state === "stopped")
+            its.news.push({ type: "post_stuck" });
+        }
+        break;
+      }
+      case "problem": {
+        const { problem } = answer;
+        const known = !["no_answer", ...REFUSALS].includes(problem);
+        if (problem === "no_answer" && row.story.at(-1)?.what !== "no_answer")
+          say("no_answer");
+        if (c.call === "look") {
+          // Who does not answer now is asked again; after the limit, the owner is.
+          wait(MINUTE);
+          if (owed) failedOnce();
+          else if (
+            exposed &&
+            row.problem !== "unsure" &&
+            now > lateAfter(row.plannedAt.getTime(), c.rules.lateHours)
+          ) {
+            unsure();
+            set({ doing: row.doing ?? "publish" });
+          }
+        } else if (known) {
+          // It said why not, so nothing was done.
+          undone();
+          set({
+            retryAt:
+              c.call !== "take_back" && answer.retryAt
+                ? answer.retryAt
+                : new Date(now + (problem === "limit" ? 15 : 1) * MINUTE),
+          });
+          if (c.call === "take_back") wait(MINUTE);
+          if (owed || (c.call === "take_back" && row.remote === "scheduled"))
+            stuck();
+        } else if (c.call === "start") {
+          undone();
+          if (problem === "no_answer") wait(MINUTE);
+          else refused(problem);
+        } else if (c.call === "cover") {
+          set({ doing: null });
+          if (problem === "no_answer") wait(MINUTE);
+          else {
+            set({ coverAssetId: c.out.cover!.id });
+            say("cover_failed");
+          }
+        } else {
+          // Done or not: `doing` stays, and the next step looks, at once.
+          set({ retryAt: null, tries: row.tries + 1 });
+          if (problem !== "no_answer") {
+            say("refused", { problem });
+            set({ problem });
+          }
+        }
+      }
+    }
+    return its;
+  }
+
+  private takenBack(
+    row: Row,
+    set: (c: Change) => void,
+    say: Say,
+    state: (to: Row["state"]) => void,
+  ): void {
+    if (row.remote === "scheduled") say("taken_back");
+    set({ ...NOTHING, retryAt: null, tries: 0 });
+    if (row.state !== "ask") set({ problem: null });
+    state("planned");
+  }
+
+  private looked(c: Claim, row: Row, look: PostLook, now: number, h: Hands) {
+    const { set, say, wait, state } = h;
+    const doing = row.doing;
+    const again = doing === "publish" || doing === "schedule";
+    switch (look.state) {
+      case "online":
+        set({
+          remote: "online",
+          remoteRef: look.ref,
+          // With an id it is the address for its cover, which can still come.
+          sealedUpload: row.remoteRef ? row.sealedUpload : null,
+          remoteAt: null,
+          doing: null,
+          state: "handed",
+          problem: null,
+          stuckAt: null,
+          tries: 0,
+          postedAt: row.postedAt ?? new Date(now),
+          link: row.link ?? look.link,
+        });
+        say("online");
+        return;
+      case "waiting":
+        // Nobody wants it: an address that nobody uses any more leaves nothing.
+        if (!c.wanted && !h.exposed) {
+          set(NOTHING);
+          state("planned");
+        } else
+          wait(
+            now - (row.calledAt?.getTime() ?? 0) < 5 * MINUTE
+              ? 10 * SECOND
+              : MINUTE,
+          );
+        return;
+      case "ready":
+      case "scheduled": {
+        const there = {
+          remote: look.state,
+          remoteRef: look.ref,
+          sealedUpload: row.remoteRef ? row.sealedUpload : null,
+          ...(look.state === "ready" && { remoteAt: null }),
+        } satisfies Change;
+        if (doing === "publish") {
+          const called = row.calledAt?.getTime() ?? 0;
+          if (now - called < SETTLES_MS) {
+            set({ retryAt: new Date(called + SETTLES_MS) });
+            return;
+          }
+          say("not_online");
+          set({ ...there, doing: null });
+          // The owner was asked, and now it can be told: they still decide.
+          if (row.state === "ask") return;
+          if (row.problem === "unsure") set({ problem: null });
+          state(look.state === "scheduled" ? "handed" : "planned");
+          if (row.tries >= MAX_TRIES)
+            h.fail(refusalOf(row.problem) ?? "refused");
+          return;
+        }
+        set({ ...there, doing: null });
+        if (doing === "schedule") {
+          // Whether it has the new hour and the new texts is not told: again.
+          set({ remoteTexts: look.state === "ready" ? row.remoteTexts : null });
+          wait(MINUTE);
+          if (row.tries >= MAX_TRIES) {
+            if (look.state === "ready")
+              h.fail(refusalOf(row.problem) ?? "refused");
+            else h.stuck();
+          }
+        } else if (doing === "take_back") {
+          wait(MINUTE);
+          if (look.state === "scheduled") h.stuck();
+        } else if (look.state === "scheduled" && row.plannedAt.getTime() <= now)
+          wait(20 * SECOND);
+        return;
+      }
+      case "refused":
+        h.refused(look.problem);
+        return;
+      case "gone":
+        if (doing === "take_back" || (!c.wanted && !again)) {
+          this.takenBack(row, set, say, state);
+          return;
+        }
+        if (!isSending(row)) {
+          // The owner stopped it, or is asked already: it is not there.
+          this.takenBack(row, set, say, state);
+          return;
+        }
+        if (h.exposed) {
+          // It had an hour, or was being published: it may have been online.
+          h.unsure();
+          set(NOTHING);
+          return;
+        }
+        set({ ...NOTHING, tries: row.tries + 1 });
+        state("planned");
+        if (row.tries + 1 >= MAX_TRIES) h.fail("refused");
+        else wait(MINUTE);
+        return;
+      case "unknown":
+        if (h.owed) {
+          h.failedOnce();
+          wait(MINUTE);
+        } else if (h.exposed) {
+          if (row.problem !== "unsure") h.unsure();
+          set({ doing: doing ?? "publish" });
+          // It looks on, quietly: once it is seen online, nobody needs to decide.
+          wait(
+            now > row.plannedAt.getTime() + 48 * HOUR ? 6 * HOUR : 15 * MINUTE,
+          );
+        } else wait(MINUTE);
+    }
+  }
+
+  // What the owner hears.
+
+  private record(tx: Tx, k: Key, { type, why }: News): Promise<void> {
+    return recordEvent(tx, {
+      type,
+      actor: "system",
+      videoId: k.videoId,
+      data: {
+        platforms: [k.platform],
+        ...(why && { why }),
+        ...(type === "post_published" && { on: true }),
+      },
+    });
+  }
+
+  private async message(k: Key, title: string, news: News): Promise<void> {
+    if (!this.o.tell || news.type === "post_published") return;
+    const [s] = await this.o.db
+      .select({ on: settings.postReminders })
+      .from(settings);
+    if (s && !s.on) return;
+    const [row] = await this.o.db
+      .select({ ref: post.remoteRef })
+      .from(post)
+      .where(and(eq(post.videoId, k.videoId), eq(post.platform, k.platform)));
+    const ok = await this.o.tell(
+      postNews(
+        {
+          ...k,
+          title,
+          type: news.type,
+          why: news.why,
+          link: this.manage(k.platform, row?.ref ?? null),
+        },
+        this.o.studioUrl ?? "",
+      ),
+    );
+    if (!ok)
+      this.o.log?.warn(
+        { event: news.type, videoId: k.videoId },
+        "telegram notification not sent",
+      );
+  }
+
+  // Whether the Studio was away, and who does not answer.
+
+  private async seen(): Promise<void> {
+    const now = new Date(this.now());
+    const missed = await this.o.db.transaction(async (tx) => {
+      const [before] = await tx.select().from(postingRun).for("update");
+      if (!before) {
+        await tx
+          .insert(postingRun)
+          .values({ id: 1, seenAt: now })
+          .onConflictDoNothing();
+        return [];
+      }
+      const away = now.getTime() - before.seenAt.getTime() > AWAY_MS;
+      // Never back: the clock of the Mac can be set.
+      if (now <= before.seenAt) return [];
+      const missed = away
+        ? await tx
+            .select({ videoId: post.videoId, platform: post.platform })
+            .from(post)
+            .where(
+              and(
+                inArray(post.state, [...SENDS]),
+                isNull(post.postedAt),
+                gt(post.plannedAt, before.seenAt),
+                lte(post.plannedAt, now),
+              ),
+            )
+        : [];
+      await tx.update(postingRun).set({
+        seenAt: now,
+        ...(missed.length > 0 && { awayFrom: before.seenAt, awayTo: now }),
+      });
+      return missed;
+    });
+    const said = JSON.stringify([line("missed", now.getTime())]);
+    for (const k of missed)
+      await this.o.db
+        .update(post)
+        .set({ story: sql`${post.story} || ${said}::jsonb` })
+        .where(
+          and(
+            eq(post.videoId, k.videoId),
+            eq(post.platform, k.platform),
+            isNull(post.remote),
+          ),
+        );
+  }
+  /** Since when a platform gives no answer; an answer ends it. */
+  private async hear(p: PostingPlatform, answered: boolean): Promise<void> {
+    const since = new Date(this.now()).toISOString();
+    await this.o.db
+      .update(postingRun)
+      .set({
+        silent: answered
+          ? sql`${postingRun.silent} - ${p}::text`
+          : sql`${postingRun.silent} || jsonb_build_object(${p}::text, ${since}::text)`,
+      })
+      .where(
+        answered
+          ? sql`${postingRun.silent} ? ${p}`
+          : sql`not (${postingRun.silent} ? ${p})`,
+      );
+  }
+
+  /** Nobody asks it anything any more: whether it answers now is not known. */
+  private async forgetSilence(): Promise<void> {
+    await this.o.db
+      .update(postingRun)
+      .set({ silent: {} })
+      .where(
+        sql`${postingRun.silent} <> '{}'::jsonb and not exists (
+        select 1 from ${post} where ${postingRun.silent} ? ${post.platform}
+          and (${post.doing} is not null or (${post.retryAt} is not null and ${post.postedAt} is null)))`,
+      );
+  }
+
+  // The bytes a worker sends (TC-6, ADR-M20).
+
+  /** A film or a cover that waits for a worker. The address and the link are secrets. */
+  async upload(): Promise<UploadClaim | undefined> {
+    const now = new Date(this.now());
+    const id = randomUUID();
+    const found = await this.o.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(post)
+        .where(
+          and(
+            isNotNull(post.sealedUpload),
+            or(isNull(post.uploadUntil), lt(post.uploadUntil, now)),
+          ),
+        )
+        .orderBy(asc(post.plannedAt), asc(post.videoId))
+        .limit(1)
+        .for("update", { skipLocked: true });
+      if (!row) return undefined;
+      const k = row as Row & Key;
+      const out = await outgoing(tx, k.videoId, k.platform, true);
+      const file = row.remoteRef
+        ? out.cover
+        : out.film && { ...out.film, mime: "video/mp4" };
+      await tx
+        .update(post)
+        .set({
+          uploadKey: id,
+          uploadUntil: new Date(now.getTime() + UPLOAD_LEASE_MS),
+        })
+        .where(and(eq(post.videoId, k.videoId), eq(post.platform, k.platform)));
+      return (
+        file && {
+          file,
+          to: this.o.vault.open(row.sealedUpload!, uploadPlace(k)),
+        }
+      );
+    });
+    if (!found) return undefined;
+    const { file, to } = found;
+    return {
+      id,
+      from: (await this.o.files.downloadUrl(file.id)).url,
+      bytes: file.bytes,
+      mime: file.mime,
+      to,
+    };
+  }
+
+  /** What the worker says about it. False: nobody wants it any more, so it stops. */
+  async uploadNews(id: string, { state }: UploadNews): Promise<boolean> {
+    const now = this.now();
+    const [row] = await this.o.db
+      .select()
+      .from(post)
+      .where(and(eq(post.uploadKey, id), isNotNull(post.sealedUpload)));
+    if (!row) return false;
+    const k = row as Row & Key;
+    const cover = row.remoteRef !== null;
+    if (state === "sent" && cover) return this.coverSent(k, id);
+    const tries = row.uploadTries + 1;
+    const givenUp = state === "failed" && cover && tries >= COVER_TRIES;
+    const [saved] = await this.o.db
+      .update(post)
+      .set({
+        ...(state === "sending" && {
+          uploadUntil: new Date(now + UPLOAD_LEASE_MS),
+        }),
+        // Not handed out again before the platform was asked for it.
+        ...(state === "sent" && {
+          uploadUntil: new Date(now + 10 * MINUTE),
+          retryAt: null,
+        }),
+        ...(state === "failed" && {
+          uploadUntil: new Date(now + Math.min(tries, 10) * MINUTE),
+          uploadTries: tries,
+          retryAt: null,
+        }),
+        ...(givenUp && {
+          sealedUpload: null,
+          story: [...row.story, line("cover_failed", now)],
+        }),
+      })
+      .where(and(eq(post.uploadKey, id), isNotNull(post.sealedUpload)))
+      .returning({ id: post.videoId });
+    if (saved && state !== "sending" && !cover)
+      await this.withLimit(this.advance(k));
+    return saved !== undefined;
+  }
+
+  private async coverSent(k: Key, id?: string): Promise<boolean> {
+    const said = JSON.stringify([line("cover_sent", this.now())]);
+    const done = await this.o.db
+      .update(post)
+      .set({
+        sealedUpload: null,
+        story: sql`${post.story} || ${said}::jsonb`,
+      })
+      .where(
+        and(
+          eq(post.videoId, k.videoId),
+          eq(post.platform, k.platform),
+          isNotNull(post.sealedUpload),
+          isNotNull(post.remoteRef),
+          id ? eq(post.uploadKey, id) : undefined,
+        ),
+      )
+      .returning({ id: post.videoId });
+    return done.length > 0;
+  }
+}
+
+type Say = (what: PostStoryLine["what"], more?: Partial<PostStoryLine>) => void;
+/** What `after` does with the row, for the answers to a look. */
+interface Hands {
+  set: (c: Change) => void;
+  say: Say;
+  wait: (ms: number) => void;
+  state: (to: Row["state"]) => void;
+  stuck: () => void;
+  unsure: () => void;
+  fail: (problem: PostProblem) => void;
+  refused: (problem: PlatformProblem) => void;
+  failedOnce: () => void;
+  exposed: boolean;
+  owed: boolean;
+}
+
+const REFUSALS: readonly PlatformProblem[] = [
+  "film_refused",
+  "text_refused",
+  "refused",
+];
+const refusalOf = (p: PostProblem | null): PostProblem | undefined =>
+  REFUSALS.find((r) => r === p);
+
+const line = (what: PostStoryLine["what"], now: number): PostStoryLine => ({
+  ...storyLine(what),
+  at: new Date(now).toISOString(),
+});

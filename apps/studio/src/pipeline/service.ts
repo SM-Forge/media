@@ -979,7 +979,7 @@ const accountsOf = async (tx: Tx, channelId: string) =>
       .where(eq(account.channelId, channelId))
   ).map((a) => a.platform);
 
-/** What a platform is getting, or has with an hour of its own, no longer follows a text saved here. */
+/** What is being published now no longer follows a text saved here. Before that, the platform gets the new one (FR-PO-5). */
 async function notOnItsWay(
   tx: Tx,
   videoId: string,
@@ -992,7 +992,7 @@ async function notOnItsWay(
       and(
         eq(post.videoId, videoId),
         isNull(post.postedAt),
-        inArray(post.state, ["sending", "handed"]),
+        eq(post.state, "sending"),
       ),
     );
   const [on] = going.filter((p) => posts[p.platform]);

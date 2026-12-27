@@ -9,7 +9,7 @@ import { notInSample } from "../samples/guard.js";
 import type { Access, NewAccount, Who } from "./platform.js";
 import type { Vault } from "./vault.js";
 
-const place = (accountId: string) => `account/${accountId}`;
+export const place = (accountId: string) => `account/${accountId}`;
 
 /**
  * The accounts of the channels (FR-PO-1, FR-PO-2). The only code that seals
@@ -65,6 +65,7 @@ export class Accounts {
         sealed: vault.seal(given.secret, place(id)),
         endsAt: given.endsAt,
         state: "connected" as const,
+        closingAt: null,
         connectedAt: now,
         checkedAt: now,
       };
@@ -78,24 +79,35 @@ export class Accounts {
 
   /** In whose name to call the platform. Only for the call: never stored, logged or answered. */
   async who(id: string): Promise<Who> {
-    const vault = this.key();
+    this.key();
     const [a] = await this.db.select().from(account).where(eq(account.id, id));
     if (!a) throw new NotFoundError(`unknown account ${id}`);
+    return this.open(a);
+  }
+
+  open(
+    a: Pick<typeof account.$inferSelect, "id" | "externalId" | "sealed">,
+  ): Who {
     return {
       externalId: a.externalId,
-      secret: vault.open(a.sealed, place(id)),
+      secret: this.key().open(a.sealed, place(a.id)),
+    };
+  }
+
+  /** What to store of a new access. */
+  sealed(id: string, access: Access) {
+    return {
+      sealed: this.key().seal(access.secret, place(id)),
+      endsAt: access.endsAt,
+      state: "connected" as const,
+      checkedAt: new Date(),
     };
   }
 
   async renewed(id: string, access: Access): Promise<void> {
     await this.db
       .update(account)
-      .set({
-        sealed: this.key().seal(access.secret, place(id)),
-        endsAt: access.endsAt,
-        state: "connected",
-        checkedAt: new Date(),
-      })
+      .set(this.sealed(id, access))
       .where(eq(account.id, id));
   }
 

@@ -1,7 +1,8 @@
-import type {
-  ChannelDelete,
-  ChannelDeletionPlan,
-  VoiceConfig,
+import {
+  PLATFORM_LABELS,
+  type ChannelDelete,
+  type ChannelDeletionPlan,
+  type VoiceConfig,
 } from "@media/schema";
 import {
   and,
@@ -40,6 +41,7 @@ import {
   NotFoundError,
   RejectedError,
 } from "../errors.js";
+import type { Sending } from "../posting/sending.js";
 import type { JobService } from "../jobs/service.js";
 import type { Tx } from "../pipeline/steps.js";
 import { notInSample } from "../samples/guard.js";
@@ -83,6 +85,7 @@ export class ChannelDeletion {
     private readonly jobs?: JobService,
     private readonly videos?: VideoService,
     private readonly assets?: AssetService,
+    private readonly sending?: Sending,
   ) {}
 
   /** What a deletion takes with it, for the owner to agree to. Changes nothing. */
@@ -155,7 +158,9 @@ export class ChannelDeletion {
       throw new ConflictError(
         `Another channel uses ${shared.map((v) => v.name).join(", ")}, so it cannot be deleted.`,
       );
+    const asked = new Date();
     await this.mark(id, name);
+    await this.takeBack(id, asked);
     await this.stop(id);
     for (;;) {
       const ids = await this.db
@@ -168,6 +173,68 @@ export class ChannelDeletion {
       await this.removeVideos(ids.map((v) => v.id));
     }
     await this.finish(id, { voiceIds });
+  }
+
+  /**
+   * What a platform would still publish by itself comes back first (FR-PO-5):
+   * with the channel goes all that could do it. If it does not, the owner is
+   * told where to delete it there; asked once more after that, they have.
+   */
+  private async takeBack(id: string, asked: Date): Promise<void> {
+    const there = () =>
+      this.db
+        .select({
+          title: video.title,
+          platform: post.platform,
+          ref: post.remoteRef,
+          stuckAt: post.stuckAt,
+        })
+        .from(post)
+        .innerJoin(video, eq(video.id, post.videoId))
+        .where(
+          and(
+            eq(video.channelId, id),
+            or(
+              eq(post.remote, "scheduled"),
+              inArray(post.doing, ["publish", "schedule"]),
+            ),
+          ),
+        );
+    if ((await there()).length === 0) return;
+    await this.sending?.settle({ channelId: id });
+    const left = (await there()).filter((p) => !p.stuckAt || p.stuckAt > asked);
+    if (left.length === 0) return;
+    // Now the owner knows: the next time, it is their decision.
+    await this.db
+      .update(post)
+      .set({ stuckAt: new Date() })
+      .where(
+        and(
+          isNull(post.stuckAt),
+          isNull(post.postedAt),
+          inArray(
+            post.videoId,
+            this.db
+              .select({ id: video.id })
+              .from(video)
+              .where(eq(video.channelId, id)),
+          ),
+          or(
+            eq(post.remote, "scheduled"),
+            inArray(post.doing, ["publish", "schedule"]),
+          ),
+        ),
+      );
+    const names = left
+      .map((p) => {
+        const link =
+          p.platform !== "tiktok" && this.sending?.manage(p.platform, p.ref);
+        return `“${p.title}” on ${PLATFORM_LABELS[p.platform]}${link ? ` (${link})` : ""}`;
+      })
+      .join(", ");
+    throw new ConflictError(
+      `Nothing was deleted yet: ${names} may still go online by itself. Delete it there, then delete the channel again.`,
+    );
   }
 
   private async known(id: string) {

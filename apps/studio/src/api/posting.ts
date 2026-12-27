@@ -5,7 +5,12 @@ import type { PostingService } from "../posting/service.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-const Stop = z.strictObject({ stopped: z.boolean() });
+const Change = z.union([
+  z.strictObject({ stopped: z.boolean() }),
+  /** The owner has read that the Studio was away. */
+  z.strictObject({ seen: z.literal(true) }),
+  z.strictObject({ tryNow: z.literal(true) }),
+]);
 
 /** When the channels post, a channel's pause and the Stop for all (FR-PO-3 to FR-PO-5). Every change answers with the whole. */
 export function registerPostingRoutes(
@@ -14,9 +19,11 @@ export function registerPostingRoutes(
 ): void {
   const posting = () => need(service, "the database");
   app.get("/api/posting", () => posting().overview());
-  app.put("/api/posting", (request) =>
-    posting().stop(parse(Stop, request.body, "invalid change").stopped),
-  );
+  app.put("/api/posting", (request) => {
+    const change = parse(Change, request.body, "invalid change");
+    if ("stopped" in change) return posting().stop(change.stopped);
+    return "seen" in change ? posting().back() : posting().tryNow();
+  });
   app.put<{ Params: { id: string } }>(
     "/api/channels/:id/posting",
     { preHandler: uuidParam },

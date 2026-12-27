@@ -10,6 +10,7 @@ import type { AvatarService } from "../channels/avatars.js";
 import type { ChannelDeletion } from "../channels/delete.js";
 import type { ChannelService } from "../channels/service.js";
 import { RejectedError } from "../errors.js";
+import type { Sending } from "../posting/sending.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
@@ -28,6 +29,7 @@ export function registerChannelRoutes(
   app: FastifyInstance,
   deps: {
     channels: ChannelService | undefined;
+    sending?: Sending | undefined;
     deletion: ChannelDeletion | undefined;
     avatars: AvatarService | undefined;
   },
@@ -50,9 +52,12 @@ export function registerChannelRoutes(
   app.put<ById>("/api/channels/:id", opts, async (request) =>
     channels().update(request.params.id, channelSave(request.body)),
   );
-  app.post<ById>("/api/channels/:id/archive", opts, async (request) =>
-    channels().setArchived(request.params.id, true),
-  );
+  app.post<ById>("/api/channels/:id/archive", opts, async (request) => {
+    const archived = await channels().setArchived(request.params.id, true);
+    // It posts nothing more: what a platform has already comes back.
+    await deps.sending?.settle({ channelId: request.params.id });
+    return archived;
+  });
   app.post<ById>("/api/channels/:id/restore", opts, async (request) =>
     channels().setArchived(request.params.id, false),
   );

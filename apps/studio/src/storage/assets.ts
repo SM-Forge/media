@@ -4,10 +4,20 @@ import {
   type AssetCreateRequest,
   type TtlClass,
 } from "@media/schema";
-import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  not,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import type { Tx } from "../pipeline/steps.js";
-import { asset, objectDeletion, settings } from "../db/schema.js";
+import { asset, objectDeletion, post, settings } from "../db/schema.js";
 import {
   ConflictError,
   errorCode,
@@ -64,6 +74,11 @@ export async function queueDeletion(
     );
   return owned.map((f) => f.objectKey);
 }
+
+/** The film of a video the Studio still has to post (FR-PO-7). One the owner posts keeps its days, as before. */
+const neededForPost = sql`(${asset.kind} = 'final' and exists (select 1 from ${post} where ${post.videoId} = ${asset.videoId} and ${post.postedAt} is null and ${post.state} not in ('hand', 'stopped')))`;
+/** Before the bucket's own rule deletes it by its age. */
+const KEEP_AHEAD_MS = 3 * DAY_MS;
 
 /** Asset rows and their objects (TRD §9): presigned upload and download, verification, capacity, TTL sweep. */
 export class AssetService {
@@ -283,6 +298,43 @@ export class AssetService {
   }
 
   /**
+   * The film of a planned video stays until it is out (FR-PO-7), then it has its
+   * days again. The bucket deletes by prefix and age, so the row alone would not
+   * help: the film moves (`reclass`). One that fails is tried again the next day.
+   */
+  async keepPlanned(): Promise<void> {
+    const which = {
+      id: asset.id,
+      kept: asset.keptForPost,
+    };
+    const rows = await this.db
+      .select(which)
+      .from(asset)
+      .where(
+        and(
+          isNotNull(asset.verifiedAt),
+          or(
+            and(
+              neededForPost,
+              lt(
+                asset.expiresAt,
+                new Date(this.now().getTime() + KEEP_AHEAD_MS),
+              ),
+            ),
+            and(asset.keptForPost, not(neededForPost)),
+          ),
+        ),
+      );
+    for (const { id, kept } of rows)
+      await this.reclass(id, kept ? "60d" : "keep", async (tx) => {
+        await tx
+          .update(asset)
+          .set({ keptForPost: !kept })
+          .where(eq(asset.id, id));
+      }).catch(() => undefined);
+  }
+
+  /**
    * The daily job (TRD §9): deletes the rows whose expires_at has passed (the
    * bucket's lifecycle rules delete the objects) and uploads never verified.
    * Only explicit deletions and abandoned uploads may remove keep/ objects.
@@ -294,7 +346,7 @@ export class AssetService {
         .delete(asset)
         .where(
           or(
-            lt(asset.expiresAt, now),
+            and(lt(asset.expiresAt, now), not(neededForPost)),
             and(
               isNull(asset.verifiedAt),
               lt(

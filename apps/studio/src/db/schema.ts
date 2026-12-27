@@ -32,6 +32,7 @@ import {
   type PostingHour,
   type PostingPlatform,
   type PostingSettings,
+  type PostProblem,
   type PostState,
   type PostStoryLine,
   type ReferenceMeasures,
@@ -71,6 +72,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Doing, Remote } from "../domain/sending.js";
 
 /** Zod 4 types `.options` as a plain array; pgEnum needs a non-empty tuple. */
 const values = <T extends string>(e: { options: readonly T[] }) =>
@@ -234,6 +236,8 @@ export const asset = pgTable(
     /** Set once the Studio has HEAD-checked the object (TRD §4.2). */
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** Kept past its days by the Studio, not by the owner: its video is still to be posted. */
+    keptForPost: boolean("kept_for_post").notNull().default(false),
     videoId: uuid("video_id").references(() => video.id, {
       onDelete: "set null",
     }),
@@ -565,6 +569,8 @@ export const account = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true }),
     state: text("state").$type<AccountState>().notNull().default("connected"),
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull(),
+    /** The owner is disconnecting it: nothing more goes there. A cut in between ends by itself. */
+    closingAt: timestamp("closing_at", { withTimezone: true }),
     /** When the platform last said that it is good. */
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
   },
@@ -591,6 +597,24 @@ export const channelPosting = pgTable("channel_posting", {
   aiLabel: boolean("ai_label").notNull().default(DEFAULT_POSTING.aiLabel),
   paused: boolean("paused").notNull().default(DEFAULT_POSTING.paused),
 });
+
+/** When the Studio last looked at what is to be posted (FR-PO-7). One row. */
+export const postingRun = pgTable(
+  "posting_run",
+  {
+    id: smallint("id").primaryKey().default(1),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+    /** It was asleep or off, and an hour passed meanwhile; until the owner has seen it. */
+    awayFrom: timestamp("away_from", { withTimezone: true }),
+    awayTo: timestamp("away_to", { withTimezone: true }),
+    /** Since when each platform gives no answer. */
+    silent: jsonb("silent")
+      .$type<Partial<Record<PostingPlatform, string>>>()
+      .notNull()
+      .default({}),
+  },
+  (t) => [check("posting_run_single_row", sql`${t.id} = 1`)],
+);
 
 /**
  * A video on one platform, by hand or by the Studio (FR-CA-1). `noticed_at`:
@@ -623,6 +647,30 @@ export const post = pgTable(
     tries: smallint("tries").notNull().default(0),
     /** Not before: a limit of the platform is waited for. */
     retryAt: timestamp("retry_at", { withTimezone: true }),
+    /** What the platform has of it now: `Remote` in `domain/sending.ts`. Null: nothing. */
+    remote: text("remote").$type<Remote>(),
+    /** The call to the platform whose answer is not known yet, written before it is made. */
+    doing: text("doing").$type<Doing>(),
+    calledAt: timestamp("called_at", { withTimezone: true }),
+    /** One run at a time: until when, and which. An answer of another one counts for nothing. */
+    busyUntil: timestamp("busy_until", { withTimezone: true }),
+    busyKey: uuid("busy_key"),
+    /** The hour at which the platform publishes it by itself. */
+    remoteAt: timestamp("remote_at", { withTimezone: true }),
+    /** A hash of the texts the platform has. */
+    remoteTexts: text("remote_texts"),
+    /** When the platform last said how it is. */
+    lookedAt: timestamp("looked_at", { withTimezone: true }),
+    /** The cover that was sent on its own, or given up. */
+    coverAssetId: uuid("cover_asset_id"),
+    /** The worker that sends the bytes: which, and until when it has said so. */
+    uploadKey: uuid("upload_key"),
+    uploadUntil: timestamp("upload_until", { withTimezone: true }),
+    uploadTries: smallint("upload_tries").notNull().default(0),
+    /** Why it waits for the owner, or why the Studio gave up. */
+    problem: text("problem").$type<PostProblem>(),
+    /** Since when the owner knows that it could not be stopped or changed there. */
+    stuckAt: timestamp("stuck_at", { withTimezone: true }),
     /** What happened to it, in order. */
     story: jsonb("story").$type<PostStoryLine[]>().notNull().default([]),
     createdAt: createdAt(),
