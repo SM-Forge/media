@@ -18,7 +18,6 @@ import {
   TopicOutput,
   VoiceOutput,
   type Channel,
-  type GateAction,
   type Mode,
   type Step,
   type StepKind,
@@ -33,17 +32,40 @@ import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
 import { Details, MODE_LABELS, modeOf, rejectedAt } from "./details.js";
 import { Editor, pretty } from "./editors.js";
+import {
+  CHANGE_LABELS,
+  failedNote,
+  nameOf,
+  said,
+  useGate,
+  useRetry,
+  type Act,
+} from "./gate.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { AGENT_LABELS, STEP_ICONS, STEP_STATUS_LABELS } from "./labels.js";
 import { moment, REFRESH_MS } from "./live.js";
 import { hasFace, Making, StepFace } from "./making.js";
+import { usePhone } from "./phone.js";
+import {
+  AfterSheet,
+  AgainSheet,
+  BackSheet,
+  ChangeSheet,
+  PhoneApproved,
+  PhoneFailed,
+  PhoneGate,
+  PhoneIdle,
+  PhoneStart,
+  PhoneSteps,
+} from "./phone-video.js";
 import { Playback } from "./playback.js";
 import { useRemembered } from "./player.js";
 import { PublishPack } from "./publish-pack.js";
 import { useIsSample } from "./sample.js";
 import { Skeleton } from "./skeleton.js";
+import { Sheet } from "./sheet.js";
 import { useSounds, type Sounds } from "./sounds.js";
 import { QueryState } from "./status.js";
 import {
@@ -91,8 +113,6 @@ const STATUS_ICONS: Partial<Record<Step["status"], IconName>> = {
   failed: "x",
   paused_usage_limit: "clock",
 };
-
-const nameOf = (kind: StepKind) => STEP_LABELS[kind].toLowerCase();
 
 /** Each step's versions, the newest first. */
 function versionsByKind(video: VideoDetail): Map<StepKind, Step[]> {
@@ -143,6 +163,13 @@ function Review({ video }: { video: VideoDetail }) {
   const [details, toggleDetails] = useRemembered("review-details", true);
   const [playback] = useState(() => new Playback());
   const [choosingVoice, setChoosingVoice] = useState(false);
+  const phone = usePhone();
+  /** On a phone: the details are open, and what the owner just approved. */
+  const [reading, setReading] = useState(false);
+  const [approved, setApproved] = useState<{
+    kind: StepKind;
+    title: string;
+  } | null>(null);
 
   // However the owner came here, the Inbox need not show it as new any more.
   const now = currentStep(video.steps);
@@ -186,100 +213,134 @@ function Review({ video }: { video: VideoDetail }) {
     j: () => move(1),
     k: () => move(-1),
     "\\": toggleRail,
-    "]": toggleDetails,
+    "]": phone ? () => setReading(true) : toggleDetails,
   });
+
+  const modeSwitch = video.status === "in_progress" &&
+    !sample &&
+    kind !== "topic" && (
+      <ModeSwitch
+        key={kind}
+        video={video}
+        kind={kind}
+        globalAuto={globalAuto}
+      />
+    );
+  const foot = channel.data && (
+    <RailFoot
+      video={video}
+      channel={channel.data}
+      onVoice={
+        changeVoice &&
+        (() => {
+          setReading(false);
+          changeVoice();
+        })
+      }
+    />
+  );
+  const read = step && (
+    <Details video={video} step={step} versions={all} mode={mode(kind)} />
+  );
 
   return (
     <div
-      className={`review${rail ? "" : " rail-closed"}${details ? "" : " details-closed"}`}
+      className={
+        phone
+          ? "review"
+          : `review${rail ? "" : " rail-closed"}${details ? "" : " details-closed"}`
+      }
     >
-      <aside className="rail" aria-label="Steps">
-        <div className="rail-head">
-          <h1>{video.title}</h1>
-          <p>
-            {channel.data && (
-              <Link
-                to="/channels/$channelId"
-                params={{ channelId: video.channelId }}
-              >
-                {channel.data.name}
-              </Link>
-            )}
-            {toStart ? (
-              <span className="status status-pending">
-                {startsShort(new Date(video.startAt!), new Date())}
-              </span>
-            ) : (
-              <span className={`status status-${video.status}`}>
-                {VIDEO_STATUS_LABELS[video.status]}
-              </span>
-            )}
-          </p>
-        </div>
-        <ol className="steps">
-          {STEP_KINDS.map((k) => (
-            <li key={k}>
-              <RailStep
-                video={video}
-                kind={k}
-                step={versions.get(k)![0]}
-                channel={channel.data}
-                mode={mode(k)?.mode}
-                selected={k === kind}
-              />
-            </li>
-          ))}
-        </ol>
-        {channel.data && (
-          <RailFoot
+      {!phone && (
+        <aside className="rail" aria-label="Steps">
+          <div className="rail-head">
+            <h1>{video.title}</h1>
+            <p>
+              {channel.data && (
+                <Link
+                  to="/channels/$channelId"
+                  params={{ channelId: video.channelId }}
+                >
+                  {channel.data.name}
+                </Link>
+              )}
+              {toStart ? (
+                <span className="status status-pending">
+                  {startsShort(new Date(video.startAt!), new Date())}
+                </span>
+              ) : (
+                <span className={`status status-${video.status}`}>
+                  {VIDEO_STATUS_LABELS[video.status]}
+                </span>
+              )}
+            </p>
+          </div>
+          <ol className="steps">
+            {STEP_KINDS.map((k) => (
+              <li key={k}>
+                <RailStep
+                  video={video}
+                  kind={k}
+                  step={versions.get(k)![0]}
+                  channel={channel.data}
+                  mode={mode(k)?.mode}
+                  selected={k === kind}
+                />
+              </li>
+            ))}
+          </ol>
+          {foot}
+        </aside>
+      )}
+      <section
+        className="stage"
+        aria-labelledby={phone ? undefined : "stage-title"}
+        aria-label={phone ? STEP_LABELS[kind] : undefined}
+      >
+        {phone ? (
+          <PhoneSteps
             video={video}
-            channel={channel.data}
-            onVoice={changeVoice}
+            kind={kind}
+            step={step}
+            versions={versions}
+            onDetails={() => setReading(true)}
           />
-        )}
-      </aside>
-      <section className="stage" aria-labelledby="stage-title">
-        <header className="stage-head">
-          <button
-            type="button"
-            className="btn ghost sm icon-only"
-            aria-label="Steps"
-            aria-pressed={rail}
-            title="Show or hide the steps (\)"
-            onClick={toggleRail}
-          >
-            <Icon name="panelLeft" />
-          </button>
-          <h2 id="stage-title">{STEP_LABELS[kind]}</h2>
-          {step && (
-            <>
-              <span className="mono muted">v{step.version}</span>
-              <span className={`status status-${step.status}`}>
-                {STEP_STATUS_LABELS[step.status]}
-              </span>
-            </>
-          )}
-          <div className="actions">
-            {video.status === "in_progress" && !sample && kind !== "topic" && (
-              <ModeSwitch
-                key={kind}
-                video={video}
-                kind={kind}
-                globalAuto={globalAuto}
-              />
-            )}
+        ) : (
+          <header className="stage-head">
             <button
               type="button"
               className="btn ghost sm icon-only"
-              aria-label="Details"
-              aria-pressed={details}
-              title="Show or hide the details (])"
-              onClick={toggleDetails}
+              aria-label="Steps"
+              aria-pressed={rail}
+              title="Show or hide the steps (\)"
+              onClick={toggleRail}
             >
-              <Icon name="panelRight" />
+              <Icon name="panelLeft" />
             </button>
-          </div>
-        </header>
+            <h2 id="stage-title">{STEP_LABELS[kind]}</h2>
+            {step && (
+              <>
+                <span className="mono muted">v{step.version}</span>
+                <span className={`status status-${step.status}`}>
+                  {STEP_STATUS_LABELS[step.status]}
+                </span>
+              </>
+            )}
+            <div className="actions">
+              {modeSwitch}
+              <button
+                type="button"
+                className="btn ghost sm icon-only"
+                aria-label="Details"
+                aria-pressed={details}
+                title="Show or hide the details (])"
+                onClick={toggleDetails}
+              >
+                <Icon name="panelRight" />
+              </button>
+            </div>
+          </header>
+        )}
         {step ? (
           <Stage
             // A new step or version starts without the last one's edits.
@@ -294,6 +355,11 @@ function Review({ video }: { video: VideoDetail }) {
             playback={playback}
             sample={sample}
             onDone={() => show(undefined)}
+            onApproved={(title) => {
+              // On a phone the page stays, and a sheet says what is next.
+              setApproved({ kind, title });
+              show(kind);
+            }}
             onShow={show}
             onVoice={changeVoice}
           />
@@ -306,7 +372,15 @@ function Review({ video }: { video: VideoDetail }) {
             onVoice={changeVoice}
           />
         )}
-        {toStart && <WaitingBar video={video} />}
+        {phone && !step && !toStart && (
+          <PhoneIdle
+            video={video}
+            kind={kind}
+            auto={mode(kind)?.mode === "auto"}
+          />
+        )}
+        {toStart &&
+          (phone ? <PhoneStart video={video} /> : <WaitingBar video={video} />)}
       </section>
       {choosingVoice && channel.data && (
         <VoiceChoice
@@ -316,11 +390,54 @@ function Review({ video }: { video: VideoDetail }) {
           onSpeaking={() => show("voice")}
         />
       )}
-      <aside className="details" aria-label="Details">
-        {step && (
-          <Details video={video} step={step} versions={all} mode={mode(kind)} />
-        )}
-      </aside>
+      {!phone && (
+        <aside className="details" aria-label="Details">
+          {read}
+        </aside>
+      )}
+      {phone && reading && (
+        <Sheet
+          title={`${STEP_LABELS[kind]}: details`}
+          onClose={() => setReading(false)}
+        >
+          <div
+            className="details"
+            // Another version is on the page behind it.
+            onClick={(e) => {
+              if ((e.target as Element).closest("a")) setReading(false);
+            }}
+          >
+            {modeSwitch && (
+              <section>
+                <h3>Mode of this step</h3>
+                {modeSwitch}
+              </section>
+            )}
+            {read}
+            <section>
+              <h3>This video</h3>
+              <p>{video.title}</p>
+              {channel.data && (
+                <Link
+                  className="btn sm"
+                  to="/channels/$channelId"
+                  params={{ channelId: video.channelId }}
+                >
+                  {channel.data.name}
+                </Link>
+              )}
+              {foot}
+            </section>
+          </div>
+        </Sheet>
+      )}
+      {phone && approved && (
+        <AfterSheet
+          video={video}
+          {...approved}
+          onClose={() => setApproved(null)}
+        />
+      )}
     </div>
   );
 }
@@ -530,6 +647,7 @@ function Stage({
   playback,
   sample,
   onDone,
+  onApproved,
   onShow,
   onVoice,
 }: {
@@ -546,34 +664,31 @@ function Stage({
   sample: boolean;
   /** After an action the page follows the video again. */
   onDone: () => void;
+  /** Instead of `onDone`, on a phone, once the step is approved. */
+  onApproved: (title: string) => void;
   onShow: (kind: StepKind) => void;
   /** Opens the choice of the video's voice. */
   onVoice: (() => void) | undefined;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const { toast, confirm } = useUi();
-  const [doing, setDoing] = useState<"edit" | "regenerate" | "reject" | null>(
-    null,
-  );
+  const phone = usePhone();
+  const [doing, setDoing] = useState<
+    "edit" | "regenerate" | "reject" | "change" | "back" | null
+  >(null);
   const script =
     step.kind === "script" ? ScriptOutput.safeParse(step.output).data : null;
   // Until the owner picks one, the script's own: it may arrive while this is open.
   const [pick, setPick] = useState<number | null>(null);
   const hook = pick ?? script?.chosenHook ?? 0;
-  const act = useMutation({
-    mutationFn: (action: GateAction) => api.gate(step.id, action),
-    onSuccess: async (updated, action) => {
-      queryClient.setQueryData(["video", video.id], updated);
-      toast({ text: said(step, action) });
-      setDoing(null);
-      onDone();
-      await Promise.all(
-        ["videos", "status", "events"].map((key) =>
-          queryClient.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
-    },
+  const act = useGate(video, step, (action) => {
+    setDoing(null);
+    if (phone && (action.action === "approve" || action.action === "edit")) {
+      if (playback.state.playing) playback.toggle();
+      onApproved(said(step, action));
+      return;
+    }
+    toast({ text: said(step, action) });
+    onDone();
   });
 
   const open =
@@ -592,7 +707,10 @@ function Stage({
 
   const start = (what: typeof doing) => {
     // Nobody reads a comment on a voice: another one speaks, or it again.
-    if (what === "regenerate" && step.kind === "voice") return onVoice?.();
+    if (what === "regenerate" && step.kind === "voice") {
+      setDoing(null);
+      return onVoice?.();
+    }
     act.reset();
     setDoing(what);
   };
@@ -638,8 +756,32 @@ function Stage({
       />
     );
 
+  const turn = atGate ? turnAt(video, step.kind, besideAuto) : null;
   let bar: ReactNode = null;
-  if (step.id !== latest.id)
+  if (phone)
+    bar = (
+      <PhoneStageBar
+        video={video}
+        step={step}
+        latest={latest}
+        sample={sample}
+        auto={auto}
+        note={turn && phoneTurn(turn, step.kind, auto, openHere)}
+        revisable={revisable}
+        act={act}
+        approveLabel={
+          picked !== null
+            ? `${atGate ? "Approve with" : "Use"} hook ${picked + 1}`
+            : edited
+              ? `${atGate ? "Approve with your" : "Use these"} sounds`
+              : null
+        }
+        onApprove={() => void approve()}
+        onChange={() => start("change")}
+        onShow={onShow}
+      />
+    );
+  else if (step.id !== latest.id)
     bar = (
       <Bar
         icon="history"
@@ -678,8 +820,7 @@ function Stage({
         onCancel={stop}
       />
     );
-  else if (atGate) {
-    const turn = turnAt(video, step.kind, besideAuto);
+  else if (turn) {
     const mine = turn.count ? `Your turn, ${turn.count}` : "Your turn";
     bar = (
       <Bar
@@ -787,6 +928,48 @@ function Stage({
         )}
       </div>
       {bar}
+      {phone && doing === "change" && (
+        <ChangeSheet
+          video={video}
+          step={step}
+          editable={editable}
+          onAgain={
+            changeable && (step.kind !== "voice" || onVoice)
+              ? () => start("regenerate")
+              : undefined
+          }
+          onEdit={() => start("edit")}
+          onBack={() => start("back")}
+          onVoice={
+            step.status === "failed" && step.kind === "voice" && onVoice
+              ? () => {
+                  stop();
+                  onVoice();
+                }
+              : undefined
+          }
+          onReject={revisable ? undefined : () => start("reject")}
+          onClose={stop}
+        />
+      )}
+      {phone && doing === "regenerate" && (
+        <AgainSheet video={video} step={step} onDone={onDone} onClose={stop} />
+      )}
+      {phone && doing === "back" && (
+        <BackSheet
+          video={video}
+          kind={step.kind}
+          onVoice={
+            onVoice &&
+            (() => {
+              stop();
+              onVoice();
+            })
+          }
+          onDone={onDone}
+          onClose={stop}
+        />
+      )}
       {doing === "reject" && (
         <Reject act={act} failed={step.status === "failed"} onClose={stop} />
       )}
@@ -834,6 +1017,108 @@ function turnAt(
   }
 }
 
+/** The same on a phone, in one line where it can be. */
+function phoneTurn(
+  turn: ReturnType<typeof turnAt>,
+  kind: StepKind,
+  auto: boolean,
+  comments: number,
+): string {
+  if (auto) return "It waits for you: its mode changed after it stopped here.";
+  if (comments > 0)
+    return `Your turn: ${openCount(comments)}. To send ${comments === 1 ? "it" : "them"}, use Change…`;
+  if (turn.count === "1 of 2")
+    return `Your turn, 1 of 2. The ${nameOf(besideOf(kind)!)} waits for you too.`;
+  if (turn.count)
+    return `Your turn, ${turn.count}. The preview starts when you approve.`;
+  return `Your turn: ${turn.text}`;
+}
+
+/** The bar of a step on a phone: what `Bar` below is on a computer. */
+function PhoneStageBar({
+  video,
+  step,
+  latest,
+  sample,
+  auto,
+  note,
+  revisable,
+  act,
+  approveLabel,
+  onApprove,
+  onChange,
+  onShow,
+}: {
+  video: VideoDetail;
+  step: Step;
+  latest: Step;
+  sample: boolean;
+  auto: boolean;
+  /** Set while the step waits for the owner. */
+  note: string | null;
+  revisable: boolean;
+  act: Act;
+  /** What approving saves with it: another hook, other sounds. */
+  approveLabel: string | null;
+  onApprove: () => void;
+  onChange: () => void;
+  onShow: (kind: StepKind) => void;
+}) {
+  // Its own bar has the hour.
+  if (waitsForItsHour(video)) return null;
+  if (step.id !== latest.id)
+    return (
+      <PhoneGate
+        icon="history"
+        note={`An older version. The latest is v${latest.version}.`}
+      >
+        <button type="button" className="btn" onClick={() => onShow(step.kind)}>
+          Back to the latest
+        </button>
+      </PhoneGate>
+    );
+  if (sample && step.status === "waiting_owner")
+    return (
+      <PhoneGate
+        icon="info"
+        note={`A sample: in your own videos you approve the ${nameOf(step.kind)} here, or change it.`}
+      />
+    );
+  const approve = (
+    <button
+      type="button"
+      className="btn primary"
+      disabled={act.isPending}
+      onClick={onApprove}
+    >
+      <Icon name="check" size={18} />
+      {approveLabel ?? "Approve"}
+    </button>
+  );
+  if (note !== null)
+    return (
+      <PhoneGate icon="hand" note={note} error={act.error} onChange={onChange}>
+        {approve}
+      </PhoneGate>
+    );
+  if (video.status === "in_progress" && !sample && step.status === "failed")
+    return <PhoneFailed video={video} step={step} onChange={onChange} />;
+  if (revisable && approveLabel)
+    return (
+      <PhoneGate
+        icon="check"
+        note="Approved. The later steps that use it then run again."
+        error={act.error}
+        onChange={onChange}
+      >
+        {approve}
+      </PhoneGate>
+    );
+  if (revisable)
+    return <PhoneApproved video={video} kind={step.kind} onChange={onChange} />;
+  return <PhoneIdle video={video} kind={step.kind} step={step} auto={auto} />;
+}
+
 /** The steps that are a sound or a picture: a sample has neither. */
 const NEEDS_FILES: StepKind[] = ["voice", "preview", "final"];
 const SAMPLE_FILES: Partial<Record<StepKind, string>> = {
@@ -850,27 +1135,6 @@ function SampleFiles({ kind }: { kind: StepKind }) {
       {SAMPLE_FILES[kind]}
     </EmptyState>
   );
-}
-
-/** What the message says after an action. */
-function said(step: Step, { action }: GateAction): string {
-  const name = STEP_LABELS[step.kind];
-  switch (action) {
-    case "approve":
-      return `${name} approved`;
-    case "edit":
-      return `${name} v${step.version + 1} saved and approved`;
-    case "regenerate":
-      return `${name} v${step.version + 1} is being made`;
-    case "reject":
-      return step.status === "failed" ? "Video discarded" : "Video rejected";
-  }
-}
-
-interface Act {
-  mutate: (action: GateAction) => void;
-  isPending: boolean;
-  error: Error | null;
 }
 
 function Bar({
@@ -900,12 +1164,6 @@ function Bar({
     </div>
   );
 }
-
-const CHANGE_LABELS: Partial<Record<StepKind, string>> = {
-  voice: "Speak it again",
-  preview: "Redo the sounds",
-  final: "Render it again",
-};
 
 function ChangeButtons({
   kind,
@@ -1031,7 +1289,7 @@ function Reject({
 }) {
   const [reason, setReason] = useState("");
   return (
-    <Modal labelledBy="reject" onClose={onClose}>
+    <Modal labelledBy="reject" className="reject" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1088,27 +1346,9 @@ function Failed({
   onVoice: (() => void) | undefined;
 }) {
   const lasting = step.failure?.cause !== undefined;
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const retry = useMutation({
-    mutationFn: () => api.retryStep(step.id),
-    onSuccess: async (updated) => {
-      queryClient.setQueryData(["video", video.id], updated);
-      await queryClient.invalidateQueries({ queryKey: ["videos"] });
-    },
-  });
+  const retry = useRetry(video, step);
   return (
-    <Bar
-      icon="alert"
-      error={retry.error}
-      note={
-        step.failure?.reason === "cancelled"
-          ? "You stopped it. Retry it when you want."
-          : lasting
-            ? "It was not tried again: that would not help."
-            : "It failed after its automatic retries."
-      }
-    >
+    <Bar icon="alert" error={retry.error} note={failedNote(step)}>
       <button type="button" className="btn ghost danger" onClick={onDiscard}>
         Discard the video
       </button>

@@ -26,6 +26,8 @@ import type { ReactNode } from "react";
 import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
+import { usePhone } from "./phone.js";
+import { PhoneVoice } from "./phone-voice.js";
 import { useMedia, type Playback } from "./playback.js";
 import { useVoiceName } from "./video-voice.js";
 import { LeftOut, VisualGrid } from "./visuals.js";
@@ -558,6 +560,7 @@ export function VoiceView({
   const media = useMedia(playback, take.durationMs);
   const asked = VoiceInput.safeParse(input).data;
   const nameOf = useVoiceName();
+  const phone = usePhone();
   const words = take.words.map((w) => ({
     startMs: w.startMs,
     endMs: w.endMs,
@@ -576,12 +579,18 @@ export function VoiceView({
         />
       )}
       <Problems error={url.error} />
-      <Scrub playback={playback} segments={words} className="take" />
-      <Transport playback={playback} />
-      <h3>
-        Words <span className="muted">click one to hear it</span>
-      </h3>
-      <Words playback={playback} words={words} />
+      {phone ? (
+        <PhoneVoice playback={playback} words={words} />
+      ) : (
+        <>
+          <Scrub playback={playback} segments={words} className="take" />
+          <Transport playback={playback} />
+          <h3>
+            Words <span className="muted">click one to hear it</span>
+          </h3>
+          <Words playback={playback} words={words} />
+        </>
+      )}
       <h3>Measurements</h3>
       <Facts
         rows={[

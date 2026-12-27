@@ -126,6 +126,32 @@ const LOOP_LABELS = {
   set: "Stop the loop",
 } as const;
 
+/** The shortcuts of everything that plays. */
+export function usePlayerKeys(
+  playback: Playback,
+  {
+    captions,
+    fullscreen,
+  }: {
+    captions?: { toggle: () => void } | undefined;
+    fullscreen?: (() => void) | undefined;
+  },
+) {
+  useKeys({
+    space: () => playback.toggle(),
+    arrowleft: () => playback.nudge(-1_000),
+    arrowright: () => playback.nudge(1_000),
+    "shift+arrowleft": () => playback.nudge(-5_000),
+    "shift+arrowright": () => playback.nudge(5_000),
+    ",": () => playback.stepFrames(-1),
+    ".": () => playback.stepFrames(1),
+    l: playback.pressLoop,
+    m: playback.toggleMute,
+    ...(captions ? { "shift+c": captions.toggle } : {}),
+    ...(fullscreen ? { "shift+f": fullscreen } : {}),
+  });
+}
+
 /** Play, time, loop, speed, sound and full screen, with their shortcuts. */
 export function Transport({
   playback,
@@ -147,18 +173,9 @@ export function Transport({
   const loop = usePlayback(playback, (s) =>
     !s.loop ? "none" : s.loop.endMs === null ? "open" : "set",
   );
-  useKeys({
-    space: playback.toggle,
-    arrowleft: () => playback.nudge(-1_000),
-    arrowright: () => playback.nudge(1_000),
-    "shift+arrowleft": () => playback.nudge(-5_000),
-    "shift+arrowright": () => playback.nudge(5_000),
-    ",": () => playback.stepFrames(-1),
-    ".": () => playback.stepFrames(1),
-    l: playback.pressLoop,
-    m: playback.toggleMute,
-    ...(captions ? { "shift+c": captions.toggle } : {}),
-    ...(fullscreen ? { "shift+f": playback.fullscreen } : {}),
+  usePlayerKeys(playback, {
+    captions,
+    fullscreen: fullscreen ? playback.fullscreen : undefined,
   });
   return (
     <div className="transport">
@@ -235,6 +252,26 @@ export function Transport({
       </div>
     </div>
   );
+}
+
+/** Where the open comments are, on a phone: to see, too small for a finger. */
+export function CommentDots({
+  at,
+  playback,
+}: {
+  at: readonly number[];
+  playback: Playback;
+}) {
+  const duration = usePlayback(playback, (s) => s.durationMs);
+  if (duration <= 0) return null;
+  return at.map((ms, i) => (
+    <i
+      key={i}
+      className="comment-mark"
+      aria-hidden="true"
+      style={{ left: `${Math.min(1, ms / duration) * 100}%` }}
+    />
+  ));
 }
 
 /** Scenes as a list that follows the playhead; a click jumps there. */
