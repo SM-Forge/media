@@ -1,0 +1,344 @@
+// @vitest-environment jsdom
+import { randomBytes, randomUUID } from "node:crypto";
+import type { PostingPlatform } from "@media/schema";
+import { and, eq } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import {
+  account,
+  asset,
+  channel,
+  channelPosting,
+  event,
+  post,
+  postingRun,
+  settings,
+  step,
+  video,
+} from "../../src/db/schema.js";
+import { place } from "../../src/posting/accounts.js";
+import { Sending } from "../../src/posting/sending.js";
+import {
+  simulatedPlatforms,
+  type SimulatedPlatforms,
+} from "../../src/posting/simulated.js";
+import { Vault } from "../../src/posting/vault.js";
+import type { StudioApi } from "../../src/web/api.js";
+import { PHONE } from "../../src/web/phone.js";
+import { channelInput } from "../helpers/fixtures.js";
+import { startLab } from "../helpers/lab.js";
+import {
+  button,
+  cleanup,
+  click,
+  dialog,
+  location,
+  render,
+  text,
+  type,
+  until,
+} from "./harness.js";
+
+// V13-5 in the browser (PRD FR-PO-5 to FR-PO-7, FR-PO-10): what the owner sees
+// and does when a post is late, refused, silent or perhaps online already,
+// against a real Studio with simulated platforms.
+
+const HOUR = 3_600_000;
+const vault = new Vault(`1:${randomBytes(32).toString("base64")}`);
+const platforms: SimulatedPlatforms = simulatedPlatforms(Date.now, true);
+let sending!: Sending;
+let lab: Awaited<ReturnType<typeof startLab>>;
+let api: StudioApi;
+let channelId: string;
+beforeAll(async () => {
+  lab = await startLab((db) => {
+    sending = new Sending({
+      db,
+      vault,
+      platforms,
+      files: {
+        downloadUrl: (id) =>
+          Promise.resolve({ url: `https://files.invalid/${id}` }),
+      },
+    });
+    return { sending };
+  });
+  api = lab.api;
+}, 60_000);
+afterAll(() => lab?.stop());
+beforeEach(async () => {
+  for (const table of [event, video, channel, settings, postingRun])
+    await lab.db.delete(table);
+  const [c] = await lab.db
+    .insert(channel)
+    .values({ ...channelInput("dev"), name: "Dev Shorts" })
+    .returning();
+  channelId = c!.id;
+  await lab.db.insert(channelPosting).values({
+    channelId,
+    hours: [],
+    timeZone: "Europe/Paris",
+    before: "nothing",
+  });
+});
+afterEach(async () => {
+  await cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function planned(
+  on: readonly PostingPlatform[],
+  hours: number,
+  more: Partial<typeof post.$inferInsert> = {},
+) {
+  for (const platform of on) {
+    const id = randomUUID();
+    const its = platforms.parts[platform].newAccount();
+    await lab.db.insert(account).values({
+      id,
+      channelId,
+      platform,
+      externalId: its.externalId,
+      name: its.name,
+      sealed: vault.seal(its.secret, place(id)),
+      state: "connected",
+      connectedAt: new Date(),
+      checkedAt: new Date(),
+    });
+  }
+  const [v] = await lab.db
+    .insert(video)
+    .values({
+      channelId,
+      title: "Git stash",
+      topic: { type: "text", text: "Git stash" },
+      status: "done",
+    })
+    .returning();
+  const videoId = v!.id;
+  const videoAssetId = randomUUID();
+  await lab.db.insert(asset).values({
+    id: videoAssetId,
+    kind: "final",
+    objectKey: `60d/${videoAssetId}`,
+    ttlClass: "60d",
+    bytes: 1,
+    sha256: "a".repeat(64),
+    mime: "video/mp4",
+    videoId,
+    verifiedAt: new Date(),
+  });
+  const output = {
+    coverTitle: "One",
+    posts: {
+      instagram: { caption: "Park it." },
+      facebook: { text: "Park it." },
+      tiktok: { caption: "Park it" },
+      youtube_shorts: { title: "Park it", description: "Park it." },
+    },
+    hashtags: ["#git", "#devtips", "#terminal"],
+    ctaKeyword: null,
+    coverAssetId: randomUUID(),
+    zipAssetId: randomUUID(),
+  };
+  await lab.db.insert(step).values(
+    (["final", "publish_pack"] as const).map((kind) => ({
+      videoId,
+      kind,
+      version: 1,
+      status: "approved" as const,
+      output: kind === "final" ? { durationMs: 40_000, videoAssetId } : output,
+    })),
+  );
+  await lab.db.insert(post).values(
+    on.map((platform) => ({
+      videoId,
+      channelId,
+      platform,
+      plannedAt: new Date(Date.now() + hours * HOUR),
+      state: "planned" as const,
+      ...more,
+    })),
+  );
+  return videoId;
+}
+const row = async (videoId: string, platform: PostingPlatform = "instagram") =>
+  (
+    await lab.db
+      .select()
+      .from(post)
+      .where(and(eq(post.videoId, videoId), eq(post.platform, platform)))
+  )[0]!;
+const press = async (label: string) => {
+  await until(() => {
+    expect(button(label), label).toBeTruthy();
+    expect(button(label)!.disabled, label).toBe(false);
+  });
+  await click(button(label));
+};
+const shows = (what: string) => until(() => expect(text()).toContain(what));
+
+test("too late: post it now, after a question, and its story to the end", async () => {
+  const id = await planned(["instagram"], -4);
+  await sending.run();
+  await render(api, `/calendar?video=${id}`);
+  await shows("Too late to go out without asking");
+  await press("Post it now");
+  await until(() =>
+    expect(dialog()?.textContent).toContain("only deleted there"),
+  );
+  await click(
+    [...dialog()!.querySelectorAll("button")].find(
+      (b) => b.textContent === "Post it now",
+    ),
+  );
+  await until(async () => expect((await row(id)).postedAt).not.toBeNull());
+  await cleanup();
+  await render(api, `/posts/${id}/instagram`);
+  await shows("Checked: it is online");
+  expect(text()).toContain("The Studio asked you what to do");
+  expect(text()).toContain("You said yes");
+  expect(text()).toContain("Marked as made with AI");
+  expect(text()).toContain("Park it.");
+  expect(
+    document.querySelector('a[href^="https://simulated"]')?.textContent,
+  ).toContain("Open it on Instagram");
+  expect(button("Move")).toBeUndefined();
+});
+
+test("online already? Look again, it is not there, it is online with its link", async () => {
+  const id = await planned(["instagram"], -1, {
+    state: "ask",
+    problem: "unsure",
+  });
+  await render(api, `/posts/${id}/instagram`);
+  await shows("Is it online on Instagram?");
+  expect(document.querySelector(".post-page .status")!.textContent).toBe(
+    "Online already?",
+  );
+  // Nothing else may be done with it before this is known.
+  expect(button("Post it now")).toBeUndefined();
+  expect(button("Move")).toBeUndefined();
+  await press("Look again");
+  await shows("Still no clear answer");
+  await press("It is not there: post it");
+  await until(() => expect(dialog()?.textContent).toContain("there twice"));
+  await press("Cancel");
+  expect((await row(id)).problem).toBe("unsure");
+  await press("It is online on Instagram");
+  await until(() => expect(dialog()?.textContent).toContain("Link (optional)"));
+  await type(
+    dialog()!.querySelector("input")!,
+    "https://www.instagram.com/reel/abc/",
+  );
+  await press("Mark it as posted");
+  await until(async () =>
+    expect((await row(id)).link).toBe("https://www.instagram.com/reel/abc/"),
+  );
+  expect((await row(id)).postedAt).not.toBeNull();
+});
+
+test("refused: why, a fresh copy, or posted by hand", async () => {
+  const id = await planned(["instagram"], -0.5, {
+    state: "failed",
+    problem: "film_refused",
+  });
+  await render(api, `/calendar?video=${id}`);
+  await shows("Instagram refused the film.");
+  expect(button("I posted it myself on Instagram")).toBeTruthy();
+  await press("Send a fresh copy");
+  await until(async () => expect((await row(id)).postedAt).not.toBeNull());
+  await cleanup();
+  const none = await planned(["facebook"], -0.5, {
+    state: "failed",
+    problem: "no_film",
+  });
+  await render(api, `/posts/${none}/facebook`);
+  await shows("Its film is not stored any more");
+  expect(button("Send a fresh copy")).toBeUndefined();
+});
+
+test("YouTube has it early; a Stop it does not take is said on every page, with the way there", async () => {
+  const id = await planned(["youtube_shorts"], 30);
+  await sending.run();
+  expect(await row(id, "youtube_shorts")).toMatchObject({
+    remote: "scheduled",
+  });
+  await render(api, `/posts/${id}/youtube_shorts`);
+  await shows("YouTube Shorts has it already and publishes it by itself");
+  const part = platforms.parts.youtube_shorts;
+  for (let i = 0; i < 9; i += 1) part.next("takeBack", "refused");
+  await press("Stop it");
+  await shows("may still publish it");
+  await shows("One post could not be taken back or changed yet");
+  expect(
+    [...document.querySelectorAll("a")].filter((a) =>
+      a.href.includes("/manage/"),
+    ),
+  ).toHaveLength(2);
+  await press("I took it back there");
+  await until(() => expect(text()).not.toContain("may still publish it"));
+  expect((await api.posting()).stuck).toEqual([]);
+});
+
+test("no answer, and the Studio was asleep: said on top, and gone with one click", async () => {
+  await planned(["instagram"], 0);
+  const part = platforms.parts.instagram;
+  part.next("start", "no_answer");
+  await sending.run();
+  await lab.db.update(postingRun).set({
+    awayFrom: new Date(Date.now() - 2 * HOUR),
+    awayTo: new Date(),
+  });
+  await render(api, "/calendar");
+  await shows("No answer from Instagram since");
+  await shows("The Studio was asleep or off from");
+  await press("OK");
+  await until(() => expect(text()).not.toContain("asleep or off"));
+  await press("Try now");
+  await until(() => expect(text()).not.toContain("No answer from Instagram"));
+});
+
+test("one page for each platform, on a phone too, and one for what is gone", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === PHONE,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const id = await planned(["instagram", "facebook"], 30);
+  await render(api, `/posts/${id}/instagram`);
+  await until(() =>
+    expect(document.querySelectorAll('[aria-label="Platforms"] a').length).toBe(
+      2,
+    ),
+  );
+  expect(
+    document.querySelector('.views [aria-current="page"]')!.textContent,
+  ).toContain("Instagram");
+  await click(document.querySelector('.views a[href$="/facebook"]'));
+  await until(() => expect(location()).toContain("/facebook"));
+  await shows("Next");
+  await cleanup();
+  for (const path of [`/posts/${id}/youtube_shorts`, `/posts/${id}/nowhere`]) {
+    await render(api, path);
+    await shows("It is not on the calendar any more");
+    await cleanup();
+  }
+});
+
+test("the bell says what happened, and leads to that post", async () => {
+  const id = await planned(["instagram"], -4);
+  await sending.run();
+  await render(api, "/activity");
+  await shows("The post on Instagram missed its hour. Post it anyway?");
+  expect(
+    document.querySelector(`a[href="/posts/${id}/instagram"]`),
+  ).toBeTruthy();
+});
