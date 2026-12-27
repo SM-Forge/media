@@ -26,6 +26,8 @@ export const ThumbnailSettings = z.object({
   shade: z.boolean().optional().catch(undefined),
   /** The picture in black and white. */
   grey: z.boolean().optional().catch(undefined),
+  /** Nothing outside a crop is shown: the crop is cut instead. For a scan with a border or a caption. */
+  tight: z.boolean().optional().catch(undefined),
   /** One of the library's shapes. */
   glyph: z.enum(GLYPH_NAMES).optional().catch(undefined),
   /** What a pattern repeats. */
@@ -65,7 +67,7 @@ export interface ThumbnailLayoutInfo {
 }
 
 const TONE = ["side"] as const;
-const PICTURE = ["side", "grey", "moment"] as const;
+const PICTURE = ["side", "grey", "tight", "moment"] as const;
 
 export const THUMBNAIL_LAYOUTS = [
   {

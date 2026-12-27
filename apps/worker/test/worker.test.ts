@@ -171,6 +171,7 @@ describe("Worker.runOnce", () => {
         ...handlers,
         drawing: async () => ({ output: {}, assetIds: [] }),
         pictures: async () => ({ output: {}, assetIds: [] }),
+        thumbnail: async () => ({ output: {}, assetIds: [] }),
       },
       silentLog,
     ).runOnce();
@@ -178,6 +179,7 @@ describe("Worker.runOnce", () => {
       ...info,
       drawsApart: true,
       drawsAhead: true,
+      makesThumbnails: true,
     });
   });
 

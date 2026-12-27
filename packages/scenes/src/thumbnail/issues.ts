@@ -1,4 +1,5 @@
 import {
+  cueWord,
   figuresIn,
   shownBy,
   spokenWords,
@@ -106,7 +107,9 @@ function blockIssues(
     at: "words" as const,
     ...(b.line !== null && { line: b.line }),
   };
-  const text = says(b.line === null ? b.lines.join(" ") : words[b.line]!);
+  const said = b.line === null ? b.lines.join(" ") : words[b.line];
+  if (!said) return []; // its line is missing, which is said already
+  const text = says(said);
   const issues: ThumbnailIssue[] = [];
   const least =
     b.line === 0 ? THUMBNAIL_MIN_PX : b.line === null ? 40 : THUMBNAIL_SMALL_PX;
@@ -181,8 +184,13 @@ function pictureIssues(
       issues.push(issue("a logo is not a picture for a thumbnail"));
     if (
       source.photo &&
-      placed(crop, source, { width: 1080, height: count > 1 ? 960 : 1200 })
-        .scale > MAX_BLOWN_UP
+      placed(
+        crop,
+        source,
+        { width: 1080, height: count > 1 ? 960 : 1200 },
+        undefined,
+        design.settings.tight === true,
+      ).scale > MAX_BLOWN_UP
     )
       issues.push(
         issue("a picture is blurred so close up: show more of it, or another"),
@@ -225,7 +233,7 @@ export function thumbnailIssues(
 }
 
 const plainWords = (words: readonly string[]) =>
-  spokenWords(words.join(" ").toLowerCase()).join(" ");
+  spokenWords(words.join(" ")).map(cueWord).join(" ");
 /** What a picture is taken from, so that two crops of it count as one. */
 const originsOf = (
   picture: ThumbnailPicture,

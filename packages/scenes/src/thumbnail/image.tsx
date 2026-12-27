@@ -161,7 +161,7 @@ function FullPicture({ drawn, pictures, sources }: Parts) {
             ? { x: 0, y: 130, width: W, height: Math.max(430, top - 190) }
             : { x: 0, y: bottom + 30, width: W, height: H - bottom - 160 }
         }
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={filterOf(drawn)}
       />
       {drawn.settings.shade !== false &&
@@ -192,19 +192,36 @@ function TwoHalves({ drawn, pictures, sources }: Parts) {
           sources={sources}
           box={box}
           area={clear}
-          moment={settings.moment}
+          settings={settings}
           filter={filterOf(drawn)}
         />
         {words && pictures[i] && (
           <div style={at(box, { overflow: "hidden" })}>
             <div style={at({ x: 0, y: -box.y, width: W, height: H })}>
-              <Shade
-                colour={tone.ground}
-                from={words.y - 230}
-                full={words.y + 60}
-                to={box.y + box.height}
-                most={82}
-              />
+              {i === 0 ? (
+                <Shade
+                  colour={tone.ground}
+                  from={words.y - 230}
+                  full={words.y + 60}
+                  to={box.y + box.height}
+                  most={82}
+                />
+              ) : (
+                // The picture goes on under the words.
+                <div
+                  style={at(
+                    {
+                      x: 0,
+                      y: words.y - 190,
+                      width: W,
+                      height: words.height + 480,
+                    },
+                    {
+                      background: `linear-gradient(transparent, ${fade(tone.ground, 76)} 200px, ${fade(tone.ground, 76)} ${words.height + 180}px, transparent)`,
+                    },
+                  )}
+                />
+              )}
             </div>
           </div>
         )}
@@ -278,7 +295,7 @@ function BigNumber({ drawn, pictures, sources }: Parts) {
         sources={sources}
         box={FULL}
         area={{ x: 0, y: 110, width: W, height: Math.max(560, top - 100) }}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={filterOf(drawn)}
       />
       <Shade
@@ -313,7 +330,7 @@ function Poster({ drawn, pictures, sources }: Parts) {
         picture={pictures[0]}
         sources={sources}
         box={window}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={
           drawn.settings.grey === false
             ? "contrast(1.08)"
@@ -337,7 +354,7 @@ function Message({ drawn, pictures, sources }: Parts) {
         sources={sources}
         box={{ x: 0, y: from - 260, width: W, height: H - from + 260 }}
         area={{ x: 0, y: 330, width: W, height: H - from - 130 }}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={filterOf(drawn)}
       />
       <Shade
@@ -369,7 +386,7 @@ function Shape({ drawn, pictures, sources }: Parts) {
         picture={pictures[0]}
         sources={sources}
         box={{ x: 540 - size / 2, y: 330, width: size, height: size }}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={`${filterOf(drawn)} contrast(1.08)`}
         style={maskOf(drawn.settings.glyph ?? DEFAULT_SHAPE)}
       />
@@ -450,7 +467,7 @@ function CloseUp({ drawn, pictures, sources }: Parts) {
           ? { x: 0, y: bottom, width: W, height: H - bottom - 100 }
           : { x: 0, y: 100, width: W, height: top - 100 }
       }
-      moment={drawn.settings.moment}
+      settings={drawn.settings}
       filter={filterOf(drawn)}
     />
   );
@@ -464,7 +481,7 @@ function FilmFrame({ drawn, pictures, sources }: Parts) {
         picture={pictures[0]}
         sources={sources}
         box={{ x: 0, y: 330, width: W, height: 740 }}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={filterOf(drawn)}
       />
     </AbsoluteFill>
@@ -488,7 +505,7 @@ function Banner({ drawn, pictures, sources }: Parts) {
             ? { x: 0, y: 880, width: W, height: 860 }
             : { x: 0, y: 130, width: W, height: 880 }
         }
-        moment={settings.moment}
+        settings={settings}
         filter={`${filterOf(drawn)} contrast(1.06)`}
       />
       <div
@@ -514,7 +531,7 @@ function Quote({ drawn, pictures, sources }: Parts) {
         sources={sources}
         box={{ x: 0, y: 0, width: W, height: 800 }}
         area={{ x: 0, y: 100, width: W, height: 700 }}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
         filter={filterOf(drawn)}
       />
     </AbsoluteFill>
@@ -708,7 +725,7 @@ export function ThumbnailImage({
         picture={design.pictures[0]}
         sources={sources}
         box={FULL}
-        moment={drawn.settings.moment}
+        settings={drawn.settings}
       />
     ) : (
       <>

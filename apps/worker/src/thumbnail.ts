@@ -92,6 +92,7 @@ export const ThumbnailAnswer = z.strictObject({
           font: z.enum(["sans", "serif"]).nullable(),
           shade: z.boolean().nullable(),
           grey: z.boolean().nullable(),
+          tight: z.boolean().nullable(),
           glyph: z.enum(GLYPH_NAMES).nullable(),
           signs: z.string().max(24).nullable(),
           keys: z.string().max(24).nullable(),

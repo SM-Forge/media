@@ -16,6 +16,7 @@ import { Ground } from "../finish.js";
 import { guessedWords } from "../guessed-words.js";
 import { SceneTimeProvider } from "../time.js";
 import type { SceneVisual } from "../visuals.js";
+import type { ThumbnailSettings } from "./layouts.js";
 
 // A picture of a thumbnail: one of the research, a drawing of the plan, or a
 // frame of one of its scenes; and the part of it that is shown.
@@ -81,8 +82,14 @@ export function placed(
   source: Pick<Source, "width" | "height">,
   box: Pick<Box, "width" | "height">,
   area: Box = { x: 0, y: 0, width: box.width, height: box.height },
+  tight = false,
 ): { left: number; top: number; scale: number } {
-  const cover = Math.max(box.width / source.width, box.height / source.height);
+  // Tight, the crop is all there is: it covers the box by itself.
+  const kept = tight ? crop : { x: 0, y: 0, width: 1, height: 1 };
+  const cover = Math.max(
+    box.width / (kept.width * source.width),
+    box.height / (kept.height * source.height),
+  );
   const scale = Math.max(
     cover,
     Math.min(
@@ -90,25 +97,39 @@ export function placed(
       area.height / (crop.height * source.height),
     ),
   );
+  /** Around the middle of the area, as far as the picture still covers the box. */
   const at = (
     middle: number,
+    from: number,
     part: number,
     whole: number,
     room: number,
-  ): number => Math.min(0, Math.max(room - whole, middle - part * whole));
+    first: number,
+    last: number,
+  ): number =>
+    Math.min(
+      -first * whole,
+      Math.max(room - last * whole, middle - (from + part / 2) * whole),
+    );
   return {
     scale,
     left: at(
       area.x + area.width / 2,
-      crop.x + crop.width / 2,
+      crop.x,
+      crop.width,
       source.width * scale,
       box.width,
+      kept.x,
+      kept.x + kept.width,
     ),
     top: at(
       area.y + area.height / 2,
-      crop.y + crop.height / 2,
+      crop.y,
+      crop.height,
       source.height * scale,
       box.height,
+      kept.y,
+      kept.y + kept.height,
     ),
   };
 }
@@ -200,7 +221,7 @@ export function Picture({
   sources,
   box,
   area,
-  moment,
+  settings = {},
   filter,
   style,
 }: {
@@ -209,13 +230,19 @@ export function Picture({
   box: Box;
   /** In the px of the box. */
   area?: Box;
-  moment?: number | undefined;
+  settings?: ThumbnailSettings;
   filter?: string | undefined;
   style?: CSSProperties;
 }) {
   const source = picture && sourceOf(picture, sources.plan, sources.visuals);
   if (!picture || !source) return null;
-  const { left, top, scale } = placed(picture.crop, source, box, area);
+  const { left, top, scale } = placed(
+    picture.crop,
+    source,
+    box,
+    area,
+    settings.tight,
+  );
   return (
     <div
       style={{
@@ -241,7 +268,11 @@ export function Picture({
         }}
       >
         <AbsoluteFill>
-          <Content picture={picture} sources={sources} moment={moment} />
+          <Content
+            picture={picture}
+            sources={sources}
+            moment={settings.moment}
+          />
         </AbsoluteFill>
       </div>
     </div>
