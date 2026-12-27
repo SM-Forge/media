@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   STEP_LABELS,
   waitsForItsHour,
@@ -82,6 +83,11 @@ export function ChannelTag({
     <span className="chan">
       <i style={{ background: channel?.palette.accent }} />
       {channel?.name ?? "…"}
+      <span className="channel-platforms">
+        {channel?.platforms.map((p) => (
+          <PlatformIcon key={p} platform={p} size={12} />
+        ))}
+      </span>
     </span>
   );
 }

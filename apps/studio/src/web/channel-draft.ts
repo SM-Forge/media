@@ -23,6 +23,7 @@ export const TABS = {
   style: "STYLE.md",
   pipeline: "Pipeline",
   sources: "Topic sources",
+  accounts: "Accounts",
   videos: "Videos",
 } as const;
 export type Tab = keyof typeof TABS;

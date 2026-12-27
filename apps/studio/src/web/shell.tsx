@@ -1,3 +1,4 @@
+import { ChannelPicture } from "./channel-picture.js";
 import { PRODUCT_NAME } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -140,7 +141,7 @@ function Sidebar({
             {...hint(c.name)}
           >
             <span className="initial" aria-hidden="true">
-              {c.name.slice(0, 1)}
+              <ChannelPicture id={c.pictureAssetId} name={c.name} />
             </span>
             <span>{c.name}</span>
             <span className="lang">{c.language}</span>

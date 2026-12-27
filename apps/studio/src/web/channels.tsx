@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
   VIDEO_LIST_LIMIT,
@@ -177,7 +178,14 @@ function ChannelCard({
               </span>
             </>
           )}
-          <span>{c.platforms.map((p) => PLATFORM_LABELS[p]).join(" · ")}</span>
+          <span>
+            {c.platforms.map((p, i) => (
+              <span key={p}>
+                {i > 0 && " · "}
+                <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
+              </span>
+            ))}
+          </span>
         </p>
       </div>
     </li>

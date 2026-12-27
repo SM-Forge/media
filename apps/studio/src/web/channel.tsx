@@ -1,3 +1,5 @@
+import { ChannelPicture } from "./channel-picture.js";
+import { AccountsPanel } from "./accounts.js";
 import { VIDEO_LIST_LIMIT, type Channel } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -105,7 +107,7 @@ function Card({
 }
 
 function Editor({ channel }: { channel: Channel }) {
-  const { deletingAt, ...about } = channel;
+  const { deletingAt, pictureAssetId, ...about } = channel;
   void deletingAt;
   const { id, archivedAt, ...saved } = about;
   const api = useApi();
@@ -210,7 +212,7 @@ function Editor({ channel }: { channel: Channel }) {
             aria-hidden="true"
             style={{ background: palette.bg, color: palette.accent }}
           >
-            {saved.name.slice(0, 1)}
+            <ChannelPicture id={pictureAssetId} name={saved.name} />
           </span>
         }
         actions={
@@ -268,7 +270,9 @@ function Editor({ channel }: { channel: Channel }) {
           </Link>
         ))}
       </nav>
-      {tab === "videos" ? (
+      {tab === "accounts" ? (
+        <AccountsPanel channel={channel} locked={sample || !!archivedAt} />
+      ) : tab === "videos" ? (
         <ChannelVideos channelId={id} archived={archivedAt !== null} />
       ) : tab === "references" ? (
         <ReferencesTab
@@ -350,7 +354,7 @@ function TabBody({
   channel,
   onUpload,
 }: {
-  tab: Exclude<Tab, "videos" | "references">;
+  tab: Exclude<Tab, "videos" | "references" | "accounts">;
   part: PartProps;
   channel: Channel;
   onUpload: (busy: boolean) => void;

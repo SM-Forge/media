@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   asLibraryConfig,
   CAPTION_STYLES,
@@ -123,7 +124,7 @@ export function BasicsFields({
                   })
                 }
               />
-              {PLATFORM_LABELS[p]}
+              <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
             </label>
           ))}
         </div>

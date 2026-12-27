@@ -88,7 +88,7 @@ for it where §6 says so; do not build for it.
     between the references.
   - The rules MUST instruct "be inspired by, never copy".
 - **FR-CH-4** MUST (v1.2): create a channel through a guided wizard: basics,
-  references, brand kit, voice and avatar, topic sources. Every value stays
+  references, brand kit, voice and avatar, topic sources and an optional account step. Every value stays
   editable afterwards.
 - **FR-CH-5** MUST (v1.2): run FR-CH-3 from the Studio, on uploaded reference
   videos. The owner reviews the generated STYLE.md before the channel uses it.
@@ -632,7 +632,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 
 - **FR-PO-1** MUST: connect one Instagram account, one Facebook Page and one
   YouTube channel per channel. TikTok stays by hand, with its text and its
-  reminder.
+  reminder. The channel picture defaults to Instagram, then Facebook, then YouTube.
+  It survives disconnection. The owner can choose a picture or letters independently
+  of the video logo.
 - **FR-PO-2** MUST: encrypt the access to an account before it is stored, with a
   key that is not in the database. Without the key the Studio works and says that
   accounts cannot be connected.

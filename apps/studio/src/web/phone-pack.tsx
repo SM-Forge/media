@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
   postTexts,
@@ -18,12 +19,6 @@ import { chosenOf } from "./thumbnail-video.js";
 
 type Urls = ReturnType<typeof usePackUrls>;
 
-const PLATFORM_ICONS: Record<Platform, IconName> = {
-  instagram: "instagram",
-  facebook: "facebook",
-  tiktok: "tiktok",
-  youtube_shorts: "youtube",
-};
 /** Links live 15 min (TRD §9). */
 const TOO_OLD_MS = 13 * 60_000;
 
@@ -160,7 +155,7 @@ export function PhonePack({
       {platforms.map((platform) => (
         <section key={platform} className="card pack-platform">
           <div className="card-head">
-            <Icon name={PLATFORM_ICONS[platform]} size={19} />
+            <PlatformIcon platform={platform} decorative size={19} />
             <h2>{PLATFORM_LABELS[platform]}</h2>
             {/* Seen once every text of the card is copied. */}
             <span className="pack-done">

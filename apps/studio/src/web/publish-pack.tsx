@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   FinalOutput,
   PLATFORM_LABELS,
@@ -131,10 +132,12 @@ export function PackGone({
 }
 
 function PostText({
+  platform,
   label,
   text,
   limit,
 }: {
+  platform: import("@media/schema").Platform;
   label: string;
   text: string;
   limit: number;
@@ -143,7 +146,9 @@ function PostText({
   return (
     <section className="post">
       <header>
-        <h4>{label}</h4>
+        <h4>
+          <PlatformIcon platform={platform} decorative /> {label}
+        </h4>
         <span className="mono muted">
           {text.length} / {limit}
         </span>
@@ -240,6 +245,7 @@ export function PublishPack({
           {postTexts(pack.posts, pack.hashtags).map(
             ({ platform, field, limit, file }) => (
               <PostText
+                platform={platform}
                 key={file.path}
                 label={`${PLATFORM_LABELS[platform]} ${field}`}
                 text={file.text}

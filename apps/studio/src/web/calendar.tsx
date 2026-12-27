@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
   Platform,
@@ -34,7 +35,7 @@ import {
   type Outing,
 } from "./calendar-week.js";
 import { useCopy } from "./copy.js";
-import { Icon, type IconName } from "./icons.js";
+import { Icon } from "./icons.js";
 import { REFRESH_MS, useNow } from "./live.js";
 import { usePhone } from "./phone.js";
 import { PhoneDays, PhonePlanSheet, PhoneReadyList } from "./phone-calendar.js";
@@ -73,13 +74,6 @@ export function calendarSearch(
     ...(video ? { video, ...(platform ? { platform } : {}) } : {}),
   };
 }
-
-const PLATFORM_ICONS: Record<Platform, IconName> = {
-  instagram: "instagram",
-  facebook: "facebook",
-  tiktok: "tiktok",
-  youtube_shorts: "youtube",
-};
 
 /** The finished videos on screen before "Show all". */
 const READY_SHOWN = 6;
@@ -525,7 +519,7 @@ function PostPanel({
                       })
                     }
                   />
-                  <Icon name={PLATFORM_ICONS[p.platform]} />
+                  <PlatformIcon platform={p.platform} decorative />
                   <b>{name}</b>
                 </label>
                 {files.texts
@@ -611,7 +605,7 @@ function PostPanel({
               }
             >
               <Icon name="plus" size={12} />
-              {PLATFORM_LABELS[p]}
+              <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
             </button>
           ))}
         </div>
@@ -745,7 +739,7 @@ function PostCard({
               className={p.postedAt ? "out" : undefined}
               title={`${PLATFORM_LABELS[p.platform]}${p.postedAt ? ": posted" : ""}`}
             >
-              <Icon name={PLATFORM_ICONS[p.platform]} size={11} />
+              <PlatformIcon platform={p.platform} decorative size={11} />
             </span>
           ))}
         </span>

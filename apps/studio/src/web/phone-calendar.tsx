@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
   type Calendar,
@@ -313,6 +314,7 @@ export function PhonePlanSheet({
                   );
                 }}
               />
+              <PlatformIcon platform={platform} decorative />{" "}
               {PLATFORM_LABELS[platform]}
             </label>
           ))}

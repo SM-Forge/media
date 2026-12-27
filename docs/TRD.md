@@ -642,6 +642,12 @@ Every scene exports:
   platform can do is data in `packages/schema/src/posting.ts`, for the pages too.
   Today only simulated ones exist, with `POSTING_PLATFORMS=simulated`; the Studio
   does not start with them next to Telegram or real storage. Nothing posts yet.
+- **Channel pictures (FR-PO-1, TC-6).** The browser supplies the simulated
+  profile image in place of its unreachable simulator URL and uploads it directly
+  to a presigned PUT, just like an owner upload. The Studio verifies the size and
+  keeps channel-owned brand assets separate from the logo. Storage counts the
+  copies and channel deletion removes them. A real adapter needs a browser-readable
+  image or a worker copy before enabling real sign-in.
 - **Secrets of accounts (FR-PO-2).** AES-256-GCM with a random nonce for each value,
   the version of the key, and the row's id as additional data, so a value copied
   to another row does not open. The key is `POSTING_TOKEN_KEY`
