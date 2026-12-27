@@ -19,6 +19,8 @@ import { registerCatalogRoutes } from "./catalog.js";
 import { registerChannelRoutes } from "./channels.js";
 import { registerLibraryRoutes } from "./library.js";
 import { registerSearchRoutes } from "./search.js";
+import { SpaceService } from "../storage/space.js";
+import { registerStorageRoutes } from "./storage.js";
 import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerStyleRoutes } from "./styles.js";
@@ -191,6 +193,9 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     assets: deps.assets,
     telegram: deps.telegram ?? false,
     store: deps.store,
+  });
+  registerStorageRoutes(app, {
+    space: deps.db && deps.assets && new SpaceService(deps.db, deps.assets),
   });
   registerActivityRoutes(app, { db: deps.db });
   const channels =

@@ -187,6 +187,8 @@ export const VideoList = z.array(VideoSummary);
 export const EventType = z.enum([
   "video_created",
   "video_deleted",
+  "video_files_deleted",
+  "video_film_kept",
   "video_start_moved",
   "video_started",
   "video_done",

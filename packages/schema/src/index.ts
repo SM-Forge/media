@@ -7,6 +7,7 @@ export * from "./agent-choices.js";
 export * from "./modes.js";
 export * from "./jobs.js";
 export * from "./steps.js";
+export * from "./storage.js";
 export * from "./figures.js";
 export * from "./stories.js";
 export * from "./visuals.js";

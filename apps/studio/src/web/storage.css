@@ -1,0 +1,160 @@
+/* The storage page (V12-94), and what a video's page says about its files. */
+.space {
+  max-width: 980px;
+}
+.space .storage p:not(:first-child) {
+  margin: 8px 0 0;
+}
+.space .storage p:not(:first-child) b {
+  font-size: inherit;
+  letter-spacing: inherit;
+}
+.storage-link {
+  margin-top: 14px;
+}
+.space-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 0 16px;
+  align-items: start;
+}
+.space-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  padding: 12px 16px;
+}
+.space-share > i {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(var(--ink) / 0.07);
+  overflow: hidden;
+}
+.space-share > i > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.space-share > small {
+  grid-column: 1 / -1;
+}
+.space small,
+.space-video details {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.space b {
+  font-weight: 500;
+}
+.space-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.space-video {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 12px;
+  padding: 12px 16px;
+}
+.space-pick {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+.space-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.space-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.space-title:hover {
+  text-decoration: underline;
+}
+.space-video summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.space-video details ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.space-size {
+  white-space: nowrap;
+}
+.space-video > .btn {
+  min-width: 104px;
+}
+/* In sight while the list is longer than the window. */
+.space-chosen {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.card:has(> .space-chosen) {
+  overflow: visible;
+}
+/* A pack whose cover is gone has its words over the whole width. */
+.pack-files > div:only-child {
+  grid-column: 1 / -1;
+}
+.files-gone {
+  align-items: flex-start;
+  flex: none;
+  max-width: none;
+  margin: 16px 24px 0;
+}
+.files-gone p {
+  margin: 0;
+}
+.files-gone .icon {
+  flex: none;
+  margin-top: 3px;
+}
+.files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (width < 768px) {
+  .space-video {
+    flex-wrap: wrap;
+  }
+  .space-pick {
+    width: var(--hit);
+    height: var(--hit);
+    margin: -12px -8px -8px -12px;
+  }
+  .space-video summary {
+    min-height: var(--hit);
+    align-content: center;
+  }
+  .space small,
+  .space-video details {
+    font-size: 13px;
+  }
+  .space-title {
+    min-height: var(--hit);
+  }
+  /* The button goes under the words. */
+  .space-text {
+    flex-basis: calc(100% - 130px);
+  }
+  .space-video > .btn {
+    margin-left: auto;
+  }
+  .files-gone {
+    margin: 12px 16px 0;
+  }
+}
