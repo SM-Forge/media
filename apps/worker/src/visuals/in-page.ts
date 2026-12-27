@@ -27,7 +27,12 @@ export function clearTheWay(): string {
   for (const image of document.querySelectorAll("img")) {
     // The ones that wait to be scrolled to are asked for now.
     image.loading = "eager";
-    if (image.complete && image.naturalWidth === 0 && image.currentSrc)
+    // One without any address is a place that the page fills later.
+    if (
+      image.complete &&
+      image.naturalWidth === 0 &&
+      (image.currentSrc || image.hasAttribute("src"))
+    )
       image.style.setProperty("display", "none", "important");
   }
   for (const dialog of document.querySelectorAll<HTMLElement>("dialog[open]"))
@@ -39,6 +44,15 @@ export function clearTheWay(): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 4000);
+}
+
+/** How many of the pictures on the screen are still on their way. */
+export function stillLoading(): number {
+  return [...document.querySelectorAll("img")].filter((image) => {
+    if (image.complete) return false;
+    const { top, bottom, left, right } = image.getBoundingClientRect();
+    return bottom > 0 && right > 0 && top < innerHeight && left < innerWidth;
+  }).length;
 }
 
 /**

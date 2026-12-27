@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { PictureBox } from "@media/schema";
 import { USER_AGENT } from "../trends/http.js";
 import type { BrowserPage, WithPage } from "./browser.js";
-import { clearTheWay, findWords, type Box } from "./in-page.js";
+import { clearTheWay, findWords, stillLoading, type Box } from "./in-page.js";
 import { VisualProblem } from "./problem.js";
 import { guardedProxy } from "./proxy.js";
 import { webAddress } from "./web.js";
@@ -15,6 +15,9 @@ const PAGE_TIMEOUT_MS = 45_000;
 /** A page that never ends loading is pictured as it stands. */
 const LOAD_MS = 15_000;
 const SETTLE_MS = 1_500;
+/** Pictures that are asked for late get this long; one that takes longer stays as it is. */
+const PICTURES_MS = 4_000;
+const LOOK_AGAIN_MS = 250;
 
 export interface PagePicture {
   path: string;
@@ -110,16 +113,16 @@ async function visit(
   const text = await call(page, clearTheWay);
   if (text.length < 80 || (text.length < FEW_WORDS && DOUBTS.test(text)))
     throw new VisualProblem("the site does not show its page to the studio");
-  let lines: Box[] | null = null;
-  if (quote?.trim()) {
-    lines = await call(page, findWords, quote);
-    if (lines) {
-      // Pictures that load on the way may move the words: look again.
-      await sleep(SETTLE_MS);
-      await call(page, clearTheWay);
-      lines = await call(page, findWords, quote);
-    }
-  }
+  const words = quote?.trim() ? quote : null;
+  let lines = words ? await call(page, findWords, words) : null;
+  // Pictures that load on the way may move the words, and one that fails
+  // leaves its broken box: look at the page again once they are through.
+  if (lines) await sleep(SETTLE_MS);
+  const until = Date.now() + PICTURES_MS;
+  while ((await call(page, stillLoading)) > 0 && Date.now() < until)
+    await sleep(LOOK_AGAIN_MS);
+  await call(page, clearTheWay);
+  if (lines) lines = await call(page, findWords, words);
   const { data } = await page.send("Page.captureScreenshot", {
     format: "jpeg",
     quality: 90,
