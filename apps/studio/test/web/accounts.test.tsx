@@ -45,7 +45,7 @@ beforeAll(async () => {
     assets,
   );
   app = buildServer({ db: db(), connections, assets });
-  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+  api = createApi(await app.listen({ port: 0 }));
 });
 afterAll(async () => {
   await app.close();
@@ -227,7 +227,7 @@ test("account problems have a way back and the disconnection explains the calend
 test("without a key Accounts explains the disabled buttons and the channel remains editable", async () => {
   const off = buildServer({ db: db() });
   try {
-    const client = createApi(await off.listen({ port: 0, host: "127.0.0.1" }));
+    const client = createApi(await off.listen({ port: 0 }));
     const { id } = await client.createChannel({
       ...NEW_CHANNEL,
       name: "Garden",

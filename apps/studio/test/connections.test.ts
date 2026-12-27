@@ -50,7 +50,7 @@ beforeAll(async () => {
     assets,
   );
   app = buildServer({ db: db(), connections: service, assets });
-  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+  api = createApi(await app.listen({ port: 0 }));
 });
 afterAll(async () => {
   await app.close();
