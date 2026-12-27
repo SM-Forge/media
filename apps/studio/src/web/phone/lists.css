@@ -86,6 +86,7 @@
   width: 100%;
 }
 :is(.next, .calm) .actions .btn {
+  width: 100%;
   height: auto;
   min-height: 50px;
   font-size: 16px;
@@ -359,6 +360,9 @@
 .hour-dialog .modal-foot:has(> :nth-child(3)) {
   display: grid;
   grid-template-columns: 1fr 1fr;
+}
+.hour-dialog .modal-foot > .btn {
+  width: 100%;
 }
 
 /* ── Activity: the filters under each other, and nothing cut ── */
