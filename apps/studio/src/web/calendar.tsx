@@ -37,7 +37,7 @@ import { Icon, type IconName } from "./icons.js";
 import { REFRESH_MS, useNow } from "./live.js";
 import { usePhone } from "./phone.js";
 import { PhoneDays, PhonePlanSheet, PhoneReadyList } from "./phone-calendar.js";
-import { packOf, usePackUrls } from "./publish-pack.js";
+import { PackGone, packOf, usePackUrls } from "./publish-pack.js";
 import { Sheet } from "./sheet.js";
 import { QueryState } from "./status.js";
 import { PageHead, useUi } from "./ui.js";
@@ -486,10 +486,13 @@ function PostPanel({
                   Video
                 </a>
               )}
-              <a className="btn sm" href={files.urls.coverFile}>
-                <Icon name="download" size={12} />
-                Cover
-              </a>
+              {files.urls.coverFile && (
+                <a className="btn sm" href={files.urls.coverFile}>
+                  <Icon name="download" size={12} />
+                  Cover
+                </a>
+              )}
+              <PackGone urls={files.urls} />
             </p>
           )
         )}

@@ -10,6 +10,7 @@ import { workerName } from "./jobs.js";
 import { moment, useStatus } from "./live.js";
 import { usePhone } from "./phone.js";
 import { useShell } from "./shell.js";
+import { size } from "./storage-parts.js";
 import { QueryState } from "./status.js";
 import { setTheme, useTheme, type ThemeChoice } from "./theme.js";
 import { PageHead, Segmented } from "./ui.js";
@@ -59,13 +60,6 @@ const MENU = [
   ["collapsed", "Collapsed"],
 ] as const;
 
-/** `1.24 GB`, `310 MB`. */
-function size(bytes: number): string {
-  if (bytes >= 1e9) return `${Number((bytes / 1e9).toFixed(2))} GB`;
-  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
-  return `${Math.ceil(bytes / 1e3)} KB`;
-}
-
 function Storage({
   storage,
   days,
@@ -76,7 +70,7 @@ function Storage({
   const { bytes, limitBytes, alertBytes } = storage;
   const total = bytes.keep + bytes["14d"] + bytes["60d"];
   const parts = [
-    ["keep", "Kept", "samples, logos and library files"],
+    ["keep", "Kept", "samples, logos, library files and films you keep"],
     ["14d", "Drafts", `voice takes, deleted after ${days["14d"]} days`],
     ["60d", "Finished", `videos and packs, deleted after ${days["60d"]} days`],
   ] as const;
@@ -115,6 +109,9 @@ function Storage({
           is kept can be deleted in the Library, on a channel or in Voices.
         </p>
       )}
+      <Link className="btn sm storage-link" to="/settings/storage">
+        See what takes the space
+      </Link>
     </div>
   );
 }

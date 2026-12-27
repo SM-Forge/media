@@ -40,6 +40,7 @@ import { REFRESH_MS, useNow, useStatus } from "./live.js";
 import { HourDialog, useStartActions } from "./make-tonight.js";
 import { Sheet } from "./sheet.js";
 import { startsShort, startsWhen } from "./start-hour.js";
+import { useVideoFiles } from "./storage-parts.js";
 import { useUi } from "./ui.js";
 import { needsYou } from "./video-filter.js";
 import { Poster } from "./video-parts.js";
@@ -244,6 +245,7 @@ export function PhoneIdle({
 }) {
   const workers = workersState(useStatus().data);
   const elsewhere = <Elsewhere video={video} kind={kind} />;
+  const gone = useVideoFiles(video)?.gone;
   if (video.status === "rejected")
     return (
       <PhoneGate
@@ -255,6 +257,12 @@ export function PhoneIdle({
         }
       >
         {elsewhere}
+      </PhoneGate>
+    );
+  if (video.status === "done" && kind === "publish_pack" && gone)
+    return (
+      <PhoneGate icon="check" note="This video is done. Its files are deleted.">
+        {null}
       </PhoneGate>
     );
   if (video.status === "done")

@@ -74,7 +74,7 @@ async function everyPage(): Promise<string[]> {
   );
   const [channel] = channels;
   return [
-    ..."/inbox /videos /calendar /more /topics /activity /settings /help".split(
+    ..."/inbox /videos /calendar /more /topics /activity /settings /settings/storage /help".split(
       " ",
     ),
     ...videos.slice(0, 1).map((v) => `/videos/${v.id}`),

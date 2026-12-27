@@ -133,6 +133,12 @@ export function CommandPalette({
     })),
     {
       group: "Go to",
+      icon: "sliders",
+      text: "Storage",
+      run: () => navigate({ to: "/settings/storage" }),
+    },
+    {
+      group: "Go to",
       icon: "help",
       text: "Help",
       run: () => navigate({ to: "/help" }),
