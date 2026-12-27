@@ -168,7 +168,7 @@ describe("the Inbox (FR-UI-3)", () => {
     expect(link("Create a channel")?.getAttribute("href")).toBe(
       "/channels/new",
     );
-    expect(text()).toContain("No worker yet");
+    await until(() => expect(text()).toContain("No worker yet"));
     await cleanup();
 
     await newChannel("Dev Shorts");
@@ -368,7 +368,7 @@ describe("the Inbox (FR-UI-3)", () => {
         failure: { reason: "error", detail: "/secret", cause: "app_folder" },
       })
       .where(eq(step.id, at!.id));
-    cleanup();
+    await cleanup();
     await render(api, `/inbox?channel=${ops}`);
     // Trying again would not help: what happened comes first.
     await until(() => expect(next()).toContain("with the web address"));

@@ -245,7 +245,7 @@ test("the drawings of the channel's videos, each as it was in its video", async 
     licence: "own",
     source: "agent",
   });
-  cleanup();
+  await cleanup();
   await render(api, `/library?kind=drawing&channel=${channelId}`);
   await until(() => expect(text()).toContain("The clock"));
   expect(text()).toContain("A clock at night");

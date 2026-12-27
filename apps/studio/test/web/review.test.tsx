@@ -1667,7 +1667,7 @@ test("both wait: 1 of 2 on either, then 2 of 2 on the other; one preview, by the
   const other = await atBoth("Voice first");
   await approve(other, "voice");
   expect(await previews(other)).toBe(0);
-  cleanup();
+  await cleanup();
   await render(api, `/videos/${other}`);
   await until(() =>
     expect(bar()).toContain(
@@ -1697,7 +1697,7 @@ test("one ready first: no count, and the page stays on it when the other is read
   expect(stage()).toContain("Voicev1");
 
   // The other way round.
-  cleanup();
+  await cleanup();
   const scenes = await atStoryboard("Scenes ready first");
   await render(api, `/videos/${scenes}`);
   await until(() =>
@@ -1845,7 +1845,7 @@ test("the Inbox, the videos list and one notification say that both wait (FR-NT-
   expect(link("See the scenes")!.getAttribute("href")).toBe(
     `/videos/${id}?step=storyboard`,
   );
-  cleanup();
+  await cleanup();
   await render(api, "/videos");
   await until(() =>
     expect(text()).toContain("Storyboard and voice: waiting for you"),
