@@ -181,6 +181,8 @@ for it where §6 says so; do not build for it.
   - Produce a daily scored list per channel.
   - Remove duplicates against the channel's past videos.
   - Use only free APIs or feeds.
+  - The New video dialog offers the chosen channel's 3 best topics that are
+    still new (V12-95).
 - **FR-TP-3** MUST: for app promos, read the app repo **read-only**. Extract its
   features, benefits, target user and key screens. MUST NOT modify the app repo.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
