@@ -105,7 +105,12 @@ export function says(
           : `Posting is paused for ${channel}.`,
       ];
     case "stopped":
-      return ["Stopped", "It does not go out. Its hour is free again."];
+      return [
+        "Stopped",
+        its.some((p) => p.stuck)
+          ? "The Studio sends nothing more, but it could still go out:"
+          : "It does not go out. Its hour is free again.",
+      ];
     default:
       return ["Online", `Its hour was ${on(at)}. The Studio checked it.`];
   }

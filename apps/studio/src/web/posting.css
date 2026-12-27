@@ -463,6 +463,9 @@
   grid-template-columns: 88px minmax(0, 1fr);
   gap: 14px;
 }
+.post-out .poster {
+  width: 88px;
+}
 .post-out dl {
   display: grid;
   align-content: start;

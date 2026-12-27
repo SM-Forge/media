@@ -224,7 +224,8 @@ export function PostingNotes({ posting }: { posting: Posting }) {
                   params={{ videoId: s.videoId, platform: s.platform }}
                 >
                   {s.title}
-                </Link>{" "}
+                </Link>
+                {": "}
                 {s.link ? (
                   <a href={s.link} target="_blank" rel="noreferrer">
                     Open it on {PLATFORM_LABELS[s.platform]}

@@ -336,12 +336,6 @@ export function PostPage() {
               <span className={`status status-${tone}`}>{words}</span>
               <h2>{title}</h2>
               <p>{text}</p>
-              {phase === "failed" && (
-                <p className="hint">
-                  Before it sends anything again, the Studio looks whether the
-                  video is online already.
-                </p>
-              )}
               {post.state !== "hand" && (
                 <PostButtons
                   at={at}
