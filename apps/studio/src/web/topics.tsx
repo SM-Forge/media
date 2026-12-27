@@ -12,9 +12,10 @@ import { Icon } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
 import { SOURCE_LABELS, sourceName } from "./labels.js";
 import { moment } from "./live.js";
+import { MakeVideo, startedText } from "./make-tonight.js";
 import { useRemembered } from "./player.js";
 import { QueryState } from "./status.js";
-import { EmptyState, PageHead, Segmented } from "./ui.js";
+import { EmptyState, PageHead, Segmented, useUi } from "./ui.js";
 import { ChannelTag } from "./video-parts.js";
 
 const route = getRouteApi("/topics");
@@ -277,21 +278,27 @@ export function TopicsPage() {
     mutationFn: (topicId: string) => api.dismissTopic(topicId),
     onSuccess: refresh,
   });
-  const video = useMutation({
-    mutationFn: (topicId: string) => api.videoFromTopic(topicId),
-    onSuccess: async (created) => {
-      await queryClient.invalidateQueries({ queryKey: ["videos"] });
-      await navigate({
-        to: "/videos/$videoId",
-        params: { videoId: created.id },
-      });
-    },
-  });
+  const { toast } = useUi();
+  const [chosen, setChosen] = useState<ChannelTopic | null>(null);
+  const make = async (topicId: string, startAt: string | undefined) => {
+    const created = await api.videoFromTopic(topicId, startAt);
+    const open = () =>
+      navigate({ to: "/videos/$videoId", params: { videoId: created.id } });
+    void queryClient.invalidateQueries({ queryKey: ["videos"] });
+    if (!startAt) return open();
+    // The owner may choose more of them for the night.
+    toast({
+      text: startedText(created),
+      detail: created.title,
+      action: { label: "Open it", run: () => void open() },
+    });
+    void refresh();
+  };
 
   const latest = topics.data?.latest ?? null;
   const scanning = latest !== null && ACTIVE.has(latest.status);
   const here = channels.data?.find((c) => c.id === channelId);
-  const busy = dismiss.isPending || video.isPending;
+  const busy = dismiss.isPending;
   const scans = useJobs((j) => j.scanId !== null && j.scanId === latest?.id);
 
   return (
@@ -365,7 +372,7 @@ export function TopicsPage() {
           <Link to="/channels/new">Create one</Link> first.
         </EmptyState>
       )}
-      <Problems error={scan.error ?? dismiss.error ?? video.error} />
+      <Problems error={scan.error ?? dismiss.error} />
       {topics.data && (
         <>
           <ScanState scan={latest} />
@@ -400,7 +407,7 @@ export function TopicsPage() {
                     topic={t}
                     busy={busy}
                     compact={compact}
-                    onVideo={() => video.mutate(t.id)}
+                    onVideo={() => setChosen(t)}
                     onDismiss={() => dismiss.mutate(t.id)}
                   />
                 ))}
@@ -408,6 +415,13 @@ export function TopicsPage() {
             </section>
           )}
         </>
+      )}
+      {chosen && (
+        <MakeVideo
+          title={chosen.title}
+          onMake={(startAt) => make(chosen.id, startAt)}
+          onClose={() => setChosen(null)}
+        />
       )}
     </section>
   );

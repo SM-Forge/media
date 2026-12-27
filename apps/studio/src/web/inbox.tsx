@@ -7,10 +7,10 @@ import type {
   VideoSummary,
   WorkerStatus,
 } from "@media/schema";
-import { STEP_KINDS, STEP_LABELS } from "@media/schema";
+import { STEP_KINDS, STEP_LABELS, waitsForItsHour } from "@media/schema";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { EventLink, sentence } from "./events.js";
 import { Icon } from "./icons.js";
@@ -25,12 +25,15 @@ import {
   useStatus,
 } from "./live.js";
 import { explain, JobFace } from "./making.js";
+import { ChangeStart } from "./make-tonight.js";
 import { MakingScene } from "./making-scenes.js";
+import { NightCard } from "./night-card.js";
+import { askedByCard, isNews, looked } from "./night.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { EmptyState, Segmented, usePageHead } from "./ui.js";
 import { bothWait, needsYou, type Show } from "./video-filter.js";
-import { ChannelTag, Poster } from "./video-parts.js";
+import { ChannelTag, Poster, videoState } from "./video-parts.js";
 
 const route = getRouteApi("/inbox");
 
@@ -375,10 +378,13 @@ function Card({
 
 function BeingMade({
   jobs,
+  toStart,
   channels,
   workers,
 }: {
   jobs: readonly ActiveJob[];
+  /** The videos that wait for their hour, the next one first. */
+  toStart: readonly VideoSummary[];
   channels: readonly ChannelSummary[];
   workers: readonly WorkerStatus[];
 }) {
@@ -405,7 +411,7 @@ function BeingMade({
           </div>
         </div>
       )}
-      {shown.length === 0 ? (
+      {shown.length + toStart.length === 0 ? (
         <p className="card-note">Nothing is being made.</p>
       ) : (
         <ul className="rows">
@@ -416,6 +422,23 @@ function BeingMade({
               channel={channels.find((c) => c.id === j.channelId)}
               workers={state}
             />
+          ))}
+          {toStart.map((v) => (
+            <li key={v.id} className="row opens">
+              <Poster
+                video={v}
+                palette={channels.find((c) => c.id === v.channelId)?.palette}
+              />
+              <span className="row-text">
+                <b>
+                  <Link to="/videos/$videoId" params={{ videoId: v.id }}>
+                    {v.title}
+                  </Link>
+                </b>
+                <small>{videoState(v).text}</small>
+              </span>
+              <ChangeStart video={v} />
+            </li>
           ))}
         </ul>
       )}
@@ -714,6 +737,13 @@ export function InboxPage() {
     queryFn: () => api.videos(),
     refetchInterval: REFRESH_MS,
   });
+  const night = useQuery({
+    queryKey: ["videos", "last-night"],
+    queryFn: api.lastNight,
+    refetchInterval: REFRESH_MS,
+  });
+  /** Whose card is on the page: it stays until the owner leaves the page. */
+  const [cardOf, setCardOf] = useState<string | null>(null);
   if (!videos.data || !channels.data || !status.data)
     return (
       <section>
@@ -761,7 +791,16 @@ export function InboxPage() {
       </section>
     );
 
-  const [first, ...others] = waiting;
+  const ofNight = night.data?.filter((v) => mine(v.channelId)) ?? [];
+  const seen = looked();
+  const shownFor = only ?? "all";
+  const news = ofNight.some((v) => isNews(v, seen));
+  if (news && cardOf !== shownFor) setCardOf(shownFor);
+  const card = ofNight.length > 0 && (news || cardOf === shownFor);
+  const inCard = new Set(
+    card ? ofNight.filter(askedByCard).map((v) => v.id) : [],
+  );
+  const [first, ...others] = waiting.filter((v) => !inCard.has(v.id));
   const styleRows = first ? styles : styles.slice(1);
   return (
     <section>
@@ -797,12 +836,13 @@ export function InboxPage() {
       </header>
       <div className="inbox-cols">
         <div>
+          {card && <NightCard videos={ofNight} channels={channels.data} />}
           <section aria-label="Needs you">
             {first ? (
               <Next video={first} channel={channelOf(first)} />
             ) : styles[0] ? (
               <StyleNext channel={styles[0]} />
-            ) : (
+            ) : card ? null : (
               <Calm
                 job={jobs.find((j) => j.stepId !== null)}
                 channels={live.filter((c) => mine(c.id))}
@@ -824,6 +864,9 @@ export function InboxPage() {
         <div>
           <BeingMade
             jobs={jobs}
+            toStart={all
+              .filter(waitsForItsHour)
+              .sort((a, b) => Date.parse(a.startAt!) - Date.parse(b.startAt!))}
             channels={channels.data}
             workers={status.data.workers}
           />

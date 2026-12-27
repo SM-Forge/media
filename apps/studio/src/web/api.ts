@@ -15,6 +15,7 @@ import {
   SearchResults,
   SystemInfo,
   TrendScanSummary,
+  LastNight,
   LibraryItem,
   LibraryList,
   Settings,
@@ -103,10 +104,16 @@ export interface StudioApi {
   /** With `download`, the URL saves the file under that name instead of opening it. */
   assetUrl(id: string, download?: string): Promise<string>;
   videos(channelId?: string): Promise<VideoSummary[]>;
-  /** Starts a video from a manual topic (FR-TP-1); its research job is queued. */
+  /** The videos set for the last night, and what became of each (FR-PL-12). */
+  lastNight(): Promise<LastNight>;
+  /** Starts a video from a manual topic (FR-TP-1): now, or at its `startAt`. */
   createVideo(input: VideoCreate): Promise<Video>;
   /** The video with every version of its steps. */
   video(id: string): Promise<VideoDetail>;
+  /** A video that waits for its hour (FR-PL-12): starts now, at another one, or never. */
+  startVideo(id: string): Promise<VideoDetail>;
+  moveStart(id: string, startAt: string): Promise<VideoDetail>;
+  discardVideo(id: string): Promise<VideoDetail>;
   /** A gate action on the latest version of a step (FR-PL-3). */
   gate(stepId: string, action: GateAction): Promise<VideoDetail>;
   /** Runs a failed step again (TRD §6). */
@@ -214,7 +221,7 @@ export interface StudioApi {
   scanTopics(channelId: string): Promise<TrendScanSummary>;
   dismissTopic(topicId: string): Promise<ChannelTopic>;
   /** Starts a video on the topic's page (a URL topic); the topic is marked used. */
-  videoFromTopic(topicId: string): Promise<Video>;
+  videoFromTopic(topicId: string, startAt?: string): Promise<Video>;
 }
 
 interface Schema<T> {
@@ -290,6 +297,7 @@ export function createApi(
   };
   const postsPath = (videoId: string) =>
     `/api/videos/${encodeURIComponent(videoId)}/posts`;
+  const videoPath = (id: string) => `/api/videos/${encodeURIComponent(id)}`;
   const blindPath = (id: string) =>
     `/api/blind-tests/${encodeURIComponent(id)}`;
   const stylePath = (id: string) => `/api/style-runs/${encodeURIComponent(id)}`;
@@ -386,8 +394,15 @@ export function createApi(
           : "/api/videos",
         VideoList,
       ),
+    lastNight: () => json("/api/videos/last-night", LastNight),
     createVideo: (input) => json("/api/videos", Video, send("POST", input)),
-    video: (id) => json(`/api/videos/${encodeURIComponent(id)}`, VideoDetail),
+    video: (id) => json(videoPath(id), VideoDetail),
+    startVideo: (id) =>
+      json(`${videoPath(id)}/start`, VideoDetail, send("POST")),
+    moveStart: (id, startAt) =>
+      json(`${videoPath(id)}/start-at`, VideoDetail, send("PUT", { startAt })),
+    discardVideo: (id) =>
+      json(`${videoPath(id)}/discard`, VideoDetail, send("POST")),
     gate: (stepId, action) =>
       json(
         `/api/steps/${encodeURIComponent(stepId)}/gate`,
@@ -543,11 +558,11 @@ export function createApi(
         ChannelTopic,
         send("POST", {}),
       ),
-    videoFromTopic: (topicId) =>
+    videoFromTopic: (topicId, startAt) =>
       json(
         `/api/topics/${encodeURIComponent(topicId)}/video`,
         Video,
-        send("POST", {}),
+        send("POST", { startAt }),
       ),
     search: (q) =>
       json(`/api/search?q=${encodeURIComponent(q)}`, SearchResults),

@@ -1,5 +1,6 @@
 import {
   VIDEO_LIST_LIMIT,
+  waitsForItsHour,
   type ChannelSummary,
   type VideoSummary,
 } from "@media/schema";
@@ -9,6 +10,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Icon } from "./icons.js";
 import { moment, REFRESH_MS } from "./live.js";
+import { ChangeStart } from "./make-tonight.js";
 import { useRemembered } from "./player.js";
 import { TYPING_MS, useSearch } from "./search.js";
 import { useShell } from "./shell.js";
@@ -105,6 +107,7 @@ function VideoTable({ videos, channels, lines }: ListProps) {
                 <span className={`status status-${state.tone}`}>
                   {state.text}
                 </span>
+                {waitsForItsHour(v) && <ChangeStart video={v} />}
               </td>
               <td className="mono muted">
                 {v.durationMs !== null && videoLength(v.durationMs)}
@@ -132,7 +135,12 @@ export function VideoGrid({ videos, channels, lines }: ListProps) {
             <Poster video={v} palette={channel?.palette} large />
             <VideoLink video={v} />
             {line && <small>“{line}”</small>}
-            <span className={`status status-${state.tone}`}>{state.text}</span>
+            <span>
+              <span className={`status status-${state.tone}`}>
+                {state.text}
+              </span>
+              {waitsForItsHour(v) && <ChangeStart video={v} />}
+            </span>
             <span className="vcard-foot">
               <ChannelTag channel={channel} />
               <Track video={v} />

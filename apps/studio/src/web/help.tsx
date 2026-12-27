@@ -76,6 +76,14 @@ const WORDS: [string, string][] = [
     "Every step of every video passes its gate while it is on, whatever its own mode.",
   ],
   [
+    "Make tonight",
+    "A new video can start at an hour you choose. It is then made without stops, and only the finished video waits for you. Leave the Mac plugged in and open. Until its hour you can start it now, change the hour or discard it, on its page and in the lists.",
+  ],
+  [
+    "Made last night",
+    "In the morning the Inbox opens with these videos: play the finished ones and approve them, and read why one did not work. The card goes away once you looked at everything in it.",
+  ],
+  [
     "Worker",
     "The program on your Mac that does the work: it runs the agents, the voice and the rendering. While it is off, jobs wait.",
   ],

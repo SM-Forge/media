@@ -229,6 +229,7 @@ describe("Topics page", () => {
       "Zellij layouts in a minute",
     );
     await click(button("Make a video"));
+    await click(button("Start video"));
     await until(() => expect(location()).toMatch(/^\/videos\/[0-9a-f-]{36}$/));
     const videoId = location().split("/").pop()!;
     const video = await api.video(videoId);

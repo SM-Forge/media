@@ -6214,3 +6214,87 @@ input[type="range"] {
 .calm .actions {
   margin-top: 16px;
 }
+
+/* ── A video at a set hour ── */
+.hour-dialog {
+  width: 440px;
+}
+.hour-dialog .modal-foot {
+  flex-wrap: wrap;
+}
+.start-choice {
+  justify-items: start;
+}
+.start-hour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.start-hour b {
+  font-weight: 550;
+}
+.start-mac {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+/* Above the link that covers the whole row. */
+.change-start {
+  position: relative;
+}
+.status + .change-start {
+  margin-left: 10px;
+}
+.gate-note b {
+  font-weight: 600;
+}
+
+/* A phone: the buttons of a topic go under its words. */
+@media (max-width: 600px) {
+  .topic {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .topic .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+/* ── What was made last night ── */
+.night {
+  margin-bottom: 16px;
+}
+.night .card-head {
+  flex-wrap: wrap;
+}
+.night .card-head .muted {
+  margin-left: auto;
+}
+.night .row-text b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.night video {
+  display: block;
+  width: min(280px, calc(100% - 32px));
+  aspect-ratio: 9 / 16;
+  margin: 4px auto 16px;
+  border-radius: var(--r-3);
+  background: #000;
+}
+.night .actions {
+  flex-wrap: nowrap;
+}
+@media (max-width: 600px) {
+  .night .row {
+    flex-wrap: wrap;
+  }
+  .night .actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+}

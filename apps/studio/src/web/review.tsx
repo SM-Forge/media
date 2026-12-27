@@ -23,10 +23,11 @@ import {
   type Step,
   type StepKind,
   type VideoDetail,
+  waitsForItsHour,
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
@@ -54,6 +55,9 @@ import {
   withHook,
 } from "./step-views.js";
 import { EmptyState, Modal, usePageHead, useUi } from "./ui.js";
+import { WaitingBar } from "./make-tonight.js";
+import { lookedAt } from "./night.js";
+import { startsShort, startsWhen } from "./start-hour.js";
 import { lazyPart } from "./update.js";
 import {
   VoiceChanged,
@@ -140,6 +144,11 @@ function Review({ video }: { video: VideoDetail }) {
   const [playback] = useState(() => new Playback());
   const [choosingVoice, setChoosingVoice] = useState(false);
 
+  // However the owner came here, the Inbox need not show it as new any more.
+  const now = currentStep(video.steps);
+  useEffect(() => lookedAt(now), [now]);
+  const toStart = waitsForItsHour(video);
+
   const versions = versionsByKind(video);
   // Without a step in the address the page follows the video, but it never
   // leaves one that waits for the owner: they may be typing there, or playing
@@ -196,9 +205,15 @@ function Review({ video }: { video: VideoDetail }) {
                 {channel.data.name}
               </Link>
             )}
-            <span className={`status status-${video.status}`}>
-              {VIDEO_STATUS_LABELS[video.status]}
-            </span>
+            {toStart ? (
+              <span className="status status-pending">
+                {startsShort(new Date(video.startAt!), new Date())}
+              </span>
+            ) : (
+              <span className={`status status-${video.status}`}>
+                {VIDEO_STATUS_LABELS[video.status]}
+              </span>
+            )}
           </p>
         </div>
         <ol className="steps">
@@ -291,6 +306,7 @@ function Review({ video }: { video: VideoDetail }) {
             onVoice={changeVoice}
           />
         )}
+        {toStart && <WaitingBar video={video} />}
       </section>
       {choosingVoice && channel.data && (
         <VoiceChoice
@@ -475,6 +491,10 @@ function NotStarted({
   const left = needs.filter((k) => at.get(k) !== "approved");
   const names = (left.length > 0 ? left : needs).map(nameOf);
   const before = names.join(" and the ");
+  const then =
+    mode === "auto"
+      ? "Then it passes on its own."
+      : "Then it waits for your review.";
   return (
     <div className="stage-body">
       {kind === "voice" && channel && onVoice && (
@@ -484,13 +504,14 @@ function NotStarted({
         <EmptyState icon="x" title="This step never started">
           You rejected the video before it got here.
         </EmptyState>
+      ) : left.length === 0 && waitsForItsHour(video) ? (
+        <EmptyState icon="clock" title="Waiting for its hour">
+          It starts {startsWhen(new Date(video.startAt!), new Date())}. {then}
+        </EmptyState>
       ) : (
         <EmptyState icon="clock" title={`Waiting for the ${before}`}>
           It starts by itself once the {before}{" "}
-          {names.length > 1 ? "are" : "is"} approved.{" "}
-          {mode === "auto"
-            ? "Then it passes on its own."
-            : "Then it waits for your review."}
+          {names.length > 1 ? "are" : "is"} approved. {then}
         </EmptyState>
       )}
     </div>

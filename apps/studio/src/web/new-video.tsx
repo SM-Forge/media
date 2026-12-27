@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { StartFields, startedText, useStartChoice } from "./make-tonight.js";
 import { QueryState } from "./status.js";
 import { useUi } from "./ui.js";
 
@@ -50,17 +51,20 @@ export function NewVideo({
   const [title, setTitle] = useState("");
   /** Why the app's address was refused, until it changes. */
   const [refused, setRefused] = useState<string | null>(null);
+  const choice = useStartChoice();
   const start = useMutation({
     mutationFn: () =>
       api.createVideo({
         channelId: channel,
         title: title.trim(),
         topic: topicOf(type, value),
+        startAt: choice.startAt,
       }),
     onSuccess: async (video) => {
+      choice.used();
       onClose();
       toast({
-        text: "Started: research is queued.",
+        text: startedText(video),
         detail: video.title,
         action: {
           label: "Open it",
@@ -81,16 +85,13 @@ export function NewVideo({
         e.preventDefault();
         const problem = type === "app" ? appRepoProblem(value.trim()) : null;
         setRefused(problem);
-        if (!problem) start.mutate();
+        if (!problem && choice.ready) start.mutate();
       }}
       noValidate
     >
       <div className="modal-body">
         <h2 id="new-video">New video</h2>
-        <p className="muted">
-          Give it a topic. The research starts at once, then each step waits for
-          your review, unless its mode is auto.
-        </p>
+        <p className="muted">Give it a topic, and say when to make it.</p>
         <QueryState
           pending={channels.isPending}
           shape="field"
@@ -175,6 +176,7 @@ export function NewVideo({
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
+        <StartFields choice={choice} />
         {refused && (
           <p role="alert" className="error">
             {refused}
@@ -189,9 +191,9 @@ export function NewVideo({
         <button
           type="submit"
           className="btn primary"
-          disabled={start.isPending || !channels.data?.length}
+          disabled={start.isPending || !channels.data?.length || !choice.ready}
         >
-          Start video
+          {choice.tonight ? "Make it tonight" : "Start video"}
         </button>
       </div>
     </form>
