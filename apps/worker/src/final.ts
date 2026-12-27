@@ -311,10 +311,8 @@ async function makeFinal(
   if (checks) {
     report.viewing = viewing();
     ctx.signal.throwIfAborted();
-    if (
-      checks.findings.some((f) => f.check === "picture" || f.check === "text")
-    )
-      await parts?.drop();
+    // As for pictures drawn ahead (V12-69): a new final asked for draws all.
+    if (checks.findings.some((f) => f.check === "picture")) await parts?.drop();
     else if (checks.ran.includes("picture") && checks.ran.includes("text"))
       await parts?.keep();
   }

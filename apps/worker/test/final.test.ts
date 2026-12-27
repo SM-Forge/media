@@ -364,12 +364,18 @@ describe("the final job", () => {
       check: true,
       ran: ["picture", "text"],
       findings: ["text"],
+      result: "keep",
+    },
+    {
+      check: true,
+      ran: ["picture", "text"],
+      findings: ["picture", "text"],
       result: "drop",
     },
     { check: true, ran: ["picture"], findings: [], result: "skip" },
     { check: false, ran: [], findings: [], result: "skip" },
   ] as const)(
-    "stores parts only after clean picture and text checks ($result)",
+    "stores parts unless the picture has a finding (V12-69: $result)",
     async ({ check, ran, findings, result }) => {
       const spy = vi.spyOn(filmChecks, "checkFilm").mockResolvedValue({
         ran: [...ran],
