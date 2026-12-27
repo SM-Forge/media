@@ -52,7 +52,7 @@ function expires(parts: readonly StoragePart[]): string {
   const days = parts
     .flatMap((p) => [p.firstExpiry, p.lastExpiry])
     .filter((d) => d !== null)
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
   if (days.length === 0) return "Stays until you delete it";
   const first = expiryDay(days[0]!);
   const last = expiryDay(days.at(-1)!);
