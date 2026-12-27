@@ -4,7 +4,7 @@ import type {
   ScriptOutput,
   StoryboardOutput,
 } from "@media/schema";
-import { generateLook, NEW_INK } from "@media/schema";
+import { generateLook, MAX_DRAWINGS, NEW_INK } from "@media/schema";
 
 // The sample workspace (PRD FR-UI-7): made up for the Studio, about commands
 // anyone can check in the public documentation. No personal data.
@@ -49,6 +49,7 @@ function sampleChannel(
     agentOrder: ["claude-cli", "codex-cli"],
     defaultModes: {},
     topicSources: [{ type: "hacker_news" }],
+    drawingsPerVideo: MAX_DRAWINGS,
   };
 }
 

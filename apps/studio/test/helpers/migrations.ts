@@ -23,6 +23,7 @@ export function migrationsUpTo(last: number): string {
 const ADDED: Record<string, string> = {
   voice_version_id: "uuid",
   sample: "boolean not null default false",
+  drawings_per_video: "integer not null default 2",
 };
 
 /** Channels in an old database: the columns it does not have yet are there only for the insert. */

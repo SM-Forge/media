@@ -18,6 +18,8 @@ import {
 
 /** A video has at most this many: a drawing is for what nothing else can show. */
 export const MAX_DRAWINGS = 2;
+/** What a channel allows of them (V12-29): none, one, or both. */
+export const DrawingsPerVideo = z.number().int().min(0).max(MAX_DRAWINGS);
 /** A plan names a drawing the way it names any scene. */
 export const isDrawing = (scene: string): boolean =>
   scene.startsWith("drawing@");

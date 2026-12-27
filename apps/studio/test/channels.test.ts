@@ -315,6 +315,22 @@ describe("channel CRUD (FR-CH-1)", () => {
     expect(tooLong.statusCode).toBe(422);
   });
 
+  test("drawings per video (V12-29): two when left out, none to two", async () => {
+    const older: Partial<ChannelInput> = input("drawings-one");
+    delete older.drawingsPerVideo;
+    const made = await create(a, older as ChannelInput);
+    expect(made.drawingsPerVideo).toBe(2);
+    const put = (drawingsPerVideo: number) =>
+      a.app.inject({
+        method: "PUT",
+        url: `/api/channels/${made.id}`,
+        payload: input("drawings-one", { drawingsPerVideo }),
+      });
+    expect((await put(0)).json()).toMatchObject({ drawingsPerVideo: 0 });
+    expect((await put(3)).statusCode).toBe(422);
+    expect((await put(1.5)).statusCode).toBe(422);
+  });
+
   test("unknown and malformed ids answer 404", async () => {
     for (const url of [
       "/api/channels/00000000-0000-4000-8000-000000000000",

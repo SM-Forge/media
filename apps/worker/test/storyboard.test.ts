@@ -998,6 +998,14 @@ describe("storyboard prompt", () => {
   const about = (over: Partial<StoryboardInput> = {}) =>
     storyboardPrompt({ ...input, ...over }, catalogueForAgent());
 
+  test("as many drawings as the channel allows (V12-29)", () => {
+    expect(about()).toContain("at most two in a video");
+    expect(about({ mostDrawings: 1 })).toContain("at most one in a video");
+    const none = about({ mostDrawings: 0 });
+    expect(none).not.toContain("`drawing`");
+    expect(none).not.toContain("a clip, a drawing");
+  });
+
   test("the script with its seconds, the scenes, STYLE.md and the comment", () => {
     const text = about({
       styleMd: "Cut every 2 s.",

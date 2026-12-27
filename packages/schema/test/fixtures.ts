@@ -86,5 +86,6 @@ export function channelInput(): ChannelInput {
     defaultModes: { script: "manual" },
     topicSources: [],
     topicBrief: "",
+    drawingsPerVideo: 2,
   };
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ChannelAvatar } from "./avatar.js";
+import { DrawingsPerVideo, MAX_DRAWINGS } from "./drawing.js";
 import { VoiceSettings } from "./voice-settings.js";
 import {
   AgentId,
@@ -112,6 +113,8 @@ export const ChannelInput = z.strictObject({
   topicSources: z.array(TopicSource),
   /** What the channel covers, for trend scoring (FR-TP-2); archives from before V11-01 have none. */
   topicBrief: z.string().max(1000).default(""),
+  /** At most this many drawings in a video (FR-SB-6, V12-29); archives from before have none. */
+  drawingsPerVideo: DrawingsPerVideo.default(MAX_DRAWINGS),
 });
 export type ChannelInput = z.infer<typeof ChannelInput>;
 

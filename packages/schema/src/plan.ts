@@ -6,6 +6,7 @@ import {
   DrawingRequest,
   isDrawing,
   KeptDrawing,
+  DrawingsPerVideo,
   MAX_DRAWINGS,
 } from "./drawing.js";
 import { BrandKit } from "./channel.js";
@@ -99,6 +100,8 @@ export const StoryboardInput = z.strictObject({
   sources: z.array(z.string()).default([]),
   /** The channel's colours and fonts, for the pictures an agent checks its work on. */
   brandKit: BrandKit.optional(),
+  /** What the channel allows (V12-29); a Studio from before says nothing: `MAX_DRAWINGS`. */
+  mostDrawings: DrawingsPerVideo.optional(),
   /** FR-SB-7: the channel's last videos, newest first, as they stood when the job started. */
   recent: z.array(RecentStoryboard).max(VARIETY.memory).optional(),
   /**
@@ -132,6 +135,7 @@ export function planIssues(
   > & {
     avatar?: boolean;
     presenter?: boolean;
+    mostDrawings?: number | undefined;
     visuals?: readonly Visual[];
   },
   resolve?: SceneResolver,
@@ -224,7 +228,7 @@ export function planIssues(
   issues.push(
     ...timingIssues(plan, input.script),
     ...lookIssues(plan),
-    ...drawingIssues(plan, resolve),
+    ...drawingIssues(plan, input.mostDrawings, resolve),
   );
   plan.scenes.forEach((s, i) => {
     for (const id of shownBy(s.props))
@@ -297,17 +301,21 @@ export function wordsDuring(
 /** V12-27: few drawings, each with a scene of the library that can take its place (FR-SB-6). */
 function drawingIssues(
   plan: StoryboardPlan,
+  most = MAX_DRAWINGS,
   resolve?: SceneResolver,
 ): PlanIssue[] {
   const drawings = plan.scenes.flatMap((s, i) =>
     isDrawing(s.scene) ? [{ s, at: ["plan", "scenes", i, "props"] }] : [],
   );
   const issues: PlanIssue[] =
-    drawings.length > MAX_DRAWINGS
+    drawings.length > most
       ? [
           {
             path: ["plan", "scenes"],
-            message: `${drawings.length} drawings: a video has at most ${MAX_DRAWINGS}`,
+            message:
+              most === 0
+                ? "a drawing: this channel has none, show it with another scene"
+                : `${drawings.length} drawings: a video has at most ${most}`,
           },
         ]
       : [];

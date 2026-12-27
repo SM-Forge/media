@@ -1,4 +1,4 @@
-import type { ChannelInput } from "@media/schema";
+import { MAX_DRAWINGS, type ChannelInput } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { channel } from "../db/schema.js";
@@ -54,6 +54,7 @@ export const SANDBOX_CHANNEL: ChannelInput = {
   defaultModes: {},
   topicSources: [{ type: "hacker_news" }],
   topicBrief: "Pipeline test channel: developer tools and the command line.",
+  drawingsPerVideo: MAX_DRAWINGS,
 };
 
 /** Creates the sandbox channel if it is missing; returns its id. Safe to run again. */

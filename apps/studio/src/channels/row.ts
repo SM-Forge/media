@@ -21,6 +21,7 @@ export function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
     defaultModes: row.defaultModes,
     topicSources: row.topicSources,
     topicBrief: row.topicBrief,
+    drawingsPerVideo: row.drawingsPerVideo,
   };
 }
 

@@ -236,6 +236,25 @@ describe("drawings in a plan (V12-27, FR-SB-6)", () => {
     expect(messages(p)).toContain("3 drawings: a video has at most 2");
   });
 
+  test("at most what the channel allows (V12-29)", () => {
+    const p = planned(card);
+    const said = (mostDrawings?: number) =>
+      planIssues(p, { ...input, mostDrawings }, library).map((i) => i.message);
+    expect([said(), said(2), said(1)]).toEqual([[], [], []]);
+    expect(said(0)).toEqual([
+      "a drawing: this channel has none, show it with another scene",
+    ]);
+    Object.assign(p.plan.scenes[1]!, {
+      scene: "drawing@1",
+      props: { brief: BRIEF, instead: card },
+    });
+    Object.assign(p.plan.scenes[2]!, {
+      scene: "drawing@1",
+      props: { brief: BRIEF, instead: card },
+    });
+    expect(said(1).join()).toMatch(/drawings: a video has at most 1/);
+  });
+
   test("the words of a scene go from its own to the next one's", () => {
     const p = plan().plan;
     const text = script.sections[p.scenes[0]!.section]!.text.split(/\s+/);

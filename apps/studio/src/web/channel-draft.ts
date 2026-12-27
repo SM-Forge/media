@@ -44,6 +44,7 @@ export const TAB_OF: Record<keyof ChannelDraft, Tab> = {
   defaultModes: "pipeline",
   topicSources: "sources",
   topicBrief: "sources",
+  drawingsPerVideo: "pipeline",
 };
 export const tabOfPath = (path: string): Tab =>
   TAB_OF[path.split(".")[0] as keyof ChannelDraft];

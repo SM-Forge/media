@@ -183,6 +183,13 @@
       "when": 1798329069302,
       "tag": "0025_video_start_at",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798374571936,
+      "tag": "0026_drawings_per_video",
+      "breakpoints": true
     }
   ]
 }

@@ -65,6 +65,7 @@ for it where §6 says so; do not build for it.
   - a CTA keyword
   - topic sources
   - a default mode per step
+  - the most drawings a video may have (FR-SB-6)
 - **FR-CH-2** MUST: export a channel to one archive file, and import that file
   back. The archive holds the channel's settings, brand kit, STYLE.md and its
   channel-scoped library items.
@@ -272,7 +273,7 @@ owner on 2026-12-25; V12-25 to V12-28).
   for as long as they show; no agent can leave it out.
 - **FR-SB-6** MUST: when no picture and no scene can show a line, let the agent
   make a **drawing** for it, as data, never as code (ADR-M14). At most two in
-  a video.
+  a video, or fewer: each channel has its own limit, none to two (V12-29).
   - Only known shapes and colours get through. Every number in it is in the
     script, and text too small for a phone never shows.
   - The agent gets the research's facts. It then looks at pictures of its own
