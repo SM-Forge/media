@@ -188,6 +188,9 @@ const chrome = spawn(
     "--no-first-run",
     "--mute-audio",
     "--hide-scrollbars",
+    // The tabs cover each other, and each must go on drawing.
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
     "about:blank",
   ],
   { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
@@ -218,9 +221,16 @@ let last = 0;
 const send = (method: string, params: object = {}, sessionId?: string) =>
   new Promise<Record<string, unknown>>((ok, no) => {
     const id = ++last;
-    waiting.set(id, ({ result, error }) =>
-      error ? no(new Error(`${method}: ${error.message}`)) : ok(result ?? {}),
+    const late = setTimeout(
+      () => no(new Error(`${method}: Chrome did not answer`)),
+      20_000,
     );
+    waiting.set(id, ({ result, error }) => {
+      waiting.delete(id);
+      clearTimeout(late);
+      if (error) no(new Error(`${method}: ${error.message}`));
+      else ok(result ?? {});
+    });
     input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
   });
 
@@ -350,7 +360,9 @@ try {
   );
   // Eight tabs side by side: every page, size and theme within a minute.
   const counts = await Promise.race([
-    Promise.all(Array.from({ length: 8 }, () => look(todo))),
+    Promise.all(
+      Array.from({ length: Math.min(8, todo.length) }, () => look(todo)),
+    ),
     fell,
   ]);
   if (counts.some(Boolean)) process.exitCode = 1;
