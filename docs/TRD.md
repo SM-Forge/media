@@ -170,7 +170,7 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
   job at a time, of any kind, until the Studio knows the lanes. An older worker
   names no lane and gets any job, in the order of §7.
 - Both claims answer with the header `x-awake-until` while a video waits for its
-  hour (PRD FR-PL-12, §10.2), with a job or without: a `204` has no body. An
+  hour, or was paused by a usage limit after it (PRD FR-PL-12, §10.2), with a job or without: a `204` has no body. An
   older worker does not read it, and an older Studio does not send it.
 - A claim that the worker cut before its job was handed out takes nothing.
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
@@ -1352,11 +1352,12 @@ checks skip new cache writes. A store failure costs only reuse.
   `caffeinate -i -w <its pid>`, one at most, while a job runs and for 3 minutes
   after it, so that the Mac does not sleep between two steps or before a job's
   automatic retry; and until the instant of `x-awake-until`: 5 minutes after the
-  last hour that comes in the next 12 hours. It needs no `sudo` and changes no
+  last hour that comes in the next 12 hours, or after the end of a usage limit in
+  the same 12 hours that paused a video started this way. It needs no `sudo` and changes no
   setting. It ends with the worker, however that ends; when it cannot start, the
   log says so once and the work goes on. It holds off idle sleep only: **closing
-  the lid still puts the Mac to sleep.** A step that is paused for a usage limit
-  does not keep the Mac awake.
+  the lid still puts the Mac to sleep.** A limit that
+  ends later, or that paused any other video, does not keep the Mac awake.
 
 ### 10.3 Production worker (homelab K3s)
 

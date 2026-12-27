@@ -161,7 +161,8 @@ for it where §6 says so; do not build for it.
     owner can change each one.
   - A Studio that was off at the hour starts it when it is back.
   - The worker keeps a Mac from going to sleep by itself while a job runs, and
-    in the 12 hours before the hour. A closed lid, or an empty battery, still
+    in the 12 hours before the hour; also while a usage limit that ends within
+    12 hours pauses such a video. A closed lid, or an empty battery, still
     stops the work: the Mac stays open and plugged in.
   - The Studio says what was made in the last night: what is finished, what
     waits, what failed and why.

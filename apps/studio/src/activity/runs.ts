@@ -2,6 +2,7 @@ import type {
   ActiveJob,
   JobKind,
   JobProgress,
+  StepKind,
   StudioStatus,
   StyleRunStatus,
   TrendScanStatus,
@@ -329,13 +330,16 @@ export async function studioStatus(
   return { workers: await workers(db, now), jobs };
 }
 
-/** When a paused step comes back: the usage-limit event says it. */
-export async function resumesAt(
+/** The last time a step reached the usage limit; the ids may be columns of an outer query. */
+export const lastLimit = (
   db: Db | Tx,
-  videoId: string,
-  s: { kind: (typeof step.$inferSelect)["kind"]; version: number },
-): Promise<string | null> {
-  const [limit] = await db
+  videoId: string | typeof step.videoId,
+  s: {
+    kind: StepKind | typeof step.kind;
+    version: number | typeof step.version;
+  },
+) =>
+  db
     .select({ data: event.data })
     .from(event)
     .where(
@@ -348,6 +352,14 @@ export async function resumesAt(
     )
     .orderBy(desc(event.id))
     .limit(1);
+
+/** When a paused step comes back: the usage-limit event says it. */
+export async function resumesAt(
+  db: Db | Tx,
+  videoId: string,
+  s: { kind: StepKind; version: number },
+): Promise<string | null> {
+  const [limit] = await lastLimit(db, videoId, s);
   return limit?.data.retryAt ?? null;
 }
 

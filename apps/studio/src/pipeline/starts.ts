@@ -1,8 +1,9 @@
-import { START_WITHIN_DAYS } from "@media/schema";
-import { and, asc, eq, gt, isNotNull, isNull, lte, max } from "drizzle-orm";
+import { START_WITHIN_DAYS, type EventData } from "@media/schema";
+import { and, asc, eq, gt, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
+import { lastLimit } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
-import { channel, video } from "../db/schema.js";
+import { channel, step, video } from "../db/schema.js";
 import {
   ConflictError,
   NotFoundError,
@@ -169,24 +170,48 @@ export class StartService {
   }
 }
 
-/** Until when a worker with no job keeps its Mac awake: the last hour of the next `AWAKE_BEFORE_MS`. */
+/**
+ * Until when a worker with no job keeps its Mac awake: the last instant of the
+ * next `AWAKE_BEFORE_MS` at which something starts by itself, the hour of a video
+ * that waits for it, or the end of a usage limit that paused such a video since.
+ * A limit that ends later, or that paused any other video, holds nothing.
+ */
 export async function awakeUntil(
   db: Db,
   now = new Date(),
 ): Promise<Date | undefined> {
+  const [from, to] = [
+    new Date(now.getTime() - AWAKE_AFTER_MS),
+    new Date(now.getTime() + AWAKE_BEFORE_MS),
+  ];
   const [found] = await db
     .select({ hour: max(video.startAt) })
     .from(video)
     .innerJoin(channel, eq(channel.id, video.channelId))
+    .where(and(WAITS, ACTIVE, gt(video.startAt, from), lte(video.startAt, to)));
+  // Only the latest version of a step can be paused (state machine). A drawing
+  // or the pictures made ahead never pause: the video goes on without them.
+  const paused = await db
+    .select({
+      limit: sql<EventData | null>`(${lastLimit(db, step.videoId, step)})`,
+    })
+    .from(video)
+    .innerJoin(channel, eq(channel.id, video.channelId))
+    .innerJoin(step, eq(step.videoId, video.id))
     .where(
       and(
-        WAITS,
+        eq(video.status, "in_progress"),
+        isNotNull(video.startAt),
+        isNotNull(video.startedAt),
         ACTIVE,
-        gt(video.startAt, new Date(now.getTime() - AWAKE_AFTER_MS)),
-        lte(video.startAt, new Date(now.getTime() + AWAKE_BEFORE_MS)),
+        eq(step.status, "paused_usage_limit"),
       ),
     );
-  return found?.hour
-    ? new Date(found.hour.getTime() + AWAKE_AFTER_MS)
-    : undefined;
+  const resets = paused
+    .map(({ limit }) => new Date(limit?.retryAt ?? 0))
+    .filter((at) => at > from && at <= to);
+  const last = Math.max(
+    ...[found?.hour, ...resets].map((at) => at?.getTime() ?? 0),
+  );
+  return last ? new Date(last + AWAKE_AFTER_MS) : undefined;
 }

@@ -140,7 +140,8 @@ export const ClaimResponse = z.object({
 });
 /**
  * On the answer to a claim, with a job or without: the instant until which the
- * worker keeps its Mac awake, because a video waits for its hour (FR-PL-12).
+ * worker keeps its Mac awake, because a video waits for its hour, or
+ * was paused by a usage limit after it (FR-PL-12).
  */
 export const AWAKE_UNTIL_HEADER = "x-awake-until";
 export type ClaimResponse = z.infer<typeof ClaimResponse>;

@@ -317,6 +317,86 @@ test("a claim says until when to stay awake, only for an hour of the next 12", a
   expect(await at(AWAKE_AFTER_MS)).toBeUndefined();
 });
 
+test("a usage limit that ends within 12 hours keeps the Mac awake for a set-hour video only", async () => {
+  const worker = async (url: string, payload: object) => {
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/worker/${url}`,
+      headers: auth,
+      payload,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    return r;
+  };
+  /** Its research reaches the limit, until `reset`. */
+  const paused = async (id: string, reset: Date) => {
+    const { job } = (await worker("jobs/claim", {})).json();
+    expect(job.stepId).toBe((await detail(id)).steps.at(-1)!.id);
+    await worker(`jobs/${job.id}/fail`, {
+      reason: "usage_limit",
+      detail: "limit",
+      retryAt: reset.toISOString(),
+    });
+    expect((await detail(id)).steps.at(-1)!.status).toBe("paused_usage_limit");
+  };
+  const tonight = async () => {
+    const id = await waiting();
+    await call("POST", `/api/videos/${id}/start`);
+    return id;
+  };
+  const held = async (after = 0) =>
+    (await awakeUntil(db(), inMs(after)))?.getTime();
+  const soon = inMs(5 * HOUR);
+
+  // One made the usual way holds nothing.
+  await paused((await create()).json().id as string, soon);
+  expect(await held()).toBeUndefined();
+  await forgetJobs(db());
+  // Nor does a limit of days, until its end is near.
+  const days = inMs(72 * HOUR);
+  await paused(await tonight(), days);
+  expect(await held()).toBeUndefined();
+  expect(await held(61 * HOUR)).toBe(days.getTime() + AWAKE_AFTER_MS);
+  await forgetJobs(db());
+
+  const id = await tonight();
+  await paused(id, soon);
+  const until = soon.getTime() + AWAKE_AFTER_MS;
+  expect(await held()).toBe(until);
+  // The later of the two counts: an hour to come, or the end of the limit.
+  const next = await waiting(inMs(2 * HOUR));
+  expect(await held()).toBe(until);
+  const late = inMs(8 * HOUR);
+  await call("PUT", `/api/videos/${next}/start-at`, {
+    startAt: late.toISOString(),
+  });
+  expect(await held()).toBe(late.getTime() + AWAKE_AFTER_MS);
+  await call("POST", `/api/videos/${next}/discard`);
+  await db().update(channel).set({ archivedAt: new Date() });
+  expect(await held()).toBeUndefined();
+  await db().update(channel).set({ archivedAt: null });
+
+  // The limit is over: the hold ends, whether the job is taken again or not.
+  expect(await held(5 * HOUR + AWAKE_AFTER_MS + MIN)).toBeUndefined();
+  await db().execute(
+    sql`update pgboss.job set start_after = now() where name = 'media-jobs'`,
+  );
+  const { job } = (await worker("jobs/claim", {})).json();
+  expect((await detail(id)).steps.at(-1)).toMatchObject({
+    id: job.stepId,
+    status: "running",
+  });
+  expect(await held()).toBeUndefined();
+  // It reaches the limit once more: the new end counts, not the first.
+  const second = inMs(9 * HOUR);
+  await worker(`jobs/${job.id}/fail`, {
+    reason: "usage_limit",
+    detail: "limit",
+    retryAt: second.toISOString(),
+  });
+  expect(await held()).toBe(second.getTime() + AWAKE_AFTER_MS);
+});
+
 test("a job is handed out even when that cannot be told", async () => {
   await create();
   const broken = buildServer({
