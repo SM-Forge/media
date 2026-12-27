@@ -436,7 +436,9 @@ owner on 2026-12-25; V12-25 to V12-28).
     already running through the breath takes its place. When no sound fits, or
     the owner silences it, a short plain pause remains (V12-56).
   - The same goes for each pause before a reveal, two at most, with a soft
-    sound of its own (V12-70). No other sound starts inside one that plays.
+    sound of its own (V12-70), gone soon after the next word starts. No other
+    sound starts before that word once it has begun; the sound of the reveal
+    stays.
 - **FR-SD-4** MUST: let the owner change each sound in the preview, and learn
   from it.
   - They swap it for another of the agent's choices, silence it, or say they

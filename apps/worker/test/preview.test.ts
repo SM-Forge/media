@@ -226,6 +226,7 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
     ]);
     const closing = {
       id: CLOSING_SOUND,
+      after: 4,
       start: 1,
       before: 2,
       ending: 3,
@@ -1597,9 +1598,15 @@ describe("the preview job", () => {
         expect(first!.ending - first!.before).toBe(500);
         expect(first).toMatchObject({
           start: first!.before - 1000,
-          end: first!.ending + 1400,
+          end: first!.ending + 400,
           peak: first!.before + 250,
+          after: first!.ending - 100,
         });
+        const closing = closingWindow(withHolds([1]))!;
+        expect([closing.end, closing.after]).toEqual([
+          closing.ending + 1400,
+          closing.end + APART_MS,
+        ]);
       });
 
       test("is cut and mixed as the closing one, in the same agent runs", async () => {
@@ -1628,45 +1635,96 @@ describe("the preview job", () => {
         for (const small of r.output.sounds!.filter((s) => s.by === "movement"))
           for (const w of [first!, second!])
             expect(
-              small.atMs <= w.start - APART_MS ||
-                small.atMs >= w.end + APART_MS,
+              small.atMs <= w.start - APART_MS || small.atMs >= w.after,
             ).toBe(true);
       });
 
-      test("no sound starts inside one that plays; left empty, the pause is plain", async () => {
-        const payload = withHolds([4]);
-        const [window] = breathWindows(payload);
+      /** The take with its hold just before the first word of a scene: its cut is on the reveal. */
+      function revealAtCut() {
+        const base = withClosingGap();
         const board = composeStoryboard(
+          base.plan,
+          base.script,
+          base.voice,
+          resolveScene,
+        ).storyboard;
+        const ends = base.voice.words.filter((w) => sentence.test(w.text));
+        const k = ends.findIndex((end) => {
+          const next = base.voice.words[base.voice.words.indexOf(end) + 1];
+          return board.scenes.some(
+            (s, i) =>
+              i > 1 &&
+              next &&
+              Math.abs(next.startMs - s.startMs) <= CUT_LEAD_MS,
+          );
+        });
+        const payload = withHolds([k], { base });
+        const [window] = breathWindows(payload);
+        const composed = composeStoryboard(
           payload.plan,
           payload.script,
           payload.voice,
           resolveScene,
         ).storyboard;
-        const inside = board.scenes.find(
-          (s) => s.startMs > window!.start && s.startMs < window!.end,
+        const reveal = composed.scenes.find(
+          (s) => Math.abs(s.startMs - window!.ending) <= CUT_LEAD_MS,
         )!;
-        const ordinary = moment({ scene: inside.id });
-        const filled = await run(
+        return { payload, window: window!, composed, reveal };
+      }
+
+      test("the reveal's sound stays beside the breath; one in the pause gives way", async () => {
+        const { payload, window, composed, reveal } = revealAtCut();
+        const moments = async (scene: string) => {
+          const r = await run(
+            [
+              asked(moment({ scene }), under(FIRST)),
+              { choices: [pick("m1", ["m1-c1"]), taken(FIRST)] },
+            ],
+            { input: payload },
+          );
+          return r.output.sounds!.filter((s) => s.by === "moment");
+        };
+        expect((await moments(reveal.id)).map((s) => s.id)).toEqual([
+          FIRST,
+          "m1",
+        ]);
+        // A sound on the last word before the pause falls inside it.
+        const last = payload.voice.words.findLast(
+          (w) => w.startMs < window.ending,
+        )!;
+        const before = composed.scenes.findLast(
+          (x) => x.startMs <= last.startMs,
+        )!;
+        const r = await run(
           [
-            asked(ordinary, under(FIRST)),
+            asked(moment({ scene: before.id, on: last.text }), under(FIRST)),
             { choices: [pick("m1", ["m1-c1"]), taken(FIRST)] },
           ],
           { input: payload },
         );
         expect(
-          filled.output
-            .sounds!.filter((s) => s.by === "moment")
-            .map((s) => s.id),
+          r.output.sounds!.filter((x) => x.by === "moment").map((x) => x.id),
         ).toEqual([FIRST]);
-        const empty = await run(
-          [asked(ordinary), { choices: [pick("m1", ["m1-c1"])] }],
+
+        // The movement at the cut on the reveal word stays too.
+        const cut = window.ending - CUT_LEAD_MS + 80;
+        expect(movements(composed, [], [window]).map((m) => m.atMs)).toContain(
+          cut,
+        );
+      });
+
+      test("left empty, the pause is plain", async () => {
+        const { payload, reveal } = revealAtCut();
+        const r = await run(
+          [
+            asked(moment({ scene: reveal.id })),
+            { choices: [pick("m1", ["m1-c1"])] },
+          ],
           { input: payload },
         );
-        expect(empty.output.noSounds).toBeUndefined();
+        expect(r.output.noSounds).toBeUndefined();
         expect(
-          empty.output
-            .sounds!.filter((s) => s.by === "moment")
-            .map((s) => s.id),
+          r.output.sounds!.filter((s) => s.by === "moment").map((s) => s.id),
         ).toEqual(["m1"]);
       });
 

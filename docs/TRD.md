@@ -1040,9 +1040,11 @@ The owner can swap, silence or ban the recording. With no fitting recording
 or when silenced, the breath is a short plain pause.
 
 The breaths before a reveal (V12-70): `breathWindows` gives each `hold` of the
-script the same window as the closing one, two at most, under the reserved ids
-`hold-breath-1` and `hold-breath-2`; cut, level, fades and precedence are the
-same. A window needs one pause per sentence in its section, a gap of 700 ms at
+script a window that starts as the closing one and ends 400 ms after the next
+word starts, two at most, under the reserved ids `hold-breath-1` and
+`hold-breath-2`; cut, level, fades and precedence are the same. Other sounds,
+the movement ones too, are kept out only up to the reveal word: one that starts
+from 100 ms before it stays, and may sound under the fade. A window needs one pause per sentence in its section, a gap of 700 ms at
 most (an older take's `hold` is longer: none), and no overlap with another.
 They do not count towards the moment limit.
 

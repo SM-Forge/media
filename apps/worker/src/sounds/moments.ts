@@ -165,7 +165,7 @@ export interface Scope {
   /** One of them is the big hit. */
   big: boolean;
   /** Breaths that stay: nothing near them. */
-  breaths?: readonly { start: number; end: number }[] | undefined;
+  breaths?: readonly { start: number; after: number }[] | undefined;
 }
 
 /**
@@ -223,9 +223,7 @@ export function readMoments(
       scope &&
       (!scope.scenes.includes(scene.id) ||
         scope.taken.some((t) => Math.abs(t - atMs) < APART_MS) ||
-        scope.breaths?.some(
-          (b) => atMs > b.start - APART_MS && atMs < b.end + APART_MS,
-        ))
+        scope.breaths?.some((b) => atMs > b.start - APART_MS && atMs < b.after))
     )
       return [];
     const [min, max] = SECONDS[m.shape];

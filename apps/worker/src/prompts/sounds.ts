@@ -103,7 +103,7 @@ export function momentsPrompt(
   const holds = breaths.filter((b) => b !== closing);
   if (holds.length > 0)
     lines.push(
-      `- Extra moments may carry the short pauses just before a reveal: ${holds.map((b) => `scene "${b.id}" from ${seconds(b.start)} to ${seconds(b.end)} s`).join(", ")}. For each, on null, shape "stretch", and level "quiet". They do not count towards the limit. Ask for a soft, continuous sound specific to this video's subject or place, without a hit, music or any voices. Leave one out if nothing fits the subject or tone, or if a sound already runs through its pause. Keep the other moments clear of these intervals.`,
+      `- Extra moments may carry the short pauses just before a reveal: ${holds.map((b) => `scene "${b.id}" from ${seconds(b.start)} to ${seconds(b.end)} s`).join(", ")}. For each, on null, shape "stretch", and level "quiet". They do not count towards the limit. Ask for a soft, continuous sound specific to this video's subject or place, without a hit, music or any voices. Leave one out if nothing fits the subject or tone, or if a sound already runs through its pause. Keep the other moments out of ${holds.map((b) => `${seconds(b.start)} to ${seconds(b.ending)} s`).join(" and of ")} only: a sound on the word that ends such an interval, the reveal, is wanted as usual.`,
     );
   const styleMd = input.styleMd.trim();
   if (styleMd)

@@ -31,12 +31,7 @@ import {
   type ReadChoices,
   type Scope,
 } from "./moments.js";
-import {
-  APART_MS,
-  movements,
-  pickMovements,
-  type Movement,
-} from "./movement.js";
+import { movements, pickMovements, type Movement } from "./movement.js";
 import { onlineSounds, type OnlineTools } from "./online.js";
 
 /** Per run. */
@@ -115,7 +110,8 @@ async function momentSounds(
   const scope: Scope | undefined = kept && {
     scenes: kept.open,
     most: kept.open.length > 0 ? mostMoments(storyboard) - counted : 0,
-    taken: stays.map((s) => s.atMs),
+    // Breaths keep their own distance, in `breaths`.
+    taken: stays.filter((s) => !isBreath(s.id)).map((s) => s.atMs),
     // Above strong only a big one lies, also once lowered under the voice (V12-60).
     big: stays.some((s) => s.gainDb > SOUND_LEVELS.strong),
     breaths: breathWindows(input).filter((b) =>
@@ -275,7 +271,7 @@ async function momentSounds(
  */
 function withBreath(
   placed: Wanted[],
-  { id, start, before, ending, peak, end }: BreathWindow,
+  { id, start, before, ending, peak, end, after }: BreathWindow,
   breath: Moment,
   choice: NonNullable<ReturnType<Chosen["get"]>>,
   stays: readonly PlacedSound[],
@@ -299,7 +295,7 @@ function withBreath(
         ((s.goesOn &&
           s.atMs <= before &&
           s.atMs + s.choices[s.chosen]!.durationMs >= ending) ||
-          (s.atMs >= start && s.atMs < end + APART_MS)),
+          (s.atMs >= start && s.atMs < after)),
     );
   if (running) return placed;
   const recordings = choice.candidates.filter(
@@ -311,7 +307,7 @@ function withBreath(
   const apart = placed.filter(
     (m) =>
       isBreath(m.id) ||
-      m.atMs >= end + APART_MS ||
+      m.atMs >= after ||
       m.atMs + Math.max(...m.from.map(length)) + TAIL_MS <= start,
   );
   return [
@@ -451,7 +447,7 @@ export async function placeSounds(
   const all = [...stays, ...moments];
   const moves = movements(
     storyboard,
-    all.map((m) => m.atMs),
+    all.filter((m) => !isBreath(m.id)).map((m) => m.atMs),
     windows.filter((w) => all.some((m) => m.id === w.id)),
   );
   // A movement that was there keeps its recordings, and the owner's choice.

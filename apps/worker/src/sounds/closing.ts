@@ -1,11 +1,13 @@
 import {
   CLOSING_SOUND,
+  CUT_LEAD_MS,
   HOLD_SOUNDS,
   sectionStarts,
   sentences,
   spokenWords,
   type PreviewInput,
 } from "@media/schema";
+import { APART_MS } from "./movement.js";
 
 // The cut file peaks in the breath. At the reference level and with the
 // existing goesOn ducking, the peak sits about 20 dB below the voice.
@@ -16,6 +18,13 @@ type Said = Pick<PreviewInput, "script" | "voice">;
 /** A gap longer than this is a take's long pause from before the breaths. */
 const LONGEST_GAP_MS = 700;
 
+/** How long a breath lasts into the words after it. */
+const ENDING_TAIL_MS = 1_400;
+/** Shorter before a reveal (V12-70): the reveal is what is heard then. */
+const HOLD_TAIL_MS = 400;
+/** A sound on the reveal word may start this much before it, as its cut does. */
+const REVEAL_LEAD_MS = CUT_LEAD_MS + 30;
+
 /** A breath between the last word `before` it and the next one, at `ending`. */
 function windowOf(
   id: string,
@@ -23,6 +32,7 @@ function windowOf(
   ending: number,
   durationMs: number,
 ) {
+  const closing = id === CLOSING_SOUND;
   // A legacy take may still have the long pause. Keep its existing treatment.
   if (
     before === undefined ||
@@ -31,10 +41,15 @@ function windowOf(
   )
     return undefined;
   const start = Math.max(0, before - 1000);
-  const end = Math.min(durationMs, ending + 1400);
+  const end = Math.min(
+    durationMs,
+    ending + (closing ? ENDING_TAIL_MS : HOLD_TAIL_MS),
+  );
   const peak = Math.round((before + ending) / 2);
   if (peak <= start || peak >= end) return undefined;
-  return { id, start, before, ending, peak, end };
+  // From here on, other sounds may start again.
+  const after = closing ? end + APART_MS : ending - REVEAL_LEAD_MS;
+  return { id, start, before, ending, peak, end, after };
 }
 export type BreathWindow = NonNullable<ReturnType<typeof windowOf>>;
 

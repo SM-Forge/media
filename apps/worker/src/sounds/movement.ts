@@ -31,7 +31,7 @@ const ENTERS = {
 export function movements(
   storyboard: Storyboard,
   taken: readonly number[],
-  breaths: readonly { start: number; end: number }[] = [],
+  breaths: readonly { start: number; after: number }[] = [],
 ): Movement[] {
   const { scenes, captions, audio, look, sober = false } = storyboard;
   // Without a look, scenes only cut; a sober video has no effects of style.
@@ -71,7 +71,7 @@ export function movements(
       (at) => Math.abs(at - m.atMs) >= APART_MS,
     );
     const nearBreath = breaths.some(
-      (b) => m.atMs > b.start - APART_MS && m.atMs < b.end + APART_MS,
+      (b) => m.atMs > b.start - APART_MS && m.atMs < b.after,
     );
     if (free && !nearBreath && m.atMs < audio.durationMs - END_MS) kept.push(m);
   }
