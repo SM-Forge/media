@@ -252,6 +252,9 @@
 .vcard-foot {
   max-width: 100%;
 }
+.vcard-foot:has(.delete-video) .track {
+  margin-right: calc(var(--hit) + 4px);
+}
 
 /* ── Topics: a card for each ── */
 .toolbar > select {

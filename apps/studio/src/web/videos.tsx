@@ -106,11 +106,6 @@ function VideoTable({ videos, channels, lines }: ListProps) {
               </td>
               <td>
                 <Track video={v} />
-                {!channel?.sample && (
-                  <div>
-                    <DeleteVideo video={v} />
-                  </div>
-                )}
               </td>
               <td>
                 <span className={`status status-${state.tone}`}>
@@ -123,6 +118,7 @@ function VideoTable({ videos, channels, lines }: ListProps) {
               </td>
               <td className="muted">
                 <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>
+                {!channel?.sample && <DeleteVideo video={v} />}
               </td>
             </tr>
           );
@@ -150,11 +146,11 @@ export function VideoGrid({ videos, channels, lines, canDelete }: ListProps) {
               </span>
               {waitsForItsHour(v) && <ChangeStart video={v} />}
             </span>
-            <span className="vcard-foot">
+            <div className="vcard-foot">
               <ChannelTag channel={channel} />
               <Track video={v} />
-            </span>
-            {canDelete && !channel?.sample && <DeleteVideo video={v} />}
+              {canDelete && !channel?.sample && <DeleteVideo video={v} />}
+            </div>
           </li>
         );
       })}

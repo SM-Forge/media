@@ -273,10 +273,7 @@ function Review({ video }: { video: VideoDetail }) {
       {!phone && (
         <aside className="rail" aria-label="Steps">
           <div className="rail-head">
-            <div className="card-head" style={{ padding: 0 }}>
-              <h1>{video.title}</h1>
-              {rail && !sample && <DeleteVideo video={video} detail />}
-            </div>
+            <h1>{video.title}</h1>
             <p>
               {channel.data && (
                 <Link
@@ -415,6 +412,11 @@ function Review({ video }: { video: VideoDetail }) {
       {!phone && (
         <aside className="details" aria-label="Details">
           {read}
+          {!sample && (
+            <section>
+              <DeleteVideo video={video} detail />
+            </section>
+          )}
         </aside>
       )}
       {phone && reading === onScreen && (
@@ -442,8 +444,8 @@ function Review({ video }: { video: VideoDetail }) {
                   {channel.data.name}
                 </Link>
               )}
-              {!sample && <DeleteVideo video={video} detail />}
               {foot}
+              {!sample && <DeleteVideo video={video} detail />}
             </section>
           </div>
         </Sheet>

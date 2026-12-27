@@ -48,14 +48,18 @@ export function DeleteVideo({
     <>
       <button
         type="button"
-        className="btn ghost sm icon-only"
-        style={{ position: "relative" }}
-        title="Delete video"
-        aria-label={detail ? "Delete video" : `Delete “${video.title}”`}
+        className={
+          detail
+            ? "btn danger delete-video"
+            : "btn ghost sm icon-only delete-video"
+        }
+        title={detail ? undefined : "Delete video"}
+        aria-label={detail ? undefined : `Delete “${video.title}”`}
         disabled={remove.isPending}
         onClick={() => void ask()}
       >
         <Icon name="trash" />
+        {detail && "Delete this video"}
       </button>
       {remove.error && (
         <Modal
@@ -67,7 +71,7 @@ export function DeleteVideo({
           <div className="modal-body">
             <div>
               <h2>Could not delete video</h2>
-              <p style={{ whiteSpace: "normal" }}>{remove.error.message}</p>
+              <p>{remove.error.message}</p>
             </div>
           </div>
           <div className="modal-foot">

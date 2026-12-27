@@ -996,13 +996,13 @@ test.each([true, false])(
     await render(api, `/videos/${made.id}`);
     await until(() => expect(button("Details")).toBeTruthy());
     if (phone) await click(button("Details"));
-    await click(button("Delete video"));
+    await click(button("Delete this video"));
     const confirmation = () => document.querySelector('[role="alertdialog"]');
     expect(confirmation()?.textContent).toContain(made.title);
     expect(confirmation()?.textContent).toContain("cannot be undone");
     await click(button("Cancel"));
     expect(remove).not.toHaveBeenCalled();
-    await click(button("Delete video"));
+    await click(button("Delete this video"));
     await click(confirmation()?.querySelector(".danger-solid"));
     await until(() => expect(location()).toBe("/videos"));
     expect(remove).toHaveBeenCalledWith(made.id);

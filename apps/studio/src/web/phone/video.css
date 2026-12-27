@@ -334,6 +334,9 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
 .modal .details .chip {
   margin-bottom: 8px;
 }
+.modal .details .delete-video {
+  margin-top: 16px;
+}
 .modal .details .rail-foot {
   margin: 12px 0 0;
   padding: 0;
