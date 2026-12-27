@@ -23,3 +23,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M15 | [0015](0015-sounds-are-placed-at-the-preview.md)     | The sound effects are placed by the preview job and mixed by the final                             | Accepted (V12-31)       |
 | ADR-M16 | [0016](0016-steps-depend-on-what-they-use.md)        | Steps depend on what they use, not on their place in a line                                        | Accepted (V12-54)       |
 | ADR-M17 | [0017](0017-lanes.md)                                | Lanes: voice, AI and render jobs work side by side                                                 | Accepted (V12-61)       |
+| ADR-M18 | [0018](0018-daily-database-backups.md)               | Daily database backups run in the Studio                                                           | Accepted (V12-90)       |

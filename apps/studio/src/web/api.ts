@@ -579,7 +579,7 @@ export function createApi(
       ),
     search: (q) =>
       json(`/api/search?q=${encodeURIComponent(q)}`, SearchResults),
-    system: () => json("/api/system", SystemInfo),
+    system: () => json("/api/system?backup=1", SystemInfo),
     setup: () => json("/api/setup", Setup),
     addSample: () => json("/api/sample", Setup, send("POST", {})),
     removeSample: () => json("/api/sample", Setup, send("DELETE")),

@@ -47,6 +47,7 @@ test("a studio with nothing connected says so", async () => {
   await render(api, "/settings");
   await until(() => expect(card("Storage")).toContain("No object storage"));
   expect(card("Pipeline")).toContain("Messages are off");
+  expect(card("Storage")).toContain("There is no database backup.");
   await until(() =>
     expect(card("Worker")).toContain("No worker has connected yet."),
   );
@@ -55,6 +56,7 @@ test("a studio with nothing connected says so", async () => {
 test("shows the storage per class, warns when it fills up, and the worker", async () => {
   const system: SystemInfo = {
     telegram: true,
+    lastBackupAt: "2026-12-27T15:00:00.000Z",
     storage: {
       bytes: { keep: 310e6, "14d": 500, "60d": 8.2e9 },
       limitBytes: 10e9,
@@ -93,6 +95,8 @@ test("shows the storage per class, warns when it fills up, and the worker", asyn
   expect(card("Storage")).toContain("Drafts: 1 KB");
   expect(card("Storage")).toContain("Finished: 8.2 GB");
   expect(card("Storage")).toContain("Almost full.");
+  expect(card("Storage")).toContain("Last successful backup");
+  expect(card("Storage")).toContain("Final videos, voice samples");
   expect(card("Pipeline")).toContain("Connected");
   expect(card("Worker")).toContain("version 0123456");
   expect(card("Worker")).toContain("Ready");
@@ -158,5 +162,24 @@ test("a choice that could not be saved goes back, and says so", async () => {
   );
   expect(field<HTMLSelectElement>("model-script").value).toBe(
     "claude-opus-5-6",
+  );
+});
+
+test("Settings says when the backup status could not be checked", async () => {
+  await render(
+    {
+      ...api,
+      system: async () => ({
+        telegram: false,
+        storage: null,
+        lastBackupAt: "unavailable",
+      }),
+    },
+    "/settings",
+  );
+  await until(() =>
+    expect(card("Storage")).toContain(
+      "The Studio could not check the last backup.",
+    ),
   );
 });

@@ -18,6 +18,8 @@ import { PipelineService } from "./pipeline/service.js";
 import { StartService } from "./pipeline/starts.js";
 import { TrySoon } from "./pipeline/soon.js";
 import { StandstillLog } from "./pipeline/standstill.js";
+import { BACKUP_CRON, DatabaseBackup } from "./storage/backups.js";
+import { dumpDatabase, restoreDatabase } from "./storage/postgres-tools.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
 import { ObjectStore } from "./storage/object-store.js";
@@ -68,6 +70,9 @@ if (process.argv[2] === "storage-setup") {
   } finally {
     store.destroy();
   }
+} else if (process.argv[2] === "restore-database") {
+  await restoreDatabase(process.argv[3]);
+  console.log(JSON.stringify({ level: 30, msg: "Database restored" }));
 } else if (process.argv[2] === "notify-test") {
   // V1-28b: one test message to the owner's chat (FR-NT-1), never the token.
   //   infisical run --env=dev --path=/media-studio -- node dist/main.js notify-test
@@ -159,9 +164,12 @@ if (process.argv[2] === "storage-setup") {
     warn: (fields: Record<string, unknown>, msg: string) =>
       console.log(JSON.stringify({ level: 40, msg, ...fields })),
   };
+  const sendTelegram = config.telegram
+    ? telegramSender(config.telegram)
+    : undefined;
   const notifications = new Notifications(
     database?.db,
-    config.telegram ? telegramSender(config.telegram) : undefined,
+    sendTelegram,
     config.publicUrl,
     log,
   );
@@ -234,7 +242,7 @@ if (process.argv[2] === "storage-setup") {
   if (queue && database) {
     const reminders = new PostReminders(
       database.db,
-      config.telegram ? telegramSender(config.telegram) : undefined,
+      sendTelegram,
       config.publicUrl,
       log,
     );
@@ -255,6 +263,22 @@ if (process.argv[2] === "storage-setup") {
       );
     });
   }
+  const backupStop = new AbortController();
+  const databaseUrl = config.databaseUrl;
+  const backup =
+    queue && database && databaseUrl && store
+      ? new DatabaseBackup(
+          database.db,
+          store,
+          (file, signal) => dumpDatabase(databaseUrl, file, signal),
+          sendTelegram,
+          log,
+        )
+      : undefined;
+  if (backup)
+    await queue?.schedule("database-backup", BACKUP_CRON, () =>
+      backup.run(backupStop.signal),
+    );
   // `npm run build` puts the Vite output in dist/web, next to this file.
   const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
   const app = buildServer({
@@ -274,11 +298,14 @@ if (process.argv[2] === "storage-setup") {
     logLevel: config.logLevel,
   });
   await app.listen({ port: config.port, host: config.host });
+  const catchUp = backup?.run(backupStop.signal);
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {
+      backupStop.abort();
       void app.close().then(async () => {
         await soon?.stop();
         await queue?.stop();
+        await catchUp;
         await notifications.drain();
         store?.destroy();
         await database?.close();
