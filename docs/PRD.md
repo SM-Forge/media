@@ -549,7 +549,9 @@ closely, except where this file says otherwise.
 
 - **FR-CA-1** MUST: plan a finished video on a day and time for each of its
   channel's platforms, in a week view.
-- **FR-CA-2** MUST: send a Telegram reminder when a post is due.
+- **FR-CA-2** MUST: send a Telegram reminder when a post is due. An archived
+  channel has none, and its posts still to come leave the calendar; both are back
+  when it is restored.
 - **FR-CA-3** MUST: let the owner mark a post as published, with an optional
   link. The Studio never posts by itself (§6).
 

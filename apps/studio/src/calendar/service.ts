@@ -14,6 +14,7 @@ import {
   exists,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -66,7 +67,19 @@ export class CalendarService {
       .select(postColumns)
       .from(post)
       .innerJoin(video, eq(video.id, post.videoId))
-      .where(inArray(post.videoId, shown))
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .where(
+        and(
+          inArray(post.videoId, shown),
+          // An archived channel posts nothing more: only what is out stays. Its
+          // plan is kept, for when the channel is restored.
+          or(
+            isNull(channel.archivedAt),
+            isNotNull(post.postedAt),
+            videoId ? eq(post.videoId, videoId) : undefined,
+          ),
+        ),
+      )
       .orderBy(asc(post.plannedAt), asc(video.title), asc(post.platform));
     const ready = await this.db
       .select({
@@ -111,7 +124,10 @@ export class CalendarService {
         .for("update");
       if (!v) throw new NotFoundError(`unknown video ${videoId}`);
       const [c] = await tx
-        .select({ platforms: channel.platforms })
+        .select({
+          platforms: channel.platforms,
+          archivedAt: channel.archivedAt,
+        })
         .from(channel)
         .where(eq(channel.id, v.channelId));
       const planned = new Map(
@@ -144,6 +160,8 @@ export class CalendarService {
       } else {
         if (v.status !== "done")
           throw new ConflictError("only a finished video can be planned");
+        if (c!.archivedAt)
+          throw new ConflictError("the channel is archived: restore it first");
         const foreign = platforms.filter(
           (p) => !planned.has(p) && !c!.platforms.includes(p),
         );

@@ -16,11 +16,11 @@ export const REMINDER_CRON = "* * * * *";
 /** A message Telegram did not take is tried again for this long. */
 const GIVE_UP = sql`now() - interval '1 day'`;
 
-/** Still to post, and not of the sample workspace (FR-UI-7). */
+/** Still to post, and not of the sample workspace (FR-UI-7) nor of an archived channel, which asks for nothing. */
 const DUE = and(
   isNull(post.postedAt),
   lte(post.plannedAt, sql`now()`),
-  sql`NOT EXISTS (SELECT 1 FROM ${video} JOIN ${channel} ON ${channel.id} = ${video.channelId} WHERE ${video.id} = ${post.videoId} AND ${channel.sample})`,
+  sql`NOT EXISTS (SELECT 1 FROM ${video} JOIN ${channel} ON ${channel.id} = ${video.channelId} WHERE ${video.id} = ${post.videoId} AND (${channel.sample} OR ${channel.archivedAt} IS NOT NULL))`,
 );
 
 /**
@@ -57,24 +57,34 @@ export class PostReminders {
   }
 
   private async notice(): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const rows = await tx
-        .update(post)
-        .set({ noticedAt: sql`now()` })
-        .where(and(DUE, isNull(post.noticedAt)))
-        .returning({ videoId: post.videoId, platform: post.platform });
-      for (const videoId of new Set(rows.map((r) => r.videoId)))
+    const news = and(DUE, isNull(post.noticedAt));
+    const videos = await this.db
+      .selectDistinct({ id: post.videoId })
+      .from(post)
+      .where(news);
+    for (const { id: videoId } of videos)
+      await this.db.transaction(async (tx) => {
+        // The video first, as in the calendar: the event needs its row too, and
+        // whoever plans it holds the video and wants the posts.
+        await tx
+          .select({ id: video.id })
+          .from(video)
+          .where(eq(video.id, videoId))
+          .for("key share");
+        const rows = await tx
+          .update(post)
+          .set({ noticedAt: sql`now()` })
+          .where(and(news, eq(post.videoId, videoId)))
+          .returning({ platform: post.platform });
+        // The owner moved it meanwhile, or another run said it.
+        if (rows.length === 0) return;
         await recordEvent(tx, {
           type: "post_due",
           actor: "system",
           videoId,
-          data: {
-            platforms: rows
-              .filter((r) => r.videoId === videoId)
-              .map((r) => r.platform),
-          },
+          data: { platforms: rows.map((row) => row.platform) },
         });
-    });
+      });
   }
 
   /** One message, for one video at one time; false when none is left or Telegram did not take it. */

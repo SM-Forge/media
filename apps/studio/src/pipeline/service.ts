@@ -468,9 +468,9 @@ export class PipelineService {
    * Starts again what a stop or a lost job left behind: a step that runs, or is
    * paused, without a job; and a video in progress whose next step never
    * started. What waits, runs or failed as it should is not touched. Answers
-   * the videos it changed, and those it could not repair.
+   * the videos it changed, and those it could not repair. With `only`, one video.
    */
-  async repair(): Promise<Repair[]> {
+  async repair(only?: string): Promise<Repair[]> {
     const videos = await this.db
       .select({ id: video.id })
       .from(video)
@@ -480,6 +480,7 @@ export class PipelineService {
           eq(video.status, "in_progress"),
           eq(channel.sample, false),
           isNull(channel.archivedAt),
+          only ? eq(video.id, only) : undefined,
         ),
       )
       .orderBy(asc(video.createdAt));
