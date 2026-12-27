@@ -60,12 +60,13 @@ async function everyPage(): Promise<string[]> {
     if (!got.ok) throw new Error(`${path} answers ${got.status}`);
     return (await got.json()) as T[];
   };
-  const [channels, voices, videos] = await Promise.all([
+  const [channels, voices, videos, blindTests] = await Promise.all([
     read<{ id: string }>("/api/channels"),
     read<{ id: string; versions: { config: { source: string } }[] }>(
       "/api/voices",
     ),
     read<{ id: string }>("/api/videos"),
+    read<{ id: string }>("/api/blind-tests"),
   ]);
   const kinds = ["library", "clone"].flatMap(
     (kind) =>
@@ -78,6 +79,7 @@ async function everyPage(): Promise<string[]> {
     ),
     ...videos.slice(0, 1).map((v) => `/videos/${v.id}`),
     ..."/voices/new /voices/new?from=clone /voices/blind-test".split(" "),
+    ...blindTests.slice(0, 2).map((t) => `/voices/blind-test/${t.id}`),
     ...kinds.map((id) => `/voices/${id}`),
     "/avatars",
     ..."scene font sfx drawing".split(" ").map((k) => `/library?kind=${k}`),

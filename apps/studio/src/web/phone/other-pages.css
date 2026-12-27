@@ -437,9 +437,22 @@
   flex: 1;
   text-align: left;
 }
-.library tr {
+table.library tr {
   padding-inline: 14px;
 }
-.library td:last-child {
+table.library td:last-child {
   right: 4px;
+}
+.library .sound-banned {
+  font-size: 13px;
+}
+/* A long sentence above the two voices, whole. */
+.blind-round {
+  flex-wrap: wrap;
+}
+.blind-round > .row-text {
+  flex: 1 0 100%;
+}
+.blind-round .row-text b {
+  overflow-wrap: anywhere;
 }

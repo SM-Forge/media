@@ -65,6 +65,17 @@ async function fill() {
     voice: NEW_CHANNEL.voice,
     takeIds: [],
   });
+  // One blind test that waits for a vote, and one with its result.
+  for (const voted of [false, true]) {
+    const { id } = await api.createBlindTest({
+      language: "en",
+      entries: [{ libraryVoice: "af_heart" }, { libraryVoice: "bm_george" }],
+      sentences: ["Donaudampfschifffahrtsgesellschaft, said aloud."],
+    });
+    await lab.speak();
+    await lab.speak();
+    if (voted) await api.voteBlind(id, { round: 0, vote: "a" });
+  }
   const { sound, title, collection, source, licence, credit, page } =
     soundChoice("cc0-a-key", {
       title: "sfx100v2_a_very_long_title_without_any_space_01",
