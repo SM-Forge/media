@@ -190,6 +190,13 @@
       "when": 1798374571936,
       "tag": "0026_drawings_per_video",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798392773842,
+      "tag": "0027_object_deletion",
+      "breakpoints": true
     }
   ]
 }

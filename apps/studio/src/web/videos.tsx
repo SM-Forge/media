@@ -8,6 +8,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi } from "./api.js";
+import { DeleteVideo } from "./delete-video.js";
 import { Icon } from "./icons.js";
 import { moment, REFRESH_MS } from "./live.js";
 import { ChangeStart } from "./make-tonight.js";
@@ -53,6 +54,7 @@ const VIEWS: readonly SavedView[] = [
 type Channels = ReadonlyMap<string, ChannelSummary>;
 interface ListProps {
   videos: readonly VideoSummary[];
+  canDelete?: boolean;
   channels: Channels;
   /** The script line that matched the search, per video. */
   lines?: ReadonlyMap<string, string>;
@@ -116,6 +118,7 @@ function VideoTable({ videos, channels, lines }: ListProps) {
               </td>
               <td className="muted">
                 <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>
+                {!channel?.sample && <DeleteVideo video={v} />}
               </td>
             </tr>
           );
@@ -125,7 +128,7 @@ function VideoTable({ videos, channels, lines }: ListProps) {
   );
 }
 
-export function VideoGrid({ videos, channels, lines }: ListProps) {
+export function VideoGrid({ videos, channels, lines, canDelete }: ListProps) {
   return (
     <ul className="grid-v">
       {videos.map((v) => {
@@ -143,10 +146,11 @@ export function VideoGrid({ videos, channels, lines }: ListProps) {
               </span>
               {waitsForItsHour(v) && <ChangeStart video={v} />}
             </span>
-            <span className="vcard-foot">
+            <div className="vcard-foot">
               <ChannelTag channel={channel} />
               <Track video={v} />
-            </span>
+              {canDelete && !channel?.sample && <DeleteVideo video={v} />}
+            </div>
           </li>
         );
       })}
@@ -606,7 +610,7 @@ export function VideosPage() {
               </EmptyState>
             ) : (
               <>
-                <View videos={shown} channels={byId} lines={lines} />
+                <View canDelete videos={shown} channels={byId} lines={lines} />
                 <Pager
                   page={page}
                   pages={pages}

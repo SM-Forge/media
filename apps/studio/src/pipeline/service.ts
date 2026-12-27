@@ -115,6 +115,17 @@ export class PipelineService {
     jobs.onApproved((tx, videoId) => this.advance(tx, videoId));
   }
 
+  /** Video locks are held. Lock steps before the queue, including paused and draft work. */
+  async stopVideos(tx: Tx, ids: string[]) {
+    await tx
+      .select({ id: step.id })
+      .from(step)
+      .where(inArray(step.videoId, ids))
+      .orderBy(step.id)
+      .for("update");
+    await this.jobs.stopVideos(tx, ids);
+  }
+
   /** Applies a gate action to the latest version of a step; returns its video's id. */
   async gate(stepId: string, action: GateAction): Promise<string> {
     const after = await this.db.transaction(async (tx): Promise<After> => {

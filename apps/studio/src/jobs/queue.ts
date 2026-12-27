@@ -129,6 +129,21 @@ export class JobQueue {
     return false;
   }
 
+  /** Include unclaimed retries and drawings, which may have no run row. */
+  async stopVideos(tx: Tx, ids: string[]) {
+    const live = () =>
+      tx.execute<{ id: string }>(sql`
+      select id from pgboss.job where name = ${JOB_QUEUE}
+      and state in ('created','retry','active')
+      and (data ->> 'picturesFor' = any(${sql.param(ids)}::text[])
+        or data ->> 'stepId' in (select id::text from step where video_id = any(${sql.param(ids)}::uuid[])))
+      order by id for update`);
+    // An expiry in flight can replace the active row with a retry while
+    // we wait on it (as in isAttempt). Re-read under a fresh snapshot.
+    await live();
+    for (const job of (await live()).rows) await this.cancel(job.id, tx);
+  }
+
   /** The video is locked. A final replaces only work that hasn't started. */
   async pictures(tx: Tx, videoId: string, waitingOnly: boolean) {
     return (

@@ -35,6 +35,10 @@ export function registerVideoRoutes(
     need(deps.starts, "the database and the job queue");
   type ById = { Params: { id: string } };
   const opts = { preHandler: uuidParam };
+  app.delete<ById>("/api/videos/:id", opts, async (request, reply) => {
+    await videos().remove(request.params.id);
+    return reply.code(204).send();
+  });
   app.post<ById>("/api/videos/:id/start", opts, async ({ params: { id } }) => {
     await starts().now(id);
     return videos().get(id);

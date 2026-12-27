@@ -282,6 +282,11 @@ export class JobService {
     );
   }
 
+  /** The cascade removes the runs after the jobs have stopped. */
+  stopVideos(tx: Tx, ids: string[]) {
+    return this.queue.stopVideos(tx, ids);
+  }
+
   async stopPictures(tx: Tx, videoId: string, waitingOnly = false) {
     for (const { id } of await this.queue.pictures(tx, videoId, waitingOnly)) {
       await endRun(tx, { jobId: id });
@@ -405,11 +410,28 @@ export class JobService {
       return this.completeStyle(payload.styleRunId, request.data, report);
     if (!this.assets && request.data.assetIds.length > 0)
       throw new RejectedError("object storage is not configured");
-    await this.assets?.verify(request.data.assetIds);
+    try {
+      await this.assets?.verify(request.data.assetIds);
+    } catch (error) {
+      // Deletion can win while HEAD is in flight. A rejected completion
+      // would make the worker report a failure for the same vanished step.
+      if (
+        "stepId" in payload &&
+        !(
+          await this.db
+            .select({ id: step.id })
+            .from(step)
+            .where(eq(step.id, payload.stepId))
+        ).length
+      )
+        return IGNORED;
+      throw error;
+    }
     if ("takeId" in payload)
       return this.completeTake(payload.takeId, request.data, report);
     const result = await this.db.transaction(async (tx) => {
-      const row = await lockStep(tx, payload.stepId);
+      const row = await findStep(tx, payload.stepId);
+      if (!row) return IGNORED;
       return report(tx, () =>
         "sceneId" in payload
           ? this.saveDrawing(tx, row, payload, answered(request.data), jobId)
@@ -677,7 +699,8 @@ export class JobService {
         : this.endJob(job.id, tx, result),
     );
     const result = await this.db.transaction(async (tx) => {
-      const row = await lockStep(tx, payload.stepId);
+      const row = await findStep(tx, payload.stepId);
+      if (!row) return IGNORED;
       return report<Saved | Ignored>(tx, async () => {
         if (!retry)
           return this.saveDrawing(tx, row, payload, undefined, job.id);
@@ -709,7 +732,8 @@ export class JobService {
       this.endJob(job.id, tx, result),
     );
     const result = await this.db.transaction(async (tx) => {
-      const row = await lockStep(tx, payload.stepId);
+      const row = await findStep(tx, payload.stepId);
+      if (!row) return IGNORED;
       const paused = await report<Saved | Ignored>(tx, async () => {
         // Said twice, the second time would send the drawing once more.
         if (!(await this.queue.touch(job.id, tx))) return IGNORED;
@@ -790,14 +814,10 @@ export class JobService {
     }
     if ("sceneId" in payload) {
       this.tell(
-        await this.db.transaction(async (tx) =>
-          this.saveDrawing(
-            tx,
-            await lockStep(tx, payload.stepId),
-            payload,
-            undefined,
-          ),
-        ),
+        await this.db.transaction(async (tx) => {
+          const row = await findStep(tx, payload.stepId);
+          return row ? this.saveDrawing(tx, row, payload, undefined) : IGNORED;
+        }),
       );
       return;
     }
@@ -844,7 +864,8 @@ export class JobService {
     report: Report,
   ): Promise<Applied> {
     return this.db.transaction(async (tx) => {
-      const row = await lockStep(tx, stepId);
+      const row = await findStep(tx, stepId);
+      if (!row) return IGNORED;
       return report<Applied>(tx, async () => {
         // The plan is saved: what runs now are its drawings.
         if (row.draft) return IGNORED;

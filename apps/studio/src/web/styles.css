@@ -3081,6 +3081,22 @@ input[type="range"] {
 .videos td {
   white-space: nowrap;
 }
+.videos .modal {
+  white-space: normal;
+}
+.details .delete-video {
+  width: 100%;
+}
+.videos .delete-video {
+  position: relative;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .videos tr:not(:hover, :focus-within) .delete-video {
+    opacity: 0;
+  }
+}
 .vtitle {
   display: flex;
   align-items: center;
@@ -3127,9 +3143,38 @@ input[type="range"] {
 }
 .vcard-foot {
   display: grid;
+  position: relative;
+  pointer-events: none;
+  justify-self: stretch;
+  min-width: 0;
   gap: 8px;
   color: var(--fg-2);
   font-size: 12px;
+}
+/* Centre the button on the 4px track without adding a row. */
+.vcard-foot:has(.delete-video) .track {
+  margin-right: 32px;
+}
+.vcard-foot .chan {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vcard-foot .chan i {
+  display: inline-block;
+  margin-right: 7px;
+}
+.vcard-foot :is(.delete-video, .overlay) {
+  pointer-events: auto;
+}
+.vcard-foot .delete-video {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  transform: translateY(50%);
+}
+.vcard-foot .track {
+  min-width: 0;
 }
 .pager {
   display: flex;
