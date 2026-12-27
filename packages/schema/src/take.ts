@@ -15,7 +15,7 @@ const PAUSE_MS = {
   quick: 320,
   normal: 320,
   long: 410,
-  hold: 990,
+  hold: 590,
   rest: 2100,
 } as const;
 /** V12-56: the fixed pause before the ending, before tempo and quiet word edges. */

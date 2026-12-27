@@ -5,6 +5,8 @@ import type { Exec } from "@media/agents";
 import { resolveScene } from "@media/scenes";
 import {
   CLOSING_SOUND,
+  HOLD_SOUNDS,
+  sentences,
   composeStoryboard,
   CUT_LEAD_MS,
   heardSounds,
@@ -41,7 +43,7 @@ import {
 } from "../src/index.js";
 import { mixed } from "../src/audio/mix.js";
 import { soundFindings } from "../src/checks/sound.js";
-import { closingWindow } from "../src/sounds/closing.js";
+import { breathWindows, closingWindow } from "../src/sounds/closing.js";
 import type { Cut } from "../src/sounds/library.js";
 import {
   namedScene,
@@ -222,8 +224,15 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
     expect(readMoments(answer, board).map((m) => m.atMs)).toEqual([
       other!.startMs,
     ]);
-    const closing = { start: 1, before: 2, ending: 3, peak: 2, end: 4 };
-    expect(unknownScenes(answer, board, closing)).toBe(2);
+    const closing = {
+      id: CLOSING_SOUND,
+      start: 1,
+      before: 2,
+      ending: 3,
+      peak: 2,
+      end: 4,
+    };
+    expect(unknownScenes(answer, board, [closing])).toBe(2);
     expect(unknownScenes(answer, board)).toBe(3);
   });
 
@@ -894,7 +903,7 @@ describe("the preview job", () => {
     const ordinary = asked(moment({ scene: "s2" }));
     const taken = readMoments(ordinary, composed).map((m) => m.atMs);
     const usual = movements(composed, taken);
-    expect(movements(composed, taken, closingWindow(payload))).not.toEqual(
+    expect(movements(composed, taken, [closingWindow(payload)!])).not.toEqual(
       usual,
     );
     const result = await run([ordinary, { choices: [pick("m1", ["m1-c1"])] }], {
@@ -1531,6 +1540,151 @@ describe("the preview job", () => {
       });
       expect(r.tasks[0]!.prompt).toContain(CLOSING_SOUND);
       expect(r.output.sounds!.some((s) => s.id === CLOSING_SOUND)).toBe(false);
+    });
+
+    describe("the breaths before a reveal (V12-70)", () => {
+      const [FIRST, SECOND] = HOLD_SOUNDS;
+      const sentence = /[.?!…]["»”’)]*$/;
+
+      /** The job's take with `gap` ms after some of its sentences, marked `hold`. */
+      function withHolds(
+        holds: readonly number[],
+        { gap = 500, base = withClosingGap() } = {},
+      ) {
+        const script = structuredClone(base.script);
+        const words = base.voice.words.map((w) => ({ ...w }));
+        const ends = words.flatMap((w, i) =>
+          sentence.test(w.text) ? [i] : [],
+        );
+        let n = 0;
+        for (const section of script.sections) {
+          section.pauses = sentences(section.text).map(() =>
+            holds.includes(n++) ? "hold" : "normal",
+          );
+        }
+        let durationMs = base.voice.durationMs;
+        for (const k of holds) {
+          const i = ends[k]!;
+          const shift = gap - (words[i + 1]!.startMs - words[i]!.endMs);
+          for (const w of words.slice(i + 1)) {
+            w.startMs += shift;
+            w.endMs += shift;
+          }
+          durationMs += shift;
+        }
+        return { ...base, script, voice: { ...base.voice, words, durationMs } };
+      }
+
+      const under = (id: string) => ({ ...breath(), scene: id });
+      const taken = (id: string) => pick(id, [`${id}-c1`]);
+
+      test("each hold gets its window, clear of one another and of the ending's", () => {
+        const ids = (payload: typeof input) =>
+          breathWindows(payload).map((w) => w.id);
+        expect(ids(withHolds([1, 4]))).toEqual([FIRST, SECOND, CLOSING_SOUND]);
+        // Two at most; a take with the old long pause has none.
+        expect(ids(withHolds([1, 4, 7]))).toEqual([
+          FIRST,
+          SECOND,
+          CLOSING_SOUND,
+        ]);
+        expect(ids(withHolds([1], { gap: 900 }))).toEqual([CLOSING_SOUND]);
+        // Pauses that are not one per sentence were not spoken.
+        const edited = withHolds([1]);
+        for (const section of edited.script.sections) section.pauses?.pop();
+        expect(ids(edited)).toEqual([CLOSING_SOUND]);
+        const [first] = breathWindows(withHolds([1]));
+        expect(first!.ending - first!.before).toBe(500);
+        expect(first).toMatchObject({
+          start: first!.before - 1000,
+          end: first!.ending + 1400,
+          peak: first!.before + 250,
+        });
+      });
+
+      test("is cut and mixed as the closing one, in the same agent runs", async () => {
+        const payload = withHolds([1, 4]);
+        const [first, second] = breathWindows(payload);
+        const r = await run(
+          [
+            asked(under(FIRST), under(SECOND), breath()),
+            { choices: [taken(FIRST), taken(SECOND), taken(CLOSING_SOUND)] },
+          ],
+          { input: payload },
+        );
+        expect(r.tasks).toHaveLength(2);
+        expect(r.tasks[0]!.prompt).toContain(`scene "${SECOND}" from`);
+        expect(r.tasks[1]!.prompt).toContain(
+          `For ${FIRST} and ${SECOND} and ${CLOSING_SOUND}, choose`,
+        );
+        const moments = r.output.sounds!.filter((s) => s.by === "moment");
+        expect(moments.map((s) => [s.id, s.atMs, s.gainDb, s.goesOn])).toEqual([
+          [FIRST, first!.start, -17, true],
+          [SECOND, second!.start, -17, true],
+          [CLOSING_SOUND, expect.any(Number), -17, true],
+        ]);
+        const cuts = r.calls.find((c) => c.what === "cut")!.ask as Cut[];
+        expect(cuts.filter((c) => c.peakMs === 1250)).toHaveLength(3);
+        for (const small of r.output.sounds!.filter((s) => s.by === "movement"))
+          for (const w of [first!, second!])
+            expect(
+              small.atMs <= w.start - APART_MS ||
+                small.atMs >= w.end + APART_MS,
+            ).toBe(true);
+      });
+
+      test("no sound starts inside one that plays; left empty, the pause is plain", async () => {
+        const payload = withHolds([4]);
+        const [window] = breathWindows(payload);
+        const board = composeStoryboard(
+          payload.plan,
+          payload.script,
+          payload.voice,
+          resolveScene,
+        ).storyboard;
+        const inside = board.scenes.find(
+          (s) => s.startMs > window!.start && s.startMs < window!.end,
+        )!;
+        const ordinary = moment({ scene: inside.id });
+        const filled = await run(
+          [
+            asked(ordinary, under(FIRST)),
+            { choices: [pick("m1", ["m1-c1"]), taken(FIRST)] },
+          ],
+          { input: payload },
+        );
+        expect(
+          filled.output
+            .sounds!.filter((s) => s.by === "moment")
+            .map((s) => s.id),
+        ).toEqual([FIRST]);
+        const empty = await run(
+          [asked(ordinary), { choices: [pick("m1", ["m1-c1"])] }],
+          { input: payload },
+        );
+        expect(empty.output.noSounds).toBeUndefined();
+        expect(
+          empty.output
+            .sounds!.filter((s) => s.by === "moment")
+            .map((s) => s.id),
+        ).toEqual(["m1"]);
+      });
+
+      test("kept sounds: it stays with its pause, and is chosen anew when that changes", async () => {
+        const was = withHolds([1]);
+        const placed = await run(
+          [asked(under(FIRST)), { choices: [taken(FIRST)] }],
+          { input: was },
+        );
+        const sounds = placed.output.sounds!;
+        const same = await run([], { input: again(sounds, { now: was }) });
+        expect(same.output.sounds).toEqual(sounds);
+        const changed = await run([asked()], {
+          input: again(sounds, { now: withHolds([1], { gap: 150 }), was }),
+        });
+        expect(changed.tasks[0]!.prompt).toContain(`scene "${FIRST}" from`);
+        expect(changed.output.sounds!.some((s) => s.id === FIRST)).toBe(false);
+      });
     });
   });
 });

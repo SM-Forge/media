@@ -36,7 +36,9 @@ export const PAUSE_MS: Readonly<Record<Pause, number>> = {
   quick: 120,
   normal: 260,
   long: 420,
-  hold: 950,
+  // A breath before a reveal (V12-70): about 0.6 s in the take, and above the
+  // longest `long`, so that it still reads as a pause.
+  hold: 480,
   // The approved video holds 2.3 s after its strongest line (V12-35).
   rest: 2200,
 };
@@ -48,6 +50,8 @@ export function pausesAfter(lines: readonly SpokenLine[]): number[] {
   return lines.map((l, i) => {
     if (i === lines.length - 1) return 0;
     if (lines[i + 1]!.closing) return CLOSING_PAUSE_MS;
+    // No sway: a hold that shrank would be no longer than a long pause.
+    if (l.pause === "hold") return PAUSE_MS.hold;
     return Math.round(PAUSE_MS[l.pause] * PAUSE_SWAY[i % PAUSE_SWAY.length]!);
   });
 }

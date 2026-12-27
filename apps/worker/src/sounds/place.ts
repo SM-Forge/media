@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  CLOSING_SOUND,
+  isBreath,
   SOUND_LEVELS,
   type PlacedSound,
   type PreviewInput,
@@ -13,9 +13,9 @@ import { runAgent, type RunKind, type Runners } from "../agent.js";
 import type { JobContext } from "../handlers.js";
 import { choicePrompt, codeOf, momentsPrompt } from "../prompts/sounds.js";
 import {
+  breathWindows,
   CLOSING_GAIN_DB,
-  closingWindow,
-  type ClosingWindow,
+  type BreathWindow,
 } from "./closing.js";
 import { keptSounds, playsOf, type Kept } from "./keep.js";
 import type { Candidate, Cut, SoundLibrary } from "./library.js";
@@ -105,24 +105,25 @@ async function momentSounds(
   input: PreviewInput,
   storyboard: Storyboard,
   ctx: JobContext,
-  closing: ClosingWindow | undefined,
+  breaths: readonly BreathWindow[],
   kept: Kept | undefined,
   count: SoundCount,
   online?: OnlineTools,
 ): Promise<Wanted[]> {
   const stays = kept?.moments ?? [];
+  const counted = stays.filter((s) => !isBreath(s.id)).length;
   const scope: Scope | undefined = kept && {
     scenes: kept.open,
-    most: kept.open.length > 0 ? mostMoments(storyboard) - stays.length : 0,
+    most: kept.open.length > 0 ? mostMoments(storyboard) - counted : 0,
     taken: stays.map((s) => s.atMs),
     // Above strong only a big one lies, also once lowered under the voice (V12-60).
     big: stays.some((s) => s.gainDb > SOUND_LEVELS.strong),
-    breath: stays.some((s) => s.id === CLOSING_SOUND)
-      ? closingWindow(input)
-      : undefined,
+    breaths: breathWindows(input).filter((b) =>
+      stays.some((s) => s.id === b.id),
+    ),
   };
   // Nothing to ask: the limit is reached, or nothing changed.
-  if (scope && scope.most <= 0 && !closing) return [];
+  if (scope && scope.most <= 0 && breaths.length === 0) return [];
   const heard = stays.map(playsOf);
   const ask = <T extends MomentsAnswer | ChoiceAnswer>(
     kind: RunKind,
@@ -142,14 +143,14 @@ async function momentSounds(
       input,
       storyboard,
       scope ? Math.max(0, scope.most) : mostMoments(storyboard),
-      closing,
+      breaths,
       kept && { scenes: scope!.most > 0 ? kept.open : [], sounds: stays },
     ),
     MomentsAnswer,
   );
   count.asked = asked.output.moments.length;
-  count.unknownScene = unknownScenes(asked.output, storyboard, closing, scope);
-  const moments = readMoments(asked.output, storyboard, closing, scope);
+  count.unknownScene = unknownScenes(asked.output, storyboard, breaths, scope);
+  const moments = readMoments(asked.output, storyboard, breaths, scope);
   if (moments.length === 0) return [];
   ctx.report({ phase: "listening" });
   const chosen: Chosen = new Map();
@@ -161,8 +162,7 @@ async function momentSounds(
       without,
       kept: input.kept.map((k) => k.sound),
     });
-    const breath = among.find((m) => m.id === CLOSING_SOUND);
-    if (breath)
+    for (const breath of among.filter((m) => isBreath(m.id)))
       found[breath.id] = (found[breath.id] ?? []).filter(
         (c) => c.seconds - c.at >= breath.seconds,
       );
@@ -187,7 +187,7 @@ async function momentSounds(
       }
     }
     const offered = among.filter(
-      (m) => m.id !== CLOSING_SOUND || (found[m.id]?.length ?? 0) > 0,
+      (m) => !isBreath(m.id) || (found[m.id]?.length ?? 0) > 0,
     );
     if (offered.length === 0) return new Map();
     for (const { id } of offered) seen.add(id);
@@ -211,14 +211,14 @@ async function momentSounds(
     for (const [id, choice] of chosenFor(offered, found, answer.choices, [
       ...heard,
       ...[...chosen].flatMap(([id, c]) =>
-        id === CLOSING_SOUND ? [] : [c.candidates[0]!.sound],
+        isBreath(id) ? [] : [c.candidates[0]!.sound],
       ),
     ]))
       chosen.set(id, choice);
     count.chosen = chosen.size;
     return answer.choices;
   };
-  const ordinary = moments.filter((m) => m.id !== CLOSING_SOUND);
+  const ordinary = moments.filter((m) => !isBreath(m.id));
   const others = secondSearch(ordinary, await choose(moments, false));
   if (others.length > 0) await choose(others, true);
   if (downloaded.length > 0) {
@@ -259,20 +259,42 @@ async function momentSounds(
       },
     ];
   });
-  const breath = moments.find((m) => m.id === CLOSING_SOUND);
-  const choice = chosen.get(CLOSING_SOUND);
-  if (!closing || !breath || !choice) return placed;
-  const { start, before, ending, peak, end } = closing;
+  return breaths.reduce((all, window) => {
+    const breath = moments.find((m) => m.id === window.id);
+    const choice = chosen.get(window.id);
+    return breath && choice
+      ? withBreath(all, window, breath, choice, stays, heard)
+      : all;
+  }, placed);
+}
+
+/**
+ * The sounds with the one of a breath among them, unless another sound has the
+ * place: then the breath is a plain pause. What would start or still ring
+ * inside it gives way.
+ */
+function withBreath(
+  placed: Wanted[],
+  { id, start, before, ending, peak, end }: BreathWindow,
+  breath: Moment,
+  choice: NonNullable<ReturnType<Chosen["get"]>>,
+  stays: readonly PlacedSound[],
+  heard: readonly string[],
+): Wanted[] {
   const length = ({ candidate, cut }: Wanted["from"][number]) =>
     Math.min(cut.maxMs, (candidate.seconds - cut.at) * 1000);
   const running =
     placed.some(
       (m) =>
-        m.goesOn && m.atMs <= before && m.atMs + length(m.from[0]!) >= ending,
+        !isBreath(m.id) &&
+        m.goesOn &&
+        m.atMs <= before &&
+        m.atMs + length(m.from[0]!) >= ending,
     ) ||
     // A sound that stays is the owner's: the breath gives way to it.
     stays.some(
       (s) =>
+        !isBreath(s.id) &&
         s.chosen !== null &&
         ((s.goesOn &&
           s.atMs <= before &&
@@ -288,13 +310,14 @@ async function momentSounds(
   if (recordings.length === 0) return placed;
   const apart = placed.filter(
     (m) =>
+      isBreath(m.id) ||
       m.atMs >= end + APART_MS ||
       m.atMs + Math.max(...m.from.map(length)) + TAIL_MS <= start,
   );
   return [
     ...apart,
     {
-      id: CLOSING_SOUND,
+      id,
       by: "moment",
       atMs: start,
       hear: breath.hear,
@@ -408,9 +431,9 @@ export async function placeSounds(
   files: Map<string, string>;
 }> {
   await settle(library, input);
-  const closing = closingWindow(input);
+  const windows = breathWindows(input);
   const kept = keptSounds(input, storyboard);
-  const asks = !kept || kept.open.length > 0 || kept.askClosing;
+  const asks = !kept || kept.open.length > 0 || kept.askBreaths.length > 0;
   const moments = asks
     ? await momentSounds(
         runners,
@@ -418,7 +441,7 @@ export async function placeSounds(
         input,
         storyboard,
         ctx,
-        !kept || kept.askClosing ? closing : undefined,
+        windows.filter((w) => !kept || kept.askBreaths.includes(w.id)),
         kept,
         count,
         online,
@@ -429,7 +452,7 @@ export async function placeSounds(
   const moves = movements(
     storyboard,
     all.map((m) => m.atMs),
-    all.some((m) => m.id === CLOSING_SOUND) ? closing : undefined,
+    windows.filter((w) => all.some((m) => m.id === w.id)),
   );
   // A movement that was there keeps its recordings, and the owner's choice.
   const before = [...(kept?.movements ?? [])];
@@ -449,13 +472,11 @@ export async function placeSounds(
   const byTime = (sounds: PlacedSound[]) =>
     sounds.sort((a, b) => a.atMs - b.atMs);
   const isNew = new Map(made.sounds.map((s) => [s.id, s]));
+  let numbered = 0;
   const ordinary = byTime([
     ...stays,
     ...moments.map((m) => isNew.get(m.id)!),
-  ]).map((s, i) => ({
-    ...s,
-    id: s.id === CLOSING_SOUND ? s.id : `m${i + 1}`,
-  }));
+  ]).map((s) => (isBreath(s.id) ? s : { ...s, id: `m${++numbered}` }));
   const moved = moves.flatMap((m, i): PlacedSound[] => {
     const id = `s${i + 1}`;
     const old = same[i];

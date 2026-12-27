@@ -3,11 +3,12 @@ import { resolveScene } from "@media/scenes";
 import {
   CLOSING_SOUND,
   composeStoryboard,
+  isBreath,
   type PlacedSound,
   type PreviewInput,
   type Storyboard,
 } from "@media/schema";
-import { closingWindow } from "./closing.js";
+import { breathWindows, type BreathWindow } from "./closing.js";
 
 // V12-55: a preview made again keeps the sounds, and the owner's choices, of
 // what did not change. Scenes are compared by content: their ids and places
@@ -23,14 +24,14 @@ const EARLY_MS = 80;
 const ON_MS = 80;
 
 export interface Kept {
-  /** The agent's sounds that stay, on the new timing; the closing breath too. */
+  /** The agent's sounds that stay, on the new timing; the breaths too. */
   moments: PlacedSound[];
   /** The movement sounds that may stay. One with no choices is silent. */
   movements: PlacedSound[];
   /** The ids of the scenes the agent is asked about. */
   open: string[];
-  /** The breath is to be chosen anew. */
-  askClosing: boolean;
+  /** The ids of the breaths to be chosen anew. */
+  askBreaths: string[];
 }
 
 /** The recording a sound holds in the video: none is used twice. */
@@ -135,7 +136,7 @@ export function keptSounds(
   const moments: PlacedSound[] = [];
   const movements: PlacedSound[] = [];
   for (const sound of before.sounds) {
-    if (sound.id === CLOSING_SOUND) continue;
+    if (isBreath(sound.id)) continue;
     const j = sceneAt(was, sound.atMs);
     const i = same.indexOf(j);
     if (i < 0) continue;
@@ -152,28 +153,35 @@ export function keptSounds(
     else if (kept.choices.length > 0) moments.push({ ...kept, atMs });
   }
 
-  // The breath stays when the scene it starts in, all after it, and the pause stay.
-  const closing = closingWindow(input);
-  const old = closingWindow(before);
-  let unchanged = false;
-  if (closing && old) {
-    const i = sceneAt(now, closing.before);
+  // A breath stays when its pause stays, and the scenes it sounds over: for
+  // the closing one, all from where it starts to the end.
+  const olds = breathWindows(before);
+  const holds = (w: BreathWindow, old: BreathWindow) => {
+    const closing = w.id === CLOSING_SOUND;
+    if (closing !== (old.id === CLOSING_SOUND)) return false;
+    const i = sceneAt(now, w.before);
     const j = sceneAt(was, old.before);
-    unchanged =
-      now.scenes.length - i === was.scenes.length - j &&
-      now.scenes.slice(i).every((_, k) => same[i + k] === j + k) &&
-      Math.abs(closing.end - closing.start - (old.end - old.start)) <= 300 &&
-      Math.abs(closing.ending - closing.before - (old.ending - old.before)) <=
-        200;
-  }
-  let askClosing = closing !== undefined && !unchanged;
-  const breath = before.sounds.find((s) => s.id === CLOSING_SOUND);
-  if (closing && unchanged && breath) {
-    const kept = usable(breath);
-    if (!kept) askClosing = true;
-    else if (kept.choices.length > 0)
-      moments.push({ ...kept, atMs: closing.start });
-  }
+    const n = (closing ? now.scenes.length : sceneAt(now, w.end) + 1) - i;
+    const m = (closing ? was.scenes.length : sceneAt(was, old.end) + 1) - j;
+    return (
+      n === m &&
+      now.scenes.slice(i, i + n).every((_, k) => same[i + k] === j + k) &&
+      Math.abs(w.end - w.start - (old.end - old.start)) <= 300 &&
+      Math.abs(w.ending - w.before - (old.ending - old.before)) <= 200
+    );
+  };
+  const askBreaths = breathWindows(input).flatMap((w) => {
+    const i = olds.findIndex((old) => holds(w, old));
+    if (i < 0) return [w.id];
+    const [old] = olds.splice(i, 1);
+    const sound = before.sounds.find((s) => s.id === old!.id);
+    if (!sound) return [];
+    const kept = usable(sound);
+    if (!kept) return [w.id];
+    if (kept.choices.length > 0)
+      moments.push({ ...kept, id: w.id, atMs: w.start });
+    return [];
+  });
 
   return {
     moments: moments.sort((a, b) => a.atMs - b.atMs),
@@ -181,6 +189,6 @@ export function keptSounds(
     open: now.scenes.flatMap((s, i) =>
       same[i] === undefined || reopened.has(i) ? [s.id] : [],
     ),
-    askClosing,
+    askBreaths,
   };
 }
