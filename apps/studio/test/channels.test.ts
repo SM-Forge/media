@@ -18,7 +18,7 @@ import { buildServer } from "../src/index.js";
 import { ChannelService } from "../src/channels/service.js";
 import { writeTar, type TarFile } from "../src/channels/tar.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { asset, channel, libraryItem, video } from "../src/db/schema.js";
+import { asset, channel, libraryItem } from "../src/db/schema.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
