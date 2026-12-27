@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { Socket } from "node:net";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ChannelService } from "../channels/service.js";
 import { LibraryService } from "../library/service.js";
@@ -77,13 +79,63 @@ declare module "fastify" {
   }
 }
 
+// Allow short requests to finish and leave 8 s of Docker's default stop
+// window for the queue, notifications and database to close.
+const SHUTDOWN_GRACE_MS = 2_000;
+
+function drainConnectionsOnClose(app: FastifyInstance) {
+  const sockets = new Map<Socket, number>();
+  let closing = false;
+  let deadline: NodeJS.Timeout | undefined;
+
+  app.server.on("connection", (socket) => {
+    if (closing) {
+      socket.destroy();
+      return;
+    }
+    sockets.set(socket, 0);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  app.server.prependListener("request", ({ socket }, response) => {
+    sockets.set(socket, sockets.get(socket)! + 1);
+    response.once("finish", () => {
+      const pending = sockets.get(socket)! - 1;
+      sockets.set(socket, pending);
+      if (closing && pending === 0) socket.destroySoon();
+    });
+  });
+  app.addHook("preClose", async () => {
+    closing = true;
+    // Node's idle sweep can miss unused sockets. Fastify's force-close
+    // option also cuts active responses, so use Node's force close at the deadline.
+    for (const [socket, pending] of sockets) {
+      if (pending === 0) socket.destroy();
+    }
+    deadline = setTimeout(
+      () => app.server.closeAllConnections(),
+      SHUTDOWN_GRACE_MS,
+    ).unref();
+  });
+  app.addHook("onClose", async () => clearTimeout(deadline));
+}
+
 export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   // Fastify logs JSON to stdout (NFR-5). Never log bodies, secrets or URLs with tokens.
   const app = Fastify({
+    // Keep every connection on the server we drain. With its default factory,
+    // Fastify can create a second listener when the host is "localhost".
+    serverFactory: (handler, options) => {
+      const server = createServer(handler);
+      server.keepAliveTimeout = options.keepAliveTimeout as number;
+      server.requestTimeout = options.requestTimeout as number;
+      return server;
+    },
+    forceCloseConnections: false,
     logger: deps.logLevel
       ? { level: deps.logLevel, redact: ["req.headers.authorization"] }
       : false,
   });
+  drainConnectionsOnClose(app);
   const apiRoutes: RouteEntry[] = [];
   app.decorate("apiRoutes", apiRoutes);
   app.addHook("onRoute", (route) => {
