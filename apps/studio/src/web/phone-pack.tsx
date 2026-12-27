@@ -118,9 +118,11 @@ export function PhonePack({
         </p>
       ) : (
         <section className="pack-files" aria-label="The files">
-          <div className="pack-cover">
-            {urls.data?.cover && <img src={urls.data.cover} alt="Cover" />}
-          </div>
+          {urls.data?.cover !== null && (
+            <div className="pack-cover">
+              {urls.data && <img src={urls.data.cover} alt="Cover" />}
+            </div>
+          )}
           <div>
             <Download urls={urls} file="mp4" className="btn primary">
               Download the film
@@ -129,7 +131,11 @@ export function PhonePack({
               Download the cover
             </Download>
             <PackGone urls={urls.data} />
-            <p className="muted">You post it yourself, with the texts below.</p>
+            {urls.data?.mp4 !== null && (
+              <p className="muted">
+                You post it yourself, with the texts below.
+              </p>
+            )}
           </div>
         </section>
       )}

@@ -105,6 +105,10 @@
 .card:has(> .space-chosen) {
   overflow: visible;
 }
+/* A pack whose cover is gone has its words over the whole width. */
+.pack-files > div:only-child {
+  grid-column: 1 / -1;
+}
 .files-gone {
   align-items: flex-start;
   flex: none;
@@ -142,6 +146,10 @@
   }
   .space-title {
     min-height: var(--hit);
+  }
+  /* The button goes under the words. */
+  .space-text {
+    flex-basis: calc(100% - 130px);
   }
   .space-video > .btn {
     margin-left: auto;

@@ -26,7 +26,7 @@ const KINDS: Record<AssetKind, string> = {
   library: "Library: music, sounds, drawings",
 };
 /** The longest lists start with these. */
-const SHOWN = 20;
+const SHOWN = 10;
 
 const sum = (parts: readonly StoragePart[]) =>
   parts.reduce((total, p) => total + p.bytes, 0);
@@ -304,7 +304,7 @@ function Videos({ space }: { space: StorageOverview }) {
               )
             }
           >
-            Delete their files
+            {chosen.length === 1 ? "Delete its files" : "Delete their files"}
           </button>
         </div>
       )}
@@ -333,6 +333,7 @@ export function StoragePage() {
       {space && (
         <>
           <Total space={space} />
+          <Videos space={space} />
           {space.bytes > 0 && (
             <div className="space-cols">
               <Shares
@@ -357,7 +358,6 @@ export function StoragePage() {
               />
             </div>
           )}
-          <Videos space={space} />
         </>
       )}
     </section>

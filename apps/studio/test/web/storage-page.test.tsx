@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { StorageOverview, VideoFiles } from "@media/schema";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { channel, step, video } from "../../src/db/schema.js";
+import { PHONE } from "../../src/web/phone.js";
 import { size } from "../../src/web/storage-parts.js";
 import { channelInput } from "../helpers/fixtures.js";
 import { startLab } from "../helpers/lab.js";
@@ -119,7 +120,7 @@ test("says what takes the space, and frees and keeps", async () => {
 
   await click(box("Free one"));
   expect(text()).toContain("1 video chosen, 1 GB");
-  await click(button("Delete their files"));
+  await click(button("Delete its files"));
   await until(() => expect(dialog()?.textContent).toContain("300 MB back"));
   expect(dialog()?.textContent).toContain("2 MB stay");
   await click(button("Cancel"));
@@ -180,7 +181,7 @@ test("an empty store, a long list, and what nothing would free", async () => {
   await click(button("Show all 21 videos"));
   expect(document.querySelectorAll(".space-video")).toHaveLength(21);
   await click(box("Video 10"));
-  await click(button("Delete their files"));
+  await click(button("Delete its files"));
   await until(() => expect(text()).toContain("other things use these files"));
   await click(box("Video 11"));
   await until(() => expect(button("Delete their files")?.disabled).toBe(false));
@@ -288,6 +289,15 @@ test("a kept film outlives its pack: only what is there is offered", async () =>
   await until(() => expect(text()).toContain("the film, the cover, the pack"));
   expect(text()).toContain("A made up caption.");
   expect(link("plan it in the calendar")).toBeUndefined();
+  await cleanup();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === PHONE,
+  }));
+  await render(lab.api, `/videos/${v}?step=publish_pack`);
+  await until(() => expect(text()).toContain("Its files are deleted."));
+  await until(() => expect(text()).toContain("the film, the cover, the pack"));
+  expect(link("Plan it in the calendar")).toBeUndefined();
+  vi.unstubAllGlobals();
 });
 
 test("a discarded video whose files are gone says so too", async () => {

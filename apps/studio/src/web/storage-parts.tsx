@@ -2,7 +2,6 @@ import type { StorageFreed, VideoDetail } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useApi } from "./api.js";
-import { shortDay } from "./calendar-week.js";
 import { Icon } from "./icons.js";
 import { useIsSample } from "./sample.js";
 import { useUi } from "./ui.js";
@@ -16,7 +15,12 @@ export function size(bytes: number): string {
   return `${Math.ceil(bytes / 1e3)} KB`;
 }
 
-export const expiryDay = (iso: string) => shortDay(new Date(iso));
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+/** `12 Feb`: nothing that expires lasts a year. */
+export const expiryDay = (iso: string) => dayFormat.format(new Date(iso));
 
 const reason = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -94,7 +98,8 @@ export function useKeepFilm() {
   };
 }
 
-function useVideoFiles(video: VideoDetail) {
+/** What is stored of a finished or discarded video; undefined for the others. */
+export function useVideoFiles(video: VideoDetail) {
   const api = useApi();
   const sample = useIsSample(video.channelId);
   return useQuery({
