@@ -127,9 +127,12 @@ export interface AgentRunner {
   the subscriptions include are offered (2026-12-26: Claude's Fable needs paid
   credits). The recommended choices are not compared on real videos yet
   (#134: the next ones made are the comparison).
-- Usage-limit detection depends on CLI output. Keep the matching patterns in one
-  file, with tests that use recorded CLI outputs. Only what the CLI says itself
-  is matched, never a page it read.
+- Usage-limit detection uses the CLI's own error output. When Claude stops at a
+  limit, the last rejected `rate_limit_event` supplies the reset in epoch seconds.
+  Without a usable event, the adapter reads the error text. Claude may give a
+  clock time or a date and time for a weekly limit, with an optional time zone.
+  With no zone, the time is local to the worker. Keep the text patterns in one
+  file and test them against recorded or reconstructed CLI outputs.
 - **What an agent does** comes from the CLI's own stream of events
   (`claude --output-format stream-json`, `codex exec --json`). Codex names a
   page once it has it and does not say when it writes. After 20 s without news

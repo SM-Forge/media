@@ -14,6 +14,7 @@ export function processFailure<T>(
   r: ProcessResult,
   failed: boolean,
   timeoutMs: number,
+  resetFromEvent?: () => string | undefined,
 ): AgentResult<T> | undefined {
   if (r.timedOut)
     return {
@@ -25,7 +26,11 @@ export function processFailure<T>(
   if (!failed) return undefined;
   // Only a failed run is checked, and only what the CLI itself says in it: a
   // valid script or a page it read may well talk about "rate limits".
-  const limit = detectUsageLimit(`${r.stdout}\n${r.stderr}`);
+  const limit = detectUsageLimit(
+    `${r.stdout}\n${r.stderr}`,
+    undefined,
+    resetFromEvent,
+  );
   if (limit) return { ok: false, reason: "usage_limit", agent, ...limit };
   return undefined;
 }

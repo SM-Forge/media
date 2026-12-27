@@ -11,3 +11,7 @@ calls `claude` or `codex`.
   would burn the subscription, so these follow the messages the CLIs print
   when a limit is reached. Replace them with a real capture when one occurs
   (the worker logs failed runs that match no pattern).
+- `claude/usage-limit-stream.json` is reconstructed. The installed CLI binary
+  identifies the `rate_limit_event` and `rate_limit_info` envelope and describes
+  the top-level status as the currently limiting window. It documents
+  `resetsAt` in epoch seconds. The stream order and values are synthetic.

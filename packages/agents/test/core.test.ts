@@ -177,12 +177,61 @@ describe("detectUsageLimit", () => {
   ])("%s", (text, resetsAt) => {
     expect(detectUsageLimit(text, now)).toEqual({ resetsAt });
   });
+  test.each(["429 Too Many Requests", "rate_limit_exceeded"])(
+    "%s (no reset time)",
+    (text) => {
+      expect(detectUsageLimit(text, now)).toEqual({});
+    },
+  );
   test.each([
-    "5-hour limit reached ∙ resets 3pm",
-    "429 Too Many Requests",
-    "rate_limit_exceeded",
-  ])("%s (no reset time)", (text) => {
-    expect(detectUsageLimit(text, now)).toEqual({});
+    ["9:40pm (Europe/Paris)", "2026-12-27T20:40:00.000Z"],
+    ["3pm (Europe/Paris)", "2026-12-27T14:00:00.000Z"],
+    ["8am (Europe/Paris)", "2026-12-28T07:00:00.000Z"],
+    ["Dec 29 at 8am (Europe/Paris)", "2026-12-29T07:00:00.000Z"],
+    ["Dec 29, 8am (Europe/Paris)", "2026-12-29T07:00:00.000Z"],
+    ["Jan 2 at 12am (UTC)", "2027-01-02T00:00:00.000Z"],
+    ["December 29 at 12pm (Asia/Kolkata)", "2026-12-29T06:30:00.000Z"],
+  ])("reads Claude's clock: %s", (clock, resetsAt) => {
+    const date = new Date("2026-12-27T11:00:00Z");
+    expect(
+      detectUsageLimit(`weekly limit reached ∙ resets ${clock}`, date),
+    ).toEqual({
+      resetsAt,
+    });
+  });
+  test("a time with no zone uses the worker's local clock", () => {
+    const localNow = new Date(2026, 11, 27, 16);
+    expect(
+      detectUsageLimit("5-hour limit reached ∙ resets 3pm", localNow),
+    ).toEqual({
+      resetsAt: new Date(2026, 11, 28, 15).toISOString(),
+    });
+  });
+  test.each([
+    ["2027-03-27T15:00:00Z", "8am", "2027-03-28T06:00:00.000Z"],
+    ["2027-10-31T00:00:00Z", "2:30am", "2027-10-31T00:30:00.000Z"],
+    ["2027-10-31T00:45:00Z", "2:30am", "2027-10-31T01:30:00.000Z"],
+  ])("reads Paris clock changes at %s", (instant, clock, resetsAt) => {
+    const text = `5-hour limit reached ∙ resets ${clock} (Europe/Paris)`;
+    expect(detectUsageLimit(text, new Date(instant))).toEqual({ resetsAt });
+  });
+  test.each([
+    ["2027-03-28T00:00:00Z", "2:30am (Europe/Paris)"],
+    ["2026-12-27T11:00:00Z", "Dec 24 at 8am (Europe/Paris)"],
+    ["2026-12-27T11:00:00Z", "Nov 31, 8am (UTC)"],
+    ["2026-12-27T11:00:00Z", "Unknown 29, 8am (UTC)"],
+    ["2026-12-27T11:00:00Z", "3pm (Unknown/Zone)"],
+    ["2026-12-27T11:00:00Z", "3pm (Central European Time)"],
+    ["2026-12-27T11:00:00Z", "3:65pm"],
+    ["2026-12-27T11:00:00Z", "13pm"],
+    ["2026-12-27T11:00:00Z", "sometime tomorrow"],
+  ])("returns no reset for %s / %s", (instant, clock) => {
+    expect(
+      detectUsageLimit(
+        `weekly limit reached ∙ resets ${clock}`,
+        new Date(instant),
+      ),
+    ).toEqual({});
   });
   test.each(["model not found", "The 'x' model is not supported", ""])(
     "not a limit: %s",
