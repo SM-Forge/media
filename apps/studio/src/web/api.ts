@@ -1,4 +1,10 @@
 import {
+  ChannelAccounts,
+  SignInOptions,
+  type AccountAction,
+  type PostingPlatform,
+} from "@media/schema";
+import {
   StorageFreed,
   StorageOverview,
   VideoFiles,
@@ -92,6 +98,12 @@ export class ApiError extends Error {
 /** What the pages read from and send to the Studio API. Answers are validated with the shared Zod schemas. */
 export interface StudioApi {
   channels(options?: { archived?: boolean }): Promise<ChannelSummary[]>;
+  accounts(id: string): Promise<ChannelAccounts>;
+  accountOptions(
+    platform: PostingPlatform,
+    instagramOnly: boolean,
+  ): Promise<SignInOptions>;
+  changeAccounts(id: string, input: AccountAction): Promise<ChannelAccounts>;
   channel(id: string): Promise<Channel>;
   createChannel(input: ChannelSave): Promise<Channel>;
   updateChannel(id: string, input: ChannelSave): Promise<Channel>;
@@ -334,6 +346,15 @@ export function createApi(
         options?.archived ? "/api/channels?archived=true" : "/api/channels",
         ChannelList,
       ),
+    accounts: (id) => json(`${channelPath(id)}/accounts`, ChannelAccounts),
+    accountOptions: (platform, instagramOnly) =>
+      json(
+        "/api/accounts/options",
+        SignInOptions,
+        send("POST", { platform, instagramOnly }),
+      ),
+    changeAccounts: (id, input) =>
+      json(`${channelPath(id)}/accounts`, ChannelAccounts, send("POST", input)),
     channel: (id) => json(channelPath(id), Channel),
     createChannel: (input) =>
       json("/api/channels", Channel, send("POST", input)),

@@ -338,7 +338,7 @@ export class SimulatedSignIn implements SignIn {
       missing,
     });
     return [
-      choice(1, this.missing),
+      choice(1, { ...this.missing }),
       choice(2, {
         ...this.missing,
         ...(this.platforms.includes("instagram") && {

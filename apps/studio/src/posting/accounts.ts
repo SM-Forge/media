@@ -31,17 +31,22 @@ export class Accounts {
     channelId: string,
     platform: PostingPlatform,
     given: NewAccount,
+    pictureAssetId: string | null = null,
   ): Promise<string> {
     const vault = this.key();
     return this.db.transaction(async (tx) => {
       // Two sign-ins come one after the other, and none during a deletion.
       const [c] = await tx
-        .select({ archivedAt: channel.archivedAt, sample: channel.sample })
+        .select({
+          archivedAt: channel.archivedAt,
+          deletingAt: channel.deletingAt,
+          sample: channel.sample,
+        })
         .from(channel)
         .where(eq(channel.id, channelId))
         .for("no key update");
       if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
-      if (c.archivedAt)
+      if (c.archivedAt || c.deletingAt)
         throw new ConflictError("the channel is archived: restore it first");
       notInSample(c);
       const [before] = await tx
@@ -54,6 +59,7 @@ export class Accounts {
       const id = before?.id ?? randomUUID();
       const now = new Date();
       const row = {
+        pictureAssetId,
         externalId: given.externalId,
         name: given.name,
         sealed: vault.seal(given.secret, place(id)),

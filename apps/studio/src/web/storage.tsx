@@ -23,7 +23,7 @@ const KINDS: Record<AssetKind, string> = {
   frames: "Still pictures",
   reference: "Reference videos",
   voice_sample: "Recordings of your voice",
-  brand: "Logos",
+  brand: "Logos and channel pictures",
   channel_export: "Saved channels",
   library: "Library: music, sounds, drawings",
 };

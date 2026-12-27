@@ -26,14 +26,8 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   youtube_shorts: "YouTube Shorts",
 };
 
-/**
- * What a channel can be set to. Facebook can be read everywhere, but not chosen
- * yet: a Studio from before V13-1 cannot show such a channel, so the next
- * release offers it, when this one is the version to go back to (ADR-M20).
- */
-export const CHANNEL_PLATFORMS: readonly Platform[] = Platform.options.filter(
-  (p) => p !== "facebook",
-);
+/** V13-1 can read Facebook on rollback (ADR-M20). */
+export const CHANNEL_PLATFORMS: readonly Platform[] = Platform.options;
 
 /** Every kind of step that can be stored, in the pipeline's order. */
 export const ALL_STEP_KINDS = [

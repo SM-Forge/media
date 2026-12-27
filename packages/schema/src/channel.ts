@@ -136,6 +136,7 @@ export const Channel = ChannelInput.extend({
   id: Id,
   archivedAt: z.iso.datetime().nullable(),
   /** Its deletion has begun and not ended: part of it may be gone (V12-93). */
+  pictureAssetId: Id.nullable().optional(),
   deletingAt: z.iso.datetime().nullable(),
   /** The saved version `voice` comes from (FR-VO-8); null: a voice set on the channel only. */
   voiceVersionId: Id.nullable(),

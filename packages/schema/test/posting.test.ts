@@ -24,17 +24,16 @@ describe("Facebook is a platform", () => {
     expect(safeZoneFor(["facebook"])).toEqual(safeZoneFor([]));
   });
 
-  test("a stored channel can have it, but nobody can choose it yet", () => {
+  test("a channel can now choose it and V13-1 can read it", () => {
     const platforms = ["instagram", "facebook"];
     expect(ChannelInput.safeParse({ ...channel, platforms }).success).toBe(
       true,
     );
     expect(ChannelSave.safeParse(channel).success).toBe(true);
-    expect(ChannelSave.safeParse({ ...channel, platforms }).success).toBe(
-      false,
-    );
+    expect(ChannelSave.safeParse({ ...channel, platforms }).success).toBe(true);
     expect(CHANNEL_PLATFORMS).toEqual([
       "instagram",
+      "facebook",
       "tiktok",
       "youtube_shorts",
     ]);

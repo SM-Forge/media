@@ -16,6 +16,7 @@ services:
     environment:
       <<: *r2
       WORKER_TOKEN: ${WORKER_TOKEN:?run through infisical run}
+      POSTING_TOKEN_KEY: ${POSTING_TOKEN_KEY:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       # The address in Telegram's links; without the setting, this computer.

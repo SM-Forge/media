@@ -28,6 +28,7 @@ export function settingsOf(row: ChannelRow): ChannelInput & { id: string } {
 export function toChannel(row: ChannelRow): Channel {
   return {
     ...settingsOf(row),
+    pictureAssetId: row.pictureAssetId,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     deletingAt: row.deletingAt?.toISOString() ?? null,
     voiceVersionId: row.voiceVersionId,

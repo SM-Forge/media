@@ -1,0 +1,201 @@
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { eq } from "drizzle-orm";
+import { buildServer } from "../src/api/server.js";
+import { ChannelDeletion } from "../src/channels/delete.js";
+import { runMigrations } from "../src/db/migrate.js";
+import { account, asset, channel, post, video } from "../src/db/schema.js";
+import { Connections } from "../src/posting/connections.js";
+import { simulatedPlatforms } from "../src/posting/simulated.js";
+import { Vault } from "../src/posting/vault.js";
+import { AssetService } from "../src/storage/assets.js";
+import { createApi } from "../src/web/api.js";
+import { freshDatabase } from "./helpers/db.js";
+import { channelInput } from "./helpers/fixtures.js";
+import { freshStore } from "./helpers/storage.js";
+
+// FR-PO-1, FR-PO-2: exercise the browser contract against Postgres and MinIO.
+let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+const db = () => fresh.database.db;
+let assets: AssetService;
+const platforms = simulatedPlatforms(Date.now);
+let service: Connections;
+let app: ReturnType<typeof buildServer>;
+let api: ReturnType<typeof createApi>;
+const connect = {
+  action: "connect",
+  platform: "instagram",
+  choice: 0,
+  instagramOnly: false,
+  pictures: {},
+} as const;
+const disconnect = {
+  action: "disconnect",
+  platform: "instagram",
+  planned: 0,
+  keep: true,
+} as const;
+async function make(slug: string) {
+  const [c] = await db().insert(channel).values(channelInput(slug)).returning();
+  return c!.id;
+}
+beforeAll(async () => {
+  fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  assets = new AssetService(db(), await freshStore());
+  service = new Connections(
+    db(),
+    new Vault(`1:${randomBytes(32).toString("base64")}`),
+    platforms,
+    assets,
+  );
+  app = buildServer({ db: db(), connections: service, assets });
+  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+});
+afterAll(async () => {
+  await app.close();
+  await fresh.drop();
+});
+
+test("only public fields cross the API, partial sign-ins and no key", async () => {
+  const id = await make("partial");
+  const off = new Connections(db(), undefined, platforms);
+  expect((await off.list(id)).available).toBe(false);
+  await expect(off.change(id, connect)).rejects.toThrow("cannot be connected");
+  const choices = await api.accountOptions("facebook", false);
+  expect(choices[1]?.missing.instagram).toBe("not_linked");
+  expect(
+    (await api.accountOptions("instagram", true))[0]?.missing.facebook,
+  ).toBe("not_allowed");
+  const first = await api.changeAccounts(id, { ...connect, choice: 1 });
+  expect(first.accounts.map((a) => a.platform)).toEqual(["facebook"]);
+  const second = await api.changeAccounts(id, {
+    ...connect,
+    instagramOnly: true,
+  });
+  expect(second.accounts.find((a) => a.platform === "facebook")?.state).toBe(
+    "sign_in",
+  );
+  const answer = await app.inject({ url: `/api/channels/${id}/accounts` });
+  expect(
+    /secret|sealed|externalId|simulated-access|pictureUrl/.test(answer.body),
+  ).toBe(false);
+  await expect(
+    api.changeAccounts(id, { ...connect, platform: "tiktok" as "instagram" }),
+  ).rejects.toThrow("Invalid account");
+});
+
+test("renewal is automatic, a refusal can be checked again, revoked access needs a new sign-in", async () => {
+  const id = await make("renew");
+  await service.change(id, connect);
+  const due = () =>
+    db()
+      .update(account)
+      .set({ endsAt: new Date() })
+      .where(eq(account.channelId, id));
+  await due();
+  expect((await service.list(id)).accounts[0]?.state).toBe("ending");
+  await service.renewDue();
+  expect(
+    (await service.list(id)).accounts.every((a) => a.state === "connected"),
+  ).toBe(true);
+  const check = { action: "check", platform: "instagram" } as const;
+  const state = async () =>
+    (await service.change(id, check)).accounts.find(
+      (a) => a.platform === "instagram",
+    )?.state;
+  platforms.parts.instagram.next("account", "account_refused");
+  expect(await state()).toBe("refused");
+  expect(await state()).toBe("connected");
+  platforms.parts.instagram.next("account", "no_answer");
+  await expect(state()).rejects.toThrow("Try again");
+  platforms.parts.instagram.signOut();
+  expect(await state()).toBe("sign_in");
+  await service.change(id, connect);
+  expect(await state()).toBe("connected");
+});
+
+test("priority, disconnect, owner override, letters and deletion including stored files", async () => {
+  const id = await make("pictures");
+  const picture = () =>
+    api.uploadAsset("brand", new Blob(["profile"], { type: "image/png" }), id);
+  const instagram = await picture(),
+    facebook = await picture(),
+    youtube_shorts = await picture();
+  const current = async () => (await api.channel(id)).pictureAssetId;
+  await api.changeAccounts(id, {
+    ...connect,
+    platform: "youtube_shorts",
+    pictures: { youtube_shorts },
+  });
+  expect(await current()).toBe(youtube_shorts);
+  await api.changeAccounts(id, {
+    ...connect,
+    choice: 1,
+    pictures: { facebook },
+  });
+  expect(await current()).toBe(facebook);
+  const both = { ...connect, pictures: { instagram, facebook } };
+  await api.changeAccounts(id, both);
+  await api.changeAccounts(id, disconnect);
+  expect(await current()).toBe(instagram);
+  const choose = (assetId: string | null) =>
+    api.changeAccounts(id, { action: "picture", assetId });
+  await choose(facebook);
+  await api.changeAccounts(id, both);
+  expect(await current()).toBe(facebook);
+  await choose(null);
+  await api.changeAccounts(id, both);
+  expect(await current()).toBeNull();
+  await expect(
+    api.changeAccounts(await make("another"), {
+      action: "picture",
+      assetId: facebook,
+    }),
+  ).rejects.toThrow("this channel");
+  await choose(instagram);
+  const deletion = new ChannelDeletion(db(), undefined, undefined, assets);
+  expect((await deletion.plan(id)).bytes).toBe(21);
+  await deletion.remove(id, { name: channelInput("pictures").name });
+  expect((await service.list(id)).accounts).toHaveLength(0);
+  expect(
+    await db().select().from(asset).where(eq(asset.channelId, id)),
+  ).toHaveLength(0);
+});
+
+test.each([true, false])(
+  "disconnect affects only planned posts, keep by hand %s",
+  async (keep) => {
+    const id = await make(keep ? "keep" : "omit");
+    await service.change(id, connect);
+    const [v] = await db()
+      .insert(video)
+      .values({
+        channelId: id,
+        title: "Ready",
+        topic: { type: "text", text: "Ready" },
+        status: "done",
+      })
+      .returning();
+    const plan = {
+      videoId: v!.id,
+      plannedAt: new Date(),
+      state: "planned",
+    } as const;
+    await db()
+      .insert(post)
+      .values([
+        { ...plan, platform: "instagram" },
+        { ...plan, platform: "facebook" },
+      ]);
+    await expect(service.change(id, disconnect)).rejects.toThrow(
+      "plans changed",
+    );
+    await service.change(id, { ...disconnect, keep, planned: 1 });
+    const rows = await db().select().from(post).where(eq(post.videoId, v!.id));
+    expect(rows.find((r) => r.platform === "instagram")?.state).toBe(
+      keep ? "hand" : undefined,
+    );
+    expect(rows.find((r) => r.platform === "facebook")?.state).toBe("planned");
+  },
+);

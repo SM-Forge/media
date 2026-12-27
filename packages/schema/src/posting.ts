@@ -212,3 +212,59 @@ export const PostNumbers = z.strictObject({
   final: z.boolean(),
 });
 export type PostNumbers = z.infer<typeof PostNumbers>;
+
+/** Public projection only. Neither sign-in answers nor platform URLs belong here. */
+export const ChannelAccounts = z.object({
+  available: z.boolean(),
+  accounts: z.array(
+    z.object({
+      platform: PostingPlatform,
+      name: z.string(),
+      state: z.enum(["connected", "ending", "sign_in", "refused"]),
+      endsAt: z.iso.datetime().nullable(),
+      checkedAt: z.iso.datetime(),
+      connectedAt: z.iso.datetime(),
+      pictureAssetId: z.uuid().nullable(),
+      planned: z.number(),
+    }),
+  ),
+});
+export type ChannelAccounts = z.infer<typeof ChannelAccounts>;
+
+export const AccountAction = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("connect"),
+    platform: PostingPlatform,
+    choice: z.union([z.literal(0), z.literal(1)]),
+    instagramOnly: z.boolean(),
+    pictures: z.partialRecord(PostingPlatform, z.uuid()),
+  }),
+  z.strictObject({ action: z.literal("check"), platform: PostingPlatform }),
+  z.strictObject({
+    action: z.literal("disconnect"),
+    platform: PostingPlatform,
+    keep: z.boolean(),
+    planned: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    action: z.literal("picture"),
+    assetId: z.uuid().nullable(),
+  }),
+]);
+export type AccountAction = z.infer<typeof AccountAction>;
+
+export const SignInRequest = z.strictObject({
+  platform: PostingPlatform,
+  instagramOnly: z.boolean(),
+});
+export const SignInOptions = z.array(
+  z.object({
+    name: z.string(),
+    platforms: z.array(PostingPlatform),
+    missing: z.partialRecord(
+      PostingPlatform,
+      z.enum(["not_linked", "not_allowed"]),
+    ),
+  }),
+);
+export type SignInOptions = z.infer<typeof SignInOptions>;

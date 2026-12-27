@@ -56,6 +56,7 @@ export function registerCatalogRoutes(
           language: channel.language,
           platforms: channel.platforms,
           ctaKeyword: channel.ctaKeyword,
+          pictureAssetId: channel.pictureAssetId,
           archivedAt: channel.archivedAt,
           deletingAt: channel.deletingAt,
           voiceVersionId: channel.voiceVersionId,
