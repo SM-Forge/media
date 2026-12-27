@@ -193,6 +193,7 @@ const running = { status: "running", output: null } as const;
 let phone: boolean;
 beforeEach(() => {
   phone = false;
+  vi.stubGlobal("innerWidth", 1440);
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query === PHONE && phone,
     addEventListener: () => undefined,
@@ -296,6 +297,23 @@ const words = (n = 0) => field<HTMLTextAreaElement>(`words-${n}`);
 const of = (version = 1) => stepId("thumbnail", version);
 
 describe("three options wait", () => {
+  test("at 800 px the options have room and either panel can open", async () => {
+    vi.stubGlobal("innerWidth", 800);
+    at(waiting);
+    await open();
+    const panels = () =>
+      ["Steps", "Details"].map((name) =>
+        button(name)?.getAttribute("aria-pressed"),
+      );
+    expect(panels()).toEqual(["false", "false"]);
+    await click(button("Steps"));
+    expect(panels()).toEqual(["true", "false"]);
+    await click(button("Details"));
+    expect(panels()).toEqual(["false", "true"]);
+    await click(button("Details"));
+    expect(panels()).toEqual(["false", "false"]);
+  });
+
   test("the agent's one is selected, and approving it is a plain approval", async () => {
     at(waiting);
     await open();
