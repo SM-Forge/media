@@ -1226,10 +1226,13 @@ it, when the job starts: true, so that everything is drawn again, when the
 owner asked for a new final (`step_regenerated`) and none has been made since,
 a retry included. Without the field (an older Studio) a film with every part
 kept is drawn whole, as is the second try after a failed render.
-The worker saves new parts only after MP4 validation and clean picture and
+The final saves new parts only after MP4 validation and clean picture and
 text checks. A failed MP4 validation or a picture or text finding evicts all
 of the film's parts, including the ones it reused. Unavailable or disabled
 checks skip new cache writes. A store failure costs only reuse.
+Pictures drawn ahead are kept when the findings are only about texts (V12-69):
+a text comes from the storyboard, so drawing it again gives the same. A picture
+finding, a failed check of the film or a check that cannot run evicts them.
 
 ## 9. Storage and TTL
 

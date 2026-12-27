@@ -189,14 +189,16 @@ async function makeFinal(
         film,
         storyboardMetadata(storyboard).durationInFrames,
       );
-      const findings = [
-        ...(await pictureFindings(exec, cwd, film)),
-        ...(await textFindings(exec, cwd, film, ordered(texts))),
-      ];
+      const picture = await pictureFindings(exec, cwd, film);
+      const text = await textFindings(exec, cwd, film, ordered(texts));
       ctx.signal.throwIfAborted();
-      if (findings.length) await parts.drop();
+      // A text comes from the storyboard (V12-69): drawn again, it is the same.
+      if (picture.length) await parts.drop();
       else await parts.keep();
-      return { output: { findings: findings.length }, assetIds: [] };
+      return {
+        output: { findings: picture.length + text.length },
+        assetIds: [],
+      };
     } catch (error) {
       if (!ctx.signal.aborted) await parts.drop();
       throw error;
