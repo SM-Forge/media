@@ -8,7 +8,7 @@ import {
   type AgentId,
   type BrandKit,
   type ChannelAvatar,
-  type Platform,
+  CHANNEL_PLATFORMS,
   type Side,
   type TopicSource,
   type VoiceConfig,
@@ -109,7 +109,7 @@ export function BasicsFields({
       <div className={problem("platforms") ? "field wrong" : "field"}>
         <span>Platforms</span>
         <div className="toggles" role="group" aria-label="Platforms">
-          {(Object.keys(PLATFORM_LABELS) as Platform[]).map((p) => (
+          {CHANNEL_PLATFORMS.map((p) => (
             <label key={p} className="toggle">
               <input
                 type="checkbox"

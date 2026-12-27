@@ -3,7 +3,7 @@ import {
   HASHTAG_COUNT,
   POST_LIMITS,
   type Language,
-  type Platform,
+  type PackPlatform,
   type PublishPackInput,
 } from "@media/schema";
 
@@ -12,7 +12,7 @@ export const LANGUAGE_NAMES: Record<Language, string> = {
   fr: "French",
 };
 
-const PLATFORM_RULES: Record<Platform, string> = {
+const PLATFORM_RULES: Record<PackPlatform, string> = {
   instagram: `- \`posts.instagram.caption\`: an Instagram Reels caption. The first line must make people stop scrolling.`,
   tiktok: `- \`posts.tiktok.caption\`: a TikTok caption, shorter and more direct than an Instagram one.`,
   youtube_shorts: `- \`posts.youtube_shorts.title\`: a YouTube Shorts title of at most ${POST_LIMITS.youtube_shorts.title} characters, with no hashtag. \`posts.youtube_shorts.description\`: a short description. Never use < or > in either.`,
