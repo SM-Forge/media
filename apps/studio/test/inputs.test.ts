@@ -136,7 +136,7 @@ test("every part of an input is either compared when an earlier step changes, or
     ...["captionStyle", "avatar", "presenter", "brandKit", "zone", "platforms"],
     ...["voice", "pace", "lipSync", "check", "comment"],
     ...["storyboardStepVersion", "voiceStepVersion"],
-    ...["banned", "recent", "kept"],
+    ...["banned", "recent", "kept", "mostDrawings"],
   ];
   const ctx = context(AVATAR);
   // This voice reads the script line by line.

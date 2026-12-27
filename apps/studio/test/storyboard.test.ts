@@ -149,6 +149,7 @@ describe("storyboard step (FR-SB-1, FR-SB-2)", () => {
       // Each site once, for what a scene may name as its source (V12-44).
       sources: expect.arrayContaining([expect.stringMatching(/^https?:/)]),
       brandKit: expect.objectContaining({ palette: expect.any(Object) }),
+      mostDrawings: 2,
     });
 
     // The Studio holds the plan to the script: a section with no scene is refused.
