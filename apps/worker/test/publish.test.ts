@@ -278,6 +278,8 @@ describe("the publish_pack job (FR-PP-1)", () => {
     if (!result.ok) return;
     expect(result.r.output).toMatchObject({ ctaKeyword: null });
     expect(exec.calls[0]!.stdin).toContain("The video has nothing to send");
+    // V12-81
+    expect(exec.calls[0]!.stdin).toContain("no text gives it away");
     expect(exec.calls[0]!.stdin).not.toContain("names the keyword");
     expect(readZip(st.uploaded[1]!.body).map((e) => e.name)).toEqual([
       "cover.png",

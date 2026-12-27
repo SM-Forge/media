@@ -58,7 +58,7 @@ export {
   type Fetch,
 } from "./trends/http.js";
 export { RESEARCH_TIMEOUT_MS, researchHandler } from "./research.js";
-export { scriptPrompt } from "./prompts/script.js";
+export { scriptPrompt, scriptReview } from "./prompts/script.js";
 export { SCRIPT_TIMEOUT_MS, scriptHandler } from "./script.js";
 export {
   storyboardCorrection,

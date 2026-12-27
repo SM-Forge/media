@@ -188,6 +188,8 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     // The catalogue, never the code (TRD §4.4).
     expect(first!.prompt).toContain("code-snippet@1 (");
     expect(first!.prompt).not.toContain("useCurrentFrame");
+    // V12-81
+    expect(first!.prompt).toContain("no scene shows it or hints at it");
     // Once, it sees two moments of each scene, and hears what breaks a rule.
     const board = s.stills[0]!;
     expect(s.stills).toHaveLength(1);

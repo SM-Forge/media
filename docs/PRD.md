@@ -232,6 +232,11 @@ for it where §6 says so; do not build for it.
   Every other video ends in its own way: a natural question to the viewer, or a
   last thought that asks for nothing. The scenes and the post texts follow the
   script: no keyword in it, none in them.
+  - V12-81 (owner decision, 2026-12-27): a video that sets the viewer a task
+    (remember, count, find) may leave its answer to the comments. It asks for it
+    once, in the middle or at the end, and promises nothing. The pictures and
+    the post texts do not give it away. An option, never a recipe: every other
+    question a video opens is answered in it.
 - **FR-SC-6** MUST (v1.2, V12-35; owner decision, 2026-12-26): land the story.
   The strongest moment (the answer, the result, the winner, the last step done)
   comes late, and nothing weaker follows it. Two means serve it, and both are
@@ -416,6 +421,8 @@ owner on 2026-12-25; V12-25 to V12-28).
   - The worker proposes several recordings for each moment, by ear and by
     title. The agent chooses among them, and may ask once more in other words.
   - When nothing fits, the moment stays silent.
+  - V12-81: a sound at the very start comes from the subject itself, or the
+    video starts on the voice alone.
   - A video about a death or a disaster gets only real, held-back sounds.
   - A preview is never held up by its sounds: without a library, or when the
     search fails, it comes without them and says so.

@@ -242,6 +242,8 @@ describe("the moments an agent asks for (FR-SD-1)", () => {
       momentsPrompt({ ...input, comment }, storyboard, 3);
     expect(said(null)).toContain("only the id at the start");
     expect(said(null)).not.toContain("In a comment");
+    // V12-81
+    expect(said(null)).toContain("the video starts on the voice alone");
     expect(said("Softer, please.")).not.toContain("In a comment");
     expect(
       said(

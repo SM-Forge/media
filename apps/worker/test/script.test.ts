@@ -19,6 +19,7 @@ import {
   createHandlers,
   scriptHandler,
   scriptPrompt,
+  scriptReview,
   type JobContext,
   type StudioClient,
 } from "../src/index.js";
@@ -271,6 +272,18 @@ describe("script prompt", () => {
     expect(text).not.toContain("GIT,");
     expect(text).not.toContain("7 letters");
     expect(text).toContain("There is nothing to send to viewers");
+  });
+
+  test("a task set for the viewer may keep its answer for the comments, as an option (V12-81)", () => {
+    const text = scriptPrompt(input());
+    expect(text).toContain("What the hook opens is answered late");
+    expect(text).toContain("its answer may be left to the comments");
+    expect(text).toContain("asks for it in the comments once");
+    expect(text).toContain("Never promise the answer");
+    // The second reading must not put the answer back.
+    expect(scriptReview(text, {} as ScriptOutput)).toContain(
+      "then do not add the answer",
+    );
   });
 
   test("a STYLE.md with a Structure section fixes the order", () => {
