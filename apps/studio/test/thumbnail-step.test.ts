@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import {
   Calendar,
   STEP_KINDS,
@@ -46,6 +46,7 @@ import { SpaceService } from "../src/storage/space.js";
 import { VideoService } from "../src/videos/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { migrationsUpTo } from "./helpers/migrations.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { thumbnailIdea, thumbnailOutput } from "./helpers/thumbnail.js";
 
@@ -72,12 +73,45 @@ let assets: AssetService;
 let notifications: Notifications;
 let app: FastifyInstance;
 let channelId: string;
+let oldId: string;
+let oldCover: string;
 const sent: string[] = [];
 const removed: string[] = [];
 const db = () => fresh.database.db;
 
 beforeAll(async () => {
   fresh = await freshDatabase();
+  // V12-99: upgrade a populated 0029 database, as at rollout.
+  const previous = migrationsUpTo(29);
+  try {
+    await runMigrations(fresh.database, previous);
+  } finally {
+    rmSync(previous, { recursive: true, force: true });
+  }
+  const [legacy] = await db()
+    .insert(channel)
+    .values(channelInput("legacy"))
+    .returning();
+  const [finished] = await db()
+    .insert(video)
+    .values({
+      channelId: legacy!.id,
+      title: "Before thumbnails",
+      topic: { type: "text", text: "Git aliases" },
+      status: "done",
+    })
+    .returning();
+  oldId = finished!.id;
+  oldCover = await file(oldId, "publish_pack");
+  await db()
+    .insert(step)
+    .values({
+      videoId: oldId,
+      kind: "publish_pack",
+      version: 1,
+      status: "approved",
+      output: packOutput(oldCover, await file(oldId, "publish_pack")),
+    });
   await runMigrations(fresh.database);
   queue = new JobQueue(fresh.url);
   const store = {
@@ -204,6 +238,24 @@ async function options(videoId: string, over: Partial<ThumbnailIdea>[] = []) {
   };
 }
 
+function packOutput(
+  coverAssetId: string,
+  zipAssetId: string,
+): PublishPackOutput {
+  return {
+    coverTitle: "Stop typing git twice",
+    posts: {
+      instagram: { caption: "Three aliases. Comment GIT." },
+      tiktok: { caption: "Comment GIT for the aliases" },
+      youtube_shorts: null,
+    },
+    hashtags: ["#git", "#devtips", "#terminal"],
+    ctaKeyword: "GIT",
+    coverAssetId,
+    zipAssetId,
+  };
+}
+
 async function answer(videoId: string, job: StepClaimedJob, over?: unknown) {
   const a = await file(videoId);
   const outputs: Partial<Record<string, unknown>> = {
@@ -224,18 +276,7 @@ async function answer(videoId: string, job: StepClaimedJob, over?: unknown) {
       integratedLufs: -14,
       truePeakDb: -1.4,
     },
-    publish_pack: {
-      coverTitle: "Stop typing git twice",
-      posts: {
-        instagram: { caption: "Three aliases. Comment GIT." },
-        tiktok: { caption: "Comment GIT for the aliases" },
-        youtube_shorts: null,
-      },
-      hashtags: ["#git", "#devtips", "#terminal"],
-      ctaKeyword: "GIT",
-      coverAssetId: a,
-      zipAssetId: a,
-    },
+    publish_pack: packOutput(a, a),
   };
   if (job.kind !== "thumbnail")
     return { output: over ?? outputs[job.kind], assetIds: [a] };
@@ -455,6 +496,21 @@ describe("the step in the pipeline (FR-PL-1)", () => {
     });
     const { modes } = await videos.get(night.id);
     expect(modes).toMatchObject({ thumbnail: "auto", final: "manual" });
+    const started = await app.inject({
+      method: "POST",
+      url: `/api/videos/${night.id}/start`,
+    });
+    expect(started.statusCode).toBe(200);
+    await work(night.id, [...PLANNED, "thumbnail"]);
+    expect(await at(night.id, "thumbnail")).toBe("1:approved");
+    expect((await latest(night.id, "thumbnail")).output).toMatchObject({
+      choice: { option: 1, by: "agent" },
+    });
+    await act(night.id, { action: "choose", option: 2 });
+    expect(await at(night.id, "thumbnail")).toBe("2:approved");
+    expect((await latest(night.id, "thumbnail")).output).toMatchObject({
+      choice: { option: 2, by: "owner" },
+    });
   });
 
   test("it reads what the channel's last videos show when its job starts", async () => {
@@ -1000,6 +1056,24 @@ describe("after a change of the script or the storyboard (FR-PL-6)", () => {
 });
 
 describe("a video from before the step", () => {
+  test("0030 keeps the approved cover of a finished video and adds no gate", async () => {
+    const before = await all(oldId);
+    await pipeline.repair(oldId);
+    const detail = VideoDetail.parse(await get(`/api/videos/${oldId}`));
+    expect(detail).toMatchObject({ status: "done", noThumbnailStep: true });
+    expect(detail.steps).toMatchObject([
+      {
+        kind: "publish_pack",
+        status: "approved",
+        output: { coverAssetId: oldCover },
+      },
+    ]);
+    expect(await all(oldId)).toEqual(before);
+    expect(
+      VideoList.parse(await get("/api/videos")).find((v) => v.id === oldId),
+    ).toMatchObject({ coverAssetId: oldCover, thumbnailAssetId: null });
+  });
+
   /** As the version before left it: without the row, and with its pack as it was. */
   async function before(kinds: StepKind[], final: "auto" | "manual" = "auto") {
     const id = await create("Before");
