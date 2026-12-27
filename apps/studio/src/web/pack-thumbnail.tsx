@@ -1,6 +1,6 @@
 import {
   PLATFORM_LABELS,
-  type Platform,
+  type PackPlatform,
   type PublishPackOutput,
   type VideoDetail,
 } from "@media/schema";
@@ -12,7 +12,7 @@ import type { usePackUrls } from "./publish-pack.js";
 // The chosen thumbnail in the publish pack (V12-102, FR-PP-1), instead of the
 // cover of a video without the step.
 
-const USES: Record<Platform, string> = {
+const USES: Record<PackPlatform, string> = {
   instagram: "Takes the JPEG. The words are inside every cut.",
   youtube_shorts: "Shows the whole picture.",
   tiktok: "Add it by hand when you post.",
@@ -27,7 +27,7 @@ export function PackThumbnail({
   pack: PublishPackOutput;
   urls: ReturnType<typeof usePackUrls>;
 }) {
-  const platforms = (Object.keys(USES) as Platform[]).filter(
+  const platforms = (Object.keys(USES) as PackPlatform[]).filter(
     (p) => pack.posts[p],
   );
   return (
