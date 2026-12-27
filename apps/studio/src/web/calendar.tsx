@@ -35,7 +35,10 @@ import {
 import { useCopy } from "./copy.js";
 import { Icon, type IconName } from "./icons.js";
 import { REFRESH_MS, useNow } from "./live.js";
+import { usePhone } from "./phone.js";
+import { PhoneDays, PhonePlanSheet, PhoneReadyList } from "./phone-calendar.js";
 import { packOf, usePackUrls } from "./publish-pack.js";
+import { Sheet } from "./sheet.js";
 import { QueryState } from "./status.js";
 import { PageHead, useUi } from "./ui.js";
 import { ChannelTag, Poster } from "./video-parts.js";
@@ -146,7 +149,29 @@ function usePlanning() {
     onSuccess: refresh,
     onError: failed,
   });
-  return { plan, update };
+  const schedule = (
+    videoId: string,
+    platforms: Platform[],
+    at: Date | null,
+    previous: Date | null | undefined,
+    onSuccess?: () => void,
+  ) =>
+    plan.mutate(
+      {
+        videoId,
+        platforms,
+        plannedAt: at?.toISOString() ?? null,
+        ...(previous !== undefined && {
+          undo: {
+            videoId,
+            platforms,
+            plannedAt: previous?.toISOString() ?? null,
+          },
+        }),
+      },
+      { onSuccess },
+    );
+  return { plan, schedule, update };
 }
 type Planning = ReturnType<typeof usePlanning>;
 /** Shows the post where it is now. */
@@ -359,9 +384,10 @@ function PostPanel({
   others,
   channel,
   now,
-  planning: { plan, update },
+  planning: { plan, schedule, update },
   onPick,
   onPlanned,
+  phoneClose,
 }: {
   outing: Outing;
   /** The same video at other times. */
@@ -371,10 +397,13 @@ function PostPanel({
   planning: Planning;
   onPick: (outing: Outing) => void;
   onPlanned: OnPlanned;
+  phoneClose?: () => void;
 }) {
   const { videoId, at, posts } = outing;
   const files = useFiles(videoId);
   const [own, setOwn] = useState<Platform>();
+  const [moving, setMoving] = useState(false);
+  const phone = phoneClose !== undefined;
   const state = stateOf(outing, now);
   const left = toPost(outing);
   const elsewhere = new Set(
@@ -384,197 +413,239 @@ function PostPanel({
     (p) => !elsewhere.has(p) && !posts.some((q) => q.platform === p),
   );
   const move = (platforms: Platform[], to: Date | null) =>
-    plan.mutate(
-      {
-        videoId,
-        platforms,
-        plannedAt: to?.toISOString() ?? null,
-        undo: { videoId, platforms, plannedAt: at.toISOString() },
-      },
-      { onSuccess: () => to && onPlanned(videoId, platforms[0]!, to) },
+    schedule(videoId, platforms, to, at, () => {
+      if (to) onPlanned(videoId, platforms[0]!, to);
+      else phoneClose?.();
+    });
+  const head = <VideoHead video={outing} channel={channel} />;
+  const status = (
+    <span className={`status status-${state.tone}`}>{state.text}</span>
+  );
+  if (phone && moving && left.length > 0) {
+    return (
+      <PhonePlanSheet
+        title="Move this post"
+        video={head}
+        at={at}
+        today={new Date(new Date(now).setHours(0, 0, 0, 0))}
+        now={now}
+        platforms={left}
+        moving
+        pending={plan.isPending}
+        onClose={() => setMoving(false)}
+        onPlan={(to, platforms) => move(platforms, to)}
+      />
     );
-  return (
+  }
+  const body = (
+    <>
+      {head}
+      {phone ? (
+        <div className="phone-cal-when">
+          <Icon name="calendar" />
+          <span>
+            {shortDay(at)}, {timeOf(at)}
+          </span>
+          {left.length > 0 && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setMoving(true)}
+            >
+              Move
+            </button>
+          )}
+        </div>
+      ) : left.length > 0 ? (
+        <WhenForm
+          at={at}
+          what=""
+          action="Move it"
+          pending={plan.isPending}
+          onPlan={(to) => move(left, to)}
+        />
+      ) : (
+        <p className="muted">
+          Planned for {shortDay(at)}, {timeOf(at)}.
+        </p>
+      )}
+      <section>
+        <h3>1 · Get the files</h3>
+        {files.error ? (
+          <p className="error" role="alert">
+            The files could not be loaded: {files.error.message}
+          </p>
+        ) : files.sample ? (
+          <p className="muted">A sample has no files.</p>
+        ) : (
+          files.urls && (
+            <p className="downloads">
+              {files.urls.mp4 && (
+                <a className="btn sm" href={files.urls.mp4}>
+                  <Icon name="download" size={12} />
+                  Video
+                </a>
+              )}
+              <a className="btn sm" href={files.urls.coverFile}>
+                <Icon name="download" size={12} />
+                Cover
+              </a>
+            </p>
+          )
+        )}
+      </section>
+      <section>
+        <h3>2 · Post it, then tick it</h3>
+        <ul className="cal-platforms">
+          {posts.map((p) => {
+            const name = PLATFORM_LABELS[p.platform];
+            return (
+              <li key={p.platform} className={p.postedAt ? "out" : undefined}>
+                <label>
+                  <input
+                    type="checkbox"
+                    aria-label={`Posted on ${name}`}
+                    checked={p.postedAt !== null}
+                    disabled={update.isPending}
+                    onChange={() =>
+                      update.mutate({
+                        videoId,
+                        platform: p.platform,
+                        change: { posted: p.postedAt === null },
+                      })
+                    }
+                  />
+                  <Icon name={PLATFORM_ICONS[p.platform]} />
+                  <b>{name}</b>
+                </label>
+                {files.texts
+                  .filter((t) => t.platform === p.platform)
+                  .map((t) => (
+                    <Copy
+                      key={t.field}
+                      label={`${name} ${t.field}`}
+                      text={t.file.text}
+                    />
+                  ))}
+                {!phone && !p.postedAt && posts.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn ghost sm icon-only"
+                      aria-label={`Give ${name} its own time`}
+                      title="Its own day and time"
+                      aria-expanded={own === p.platform}
+                      onClick={() =>
+                        setOwn(own === p.platform ? undefined : p.platform)
+                      }
+                    >
+                      <Icon name="clock" size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm icon-only"
+                      aria-label={`Do not post on ${name}`}
+                      title="Not on this platform"
+                      disabled={plan.isPending}
+                      onClick={() => move([p.platform], null)}
+                    >
+                      <Icon name="x" size={12} />
+                    </button>
+                  </>
+                )}
+                {own === p.platform && !p.postedAt && (
+                  <WhenForm
+                    at={at}
+                    what={` on ${name}`}
+                    action={`Move ${name}`}
+                    pending={plan.isPending}
+                    onPlan={(to) => {
+                      setOwn(undefined);
+                      move([p.platform], to);
+                    }}
+                  />
+                )}
+                {p.postedAt && (
+                  <LinkField
+                    key={p.link}
+                    post={p}
+                    onSave={(link) =>
+                      update.mutate({
+                        videoId,
+                        platform: p.platform,
+                        change: { link },
+                      })
+                    }
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      {missing.length > 0 && (
+        <div className="actions">
+          <span className="muted">Also on</span>
+          {missing.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className="btn sm"
+              disabled={plan.isPending}
+              onClick={() =>
+                plan.mutate({
+                  videoId,
+                  platforms: [p],
+                  plannedAt: at.toISOString(),
+                })
+              }
+            >
+              <Icon name="plus" size={12} />
+              {PLATFORM_LABELS[p]}
+            </button>
+          ))}
+        </div>
+      )}
+      {others.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          className="btn ghost sm cal-other"
+          onClick={() => onPick(o)}
+        >
+          {names(o.posts.map((p) => p.platform))}: {shortDay(o.at)},{" "}
+          {timeOf(o.at)}
+        </button>
+      ))}
+      {left.length > 0 && (
+        <button
+          type="button"
+          className="btn ghost sm cal-remove"
+          disabled={plan.isPending}
+          onClick={() => move(left, null)}
+        >
+          Remove from the calendar
+        </button>
+      )}
+    </>
+  );
+  return phoneClose ? (
+    <Sheet
+      title="Post"
+      className="phone-cal-sheet phone-cal-post"
+      light={false}
+      onClose={phoneClose}
+    >
+      {status}
+      {body}
+    </Sheet>
+  ) : (
     <>
       <div className="card-head">
         <h2>Post</h2>
-        <div className="actions">
-          <span className={`status status-${state.tone}`}>{state.text}</span>
-        </div>
+        <div className="actions">{status}</div>
       </div>
-      <div className="card-body">
-        <VideoHead video={outing} channel={channel} />
-        {left.length > 0 ? (
-          <WhenForm
-            at={at}
-            what=""
-            action="Move it"
-            pending={plan.isPending}
-            onPlan={(to) => move(left, to)}
-          />
-        ) : (
-          <p className="muted">
-            Planned for {shortDay(at)}, {timeOf(at)}.
-          </p>
-        )}
-        <section>
-          <h3>1 · Get the files</h3>
-          {files.error ? (
-            <p className="error" role="alert">
-              The files could not be loaded: {files.error.message}
-            </p>
-          ) : files.sample ? (
-            <p className="muted">A sample has no files.</p>
-          ) : (
-            files.urls && (
-              <p className="downloads">
-                {files.urls.mp4 && (
-                  <a className="btn sm" href={files.urls.mp4}>
-                    <Icon name="download" size={12} />
-                    Video
-                  </a>
-                )}
-                <a className="btn sm" href={files.urls.coverFile}>
-                  <Icon name="download" size={12} />
-                  Cover
-                </a>
-              </p>
-            )
-          )}
-        </section>
-        <section>
-          <h3>2 · Post it, then tick it</h3>
-          <ul className="cal-platforms">
-            {posts.map((p) => {
-              const name = PLATFORM_LABELS[p.platform];
-              return (
-                <li key={p.platform} className={p.postedAt ? "out" : undefined}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      aria-label={`Posted on ${name}`}
-                      checked={p.postedAt !== null}
-                      disabled={update.isPending}
-                      onChange={() =>
-                        update.mutate({
-                          videoId,
-                          platform: p.platform,
-                          change: { posted: p.postedAt === null },
-                        })
-                      }
-                    />
-                    <Icon name={PLATFORM_ICONS[p.platform]} />
-                    <b>{name}</b>
-                  </label>
-                  {files.texts
-                    .filter((t) => t.platform === p.platform)
-                    .map((t) => (
-                      <Copy
-                        key={t.field}
-                        label={`${name} ${t.field}`}
-                        text={t.file.text}
-                      />
-                    ))}
-                  {!p.postedAt && posts.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn ghost sm icon-only"
-                        aria-label={`Give ${name} its own time`}
-                        title="Its own day and time"
-                        aria-expanded={own === p.platform}
-                        onClick={() =>
-                          setOwn(own === p.platform ? undefined : p.platform)
-                        }
-                      >
-                        <Icon name="clock" size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn ghost sm icon-only"
-                        aria-label={`Do not post on ${name}`}
-                        title="Not on this platform"
-                        disabled={plan.isPending}
-                        onClick={() => move([p.platform], null)}
-                      >
-                        <Icon name="x" size={12} />
-                      </button>
-                    </>
-                  )}
-                  {own === p.platform && !p.postedAt && (
-                    <WhenForm
-                      at={at}
-                      what={` on ${name}`}
-                      action={`Move ${name}`}
-                      pending={plan.isPending}
-                      onPlan={(to) => {
-                        setOwn(undefined);
-                        move([p.platform], to);
-                      }}
-                    />
-                  )}
-                  {p.postedAt && (
-                    <LinkField
-                      key={p.link}
-                      post={p}
-                      onSave={(link) =>
-                        update.mutate({
-                          videoId,
-                          platform: p.platform,
-                          change: { link },
-                        })
-                      }
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-        {missing.length > 0 && (
-          <div className="actions">
-            <span className="muted">Also on</span>
-            {missing.map((p) => (
-              <button
-                key={p}
-                type="button"
-                className="btn sm"
-                disabled={plan.isPending}
-                onClick={() =>
-                  plan.mutate({
-                    videoId,
-                    platforms: [p],
-                    plannedAt: at.toISOString(),
-                  })
-                }
-              >
-                <Icon name="plus" size={12} />
-                {PLATFORM_LABELS[p]}
-              </button>
-            ))}
-          </div>
-        )}
-        {others.map((o) => (
-          <button
-            key={o.key}
-            type="button"
-            className="btn ghost sm cal-other"
-            onClick={() => onPick(o)}
-          >
-            {names(o.posts.map((p) => p.platform))}: {shortDay(o.at)},{" "}
-            {timeOf(o.at)}
-          </button>
-        ))}
-        {left.length > 0 && (
-          <button
-            type="button"
-            className="btn ghost sm cal-remove"
-            disabled={plan.isPending}
-            onClick={() => move(left, null)}
-          >
-            Remove from the calendar
-          </button>
-        )}
-      </div>
+      <div className="card-body">{body}</div>
     </>
   );
 }
@@ -583,7 +654,7 @@ function ReadyPanel({
   video,
   channel,
   slot,
-  planning: { plan },
+  planning: { plan, schedule },
   onPlanned,
 }: {
   video: Ready;
@@ -609,16 +680,8 @@ function ReadyPanel({
               always
               pending={plan.isPending}
               onPlan={(to) =>
-                plan.mutate(
-                  {
-                    videoId: video.videoId,
-                    platforms: channel.platforms,
-                    plannedAt: to.toISOString(),
-                  },
-                  {
-                    onSuccess: () =>
-                      onPlanned(video.videoId, channel.platforms[0]!, to),
-                  },
+                schedule(video.videoId, channel.platforms, to, undefined, () =>
+                  onPlanned(video.videoId, channel.platforms[0]!, to),
                 )
               }
             />
@@ -635,12 +698,14 @@ function PostCard({
   chosen,
   now,
   onPick,
+  phone = false,
 }: {
   outing: Outing;
   channel: ChannelSummary | undefined;
   chosen: boolean;
   now: number;
   onPick: () => void;
+  phone?: boolean;
 }) {
   const { state, tone, text } = stateOf(o, now);
   return (
@@ -648,9 +713,9 @@ function PostCard({
       type="button"
       className={`post-card ${state}`}
       aria-pressed={chosen}
-      draggable={state !== "posted"}
+      draggable={!phone && state !== "posted"}
       style={{ "--ch": channel?.palette.accent } as CSSProperties}
-      onDragStart={(e) => drag(e, o.videoId, toPost(o))}
+      onDragStart={phone ? undefined : (e) => drag(e, o.videoId, toPost(o))}
       onClick={onPick}
     >
       <span className="post-card-top">
@@ -808,12 +873,17 @@ export function CalendarPage() {
   const { channel, video, platform } = search;
   const navigate = useNavigate();
   const planning = usePlanning();
+  const phone = usePhone();
+  const [pickedDay, setPickedDay] = useState<{ videoId: string; day: Date }>();
   const ms = useNow();
   const now = new Date(ms);
   const monday = dateOf(search.week) ?? mondayOf(now);
+  const today = new Date(new Date(ms).setHours(0, 0, 0, 0));
+  const start = dateOf(search.week) ?? today;
+  const end = addDays(start, 14);
   const range = {
-    from: monday.toISOString(),
-    to: addDays(monday, 7).toISOString(),
+    from: (phone ? addDays(start, -7) : monday).toISOString(),
+    to: (phone ? end : addDays(monday, 7)).toISOString(),
     ...(video ? { videoId: video } : {}),
   };
   // Archived channels too: what was posted there still needs its name.
@@ -853,7 +923,24 @@ export function CalendarPage() {
     });
   const show: OnPlanned = (videoId, platform, at) =>
     go({ week: dayOf(mondayOf(at)), video: videoId, platform });
-  const pick = (o: Outing) => show(o.videoId, o.posts[0]!.platform, o.at);
+  const week = search.week ? { week: search.week } : {};
+  const closePhone = () => {
+    setPickedDay(undefined);
+    go(week, true);
+  };
+  const showOnPhone: OnPlanned = (_videoId, _platform, at) => {
+    setPickedDay(undefined);
+    go(at >= start && at < end ? week : { week: dayOf(mondayOf(at)) }, true);
+  };
+  const pick = (o: Outing) => {
+    if (phone)
+      go({ ...week, video: o.videoId, platform: o.posts[0]!.platform });
+    else show(o.videoId, o.posts[0]!.platform, o.at);
+  };
+  const pickReady = (v: Ready, day?: Date) => {
+    setPickedDay(day ? { videoId: v.videoId, day } : undefined);
+    go({ ...week, video: v.videoId });
+  };
   const planOn = (videoId: string, platforms: Platform[], day: Date) => {
     const from = all.find(
       (o) =>
@@ -865,24 +952,18 @@ export function CalendarPage() {
     const at = from
       ? new Date(`${dayOf(day)}T${timeOf(from.at)}`)
       : slotOn(day, now);
-    planning.plan.mutate(
-      {
-        videoId,
-        platforms,
-        plannedAt: at.toISOString(),
-        undo: {
-          videoId,
-          platforms,
-          plannedAt: from?.at.toISOString() ?? null,
-        },
-      },
-      { onSuccess: () => show(videoId, platforms[0]!, at) },
+    planning.schedule(videoId, platforms, at, from?.at ?? null, () =>
+      show(videoId, platforms[0]!, at),
     );
   };
 
   // Opened from a reminder: the week on screen is the post's.
   const itsWeek =
-    chosen && !search.week ? dayOf(mondayOf(chosen.at)) : undefined;
+    chosen &&
+    !search.week &&
+    (!phone || chosen.at < addDays(start, -7) || chosen.at >= end)
+      ? dayOf(mondayOf(chosen.at))
+      : undefined;
   useEffect(() => {
     if (itsWeek)
       void navigate({
@@ -895,11 +976,31 @@ export function CalendarPage() {
   const step = (weeks: number) =>
     go({ week: dayOf(addDays(monday, 7 * weeks)) });
   const loaded = calendar.data && channels.data;
+  const readyChannel = toPlan && byId.get(toPlan.channelId);
+  const dueBanner = due.length > 0 && (
+    <div className="cal-due" role="status">
+      <Icon name="bell" />
+      <div>
+        <b>
+          {due.length === 1
+            ? "1 video is ready to post"
+            : `${due.length} videos are ready to post`}
+        </b>
+        <span>{due.map((o) => o.title).join(" · ")}</span>
+      </div>
+      <button type="button" className="btn sm" onClick={() => pick(due[0]!)}>
+        Start
+      </button>
+    </div>
+  );
   return (
-    <section className="cal-page">
-      <PageHead title="Calendar" actions={<ReminderSwitch />}>
-        Plan your finished videos. You post them yourself; the Studio reminds
-        you and keeps track.
+    <section className={phone ? "cal-page phone-cal" : "cal-page"}>
+      <PageHead
+        title="Calendar"
+        actions={phone ? undefined : <ReminderSwitch />}
+      >
+        {!phone &&
+          "Plan your finished videos. You post them yourself; the Studio reminds you and keeps track."}
       </PageHead>
       <QueryState
         pending={!loaded}
@@ -912,37 +1013,40 @@ export function CalendarPage() {
       />
       {loaded && (
         <>
+          {phone && dueBanner}
           <div className="toolbar">
-            <div className="actions" role="group" aria-label="Week">
-              <button
-                type="button"
-                className="btn sm icon-only"
-                aria-label="Previous week"
-                onClick={() => step(-1)}
-              >
-                <Icon name="chevronLeft" size={13} />
-              </button>
-              <b className="week-label" aria-live="polite">
-                {weekLabel(monday)}
-              </b>
-              <button
-                type="button"
-                className="btn sm icon-only"
-                aria-label="Next week"
-                onClick={() => step(1)}
-              >
-                <Icon name="chevron" size={13} />
-              </button>
-              {dayOf(monday) !== dayOf(mondayOf(now)) && (
+            {!phone && (
+              <div className="actions" role="group" aria-label="Week">
                 <button
                   type="button"
-                  className="btn ghost sm"
-                  onClick={() => go({})}
+                  className="btn sm icon-only"
+                  aria-label="Previous week"
+                  onClick={() => step(-1)}
                 >
-                  This week
+                  <Icon name="chevronLeft" size={13} />
                 </button>
-              )}
-            </div>
+                <b className="week-label" aria-live="polite">
+                  {weekLabel(monday)}
+                </b>
+                <button
+                  type="button"
+                  className="btn sm icon-only"
+                  aria-label="Next week"
+                  onClick={() => step(1)}
+                >
+                  <Icon name="chevron" size={13} />
+                </button>
+                {dayOf(monday) !== dayOf(mondayOf(now)) && (
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={() => go({})}
+                  >
+                    This week
+                  </button>
+                )}
+              </div>
+            )}
             <div className="actions">
               <select
                 className="input"
@@ -968,69 +1072,37 @@ export function CalendarPage() {
               </select>
             </div>
           </div>
-          {due.length > 0 && (
-            <div className="cal-due" role="status">
-              <Icon name="bell" />
-              <div>
-                <b>
-                  {due.length === 1
-                    ? "1 video is ready to post"
-                    : `${due.length} videos are ready to post`}
-                </b>
-                <span>{due.map((o) => o.title).join(" · ")}</span>
-              </div>
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => pick(due[0]!)}
-              >
-                Start
-              </button>
-            </div>
-          )}
-          <ReadyList
-            videos={ready}
-            channels={byId}
-            chosen={video}
-            onPick={(v) => go({ week: dayOf(monday), video: v.videoId })}
-            onPlan={(v) =>
-              planOn(
-                v.videoId,
-                byId.get(v.channelId)!.platforms,
-                freeDay(monday, all, now),
-              )
-            }
-          />
-          <div className="cal-cols">
-            <div className="week">
-              {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(
-                (day) => (
-                  <Day
-                    key={dayOf(day)}
-                    day={day}
-                    now={now}
-                    onDrop={(videoId, platforms) =>
-                      planOn(videoId, platforms, day)
-                    }
-                  >
-                    {shown
-                      .filter((o) => dayOf(o.at) === dayOf(day))
-                      .map((o) => (
-                        <PostCard
-                          key={o.key}
-                          outing={o}
-                          channel={byId.get(o.channelId)}
-                          chosen={o === chosen}
-                          now={ms}
-                          onPick={() => pick(o)}
-                        />
-                      ))}
-                  </Day>
-                ),
-              )}
-            </div>
-            <aside className="card cal-side" aria-label="The chosen post">
-              {chosen ? (
+          {phone ? (
+            <>
+              <PhoneReadyList
+                videos={ready}
+                channels={byId}
+                onPlan={pickReady}
+              />
+              <PhoneDays
+                start={start}
+                today={today}
+                videos={ready}
+                onPlan={pickReady}
+                onToday={() => go({})}
+                postsOn={(day) =>
+                  shown
+                    .filter((o) => dayOf(o.at) === dayOf(day))
+                    .map((o) => (
+                      <PostCard
+                        key={o.key}
+                        outing={o}
+                        channel={byId.get(o.channelId)}
+                        chosen={o === chosen}
+                        now={ms}
+                        onPick={() => pick(o)}
+                        phone
+                      />
+                    ))
+                }
+              />
+              <ReminderSwitch />
+              {video && chosen ? (
                 <PostPanel
                   key={chosen.key}
                   outing={chosen}
@@ -1039,24 +1111,107 @@ export function CalendarPage() {
                   now={ms}
                   planning={planning}
                   onPick={pick}
-                  onPlanned={show}
+                  onPlanned={showOnPhone}
+                  phoneClose={closePhone}
                 />
-              ) : toPlan ? (
-                <ReadyPanel
-                  key={toPlan.videoId}
-                  video={toPlan}
-                  channel={byId.get(toPlan.channelId)}
-                  slot={slotOn(freeDay(monday, all, now), now)}
-                  planning={planning}
-                  onPlanned={show}
+              ) : video && toPlan && readyChannel ? (
+                <PhonePlanSheet
+                  key={video}
+                  title="Plan this video"
+                  video={<VideoHead video={toPlan} channel={readyChannel} />}
+                  at={slotOn(
+                    pickedDay?.videoId === video
+                      ? pickedDay.day
+                      : freeDay(mondayOf(start), all, now),
+                    now,
+                  )}
+                  today={today}
+                  now={ms}
+                  platforms={readyChannel.platforms}
+                  pending={planning.plan.isPending}
+                  onClose={closePhone}
+                  onPlan={(at, platforms) =>
+                    planning.schedule(video, platforms, at, null, () =>
+                      showOnPhone(video, platforms[0]!, at),
+                    )
+                  }
                 />
-              ) : (
-                <p className="card-note">
-                  Choose a post, or drag a finished video onto a day.
-                </p>
-              )}
-            </aside>
-          </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {dueBanner}
+              <ReadyList
+                videos={ready}
+                channels={byId}
+                chosen={video}
+                onPick={(v) => go({ week: dayOf(monday), video: v.videoId })}
+                onPlan={(v) =>
+                  planOn(
+                    v.videoId,
+                    byId.get(v.channelId)!.platforms,
+                    freeDay(monday, all, now),
+                  )
+                }
+              />
+              <div className="cal-cols">
+                <div className="week">
+                  {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(
+                    (day) => (
+                      <Day
+                        key={dayOf(day)}
+                        day={day}
+                        now={now}
+                        onDrop={(videoId, platforms) =>
+                          planOn(videoId, platforms, day)
+                        }
+                      >
+                        {shown
+                          .filter((o) => dayOf(o.at) === dayOf(day))
+                          .map((o) => (
+                            <PostCard
+                              key={o.key}
+                              outing={o}
+                              channel={byId.get(o.channelId)}
+                              chosen={o === chosen}
+                              now={ms}
+                              onPick={() => pick(o)}
+                            />
+                          ))}
+                      </Day>
+                    ),
+                  )}
+                </div>
+                <aside className="card cal-side" aria-label="The chosen post">
+                  {chosen ? (
+                    <PostPanel
+                      key={chosen.key}
+                      outing={chosen}
+                      others={its.filter((o) => o !== chosen)}
+                      channel={byId.get(chosen.channelId)}
+                      now={ms}
+                      planning={planning}
+                      onPick={pick}
+                      onPlanned={show}
+                    />
+                  ) : toPlan ? (
+                    <ReadyPanel
+                      key={toPlan.videoId}
+                      video={toPlan}
+                      channel={byId.get(toPlan.channelId)}
+                      slot={slotOn(freeDay(monday, all, now), now)}
+                      planning={planning}
+                      onPlanned={show}
+                    />
+                  ) : (
+                    <p className="card-note">
+                      Choose a post, or drag a finished video onto a day.
+                    </p>
+                  )}
+                </aside>
+              </div>
+            </>
+          )}
         </>
       )}
     </section>
