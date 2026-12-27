@@ -27,8 +27,11 @@ export function ChannelCards({ archived }: { archived: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const channels = useQuery({
-    queryKey: ["channels", archived ? "all" : "live"],
-    queryFn: () => api.channels({ archived }),
+    queryKey: ["channels", "all"],
+    queryFn: () => api.channels({ archived: true }),
+    // One whose deletion stopped is always in sight, to go on with it.
+    select: (all) =>
+      all.filter((c) => archived || !c.archivedAt || c.deletingAt),
   });
   const videos = useQuery({
     queryKey: ["videos", "all"],
@@ -154,7 +157,11 @@ function ChannelCard({
           >
             {c.name}
           </Link>
-          {c.archivedAt && <span className="chip">Archived</span>}
+          {c.deletingAt ? (
+            <span className="chip">Being deleted</span>
+          ) : (
+            c.archivedAt && <span className="chip">Archived</span>
+          )}
         </h2>
         <p className="mono">
           {c.slug} · {c.language === "fr" ? "French" : "English"}

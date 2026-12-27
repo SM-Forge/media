@@ -71,6 +71,16 @@ for it where §6 says so; do not build for it.
   channel-scoped library items.
   - Acceptance: export, delete, import yields an identical configuration.
   - The archive can move one channel and its bundled files between Studios.
+- **FR-CH-6** MUST: delete a channel with all its content, archived or not. Its
+  work stops first and nothing new starts. Its videos go in any state, planned
+  and posted ones and kept films too, with its topics, references, avatars,
+  library items, files and activity. The owner sees what goes and how much
+  space comes back, is offered the export first, and types the channel's name.
+  - What was posted stays online. Files that something else uses stay.
+  - Saved voices no other channel uses are listed, and kept unless the owner
+    ticks them: a recorded voice cannot be made again.
+  - A deletion that stopped goes on when asked again. Until then the channel
+    says that it is being deleted, and cannot be restored.
 - **FR-CH-3** SHOULD: generate STYLE.md from 3–5 uploaded reference videos.
   - Input: one frame every 0.5 s, plus a transcript.
   - Output: 15–25 _measurable_ rules (for example "cut every 1.5–2.5 s",
@@ -557,8 +567,9 @@ closely, except where this file says otherwise.
   action can be reversed. From Videos or the video page, the owner can
   permanently delete a video in any state after confirming its name. Stop
   its work and remove its steps, comments, notifications and private files.
-  Keep shared files, library items, sound bans and the used topic. A planned
-  video must come off the calendar first. A posted video cannot be deleted.
+  Keep shared files, library items, sound bans and the used topic. Alone, a
+  planned video must come off the calendar first, and a posted one cannot be
+  deleted; both go with their channel (FR-CH-6).
   The Storage page, under Settings, shows what takes the space by channel, video
   and kind, when it expires, and where the total is heading. There the owner
   can delete the files of finished or discarded videos, which stay with their
@@ -650,13 +661,13 @@ closely, except where this file says otherwise.
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                                                                                                                                                                                                  |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                                                                 |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                                                                             |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                              |
-| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
-| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                |
+| Release | Requirements in scope                                                                                                                                                                                                                                                                                                                    |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                                                                   |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                                                                               |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                                |
+| v1.2    | FR-CH-4 to FR-CH-6, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                  |
 
 ## 8. Success metrics
 

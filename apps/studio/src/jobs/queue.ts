@@ -1,6 +1,6 @@
 import { fromDrizzle, PgBoss, type Job, type JobWithMetadata } from "pg-boss";
 import type { JobKind, JobPayload } from "@media/schema";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import {
   jobPriority,
   MAX_AUTOMATIC_RETRIES,
@@ -130,13 +130,28 @@ export class JobQueue {
   }
 
   /** Include unclaimed retries and drawings, which may have no run row. */
-  async stopVideos(tx: Tx, ids: string[]) {
+  stopVideos(tx: Tx, ids: string[]) {
+    return this.stopLive(
+      tx,
+      sql`(data ->> 'picturesFor' = any(${sql.param(ids)}::text[])
+        or data ->> 'stepId' in (select id::text from step where video_id = any(${sql.param(ids)}::uuid[])))`,
+    );
+  }
+
+  /** The same for the jobs of these trend scans and STYLE.md runs. */
+  stopRuns(tx: Tx, ids: string[]) {
+    return this.stopLive(
+      tx,
+      sql`coalesce(data ->> 'scanId', data ->> 'styleRunId') = any(${sql.param(ids)}::text[])`,
+    );
+  }
+
+  private async stopLive(tx: Tx, which: SQL): Promise<void> {
     const live = () =>
       tx.execute<{ id: string }>(sql`
       select id from pgboss.job where name = ${JOB_QUEUE}
       and state in ('created','retry','active')
-      and (data ->> 'picturesFor' = any(${sql.param(ids)}::text[])
-        or data ->> 'stepId' in (select id::text from step where video_id = any(${sql.param(ids)}::uuid[])))
+      and ${which}
       order by id for update`);
     // An expiry in flight can replace the active row with a retry while
     // we wait on it (as in isAttempt). Re-read under a fresh snapshot.

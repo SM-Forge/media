@@ -1,7 +1,13 @@
 import type { Readable } from "node:stream";
-import { AvatarApproval, ChannelAvatar, ChannelSave } from "@media/schema";
+import {
+  AvatarApproval,
+  ChannelAvatar,
+  ChannelDelete,
+  ChannelSave,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import type { AvatarService } from "../channels/avatars.js";
+import type { ChannelDeletion } from "../channels/delete.js";
 import type { ChannelService } from "../channels/service.js";
 import { RejectedError } from "../errors.js";
 import { need, parse } from "./errors.js";
@@ -22,6 +28,7 @@ export function registerChannelRoutes(
   app: FastifyInstance,
   deps: {
     channels: ChannelService | undefined;
+    deletion: ChannelDeletion | undefined;
     avatars: AvatarService | undefined;
   },
 ): void {
@@ -49,8 +56,16 @@ export function registerChannelRoutes(
   app.post<ById>("/api/channels/:id/restore", opts, async (request) =>
     channels().setArchived(request.params.id, false),
   );
-  app.delete<ById>("/api/channels/:id", opts, async (request, reply) => {
-    await channels().remove(request.params.id);
+  // Not a DELETE: what the owner typed and chose goes with it (V12-93).
+  const deletion = (): ChannelDeletion => need(deps.deletion, "the database");
+  app.get<ById>("/api/channels/:id/deletion", opts, async (request) =>
+    deletion().plan(request.params.id),
+  );
+  app.post<ById>("/api/channels/:id/deletion", opts, async (request, reply) => {
+    await deletion().remove(
+      request.params.id,
+      parse(ChannelDelete, request.body, "invalid deletion"),
+    );
     return reply.code(204).send();
   });
 

@@ -456,3 +456,8 @@ table.library td:last-child {
 .blind-round .row-text b {
   overflow-wrap: anywhere;
 }
+
+/* ── Deleting a channel ── */
+.delete-channel .voice-too {
+  min-height: var(--hit);
+}

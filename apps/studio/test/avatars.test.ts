@@ -14,6 +14,7 @@ import { runMigrations } from "../src/db/migrate.js";
 import { avatarVersion } from "../src/db/schema.js";
 import { buildServer } from "../src/index.js";
 import { freshDatabase } from "./helpers/db.js";
+import { deleteChannel } from "./helpers/channels.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 
@@ -68,6 +69,7 @@ const put = (c: Channel, over: Partial<Channel>) => {
   const settings: Partial<Channel> = { ...c, ...over };
   delete settings.id;
   delete settings.archivedAt;
+  delete settings.deletingAt;
   delete settings.voiceVersionId;
   return call("PUT", `/api/channels/${c.id}`, settings);
 };
@@ -205,7 +207,7 @@ describe("the channel's own settings", () => {
       url: `/api/channels/${c.id}/export`,
     });
     await call("POST", `/api/channels/${c.id}/archive`);
-    expect((await call("DELETE", `/api/channels/${c.id}`)).status).toBe(204);
+    expect((await deleteChannel(app, c.id)).statusCode).toBe(204);
     const { db } = fresh.database;
     const left = () =>
       db.select().from(avatarVersion).where(eq(avatarVersion.channelId, c.id));

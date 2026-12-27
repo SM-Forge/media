@@ -130,10 +130,43 @@ export type ChannelSave = z.infer<typeof ChannelSave>;
 export const Channel = ChannelInput.extend({
   id: Id,
   archivedAt: z.iso.datetime().nullable(),
+  /** Its deletion has begun and not ended: part of it may be gone (V12-93). */
+  deletingAt: z.iso.datetime().nullable(),
   /** The saved version `voice` comes from (FR-VO-8); null: a voice set on the channel only. */
   voiceVersionId: Id.nullable(),
 });
 export type Channel = z.infer<typeof Channel>;
+
+const Count = z.number().int().min(0);
+
+/** `GET /api/channels/:id/deletion`: what a deletion of the channel takes with it. */
+export const ChannelDeletionPlan = z.strictObject({
+  videos: Count,
+  /** Of them, those still being made: their work stops. */
+  making: Count,
+  /** Posts in the calendar that are not out yet, and those that are. */
+  planned: Count,
+  posted: Count,
+  /** Films the owner keeps past their days (V12-94). */
+  keptFilms: Count,
+  references: Count,
+  libraryItems: Count,
+  /** Files nothing else uses, and the space they give back; `voices` are not in it. */
+  files: Count,
+  bytes: Count,
+  /** Of them, recordings of a voice: they cannot be made again. */
+  recordings: Count,
+  /** Saved voices of the channel that no other channel uses. */
+  voices: z.array(z.strictObject({ id: Id, name: z.string() })),
+});
+export type ChannelDeletionPlan = z.infer<typeof ChannelDeletionPlan>;
+
+/** `POST /api/channels/:id/deletion`: the channel's name, and the voices that go too. */
+export const ChannelDelete = z.strictObject({
+  name: z.string(),
+  voiceIds: z.array(Id).default([]),
+});
+export type ChannelDelete = z.input<typeof ChannelDelete>;
 
 /** A channel-scoped library item as it travels in a channel export. */
 export const ExportedLibraryItem = z.strictObject({

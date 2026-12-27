@@ -1,0 +1,47 @@
+/* Deleting a channel (V12-93). */
+.delete-channel {
+  width: 520px;
+}
+.delete-channel form {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.delete-channel h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.delete-channel p,
+.delete-channel li {
+  color: var(--fg-2);
+}
+.delete-channel li b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.delete-channel ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+.delete-channel section > p:last-child {
+  margin: 8px 0 0;
+}
+.delete-channel .keep-first {
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+}
+.delete-channel .keep-first .btn {
+  text-decoration: none;
+  margin-top: 10px;
+}
+.delete-channel .voice-too {
+  min-height: 32px;
+  margin-left: 18px;
+}
+.delete-channel .field > span,
+.delete-channel .voice-too {
+  overflow-wrap: anywhere;
+}

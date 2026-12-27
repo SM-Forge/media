@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
-import { Channel, type ChannelInput } from "@media/schema";
+import {
+  Channel,
+  type ChannelDeletionPlan,
+  type ChannelInput,
+} from "@media/schema";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
-import { video } from "../../src/db/schema.js";
+import { channel, video } from "../../src/db/schema.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { AssetService } from "../../src/storage/assets.js";
 import type { ObjectStore } from "../../src/storage/object-store.js";
-import { createApi, type StudioApi } from "../../src/web/api.js";
+import { ApiError, createApi, type StudioApi } from "../../src/web/api.js";
 import { PALETTES } from "../../src/web/channel-draft.js";
 import {
   avatarFromSeed,
@@ -625,11 +630,10 @@ describe("the page of a channel (FR-CH-1)", () => {
     expect(select.options[0]!.text).toBe("box (shown as Pop)");
   });
 
-  test("archive, restore, then delete after a confirmation", async () => {
+  test("archive, restore, then delete after typing the name", async () => {
     const c = await api.createChannel(settings("short-lived"));
     await render(api, `/channels/${c.id}`);
     await until(() => expect(button("Archive")).toBeTruthy());
-    expect(button("Delete")).toBeUndefined();
     await click(button("Archive"));
     await until(() => expect(heading()).toBe("Channel short-lived (archived)"));
     await click(button("Restore"));
@@ -643,8 +647,18 @@ describe("the page of a channel (FR-CH-1)", () => {
     expect(dialog()).toBeNull();
     expect((await api.channel(c.id)).id).toBe(c.id);
     await click(button("Delete"));
+    await until(() =>
+      expect(dialog()?.textContent).toContain("Export it first"),
+    );
+    expect(link("Export the channel")?.getAttribute("href")).toBe(
+      api.exportUrl(c.id),
+    );
+    await type(field("confirm-name"), "Channel short");
+    expect(button("Delete the channel")?.disabled).toBe(true);
+    await type(field("confirm-name"), c.name);
     await click(button("Delete the channel"));
     await until(() => expect(location()).toBe("/channels"));
+    await until(() => expect(text()).toContain(`${c.name} is deleted.`));
     await expect(api.channel(c.id)).rejects.toMatchObject({ status: 404 });
   });
 
@@ -660,23 +674,119 @@ describe("the page of a channel (FR-CH-1)", () => {
     expect((await api.channel(c.id)).archivedAt).toBeNull();
   });
 
-  test("a delete the Studio refuses is explained", async () => {
-    const c = await api.createChannel(settings("has-videos"));
-    await api.setArchived(c.id, true);
-    await app.inject({ method: "GET", url: "/health" });
-    await addVideo(c.id, "v");
-    await render(api, `/channels/${c.id}`);
+  test("the dialog says what goes, what stays and what is chosen", async () => {
+    const c = await api.createChannel(settings("full"));
+    const asked: unknown[] = [];
+    const voices = [{ id: c.id, name: "My voice" }];
+    const plan: ChannelDeletionPlan = {
+      videos: 12,
+      making: 2,
+      planned: 3,
+      posted: 4,
+      keptFilms: 1,
+      references: 5,
+      libraryItems: 2,
+      files: 90,
+      bytes: 6.2e8,
+      recordings: 1,
+      voices,
+    };
+    localStorage.setItem(
+      "video-views",
+      JSON.stringify([{ name: "Its own", filter: { channel: c.id } }]),
+    );
+    await render(
+      {
+        ...api,
+        channelDeletion: async () => plan,
+        deleteChannel: async (id, body) => {
+          asked.push([id, body]);
+          if (asked.length === 1) throw new Error("the bucket is away");
+          throw new ApiError(404, "unknown channel");
+        },
+      },
+      `/channels/${c.id}`,
+    );
     await until(() => expect(button("Delete")).toBeTruthy());
     await click(button("Delete"));
+    await until(() => expect(dialog()?.textContent).toContain("12 videos"));
+    const said = dialog()!.textContent;
+    for (const part of [
+      "2 of them still being made",
+      "3 planned posts",
+      "1 film you chose to keep",
+      "5 reference videos",
+      "1 recording of a voice",
+      "90 files, which gives 620 MB back",
+      "What you posted stays online on the platforms",
+      "A recorded voice cannot be made again",
+    ])
+      expect(said).toContain(part);
+    // Kept unless the owner says so.
+    const box = field(`voice-${c.id}`);
+    expect(box.checked).toBe(false);
+    await type(field("confirm-name"), ` ${c.name} `);
     await click(button("Delete the channel"));
+    await until(() => expect(alert()).toBe("the bucket is away"));
+    await click(box);
+    await click(button("Delete the channel"));
+    // The other tab was first: that is what was asked for.
+    await until(() => expect(location()).toBe("/channels"));
+    expect(asked).toEqual([
+      [c.id, { name: ` ${c.name} `, voiceIds: [] }],
+      [c.id, { name: ` ${c.name} `, voiceIds: [c.id] }],
+    ]);
+    expect(localStorage.getItem("video-views")).toBe("[]");
+  });
+
+  test("a deletion that stopped is in sight, and goes on", async () => {
+    const c = await api.createChannel(settings("half-gone"));
+    const at = new Date();
+    await fresh.database.db
+      .update(channel)
+      .set({ archivedAt: at, deletingAt: at })
+      .where(eq(channel.id, c.id));
+    await render(api, "/channels");
+    const card = () =>
+      link("Channel half-gone")?.closest("li")?.textContent ?? "";
+    await until(() => expect(card()).toContain("Being deleted"));
+    await click(link("Channel half-gone"));
     await until(() =>
-      expect(alert()).toBe("the channel has videos: keep it archived"),
+      expect(text()).toContain("This channel is being deleted."),
     );
+    expect(button("Restore")).toBeUndefined();
+    await click(button("Go on with the deletion"));
+    await until(() =>
+      expect(dialog()?.textContent).toContain("What is left to delete"),
+    );
+    await type(field("confirm-name"), c.name);
+    await click(button("Delete the channel"));
+    await until(() => expect(location()).toBe("/channels"));
+    await expect(api.channel(c.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  test("the pages that name a channel that is gone show all of them", async () => {
+    const gone = "00000000-0000-4000-8000-000000000000";
+    for (const path of [
+      "/videos",
+      "/topics",
+      "/library",
+      "/activity",
+      "/calendar",
+    ]) {
+      await render(api, `${path}?channel=${gone}`);
+      await until(() => expect(location()).not.toContain(gone));
+      expect(location()).toMatch(new RegExp(`^${path}`));
+      await cleanup();
+    }
+    await render(api, `/avatars/${gone}`);
+    await until(() => expect(text()).toContain("There is no such channel."));
   });
 
   test("an unknown channel says so", async () => {
     await render(api, "/channels/00000000-0000-4000-8000-000000000000");
-    await until(() => expect(alert()).toMatch(/unknown channel/));
+    await until(() => expect(text()).toContain("There is no such channel."));
+    expect(link("All channels")?.getAttribute("href")).toBe("/channels");
   });
 });
 
@@ -697,7 +807,7 @@ describe("channel list", () => {
     const c = await api.createChannel(settings("round-trip"));
     const archive = await (await fetch(api.exportUrl(c.id))).arrayBuffer();
     await api.setArchived(c.id, true);
-    await api.deleteChannel(c.id);
+    await api.deleteChannel(c.id, { name: c.name });
 
     await render(api, "/channels");
     await until(() => expect(field("import")).toBeTruthy());

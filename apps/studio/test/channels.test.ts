@@ -18,10 +18,11 @@ import { buildServer } from "../src/index.js";
 import { ChannelService } from "../src/channels/service.js";
 import { writeTar, type TarFile } from "../src/channels/tar.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { asset, channel, libraryItem, video } from "../src/db/schema.js";
+import { asset, channel, libraryItem } from "../src/db/schema.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
+import { deleteChannel } from "./helpers/channels.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
 
@@ -131,10 +132,7 @@ async function archiveAndDelete(s: Studio, id: string): Promise<void> {
     (await s.app.inject({ method: "POST", url: `/api/channels/${id}/archive` }))
       .statusCode,
   ).toBe(200);
-  const res = await s.app.inject({
-    method: "DELETE",
-    url: `/api/channels/${id}`,
-  });
+  const res = await deleteChannel(s.app, id);
   expect(res.statusCode, res.body).toBe(204);
 }
 
@@ -415,31 +413,6 @@ describe("channel CRUD (FR-CH-1)", () => {
       .where(eq(asset.id, logo));
     expect(row!.verifiedAt).not.toBeNull();
   });
-
-  test("delete: only archived channels without videos", async () => {
-    const c = await create(a, input("crud-delete"));
-    const live = await a.app.inject({
-      method: "DELETE",
-      url: `/api/channels/${c.id}`,
-    });
-    expect(live.statusCode).toBe(409);
-    expect(live.json().error).toBe("archive the channel before deleting it");
-    await a.app.inject({
-      method: "POST",
-      url: `/api/channels/${c.id}/archive`,
-    });
-    await a.fresh.database.db.insert(video).values({
-      channelId: c.id,
-      title: "v",
-      topic: { type: "text", text: "git" },
-    });
-    const used = await a.app.inject({
-      method: "DELETE",
-      url: `/api/channels/${c.id}`,
-    });
-    expect(used.statusCode).toBe(409);
-    expect(used.json().error).toBe("the channel has videos: keep it archived");
-  });
 });
 
 describe("export → delete → import (FR-CH-2)", () => {
@@ -572,10 +545,7 @@ describe("export → delete → import (FR-CH-2)", () => {
         method: "POST",
         url: `/api/channels/${c.id}/archive`,
       });
-      expect(
-        (await bare.inject({ method: "DELETE", url: `/api/channels/${c.id}` }))
-          .statusCode,
-      ).toBe(204);
+      expect((await deleteChannel(bare, c.id)).statusCode).toBe(204);
       const back = await bare.inject({
         method: "POST",
         url: "/api/channels/import",
@@ -636,7 +606,7 @@ describe("export → delete → import (FR-CH-2)", () => {
         method: "POST",
         url: `/api/channels/${c.id}/archive`,
       });
-      await bare.inject({ method: "DELETE", url: `/api/channels/${c.id}` });
+      await deleteChannel(bare, c.id);
       const back = await bare.inject({
         method: "POST",
         url: "/api/channels/import",
@@ -901,6 +871,7 @@ describe("without object storage", () => {
           ...c,
           id: undefined,
           archivedAt: undefined,
+          deletingAt: undefined,
           voiceVersionId: undefined,
         },
       });
@@ -914,10 +885,7 @@ describe("without object storage", () => {
         method: "POST",
         url: `/api/channels/${c.id}/archive`,
       });
-      const del = await bare.inject({
-        method: "DELETE",
-        url: `/api/channels/${c.id}`,
-      });
+      const del = await deleteChannel(bare, c.id);
       expect(del.statusCode).toBe(503);
       const imp = await bare.inject({
         method: "POST",

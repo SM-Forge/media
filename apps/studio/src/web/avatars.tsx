@@ -52,6 +52,7 @@ import {
 } from "./avatar-draft.js";
 import { avatarFromSeed, newSeed } from "./channel-form.js";
 import { BrandPreview } from "./channel-parts.js";
+import { ChannelGone, isGone } from "./channel-gone.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
@@ -150,10 +151,11 @@ export function AvatarPage() {
   });
   const avatars = useAvatars();
   const history = avatars.data?.find((h) => h.channelId === channelId);
-  if (channel.data && history)
+  if (channel.data && history && !isGone(channel.error))
     return (
       <Designer key={channelId} channel={channel.data} history={history} />
     );
+  if (isGone(channel.error)) return <ChannelGone title="Avatar" />;
   const failed = channel.error ? channel : avatars;
   if (
     !failed.error &&

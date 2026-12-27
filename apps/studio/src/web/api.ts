@@ -7,7 +7,9 @@ import {
   AvatarHistory,
   AvatarHistoryList,
   Channel,
+  ChannelDeletionPlan,
   ChannelList,
+  type ChannelDelete,
   ChannelReferences,
   ChannelTopic,
   ChannelTopics,
@@ -98,7 +100,9 @@ export interface StudioApi {
   /** The channel's next videos show this version. */
   approveAvatar(channelId: string, version: number): Promise<AvatarHistory>;
   setArchived(id: string, archived: boolean): Promise<Channel>;
-  deleteChannel(id: string): Promise<void>;
+  /** What a deletion of the channel takes with it (V12-93). */
+  channelDeletion(id: string): Promise<ChannelDeletionPlan>;
+  deleteChannel(id: string, asked: ChannelDelete): Promise<void>;
   /** The URL that downloads the channel archive (FR-CH-2). */
   exportUrl(id: string): string;
   importChannel(archive: Blob): Promise<Channel>;
@@ -351,8 +355,10 @@ export function createApi(
         Channel,
         send("POST"),
       ),
-    deleteChannel: async (id) => {
-      await call(channelPath(id), send("DELETE"));
+    channelDeletion: (id) =>
+      json(`${channelPath(id)}/deletion`, ChannelDeletionPlan),
+    deleteChannel: async (id, asked) => {
+      await call(`${channelPath(id)}/deletion`, send("POST", asked));
     },
     exportUrl: (id) => `${baseUrl}${channelPath(id)}/export`,
     importChannel: async (archive) =>

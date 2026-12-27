@@ -37,12 +37,15 @@ import {
   VoiceFields,
   type PartProps,
 } from "./channel-parts.js";
+import { ChannelGone, isGone } from "./channel-gone.js";
+import { DeleteChannel, HalfDeleted } from "./delete-channel.js";
 import { lastUsed } from "./avatar-draft.js";
 import { useAvatars } from "./avatars.js";
 import { Icon } from "./icons.js";
 import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
 import { REFRESH_MS } from "./live.js";
+import { useIsSample } from "./sample.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { EmptyState, PageHead, useUi } from "./ui.js";
@@ -61,7 +64,13 @@ export function ChannelPage() {
     queryKey: ["channel", channelId],
     queryFn: () => api.channel(channelId),
   });
-  if (channel.data) return <Editor key={channelId} channel={channel.data} />;
+  // Deleted, maybe in another tab while this one still shows it.
+  const gone = isGone(channel.error);
+  if (channel.data?.deletingAt && !gone)
+    return <HalfDeleted channel={channel.data} />;
+  if (channel.data && !gone)
+    return <Editor key={channelId} channel={channel.data} />;
+  if (gone) return <ChannelGone title="Channel" />;
   return (
     <section>
       <PageHead title="Channel" />
@@ -96,13 +105,17 @@ function Card({
 }
 
 function Editor({ channel }: { channel: Channel }) {
-  const { id, archivedAt, ...saved } = channel;
+  const { deletingAt, ...about } = channel;
+  void deletingAt;
+  const { id, archivedAt, ...saved } = about;
   const api = useApi();
   const { tab = "basics" } = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { confirm, toast } = useUi();
   const { newVideo } = useShell();
+  // The sample workspace goes as a whole.
+  const sample = useIsSample(id);
   /** What the owner changed, over what the Studio has. */
   const [changes, setChanges] = useState<Partial<ChannelDraft>>({});
   /** Problems show once the owner tried to save. */
@@ -163,23 +176,6 @@ function Editor({ channel }: { channel: Channel }) {
       refresh();
     },
   });
-  const remove = useMutation({
-    mutationFn: () => api.deleteChannel(id),
-    onSuccess: async () => {
-      await navigate({ to: "/channels", ignoreBlocker: true });
-      queryClient.removeQueries({ queryKey: ["channel", id] });
-      refresh();
-    },
-  });
-  const askToDelete = async () => {
-    const yes = await confirm({
-      title: `Delete ${saved.name}?`,
-      body: "It is deleted for good. Export it first: the archive is the only backup.",
-      confirm: "Delete the channel",
-      danger: true,
-    });
-    if (yes) remove.mutate();
-  };
   useBlocker({
     // Another tab of the same channel keeps the draft.
     shouldBlockFn: async ({ current, next }) =>
@@ -230,16 +226,8 @@ function Editor({ channel }: { channel: Channel }) {
             >
               {archivedAt ? "Restore" : "Archive"}
             </button>
-            {archivedAt ? (
-              <button
-                type="button"
-                className="btn danger"
-                disabled={remove.isPending}
-                onClick={() => void askToDelete()}
-              >
-                Delete
-              </button>
-            ) : (
+            {!sample && <DeleteChannel channel={channel} />}
+            {!archivedAt && (
               <button
                 type="button"
                 className="btn primary"
@@ -260,7 +248,7 @@ function Editor({ channel }: { channel: Channel }) {
           </span>
         )}
       </PageHead>
-      <Problems error={archive.error ?? remove.error} />
+      <Problems error={archive.error} />
       <nav className="tabs" aria-label="Settings of the channel">
         {TAB_IDS.map((t) => (
           <Link

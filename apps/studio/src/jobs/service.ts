@@ -288,6 +288,11 @@ export class JobService {
     return this.queue.stopVideos(tx, ids);
   }
 
+  /** The same for trend scans and STYLE.md runs, which the caller has locked. */
+  stopRuns(tx: Tx, ids: string[]) {
+    return this.queue.stopRuns(tx, ids);
+  }
+
   async stopPictures(tx: Tx, videoId: string, waitingOnly = false) {
     for (const { id } of await this.queue.pictures(tx, videoId, waitingOnly)) {
       await endRun(tx, { jobId: id });

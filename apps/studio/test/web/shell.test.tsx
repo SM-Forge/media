@@ -156,7 +156,10 @@ describe("menu", () => {
   test("an empty studio says what to do next on each page", async () => {
     await render(empty, "/channels");
     await until(() => expect(text()).toContain("No channels yet."));
-    expect(text()).toContain("Create one to start making videos.");
+    // The menu asks for its own list of channels.
+    await until(() =>
+      expect(text()).toContain("Create one to start making videos."),
+    );
     await click(link("Topics"));
     await until(() =>
       expect(text()).toContain("Topics are found for a channel"),

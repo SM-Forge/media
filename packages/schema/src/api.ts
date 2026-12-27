@@ -88,6 +88,7 @@ export const ChannelSummary = Channel.pick({
   platforms: true,
   ctaKeyword: true,
   archivedAt: true,
+  deletingAt: true,
   voiceVersionId: true,
   agentOrder: true,
 }).extend({

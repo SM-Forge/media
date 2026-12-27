@@ -273,7 +273,7 @@ test("changes are not lost by leaving; an unknown channel says so", async () => 
   await cleanup();
 
   await render(api, "/avatars/00000000-0000-4000-8000-000000000000");
-  await until(() => expect(text()).toContain("unknown channel"));
+  await until(() => expect(text()).toContain("There is no such channel."));
 });
 
 test("a surprise is another person, drawn the same way", () => {

@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client.js";
 import { channel } from "../db/schema.js";
-import { RejectedError } from "../errors.js";
+import { BEING_DELETED } from "../channels/delete.js";
+import { ConflictError, RejectedError } from "../errors.js";
 import type { AssetService } from "../storage/assets.js";
 import { need } from "./errors.js";
 import { uuidParam } from "./worker.js";
@@ -26,10 +27,11 @@ export function registerAssetRoutes(
     let channelSlug: string | undefined;
     if (body.data.channelId) {
       const [c] = await need(deps.db, "the database")
-        .select({ slug: channel.slug })
+        .select({ slug: channel.slug, deletingAt: channel.deletingAt })
         .from(channel)
         .where(eq(channel.id, body.data.channelId));
       if (!c) throw new RejectedError("unknown channelId");
+      if (c.deletingAt) throw new ConflictError(BEING_DELETED);
       channelSlug = c.slug;
     }
     return assets().create(body.data, {

@@ -17,6 +17,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useApi } from "./api.js";
+import { useGoneChannel } from "./channel-gone.js";
 import { Icon } from "./icons.js";
 import { ShortcutsSheet, useKeys } from "./keys.js";
 import { NotificationBell } from "./notifications.js";
@@ -282,6 +283,7 @@ export function Layout() {
     strict: false,
   });
   const { channel }: { channel?: string } = useSearch({ strict: false });
+  useGoneChannel(channel);
   const content = useRef<HTMLElement>(null);
   const shell = useMemo(
     () => ({
