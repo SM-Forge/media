@@ -1,0 +1,27 @@
+# Overlay, temporary until production has an address of its own (V12-89): the
+# Studio on the owner's phone, in the same private network. Only with this file
+# does anything listen outside this computer, and only on the one address of the
+# setting. The Studio has no login: whoever reaches the address can use it.
+#   infisical run --env=dev --path=/media-studio -- docker compose \
+#     -f compose.yaml -f compose.r2.yaml -f compose.phone.yaml up -d --no-deps phone
+#
+# A service of its own: Docker can't start a container whose address does not
+# exist (the private network is off), and the Studio must start all the same.
+services:
+  phone:
+    image: media-studio:local
+    # Passes each connection on to the Studio, and nothing else.
+    command:
+      - -e
+      - |
+        const net = require("node:net");
+        net.createServer((from) => {
+          const to = net.connect(8080, "studio");
+          const end = () => { from.destroy(); to.destroy(); };
+          for (const s of [from, to]) s.on("error", end).on("close", end);
+          from.pipe(to).pipe(from);
+        }).listen(8080);
+    ports:
+      [
+        "${STUDIO_PHONE_ADDRESS:?the address to listen on, from Infisical}:8080:8080",
+      ]

@@ -8,9 +8,9 @@ import {
 } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
 import { useIsSample } from "./sample.js";
 
@@ -93,7 +93,7 @@ function PostText({
   text: string;
   limit: number;
 }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, failed, copy } = useCopy(text);
   return (
     <section className="post">
       <header>
@@ -105,12 +105,10 @@ function PostText({
           type="button"
           className="btn sm"
           aria-label={`Copy the ${label}`}
-          onClick={() =>
-            void navigator.clipboard.writeText(text).then(() => setCopied(true))
-          }
+          onClick={copy}
         >
           <Icon name={copied ? "check" : "copy"} size={12} />
-          {copied ? "Copied" : "Copy"}
+          {copied ? "Copied" : failed ? "Not copied" : "Copy"}
         </button>
       </header>
       <pre aria-label={label}>{text}</pre>

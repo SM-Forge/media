@@ -40,6 +40,12 @@ Root only: `npm run format:check`, `npm run test:coverage`.
   infisical run --env=dev --path=/media-studio -- node apps/studio/dist/main.js notify-test
   ```
 
+  On the owner's phone, in the same private network (temporary, V12-89): with
+  `STUDIO_PHONE_ADDRESS` in Infisical, `compose.phone.yaml` opens the Studio on
+  that one address; its header has the command. The storage takes uploads only
+  from the origins of its CORS rules, so files are added on the computer.
+  `storage-check` tests the origin of `STUDIO_PUBLIC_URL`.
+
   Objects already in MinIO are copied once with the MinIO container's `mc`; the
   keys pass as environment variables, never on a command line (R2 refuses
   `mc mirror`'s listing, so `cp --recursive`):

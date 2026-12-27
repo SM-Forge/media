@@ -32,6 +32,7 @@ import {
   weekLabel,
   type Outing,
 } from "./calendar-week.js";
+import { useCopy } from "./copy.js";
 import { Icon, type IconName } from "./icons.js";
 import { REFRESH_MS, useNow } from "./live.js";
 import { packOf, usePackUrls } from "./publish-pack.js";
@@ -251,18 +252,16 @@ function WhenForm({
 }
 
 function Copy({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, failed, copy } = useCopy(text);
   return (
     <button
       type="button"
       className="btn ghost sm"
       aria-label={`Copy the ${label}`}
-      onClick={() =>
-        void navigator.clipboard.writeText(text).then(() => setCopied(true))
-      }
+      onClick={copy}
     >
       <Icon name={copied ? "check" : "copy"} size={12} />
-      {copied ? "Copied" : label.split(" ").at(-1)}
+      {copied ? "Copied" : failed ? "Not copied" : label.split(" ").at(-1)}
     </button>
   );
 }
