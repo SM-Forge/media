@@ -75,6 +75,7 @@
 }
 .thumb-again .segmented {
   display: flex;
+  width: 100%;
   margin-bottom: 14px;
 }
 .thumb-again .segmented button {
@@ -109,4 +110,13 @@
 }
 .post-card > img {
   grid-row: 1 / span 5;
+}
+/* Two ways on, each on one line. */
+.thumb-stage ~ .phone-gate .btn {
+  flex: 1 1 auto;
+  padding-inline: 10px;
+  font-size: 16px;
+}
+.thumb-stage ~ .phone-gate .btn.change {
+  flex: none;
 }

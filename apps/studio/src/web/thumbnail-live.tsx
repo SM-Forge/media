@@ -29,7 +29,10 @@ export function LiveThumbnail({
 
 const LONG_LINE = 13;
 /** What is wrong with the words of a design, for the owner to read. */
-export const wordIssues = (design: ThumbnailDesign): string[] =>
+export const useWordIssues = (
+  design: ThumbnailDesign,
+  _input: unknown,
+): string[] =>
   design.words.some((w) => w.split("\n").some((l) => l.length > LONG_LINE))
     ? ["Long lines get small. Break the line, or use fewer words."]
     : [];

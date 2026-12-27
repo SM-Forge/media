@@ -11,7 +11,7 @@ import { useApi } from "./api.js";
 import { useAssetUrl } from "./assets.js";
 import { Icon, type IconName } from "./icons.js";
 import { usePhone } from "./phone.js";
-import { LiveThumbnail, wordIssues } from "./thumbnail-live.js";
+import { LiveThumbnail, useWordIssues } from "./thumbnail-live.js";
 import { Poster } from "./video-parts.js";
 
 // What the page of the thumbnail step is made of (V12-101): the options, large
@@ -344,12 +344,14 @@ export function WordsForm({
   at,
   option,
   words,
+  input,
   first,
   onChange,
 }: {
   at: number;
   option: ThumbnailOption;
   words: Words;
+  input: unknown;
   /** The first field, for the key and the button that lead here. */
   first: Ref<HTMLTextAreaElement>;
   onChange: (words: Words) => void;
@@ -357,9 +359,8 @@ export function WordsForm({
   const hint = useId();
   const agents = option.firstWords ?? option.words;
   const empty = words.some((w) => !w.trim());
-  const issues = empty
-    ? ["Each part needs a word."]
-    : wordIssues({ ...option, words: [...words] });
+  const found = useWordIssues({ ...option, words: trimmed(words) }, input);
+  const issues = empty ? ["Each part needs a word."] : found;
   return (
     <section className="thumb-words" aria-label={`Words of option ${at + 1}`}>
       <header>

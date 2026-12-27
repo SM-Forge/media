@@ -413,6 +413,7 @@ export function ThumbnailStage({
                 at={selected}
                 option={options.options[selected]!}
                 words={mine!}
+                input={step.input}
                 first={field}
                 onChange={(to) => setTyped({ ...typed, [selected]: to })}
               />
@@ -569,7 +570,7 @@ function Notes({
           }
         >
           {script?.gone
-            ? `Script v${script.version} no longer says “${script.gone}”. The chosen thumbnail uses it.`
+            ? `Script v${script.version} no longer says “${script.gone}”, which the chosen thumbnail uses.`
             : "It stays if the chosen thumbnail uses nothing that changed. Otherwise it is out of date."}
         </ThumbnailNote>
       )}

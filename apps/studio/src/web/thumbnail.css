@@ -291,6 +291,8 @@
   position: relative;
   display: flex;
   align-items: center;
+  /* The picture is higher than its cell: that is what gets cut. */
+  min-height: 0;
   overflow: hidden;
   background: var(--bg-3);
   aspect-ratio: 3 / 4;
@@ -314,9 +316,7 @@ label.thumb-cell {
 }
 label.thumb-cell:has(:checked) {
   z-index: 1;
-  overflow: visible;
   outline: 3px solid var(--accent);
-  clip-path: inset(-3px);
 }
 label.thumb-cell:has(:focus-visible) {
   outline: 3px solid var(--fg);
