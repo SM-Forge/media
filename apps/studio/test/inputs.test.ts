@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
-import { generateLook, STEP_KINDS, type ChannelAvatar } from "@media/schema";
+import {
+  generateLook,
+  hasJob,
+  STEP_KINDS,
+  type ChannelAvatar,
+} from "@media/schema";
 import { describe, expect, test } from "vitest";
 import type { channel } from "../src/db/schema.js";
 import {
@@ -126,6 +131,12 @@ describe("step inputs and the channel's avatar (V11-02c)", () => {
     expect(storyboardInput(ctx).presenter).toBe(false);
     expect(finalInput(ctx).presenter).toBe(false);
   });
+});
+
+test("every step that is on can be started: one without a builder would hold its video for ever", () => {
+  expect(Object.keys(INPUT_BUILDERS).toSorted()).toEqual(
+    STEP_KINDS.filter(hasJob).toSorted(),
+  );
 });
 
 test("every part of an input is either compared when an earlier step changes, or left out on purpose (FR-PL-6)", () => {

@@ -83,6 +83,12 @@ export const ASKS: Record<
     "The preview is ready.",
     "Watch it, then approve it or leave comments.",
   ],
+  thumbnail: [
+    "Choose a thumbnail",
+    "Choose",
+    "The thumbnails are ready.",
+    "Choose one, then approve it.",
+  ],
   final: [
     "Watch the video",
     "Watch",

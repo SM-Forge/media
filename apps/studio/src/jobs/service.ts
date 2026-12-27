@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  isStepOn,
   CompleteRequest,
   DrawingOutput,
   drawnScene,
@@ -313,6 +314,7 @@ export class JobService {
         worker?.drawsApart === true,
         signal,
         worker?.drawsAhead === true,
+        isStepOn("thumbnail") && worker?.makesThumbnails === true,
       );
       if (job) {
         const attempt = job.retryCount + 1;

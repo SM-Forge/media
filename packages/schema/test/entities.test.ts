@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  ALL_STEP_KINDS,
   ASSET_TTL,
   AssetCreateRequest,
   Channel,
@@ -44,7 +45,7 @@ describe("vocabulary", () => {
       "final",
       "publish_pack",
     ]);
-    expect(Object.keys(STEP_OUTPUTS)).toEqual([...STEP_KINDS]);
+    expect(Object.keys(STEP_OUTPUTS)).toEqual([...ALL_STEP_KINDS]);
   });
   test("asset kinds map to the TRD §9 TTL classes", () => {
     expect(ASSET_TTL.voice_sample).toBe("keep");

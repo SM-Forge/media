@@ -1,5 +1,5 @@
-import { effectiveMode } from "@media/schema";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { effectiveMode, type StepKind } from "@media/schema";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { channel, settings, step, video } from "../db/schema.js";
 import { stepsAfter, transition, usesTheSame } from "../domain/index.js";
@@ -67,6 +67,9 @@ export async function modeFor(tx: Tx, row: StepRow) {
   });
 }
 
+/** As text: the database may not know the kind yet, and refuses a value it does not know. */
+const isKind = (kind: StepKind) => sql`${step.kind}::text = ${kind}`;
+
 /**
  * FR-PL-6: the latest version of every step that needs this one goes stale
  * (unless it has not started). Whether it is made again or kept is decided once
@@ -77,7 +80,7 @@ export async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
     const [latest] = await tx
       .select()
       .from(step)
-      .where(and(eq(step.videoId, row.videoId), eq(step.kind, kind)))
+      .where(and(eq(step.videoId, row.videoId), isKind(kind)))
       .orderBy(desc(step.version))
       .limit(1)
       .for("update");

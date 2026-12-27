@@ -11,7 +11,7 @@ export {
 } from "./pipeline.js";
 export { barred, EVERY_AGENT, LANE_OF, type LabelledJobs } from "./lanes.js";
 export { jobPriority } from "./priority.js";
-export { STEP_USES, usesTheSame } from "./uses.js";
+export { STEP_USES, thumbnailFits, usesTheSame } from "./uses.js";
 export {
   MAX_AUTOMATIC_RETRIES,
   RETRY_BASE_DELAY_MS,

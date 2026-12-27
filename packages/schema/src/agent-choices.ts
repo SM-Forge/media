@@ -1,18 +1,24 @@
 import { z } from "zod";
 import { AGENT_IDS, type AgentId } from "./common.js";
+import { THUMBNAIL_STEP } from "./thumbnail-switch.js";
 
-/** The kinds of work an agent does, as the owner sets them (PRD FR-PL-11). */
-export const AGENT_WORK = [
+const ALL_AGENT_WORK = [
   "research",
   "script",
   "storyboard",
   "drawing",
   "sounds",
+  "thumbnail",
   "publish_pack",
   "trend_scan",
   "style",
 ] as const;
-export type AgentWork = (typeof AGENT_WORK)[number];
+export type AgentWork = (typeof ALL_AGENT_WORK)[number];
+
+/** The kinds of work an agent does, as the owner sets them (PRD FR-PL-11). */
+export const AGENT_WORK: readonly AgentWork[] = ALL_AGENT_WORK.filter(
+  (work) => THUMBNAIL_STEP || work !== "thumbnail",
+);
 
 /**
  * The models offered, the most capable first. Only those that the
@@ -74,16 +80,30 @@ const quick: WorkChoice = {
  * decide whether a video is good and cost little; the drawings are most of
  * what an agent writes; the choices among a few candidates are small.
  */
-export const DEFAULT_AGENT_CHOICES: AgentChoices = {
+const RECOMMENDED: Record<AgentWork, WorkChoice> = {
   research: steady,
   script: best("high"),
   storyboard: best("high"),
   drawing: best("medium"),
   sounds: quick,
+  // V12-99: the idea counts, and the agent looks at its own images.
+  thumbnail: best("medium"),
   publish_pack: steady,
   trend_scan: quick,
   style: best("high"),
 };
+export const DEFAULT_AGENT_CHOICES = Object.fromEntries(
+  AGENT_WORK.map((work) => [work, RECOMMENDED[work]]),
+) as AgentChoices;
+
+/** The choices of another version: without the work this one does not know, and with the recommended choice for work only this one knows. */
+export function knownChoices(sent: unknown): unknown {
+  if (typeof sent !== "object" || sent === null) return sent;
+  const known = Object.entries(sent).filter(([work]) =>
+    (AGENT_WORK as readonly string[]).includes(work),
+  );
+  return { ...DEFAULT_AGENT_CHOICES, ...Object.fromEntries(known) };
+}
 
 const same = (a: AgentChoice, b: AgentChoice) =>
   a.model === b.model && a.effort === b.effort;

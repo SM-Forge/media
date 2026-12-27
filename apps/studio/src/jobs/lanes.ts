@@ -30,6 +30,7 @@ export async function nextJob(
   draws: boolean,
   signal?: AbortSignal,
   ahead = false,
+  thumbnails = false,
 ): Promise<QueuedJob | undefined> {
   try {
     return await db.transaction(async (tx) => {
@@ -46,6 +47,7 @@ export async function nextJob(
           await agentsLimited(tx),
           draws,
           ahead,
+          thumbnails,
         ),
       );
       // Sent since the labels were read, so not checked; or nobody listens any more.

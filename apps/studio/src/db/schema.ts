@@ -2,12 +2,12 @@
 // and the database cannot drift apart. Change a table here, then run
 // `npm run db:generate -w @media/studio` and commit the new migration.
 import {
+  ASSET_KINDS,
+  STEP_KINDS,
   MAX_DRAWINGS,
-  AssetKind,
   Language,
   LibraryItemKind,
   LibraryScope,
-  StepKind,
   StepStatus,
   TopicStatus,
   TrendScanStatus,
@@ -68,8 +68,12 @@ import {
 const values = <T extends string>(e: { options: readonly T[] }) =>
   e.options as [T, ...T[]];
 
+// V12-99: the step's kind and its files' kind come with the switch; rows that have them are read before.
 export const languageEnum = pgEnum("language", values(Language));
-export const stepKindEnum = pgEnum("step_kind", values(StepKind));
+export const stepKindEnum = pgEnum(
+  "step_kind",
+  values({ options: STEP_KINDS }),
+);
 export const stepStatusEnum = pgEnum("step_status", values(StepStatus));
 export const videoStatusEnum = pgEnum("video_status", values(VideoStatus));
 export const libraryScopeEnum = pgEnum("library_scope", values(LibraryScope));
@@ -77,7 +81,10 @@ export const libraryItemKindEnum = pgEnum(
   "library_item_kind",
   values(LibraryItemKind),
 );
-export const assetKindEnum = pgEnum("asset_kind", values(AssetKind));
+export const assetKindEnum = pgEnum(
+  "asset_kind",
+  values({ options: ASSET_KINDS }),
+);
 export const ttlClassEnum = pgEnum("ttl_class", values(TtlClass));
 export const trendScanStatusEnum = pgEnum(
   "trend_scan_status",

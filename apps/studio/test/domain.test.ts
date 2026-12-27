@@ -1,5 +1,6 @@
 import {
   effectiveMode,
+  ALL_STEP_KINDS,
   JobKind,
   STEP_KINDS,
   StepStatus,
@@ -95,13 +96,15 @@ describe("pipeline order (FR-PL-1)", () => {
     expect(stepsBefore("voice")).toEqual(["topic", "research", "script"]);
     expect(stepsBefore("publish_pack")).toEqual(STEP_KINDS.slice(0, -1));
     // A new storyboard does not touch the voice, nor a new voice the storyboard.
+    // The thumbnail is off, but one that is there goes stale (V12-99).
     expect(stepsAfter("storyboard")).toEqual([
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ]);
     expect(stepsAfter("voice")).toEqual(["preview", "final", "publish_pack"]);
-    expect(stepsAfter("script")).toEqual(STEP_KINDS.slice(3));
+    expect(stepsAfter("script")).toEqual(ALL_STEP_KINDS.slice(3));
     expect(stepsAfter("publish_pack")).toEqual([]);
   });
   test("every step comes after all it needs, so one pass in order is enough", () => {
@@ -153,9 +156,14 @@ describe("the queue's order (TRD §7): finish a video before starting the next",
       "trend_scan",
     ]);
     expect(order.at(-1)).toBe("pictures");
-    expect(order.slice(3, -1).filter((kind) => kind !== "drawing")).toEqual(
-      STEP_KINDS.filter((kind) => hasJob(kind)).toReversed(),
-    );
+    expect(
+      order
+        .slice(3, -1)
+        .filter((kind) => !["drawing", "thumbnail"].includes(kind)),
+    ).toEqual(STEP_KINDS.filter((kind) => hasJob(kind)).toReversed());
+  });
+  test("a thumbnail has the place of the preview it is made beside (V12-99)", () => {
+    expect(jobPriority("thumbnail")).toBe(jobPriority("preview"));
   });
   test("a drawing finishes a storyboard: before a new one, after what is further on (V12-62)", () => {
     const rank = jobPriority("drawing");
@@ -171,7 +179,7 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     active: false,
   }));
   const open = (lane: Lane | undefined, limited: boolean, draws = true) => {
-    const no = barred(labels, lane, limited, draws);
+    const no = barred(labels, lane, limited, draws, false, true);
     return labels
       .map((l) => l.label.split("/")[0])
       .filter((_, i) => !no.includes(labels[i]!.label));
@@ -186,6 +194,13 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     expect(open(undefined, false)).toEqual(
       JobKind.options.filter((k) => k !== "pictures"),
     );
+  });
+  test("a thumbnail waits while the step is off, or for a worker that makes them (V12-99)", () => {
+    const thumbnail = [{ label: "thumbnail/c1", active: false }];
+    for (const lane of ["ai", undefined] as const) {
+      expect(barred(thumbnail, lane, false, true)).toEqual(["thumbnail/c1"]);
+      expect(barred(thumbnail, lane, false, true, true, true)).toEqual([]);
+    }
   });
   test("an older worker gets no drawing, whatever it asks for (V12-62)", () => {
     for (const lane of ["ai", undefined] as const)
@@ -202,7 +217,7 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
       label: `${kind}/c1`,
       active: true,
     }));
-    expect(barred(active, undefined, false, true)).toEqual([
+    expect(barred(active, undefined, false, true, false, true)).toEqual([
       "script/c1",
       "storyboard/c1",
       "preview/c1",
