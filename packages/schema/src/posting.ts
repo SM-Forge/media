@@ -29,7 +29,10 @@ export interface PlatformCan {
   refuses: string;
 }
 
-/** From the official documents, 2026-12-27 (#365). #374 tests them on real accounts. */
+/**
+ * From the official documents, 2026-12-27 (#365), except the longest films of
+ * Instagram and YouTube: #373 checks those. #374 tests all on real accounts.
+ */
 export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   instagram: {
     early: false,
