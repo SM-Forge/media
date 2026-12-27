@@ -150,7 +150,7 @@ test("priority, disconnect, owner override, letters and deletion including store
   expect(await current()).toBe(facebook);
   await choose(null);
   await api.changeAccounts(id, both);
-  expect(await current()).toBeNull();
+  expect(await current()).toBeUndefined();
   await expect(
     api.changeAccounts(await make("another"), {
       action: "picture",

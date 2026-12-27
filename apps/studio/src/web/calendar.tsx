@@ -605,7 +605,8 @@ function PostPanel({
               }
             >
               <Icon name="plus" size={12} />
-              <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
+              <PlatformIcon platform={p} decorative />
+              {PLATFORM_LABELS[p]}
             </button>
           ))}
         </div>

@@ -131,3 +131,8 @@
     overflow: visible;
   }
 }
+.channel-text .icon,
+.post h4 .icon {
+  margin-right: 4px;
+  vertical-align: middle;
+}

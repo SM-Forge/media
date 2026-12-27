@@ -182,7 +182,8 @@ function ChannelCard({
             {c.platforms.map((p, i) => (
               <span key={p}>
                 {i > 0 && " · "}
-                <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
+                <PlatformIcon platform={p} decorative />
+                {PLATFORM_LABELS[p]}
               </span>
             ))}
           </span>

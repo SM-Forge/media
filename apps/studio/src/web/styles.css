@@ -3155,14 +3155,9 @@ input[type="range"] {
 .vcard-foot:has(.delete-video) .track {
   margin-right: 32px;
 }
-.vcard-foot .chan {
-  display: block;
+.chan-name {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.vcard-foot .chan i {
-  display: inline-block;
-  margin-right: 7px;
 }
 .vcard-foot :is(.delete-video, .overlay) {
   pointer-events: auto;

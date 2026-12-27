@@ -314,7 +314,7 @@ export function PhonePlanSheet({
                   );
                 }}
               />
-              <PlatformIcon platform={platform} decorative />{" "}
+              <PlatformIcon platform={platform} decorative />
               {PLATFORM_LABELS[platform]}
             </label>
           ))}

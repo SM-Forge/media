@@ -124,7 +124,8 @@ export function BasicsFields({
                   })
                 }
               />
-              <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
+              <PlatformIcon platform={p} decorative />
+              {PLATFORM_LABELS[p]}
             </label>
           ))}
         </div>

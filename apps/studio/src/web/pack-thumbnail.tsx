@@ -55,7 +55,8 @@ export function PackThumbnail({
             {platforms.map((p) => (
               <div key={p}>
                 <dt>
-                  <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}
+                  <PlatformIcon platform={p} decorative />
+                  {PLATFORM_LABELS[p]}
                 </dt>
                 <dd>{USES[p]}</dd>
               </div>

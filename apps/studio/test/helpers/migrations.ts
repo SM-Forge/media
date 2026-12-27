@@ -25,6 +25,8 @@ const ADDED: Record<string, string> = {
   sample: "boolean not null default false",
   drawings_per_video: "integer not null default 2",
   deleting_at: "timestamptz",
+  picture_asset_id: "uuid",
+  picture_source: "text",
 };
 
 /** Channels in an old database: the columns it does not have yet are there only for the insert. */

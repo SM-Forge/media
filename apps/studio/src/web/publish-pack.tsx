@@ -147,7 +147,8 @@ function PostText({
     <section className="post">
       <header>
         <h4>
-          <PlatformIcon platform={platform} decorative /> {label}
+          <PlatformIcon platform={platform} decorative />
+          {label}
         </h4>
         <span className="mono muted">
           {text.length} / {limit}
