@@ -96,6 +96,8 @@ export interface Type {
   tracking?: number;
   leading?: number;
   serif?: boolean;
+  /** How wide a text is in another face, in em, without its tracking. */
+  em?: (text: string) => number;
 }
 const SPACE_EM = 0.22;
 /** The heaviest letters are a little wider than the captions'. */
@@ -104,13 +106,15 @@ const HEAVY = 1.02;
 /** How wide a line is, in em. */
 export function lineEm(
   line: string,
-  { tracking = -0.045, serif = false }: Type = {},
+  { tracking = -0.045, serif = false, em: face }: Type = {},
 ): number {
   const letters = [...line.normalize("NFD").replace(/\p{M}/gu, "")];
-  const em = serif
-    ? letters.reduce((n, l) => n + (SERIF_EM.get(l) ?? 0.8), 0)
-    : line.split(" ").reduce((n, word) => n + textEm(word) * HEAVY, 0) +
-      letters.filter((l) => l === " ").length * SPACE_EM;
+  const em = face
+    ? face(line)
+    : serif
+      ? letters.reduce((n, l) => n + (SERIF_EM.get(l) ?? 0.8), 0)
+      : line.split(" ").reduce((n, word) => n + textEm(word) * HEAVY, 0) +
+        letters.filter((l) => l === " ").length * SPACE_EM;
   return Math.max(0.3, em + letters.length * tracking);
 }
 

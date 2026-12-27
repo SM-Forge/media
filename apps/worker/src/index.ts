@@ -76,7 +76,6 @@ export {
   DRAWING_SHEET,
   DRAWING_TIMEOUT_MS,
   drawingHandler,
-  guessedWords,
   withDrawings,
   type DrawingCount,
   type DrawingReport,
@@ -153,11 +152,14 @@ export {
   remotionRender,
   remotionStill,
   remotionStills,
+  remotionThumbnails,
   type Render,
   type RenderRequest,
   type Still,
   type StillRequest,
   type Stills,
+  type ThumbnailRequest,
+  type Thumbnails,
   type StillsRequest,
 } from "./render.js";
 export { PartWatch, stopwatch, type RenderTimes } from "./render-times.js";
@@ -242,3 +244,4 @@ export {
 export function defaultAgentOrder(): readonly AgentId[] {
   return DEFAULT_AGENT_ORDER;
 }
+export { guessedWords } from "@media/scenes";

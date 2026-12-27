@@ -2,6 +2,7 @@
 export {
   ACCENT_SERIF,
   ACCENT_SERIF_CSS,
+  UPRIGHT_SERIF,
   BrandProvider,
   DEFAULT_BRAND_KIT,
   fade,
@@ -83,3 +84,5 @@ export {
   STORYBOARD_COMPOSITION_ID,
   storyboardMetadata,
 } from "./composition.js";
+export * from "./thumbnail/index.js";
+export { guessedWords } from "./guessed-words.js";
