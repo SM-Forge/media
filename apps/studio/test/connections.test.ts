@@ -239,15 +239,13 @@ test("take back an early upload before removing access, keep it on uncertain ans
       status: "done",
     })
     .returning();
-  await db()
-    .insert(post)
-    .values({
-      videoId: v!.id,
-      platform,
-      plannedAt,
-      state: "handed",
-      remoteRef: look.ref,
-    });
+  await db().insert(post).values({
+    videoId: v!.id,
+    platform,
+    plannedAt,
+    state: "handed",
+    remoteRef: look.ref,
+  });
   const remove = () =>
     service.change(id, { ...disconnect, platform, planned: 1 });
   part.next("takeBack", "no_answer");
