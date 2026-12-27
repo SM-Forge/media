@@ -1,9 +1,10 @@
 import { MAC_TERMINAL } from "@media/schema";
 import { useCurrentFrame } from "remotion";
 import { z } from "zod";
+import { RestOfWord, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { defineScene } from "../scene.js";
-import { Stage, useEnter } from "./common.js";
+import { Stage, useEnter, useStageRoom, useWindowPadding } from "./common.js";
 import { text } from "./text.js";
 
 const line = z.strictObject({
@@ -74,6 +75,8 @@ function Terminal({ folder, branch, lines, caption }: Props) {
   const t = MAC_TERMINAL;
   const frame = useCurrentFrame();
   const e = useEnter();
+  const beside = useWindowPadding(36);
+  const room = useStageRoom();
   const timeline = terminalTimeline(lines);
   const typing = timeline.findIndex(
     (s, i) =>
@@ -113,12 +116,19 @@ function Terminal({ folder, branch, lines, caption }: Props) {
           {l.text || " "}
         </div>,
       ];
-    const typed = l.text.slice(0, Math.floor((frame - s.start) * TYPING_SPEED));
+    const count = Math.floor((frame - s.start) * TYPING_SPEED);
     return [
       <div key={i} style={{ whiteSpace: "pre-wrap" }}>
         {prompt}
-        <span style={{ color: t.text }}>{typed}</span>
-        {i === typing && cursor}
+        <span style={{ color: t.text }}>{l.text.slice(0, count)}</span>
+        {i === typing &&
+          (room.clear ? (
+            // Out of the line, so that it does not part the word.
+            <span style={{ position: "absolute" }}>{cursor}</span>
+          ) : (
+            cursor
+          ))}
+        <RestOfWord text={l.text} typed={count} />
       </div>,
     ];
   });
@@ -149,6 +159,7 @@ function Terminal({ folder, branch, lines, caption }: Props) {
             display: "flex",
             alignItems: "center",
             padding: "0 26px",
+            paddingLeft: beside.paddingLeft ?? 26,
             gap: 16,
           }}
         >
@@ -178,8 +189,10 @@ function Terminal({ folder, branch, lines, caption }: Props) {
         <div
           style={{
             padding: "34px 36px 40px",
+            ...beside,
             fontFamily: b.mono,
-            fontSize: 34,
+            // A command stays on its line.
+            fontSize: room.clear ? 30 : 34,
             lineHeight: 1.5,
             color: t.text,
             minHeight: 360,
@@ -201,6 +214,10 @@ function Terminal({ folder, branch, lines, caption }: Props) {
             fontSize: 46,
             fontWeight: 600,
             textAlign: "center",
+            ...(room.clear && {
+              width: room.width(900, 1000, 1400),
+              textWrap: "balance",
+            }),
           }}
         >
           {caption}
@@ -236,3 +253,6 @@ export const terminal = defineScene({
     caption: "Two letters instead of six",
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const terminal2 = withClearText(terminal);

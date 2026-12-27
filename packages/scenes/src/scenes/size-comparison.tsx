@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  inLines,
+  largest,
+  sized,
+  useRoom,
+  withClearText,
+  wrapped,
+} from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -64,7 +72,7 @@ type Values = Omit<z.infer<typeof props>, "items"> & {
 
 const BASE = 1262;
 const TALLEST = 730;
-const WIDEST = 950;
+const FULL = 950;
 const SPACE = 44;
 /** The widest bar, and the widest column one stands in. */
 const BAR = 300;
@@ -76,7 +84,11 @@ const WORDS = 0.9;
 const LEAST = 0.85;
 
 /** How large the largest circle can be, so that each one's words keep a column to be read in. */
-function largestCircle(parts: readonly number[], least: number): number {
+function largestCircle(
+  parts: readonly number[],
+  least: number,
+  WIDEST: number,
+): number {
   let size = WIDEST * 0.62;
   const total = () =>
     parts.reduce((n, p) => n + Math.max(least, p * size), 0) +
@@ -106,6 +118,11 @@ function SizeComparison({
   // The first one stands there as the scene opens.
   at[0] = 0;
   const round = style === "circles";
+  // Names stand under the drawing, beside the buttons: all of it moves in.
+  const room = useRoom(1.05);
+  const free = room.sides(BASE, AREA.bottom, AREA.side, 1080 - AREA.side);
+  const WIDEST = room.clear ? free.right - free.left : FULL;
+  const centre = room.clear ? (free.left + free.right) / 2 : 540;
   const size = items.map((i) => (round ? Math.sqrt(i.amount) : i.amount));
   const biggest = Math.max(...size);
   const slot = (WIDEST - SPACE * (items.length - 1)) / items.length;
@@ -121,16 +138,20 @@ function SizeComparison({
     );
   });
   // A label at the top keeps clear of the tallest one.
-  const tallest = tag ? TALLEST - 110 : TALLEST;
+  // An amount on two lines stands above the tallest one.
+  const twoLines =
+    room.clear && !round && items.some((i) => i.value.includes(" "));
+  const tallest = TALLEST - (tag ? 110 : 0) - (twoLines ? 90 : 0);
   const least = slot * LEAST;
   const circle = kept
     ? largestCircle(
         size.map((s) => s / biggest),
         least,
+        WIDEST,
       )
     : WIDEST * 0.62;
-  const room = round ? Math.min(tallest, circle) : tallest;
-  const px = (s: number) => Math.max(8, (s / full) * room);
+  const tall = round ? Math.min(tallest, circle) : tallest;
+  const px = (s: number) => Math.max(8, (s / full) * tall);
   const widths = size.map((s, i) => {
     if (!round) return Math.min(slot, kept ? COLUMN : BAR);
     if (!kept) return Math.max(slot * 0.72, px(s));
@@ -142,7 +163,7 @@ function SizeComparison({
   const fit = Math.min(1, WIDEST / total);
   const lefts = widths.map(
     (_, i) =>
-      540 -
+      centre -
       (total * fit) / 2 +
       widths.slice(0, i).reduce((n, w) => n + (w + SPACE) * fit, 0),
   );
@@ -151,11 +172,9 @@ function SizeComparison({
   const wordsOf = (i: number) => {
     if (!kept) return Math.max(slot, widths[i]! * fit);
     const middle = middles[i]!;
-    const left = i === 0 ? AREA.side : (middles[i - 1]! + middle) / 2;
+    const left = i === 0 ? free.left : (middles[i - 1]! + middle) / 2;
     const right =
-      i === items.length - 1
-        ? 1080 - AREA.side
-        : (middle + middles[i + 1]!) / 2;
+      i === items.length - 1 ? free.right : (middle + middles[i + 1]!) / 2;
     return 2 * Math.min(middle - left, right - middle) * WORDS;
   };
   return (
@@ -282,13 +301,23 @@ function SizeComparison({
                     opacity: ease(t, start, 0.2),
                   }}
                 >
-                  <Heavy
-                    width={wordsOf(i)}
-                    max={top ? 132 : 88}
-                    colour={top ? look.accent : look.ink}
-                  >
-                    {item.value}
-                  </Heavy>
+                  {room.clear ? (
+                    <Amount
+                      width={wordsOf(i)}
+                      max={top ? 132 : 88}
+                      colour={top ? look.accent : look.ink}
+                    >
+                      {item.value}
+                    </Amount>
+                  ) : (
+                    <Heavy
+                      width={wordsOf(i)}
+                      max={top ? 132 : 88}
+                      colour={top ? look.accent : look.ink}
+                    >
+                      {item.value}
+                    </Heavy>
+                  )}
                 </div>
               </>
             )}
@@ -296,6 +325,40 @@ function SizeComparison({
         );
       })}
     </Shot>
+  );
+}
+
+/** An amount goes on two lines before it gets small. */
+function Amount({
+  children,
+  width,
+  max,
+  colour,
+}: {
+  children: string;
+  width: number;
+  max: number;
+  colour: string;
+}) {
+  const b = useBrand();
+  const { lines, size } = largest(children, width, 210, max, {
+    ...{ tracking: -0.04, leading: 0.98 },
+  });
+  return (
+    <div
+      style={{
+        textAlign: "center",
+        fontFamily: b.font,
+        fontWeight: 850,
+        fontSize: size,
+        letterSpacing: "-0.04em",
+        lineHeight: 0.98,
+        whiteSpace: "nowrap",
+        color: colour,
+      }}
+    >
+      {inLines(lines)}
+    </div>
   );
 }
 
@@ -308,9 +371,14 @@ const READABLE = 24;
 /** A long name goes on two lines before it gets small. */
 function Name({ children, width }: { children: string; width: number }) {
   const b = useBrand();
-  const line = fitSize([children], width, 54);
+  const { clear } = useRoom();
+  const line = clear
+    ? sized([children], width, 54, { tracking: -0.04 })
+    : fitSize([children], width, 54);
   const whole = line >= ONE_LINE;
-  const word = fitSize(children.split(/\s+/), width, 40);
+  const word = clear
+    ? wrapped(children, width, 82, 40, { tracking: -0.04, leading: 1.02 })
+    : fitSize(children.split(/\s+/), width, 40);
   return (
     <div
       style={{
@@ -386,3 +454,6 @@ export const sizeComparison3 = defineScene({
     <SizeComparison {...values} kept />
   ),
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const sizeComparison4 = withClearText(sizeComparison3);

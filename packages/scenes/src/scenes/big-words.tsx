@@ -1,13 +1,23 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { stacked, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
-import { back, clamp, ease, inOut, useCues, useT } from "../time.js";
+import {
+  back,
+  clamp,
+  ease,
+  inOut,
+  useCues,
+  useDuration,
+  useT,
+} from "../time.js";
 import { Backdrop, withClearBackdrop } from "./picture.js";
 import { text } from "./text.js";
 import {
+  AREA,
   cue,
   fitSize,
   Label,
@@ -68,6 +78,9 @@ function Echo({ word }: { word: string }) {
   );
 }
 
+/** The camera's push over the words. */
+const ZOOM = 1.07;
+
 /** The sheet a message is typed on. */
 function Sheet({ lines }: { lines: number }) {
   const t = useT();
@@ -105,11 +118,35 @@ function BigWords({
   const b = useBrand();
   const look = useLook();
   const shadow = useTypeShadow();
+  const duration = useDuration();
   const at = useCues(
     lines.map((l) => l.on),
     (i) => 0.12 + i * 0.4,
   );
   const most = Math.floor(820 / lines.length);
+  const room = useRoom(ZOOM);
+  // The size each line has, and how far up they stand together.
+  const { sizes, shift } = room.clear
+    ? stacked(
+        room,
+        lines.map((l) =>
+          style === "serif"
+            ? {
+                ...{ text: l.text, max: Math.min(most, 250), width: 940 },
+                ...{ leading: 1.24, tracking: -0.02, serif: true },
+              }
+            : {
+                ...{ text: l.text.toUpperCase(), max: Math.min(most, 330) },
+                ...{ width: 980, leading: 0.94, tracking: -0.05 },
+              },
+        ),
+        { top: AREA.top, bottom: 1355, gap: style === "slam" ? 12 : 26 },
+        // Heavy type grows slowly all the time.
+        style === "slam" ? 1 + 0.01 * duration : 1,
+      )
+    : { sizes: [], shift: 0 };
+  const typed = room.sides(850, 1300, 128, 948);
+  const sheetEdge = room.clear ? typed.left : 128;
   const loud = (lines.find((l) => l.accent) ?? lines.at(-1)!).text;
   return (
     <Shot
@@ -123,7 +160,7 @@ function BigWords({
           </>
         )
       }
-      zoom={1.07}
+      zoom={ZOOM}
       over={
         <>
           <Label value={tag} x={540} y={1300} />
@@ -135,11 +172,11 @@ function BigWords({
       {style === "typed" && <Sheet lines={lines.length} />}
       <AbsoluteFill
         style={{
-          top: 330,
+          top: 330 + (style === "typed" ? 0 : shift),
           height: 1040,
           justifyContent: "center",
           alignItems: style === "typed" ? "flex-start" : "center",
-          padding: style === "typed" ? "0 128px" : 0,
+          padding: style === "typed" ? `0 ${sheetEdge}px` : 0,
           gap: style === "slam" ? 12 : 26,
         }}
       >
@@ -156,7 +193,7 @@ function BigWords({
               <Slam
                 key={i}
                 at={from}
-                size={fitSize([words], 980, Math.min(most, 330))}
+                size={sizes[i] ?? fitSize([words], 980, Math.min(most, 330))}
                 style={{ color: colour, textShadow: shadow }}
               >
                 {words}
@@ -165,9 +202,11 @@ function BigWords({
           }
           if (style === "serif") {
             // Italics of this serif run narrow: about 0.43 em a letter.
-            const size = Math.floor(
-              Math.min(most, 250, 940 / Math.max(2, l.text.length * 0.43)),
-            );
+            const size =
+              sizes[i] ??
+              Math.floor(
+                Math.min(most, 250, 940 / Math.max(2, l.text.length * 0.43)),
+              );
             const p = ease(t, from, look.sober ? 0.9 : 0.55);
             return (
               <div
@@ -197,7 +236,7 @@ function BigWords({
             );
           }
           const until = at[i + 1] ?? Infinity;
-          const typed = clamp(Math.floor((t - from) * 26), 0, l.text.length);
+          const written = clamp(Math.floor((t - from) * 26), 0, l.text.length);
           const writing = t >= from && t < until;
           return (
             <div
@@ -207,7 +246,7 @@ function BigWords({
                 fontWeight: 800,
                 fontSize: Math.min(
                   120,
-                  820 /
+                  (room.clear ? typed.right - typed.left : 820) /
                     (Math.max(...lines.map((o) => o.text.length), 6) * 0.61 +
                       0.6),
                 ),
@@ -217,7 +256,7 @@ function BigWords({
                 color: l.accent ? look.alert : colour,
               }}
             >
-              {l.text.slice(0, typed) || "\u200b"}
+              {l.text.slice(0, written) || "\u200b"}
               {writing && (
                 <span
                   style={{
@@ -228,7 +267,7 @@ function BigWords({
                     verticalAlign: "-0.1em",
                     background: look.alert,
                     opacity:
-                      typed < l.text.length || Math.floor(t * 2.5) % 2 === 0
+                      written < l.text.length || Math.floor(t * 2.5) % 2 === 0
                         ? 1
                         : 0,
                   }}
@@ -243,7 +282,7 @@ function BigWords({
           style={{
             position: "absolute",
             left: 540 - 130,
-            top: 1300,
+            top: 1300 + shift,
             width: 260 * inOut(t, at.at(-1)! + 0.2, 0.7),
             height: 5,
             borderRadius: 3,
@@ -281,3 +320,6 @@ export const bigWords = defineScene({
 
 /** V12-36: the picture behind it can be recognised. */
 export const bigWords2 = withClearBackdrop(bigWords);
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const bigWords3 = withClearText(bigWords2);

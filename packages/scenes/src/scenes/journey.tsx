@@ -1,6 +1,7 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
-import { fade } from "../brand.js";
+import { inLines, largest, useRoom, withClearText } from "../clear.js";
+import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import type { GlyphName } from "../glyphs.js";
 import { useLook } from "../look.js";
@@ -42,6 +43,8 @@ const props = z.strictObject({
 type Point = readonly [number, number];
 const A: Point = [250, 1130];
 const B: Point = [830, 560];
+/** V12-98: nearer the middle, so that each name has room around its place. */
+const INWARDS = 60;
 const C1: Point = [330, 640];
 const C2: Point = [620, 420];
 
@@ -51,21 +54,44 @@ const A_LARGE: Point = [255, 1070];
 /** How far along the way the edge of a large picture is, at each end. */
 const EDGE = [0.13, 0.81] as const;
 
-const along = (p: number, a: Point): Point => {
+const along = (p: number, a: Point, b: Point): Point => {
   const q = 1 - p;
   return [0, 1].map(
     (k) =>
       q ** 3 * a[k]! +
       3 * q * q * p * C1[k]! +
       3 * q * p * p * C2[k]! +
-      p ** 3 * B[k]!,
+      p ** 3 * b[k]!,
   ) as unknown as Point;
 };
 /** Which way a shape points as it is drawn, in degrees; the others stay upright. */
 const HEADING: Partial<Record<GlyphName, number>> = { plane: -45, rocket: -90 };
 
-const pathFrom = (a: Point) =>
-  `M${a.join(" ")} C${C1.join(" ")} ${C2.join(" ")} ${B.join(" ")}`;
+const pathOf = (a: Point, b: Point) =>
+  `M${a.join(" ")} C${C1.join(" ")} ${C2.join(" ")} ${b.join(" ")}`;
+
+/** A place's name, on two lines before it gets small. */
+function PlaceName({ children, width }: { children: string; width: number }) {
+  const b = useBrand();
+  const { lines, size } = largest(children, width, 124, 66, {
+    ...{ tracking: -0.04, leading: 1.02 },
+  });
+  return (
+    <div
+      style={{
+        textAlign: "center",
+        fontFamily: b.font,
+        fontWeight: 850,
+        fontSize: size,
+        letterSpacing: "-0.04em",
+        lineHeight: 1.02,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {inLines(lines)}
+    </div>
+  );
+}
 
 /** Something travels from A to B. */
 function Journey({
@@ -93,19 +119,36 @@ function Journey({
   );
   const farAt = useCue(distance?.on, (start + end) / 2);
   const p = inOut(t, start, end - start);
-  const a = large && from.visual ? A_LARGE : A;
-  const path = pathFrom(a);
+  const room = useRoom(1.05);
+  const own = large && from.visual ? A_LARGE : A;
+  const a: Point = room.clear ? [own[0] + INWARDS, own[1]] : own;
+  const b: Point = room.clear ? [B[0] - INWARDS, B[1]] : B;
+  const path = pathOf(a, b);
   // It goes from the edge of a large picture to the edge of the next: never over them.
   const way = lerp(
     large && from.visual ? EDGE[0] : 0,
     large && to.visual ? EDGE[1] : 1,
     p,
   );
-  const [x, y] = along(way, a);
-  const [ax, ay] = along(Math.max(0, way - 0.01), a);
-  const [bx, by] = along(Math.min(1, way + 0.01), a);
+  const [x, y] = along(way, a, b);
+  const [ax, ay] = along(Math.max(0, way - 0.01), a, b);
+  const [bx, by] = along(Math.min(1, way + 0.01), a, b);
   const turn = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
   const heading = HEADING[traveller];
+  // Beside the first place, as large as the words get there on one line or two.
+  const farSides = room.clear
+    ? room.sides(1000, 1200, a[0] + (large && from.visual ? 180 : 130), 1020)
+    : { left: 460, right: 1020 };
+  const far =
+    room.clear && distance
+      ? largest(
+          distance.text,
+          (farSides.right - farSides.left) / (1 + 0.01 * duration),
+          280,
+          150,
+          { tracking: -0.05 },
+        )
+      : null;
   const there = t >= end - 0.05;
   const land = look.sober ? 0 : 1 - ease(t, end - 0.05, 0.5);
   // The camera leans towards what travels.
@@ -151,7 +194,7 @@ function Journey({
             [from, a, true, 1],
             [
               to,
-              B,
+              b,
               there,
               there ? 1 + 0.2 * land : 0.9 + 0.02 * Math.sin(t * 4),
             ],
@@ -181,9 +224,25 @@ function Journey({
                 lit={i === 1 && there}
               />
               <div style={{ textShadow: shadow }}>
-                <Heavy width={390} max={66}>
-                  {value.name}
-                </Heavy>
+                {room.clear ? (
+                  <PlaceName
+                    width={
+                      // What leans towards the traveller moves it a little.
+                      room.width(
+                        420,
+                        at[1] + size / 2,
+                        at[1] + size / 2 + 150,
+                        at[0] + (i === 0 ? -1 : 1) * 460 * lean,
+                      )
+                    }
+                  >
+                    {value.name}
+                  </PlaceName>
+                ) : (
+                  <Heavy width={390} max={66}>
+                    {value.name}
+                  </Heavy>
+                )}
               </div>
             </div>
           );
@@ -192,8 +251,8 @@ function Journey({
           <div
             style={{
               position: "absolute",
-              left: B[0],
-              top: B[1],
+              left: b[0],
+              top: b[1],
               width: lerp(230, 760, 1 - land),
               aspectRatio: 1,
               transform: "translate(-50%, -50%)",
@@ -239,17 +298,17 @@ function Journey({
         <div
           style={{
             position: "absolute",
-            left: 460,
-            width: 560,
-            top: 1000,
+            left: farSides.left,
+            width: farSides.right - farSides.left,
+            top: 1000 - (far && far.lines.length > 1 ? 60 : 0),
           }}
         >
           <Slam
             at={farAt}
-            size={fitSize([distance.text], 540, 150)}
+            size={far ? far.size : fitSize([distance.text], 540, 150)}
             style={{ color: look.accent, textShadow: shadow }}
           >
-            {distance.text}
+            {far ? inLines(far.lines) : distance.text}
           </Slam>
         </div>
       )}
@@ -289,3 +348,6 @@ export const journey2 = defineScene({
     "Something travels from A to B: a message, a ship, money, an idea. It leaves and arrives on words. Its two ends are real pictures when there are any: the place, the machine, the person. For places on Earth where the countries matter, use the map.",
   component: (p) => <Journey {...p} large />,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const journey3 = withClearText(journey2);

@@ -1,12 +1,22 @@
 import { Expression, PresenterPose } from "@media/schema";
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { inLines, largest, useRoom, withClearText } from "../clear.js";
 import { Avatar, AvatarProvider, useAvatar } from "../avatar/avatar.js";
 import { fade } from "../brand.js";
 import { Ground, Shot, Specks } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
-import { back, ease, inOut, lerp, useCue, useStartMs, useT } from "../time.js";
+import {
+  back,
+  ease,
+  inOut,
+  lerp,
+  useCue,
+  useDuration,
+  useStartMs,
+  useT,
+} from "../time.js";
 import { Backdrop, withClearBackdrop } from "./picture.js";
 import { visual } from "./parts.js";
 import { text } from "./text.js";
@@ -59,7 +69,20 @@ function Presenter({
     { startMs: 0, pose: "idle", expression: "neutral" } as const,
     { startMs: Math.round(startMs + at * 1000), pose, expression },
   ];
-  const size = title ? fitSize([title.text], 960, 200) : 0;
+  const room = useRoom(1.03);
+  const duration = useDuration();
+  // Above the presenter's head, on two lines before it gets small.
+  const broken =
+    room.clear && title
+      ? largest(
+          title.text,
+          room.width(960, AREA.top, 700) / (1 + 0.01 * duration),
+          350,
+          200,
+          { tracking: -0.05 },
+        )
+      : null;
+  const size = broken?.size ?? (title ? fitSize([title.text], 960, 200) : 0);
   return (
     <Shot
       ground={backdrop ? <Backdrop visual={backdrop} /> : <Ground />}
@@ -93,7 +116,7 @@ function Presenter({
       {title && (
         <div style={{ position: "absolute", left: 0, right: 0, top: AREA.top }}>
           <Slam at={titleAt} size={size} style={{ textShadow: shadow }}>
-            {title.text}
+            {broken ? inLines(broken.lines) : title.text}
           </Slam>
         </div>
       )}
@@ -138,3 +161,6 @@ export const presenter = defineScene({
 
 /** V12-36: the picture behind it can be recognised. */
 export const presenter2 = withClearBackdrop(presenter);
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const presenter3 = withClearText(presenter2);

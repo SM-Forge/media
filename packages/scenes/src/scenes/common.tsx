@@ -7,6 +7,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { fade, useBrand } from "../brand.js";
+import { useRoom, type Room } from "../clear.js";
 import { Camera, Grain, Ground, Vignette } from "../finish.js";
 import { FULL_BOX, useLayout } from "../layout.js";
 import { useMaybeLook } from "../look.js";
@@ -30,6 +31,22 @@ export function ramp(frame: number, from: number, to: number): number {
   });
 }
 
+/** V12-98: the camera pushes less, so that a window's words need no smaller type. */
+const PUSH = 1.1;
+/** What is clear on a stage. */
+export const useStageRoom = (): Room => useRoom(PUSH);
+/** The padding that keeps a window's words clear, where the window itself is not. */
+export function useWindowPadding(own: number): Partial<CSSProperties> {
+  const room = useStageRoom();
+  const { left, right } = room.sides(500, 1300);
+  return room.clear
+    ? {
+        paddingLeft: Math.max(own, left - 90),
+        paddingRight: Math.max(own, 990 - right),
+      }
+    : {};
+}
+
 /**
  * Background with a slowly drifting grid. The padding keeps content inside
  * the safe zone of the platforms' UI (top bar, captions, buttons; TRD §8).
@@ -40,6 +57,7 @@ export function Stage({ children }: { children: ReactNode }) {
   const shift = (frame * 0.4) % 60;
   const layout = useLayout();
   const look = useMaybeLook();
+  const { clear } = useStageRoom();
   const content = (
     <AbsoluteFill
       style={{
@@ -78,7 +96,7 @@ export function Stage({ children }: { children: ReactNode }) {
       {layout.scale === 1 ? (
         // As large as the scenes made for the looks, under the same camera.
         look ? (
-          <Camera from={1.12} to={1.17}>
+          <Camera from={clear ? 1.05 : 1.12} to={clear ? PUSH : 1.17}>
             {content}
           </Camera>
         ) : (

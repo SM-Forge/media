@@ -379,6 +379,10 @@ Every scene exports:
   small enough to end inside the margins, `crowd@2` lets the marks come out of
   a soft edge above the captions, and `size-comparison@3` gives each name and
   amount a column of its own, a long name on two lines.
+- **Words clear of the platforms (V12-98, §8):** every scene a new video can use
+  has one more version, made by `withClearText`. The version before it draws
+  what it always drew, so a finished video, and a storyboard already made, keep
+  their scenes; a storyboard made again gets the new ones.
 - **Drawings (V12-27, FR-SB-6, [ADR-M14](adr/0014-drawings-are-data.md)):**
   `drawing@1`.
   - `svg.ts` in the schema is the only reader of an agent's SVG; `drawing.ts`
@@ -1226,7 +1230,19 @@ The same code runs on local files, without the Studio, as
   Top and bottom stay as they were (2026-12-27): the captions
   are good at this height, and it leaves some room for the row of buttons that
   Instagram adds to some posts (476 px). What each app draws is in `SCREENS`
-  (the Studio's `platform-ui.tsx`). The scenes keep their own stage.
+  (the Studio's `platform-ui.tsx`).
+
+- **The words of the scenes (V12-98)** keep the same margins, from the video's
+  own zone. The right margin counts from `BUTTONS_FROM` (860 px) down; above it
+  only the cut does, as wide on the right as on the left. Grounds, pictures,
+  cards and shapes still fill the frame. `clear.tsx` in the scene library does
+  the fitting for every scene: `useRoom` says what is clear at a height, under
+  the scene's camera and in a presenter's window, and `largest`, `blockFor` and
+  `stacked` find the lines, the place and the size at which the words are
+  largest. `test/clear.test.ts` measures every scene a new video can use in a
+  real browser: example, short, long and one-word texts, each style, over its
+  whole time, with and without a presenter. A new scene is measured without
+  being added.
 
 - Captions keep their place and size, and only a group too wide for the margins
   shrinks, at the same line breaks, down to 40 px (`caption-fit.ts`, by the real

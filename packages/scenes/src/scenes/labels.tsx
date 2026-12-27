@@ -1,5 +1,6 @@
 import { AbsoluteFill, Img } from "remotion";
 import { z } from "zod";
+import { lineEm, sized, useRoom, withClearText } from "../clear.js";
 import { fade } from "../brand.js";
 import { Grain, Vignette } from "../finish.js";
 import { OtherSide, useLook } from "../look.js";
@@ -100,6 +101,8 @@ function Labels({
       y: y + (y > 860 ? -230 : 170),
     };
   });
+  // The paper of a label may stand at the edge, its words not.
+  const room = useRoom();
   let below = AREA.top + 10;
   for (const box of [...boxes].sort((a, b) => a.y - b.y)) {
     box.y = Math.max(box.y, below);
@@ -110,6 +113,13 @@ function Labels({
     box.y = Math.min(box.y, above);
     above = box.y - HEIGHT - 26;
   }
+  if (room.clear)
+    for (const [i, box] of boxes.entries()) {
+      const free = room.sides(box.y, box.y + HEIGHT, 74, 1006);
+      const size = sized([labels[i]!.text], 512, SIZE, { tracking: -0.04 });
+      box.wide = lineEm(labels[i]!.text, { tracking: -0.04 }) * size + 72;
+      box.x = box.right ? free.right + 24 - box.wide : free.left - 24;
+    }
   return (
     <AbsoluteFill style={{ background: look.ground, overflow: "hidden" }}>
       {!full && found && (
@@ -296,3 +306,6 @@ export const labels3 = defineScene({
     labels: labels.defaultProps.labels.map((l) => ({ ...l, size: 0.3 })),
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const labels4 = withClearText(labels3);

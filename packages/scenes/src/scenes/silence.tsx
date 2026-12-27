@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { blockFor, useRoom, withClearText } from "../clear.js";
 import { fade } from "../brand.js";
 import { Camera, Grain, Specks, Vignette } from "../finish.js";
 import { useLook } from "../look.js";
@@ -20,6 +21,11 @@ function Silence({ text: line, on }: z.infer<typeof props>) {
   const duration = useDuration();
   const at = useCue(on, 0.35);
   const words = line.split(/\s+/);
+  const room = useRoom(1.04);
+  const block = blockFor(room, line, {
+    ...{ top: 330, bottom: 1330, left: 130, right: 950, serif: true },
+    ...{ max: line.length > 34 ? 84 : 104, leading: 1.16, tracking: 0 },
+  });
   const breath = 0.5 + 0.5 * Math.sin(t * 1.5 - 1);
   return (
     <AbsoluteFill style={{ background: look.ground, overflow: "hidden" }}>
@@ -34,18 +40,18 @@ function Silence({ text: line, on }: z.infer<typeof props>) {
         <AbsoluteFill
           style={{
             top: 330,
-            height: 1000,
+            height: room.clear ? block.bottom - block.top : 1000,
             justifyContent: "center",
             alignItems: "center",
           }}
         >
           <div
             style={{
-              width: 820,
+              width: block.width,
               textAlign: "center",
               fontFamily: SERIF,
               fontStyle: "italic",
-              fontSize: line.length > 34 ? 84 : 104,
+              fontSize: room.clear ? block.size : line.length > 34 ? 84 : 104,
               lineHeight: 1.16,
               color: look.ink,
             }}
@@ -94,3 +100,6 @@ export const silence = defineScene({
   shows: (p) => [p.text],
   defaultProps: { text: "The warnings were there.", on: null },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const silence2 = withClearText(silence);

@@ -1,45 +1,51 @@
 import type { SceneBounds, SceneResolver } from "@media/schema";
 import type { SceneDefinition } from "./scene.js";
 import { avatarTalk, avatarTalk2 } from "./scenes/avatar-talk.js";
-import { bigNumber2, bigNumber3, bigNumber4 } from "./scenes/big-number-2.js";
+import {
+  bigNumber2,
+  bigNumber3,
+  bigNumber4,
+  bigNumber5,
+} from "./scenes/big-number-2.js";
 import { bigNumber } from "./scenes/big-number.js";
-import { bigWords, bigWords2 } from "./scenes/big-words.js";
+import { bigWords, bigWords2, bigWords3 } from "./scenes/big-words.js";
 import { bulletList } from "./scenes/bullet-list.js";
-import { clip } from "./scenes/clip.js";
-import { codeSnippet } from "./scenes/code-snippet.js";
+import { clip, clip2 } from "./scenes/clip.js";
+import { codeSnippet, codeSnippet2 } from "./scenes/code-snippet.js";
 import { compareSplit } from "./scenes/compare-split.js";
 import { ctaEnd } from "./scenes/cta-end.js";
-import { date, date2 } from "./scenes/date.js";
+import { date, date2, date3 } from "./scenes/date.js";
 import { iconCallout } from "./scenes/icon-callout.js";
 import { kineticText } from "./scenes/kinetic-text.js";
-import { logoCallout } from "./scenes/logo-callout.js";
-import { page, page2 } from "./scenes/page.js";
-import { photoCards } from "./scenes/photo-cards.js";
-import { photo, photo2 } from "./scenes/photo.js";
-import { silence } from "./scenes/silence.js";
-import { terminal } from "./scenes/terminal.js";
+import { logoCallout, logoCallout2 } from "./scenes/logo-callout.js";
+import { page, page2, page3 } from "./scenes/page.js";
+import { photoCards, photoCards2 } from "./scenes/photo-cards.js";
+import { photo, photo2, photo3 } from "./scenes/photo.js";
+import { silence, silence2 } from "./scenes/silence.js";
+import { terminal, terminal2 } from "./scenes/terminal.js";
 import { titleCard } from "./scenes/title-card.js";
-import { appScreen } from "./scenes/app-screen.js";
-import { beforeAfter } from "./scenes/before-after.js";
-import { drawing } from "./scenes/drawing.js";
-import { chain, chain2 } from "./scenes/chain.js";
-import { conversation } from "./scenes/conversation.js";
-import { crowd, crowd2 } from "./scenes/crowd.js";
-import { ending, ending2 } from "./scenes/ending.js";
-import { grid } from "./scenes/grid.js";
-import { journey, journey2 } from "./scenes/journey.js";
-import { labels, labels2, labels3 } from "./scenes/labels.js";
-import { map } from "./scenes/map.js";
-import { presenter, presenter2 } from "./scenes/presenter.js";
-import { quote, quote2 } from "./scenes/quote.js";
+import { appScreen, appScreen2 } from "./scenes/app-screen.js";
+import { beforeAfter, beforeAfter2 } from "./scenes/before-after.js";
+import { drawing, drawing2 } from "./scenes/drawing.js";
+import { chain, chain2, chain3 } from "./scenes/chain.js";
+import { conversation, conversation2 } from "./scenes/conversation.js";
+import { crowd, crowd2, crowd3 } from "./scenes/crowd.js";
+import { ending, ending2, ending3 } from "./scenes/ending.js";
+import { grid, grid2 } from "./scenes/grid.js";
+import { journey, journey2, journey3 } from "./scenes/journey.js";
+import { labels, labels2, labels3, labels4 } from "./scenes/labels.js";
+import { map, map2 } from "./scenes/map.js";
+import { presenter, presenter2, presenter3 } from "./scenes/presenter.js";
+import { quote, quote2, quote3 } from "./scenes/quote.js";
 import {
   sizeComparison,
   sizeComparison2,
   sizeComparison3,
+  sizeComparison4,
 } from "./scenes/size-comparison.js";
-import { steps, steps2 } from "./scenes/steps.js";
-import { timeline } from "./scenes/timeline.js";
-import { versus, versus2 } from "./scenes/versus.js";
+import { steps, steps2, steps3 } from "./scenes/steps.js";
+import { timeline, timeline2 } from "./scenes/timeline.js";
+import { versus, versus2, versus3 } from "./scenes/versus.js";
 import { sceneRef, type SceneRef } from "./ref.js";
 import { signatureOf, withNulls } from "./signature.js";
 
@@ -103,6 +109,35 @@ export const SCENES: readonly SceneDefinition[] = [
   crowd2,
   sizeComparison3,
   labels3,
+  // V12-98: every scene a new video can use, with its words clear.
+  appScreen2,
+  beforeAfter2,
+  bigNumber5,
+  bigWords3,
+  chain3,
+  clip2,
+  codeSnippet2,
+  conversation2,
+  crowd3,
+  date3,
+  drawing2,
+  ending3,
+  grid2,
+  journey3,
+  labels4,
+  logoCallout2,
+  map2,
+  page3,
+  photoCards2,
+  photo3,
+  presenter3,
+  quote3,
+  silence2,
+  sizeComparison4,
+  steps3,
+  terminal2,
+  timeline2,
+  versus3,
 ] as SceneDefinition[];
 
 export const refOf = (s: SceneDefinition): SceneRef =>
