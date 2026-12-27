@@ -95,7 +95,7 @@ export function sentence(e: StudioEvent): string {
   switch (e.type) {
     case "video_created":
       return data.plannedAt
-        ? `You set the video to start${planned}`
+        ? `You set the start of the video to ${moment(data.plannedAt)}`
         : "You started the video";
     case "video_start_moved":
       return `You moved the start of the video${data.plannedAt ? ` to ${moment(data.plannedAt)}` : ""}`;

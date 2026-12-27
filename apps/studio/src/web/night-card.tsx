@@ -1,9 +1,4 @@
-import {
-  FinalOutput,
-  STEP_LABELS,
-  type ActiveJob,
-  type ChannelSummary,
-} from "@media/schema";
+import { FinalOutput, STEP_LABELS, type ChannelSummary } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -11,8 +6,7 @@ import { useApi } from "./api.js";
 import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
-import { jobWords, RetryStep, workersState } from "./jobs.js";
-import { useStatus } from "./live.js";
+import { RetryStep } from "./jobs.js";
 import { explain } from "./making.js";
 import { lookedAt, nightTitle, type NightVideo } from "./night.js";
 import { startsShort } from "./start-hour.js";
@@ -46,11 +40,7 @@ function Film({ video }: { video: NightVideo }) {
 }
 
 /** Where a video is that has neither finished nor failed. */
-function underWay(
-  video: NightVideo,
-  job: ActiveJob | undefined,
-  workers: ReturnType<typeof workersState>,
-): string {
+function underWay(video: NightVideo): string {
   if (!video.startedAt)
     return startsShort(new Date(video.startAt!), new Date());
   const { step } = video;
@@ -58,19 +48,15 @@ function underWay(
   if (step?.status === "waiting_owner") return `${name}: it waits for you`;
   if (step?.status === "paused_usage_limit")
     return "Paused at a usage limit. It goes on by itself";
-  return `Still being made: ${name.toLowerCase()}${job ? ` · ${jobWords(job, workers)}` : ""}`;
+  return `Still being made: ${name.toLowerCase()}`;
 }
 
 function Row({
   video,
   channel,
-  job,
-  workers,
 }: {
   video: NightVideo;
   channel: ChannelSummary | undefined;
-  job: ActiveJob | undefined;
-  workers: ReturnType<typeof workersState>;
 }) {
   const [playing, setPlaying] = useState(false);
   const { night, step } = video;
@@ -111,7 +97,7 @@ function Row({
                   : `The ${name} did not work`}
               </span>
             ) : (
-              underWay(video, job, workers)
+              underWay(video)
             )}
           </small>
           {failed && step.failure && !stopped && (
@@ -172,7 +158,6 @@ export function NightCard({
   videos: readonly NightVideo[];
   channels: readonly ChannelSummary[];
 }) {
-  const status = useStatus().data;
   const title = nightTitle(videos, new Date());
   const counts = COUNTS.flatMap(([night, words]) => {
     const n = videos.filter((v) => v.night === night).length;
@@ -190,8 +175,6 @@ export function NightCard({
             key={v.id}
             video={v}
             channel={channels.find((c) => c.id === v.channelId)}
-            job={status?.jobs.find((j) => j.videoId === v.id)}
-            workers={workersState(status)}
           />
         ))}
       </ul>

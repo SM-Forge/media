@@ -6253,6 +6253,17 @@ input[type="range"] {
   font-weight: 600;
 }
 
+/* A phone: the buttons of a topic go under its words. */
+@media (max-width: 600px) {
+  .topic {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .topic .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
 /* ── What was made last night ── */
 .night {
   margin-bottom: 16px;

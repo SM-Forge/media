@@ -51,28 +51,29 @@ export type StartChoice = ReturnType<typeof useStartChoice>;
 
 function HourField({ time, setTime, at }: ReturnType<typeof useHour>) {
   return (
-    <>
-      <label className="start-hour">
-        <span className="sr-only">Hour</span>
-        <input
-          className="input"
-          type="time"
-          name="startHour"
-          required
-          value={time}
-          onChange={(e) => setTime(e.target.value)}
-        />
-        <b aria-live="polite">
-          {at ? `Starts ${startsWhen(at, new Date())}` : "Choose an hour"}
-        </b>
-      </label>
-      <p className="start-mac">
-        <Icon name="bolt" size={13} />
-        Leave the Mac plugged in and open.
-      </p>
-    </>
+    <label className="start-hour">
+      <span className="sr-only">Hour</span>
+      <input
+        className="input"
+        type="time"
+        name="startHour"
+        required
+        value={time}
+        onChange={(e) => setTime(e.target.value)}
+      />
+      <b aria-live="polite">
+        {at ? `Starts ${startsWhen(at, new Date())}` : "Choose an hour"}
+      </b>
+    </label>
   );
 }
+
+const Reminder = () => (
+  <p className="start-mac">
+    <Icon name="bolt" size={13} />
+    Leave the Mac plugged in and open.
+  </p>
+);
 
 /** "Start now" or "Make tonight", and what then happens. */
 export function StartFields({ choice }: { choice: StartChoice }) {
@@ -95,6 +96,7 @@ export function StartFields({ choice }: { choice: StartChoice }) {
           ? "It is made without stops. Only the finished video waits for you."
           : "The research starts at once. Then each step waits for your review, unless its mode is auto."}
       </small>
+      {tonight && <Reminder />}
     </div>
   );
 }
@@ -182,6 +184,7 @@ function HourDialog({
           <h2 id={id}>Change the hour</h2>
           <p className="muted">{video.title}</p>
           <HourField {...hour} />
+          <Reminder />
         </div>
         <div className="modal-foot">
           {all && (
