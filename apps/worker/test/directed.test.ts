@@ -300,7 +300,7 @@ describe("speaking a take with a directed voice", () => {
       },
     ]);
     expect(await json("picks.json")).toEqual([
-      { file: "00-2.wav", pauseMs: 950 },
+      { file: "00-2.wav", pauseMs: 480 },
       { file: "01-2.wav", pauseMs: 0 },
     ]);
     const run =
@@ -348,10 +348,15 @@ describe("speaking a take with a directed voice", () => {
     const chain = line().join("\n");
     expect(chain).toContain(gentleFilters());
     expect(chain).not.toMatch(/afftdn|silenceremove|loudnorm/);
-    // 950 ms at 1.1×, and the quiet edges of the words around it.
-    expect(take.askedGapMs).toBe(1014);
+    // 480 ms at 1.1×, and the quiet edges of the words around it.
+    expect(take.askedGapMs).toBe(586);
+    // Only the long silence of a `rest` needs the exception to the longest gap.
+    const rest = askedGapMs(
+      [{ ...lines[0], pause: "rest" as const }, lines[1]],
+      1.1,
+    );
     const measured = { integratedLufs: -14, longestGapMs: 930 };
-    expect(takeIssues({ ...measured, askedGapMs: 1014 })).toEqual([]);
+    expect(takeIssues({ ...measured, askedGapMs: rest })).toEqual([]);
     expect(takeIssues(measured)).toHaveLength(1);
   });
 
@@ -372,7 +377,15 @@ describe("speaking a take with a directed voice", () => {
     expect(new Set(pauses).size).toBe(4);
     expect(pauses.at(-1)).toBe(0);
     expect(heldMs(four, 1)).toBe(0);
-    expect(heldMs([{ ...four[0]!, pause: "hold" }, four[1]!], 1)).toBe(690);
+    expect(heldMs([{ ...four[0]!, pause: "hold" }, four[1]!], 1)).toBe(220);
+    // V12-70: about half a second in the take, and always above a long pause.
+    const paused = (pause: "hold" | "long") =>
+      pausesAfter(Array.from({ length: 13 }, () => ({ ...four[0]!, pause })));
+    expect(new Set(paused("hold").slice(0, -1))).toEqual(new Set([480]));
+    expect(Math.max(...paused("long"))).toBeLessThan(480);
+    expect(askedGapMs([{ ...four[0]!, pause: "hold" }, four[1]!], 1.1)).toBe(
+      586,
+    );
     // The silence after the strongest moment is about two seconds (V12-35).
     const rest = [{ ...four[0]!, pause: "rest" as const }, four[1]!];
     expect(heldMs(rest, 1)).toBe(1940);

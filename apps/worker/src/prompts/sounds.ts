@@ -1,11 +1,12 @@
 import {
   CLOSING_SOUND,
+  isBreath,
   SOUND_LEVELS,
   type PlacedSound,
   type PreviewInput,
   type Storyboard,
 } from "@media/schema";
-import type { ClosingWindow } from "../sounds/closing.js";
+import type { BreathWindow } from "../sounds/closing.js";
 import type { Candidate } from "../sounds/library.js";
 import type { Moment } from "../sounds/moments.js";
 
@@ -51,7 +52,7 @@ export function momentsPrompt(
   input: PreviewInput,
   storyboard: Storyboard,
   most: number,
-  closing?: ClosingWindow,
+  breaths: readonly BreathWindow[] = [],
   /** V12-55: what stays of the last version; only the rest is asked for. */
   stays?: {
     /** The scenes that changed. */
@@ -94,9 +95,15 @@ export function momentsPrompt(
     lines.push(
       "- This video is about a death or a disaster. The sounds are those of places, machines and things, real and held back, like in a good documentary: they make it true, they do not dramatise it. Never the sound of people being hurt, never a hit made for films.",
     );
+  const closing = breaths.find((b) => b.id === CLOSING_SOUND);
   if (closing)
     lines.push(
       `- One extra moment may carry the breath just before the closing words, from ${seconds(closing.start)} to ${seconds(closing.end)} s. Use scene "${CLOSING_SOUND}", on null, shape "stretch", and level "quiet". It does not count towards the limit. Ask for a soft, continuous sound specific to this video's subject or place, without a hit, music or any voices. Leave it out if nothing fits the subject or tone, or if a sound already runs through the breath. Keep the other moments clear of this interval.`,
+    );
+  const holds = breaths.filter((b) => b !== closing);
+  if (holds.length > 0)
+    lines.push(
+      `- Extra moments may carry the short pauses just before a reveal: ${holds.map((b) => `scene "${b.id}" from ${seconds(b.start)} to ${seconds(b.end)} s`).join(", ")}. For each, on null, shape "stretch", and level "quiet". They do not count towards the limit. Ask for a soft, continuous sound specific to this video's subject or place, without a hit, music or any voices. Leave one out if nothing fits the subject or tone, or if a sound already runs through its pause. Keep the other moments out of ${holds.map((b) => `${seconds(b.start)} to ${seconds(b.ending)} s`).join(" and of ")} only: a sound on the word that ends such an interval, the reveal, is wanted as usual.`,
     );
   const styleMd = input.styleMd.trim();
   if (styleMd)
@@ -196,9 +203,10 @@ export function choicePrompt(
     "- `why`: a few plain words for the owner: what is heard, or why it stays silent.",
     "",
   ];
-  if (moments.some((m) => m.id === CLOSING_SOUND))
+  const breathIds = moments.filter((m) => isBreath(m.id)).map((m) => m.id);
+  if (breathIds.length > 0)
     lines.push(
-      "For closing-breath, choose only a soft continuous recording of this video's subject or place, with no attack, music or voices. If no recording fits, leave sounds empty and instead null.",
+      `For ${breathIds.join(" and ")}, choose only a soft continuous recording of this video's subject or place, with no attack, music or voices. If no recording fits, leave sounds empty and instead null.`,
     );
   for (const m of moments) {
     lines.push(

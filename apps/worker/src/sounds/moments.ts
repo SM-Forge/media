@@ -1,8 +1,8 @@
 import { cueTime } from "@media/scenes";
-import { CLOSING_SOUND, SoundLevel, type Storyboard } from "@media/schema";
+import { SoundLevel, type Storyboard } from "@media/schema";
 import { z } from "zod";
 import { codeOf } from "../prompts/sounds.js";
-import type { ClosingWindow } from "./closing.js";
+import type { BreathWindow } from "./closing.js";
 import type { Candidate } from "./library.js";
 import { APART_MS } from "./movement.js";
 
@@ -51,19 +51,19 @@ export type ChoiceAnswer = z.infer<typeof ChoiceAnswer>;
 const leadingId = (text: string) =>
   /^[\s#`"'“”‘’]*([\p{L}\p{N}_-]+)/u.exec(text)?.[1];
 
-/** A moment of the closing breath names no scene. */
-const isClosing = (scene: string) => leadingId(scene) === CLOSING_SOUND;
+/** A moment of a breath names its breath, not a scene. */
+const names = (breaths: readonly BreathWindow[], scene: string) =>
+  breaths.find((b) => b.id === leadingId(scene));
 
 /** How many moments are dropped because which scene they mean is unknown. */
 export const unknownScenes = (
   answer: MomentsAnswer,
   storyboard: Storyboard,
-  closing?: ClosingWindow,
+  breaths: readonly BreathWindow[] = [],
   scope?: Scope,
 ): number =>
   answer.moments.filter(
-    (m) =>
-      !(closing && isClosing(m.scene)) && !namedScene(m, storyboard, scope),
+    (m) => !names(breaths, m.scene) && !namedScene(m, storyboard, scope),
   ).length;
 
 type Choice = ChoiceAnswer["choices"][number];
@@ -164,8 +164,8 @@ export interface Scope {
   taken: readonly number[];
   /** One of them is the big hit. */
   big: boolean;
-  /** A closing breath that stays: nothing near it. */
-  breath?: { start: number; end: number } | undefined;
+  /** Breaths that stay: nothing near them. */
+  breaths?: readonly { start: number; after: number }[] | undefined;
 }
 
 /**
@@ -206,7 +206,7 @@ export function namedScene(
 export function readMoments(
   answer: MomentsAnswer,
   storyboard: Storyboard,
-  closing?: ClosingWindow,
+  breaths: readonly BreathWindow[] = [],
   scope?: Scope,
 ): Moment[] {
   const { captions, audio, sober } = storyboard;
@@ -223,9 +223,7 @@ export function readMoments(
       scope &&
       (!scope.scenes.includes(scene.id) ||
         scope.taken.some((t) => Math.abs(t - atMs) < APART_MS) ||
-        (scope.breath &&
-          atMs > scope.breath.start - APART_MS &&
-          atMs < scope.breath.end + APART_MS))
+        scope.breaths?.some((b) => atMs > b.start - APART_MS && atMs < b.after))
     )
       return [];
     const [min, max] = SECONDS[m.shape];
@@ -262,25 +260,25 @@ export function readMoments(
   const ordinary = kept
     .sort((a, b) => a.atMs - b.atMs)
     .map((m, i) => ({ id: `m${i + 1}`, ...m }));
-  const breath =
-    closing &&
-    answer.moments.find(
-      (m) => isClosing(m.scene) && m.shape === "stretch" && m.hear.trim(),
+  const extra = breaths.flatMap((window): Moment[] => {
+    const breath = answer.moments.find(
+      (m) => names([window], m.scene) && m.shape === "stretch" && m.hear.trim(),
     );
-  return breath && closing
-    ? [
-        ...ordinary,
-        {
-          id: CLOSING_SOUND,
-          atMs: closing.start,
-          ...inWords(breath),
-          shape: "stretch",
-          seconds: (closing.end - closing.start) / 1000,
-          level: "quiet",
-          why: breath.why.trim().slice(0, 400),
-        },
-      ]
-    : ordinary;
+    return breath
+      ? [
+          {
+            id: window.id,
+            atMs: window.start,
+            ...inWords(breath),
+            shape: "stretch",
+            seconds: (window.end - window.start) / 1000,
+            level: "quiet",
+            why: breath.why.trim().slice(0, 400),
+          },
+        ]
+      : [];
+  });
+  return [...ordinary, ...extra];
 }
 
 /** The moments nothing fits, in the other words the agent gave for them. */

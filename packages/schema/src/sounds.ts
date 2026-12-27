@@ -84,6 +84,11 @@ export type PlacedSound = z.infer<typeof PlacedSound>;
 
 /** The reserved id of the optional sound that carries the closing breath (V12-56). */
 export const CLOSING_SOUND = "closing-breath";
+/** And of the ones under the pauses before a reveal (V12-70): two at most. */
+export const HOLD_SOUNDS = ["hold-breath-1", "hold-breath-2"] as const;
+/** Whether a placed sound carries a breath: not one of the video's moments. */
+export const isBreath = (id: string): boolean =>
+  id === CLOSING_SOUND || (HOLD_SOUNDS as readonly string[]).includes(id);
 
 /** What the library remembers of a recording (FR-SD-4): one item per sound, whose key is its id. */
 export const SoundMemory = z.object({

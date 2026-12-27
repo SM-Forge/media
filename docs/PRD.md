@@ -363,8 +363,9 @@ owner on 2026-12-25; V12-25 to V12-28).
   - The script gives each sentence a mood and the pause after it; the voice
     speaks line by line with them, on top of one calm base direction.
   - FR-VO-2 with two differences, after the owner's ear (2026-12-24: "too
-    steady and less emotional"): the script's pauses are kept, up to about a
-    second before a reveal and two after the strongest moment, and the loud and soft of the acting are not evened
+    steady and less emotional"): the script's pauses are kept, a breath of
+    about half a second before a reveal (longer than any other pause between
+    sentences, V12-70) and two seconds after the strongest moment, and the loud and soft of the acting are not evened
     out. A generated voice has no noise to reduce.
   - The voice leaves about half a second before it turns to the viewer,
     relaxed, down to the last word. This short breath replaces any pause the
@@ -434,6 +435,10 @@ owner on 2026-12-25; V12-25 to V12-28).
     last words of the story and fade under the first words of the ending. A sound
     already running through the breath takes its place. When no sound fits, or
     the owner silences it, a short plain pause remains (V12-56).
+  - The same goes for each pause before a reveal, two at most, with a soft
+    sound of its own (V12-70), gone soon after the next word starts. No other
+    sound starts before that word once it has begun; the sound of the reveal
+    stays.
 - **FR-SD-4** MUST: let the owner change each sound in the preview, and learn
   from it.
   - They swap it for another of the agent's choices, silence it, or say they

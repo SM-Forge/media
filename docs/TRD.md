@@ -968,7 +968,8 @@ within 3 points of the best-understood one, then the one nearest the approved
 voice (`distance`): its usual register, no shouted peak, a range of 8.5–14
 semitones, not rushed. A line whose best take is still far from it is spoken
 again, up to `RETAKES` = 2 times. The picked takes are joined at one level with the pause the script asked for
-(`PAUSE_MS`, never the same length twice in a row; a long pause inside a line
+(`PAUSE_MS`, never the same length twice in a row, except `hold`: a fixed
+480 ms, about 0.6 s in the take and above the longest `long`, V12-70; a long pause inside a line
 is drawn in, not cut to one length; `rest`, about two seconds, once at most, is the
 silence after the strongest moment: the storyboard and the sound prompts are told where it is), and `atempo` plays them at 1.1×, moved
 between 1× and 1.2× only as far as the edge of the pace. The polish is its own (`polishGently`): a slower, lighter compressor, then
@@ -1038,6 +1039,15 @@ stay clear, and a sound already running through the breath takes precedence.
 The owner can swap, silence or ban the recording. With no fitting recording
 or when silenced, the breath is a short plain pause.
 
+The breaths before a reveal (V12-70): `breathWindows` gives each `hold` of the
+script a window that starts as the closing one and ends 400 ms after the next
+word starts, two at most, under the reserved ids `hold-breath-1` and
+`hold-breath-2`; cut, level, fades and precedence are the same. Other sounds,
+the movement ones too, are kept out only up to the reveal word: one that starts
+from 100 ms before it stays, and may sound under the fade. A window needs one pause per sentence in its section, a gap of 700 ms at
+most (an older take's `hold` is longer: none), and no overlap with another.
+They do not count towards the moment limit.
+
 Kept sounds (V12-55, FR-SD-6): a `preview` job gets `before`, the last preview
 that has sounds (with the owner's choices) and the plan, script and take it was
 composed of, where the owner left a comment it did not read, and the files that
@@ -1054,7 +1064,8 @@ plays and is banned or gone is chosen anew; a silenced sound stays silent. The
 agent is asked only about the other scenes, told what stays, and gets what is
 left of the limits; with no such scene it does not run. The closing breath
 stays when the scenes from the one it starts in to the end, and the pause, are
-unchanged.
+unchanged; the breath of a `hold` when the scenes it sounds over, and its pause,
+are.
 
 `sounds.py cut` writes each recording from its attack to where it dies away, at
 one reference level (its loudest 0.4 s at −12 LUFS, peaks at −1 dBFS), so a
