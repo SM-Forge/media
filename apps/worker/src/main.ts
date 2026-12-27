@@ -107,6 +107,14 @@ const worker = new Worker(
             say: (report) => jsonLog("info", "sounds online", { ...report }),
           },
         },
+        {
+          way: config.storyboardWay,
+          correctionEffort: config.storyboardCorrectionEffort,
+          say: (report) =>
+            jsonLog(report.unusable ? "warn" : "info", "storyboard plan", {
+              ...report,
+            }),
+        },
       ),
   jsonLog,
   update?.waits,

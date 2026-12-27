@@ -44,4 +44,4 @@ manager (TRD §10.3).
 
 ## Not secrets, set per host
 
-`STUDIO_URL`, `WORKER_RUNTIME` (`macos-gpu` or `linux-cpu`), `WHISPER_MODEL` (path of `ggml-small.bin`), `WORKDIR_ROOT`, `WORKER_HANDLERS`, `HEARTBEAT_MS`, `WORKER_DRAWING_CORRECTION` (worker: `whole`, the default, or `changes`: how a drawing is corrected), `LOG_LEVEL`, `PORT`, `HOST`, `TREND_SCAN_CRON` (Studio: daily trend scans, UTC cron, `off` to disable).
+`STUDIO_URL`, `WORKER_RUNTIME` (`macos-gpu` or `linux-cpu`), `WHISPER_MODEL` (path of `ggml-small.bin`), `WORKDIR_ROOT`, `WORKER_HANDLERS`, `HEARTBEAT_MS`, `WORKER_DRAWING_CORRECTION` (worker: `whole`, the default, or `changes`: how a drawing is corrected), `WORKER_STORYBOARD` (worker: `whole`, the default, or `parts`: how the first plan of a storyboard is written), `WORKER_STORYBOARD_CORRECTION_EFFORT` (worker: `low` to `max`; empty: the effort set for storyboards), `LOG_LEVEL`, `PORT`, `HOST`, `TREND_SCAN_CRON` (Studio: daily trend scans, UTC cron, `off` to disable).

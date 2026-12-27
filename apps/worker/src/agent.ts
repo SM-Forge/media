@@ -22,7 +22,9 @@ export type RunKind = AgentWork | "sound choice";
 const workOf = (kind: RunKind): AgentWork =>
   kind === "sound choice" ? "sounds" : kind;
 
-type StoryboardRun = { previousSceneCount?: number };
+/** For the log: how a run of the storyboard is asked (V12-68). */
+export type StoryboardRunWay = "whole" | "outline" | "group" | "correction";
+type StoryboardRun = { previousSceneCount?: number; way?: StoryboardRunWay };
 
 /**
  * Runs an agent task in the channel's fallback order (TRD §4.1) and returns
@@ -59,6 +61,7 @@ export async function runAgent<T>(
 /** What a run cost, for the worker's log (V12-28). */
 export interface RunReport {
   kind: string;
+  way?: StoryboardRunWay;
   agent: AgentId;
   ok: boolean;
   seconds: number;
@@ -87,9 +90,13 @@ export function measured(
       say({
         ...(scenes && {
           scenesReturned: scenes.length,
-          scenesTotal: scenes[0]?.id ? task.previousSceneCount : scenes.length,
+          scenesTotal:
+            scenes[0]?.id || task.way === "group"
+              ? task.previousSceneCount
+              : scenes.length,
         }),
         kind: task.kind,
+        ...(task.way && { way: task.way }),
         agent: result.agent,
         ok: result.ok,
         seconds: Math.round((Date.now() - started) / 1000),

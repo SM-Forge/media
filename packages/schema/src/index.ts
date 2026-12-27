@@ -32,7 +32,17 @@ export * from "./blind-tests.js";
 export * from "./outputs.js";
 export * from "./compose.js";
 export * from "./pace.js";
-export * from "./storyboard-answer.js";
+export {
+  readStoryboard,
+  storyboardAnswerFor,
+  UnusableStoryboardRevision,
+  visualNames,
+  type AnswerLibrary,
+  type ReadStoryboard,
+  type StoryboardAnswer,
+  type StoryboardRevision,
+} from "./storyboard-answer.js";
+export * from "./storyboard-outline.js";
 export * from "./film-checks.js";
 export * from "./final.js";
 export * from "./publish.js";

@@ -444,6 +444,19 @@ Every scene exports:
     look, sober setting or scene structure uses a whole answer, with scene IDs
     assigned by position. An unusable partial reply falls back once to a whole
     answer within the five-run budget. The Studio still receives a full plan.
+  - **In parts (V12-68), a test, off by default:** with
+    `WORKER_STORYBOARD=parts` (default `whole`), the first plan is an outline
+    (look, rhythm, and each scene's kind, first word, side, pictures, words
+    and part), held to every rule that needs no props (`readOutline`). Then
+    two groups of neighbouring scenes, three from 12 scenes on, get their
+    props at the same time, inside the one job. A group cannot change what the
+    outline chose. `readStoryboard` checks the whole as any other answer, and
+    the corrections are the same. An outline that breaks a rule or a group
+    that fails ends the other groups and costs one whole plan, and the log
+    says why; a usage limit pauses the job. A version made after a comment or
+    a failure is always asked for whole. The log says each run's way, seconds
+    and tokens. `WORKER_STORYBOARD_CORRECTION_EFFORT` gives the corrections
+    another effort, with both ways.
   - **The guess.** `guessedTake` times the script before there is a voice,
     from the length of its words and its pauses. The rules are checked by
     composing the plan on it: `paceIssues`, `varietyIssues`, `truthIssues`,

@@ -1,6 +1,7 @@
-import { Lane } from "@media/schema";
+import { EFFORTS, Lane, type Effort } from "@media/schema";
 
 import { DRAWING_CORRECTIONS, type DrawingCorrection } from "./drawing.js";
+import { STORYBOARD_WAYS, type StoryboardWay } from "./storyboard.js";
 export const WORKER_RUNTIMES = ["macos-gpu", "linux-cpu"] as const;
 export type WorkerRuntime = (typeof WORKER_RUNTIMES)[number];
 
@@ -37,6 +38,10 @@ export interface WorkerConfig {
   youtubeApiKey: string | undefined;
   /** WORKER_DRAWING_CORRECTION: how a drawing is corrected (V12-67). */
   drawingCorrection: DrawingCorrection;
+  /** WORKER_STORYBOARD: how the first plan of a storyboard is written (V12-68). */
+  storyboardWay: StoryboardWay;
+  /** WORKER_STORYBOARD_CORRECTION_EFFORT: undefined: the effort the owner set for storyboards. */
+  storyboardCorrectionEffort: Effort | undefined;
   /** The commit it was started on, for the log; only known under launchd (V12-12). */
   commit?: string;
 }
@@ -82,6 +87,16 @@ export function loadConfig(
     throw new Error(
       `WORKER_DRAWING_CORRECTION must be one of ${DRAWING_CORRECTIONS.join(", ")}`,
     );
+  const storyboardWay = env.WORKER_STORYBOARD || "whole";
+  if (!(STORYBOARD_WAYS as readonly string[]).includes(storyboardWay))
+    throw new Error(
+      `WORKER_STORYBOARD must be one of ${STORYBOARD_WAYS.join(", ")}`,
+    );
+  const effort = env.WORKER_STORYBOARD_CORRECTION_EFFORT || undefined;
+  if (effort && !(EFFORTS as readonly string[]).includes(effort))
+    throw new Error(
+      `WORKER_STORYBOARD_CORRECTION_EFFORT must be one of ${EFFORTS.join(", ")}`,
+    );
   return {
     studioUrl: env.STUDIO_URL.replace(/\/+$/, ""),
     workerToken: env.WORKER_TOKEN,
@@ -91,6 +106,8 @@ export function loadConfig(
     places: placesOf(env),
     handlers,
     drawingCorrection: drawingCorrection as DrawingCorrection,
+    storyboardWay: storyboardWay as StoryboardWay,
+    storyboardCorrectionEffort: effort as Effort | undefined,
     whisperModel: env.WHISPER_MODEL || undefined,
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
   };

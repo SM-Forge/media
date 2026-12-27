@@ -28,6 +28,7 @@ describe("loadConfig", () => {
       places: { ai: 2, voice: 1, render: 1 },
       handlers: "default",
       drawingCorrection: "whole",
+      storyboardWay: "whole",
       whisperModel: undefined,
     });
   });
@@ -91,6 +92,28 @@ describe("loadConfig", () => {
       /HEARTBEAT_MS/,
     );
   });
+});
+
+test("a storyboard is written as today unless set (V12-68)", () => {
+  const env = { STUDIO_URL: "http://studio", WORKER_TOKEN: "t" };
+  const read = (way?: string, effort?: string) => {
+    const c = loadConfig(
+      {
+        ...env,
+        WORKER_STORYBOARD: way,
+        WORKER_STORYBOARD_CORRECTION_EFFORT: effort,
+      },
+      "/tmp",
+    );
+    return [c.storyboardWay, c.storyboardCorrectionEffort];
+  };
+  expect(read()).toEqual(["whole", undefined]);
+  expect(read("", "")).toEqual(["whole", undefined]);
+  expect(read("parts", "medium")).toEqual(["parts", "medium"]);
+  expect(() => read("half")).toThrow("WORKER_STORYBOARD must");
+  expect(() => read("parts", "hard")).toThrow(
+    "WORKER_STORYBOARD_CORRECTION_EFFORT",
+  );
 });
 
 test("the way a drawing is corrected is today's unless set (V12-67)", () => {

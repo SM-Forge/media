@@ -32,7 +32,7 @@ import { guessedTake } from "./take.js";
 // text, since each scene has its own: a format with the props of every scene
 // goes over the limits of Codex, and would be sent with every run.
 
-const scene = z.strictObject({
+export const scene = z.strictObject({
   section: z
     .number()
     .int()
@@ -45,11 +45,11 @@ const scene = z.strictObject({
   side: Side,
   props: z.string().describe("the scene's props: one JSON object, as text"),
 });
-const posed = scene.extend({
+export const posed = scene.extend({
   presenter: z.strictObject({ pose: PresenterPose, expression: Expression }),
 });
 
-const answerDetails = z.strictObject({
+export const answerDetails = z.strictObject({
   rationale: z
     .string()
     .min(1)

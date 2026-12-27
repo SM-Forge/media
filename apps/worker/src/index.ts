@@ -86,7 +86,12 @@ export {
   correctDrawing,
   DRAWING_CORRECTIONS,
 } from "./drawing.js";
+export { groupsOf, MAX_GROUPS } from "./storyboard-parts.js";
 export {
+  STORYBOARD_WAYS,
+  type StoryboardOptions,
+  type StoryboardReport,
+  type StoryboardWay,
   STORYBOARD_RUNS,
   STORYBOARD_TIMEOUT_MS,
   storyboardHandler,

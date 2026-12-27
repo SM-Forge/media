@@ -131,6 +131,8 @@ test("the worker finishes its job, then stops for the update", async () => {
       places: { ai: 1, voice: 0, render: 0 },
       handlers: "noop",
       drawingCorrection: "whole",
+      storyboardWay: "whole",
+      storyboardCorrectionEffort: undefined,
       whisperModel: undefined,
       youtubeApiKey: undefined,
       commit: "aaaaaaa",

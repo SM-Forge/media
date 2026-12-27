@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { catalogueForAgent, completeProps, resolveScene } from "@media/scenes";
 import {
+  DEFAULT_AGENT_CHOICES,
   isDrawing,
   readStoryboard,
   storyboardAnswerFor,
@@ -10,10 +11,16 @@ import {
   UnusableStoryboardRevision,
   type ClaimedJob,
   type CompleteRequest,
+  type Effort,
   type ReadStoryboard,
   type StoryboardRevision,
 } from "@media/schema";
-import { runAgent, withLastFailure, type Runners } from "./agent.js";
+import {
+  runAgent,
+  withLastFailure,
+  type Runners,
+  type StoryboardRunWay,
+} from "./agent.js";
 import { canKeepDrawing, withDrawings, type DrawingTools } from "./drawing.js";
 import {
   inPhase,
@@ -27,6 +34,7 @@ import {
   storyboardRevisionPrompt,
   type BoardSheet,
 } from "./prompts/storyboard.js";
+import { planInParts } from "./storyboard-parts.js";
 import { boardSheets, visualPictures } from "./storyboard-pictures.js";
 
 /** Per run. */
@@ -38,6 +46,45 @@ export const STORYBOARD_TIMEOUT_MS = 15 * 60 * 1000;
 export const STORYBOARD_RUNS = 5;
 /** After this many, a plan that only stands still a little too long is good enough. */
 const PATIENCE = 3;
+
+/** How the first plan is written: by one run, or as an outline and then groups of scenes (V12-68). */
+export const STORYBOARD_WAYS = ["whole", "parts"] as const;
+export type StoryboardWay = (typeof STORYBOARD_WAYS)[number];
+
+/** How the first plan came, for the log: what compares the ways, with the line of each run. */
+export interface StoryboardReport {
+  way: StoryboardWay;
+  /** From the first run of the agent on, what was given up included. */
+  seconds: number;
+  /** Why the parts were not used: the whole plan is asked for instead. */
+  unusable?: string;
+}
+
+export interface StoryboardOptions {
+  /** WORKER_STORYBOARD; `whole` when absent. */
+  way?: StoryboardWay;
+  /** WORKER_STORYBOARD_CORRECTION_EFFORT; the one of the first plan when absent. */
+  correctionEffort?: Effort | undefined;
+  say?: (report: StoryboardReport) => void;
+}
+
+/** The job as its corrections see it. */
+function correcting(ctx: JobContext, effort: Effort | undefined): JobContext {
+  const stage = inPhase(ctx, "reviewing");
+  if (!effort) return stage;
+  const agents = ctx.agents ?? DEFAULT_AGENT_CHOICES;
+  const { "claude-cli": claude, "codex-cli": codex } = agents.storyboard;
+  return {
+    ...stage,
+    agents: {
+      ...agents,
+      storyboard: {
+        "claude-cli": { ...claude, effort },
+        "codex-cli": { ...codex, effort },
+      },
+    },
+  };
+}
 
 /** Every scene can be drawn: it exists and its props are its own. */
 const drawable = ({ composed }: ReadStoryboard): boolean =>
@@ -68,8 +115,14 @@ function ownerRevision(input: StoryboardInput): StoryboardRevision | undefined {
  * agent why, then shows the failure at the gate. The drawings it asks for are
  * made last (FR-SB-6); one that fails never fails the step. A Studio that says
  * `drawsApart` gets the plan first, and makes each drawing a job (V12-62).
+ * With the way `parts`, the first plan is an outline and then groups of scenes
+ * written at once (V12-68); all that follows is the same.
  */
-export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
+export function storyboardHandler(
+  runners: Runners,
+  tools?: DrawingTools,
+  { way = "whole", correctionEffort, say }: StoryboardOptions = {},
+) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
     const input = validInput(
       StoryboardInput.safeParse(job.input),
@@ -90,6 +143,7 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
       sheets: readonly BoardSheet[],
       stage: JobContext,
       revision?: StoryboardRevision,
+      runWay: StoryboardRunWay = "whole",
     ): Promise<ReadStoryboard> => {
       const once = async (
         instructions: string,
@@ -98,6 +152,7 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
         calls += 1;
         const { output } = await runAgent(runners, input.agentOrder, stage, {
           kind: "storyboard",
+          way: runWay,
           prompt: `${text}\n\n${instructions}`,
           cwd: ctx.workdir,
           images: [...pictures, ...sheets].map((p) => p.file),
@@ -163,7 +218,42 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
     };
 
     let base = ownerRevision(input);
-    let read = await ask(prompt, [], ctx, base);
+    const started = Date.now();
+    const tell = (used: StoryboardWay, unusable?: string) =>
+      say?.({
+        way: used,
+        seconds: Math.round((Date.now() - started) / 1000),
+        ...(unusable && { unusable }),
+      });
+    /** Undefined: the whole plan is asked for, as if there were no parts. */
+    const inParts = async (): Promise<ReadStoryboard | undefined> => {
+      try {
+        const joined = await planInParts(runners, input, ctx, {
+          prompt,
+          catalogue,
+          pictures,
+          timeoutMs: STORYBOARD_TIMEOUT_MS,
+        });
+        // Together they are the first of the runs.
+        calls = 1;
+        tell("parts");
+        return joined;
+      } catch (error) {
+        ctx.signal.throwIfAborted();
+        if (error instanceof JobFailure && error.reason === "usage_limit")
+          throw error;
+        tell("parts", (error as Error).message);
+        return undefined;
+      }
+    };
+    // A version made again, for a comment or after a failure, answers for the whole.
+    const fresh =
+      input.comment === null && !input.drawn && job.lastFailure === undefined;
+    let read = way === "parts" && fresh ? await inParts() : undefined;
+    if (!read) {
+      read = await ask(prompt, [], ctx, base);
+      tell("whole");
+    }
     let usable = read.broken.length === 0 ? read : undefined;
     let looked = false;
     while (calls < STORYBOARD_RUNS) {
@@ -203,8 +293,9 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
             sheets,
           }),
           sheets,
-          inPhase(ctx, "reviewing"),
+          correcting(ctx, correctionEffort),
           base,
+          "correction",
         );
       } catch (error) {
         ctx.signal.throwIfAborted();
