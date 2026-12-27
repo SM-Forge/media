@@ -46,6 +46,7 @@ export function publishPrompt(input: PublishPackInput): string {
       : `- Each caption and description names the keyword ${input.ctaKeyword}, as in the video's CTA (for example "Comment ${input.ctaKeyword} …").`,
     `- Keep each caption under ${captionMax - 200} characters, and each description under ${POST_LIMITS.youtube_shorts.description - 200}.`,
     "- Say only what the script says: no new facts and no new numbers.",
+    "- When the script asks viewers for an answer in the comments and does not say it, no text gives it away, the cover neither.",
   ];
   if (input.styleMd.trim())
     lines.push(

@@ -84,6 +84,8 @@ export function momentsPrompt(
     `- \`level\`: ${Object.entries(LEVELS)
       .map(([k, v]) => `\`${k}\`, ${v}`)
       .join("; ")}.`,
+    // V12-81.
+    "- The very start: what is heard there comes from the subject itself, the thing, the animal, the machine or the place this video is about. A sound that only sets a mood, or belongs to where the picture was taken and not to the subject, is wrong there. When the subject has no sound of its own, the video starts on the voice alone.",
     "- Prefer a real, natural recording to an effect made for films. A cartoon sound is only for a video that is meant to be funny.",
     "- Scenes that whip or slide in, and words that land, get their small sounds from the Studio: do not ask for whooshes, clicks or pops of the interface.",
     "- Vary them: no two moments with the same kind of sound, unless the second one answers the first.",
