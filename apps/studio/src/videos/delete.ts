@@ -1,4 +1,4 @@
-import { inArray, sql } from "drizzle-orm";
+import { inArray, sql, type SQL } from "drizzle-orm";
 import {
   asset,
   avatarVersion,
@@ -15,20 +15,31 @@ import {
 } from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
 
+/** The files of these videos that nothing else uses. */
+export async function exclusiveFiles(tx: Tx, ids: string[]) {
+  // Whoever is changing one of these files now ends first.
+  await tx
+    .select({ id: asset.id })
+    .from(asset)
+    .where(inArray(asset.videoId, ids))
+    .for("update");
+  return tx.delete(asset).where(onlyUsedBy(ids)).returning({
+    objectKey: asset.objectKey,
+    createdAt: asset.createdAt,
+    kind: asset.kind,
+    ttlClass: asset.ttlClass,
+    bytes: asset.bytes,
+    verifiedAt: asset.verifiedAt,
+  });
+}
+
 /**
  * V12-92. Only assets owned by the selected videos are candidates. Look for
  * UUIDs even inside nested or stringified props, across channels and versions.
  * A false positive costs storage, a false negative loses somebody else's file.
  * Extract once in Postgres instead of loading every storyboard in the Studio.
  */
-export async function exclusiveFiles(tx: Tx, ids: string[]) {
-  const owned = inArray(asset.videoId, ids);
-  const candidates = await tx
-    .select({ id: asset.id })
-    .from(asset)
-    .where(owned)
-    .for("update");
-  if (!candidates.length) return [];
+export function onlyUsedBy(ids: string[]): SQL {
   const shared = sql`
     select distinct lower(m[1]) from (
       select concat(input, output, draft) as body from ${step} where not ${inArray(step.videoId, ids)}
@@ -44,8 +55,5 @@ export async function exclusiveFiles(tx: Tx, ids: string[]) {
       union all select input::text from ${styleRun}
     ) refs, lateral regexp_matches(body, '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', 'gi') m
   `;
-  return tx
-    .delete(asset)
-    .where(sql`${owned} and ${asset.id}::text not in (${shared})`)
-    .returning({ objectKey: asset.objectKey, createdAt: asset.createdAt });
+  return sql`${inArray(asset.videoId, ids)} and ${asset.id}::text not in (${shared})`;
 }

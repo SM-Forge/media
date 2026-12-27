@@ -26,6 +26,7 @@ import { recordEvent, settlePostNews } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { asset, channel, post, video } from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
+import { filmOf } from "../storage/space.js";
 import type { Tx } from "../pipeline/steps.js";
 
 /** The finished videos offered for planning. */
@@ -168,6 +169,13 @@ export class CalendarService {
         if (foreign.length > 0)
           throw new RejectedError(
             `the channel does not post on ${foreign.map((p) => PLATFORM_LABELS[p]).join(", ")}`,
+          );
+        // Its files may go under the same lock (V12-94). A post already in the
+        // calendar can still move: the owner may have the file.
+        const film = planned.size === 0 && (await filmOf(tx, videoId));
+        if (film && !film.row)
+          throw new ConflictError(
+            "The film of this video is not stored any more, so it cannot be planned.",
           );
         const at = new Date(plannedAt);
         const changed = platforms.filter(

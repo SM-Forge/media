@@ -8,7 +8,7 @@ import {
 } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useApi } from "./api.js";
+import { ApiError, useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
@@ -60,21 +60,18 @@ export function usePackUrls(
     queryFn: async () => {
       const { coverAssetId, zipAssetId } = pack!.output;
       const { title } = video!;
+      // A kept film outlives its pack, so each file may be missing alone.
+      const url = (id: string, name?: string) =>
+        api.assetUrl(id, name).catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        });
       return {
-        cover: await api.assetUrl(coverAssetId),
-        coverFile: await api.assetUrl(
-          coverAssetId,
-          downloadName(title, "cover.png"),
-        ),
-        zip: await api.assetUrl(
-          zipAssetId,
-          downloadName(title, "publish-pack.zip"),
-        ),
+        cover: await url(coverAssetId),
+        coverFile: await url(coverAssetId, downloadName(title, "cover.png")),
+        zip: await url(zipAssetId, downloadName(title, "publish-pack.zip")),
         mp4: final
-          ? await api.assetUrl(
-              final.videoAssetId,
-              downloadName(title, "final.mp4"),
-            )
+          ? await url(final.videoAssetId, downloadName(title, "final.mp4"))
           : null,
       };
     },
@@ -90,6 +87,25 @@ export function usePackUrls(
     refetch: urls.refetch,
     sample,
   };
+}
+
+/** Which files of a pack are not stored any more, if any. */
+export function PackGone({
+  urls,
+}: {
+  urls: ReturnType<typeof usePackUrls>["data"];
+}) {
+  if (!urls || (urls.mp4 && urls.zip && urls.cover)) return null;
+  const gone = [
+    !urls.mp4 && "the film",
+    !urls.cover && "the cover",
+    !urls.zip && "the pack",
+  ].filter(Boolean);
+  return (
+    <span className="muted">
+      Not stored any more: {gone.join(", ")}. The texts are still here.
+    </span>
+  );
 }
 
 function PostText({
@@ -145,7 +161,7 @@ export function PublishPack({
   return (
     <div className="pack">
       <div className="still">
-        {urls.data && (
+        {urls.data?.cover && (
           <img className="cover" src={urls.data.cover} alt="Cover" />
         )}
       </div>
@@ -167,15 +183,18 @@ export function PublishPack({
                   Download the MP4
                 </a>
               )}
-              <a className="btn" href={urls.data.zip}>
-                <Icon name="package" size={13} />
-                Download the pack
-              </a>
+              {urls.data.zip && (
+                <a className="btn" href={urls.data.zip}>
+                  <Icon name="package" size={13} />
+                  Download the pack
+                </a>
+              )}
             </p>
           )}
+          <PackGone urls={urls.data} />
           <p className="muted">
             You post it yourself
-            {video.status === "done" && (
+            {video.status === "done" && urls.data?.mp4 !== null && (
               <>
                 {" "}
                 (

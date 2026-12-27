@@ -108,7 +108,8 @@ for it where §6 says so; do not build for it.
   side, in either order.
 - **FR-PL-2** MUST: store each step's output as an immutable **version**.
   Regenerating a step creates a new version. Older versions are kept until
-  their asset TTL expires (TRD §9).
+  their asset TTL expires (TRD §9) or the owner deletes the video's files
+  (FR-UI-8).
 - **FR-PL-3** MUST: offer these gate actions:
   - `approve`
   - `edit`: the owner edits the output inline; the edit is saved as a new version
@@ -558,6 +559,11 @@ closely, except where this file says otherwise.
   its work and remove its steps, comments, notifications and private files.
   Keep shared files, library items, sound bans and the used topic. A planned
   video must come off the calendar first. A posted video cannot be deleted.
+  The Storage page, under Settings, shows what takes the space by channel, video
+  and kind, when it expires, and where the total is heading. There the owner
+  can delete the files of finished or discarded videos, which stay with their
+  texts, and keep a film past its 60 days or let it go. The files of a video
+  that is being made, or planned and not posted, are refused.
 - **FR-UI-9** MUST NOT: show a page, number or control for a feature that does
   not exist yet (§6).
 - **FR-UI-10** MUST: keep the product name in one place, and hard-code nothing

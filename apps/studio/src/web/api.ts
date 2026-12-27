@@ -1,4 +1,7 @@
 import {
+  StorageFreed,
+  StorageOverview,
+  VideoFiles,
   Calendar,
   CalendarPost,
   AvatarHistory,
@@ -188,6 +191,14 @@ export interface StudioApi {
   ): Promise<VideoDetail>;
   /** Titles, topics and script lines with every word of `q` (FR-UI-6). */
   search(q: string): Promise<SearchResults>;
+  /** What takes the space, by channel, video and kind (V12-94). */
+  storage(): Promise<StorageOverview>;
+  /** What deleting the files of these videos would give back. */
+  checkFree(videoIds: string[]): Promise<StorageFreed>;
+  freeFiles(videoIds: string[]): Promise<StorageFreed>;
+  videoFiles(id: string): Promise<VideoFiles>;
+  /** Keeps the film past its days, or lets it go. */
+  keepFilm(id: string, keep: boolean): Promise<VideoFiles>;
   /** What the Studio is connected to and what it stores. */
   system(): Promise<SystemInfo>;
   settings(): Promise<Settings>;
@@ -416,6 +427,18 @@ export function createApi(
     deleteVideo: async (id) => {
       await call(videoPath(id), send("DELETE"));
     },
+    storage: () => json("/api/storage", StorageOverview),
+    checkFree: (videoIds) =>
+      json(
+        "/api/storage/free",
+        StorageFreed,
+        send("POST", { videoIds, check: true }),
+      ),
+    freeFiles: (videoIds) =>
+      json("/api/storage/free", StorageFreed, send("POST", { videoIds })),
+    videoFiles: (id) => json(`${videoPath(id)}/files`, VideoFiles),
+    keepFilm: (id, keep) =>
+      json(`${videoPath(id)}/keep`, VideoFiles, send("PUT", { keep })),
     discardVideo: (id) =>
       json(`${videoPath(id)}/discard`, VideoDetail, send("POST")),
     gate: (stepId, action) =>

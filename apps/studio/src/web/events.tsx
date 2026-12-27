@@ -14,6 +14,8 @@ import { clock, dayLabel, moment } from "./live.js";
 const ICONS: Partial<Record<EventType, IconName>> = {
   video_created: "film",
   video_deleted: "trash",
+  video_files_deleted: "trash",
+  video_film_kept: "film",
   video_start_moved: "calendar",
   video_started: "film",
   video_done: "check",
@@ -97,6 +99,12 @@ export function sentence(e: StudioEvent): string {
   switch (e.type) {
     case "video_deleted":
       return "You deleted a video";
+    case "video_files_deleted":
+      return "You deleted the files of the video";
+    case "video_film_kept":
+      return data.on
+        ? "You kept the film past its 60 days"
+        : "You let the film go: it expires again";
     case "video_created":
       return data.plannedAt
         ? `You set the start of the video to ${moment(data.plannedAt)}`
