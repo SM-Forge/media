@@ -209,6 +209,10 @@ The owner's side of the same facts:
 | `DELETE /api/videos/:id`                           | Permanently deletes one video (§9), 204 on success, 409 if planned or posted                                                                                                                             |
 | `GET /api/videos/last-night`                       | What was made in the last night (§6), by hour: as in `GET /api/videos`, with `night`: `finished`, `failed`, `waiting` or `making`                                                                        |
 | `GET /api/search`                                  | Query `q`, 2 characters or more (FR-UI-6): the videos (title, topic), the lines of the latest scripts and the listed topics that hold every word, whatever the case and the accents; 100 of each at most |
+| `GET /api/storage`                                 | The Storage page (§9): the bytes per video, channel and kind with their expiry, the total, the limit and where it is heading                                                                             |
+| `POST /api/storage/free`                           | `{videoIds, check?}`: deletes the files of these videos (§9); `check` only answers how much would come back. 409 if one is refused                                                                       |
+| `GET /api/videos/:id/files`                        | What is still stored of a video: its bytes, whether its files are gone, and its film                                                                                                                     |
+| `PUT /api/videos/:id/keep`                         | `{keep}`: keeps the film past its 60 days, or lets it go (§9)                                                                                                                                            |
 | `GET /api/system`                                  | For the Settings page: whether Telegram is set up, and the bytes stored per TTL class with the limit and the alert (§9). Never a secret                                                                  |
 | `GET /api/status`                                  | The workers (`busy`, `idle`, or `offline` after 90 s of silence) and every job that has not finished: `queued`, `running` (phase, agent, percent, start) or `paused` until `retryAt`                     |
 | `GET /api/events`                                  | The activity log, newest first. Query `channelId?`, `videoId?`, `before?`, `limit?`                                                                                                                      |
@@ -1274,7 +1278,24 @@ reuse.
   `<prefix><channelSlug>/<assetId>`.
 - **Expiry:** R2 lifecycle rules delete objects under `ttl-14d/` and `ttl-60d/`
   by age. A daily Studio job deletes the `asset` rows whose `expires_at` has
-  passed. Only explicit deletions and abandoned uploads remove `keep/` objects.
+  passed. Only explicit deletions, abandoned uploads and letting a kept
+  film go remove `keep/` objects.
+- **Freeing (V12-94).** `POST /api/storage/free` uses the locks, the test for
+  shared files and the queue of the video deletion below, but keeps the videos,
+  their steps and their texts. Under the video locks it refuses the whole list
+  if one video is in progress, has an unposted post, or has a kept film.
+  Planning takes the same lock and refuses a new plan once the film is gone.
+- **Keeping (V12-94).** Rules delete by prefix, so a kept final is copied inside
+  the bucket (`CopyObject`, TC-6) to `keep/<channelSlug>/<assetId>/<uuid>`.
+  1. Commit the new key to `object_deletion`: an orphan is always queued.
+  2. Lock that queue row, copy, and compare the size of the copy.
+  3. In one commit, point the asset row to the copy (class `keep`, no expiry),
+     take the new key out of the queue, and queue the old one.
+  4. Delete the old object; the daily sweep retries.
+     The sweep skips locked queue rows, so it never deletes a copy being made.
+     Letting go is the same move to `ttl-60d/`: the bucket counts an object's age
+     from its copy, so the film gets a full 60 days again. The cover and the pack
+     are not kept: they expire as usual.
 - **Video deletion (V12-92, FR-UI-8).** Check posts under the video lock.
   Lock videos in ID order, then steps, then cancel all their live queue jobs,
   including retries, pictures and drawings. Only assets owned by those videos
@@ -1293,8 +1314,11 @@ reuse.
   after registration, covering signed PUTs still in flight. Late reports for
   missing steps are ignored, new uploads refused and heartbeats return 409.
 - **Capacity guard:** the Studio tracks the total `bytes`, and sends a Telegram
-  alert at 8 GB (80% of the free tier). Estimate at 2 videos/day: about
-  3–4 GB steady state.
+  alert at 8 GB (80% of the free tier). Measured on
+  2026-12-27: about 60 MB per video, of which the final is about 49 MB, kept 60
+  days. Two videos a day settle at about 7 GB, close to the alert; three a day
+  pass the free 10 GB. The Storage page projects the total from what the last 14
+  days made and is still stored; it says nothing before two weeks of videos.
 - **Bucket CORS:** allow `GET` and `PUT` from the Studio origins only (prod and
   staging hostnames).
 - **Presigned URLs** are valid for at most 15 min, and are never logged
@@ -1310,7 +1334,7 @@ file to the same private bucket under `backups/`. It verifies the size after
 upload and checks the size reported by the bucket when reading backup status.
 After a successful upload, the Studio removes only its own backup objects
 older than 14 days. Bucket lifecycle rules and CORS are managed separately.
-The Settings storage meter measures media assets. Database copies use space
+The Settings storage meter and the Storage page measure media assets. Database copies use space
 in the same bucket.
 
 The Telegram alert is measured from the first check or the most recent good

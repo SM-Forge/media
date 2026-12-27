@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { ActivityPage } from "./activity.js";
-import { ApiContext, type StudioApi } from "./api.js";
+import { ApiContext, ApiError, type StudioApi } from "./api.js";
 import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
 import { CalendarPage, calendarSearch } from "./calendar.js";
@@ -26,6 +26,7 @@ import { LibraryPage } from "./library.js";
 import { VideoPage } from "./review.js";
 import { MorePage } from "./phone-more.js";
 import { SettingsPage } from "./settings.js";
+import { StoragePage } from "./storage.js";
 import { Layout } from "./shell.js";
 import { TopicsPage } from "./topics.js";
 import { PageHead, UiProvider } from "./ui.js";
@@ -226,6 +227,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const storageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings/storage",
+  component: StoragePage,
+});
+
 const helpRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/help",
@@ -259,6 +266,7 @@ const routeTree = rootRoute.addChildren([
   avatarsRoute,
   avatarRoute,
   settingsRoute,
+  storageRoute,
   helpRoute,
   moreRoute,
 ]);
@@ -278,9 +286,13 @@ declare module "@tanstack/react-router" {
   }
 }
 
+/** Three times, but not what the Studio refused or does not have, such as a deleted file. */
+const retry = (failures: number, error: Error) =>
+  failures < 3 && !(error instanceof ApiError && error.status < 500);
+
 export function App({
   api,
-  queryClient = new QueryClient(),
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry } } }),
   history,
 }: {
   api: StudioApi;

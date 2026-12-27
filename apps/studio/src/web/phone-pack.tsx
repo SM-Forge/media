@@ -8,7 +8,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { Problems } from "./channel-form.js";
 import { useCopy } from "./copy.js";
 import { Icon, type IconName } from "./icons.js";
-import type { usePackUrls } from "./publish-pack.js";
+import { PackGone, type usePackUrls } from "./publish-pack.js";
 
 // The publish pack on a phone (PRD FR-UI-12): the files, then a card per
 // platform with its texts. How it looks: phone/pack-storyboard.css.
@@ -119,7 +119,7 @@ export function PhonePack({
       ) : (
         <section className="pack-files" aria-label="The files">
           <div className="pack-cover">
-            {urls.data && <img src={urls.data.cover} alt="Cover" />}
+            {urls.data?.cover && <img src={urls.data.cover} alt="Cover" />}
           </div>
           <div>
             <Download urls={urls} file="mp4" className="btn primary">
@@ -128,6 +128,7 @@ export function PhonePack({
             <Download urls={urls} file="coverFile">
               Download the cover
             </Download>
+            <PackGone urls={urls.data} />
             <p className="muted">You post it yourself, with the texts below.</p>
           </div>
         </section>
@@ -165,7 +166,7 @@ export function PhonePack({
       <Download urls={urls} file="zip" icon="package">
         Download the pack
       </Download>
-      {urls.data && (
+      {urls.data?.zip && (
         <p className="muted">
           The pack is a zip with the cover, the texts and the hashtags; the film
           is on its own.

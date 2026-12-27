@@ -8,7 +8,12 @@ import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import type { Tx } from "../pipeline/steps.js";
 import { asset, objectDeletion, settings } from "../db/schema.js";
-import { errorCode, NotFoundError, RejectedError } from "../errors.js";
+import {
+  ConflictError,
+  errorCode,
+  NotFoundError,
+  RejectedError,
+} from "../errors.js";
 import { PRESIGN_SECONDS, type ObjectStore } from "./object-store.js";
 
 /** TRD §9: what R2 stores for free. */
@@ -25,6 +30,8 @@ export const PREFIX: Record<TtlClass, string> = {
   "60d": "ttl-60d/",
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A copy inside the bucket takes seconds; it holds a database connection. */
+const COPY_TIMEOUT_MS = 60_000;
 
 export interface AssetOwner {
   videoId?: string | undefined;
@@ -71,11 +78,6 @@ export class AssetService {
     owner: AssetOwner,
   ): Promise<{ assetId: string; uploadUrl: string }> {
     const ttlClass = ASSET_TTL[request.kind];
-    const [s] = await this.db.select({ ttl: settings.ttl }).from(settings);
-    const days =
-      ttlClass === "keep"
-        ? undefined
-        : (s?.ttl[ttlClass] ?? Number.parseInt(ttlClass, 10));
     const id = randomUUID();
     const objectKey = `${PREFIX[ttlClass]}${owner.channelSlug ?? "global"}/${id}`;
     const uploadUrl = await this.store.presignPut(
@@ -92,10 +94,7 @@ export class AssetService {
         bytes: request.bytes,
         sha256: request.sha256,
         mime: request.mime,
-        expiresAt:
-          days === undefined
-            ? null
-            : new Date(this.now().getTime() + days * DAY_MS),
+        expiresAt: await this.expiry(this.db, ttlClass),
         videoId: owner.videoId,
         channelId: owner.channelId,
         createdAt: this.now(),
@@ -110,12 +109,80 @@ export class AssetService {
     return { assetId: id, uploadUrl };
   }
 
+  private async expiry(db: Db | Tx, ttlClass: TtlClass): Promise<Date | null> {
+    if (ttlClass === "keep") return null;
+    const [s] = await db.select({ ttl: settings.ttl }).from(settings);
+    const days = s?.ttl[ttlClass] ?? Number.parseInt(ttlClass, 10);
+    return new Date(this.now().getTime() + days * DAY_MS);
+  }
+
+  /**
+   * Gives a file another TTL class (V12-94). The bucket's rules delete by
+   * prefix, so its object is copied under the prefix of that class, and its age
+   * starts again there. The row points to the old object until the new one is
+   * checked, and one commit changes the row and queues the old object for
+   * deletion. The new key is queued for deletion before the copy: whatever
+   * stops this, the daily sweep removes a copy no row points to. The lock on
+   * that queued key keeps the sweep away while the copy is made.
+   * `then` runs in the commit that changes the row.
+   */
+  async reclass(
+    id: string,
+    ttlClass: TtlClass,
+    then: (tx: Tx) => Promise<void>,
+  ): Promise<void> {
+    const gone = () => new ConflictError("This film is not stored any more.");
+    const [row] = await this.db.select().from(asset).where(eq(asset.id, id));
+    if (!row) throw gone();
+    if (row.ttlClass === ttlClass) return;
+    const { objectKey: from, bytes } = row;
+    const to = `${PREFIX[ttlClass]}${from.split("/")[1]}/${id}/${randomUUID()}`;
+    await this.db.insert(objectDeletion).values({
+      objectKey: to,
+      finishAfter: new Date(this.now().getTime() + UNVERIFIED_GRACE_MS),
+    });
+    let old: string[];
+    try {
+      old = await this.db.transaction(async (tx) => {
+        const queued = eq(objectDeletion.objectKey, to);
+        await tx.select().from(objectDeletion).where(queued).for("update");
+        const signal = AbortSignal.timeout(COPY_TIMEOUT_MS);
+        if ((await this.store.size(from, signal)) === undefined) throw gone();
+        await this.store.copy(from, to, signal);
+        if ((await this.store.size(to, signal)) !== bytes)
+          throw new Error("the copy of the film is not complete");
+        const [moved] = await tx
+          .update(asset)
+          .set({
+            objectKey: to,
+            ttlClass,
+            expiresAt: await this.expiry(tx, ttlClass),
+          })
+          .where(and(eq(asset.id, id), eq(asset.objectKey, from)))
+          .returning({ id: asset.id });
+        // Deleted, expired or moved by somebody else in the meantime.
+        if (!moved)
+          throw new ConflictError("The film has just changed. Try again.");
+        await tx.delete(objectDeletion).where(queued);
+        await then(tx);
+        return queueDeletion(tx, [
+          { objectKey: from, createdAt: row.createdAt },
+        ]);
+      });
+    } catch (error) {
+      // Never blindly: a commit whose answer was lost has made it the film.
+      await this.removeQueued([to]).catch(() => undefined);
+      throw error;
+    }
+    await this.removeCommitted(old);
+  }
+
   async downloadUrl(
     id: string,
     download?: string,
   ): Promise<{ url: string; expiresAt: string }> {
     const [row] = await this.db.select().from(asset).where(eq(asset.id, id));
-    if (!row) throw new NotFoundError(`unknown asset ${id}`);
+    if (!row) throw new NotFoundError("This file is not stored any more.");
     const expiresAt = new Date(
       this.now().getTime() + PRESIGN_SECONDS * 1000,
     ).toISOString();
@@ -173,12 +240,15 @@ export class AssetService {
   }
 
   /** A failed or partial batch stays durable. DELETE is idempotent on a missing key. */
-  async removeCommitted(pending: string[]): Promise<void> {
+  async removeCommitted(
+    pending: string[],
+    db: Db | Tx = this.db,
+  ): Promise<void> {
     const keys = pending.filter(isAssetKey);
     if (!keys.length) return;
     try {
       await this.store.remove(keys);
-      await this.db
+      await db
         .delete(objectDeletion)
         .where(
           and(
@@ -189,6 +259,24 @@ export class AssetService {
     } catch {
       // Already committed. The daily sweep retries even after a restart.
     }
+  }
+
+  /**
+   * Removes those of these keys that still wait for it. A locked one is where a
+   * copy is being made (`reclass`); one not in the queue any more is in use.
+   */
+  private async removeQueued(keys: string[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const free = await tx
+        .select({ key: objectDeletion.objectKey })
+        .from(objectDeletion)
+        .where(inArray(objectDeletion.objectKey, keys))
+        .for("update", { skipLocked: true });
+      await this.removeCommitted(
+        free.map((r) => r.key),
+        tx,
+      );
+    });
   }
 
   /**
@@ -227,7 +315,7 @@ export class AssetService {
     });
     const pending = await this.db.select().from(objectDeletion);
     for (let i = 0; i < pending.length; i += 1000)
-      await this.removeCommitted(
+      await this.removeQueued(
         pending.slice(i, i + 1000).map((r) => r.objectKey),
       );
     return deleted;

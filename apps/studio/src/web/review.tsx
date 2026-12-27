@@ -28,6 +28,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { DeleteVideo } from "./delete-video.js";
+import { FilesGone, FilesSection } from "./storage-parts.js";
 import { ApiError, useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
@@ -360,6 +361,7 @@ function Review({ video }: { video: VideoDetail }) {
             </div>
           </header>
         )}
+        <FilesGone video={video} />
         {step ? (
           <Stage
             // A new step or version starts without the last one's edits.
@@ -412,6 +414,7 @@ function Review({ video }: { video: VideoDetail }) {
       {!phone && (
         <aside className="details" aria-label="Details">
           {read}
+          <FilesSection video={video} />
           {!sample && (
             <section>
               <DeleteVideo video={video} detail />
@@ -432,6 +435,7 @@ function Review({ video }: { video: VideoDetail }) {
               </section>
             )}
             {read}
+            <FilesSection video={video} />
             <section>
               <h3>This video</h3>
               <p>{video.title}</p>

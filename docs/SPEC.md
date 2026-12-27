@@ -123,7 +123,7 @@ carousels or long videos, other users.
 - **AI:** Claude Code and Codex on your Pro and Plus subscriptions. No API keys.
 - **Privacy:** every repo is public, so your voice, scripts and videos are never
   in Git. They live in a private Cloudflare R2 bucket (free up to 10 GB) and
-  expire after a set time (drafts 14 days, finals 60 days). The MP4 isn't stored
+  expire after a set time (drafts 14 days, finals 60 days, unless you keep one). The MP4 isn't stored
   twice: you download it next to the publish pack.
 - **No backups** on the platform today, so v1 lets you export a channel to one
   file.

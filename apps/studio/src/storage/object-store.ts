@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 import {
+  CopyObjectCommand,
   CreateBucketCommand,
   DeleteObjectsCommand,
   GetBucketLifecycleConfigurationCommand,
@@ -160,6 +161,22 @@ export class ObjectStore {
         Body: body,
         ContentType: "application/octet-stream",
         ContentLength: bytes,
+      }),
+      { abortSignal },
+    );
+  }
+
+  /** Copies an object inside the bucket: its bytes never pass through the Studio (TC-6). */
+  async copy(
+    from: string,
+    to: string,
+    abortSignal?: AbortSignal,
+  ): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.config.bucket,
+        CopySource: `${this.config.bucket}/${from.split("/").map(encodeURIComponent).join("/")}`,
+        Key: to,
       }),
       { abortSignal },
     );
