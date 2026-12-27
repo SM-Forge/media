@@ -7,7 +7,7 @@ import { runTool } from "../audio/tools.js";
 
 // V12-47: every text on screen can be read. The film reported its texts while
 // it was drawn; what is behind them is looked up in the film itself. The
-// limits come from five films the owner accepted (2026-12-26).
+// limits come from films the owner accepted (2026-12-26 and 2026-12-27).
 
 const TIMEOUT_MS = 5 * 60 * 1000;
 const FPS = 30;
@@ -21,10 +21,11 @@ const WHOLE = 0.85;
 /** The smallest text of the scenes is 36; on a phone this is about 10 points. */
 const SMALL_SIZE = 28;
 /** To read a text takes a moment, and some time for each word. */
-const readingMs = (words: number) => 300 + 100 * words;
-/** A text and a word of the captions share this part of the smaller one, for this long. */
+const readingMs = (words: number) => 300 + 90 * words;
+/** A text and a word of the captions share this part of the smaller one, for this long:
+ *  two samples. In the accepted films a text that only passes by is there for one. */
 const UNDER = 0.15;
-const UNDER_MS = 500;
+const UNDER_MS = 300;
 
 /** What is behind the texts is looked at twice a second, at half the size. */
 const LOOK_EVERY = 15;
@@ -47,6 +48,8 @@ interface Showing {
 const readable = (t: ShownText) => t.opacity >= SOLID && t.whole >= WHOLE;
 const msOf = (frame: number) => Math.round((frame * 1000) / FPS);
 const inSeconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+/** A letter alone is drawn on something, as on a key: nobody has to read it. */
+const isLetter = (text: string) => /^\p{L}$/u.test(text);
 const quoted = (text: string) =>
   `“${text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text}”`;
 
@@ -207,7 +210,7 @@ async function contrastFindings(
     { cwd, timeoutMs: TIMEOUT_MS },
   );
   const best = new Map<Showing, { at: Sampled; contrast: number }>();
-  const all = showings(samples);
+  const all = showings(samples).filter(({ text }) => !isLetter(text));
   const file = await open(join(cwd, raw), "r");
   try {
     const rgb = new Uint8Array(FRAME_BYTES);

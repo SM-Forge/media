@@ -80,6 +80,10 @@ describe("what the layout says", () => {
     expect(layoutFindings(film([1, 1.5, shown(six)], [2, 3]))).toEqual([
       { check: "text", atMs: 1_000, what: `“${six}” is gone after 0.5 s.` },
     ]);
+    // Four words can be read in that time.
+    expect(
+      layoutFindings(film([1, 1.5, shown("Two hundred years later")], [2, 3])),
+    ).toEqual([]);
     // Shown again later: each time counts.
     expect(
       layoutFindings(film([0, 3, shown(six)], [5, 5.5, shown(six)], [6, 7])),
@@ -122,12 +126,34 @@ describe("what the layout says", () => {
       },
     ]);
     // For a moment, or side by side, is fine.
-    expect(layoutFindings(film([0, 3, letter], [1, 1.3, word]))).toEqual([]);
+    expect(layoutFindings(film([0, 3, letter], [1, 1.1, word]))).toEqual([]);
     expect(
       layoutFindings(
         film([0, 3, letter], [1, 3, caption("partition", { x: 500 })]),
       ),
     ).toEqual([]);
+  });
+
+  test("a label that slides behind the captions on its way out (V12-78)", () => {
+    const word = caption("over and over", { x: 80, width: 500 });
+    const label = (y: number) => shown("squeezed", { y, width: 260 });
+    expect(
+      layoutFindings(
+        film(
+          [0, 3, word],
+          [0, 2, label(1_200)],
+          [2, 2.1, label(1_325)],
+          [2.1, 2.3, label(1_360)],
+          [2.3, 2.5, label(1_390)],
+        ),
+      ),
+    ).toEqual([
+      {
+        check: "text",
+        atMs: 2_167,
+        what: "“squeezed” is under the captions for 0.3 s.",
+      },
+    ]);
   });
 });
 
@@ -215,6 +241,8 @@ describe("the film", () => {
           [0, 0.9, pale],
           [0.4, 1.5, late],
           [0, 1.5, shown("Coming", { opacity: 0.7 })],
+          // A key of a drawn keyboard.
+          [0, 0.9, shown("T", { y: 300 })],
           [2, 3],
         ),
       ),

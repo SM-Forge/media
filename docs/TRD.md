@@ -852,10 +852,10 @@ text on the page with its box, its size, how much of it is visible, its colour
 and whether it is a caption, fine print (`data-source`, `data-fine-print`) or the
 scene's own. `remotionRender` hands the samples on (`onTexts`); one that fails is
 only a warning in the browser. `checks/texts.ts` finds a text under 28 px, gone
-sooner than 300 ms and 100 ms a word, less than 85 % visible, or under a caption
-for half a second; what is behind a text is read in the film at half its size
-(contrast under 2.5). Text that is being typed and numbers that count are not
-timed. The four checks together take 6 to 10 s on the Mac.
+sooner than 300 ms and 90 ms a word, less than 85 % visible, or under a caption
+for two samples (a third of a second); what is behind a text is read in the film
+at half its size (contrast under 2.5; not for a letter alone, as on a drawn key).
+Text that is being typed and numbers that count are not timed. The four checks together take 6 to 10 s on the Mac.
 
 Where a final's time goes (V12-42): the worker writes one log line per `final`,
 "final times": the downloads, each time the film was drawn (how busy the
