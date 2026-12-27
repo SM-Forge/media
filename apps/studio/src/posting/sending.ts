@@ -1048,6 +1048,8 @@ export class Sending {
 
   /** A film or a cover that waits for a worker. The address and the link are secrets. */
   async upload(): Promise<UploadClaim | undefined> {
+    // Development: nothing leads to those addresses.
+    if (this.o.platforms.receive) return undefined;
     const now = new Date(this.now());
     const id = randomUUID();
     const found = await this.o.db.transaction(async (tx) => {

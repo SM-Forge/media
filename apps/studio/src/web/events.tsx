@@ -62,6 +62,9 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   post_removed: "calendar",
   post_due: "calendar",
   post_published: "check",
+  post_asked: "help",
+  post_failed: "alert",
+  post_stuck: "warning",
   post_reminders_changed: "bell",
   sample_added: "package",
   sample_removed: "package",
@@ -223,7 +226,16 @@ export function sentence(e: StudioEvent): string {
       return `You took the post on ${on} off the calendar`;
     case "post_due":
       return `The post on ${on} is due`;
+    case "post_asked":
+      return data.why === "unsure"
+        ? `Is it online on ${on}? The Studio cannot tell`
+        : `The post on ${on} missed its hour. Post it anyway?`;
+    case "post_failed":
+      return `The post is not on ${on}: the Studio has stopped trying`;
+    case "post_stuck":
+      return `The Studio could not stop or change the post on ${on}`;
     case "post_published":
+      if (e.actor === "system") return `The post is online on ${on}`;
       return data.on
         ? `You posted it on ${on}`
         : `You said it is not on ${on} after all`;
@@ -257,6 +269,15 @@ export function EventLink({
   children: ReactNode;
 }) {
   const props = { className, onClick, children };
+  const [platform] = e.data.platforms ?? [];
+  if (e.videoId && platform && /^post_(asked|failed|stuck)$/.test(e.type))
+    return (
+      <Link
+        {...props}
+        to="/posts/$videoId/$platform"
+        params={{ videoId: e.videoId, platform }}
+      />
+    );
   if (e.type.startsWith("post_"))
     return (
       <Link
@@ -266,9 +287,7 @@ export function EventLink({
           e.videoId
             ? {
                 video: e.videoId,
-                ...(e.data.platforms?.[0] && {
-                  platform: e.data.platforms[0],
-                }),
+                ...(platform && { platform }),
               }
             : {}
         }

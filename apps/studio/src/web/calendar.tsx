@@ -51,7 +51,7 @@ import { REFRESH_MS, useNow } from "./live.js";
 import { usePhone } from "./phone.js";
 import { PhoneDays, PhonePlanSheet, PhoneReadyList } from "./phone-calendar.js";
 import { thumbnailOf } from "./thumbnail-video.js";
-import { StoppedNote, usePosting, type Posting } from "./posting.js";
+import { PostingNotes, usePosting, type Posting } from "./posting.js";
 import { PackGone, packOf, usePackUrls } from "./publish-pack.js";
 import { Sheet } from "./sheet.js";
 import { QueryState } from "./status.js";
@@ -118,7 +118,7 @@ const dragged = (e: DragEvent) =>
   };
 
 /** Every change of the calendar, with its message. */
-function usePlanning() {
+export function usePlanning() {
   const api = useApi();
   const { toast } = useUi();
   const queryClient = useQueryClient();
@@ -169,6 +169,15 @@ function usePlanning() {
         text: {
           next: `Planned for ${when}`,
           approve: "Your yes is noted",
+          now: "It goes out now",
+          retry: "A fresh copy goes out now",
+          look: posts.some(
+            (p) => platforms.includes(p.platform) && p.problem === "unsure",
+          )
+            ? "Still no clear answer"
+            : "The Studio looked",
+          not_there: "It goes out now",
+          taken_back: "Noted: it is not there any more",
           stop: "Stopped",
           resume: `Goes out after all: ${when}`,
         }[action],
@@ -391,7 +400,7 @@ function LinkField({
 }
 
 /** The files to post, and each platform's texts. */
-function useFiles(videoId: string) {
+export function useFiles(videoId: string) {
   const api = useApi();
   const video = useQuery({
     queryKey: ["video", videoId],
@@ -540,8 +549,12 @@ function PostPanel({
                 },
               },
             ),
-          tick: (platform, posted) =>
-            update.mutate({ videoId, platform, change: { posted } }),
+          tick: (platform, posted, link) =>
+            update.mutate({
+              videoId,
+              platform,
+              change: { posted, ...(link && { link }) },
+            }),
         }}
       />
       {otherTimes}
@@ -1249,7 +1262,7 @@ export function CalendarPage() {
       />
       {loaded && (
         <>
-          <StoppedNote posting={posting} />
+          <PostingNotes posting={posting} />
           {phone && dueBanner}
           <div className="toolbar">
             {!phone && (

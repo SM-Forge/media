@@ -3,12 +3,14 @@ import {
   AssetUrlResponse,
   AWAKE_UNTIL_HEADER,
   ClaimResponse,
+  UploadClaim,
   type ClaimedJob,
   type AssetCreateRequest,
   type CompleteRequest,
   type FailRequest,
   type JobProgress,
   type Lane,
+  type UploadNews,
   type WorkerInfo,
 } from "@media/schema";
 
@@ -160,6 +162,27 @@ export class StudioClient {
       { headers: { authorization: `Bearer ${this.token}` } },
     );
     return AssetUrlResponse.parse(await this.ok(response, "asset url")).url;
+  }
+
+  /**
+   * A file a platform waits for (ADR-M20); undefined when there is none, null
+   * for a Studio from before the uploads.
+   */
+  async claimUpload(
+    signal?: AbortSignal,
+  ): Promise<UploadClaim | null | undefined> {
+    const response = await this.post("/api/worker/uploads/claim", {}, signal);
+    if (response.status === 404) return null;
+    const body = await this.ok(response, "claim upload");
+    return body ? UploadClaim.parse(body) : undefined;
+  }
+
+  /** False: nobody wants it any more. */
+  async uploadNews(id: string, state: UploadNews["state"]): Promise<boolean> {
+    const response = await this.post(`/api/worker/uploads/${id}`, { state });
+    if (response.status === 409) return false;
+    await this.ok(response, "upload news");
+    return true;
   }
 
   async upload(

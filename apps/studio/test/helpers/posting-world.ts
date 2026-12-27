@@ -100,7 +100,10 @@ export async function postingWorld() {
     };
   };
 
-  const film = async (id: string, kind: "final" | "image" = "final") => {
+  const film = async (
+    id: string,
+    kind: "final" | "thumbnail_jpeg" = "final",
+  ) => {
     const [a] = await db
       .insert(asset)
       .values({
@@ -234,7 +237,7 @@ export async function postingWorld() {
     },
     /** The owner chose another thumbnail. */
     async draw() {
-      const jpegAssetId = await film(videoId, "image");
+      const jpegAssetId = await film(videoId, "thumbnail_jpeg");
       await db
         .update(step)
         .set({ output: { options: [{ jpegAssetId }], choice: { option: 0 } } })

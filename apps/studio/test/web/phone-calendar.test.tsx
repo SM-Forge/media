@@ -67,6 +67,8 @@ const postOf = (
   state: "hand",
   approvedAt: null,
   obstacle: null,
+  problem: null,
+  stuck: false,
 });
 
 function detail(id: string): VideoDetail {
@@ -138,7 +140,13 @@ function fixture(initial: CalendarPost[] = []) {
     ),
     channels: async () => [channel],
     settings: async () => DEFAULT_SETTINGS,
-    posting: async () => ({ stopped: false, channels: [] }),
+    posting: async () => ({
+      stopped: false,
+      channels: [],
+      stuck: [],
+      silent: null,
+      away: null,
+    }),
     video: async (id) => detail(id),
     assetUrl: async (_id, name) => `https://files.example/${name}`,
     calendar: async (): Promise<Calendar> => ({

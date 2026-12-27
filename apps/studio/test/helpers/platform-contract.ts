@@ -44,7 +44,7 @@ export function platformContract(
   );
   const item = (more: Partial<PostItem> = {}): PostItem => ({
     film: { url: "https://films.example/1.mp4", bytes: 1000 },
-    coverUrl: can.cover ? "https://films.example/1.jpg" : null,
+    coverUrl: can.cover === "link" ? "https://films.example/1.jpg" : null,
     texts,
     aiLabel: true,
     publishAt: null,
@@ -73,6 +73,7 @@ export function platformContract(
       expect(rig.part.platform).toBe(platform);
       expect(rig.part.can).toEqual(can);
       expect(rig.part.early !== null).toBe(can.early);
+      expect(rig.part.cover !== null).toBe(can.cover === "upload");
     });
 
     test("shows nothing before `publish`, then one post with its link", async () => {
@@ -197,6 +198,17 @@ export function platformContract(
       },
     );
 
+    test.runIf(can.cover === "upload")(
+      "gives an address for the cover of a video it has",
+      async () => {
+        const { ref } = await held();
+        const file = { bytes: 10, mime: "image/jpeg" };
+        expect(await rig.part.cover!(rig.who, ref, file)).toMatch(
+          /^https:\/\//,
+        );
+      },
+    );
+
     describe.runIf(can.early)("before its hour", () => {
       const early = () => rig.part.early!;
       const planned = () => held({ publishAt: new Date(rig.now() + 4 * HOUR) });
@@ -223,6 +235,26 @@ export function platformContract(
         expect(rig.online()).toBe(0);
         rig.wait(HOUR);
         expect(rig.online()).toBe(1);
+      });
+
+      // How the Studio does it: a video that got lost on the way has no hour.
+      test("one without an hour gets it later, and stays hidden until then", async () => {
+        const { started, ref, state } = await held();
+        expect(state).toBe("ready");
+        rig.wait(48 * HOUR);
+        expect(rig.online()).toBe(0);
+        const publishAt = new Date(rig.now() + HOUR);
+        await early().change(rig.who, ref, { publishAt, texts });
+        await early().change(rig.who, ref, { publishAt, texts });
+        expect(await rig.part.look(rig.who, started)).toMatchObject({
+          state: "scheduled",
+        });
+        rig.wait(HOUR);
+        expect(rig.online()).toBe(1);
+      });
+
+      test("the owner has a place to do it by hand", () => {
+        expect(early().manage("1")).toMatch(/^https:\/\//);
       });
 
       test("taken back, it never goes online", async () => {
