@@ -64,6 +64,10 @@ const WORDS: [string, string][] = [
     "Where a step stops and waits for you: approve it, change it, have it made again with a comment, or reject the video.",
   ],
   [
+    "Side by side",
+    "The storyboard and the voice are made at the same time, once the script is approved. Check them in any order: the preview starts when both are approved.",
+  ],
+  [
     "Manual and auto",
     "A step in manual stops at its gate. In auto it passes on its own. Each channel has its defaults, and each video can differ.",
   ],

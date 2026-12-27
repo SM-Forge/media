@@ -7,6 +7,7 @@ import {
 import type { CSSProperties } from "react";
 import { useAssetUrl } from "./assets.js";
 import { STEP_STATUS_LABELS } from "./labels.js";
+import { bothWait } from "./video-filter.js";
 
 // What a video looks like in a list: its picture, its steps and where it is.
 
@@ -31,6 +32,11 @@ export function videoState(v: VideoSummary): { tone: string; text: string } {
   if (v.status === "done") return { tone: "done", text: "Done" };
   if (v.status === "rejected") return { tone: "rejected", text: "Rejected" };
   if (!v.step) return { tone: "in_progress", text: "In progress" };
+  if (bothWait(v))
+    return {
+      tone: "waiting_owner",
+      text: "Storyboard and voice: waiting for you",
+    };
   const { kind, status, failure } = v.step;
   const at =
     status === "waiting_owner"

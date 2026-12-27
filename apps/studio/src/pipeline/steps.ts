@@ -2,8 +2,9 @@ import { effectiveMode } from "@media/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { channel, settings, step, video } from "../db/schema.js";
-import { stepsAfter, transition } from "../domain/index.js";
+import { stepsAfter, transition, usesTheSame } from "../domain/index.js";
 import { RejectedError } from "../errors.js";
+import { voiceInput } from "./inputs.js";
 
 /** A file that expires within this is not used again. */
 export const KEPT_FILES_LAST_MS = 24 * 60 * 60 * 1000;
@@ -81,6 +82,7 @@ export async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
       .limit(1)
       .for("update");
     if (!latest) continue;
+    if (await saysTheSame(tx, row, latest)) continue;
     const next = transition(latest.status, { type: "upstream_approved" });
     if (next.to !== latest.status)
       await tx
@@ -88,4 +90,39 @@ export async function markDownstreamStale(tx: Tx, row: StepRow): Promise<void> {
         .set({ status: next.to, stale: true, keepable: !!next.keepable })
         .where(eq(step.id, latest.id));
   }
+}
+
+/**
+ * FR-PL-6: a voice that is being spoken, or waits for the owner, is left alone
+ * by a new version of the script that changes nothing it says. One that was
+ * approved is compared when the video gets back to it.
+ */
+async function saysTheSame(
+  tx: Tx,
+  script: StepRow,
+  voice: StepRow,
+): Promise<boolean> {
+  if (
+    script.kind !== "script" ||
+    voice.kind !== "voice" ||
+    !["running", "paused_usage_limit", "waiting_owner"].includes(voice.status)
+  )
+    return false;
+  const [now] = await tx.select().from(step).where(eq(step.id, script.id));
+  const [v] = await tx.select().from(video).where(eq(video.id, script.videoId));
+  const [c] = await tx
+    .select()
+    .from(channel)
+    .where(eq(channel.id, v!.channelId));
+  // Not the row given: it may be older than the output just written.
+  if (now?.status !== "approved") return false;
+  return usesTheSame(
+    "voice",
+    voice.input,
+    voiceInput({
+      video: v!,
+      channel: c!,
+      approved: { script: { version: now.version, output: now.output } },
+    }),
+  );
 }

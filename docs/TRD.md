@@ -585,7 +585,10 @@ Every scene exports:
   or a presigned URL (NFR-5), so the event links to the step that shows them.
 - Notifications are the events of the kinds in PRD FR-NT-1, a post of the
   calendar that is due, and a STYLE.md that waits for the review or that failed
-  (in the Studio only, not on Telegram). An owner action on a step, on a
+  (in the Studio only, not on Telegram). When the storyboard or the voice
+  reaches its gate while the other waits, the other's notification is marked
+  read and the new event names it (`beside`); Telegram stays silent unless the
+  owner acted on the video since the first. An owner action on a step, on a
   STYLE.md or on a due post marks its notifications read.
 - **The calendar (V12-10, FR-CA-1 to FR-CA-3).** The Studio plans, reminds and
   keeps track; it never posts. A `post` that is out does not move until the
@@ -632,7 +635,8 @@ Every scene exports:
 
 - Revising an approved step is how a step gets a new approved version once
   later steps exist (FR-PL-6). The steps that need it, directly or not, go
-  stale; a job that runs for one of them is for nothing.
+  stale; a job that runs for one of them is for nothing. One exception: a new script leaves a voice that runs or
+  waits, and would be made from the same things, as it is.
 - **What each step needs and uses (ADR-M16, V12-54).** `STEP_NEEDS`
   (`packages/schema/src/step-order.ts`, as the pages show it too) and `STEP_USES`
   (`src/domain/uses.ts`):

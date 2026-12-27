@@ -103,7 +103,8 @@ for it where §6 says so; do not build for it.
 - **FR-PL-1** MUST: start a step once every step it needs is approved. The steps
   are `topic`, `research`, `script`, then `storyboard` and `voice`, which both
   need only the script, then `preview`, which needs both, `final` and
-  `publish_pack`.
+  `publish_pack`. The storyboard and the voice are made, and checked, side by
+  side, in either order.
 - **FR-PL-2** MUST: store each step's output as an immutable **version**.
   Regenerating a step creates a new version. Older versions are kept until
   their asset TTL expires (TRD §9).
@@ -125,7 +126,9 @@ for it where §6 says so; do not build for it.
 - **FR-PL-6** MUST: when a step gets a new approved version, redo only the later
   steps that use something that changed. The rest keeps its version, an edit by
   hand included. In auto mode they are redone on their own. A step that was never
-  approved, or that has a comment it has not read, is redone.
+  approved, or that has a comment it has not read, is redone, except a voice
+  being spoken or waiting for the owner when the new script changes nothing it
+  says: it is left as it is.
   A step that is retried or regenerated uses the channel's settings as they are
   then, and keeps what the owner asked for. Finished videos do not change.
 - **FR-PL-7** MUST: when the owner opens a gate in manual mode, show the
@@ -472,6 +475,10 @@ owner on 2026-12-25; V12-25 to V12-28).
   - a video is done
   - a job has failed (after retries, or at once when trying again cannot help)
   - the worker is paused on a usage limit, with the reset time
+
+  A video whose storyboard and voice both wait gets one message, not two: the
+  second gate is silent unless the owner acted on the video since the first.
+
 - Messages MUST contain no secrets. Include the video title and a link to the
   Studio.
 - **FR-NT-2** MUST (v1.2): a notification centre in the Studio with the events

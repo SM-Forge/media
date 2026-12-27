@@ -280,6 +280,8 @@ export const EventData = z.strictObject({
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
   platforms: z.array(Platform).optional(),
+  /** The other step that waits for the owner too, when this one reaches its gate. */
+  beside: StepKind.optional(),
   /** When a post is planned, or a video starts (FR-PL-12). */
   plannedAt: z.iso.datetime().optional(),
   /** The version of a named voice or of an avatar. */
