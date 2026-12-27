@@ -1,4 +1,5 @@
 import {
+  isStepOn,
   GateAction,
   StepKind,
   StepModeUpdate,
@@ -52,7 +53,7 @@ export function registerStepRoutes(
     opts,
     async (request) => {
       const { id } = request.params;
-      const kind = StepKind.safeParse(request.params.kind);
+      const kind = StepKind.refine(isStepOn).safeParse(request.params.kind);
       const body = StepModeUpdate.safeParse(request.body);
       if (!kind.success || !body.success)
         throw new RejectedError(

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { VideoSummary } from "./activity.js";
 import { StartAt, VideoCreate } from "./api.js";
+import { THUMBNAIL_STEP } from "./thumbnail-switch.js";
 import type { Mode, StepKind } from "./common.js";
 
 // A video that starts at a set hour (PRD FR-PL-12): it exists at once, its
@@ -33,6 +34,8 @@ export const SET_HOUR_MODES: Partial<Record<StepKind, Mode>> = {
   storyboard: "auto",
   voice: "auto",
   preview: "auto",
+  // The agent chooses; the owner can choose again before it is posted.
+  ...(THUMBNAIL_STEP && { thumbnail: "auto" as const }),
   final: "manual",
 };
 

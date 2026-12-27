@@ -585,7 +585,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
         topic: { type: "text", text: "pipeline order" },
       })
       .returning({ id: video.id });
-    const kinds = [
+    const kinds: StepKind[] = [
       "topic",
       "research",
       "script",
@@ -594,7 +594,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
       "preview",
       "final",
       "publish_pack",
-    ] as const;
+    ];
     for (const kind of kinds.slice(0, kinds.indexOf(last) + 1))
       await db().insert(step).values({
         videoId: v!.id,

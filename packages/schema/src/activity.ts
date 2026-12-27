@@ -93,6 +93,8 @@ export const WorkerInfo = z.object({
   drawsApart: z.literal(true).optional().catch(undefined),
   /** It checks and saves the silent film ahead of the final (V12-64). */
   drawsAhead: z.literal(true).optional().catch(undefined),
+  /** It makes thumbnails (V12-99); one from before would refuse the job. */
+  makesThumbnails: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 

@@ -1,4 +1,10 @@
-import { STEP_KINDS, type StepKind, type StepStatus } from "./common.js";
+import {
+  ALL_STEP_KINDS,
+  STEP_KINDS,
+  type StepKind,
+  type StepStatus,
+} from "./common.js";
+import { THUMBNAIL_STEP } from "./thumbnail-switch.js";
 
 /**
  * FR-PL-1: the steps that must be approved before each one starts. The
@@ -11,8 +17,10 @@ export const STEP_NEEDS: Readonly<Record<StepKind, readonly StepKind[]>> = {
   storyboard: ["script"],
   voice: ["script"],
   preview: ["storyboard", "voice"],
+  // Beside the preview; only the pack waits for it (V12-99).
+  thumbnail: ["storyboard"],
   final: ["preview"],
-  publish_pack: ["final"],
+  publish_pack: THUMBNAIL_STEP ? ["thumbnail", "final"] : ["final"],
 };
 
 /**
@@ -29,9 +37,9 @@ const follows = (kind: StepKind, earlier: StepKind): boolean =>
 export const stepsBefore = (kind: StepKind): StepKind[] =>
   STEP_KINDS.filter((k) => follows(kind, k));
 
-/** Every step that needs `kind`, directly or through another one: what a new version of it may change (FR-PL-6). */
+/** Every step that needs `kind`, directly or through another one: what a new version of it may change (FR-PL-6). Also one that is off, so it is not taken for fresh later. */
 export const stepsAfter = (kind: StepKind): StepKind[] =>
-  STEP_KINDS.filter((k) => follows(k, kind));
+  ALL_STEP_KINDS.filter((k) => follows(k, kind));
 
 interface AnyStep {
   kind: StepKind;
@@ -39,7 +47,7 @@ interface AnyStep {
   status: StepStatus;
 }
 
-/** The latest version of each step, in pipeline order. `steps` holds every version, in any order. */
+/** The latest version of each step of the pipeline, in its order. `steps` holds every version, in any order. */
 export function latestSteps<T extends AnyStep>(steps: readonly T[]): T[] {
   const latest = new Map<StepKind, T>();
   for (const s of steps) {

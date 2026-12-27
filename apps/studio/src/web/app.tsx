@@ -1,4 +1,4 @@
-import { LibraryItemKind, StepKind } from "@media/schema";
+import { LibraryItemKind, STEP_KINDS, type StepKind } from "@media/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Link,
@@ -134,7 +134,7 @@ const videoRoute = createRoute({
   validateSearch: (
     search: Record<string, unknown>,
   ): { step?: StepKind; v?: number } => {
-    const step = StepKind.safeParse(search.step).data;
+    const step = STEP_KINDS.find((kind) => kind === search.step);
     const v = Number(search.v);
     if (!step) return {};
     return Number.isInteger(v) && v > 0 ? { step, v } : { step };
