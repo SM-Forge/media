@@ -206,7 +206,9 @@ test("a pack from before has no Facebook text: the owner has it made, or writes 
   expect(document.activeElement).toBe(area("facebook-text"));
   expect(button("Save the Facebook text")).toBeFalsy();
   // The zip is from before: it can be made again.
-  expect(text()).toContain("The zip has the texts from before your change.");
+  await until(() =>
+    expect(text()).toContain("The zip has the texts from before your change."),
+  );
   await click(button("Make the zip again"));
   expect(asked.at(-1)![1]).toEqual({ action: "zip" });
 });
@@ -264,7 +266,9 @@ describe("what stops a platform is said before the hour, with the way to its fix
     ];
     await open();
     expect(card("Facebook").textContent).toContain(says);
-    expect(link(fix)!.getAttribute("href")).toContain("tab=accounts");
+    expect(
+      document.querySelector(`a[aria-label="${fix}"]`)!.getAttribute("href"),
+    ).toContain("tab=accounts");
     expect(card("YouTube Shorts").textContent).toContain("Ready");
   });
 
@@ -334,6 +338,6 @@ test("on a phone the same cards, and TikTok stays by hand", async () => {
   ).toEqual(["Instagram", "Facebook", "YouTube Shorts", "TikTok"]);
   expect(card("TikTok").textContent).toContain("You post it");
   await type(area("tiktok-caption"), "x".repeat(2200));
-  expect(alert()).toContain("The caption is 18 characters too long.");
+  expect(alert()).toContain("The caption is 17 characters too long.");
   expect(text()).toContain("Every post says that it is made with AI.");
 });

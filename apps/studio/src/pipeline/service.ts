@@ -320,9 +320,8 @@ export class PipelineService {
   async texts(stepId: string, action: PackTextsAction): Promise<string> {
     return this.db.transaction(async (tx) => {
       const { row, newest } = await this.known(tx, stepId, textsOnly);
-      const { data: pack } = PublishPackOutput.safeParse(row.output);
-      if (row.kind !== "publish_pack" || !pack)
-        throw new RejectedError("this step has no texts for the platforms");
+      if (row.kind !== "publish_pack")
+        throw new RejectedError(`the ${row.kind} step has no texts to post`);
       // After one that failed, the owner can still go on with the last good one.
       if (newest.id !== row.id && newest.status !== "failed")
         isLatest(row, newest);
@@ -330,6 +329,8 @@ export class PipelineService {
         throw new ConflictError(
           `the publish pack is ${row.status.replaceAll("_", " ")}`,
         );
+      const { data: pack } = PublishPackOutput.safeParse(row.output);
+      if (!pack) throw new RejectedError("this pack cannot be read");
       const { videoId } = row;
       const next = { ...row, version: newest.version + 1 };
       if (action.action === "save") {

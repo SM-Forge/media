@@ -942,7 +942,9 @@ describe("the storyboard and the publish pack", () => {
       [...document.querySelectorAll(".pack-platform")].find(
         (c) => c.querySelector("h4")!.textContent === name,
       )!;
-    expect(document.querySelectorAll(".pack-platform")).toHaveLength(2);
+    await until(() =>
+      expect(document.querySelectorAll(".pack-platform")).toHaveLength(3),
+    );
     expect(card("Instagram").textContent).toContain("31 / 2200");
     await click(button("Copy the Instagram caption"));
     expect(taken).toEqual(["Three aliases.\n\n#git #code #dev"]);

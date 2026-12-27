@@ -1065,7 +1065,7 @@ describe("a finished video that is not posted yet", () => {
       });
       expect((await texts(id, write)).statusCode).toBe(409);
       // Not for a worker from before covers; an agent's limit holds it too.
-      expect(await claim({ ...NOW, takesCover: false })).toBeUndefined();
+      expect(await claim({ ...NOW, takesCover: undefined })).toBeUndefined();
       // Stopped and tried again, it is still the same task, posted or not.
       await pipeline.cancel((await latest(id, "publish_pack")).id);
       await pipeline.retry((await latest(id, "publish_pack")).id);

@@ -6,7 +6,6 @@ import {
   PostingPlatform,
   postTexts,
   PublishPackOutput,
-  FinalOutput,
   type CalendarPost,
   type ChannelAccounts,
   type Obstacle,
@@ -42,8 +41,8 @@ type Fields = Record<string, string>;
  * step, and the page of a version starts anew: the others' words must not go.
  */
 const drafts = new Map<string, Fields>();
-/** The card whose text was just saved: the cursor goes back to it. */
-let saved: string | undefined;
+/** The card the cursor goes to once it is there; after a save, that of the next version. */
+let next: { card: string; after?: string } | undefined;
 
 /** The newest version, or the last good one below versions that failed. */
 function isOpen(video: VideoDetail, step: Step): boolean {
@@ -59,14 +58,17 @@ function isOpen(video: VideoDetail, step: Step): boolean {
   );
 }
 
-function useTexts(video: VideoDetail, step: Step) {
+function useTexts(video: VideoDetail, step: Step, onSaved?: () => void) {
   const api = useApi();
   const queryClient = useQueryClient();
   const sample = useIsSample(video.channelId);
   const change = useMutation({
     mutationFn: (action: PackTextsAction) => api.packTexts(step.id, action),
-    onSuccess: (updated) =>
-      queryClient.setQueryData(["video", video.id], updated),
+    // Here and not at the click: the card is gone once the new version shows.
+    onSuccess: (updated, action) => {
+      if (action.action === "save") onSaved?.();
+      queryClient.setQueryData(["video", video.id], updated);
+    },
   });
   return { change, open: !sample && isOpen(video, step) };
 }
@@ -217,15 +219,17 @@ function PlatformCard({
   account: Account | undefined;
   post: CalendarPost | undefined;
 }) {
-  const { change, open } = useTexts(video, step);
+  const { change, open } = useTexts(video, step, () => {
+    next = { card: key, after: step.id };
+    type(undefined);
+  });
   const card = useRef<HTMLElement>(null);
   const key = `${video.id}/${platform}`;
   const [draft, setDraft] = useState(() => drafts.get(key));
-  const type = (next: Fields | undefined) => {
-    if (next) drafts.set(key, next);
+  const type = (words: Fields | undefined) => {
+    if (words) drafts.set(key, words);
     else drafts.delete(key);
-    setDraft(next);
-    if (change.error) change.reset();
+    setDraft(words);
   };
   const field = (name: string) =>
     card.current?.querySelector<HTMLTextAreaElement>(
@@ -233,8 +237,8 @@ function PlatformCard({
     );
   const firstField = Object.keys(POST_LIMITS[platform])[0]!;
   useEffect(() => {
-    if (saved !== key) return;
-    saved = undefined;
+    if (next?.card !== key || next.after === step.id) return;
+    next = undefined;
     field(firstField)?.focus();
   });
 
@@ -282,20 +286,15 @@ function PlatformCard({
         Object.keys(POST_LIMITS[platform]).map((f) => [f, ""]),
       ),
     );
-    saved = key;
+    next = { card: key };
   };
   const save = () => {
     const first = wrong ?? empty;
     if (first) return field(first.field)?.focus();
-    change.mutate(
-      { action: "save", posts: { [platform]: draft } as Partial<Posts> },
-      {
-        onSuccess: () => {
-          saved = key;
-          type(undefined);
-        },
-      },
-    );
+    change.mutate({
+      action: "save",
+      posts: { [platform]: draft } as Partial<Posts>,
+    });
   };
 
   const fix = (o: Obstacle): ReactNode => {
@@ -437,7 +436,9 @@ function filmOf(video: VideoDetail): number | null {
   const film = latestSteps(
     video.steps.filter((s) => s.kind === "final" && s.output !== null),
   )[0];
-  return FinalOutput.safeParse(film?.output).data?.durationMs ?? null;
+  // Not `FinalOutput`: it refuses a film as long as the one to warn about.
+  const ms = (film?.output as { durationMs?: unknown } | null)?.durationMs;
+  return typeof ms === "number" ? ms : null;
 }
 
 export function PlatformTexts({
