@@ -76,7 +76,13 @@ export function storyboardHandler(runners: Runners, tools?: DrawingTools) {
       "storyboard",
     );
     const { avatar, presenter } = input;
-    const catalogue = catalogueForAgent(undefined, { avatar, presenter });
+    const catalogue = catalogueForAgent(undefined, {
+      avatar,
+      presenter,
+    }).filter(
+      // V12-29: a scene the channel does not want is not offered.
+      (c) => input.mostDrawings !== 0 || !isDrawing(c.scene),
+    );
     if (tools && input.visuals.length > 0) ctx.report({ phase: "collecting" });
     const pictures = tools ? await visualPictures(input, tools, ctx) : [];
     const prompt = withLastFailure(

@@ -2,6 +2,7 @@
 // and the database cannot drift apart. Change a table here, then run
 // `npm run db:generate -w @media/studio` and commit the new migration.
 import {
+  MAX_DRAWINGS,
   AssetKind,
   Language,
   LibraryItemKind,
@@ -165,6 +166,9 @@ export const channel = pgTable("channel", {
     .notNull()
     .default([]),
   topicBrief: text("topic_brief").notNull().default(""),
+  drawingsPerVideo: integer("drawings_per_video")
+    .notNull()
+    .default(MAX_DRAWINGS),
   /** Of the sample workspace (FR-UI-7): no job ever starts for it. */
   sample: boolean("sample").notNull().default(false),
   archivedAt: timestamp("archived_at", { withTimezone: true }),

@@ -325,6 +325,7 @@ describe("the page of a channel (FR-CH-1)", () => {
     await click(option("Mode of Voice", "Auto"));
     await click(option("Mode of Voice", "Manual"));
     await type(field<HTMLSelectElement>("agentOrder"), "Codex only");
+    await type(field<HTMLSelectElement>("drawingsPerVideo"), "1");
 
     await tab("Topic sources");
     await click(button("YouTube"));
@@ -362,6 +363,7 @@ describe("the page of a channel (FR-CH-1)", () => {
       styleMd: "# STYLE.md\n",
       defaultModes: { script: "auto" },
       agentOrder: ["codex-cli"],
+      drawingsPerVideo: 1,
       topicSources: [
         { type: "youtube_search", query: "rust" },
         { type: "github_trending", language: null },

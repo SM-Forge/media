@@ -109,6 +109,7 @@ export function storyboardInput({
     facts: factsOf(approved).map((f) => f.claim),
     sources: [...new Set(factsOf(approved).map((f) => f.source))],
     brandKit: channel.brandKit,
+    mostDrawings: channel.drawingsPerVideo,
   };
 }
 

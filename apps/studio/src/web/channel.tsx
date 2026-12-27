@@ -22,6 +22,7 @@ import {
 import { describeLook, Problems } from "./channel-form.js";
 import {
   AgentFields,
+  DrawingFields,
   AvatarSwitch,
   BasicsFields,
   BrandPreview,
@@ -427,6 +428,7 @@ function TabBody({
         </Card>
         <Card title="Agents">
           <AgentFields {...part} />
+          <DrawingFields {...part} />
         </Card>
       </div>
     );

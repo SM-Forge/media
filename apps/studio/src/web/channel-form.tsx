@@ -1,5 +1,6 @@
 import {
   generateLook,
+  MAX_DRAWINGS,
   NEW_INK,
   type AvatarLook,
   type BrandKit,
@@ -40,6 +41,7 @@ export const NEW_CHANNEL: ChannelInput = {
   defaultModes: {},
   topicSources: [],
   topicBrief: "",
+  drawingsPerVideo: MAX_DRAWINGS,
 };
 
 /** Shows what the Studio rejected, field by field. */

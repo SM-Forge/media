@@ -1,0 +1,1 @@
+ALTER TABLE "channel" ADD COLUMN "drawings_per_video" integer DEFAULT 2 NOT NULL;

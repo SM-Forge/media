@@ -599,6 +599,34 @@ export function AgentFields({ draft, set }: PartProps) {
   );
 }
 
+const DRAWINGS = ["None", "One at most", "Two at most"];
+/** FR-SB-6 (V12-29): what a video may cost in drawings. */
+export function DrawingFields({ draft, set }: PartProps) {
+  return (
+    <>
+      <Field label="Drawings per video">
+        <select
+          name="drawingsPerVideo"
+          value={draft.drawingsPerVideo}
+          onChange={(e) => set({ drawingsPerVideo: Number(e.target.value) })}
+        >
+          {DRAWINGS.map((label, n) => (
+            <option key={label} value={n}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <p className="hint">
+        An agent draws what no picture and no scene can show. Drawings take the
+        most of your usage limits, up to half of what a video uses. With fewer,
+        a video is made faster and more of them fit in a day. It counts from the
+        next storyboard on; finished ones stay as they are.
+      </p>
+    </>
+  );
+}
+
 const NEW_SOURCES: Record<TopicSource["type"], TopicSource> = {
   hacker_news: { type: "hacker_news" },
   github_trending: { type: "github_trending", language: null },
