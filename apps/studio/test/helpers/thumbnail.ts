@@ -1,4 +1,11 @@
-import type { ThumbnailIdea, ThumbnailOutput } from "@media/schema";
+import type { ThumbnailIdea, ThumbnailOutput, WorkerInfo } from "@media/schema";
+
+/** A worker that takes every job there is. */
+export const NEW_WORKER: WorkerInfo = {
+  runtime: "macos-gpu",
+  makesThumbnails: true,
+  takesCover: true,
+};
 
 /** An idea that names nothing of its video, unless `over` does. */
 export const thumbnailIdea = (

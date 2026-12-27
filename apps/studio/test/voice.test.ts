@@ -27,6 +27,7 @@ import { JobService } from "../src/jobs/service.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { VoiceService } from "../src/voices/service.js";
+import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
@@ -87,16 +88,23 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
+/** The job of another step, kept for its turn: the thumbnail is made beside the preview. */
+const aside = new Map<string, StepClaimedJob>();
 async function claimFor(stepId: string): Promise<StepClaimedJob> {
+  const kept = aside.get(stepId);
+  if (kept) return kept;
   for (let i = 0; i < 40; i += 1) {
     const r = await app.inject({
       method: "POST",
       url: "/api/worker/jobs/claim",
       headers: auth,
+      payload: { worker: NEW_WORKER },
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
-    if ("stepId" in job && job.stepId === stepId) return job;
+    if (!("stepId" in job)) continue;
+    if (job.stepId === stepId) return job;
+    aside.set(job.stepId, job);
   }
   throw new Error(`no job for step ${stepId}`);
 }
@@ -355,7 +363,21 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
     );
     expect((await approve(final.id)).statusCode).toBe(200);
 
-    // FR-PP-1: the approved final starts the publish pack.
+    // V12-99: the pack waits for the thumbnail too, which is its cover.
+    expect(latest(await detail(id), "publish_pack")).toBeUndefined();
+    const thumbnail = latest(await detail(id), "thumbnail");
+    const drawing = await claimFor(thumbnail.id);
+    const [png, jpeg] = [
+      await upload(drawing, "thumbnail", "image/png"),
+      await upload(drawing, "thumbnail_jpeg", "image/jpeg"),
+    ];
+    const options = thumbnailOutput(png, jpeg);
+    expect((await complete(drawing, options, [png, jpeg])).statusCode).toBe(
+      200,
+    );
+    expect((await approve(thumbnail.id)).statusCode).toBe(200);
+
+    // FR-PP-1: both approved start the publish pack.
     const pack = latest(await detail(id), "publish_pack");
     expect(pack.status).toBe("running");
     expect(pack.input).toEqual({
@@ -370,6 +392,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       zone: { top: 260, bottom: 420, left: 120, right: 195 },
       comment: null,
       credits: [],
+      cover: { pngAssetId: png, jpegAssetId: jpeg },
     });
     const packJob = await claimFor(pack.id);
     const cover = await upload(packJob, "publish_pack", "image/png");

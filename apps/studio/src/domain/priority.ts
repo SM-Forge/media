@@ -19,7 +19,7 @@ export function jobPriority(kind: JobKind): number {
   // It finishes a storyboard: before a new one, after what is further on. In
   // whole numbers that is the rank of the voice, which has its own lane.
   if (kind === "drawing") return jobPriority("voice");
-  // Made beside it.
-  if (kind === "thumbnail") return jobPriority("preview");
+  // Made beside the preview, which goes first: the film waits for that one.
+  if (kind === "thumbnail") return jobPriority("voice");
   return FIRST_STEP + STEP_KINDS.indexOf(kind);
 }

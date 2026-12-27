@@ -361,7 +361,7 @@ function playable(media: HTMLMediaElement, more: object = {}) {
 }
 
 describe("the steps", () => {
-  test("are 8 icons that say their state and open the step", async () => {
+  test("are 9 icons that say their state and open the step", async () => {
     at("script");
     await open();
     expect(heading()).toBe("Git aliases");
@@ -373,6 +373,7 @@ describe("the steps", () => {
       "Storyboard: Not started",
       "Voice: Not started",
       "Preview: Not started",
+      "Thumbnail: Not started",
       "Final render: Not started",
       "Publish pack: Not started",
     ]);

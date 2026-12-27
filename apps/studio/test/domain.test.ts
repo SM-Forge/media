@@ -97,7 +97,6 @@ describe("pipeline order (FR-PL-1)", () => {
     expect(stepsBefore("voice")).toEqual(["topic", "research", "script"]);
     expect(stepsBefore("publish_pack")).toEqual(STEP_KINDS.slice(0, -1));
     // A new storyboard does not touch the voice, nor a new voice the storyboard.
-    // The thumbnail is off, but one that is there goes stale (V12-99).
     expect(stepsAfter("storyboard")).toEqual([
       "preview",
       "thumbnail",
@@ -178,6 +177,7 @@ describe("pipeline order (FR-PL-1)", () => {
       "storyboard",
       "voice",
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ] satisfies StepKind[]);
@@ -199,10 +199,14 @@ describe("the queue's order (TRD §7): finish a video before starting the next",
       order
         .slice(3, -1)
         .filter((kind) => !["drawing", "thumbnail"].includes(kind)),
-    ).toEqual(STEP_KINDS.filter((kind) => hasJob(kind)).toReversed());
+    ).toEqual(
+      STEP_KINDS.filter((k) => hasJob(k) && k !== "thumbnail").toReversed(),
+    );
   });
-  test("a thumbnail has the place of the preview it is made beside (V12-99)", () => {
-    expect(jobPriority("thumbnail")).toBe(jobPriority("preview"));
+  test("a thumbnail goes after the preview it is made beside, before a new storyboard (V12-99)", () => {
+    const rank = jobPriority("thumbnail");
+    expect(rank).toBeLessThan(jobPriority("preview"));
+    expect(rank).toBeGreaterThan(jobPriority("storyboard"));
   });
   test("a drawing finishes a storyboard: before a new one, after what is further on (V12-62)", () => {
     const rank = jobPriority("drawing");

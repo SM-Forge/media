@@ -38,6 +38,7 @@ import { freshDatabase } from "../helpers/db.js";
 import { forgetJobs } from "../helpers/jobs.js";
 import { placedSound, soundChoice } from "../helpers/sounds.js";
 import { freshStore } from "../helpers/storage.js";
+import { NEW_WORKER, thumbnailOutput } from "../helpers/thumbnail.js";
 import {
   alert,
   button,
@@ -149,6 +150,7 @@ async function work(
         method: "POST",
         url: "/api/worker/jobs/claim",
         headers: auth,
+        payload: { worker: NEW_WORKER },
       });
       if (r.statusCode !== 200) continue;
       const claimed = ClaimedJob.parse(r.json().job);
@@ -394,6 +396,7 @@ test("the steps, the output and the details are side by side, from the videos li
       "Storyboard/Not started/Manual",
       "Voice/Not started/Manual",
       "Preview/Not started/Manual",
+      "Thumbnail/Not started/Manual",
       "Final render/Not started/Manual",
       "Publish pack/Not started/Manual",
     ]),
@@ -1153,6 +1156,16 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   await click(button("Cancel"));
   await click(button("Revise the storyboard"));
   await until(() => expect(stage()).toContain("Storyboardv1Approved"));
+
+  // The pack waits for the thumbnail too (V12-99).
+  await work((await latest(id, "thumbnail")).id, null, async (job) => {
+    const file = (kind: string, mime: string) =>
+      upload(job, kind, mime, Buffer.from(kind));
+    const png = await file("thumbnail", "image/png");
+    const jpeg = await file("thumbnail_jpeg", "image/jpeg");
+    return { output: thumbnailOutput(png, jpeg), assetIds: [png, jpeg] };
+  });
+  await approve(id, "thumbnail");
 
   // Approving the preview starts the final render; its gate plays the MP4.
   await approve(id, "preview");

@@ -9,9 +9,9 @@ import {
   VideoList,
   type StepKind,
 } from "@media/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { recordEvent } from "../src/activity/events.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { asset, channel, post, step, video } from "../src/db/schema.js";
@@ -29,6 +29,10 @@ import { forgetJobs } from "./helpers/jobs.js";
 // this one must work. The database has then what that release wrote: its enum
 // values, steps, jobs, events and files. This one reads them and sets them aside.
 
+vi.mock("../../../packages/schema/src/thumbnail-switch.js", () => ({
+  THUMBNAIL_STEP: false,
+}));
+
 const auth = { authorization: "Bearer thumbnail-token" };
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
 let queue: JobQueue;
@@ -41,11 +45,6 @@ const db = () => fresh.database.db;
 beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
-  await db().execute(
-    sql`alter type step_kind add value 'thumbnail' before 'final'`,
-  );
-  for (const kind of ["thumbnail", "thumbnail_jpeg"])
-    await db().execute(sql.raw(`alter type asset_kind add value '${kind}'`));
   queue = new JobQueue(fresh.url);
   jobs = new JobService(db(), queue);
   await jobs.start();

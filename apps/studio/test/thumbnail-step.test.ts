@@ -24,7 +24,6 @@ import {
   describe,
   expect,
   test,
-  vi,
 } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
 import {
@@ -50,11 +49,8 @@ import { channelInput } from "./helpers/fixtures.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { thumbnailIdea, thumbnailOutput } from "./helpers/thumbnail.js";
 
-// V12-99 (FR-PL-1, FR-PL-3, FR-PL-6): the thumbnail step, switched on. The
+// V12-99 (FR-PL-1, FR-PL-3, FR-PL-6): the thumbnail step, played whole. The
 // worker is played with the recorded outputs of the real jobs.
-vi.mock("../../../packages/schema/src/thumbnail-switch.js", () => ({
-  THUMBNAIL_STEP: true,
-}));
 
 const fixture = (path: string) =>
   JSON.parse(
@@ -83,13 +79,6 @@ const db = () => fresh.database.db;
 beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
-  await db().execute(
-    sql`alter type step_kind add value if not exists 'thumbnail' before 'final'`,
-  );
-  for (const kind of ["thumbnail", "thumbnail_jpeg"])
-    await db().execute(
-      sql.raw(`alter type asset_kind add value if not exists '${kind}'`),
-    );
   queue = new JobQueue(fresh.url);
   const store = {
     size: async () => 10,

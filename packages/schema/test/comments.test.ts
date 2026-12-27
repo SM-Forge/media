@@ -224,6 +224,7 @@ test("only a step an agent makes has someone to read what the owner asks for (FR
     "script",
     "storyboard",
     "preview",
+    "thumbnail",
     "publish_pack",
   ]);
 });

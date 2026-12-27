@@ -592,6 +592,7 @@ describe("advancing the video (FR-PL-1, FR-PL-6)", () => {
       "storyboard",
       "voice",
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ];

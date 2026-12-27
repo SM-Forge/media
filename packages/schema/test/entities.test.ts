@@ -42,6 +42,7 @@ describe("vocabulary", () => {
       "storyboard",
       "voice",
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ]);

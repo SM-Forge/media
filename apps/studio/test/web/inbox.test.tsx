@@ -233,7 +233,7 @@ describe("the Inbox (FR-UI-3)", () => {
     expect(card("Being made")).not.toContain("%");
     expect(document.querySelector("progress")).toBeNull();
     expect(card("Being made")).not.toContain("not connected");
-    expect(labelled("Research: step 2 of 8")).toBeTruthy();
+    expect(labelled("Research: step 2 of 9")).toBeTruthy();
     // Nothing waits: the page shows who is at work instead.
     expect(heading()).toBe("Nothing needs you");
     await until(() => expect(numbers()).toEqual(["1 being made"]));

@@ -39,6 +39,7 @@ import { StandstillLog } from "../src/pipeline/standstill.js";
 import type { Tx } from "../src/pipeline/steps.js";
 import type { AssetService } from "../src/storage/assets.js";
 import { VideoService } from "../src/videos/service.js";
+import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { placedSound } from "./helpers/sounds.js";
@@ -226,7 +227,11 @@ const statesOf = async (stepId: string) =>
   (await jobsOf(stepId)).map((j) => j.state);
 
 async function claim(): Promise<StepClaimedJob> {
-  const job = await studio.jobs.claim({ waitMs: 8_000, pollMs: 50 });
+  const job = await studio.jobs.claim({
+    waitMs: 8_000,
+    pollMs: 50,
+    worker: NEW_WORKER,
+  });
   expect(job).toBeDefined();
   return job as StepClaimedJob;
 }
@@ -263,6 +268,8 @@ function resultFor(kind: ClaimedJob["kind"]) {
         output: { storyboardStepVersion: 1, voiceStepVersion: 1 },
         assetIds: [],
       };
+    case "thumbnail":
+      return { output: thumbnailOutput(a, b), assetIds: [a, b] };
     case "final":
       return {
         output: {
@@ -328,9 +335,16 @@ describe("a Studio that stops loses nothing and makes nothing twice", () => {
       "voice",
       "storyboard",
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ] as const;
+    /** What runs beside it. */
+    const beside: Partial<Record<StepKind, StepKind>> = {
+      voice: "storyboard",
+      preview: "thumbnail",
+      thumbnail: "final",
+    };
     const made = new Set<StepKind>(["topic"]);
     const now = (...running: StepKind[]) =>
       STEP_KINDS.flatMap((kind) =>
@@ -350,15 +364,16 @@ describe("a Studio that stops loses nothing and makes nothing twice", () => {
       }
     };
     for (const [i, kind] of kinds.entries()) {
-      // The last step sends no job.
-      const seam = seams[kind === "publish_pack" ? 3 : i % seams.length]!;
+      // The last step sends no job, nor does the thumbnail before the final.
+      const last = kind === "publish_pack" || kind === "thumbnail";
+      const seam = seams[last ? 3 : i % seams.length]!;
       const job = await claimOf(kind);
       expect(job).toMatchObject({ kind, stepVersion: 1, attempt: 1 });
       await interrupted(seam, () => complete(job));
 
       // All of it is undone: the step runs, with its job, and no next step.
       expect(await steps(videoId)).toEqual(
-        kind === "voice" ? now(kind, "storyboard") : now(kind),
+        now(kind, ...(beside[kind] ? [beside[kind]] : [])),
       );
       expect(await statesOf(job.stepId)).toEqual(["active"]);
       expect(await studio.pipeline.repair()).toEqual([]);

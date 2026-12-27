@@ -226,6 +226,7 @@ The owner's side of the same facts:
 | `POST /api/steps/:id/comments`                     | A comment at a time of a preview or a final (FR-PL-9): `{atMs, text, context}`; `context` is the scene and the words the player had there. Answers with the video, as do the next two                    |
 | `PATCH /api/comments/:id`                          | `{text?, resolved?}`                                                                                                                                                                                     |
 | `DELETE /api/comments/:id`                         | Deletes it                                                                                                                                                                                               |
+| `POST /api/steps/:id/thumbnail`                    | What the owner asks of a thumbnail (`ThumbnailAction`): `choose`, `words`, `others`, `title_card` (§6)                                                                                                   |
 | `POST /api/steps/:id/cancel`                       | Stops the step's job (§6)                                                                                                                                                                                |
 | `POST /api/scans/:id/cancel`                       | Stops a trend scan; a new one can start at once                                                                                                                                                          |
 | `POST /api/topics/:id/restore`                     | Takes a dismissal back: the topic waits for the owner again. `409` once a video was made from it                                                                                                         |
@@ -617,10 +618,11 @@ Every scene exports:
   or a presigned URL (NFR-5), so the event links to the step that shows them.
 - Notifications are the events of the kinds in PRD FR-NT-1, a post of the
   calendar that is due, and a STYLE.md that waits for the review or that failed
-  (in the Studio only, not on Telegram). When the storyboard or the voice
-  reaches its gate while the other waits, the other's notification is marked
-  read and the new event names it (`beside`); Telegram stays silent unless the
-  owner acted on the video since the first. An owner action on a step, on a
+  (in the Studio only, not on Telegram). Two steps
+  are made side by side: the storyboard and the voice, then the preview and the
+  thumbnail. When one reaches its gate while the other waits, the other's
+  notification is marked read and the new event names it (`beside`); Telegram stays
+  silent unless the owner acted on the video since the first. An owner action on a step, on a
   STYLE.md or on a due post marks its notifications read.
 - **The calendar (V12-10, FR-CA-1 to FR-CA-3).** For the posts by hand (`state`
   `hand`) the Studio plans, reminds and keeps track. A `post` that is out does not move until the
@@ -691,14 +693,33 @@ Every scene exports:
   | `storyboard`   | `script`              | script; pictures, facts and their sources of the brief  |
   | `voice`        | `script`              | the spoken text, its beats; its lines, if it reads them |
   | `preview`      | `storyboard`, `voice` | title, plan, script, voice, pictures                    |
+  | `thumbnail`    | `storyboard`          | what its chosen option uses (`thumbnailFits`)           |
   | `final`        | `preview`             | plan, script, voice, pictures, sounds heard             |
-  | `publish_pack` | `final`               | title, script, sound credits                            |
+  | `publish_pack` | `final`, `thumbnail`  | title, script, sound credits, the chosen image          |
 
-- **The thumbnail step is prepared, and off (ADR-M19, V12-99).** `THUMBNAIL_STEP`
-  (`packages/schema/src/thumbnail-switch.ts`) turns it on; its contract is
-  `thumbnail.ts` beside it. While it is off, `STEP_KINDS` leaves it out: a
-  `thumbnail` step found in the database goes stale like any other, and is
-  otherwise not started, needed, shown or handed to a worker.
+- **The thumbnail step (ADR-M19, V12-99).** Its contract is
+  `packages/schema/src/thumbnail.ts`, its rules in the Studio
+  `pipeline/thumbnail.ts`. `THUMBNAIL_STEP` (`thumbnail-switch.ts` beside the
+  contract) still turns it off, as in the release before.
+  - `POST /api/steps/:id/thumbnail` takes the owner's own actions; each makes a new
+    version. A choice, and the title card, are approved at once, with no job. A
+    choice can be of an older version, whatever the latest one's state: a job under
+    way is stopped.
+  - Changed words are a job without an agent (`task.type = redraw`), with the input
+    their options were made from. Approved ahead, it opens no gate. A retry does
+    what the failed version was asked to do (`sameTask`).
+  - Fresh or not is decided by `thumbnailFits`, for the chosen option only, against
+    the input it was made from.
+  - `stepsOf`: a video that had its final approved before the step goes on without
+    one, until a newer storyboard is approved. One that is further back gets the
+    step at the next look, at the latest from the repair pass.
+  - A pack that differs from its last version only in its cover gets the texts it had
+    in its input (`kept`, `sameTexts`): no agent writes. One that was approved with
+    them is approved when it is made.
+  - A finished video takes these actions until a post of it is out, `sending` or
+    `handed` (`notPosted`), and stays `done`: `advance` and the repair pass then move
+    its thumbnail and its pack only. A reject is refused, as nothing may discard it.
+  - The lists show the JPEG of the last approved version (`chosenImages`).
 - **`PipelineService.advance`** goes through the steps in order, and starts each
   one that has all it needs approved, those steps' own needs included: nothing
   starts from a step while an earlier one is made again. The storyboard and the
@@ -851,7 +872,7 @@ Every scene exports:
 | `voice`             | TTS / clone (V1-27b), again at a fitted speed when the take misses the STYLE.md pace (V1-29a), then the FFmpeg polish chain (PRD FR-VO-2; gaps cut to 0.2 s), then whisper.cpp; a 360 ms beat at each section change; Rhubarb for a channel with an avatar (V11-02b)                                                                                                                                                                                                                                                                                                                                                                                                                                 | Audio asset plus word timings and words per minute; mouth cues with an avatar                |
 | `preview`           | The sound effects (V12-31): AgentRunner chooses the moments, the worker's sound library proposes recordings, AgentRunner chooses among them; 2 runs, 3 when it searches again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The versions to compose, and the placed sounds                                               |
 | `final`             | `@remotion/renderer` renderMedia without sound, in parts, **one tab per browser** (V12-38, below), then the mix of the voice and the preview's effects, then an FFmpeg loudness check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | MP4 asset                                                                                    |
-| `publish_pack`      | AgentRunner for texts, renderStill for the cover, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Zip asset                                                                                    |
+| `publish_pack`      | AgentRunner for texts, the chosen thumbnail as cover (`cover`, PNG and JPEG) or renderStill for a title card, zip **without the MP4** (the MP4 is downloaded separately, so it is not stored twice). The Studio sends the CTA keyword only when the script asks for it                                                                                                                                                                                                                                                                                                                                                                                                                               | Zip asset                                                                                    |
 | `trend_scan` (v1.1) | Fetch the sources, then AgentRunner scoring                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Topic list                                                                                   |
 | `style` (v1.2)      | FFmpeg and whisper.cpp measure each reference video, then AgentRunner writes the rules from the measures and contact sheets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | A style guide, and what each reference measured                                              |
 
@@ -913,24 +934,29 @@ uploads belongs to its video and channel. In each lane, a video is finished
 before the next one starts (V12-41,
 `domain/priority.ts`): a voice test goes first, then the style guides and trend
 scans, which are short, then the steps, the later step first; jobs of the same
-rank go oldest first. A drawing goes before a storyboard and after a preview: it
-finishes a video before the next one starts. A storyboard has two at most, so
-what waits behind them waits for two jobs, not for a stream of them. Automatic retries and the return from a usage limit keep
-the rank. A video that waits (a gate, a retry, a limit) lets the others go on.
+rank go oldest first. A drawing and a thumbnail go before a storyboard and after a
+preview: each finishes a video before the next one starts. A storyboard has two
+drawings at most, so what waits behind them waits for two jobs, not for a stream of
+them. Automatic retries and the return from a usage limit keep the rank. A video that waits (a gate, a retry, a limit) lets the others go on.
 
 Lanes (V12-61, ADR-M17, `domain/lanes.ts`): jobs of different lanes run side by
 side, in one worker.
 
-| Lane     | Jobs                                                                        | At once |
-| -------- | --------------------------------------------------------------------------- | ------- |
-| `ai`     | research, script, storyboard, drawing, preview, publish pack, trends, style | 3       |
-| `voice`  | voice, voice tests                                                          | 1       |
-| `render` | final, pictures                                                             | 1       |
+| Lane     | Jobs                                                                                   | At once |
+| -------- | -------------------------------------------------------------------------------------- | ------- |
+| `ai`     | research, script, storyboard, drawing, preview, thumbnail, publish pack, trends, style | 3       |
+| `voice`  | voice, voice tests                                                                     | 1       |
+| `render` | final, pictures                                                                        | 1       |
 
-- One script, one storyboard and one preview at a time in a channel: each reads
-  what the channel's last videos used when it starts. The jobs behind a waiting
-  one pass it. Drawings read none of that: those of one or of two videos run side
+- One script, one storyboard, one preview and one thumbnail at a time in a channel:
+  each reads what the channel's last videos used when it starts. The jobs behind a
+  waiting one pass it. Drawings read none of that: those of one or of two videos run side
   by side, and the next storyboard starts once the plan is saved.
+- A job that is not like the others of its kind has a mark on its label. A thumbnail
+  that is only drawn again (`/redraw`) waits for no other one and for no usage
+  limit. A pack with a chosen cover (`/cover`), or with the texts it had (`/kept`,
+  which waits for no usage limit), waits for a worker that says `takesCover`, and a
+  thumbnail for one that says `makesThumbnails`.
 - The places are settings of the worker: `WORKER_AI_PLACES` (0 to 4),
   `WORKER_VOICE_PLACES` and `WORKER_RENDER_PLACES` (0 or 1); with 0 it leaves the
   lane to another worker. `WORKER_LANES=off` is one job at a time, of any kind.
@@ -1321,11 +1347,12 @@ reuse.
 
 ## 9. Storage and TTL
 
-| Asset kind                                           | TTL class              | Object key prefix |
-| ---------------------------------------------------- | ---------------------- | ----------------- |
-| `voice_sample`, `brand`, `library`, `channel_export` | `keep` (owner deletes) | `keep/`           |
-| `reference`, `voice_take`, `frames`                  | `14d`                  | `ttl-14d/`        |
-| `final`, `publish_pack`, `visual`, `sound`           | `60d`                  | `ttl-60d/`        |
+| Asset kind                                              | TTL class              | Object key prefix |
+| ------------------------------------------------------- | ---------------------- | ----------------- |
+| `voice_sample`, `brand`, `library`, `channel_export`    | `keep` (owner deletes) | `keep/`           |
+| `thumbnail_jpeg`                                        | `keep`, with its video | `keep/`           |
+| `reference`, `voice_take`, `frames`                     | `14d`                  | `ttl-14d/`        |
+| `final`, `publish_pack`, `visual`, `sound`, `thumbnail` | `60d`                  | `ttl-60d/`        |
 
 - **Location:** Cloudflare R2. Use one private bucket per environment:
   `media-staging` and `media-prod` (❓ OWNER may rename). Object key:

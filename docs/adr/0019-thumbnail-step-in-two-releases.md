@@ -44,3 +44,17 @@ version after the step was used would break the lists.
   until the next release takes it.
 - The switch may not be turned on before a step has its input builder (a test fails),
   its worker and its page.
+
+## The second release
+
+- **The switch is on**, with migration 0030: three enum values, no other change. The
+  release before starts on that database, and sets the step aside
+  (`thumbnail-readers.test.ts`).
+- **A worker says `takesCover`** before it gets a pack with a chosen cover: the input
+  is strict, and an older worker would refuse it. A pack without one is as before.
+- **No new kind of event and no new part of the pack's output,** as the release before
+  reads both strictly. The JPEG of the cover is that of the step.
+- **An option out of date can be chosen,** and keeps the input it was made from. So the
+  next change of the script or the storyboard finds it out of date again.
+- **A finished video stays `done`** while its thumbnail and its pack are made again.
+  Put back under way, it would leave the calendar's list and could be discarded.

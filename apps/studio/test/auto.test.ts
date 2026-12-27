@@ -20,6 +20,7 @@ import { JobService } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
+import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { placedSound, soundChoice } from "./helpers/sounds.js";
@@ -104,6 +105,7 @@ async function claimFor(stepId: string): Promise<StepClaimedJob> {
       method: "POST",
       url: "/api/worker/jobs/claim",
       headers: auth,
+      payload: { worker: NEW_WORKER },
     });
     if (r.statusCode !== 200) continue;
     const job = ClaimedJob.parse(r.json().job);
@@ -198,6 +200,11 @@ async function resultFor(
         ]),
       ];
       return { output: { ...versions, sounds }, assetIds: [a] };
+    }
+    case "thumbnail": {
+      const png = await upload(job, "thumbnail", "image/png");
+      const jpeg = await upload(job, "thumbnail_jpeg", "image/jpeg");
+      return { output: thumbnailOutput(png, jpeg), assetIds: [png, jpeg] };
     }
     case "final": {
       const a = await upload(job, "final", "video/mp4");
@@ -318,6 +325,7 @@ describe("global auto (FR-PL-5)", () => {
       "storyboard",
       "voice",
       "preview",
+      "thumbnail",
       "final",
       "publish_pack",
     ] as const) {
@@ -334,6 +342,7 @@ describe("global auto (FR-PL-5)", () => {
       "storyboard@1:approved",
       "voice@1:approved",
       "preview@1:approved",
+      "thumbnail@1:approved",
       "final@1:approved",
       "publish_pack@1:approved",
     ]);
@@ -403,6 +412,7 @@ test("the drawings and the sounds of a finished video join the library (FR-SB-6,
       meta: { heardAs: ["a door shuts"], banned: false },
     },
   ]);
+  await work(id, "thumbnail");
   // Its posts name who made the sound, as its licence asks (FR-SD-5).
   expect(latest(await detail(id), "publish_pack").input).toMatchObject({
     credits: ["Sound: “Title of cc0-door”, Ann Foley, CC BY 4.0"],
@@ -497,6 +507,7 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       "storyboard@2:running",
       "voice@1:stale",
       "voice@2:running",
+      "thumbnail@1:stale",
     ]);
     expect(latest(v, "storyboard").input).toMatchObject({ script: edited });
     // Manual: the re-run stops at its gate; the voice does not wait for it.
@@ -557,6 +568,8 @@ describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {
       "storyboard@2:approved",
       "voice@1:stale",
       "voice@2:waiting_owner",
+      "thumbnail@1:stale",
+      "thumbnail@2:running",
     ]);
   });
 
