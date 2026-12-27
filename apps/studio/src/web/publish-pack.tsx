@@ -14,7 +14,9 @@ import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
 import { usePhone } from "./phone.js";
 import { PhonePack } from "./phone-pack.js";
+import { PackThumbnail } from "./pack-thumbnail.js";
 import { useIsSample } from "./sample.js";
+import { chosenOf } from "./thumbnail-video.js";
 
 /** A file name from the video's title: ASCII letters, digits and dashes. */
 export function downloadName(title: string, suffix: string): string {
@@ -54,9 +56,15 @@ export function usePackUrls(
 ) {
   const api = useApi();
   const final = video && finalOf(video);
+  const chosen = video && chosenOf(video);
   const sample = useIsSample(video?.channelId);
   const urls = useQuery({
-    queryKey: ["publish-pack-urls", pack?.step.id, final?.videoAssetId],
+    queryKey: [
+      "publish-pack-urls",
+      pack?.step.id,
+      final?.videoAssetId,
+      chosen?.pngAssetId,
+    ],
     queryFn: async () => {
       const { coverAssetId, zipAssetId } = pack!.output;
       const { title } = video!;
@@ -66,9 +74,23 @@ export function usePackUrls(
           if (error instanceof ApiError && error.status === 404) return null;
           throw error;
         });
+      const jpeg = chosen?.jpegAssetId;
+      const cover = jpeg ?? coverAssetId;
       return {
-        cover: await url(coverAssetId),
-        coverFile: await url(coverAssetId, downloadName(title, "cover.png")),
+        cover: await url(cover),
+        coverFile: await url(
+          cover,
+          downloadName(title, jpeg ? "thumbnail.jpg" : "cover.png"),
+        ),
+        /** The chosen thumbnail as PNG; the JPEG is the cover. */
+        thumbnail: chosen
+          ? {
+              png: await url(
+                chosen.pngAssetId,
+                downloadName(title, "thumbnail.png"),
+              ),
+            }
+          : null,
         zip: await url(zipAssetId, downloadName(title, "publish-pack.zip")),
         mp4: final
           ? await url(final.videoAssetId, downloadName(title, "final.mp4"))
@@ -98,7 +120,7 @@ export function PackGone({
   if (!urls || (urls.mp4 && urls.zip && urls.cover)) return null;
   const gone = [
     !urls.mp4 && "the film",
-    !urls.cover && "the cover",
+    !urls.cover && (urls.thumbnail ? "the thumbnail" : "the cover"),
     !urls.zip && "the pack",
   ].filter(Boolean);
   return (
@@ -157,14 +179,19 @@ export function PublishPack({
   const phone = usePhone();
   if (!pack) return null;
   // Another version has other texts: none of them is copied yet.
-  if (phone) return <PhonePack key={step.id} pack={pack} urls={urls} />;
+  if (phone)
+    return <PhonePack key={step.id} video={video} pack={pack} urls={urls} />;
+  const chosen = chosenOf(video) !== undefined;
   return (
-    <div className="pack">
-      <div className="still">
-        {urls.data?.cover && (
-          <img className="cover" src={urls.data.cover} alt="Cover" />
-        )}
-      </div>
+    <div className={chosen ? "pack alone" : "pack"}>
+      {chosen && <PackThumbnail video={video} pack={pack} urls={urls} />}
+      {!chosen && (
+        <div className="still">
+          {urls.data?.cover && (
+            <img className="cover" src={urls.data.cover} alt="Cover" />
+          )}
+        </div>
+      )}
       <div>
         <section className="sub">
           <h3>The files</h3>
@@ -204,8 +231,8 @@ export function PublishPack({
                 )
               </>
             )}
-            . The pack is a zip with the cover, the texts and the hashtags; the
-            MP4 is on its own.
+            . The pack is a zip with the {chosen ? "thumbnail" : "cover"}, the
+            texts and the hashtags; the MP4 is on its own.
           </p>
         </section>
         <section className="sub">

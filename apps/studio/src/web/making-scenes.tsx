@@ -685,6 +685,46 @@ function Swap({ agent, from }: { agent: AgentId; from: AgentId }) {
   );
 }
 
+/** It draws three upright pictures, one after the other. */
+function Thumbnails({ agent }: { agent: AgentId }) {
+  return (
+    <>
+      {times(3, (i) => (
+        <g key={i} transform={`translate(${214 + i * 98} 52)`}>
+          <rect className="t-card" width="86" height="153" rx="9" />
+          <g className="t-pop" style={delay(i * 2 - 1)}>
+            <rect
+              className="t-soft"
+              x="8"
+              y={i === 1 ? 62 : 8}
+              width="70"
+              height="82"
+              rx="5"
+            />
+            <circle
+              className="t-fill"
+              cx={i === 2 ? 58 : 34}
+              cy={i === 1 ? 104 : 50}
+              r="15"
+            />
+            <path
+              className="t-ln"
+              d={i === 1 ? "M10 22h64M10 40h40" : "M10 112h64M10 130h40"}
+            />
+          </g>
+        </g>
+      ))}
+      <g transform="translate(72 111)">
+        <Character
+          agent={agent}
+          left={{ pose: "up" }}
+          right={{ pose: "up", move: "put" }}
+        />
+      </g>
+    </>
+  );
+}
+
 export type SceneState =
   "running" | "queued" | "limit" | "stopped" | "failed" | "swap";
 
@@ -695,6 +735,7 @@ const AT_WORK: Partial<
   script: Script,
   storyboard: Storyboard,
   preview: Sounds,
+  thumbnail: Thumbnails,
   publish_pack: PublishPack,
 };
 /** The steps an agent makes; the voice and the render are made by tools. */

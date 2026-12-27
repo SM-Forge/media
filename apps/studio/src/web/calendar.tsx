@@ -16,6 +16,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type CSSProperties, type DragEvent } from "react";
+import { useAssetUrl } from "./assets.js";
 import { useApi } from "./api.js";
 import {
   addDays,
@@ -37,6 +38,7 @@ import { Icon, type IconName } from "./icons.js";
 import { REFRESH_MS, useNow } from "./live.js";
 import { usePhone } from "./phone.js";
 import { PhoneDays, PhonePlanSheet, PhoneReadyList } from "./phone-calendar.js";
+import { thumbnailOf } from "./thumbnail-video.js";
 import { PackGone, packOf, usePackUrls } from "./publish-pack.js";
 import { Sheet } from "./sheet.js";
 import { QueryState } from "./status.js";
@@ -359,13 +361,17 @@ function VideoHead({
   video,
   channel,
 }: {
-  video: Ready;
+  video: Ready | Outing;
   channel: ChannelSummary | undefined;
 }) {
   return (
     <div className="cal-video">
       <Poster
-        video={{ title: video.title, coverAssetId: null, durationMs: null }}
+        video={{
+          ...("posts" in video ? video.posts[0]! : video),
+          coverAssetId: null,
+          durationMs: null,
+        }}
         palette={channel?.palette}
       />
       <div>
@@ -490,7 +496,7 @@ function PostPanel({
               {files.urls.coverFile && (
                 <a className="btn sm" href={files.urls.coverFile}>
                   <Icon name="download" size={12} />
-                  Cover
+                  {files.urls.thumbnail ? "Thumbnail" : "Cover"}
                 </a>
               )}
               <PackGone urls={files.urls} />
@@ -712,6 +718,7 @@ function PostCard({
   phone?: boolean;
 }) {
   const { state, tone, text } = stateOf(o, now);
+  const picture = useAssetUrl(thumbnailOf(o.posts[0]!) ?? undefined);
   return (
     <button
       type="button"
@@ -722,6 +729,7 @@ function PostCard({
       onDragStart={phone ? undefined : (e) => drag(e, o.videoId, toPost(o))}
       onClick={onPick}
     >
+      {picture.data && <img src={picture.data} alt="" draggable={false} />}
       <span className="post-card-top">
         <time className="mono" dateTime={o.at.toISOString()}>
           {timeOf(o.at)}

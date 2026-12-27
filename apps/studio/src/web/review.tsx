@@ -43,6 +43,7 @@ import {
   useRetry,
   type Act,
 } from "./gate.js";
+import { Bar, Reject } from "./gate-bar.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
@@ -78,7 +79,9 @@ import {
   VoiceView,
   withHook,
 } from "./step-views.js";
-import { EmptyState, Modal, usePageHead, useUi } from "./ui.js";
+import { stepsOf } from "./thumbnail-video.js";
+import { ThumbnailStage } from "./thumbnail.js";
+import { EmptyState, usePageHead, useUi } from "./ui.js";
 import { WaitingBar } from "./make-tonight.js";
 import { lookedAt } from "./night.js";
 import { startsShort, startsWhen } from "./start-hour.js";
@@ -225,8 +228,9 @@ function Review({ video }: { video: VideoDetail }) {
     video.status === "in_progress" && !sample && channel.data
       ? () => setChoosingVoice(true)
       : undefined;
+  const shown = stepsOf(video);
   const move = (by: number) => {
-    const to = STEP_KINDS[STEP_KINDS.indexOf(kind) + by];
+    const to = shown[shown.indexOf(kind) + by];
     if (to) show(to);
   };
   useKeys({
@@ -296,7 +300,7 @@ function Review({ video }: { video: VideoDetail }) {
             </p>
           </div>
           <ol className="steps">
-            {STEP_KINDS.map((k) => (
+            {shown.map((k) => (
               <li key={k}>
                 <RailStep
                   video={video}
@@ -362,7 +366,24 @@ function Review({ video }: { video: VideoDetail }) {
           </header>
         )}
         <FilesGone video={video} />
-        {step ? (
+        {step?.kind === "thumbnail" ? (
+          <ThumbnailStage
+            key={step.id}
+            video={video}
+            step={step}
+            latest={latest!}
+            channel={channel.data}
+            auto={mode(kind)?.mode === "auto"}
+            sample={sample}
+            onDone={() => show(undefined)}
+            onApproved={(title) => {
+              setApproved({ kind, title });
+              show(kind);
+            }}
+            onShow={show}
+            onVoice={changeVoice}
+          />
+        ) : step ? (
           <Stage
             // A new step or version starts without the last one's edits.
             key={step.id}
@@ -1160,34 +1181,6 @@ function SampleFiles({ kind }: { kind: StepKind }) {
   );
 }
 
-function Bar({
-  icon,
-  note,
-  error = null,
-  children,
-}: {
-  icon: IconName;
-  note: string;
-  error?: Error | null;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="gatebar">
-      <div className="gate-note">
-        {error ? (
-          <Problems error={error} />
-        ) : (
-          <p>
-            <Icon name={icon} size={14} />
-            {note}
-          </p>
-        )}
-      </div>
-      {children}
-    </div>
-  );
-}
-
 function ChangeButtons({
   kind,
   changeable,
@@ -1297,62 +1290,6 @@ function Regenerate({
         </button>
       </div>
     </div>
-  );
-}
-
-function Reject({
-  act,
-  failed,
-  onClose,
-}: {
-  act: Act;
-  /** Its step did not work: the owner gives up on it, rather than refuses it. */
-  failed: boolean;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState("");
-  return (
-    <Modal labelledBy="reject" className="reject" onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          act.mutate({ action: "reject", reason: reason.trim() || null });
-        }}
-      >
-        <div className="modal-body">
-          <h2 id="reject">
-            {failed ? "Discard this video?" : "Reject this video?"}
-          </h2>
-          <p>
-            It stops here for good
-            {failed && " and is listed as rejected"}. Its steps stay readable,
-            and you can start a new video on the same topic.
-          </p>
-          <label className="field prose">
-            <span>Reason (optional)</span>
-            <input
-              name="reason"
-              data-autofocus
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
-          <Problems error={act.error} />
-        </div>
-        <div className="modal-foot">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="btn danger-solid"
-            disabled={act.isPending}
-          >
-            {failed ? "Yes, discard it" : "Yes, reject it"}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 

@@ -54,7 +54,9 @@
   display: grid;
   flex: 1;
   place-items: center;
-  min-width: var(--hit);
+  /* Nine of 44 px are wider than a phone: with the thumbnail step they share
+     its width, 43 px at 390 and 40 px at 360, 48 px high. */
+  min-width: min(var(--hit), 100% / 9);
 }
 .phone-steps a + a::before {
   content: "";

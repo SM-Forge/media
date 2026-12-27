@@ -1,6 +1,7 @@
 import {
   effectiveMode,
   keepsGate,
+  ThumbnailOutput,
   type Channel,
   type DiffLine,
   type Mode,
@@ -74,6 +75,10 @@ function rationaleOf(s: Step): string | null {
     s.output && typeof s.output === "object" && "rationale" in s.output
       ? s.output.rationale
       : null;
+  if (s.kind === "thumbnail") {
+    const made = ThumbnailOutput.safeParse(s.output).data;
+    if (made?.type === "options") return made.tip.reason;
+  }
   return typeof fromOutput === "string" ? fromOutput : s.rationale;
 }
 

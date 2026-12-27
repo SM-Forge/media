@@ -1,3 +1,4 @@
+import { isStepOn } from "@media/schema";
 import { useEffect, useRef } from "react";
 import { Icon } from "./icons.js";
 import { Modal } from "./ui.js";
@@ -69,6 +70,9 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ["⌘↵", "Approve; save or send what you typed"],
       ["R", "Regenerate with a comment"],
       ["E", "Edit the step"],
+      ...(isStepOn("thumbnail")
+        ? [["1 2 3", "Choose a thumbnail"] as [string, string]]
+        : []),
       ["\\", "Show or hide the steps"],
       ["]", "Show or hide the details"],
     ],

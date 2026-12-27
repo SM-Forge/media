@@ -57,6 +57,13 @@ const STAGES: Partial<Record<StepKind, [label: string, phases: JobPhase[]][]>> =
       ["Listening for the right sounds", ["listening"]],
       ["Uploading", ["uploading"]],
     ],
+    thumbnail: [
+      ["Reading the script and the pictures", ["collecting", "reading"]],
+      ["Choosing three ideas", ["working", "searching", "writing", "checking"]],
+      ["Drawing them", ["drawing", "rendering", "cover"]],
+      ["Checking them at small size", ["reviewing"]],
+      ["Uploading", ["uploading"]],
+    ],
     final: [
       ["Rendering the video", ["rendering"]],
       ["Mixing the voice and the sounds", ["mixing"]],
@@ -122,6 +129,7 @@ function stateOf(step: Step, job: ActiveJob | undefined): SceneState {
 
 /** What happens now, in the words of this step. */
 function doing(kind: StepKind, job: ActiveJob | undefined): string {
+  if (kind === "thumbnail" && !job?.phase) return "Making three thumbnails";
   if (job?.site) return `Reading ${job.site}`;
   if (!job?.phase) return `The ${name(kind)} is being made`;
   if (
@@ -154,9 +162,12 @@ function useHandover(job: ActiveJob | undefined): AgentId | null {
 export function Making({
   step,
   channel,
+  picture,
 }: {
   step: Step;
   channel: Channel | undefined;
+  /** Shown instead of the agent at work, where no agent works. */
+  picture?: ReactNode;
 }) {
   const [job] = useJobs((j) => j.stepId === step.id);
   const workers = workersState(useStatus().data);
@@ -174,7 +185,7 @@ export function Making({
       meta = "Same step, from the start.";
       break;
     case "running":
-      now = doing(kind, job);
+      now = picture ? "Drawing them with your words" : doing(kind, job);
       meta = job && <Facts job={job} agent={isAgents(kind) ? agent : null} />;
       break;
     case "limit":
@@ -203,17 +214,19 @@ export function Making({
   }
   return (
     <div className={`making ${isAgents(kind) ? agentClass(agent) : ""}`}>
-      <MakingScene
-        kind={kind}
-        state={state}
-        agent={agent}
-        from={from}
-        phase={job?.phase ?? null}
-        percent={job?.percent ?? null}
-      />
+      {picture ?? (
+        <MakingScene
+          kind={kind}
+          state={state}
+          agent={agent}
+          from={from}
+          phase={job?.phase ?? null}
+          percent={job?.percent ?? null}
+        />
+      )}
       <h3 aria-live="polite">{now}</h3>
       <p>{meta}</p>
-      {base === "running" && <Stages step={step} job={job} />}
+      {base === "running" && !picture && <Stages step={step} job={job} />}
       {state === "failed" && step.failure && <pre>{step.failure.detail}</pre>}
       {job && <StopJob job={job} />}
     </div>
