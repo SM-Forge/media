@@ -9,12 +9,14 @@ import {
 } from "@media/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { buildServer } from "../src/index.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { channel, trendScan, trendTopic, video } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
+import { PipelineService } from "../src/pipeline/service.js";
+import { VideoService } from "../src/videos/service.js";
 import { TrendService } from "../src/trends/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
@@ -492,6 +494,69 @@ describe("using the list", () => {
     expect(
       (await inject("POST", `/api/topics/${topics[0]!.id}/dismiss`)).statusCode,
     ).toBe(409);
+  });
+
+  test("FR-TP-2: a deleted video's topic stays used beyond suggestion expiry", async () => {
+    const { channelId, topics } = await listWithTopics("used-after-delete");
+    const id = topics[0]!.id;
+    const made = await inject("POST", `/api/topics/${id}/video`);
+    await db()
+      .update(trendTopic)
+      .set({ createdAt: new Date("2025-01-01") })
+      .where(eq(trendTopic.id, id));
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/api/videos/${made.json().id}`,
+        })
+      ).statusCode,
+    ).toBe(204);
+    const [kept] = await db()
+      .select()
+      .from(trendTopic)
+      .where(eq(trendTopic.id, id));
+    expect(kept).toMatchObject({ status: "used", videoId: null });
+    const scan = await scanRow(await startScan(channelId));
+    expect(scan.input.exclude).toEqual(expect.arrayContaining(kept!.keys));
+    expect(scan.input.pastTitles).not.toContain(made.json().title);
+    const job = await claimScan(scan.id);
+    await inject("POST", `/api/worker/jobs/${job.id}/complete`, {
+      output: output([item(kept!.title, kept!.url, 85)]),
+      assetIds: [],
+    });
+    expect(
+      await db()
+        .select()
+        .from(trendTopic)
+        .where(eq(trendTopic.scanId, scan.id)),
+    ).toHaveLength(0);
+  });
+
+  test("FR-TP-2: delete immediately after creation commits, before makeVideo returns", async () => {
+    const { topics } = await listWithTopics("delete-on-commit");
+    const id = topics[0]!.id;
+    const videos = new VideoService(db(), new PipelineService(db(), jobs));
+    const create = videos.create.bind(videos);
+    vi.spyOn(videos, "create").mockImplementationOnce(async (...args) => {
+      const made = await create(...args);
+      const [linked] = await db()
+        .select()
+        .from(trendTopic)
+        .where(eq(trendTopic.id, id));
+      expect(linked?.videoId).toBe(made.id);
+      await videos.remove(made.id);
+      return made;
+    });
+    await trends.makeVideo(id, videos);
+    const [kept] = await db()
+      .select()
+      .from(trendTopic)
+      .where(eq(trendTopic.id, id));
+    expect(kept).toMatchObject({ status: "used", videoId: null });
+    expect((await inject("POST", `/api/topics/${id}/video`)).statusCode).toBe(
+      409,
+    );
   });
 
   test("make a video with an edited title; two requests make one video", async () => {

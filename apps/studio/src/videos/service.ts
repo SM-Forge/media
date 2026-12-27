@@ -8,10 +8,20 @@ import {
   type VideoCreate,
   type VideoDetail,
 } from "@media/schema";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { channel, step, video, videoComment } from "../db/schema.js";
+import { exclusiveFiles } from "./delete.js";
+import type { Tx } from "../pipeline/steps.js";
+import { queueDeletion, type AssetService } from "../storage/assets.js";
+import {
+  post,
+  channel,
+  step,
+  trendTopic,
+  video,
+  videoComment,
+} from "../db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
 import { hourToStart } from "../pipeline/starts.js";
@@ -56,9 +66,59 @@ export class VideoService {
   constructor(
     private readonly db: Db,
     private readonly pipeline: PipelineService,
+    private readonly assets?: AssetService,
   ) {}
 
-  async create(input: VideoCreate): Promise<Video> {
+  async remove(id: string): Promise<void> {
+    const keys = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ sample: channel.sample })
+        .from(video)
+        .innerJoin(channel, eq(video.channelId, channel.id))
+        .where(eq(video.id, id))
+        .for("update", { of: video });
+      if (!row) throw new NotFoundError("This video has been deleted.");
+      notInSample(row);
+      const posts = await tx
+        .select({ postedAt: post.postedAt })
+        .from(post)
+        .where(eq(post.videoId, id));
+      if (posts.some((p) => p.postedAt))
+        throw new ConflictError(
+          "This video was marked as posted and cannot be deleted.",
+        );
+      if (posts.length)
+        throw new ConflictError(
+          "Take this video off the calendar before deleting it.",
+        );
+      return this.deleteMany(tx, [id]);
+    });
+    await this.assets?.removeCommitted(keys);
+  }
+
+  /** Caller owns the transaction and the calendar policy. Remove objects only after commit. */
+  async deleteMany(tx: Tx, ids: string[]): Promise<string[]> {
+    const rows = await tx
+      .select({ id: video.id, channelId: video.channelId })
+      .from(video)
+      .where(inArray(video.id, ids))
+      .orderBy(video.id)
+      .for("update");
+    if (!rows.length) return [];
+    const locked = rows.map((r) => r.id);
+    await this.pipeline.stopVideos(tx, locked);
+    const files = await exclusiveFiles(tx, locked);
+    await tx.delete(video).where(inArray(video.id, locked));
+    for (const row of rows)
+      await recordEvent(tx, {
+        type: "video_deleted",
+        actor: "owner",
+        channelId: row.channelId,
+      });
+    return queueDeletion(tx, files);
+  }
+
+  async create(input: VideoCreate, topicId?: string): Promise<Video> {
     const startAt = input.startAt ? hourToStart(input.startAt) : null;
     const created = await this.db.transaction(async (tx) => {
       const [c] = await tx
@@ -80,6 +140,13 @@ export class VideoService {
           ...(startAt && { startAt, modes: SET_HOUR_MODES }),
         })
         .returning();
+      // Publish the link with the video. A deletion can then only see both,
+      // and the FK clears the link without changing the topic's used status.
+      if (topicId)
+        await tx
+          .update(trendTopic)
+          .set({ videoId: created!.id })
+          .where(eq(trendTopic.id, topicId));
       await tx.insert(step).values({
         videoId: created!.id,
         kind: "topic",

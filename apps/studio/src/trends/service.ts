@@ -13,7 +13,7 @@ import {
   type Video,
 } from "@media/schema";
 import { direct, type Report } from "../jobs/report.js";
-import { and, asc, desc, eq, ne, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
@@ -438,14 +438,16 @@ export class TrendService {
       .returning({ id: trendTopic.id });
     if (taken.length === 0)
       throw new ConflictError("a video was already made from this topic");
-    let created: Video;
     try {
-      created = await videos.create({
-        channelId: row.channelId,
-        title: input.title ?? videoTitle(row.title),
-        topic: { type: "url", url: row.url },
-        ...(input.startAt && { startAt: input.startAt }),
-      });
+      return await videos.create(
+        {
+          channelId: row.channelId,
+          title: input.title ?? videoTitle(row.title),
+          topic: { type: "url", url: row.url },
+          ...(input.startAt && { startAt: input.startAt }),
+        },
+        topicId,
+      );
     } catch (error) {
       // No video: the topic is as it was.
       await this.db
@@ -454,11 +456,6 @@ export class TrendService {
         .where(eq(trendTopic.id, topicId));
       throw error;
     }
-    await this.db
-      .update(trendTopic)
-      .set({ videoId: created.id })
-      .where(eq(trendTopic.id, topicId));
-    return created;
   }
 
   private async settle(
@@ -516,7 +513,7 @@ export class TrendService {
       .where(
         and(
           eq(trendTopic.channelId, channelId),
-          gte(trendTopic.createdAt, since),
+          or(eq(trendTopic.status, "used"), gte(trendTopic.createdAt, since)),
         ),
       );
     return [
