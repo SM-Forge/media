@@ -1,0 +1,142 @@
+import {
+  PLATFORM_LABELS,
+  type PlatformCan,
+  type PlatformProblem,
+  type PostingPlatform,
+  type PostNumbers,
+} from "@media/schema";
+
+// The one interface to a platform (ADR-M20). No other code names a platform's
+// API. `test/helpers/platform-contract.ts` holds the tests every part passes.
+
+/** Everything a part throws on purpose. It never carries the platform's own words. */
+export class PlatformError extends Error {
+  constructor(
+    platform: PostingPlatform,
+    readonly problem: PlatformProblem,
+    /** With `limit`: when it is worth another try, if the platform says so. */
+    readonly retryAt: Date | null = null,
+  ) {
+    super(`${PLATFORM_LABELS[platform]}: ${problem}`);
+    this.name = "PlatformError";
+  }
+}
+
+/** What a sign-in gives, or its renewal. Only the platform's own part reads it. */
+export interface Access {
+  /** A secret: sealed in the database, never logged. */
+  secret: string;
+  /** When the owner must have signed in again; null: it does not end by itself. */
+  endsAt: Date | null;
+}
+
+export interface NewAccount extends Access {
+  /** The platform's id of the account. */
+  externalId: string;
+  name: string;
+}
+
+/** In whose name a call is made. */
+export type Who = Pick<NewAccount, "externalId" | "secret">;
+
+export interface PostItem {
+  /** A link that expires. A platform that wants the bytes only gets the size. */
+  film: { url: string; bytes: number };
+  /** A link that expires; null: the platform takes a picture of the film. */
+  coverUrl: string | null;
+  /** The keys are those of `can.texts`. */
+  texts: Readonly<Record<string, string>>;
+  aiLabel: boolean;
+  /** Only with `can.early`: it publishes the video itself at this hour. */
+  publishAt: Date | null;
+}
+
+/** What to store before anything else happens: with it the post is found again. */
+export type Started =
+  | { ref: string; upload: null }
+  /** Whoever has this address can send the film: a secret. The id comes with the bytes. */
+  | { ref: null; upload: string };
+
+export type PostLook =
+  /** The film has not arrived, or is being prepared. */
+  | { state: "waiting" }
+  /** `publish` can be called. */
+  | { state: "ready"; ref: string }
+  /** It goes online by itself at the hour it was given. */
+  | { state: "scheduled"; ref: string }
+  /** `ref` can be another one than before: store it. */
+  | { state: "online"; ref: string; link: string }
+  | { state: "refused"; problem: PlatformProblem }
+  /** The platform does not have it (any more). */
+  | { state: "gone" }
+  /** It cannot be told: ask the owner, never send again. */
+  | { state: "unknown" };
+
+/**
+ * One platform. Sending has two halves, so that no answer that gets lost can
+ * lead to a second post: `start` shows nothing to anybody, and by the time of
+ * `publish` the Studio has stored what `look` needs.
+ */
+export interface PlatformPart {
+  readonly platform: PostingPlatform;
+  readonly can: PlatformCan;
+
+  /** A new access before the old one ends. */
+  renew(who: Who): Promise<Access>;
+  /** The account as it is now; throws when it may not post. */
+  account(who: Who): Promise<{
+    name: string;
+    /** A link that expires, to copy from. */
+    pictureUrl: string | null;
+    followers: number | null;
+  }>;
+
+  start(who: Who, item: PostItem): Promise<Started>;
+  look(who: Who, post: Started): Promise<PostLook>;
+  /** Online now, whatever its hour was. Asked twice, it is online once. */
+  publish(who: Who, ref: string): Promise<void>;
+
+  /** What can be done with a video it has before the hour; null without `can.early`. */
+  readonly early: {
+    change(
+      who: Who,
+      ref: string,
+      to: { publishAt: Date; texts: PostItem["texts"] },
+    ): Promise<void>;
+    /** It will not appear. Asked twice, it is no error. */
+    takeBack(who: Who, ref: string): Promise<void>;
+  } | null;
+
+  /** The post of this account at a link the owner pasted; null: none. */
+  find(who: Who, link: string): Promise<string | null>;
+  numbers(who: Who, ref: string): Promise<PostNumbers>;
+}
+
+/** Why an account did not come back from a sign-in that covers it. */
+export type MissingReason =
+  /** The owner did not tick it in the platform's window. */
+  | "not_allowed"
+  /** Instagram: not a professional account, or not linked to this Page. */
+  | "not_linked";
+
+/** One of the Pages or channels to choose from, with all that belongs to it. */
+export interface SignInChoice {
+  name: string;
+  accounts: Partial<Record<PostingPlatform, NewAccount>>;
+  missing: Partial<Record<PostingPlatform, MissingReason>>;
+}
+
+/** One window of a company. Instagram and Facebook share one. */
+export interface SignIn {
+  readonly platforms: readonly PostingPlatform[];
+  url(back: { state: string; redirectUri: string }): string;
+  finish(answer: {
+    code: string;
+    redirectUri: string;
+  }): Promise<SignInChoice[]>;
+}
+
+export interface Platforms {
+  parts: Record<PostingPlatform, PlatformPart>;
+  signIns: readonly SignIn[];
+}

@@ -76,6 +76,7 @@ export function calendarSearch(
 
 const PLATFORM_ICONS: Record<Platform, IconName> = {
   instagram: "instagram",
+  facebook: "facebook",
   tiktok: "tiktok",
   youtube_shorts: "youtube",
 };

@@ -1,0 +1,63 @@
+# ADR-M20 — Every platform behind one interface
+
+- **Status:** Accepted (V13-1)
+- **Requirements:** FR-PO-1, FR-PO-2, FR-PO-5, FR-PO-6, FR-PO-8, TC-4, TC-6, NFR-5
+
+## Context
+
+The Studio will post to Instagram, a Facebook Page and YouTube. Their APIs differ,
+an answer can get lost at any point, and the real accounts come last. The Studio
+may not pass films through itself (TC-6), and its daily backup leaves the machine.
+
+## Decision
+
+- **One interface, one set of tests.** `PlatformPart` is all that the rest of the
+  Studio knows. Three simulated platforms pass `platform-contract.ts` now; the real
+  ones must pass it later (#373).
+- **Sending has two halves.** `start` shows nothing to the public and gives what
+  finds the post again; the Studio stores that. Only then `publish` puts it online.
+  So a lost answer is followed by `look`, never by sending again. When `look`
+  cannot tell, the owner is asked.
+- **Early only where a Stop works.** YouTube gets its video before the hour, as it
+  can be moved and taken back there. Facebook documents neither for a planned
+  video, so it is sent at its hour, like Instagram. `can.early` therefore stands for
+  all three: hand over early, move, take back.
+- **Films.** Instagram and Facebook fetch the film from a presigned link. YouTube
+  wants the bytes: `start` returns an upload address, and a worker job sends the
+  film there (#369). The worker gets that address and no token. The address is a
+  secret too, and is stored sealed.
+- **Problems are a fixed list,** never a platform's own words, which could hold a
+  token or a link.
+- **Access is sealed in the row it belongs to:** AES-256-GCM from Node, a random
+  nonce, the version of the key, and the row's id as additional data. The key comes
+  from the environment.
+- **`post` grows, no second table.** `state` is `hand` for every post there is, and
+  `posted_at` stays the only place that says it is out. The story is a list on the
+  post, as it is short and goes with it.
+- **Facebook is read now and offered by the next release,** as in ADR-M19. It is in
+  `Platform`, but `ChannelSave` refuses it and the form does not show it
+  (`CHANNEL_PLATFORMS`). It has no safe zone, so it changes no margins.
+- **Simulated platforms are switched on by name.** With Telegram or real storage set,
+  the Studio then does not start.
+
+## Alternatives
+
+- **One call to post.** Simpler, but after a lost answer nobody could tell whether
+  the video is online.
+- **Films through the Studio.** Breaks TC-6. **Tokens to the worker:** breaks the rule
+  that it holds no credentials of the Studio (TC-3).
+- **Offering Facebook at once.** Going back one version would then meet a channel that
+  it cannot show, and could not lay out its next video.
+
+## Consequences
+
+- The version before works on the new database: every column is new and has a default.
+- #366 or #367 adds Facebook to `CHANNEL_PLATFORMS`, no earlier than the release after
+  this one. A text for Facebook in a publish pack needs the same two steps.
+- **Before going back from a version that posts, stop all posting.** An older one
+  would move a video in the calendar without telling YouTube.
+- Without the key, or with another one, the owner signs in again. Nothing else is lost
+  but an upload that was under way.
+- YouTube takes a thumbnail only as bytes, and only after the video is there. The
+  interface has no way for that yet, so `can.cover` is false for YouTube until #369
+  or #373 decides it.

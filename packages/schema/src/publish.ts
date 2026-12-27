@@ -4,6 +4,10 @@ import { AgentId, Id, Language, Platform } from "./common.js";
 import { FinalInput } from "./final.js";
 import { ScriptOutput } from "./steps.js";
 
+/** The platforms the pack has a text for. Facebook's comes with V13-3. */
+export const PackPlatform = Platform.exclude(["facebook"]);
+export type PackPlatform = z.infer<typeof PackPlatform>;
+
 /**
  * PRD FR-PP-1: how long the text pasted on each platform may be, in UTF-16
  * code units (`string.length`), which is never fewer than the characters a
@@ -59,7 +63,7 @@ export function postTexts(
   posts: Posts,
   hashtags: readonly string[],
 ): {
-  platform: Platform;
+  platform: PackPlatform;
   field: string;
   limit: number;
   /** What the agent wrote, without the hashtags. */
@@ -69,7 +73,7 @@ export function postTexts(
   const tags = hashtags.join(" ");
   const withTags = (text: string) => `${text.trim()}\n\n${tags}`;
   const out: ReturnType<typeof postTexts> = [];
-  for (const platform of Platform.options) {
+  for (const platform of PackPlatform.options) {
     const post = posts[platform];
     if (!post) continue;
     if ("caption" in post)
@@ -196,7 +200,7 @@ export const PublishPackInput = z.strictObject({
   language: Language,
   title: z.string().min(1),
   script: ScriptOutput,
-  platforms: z.array(Platform).min(1),
+  platforms: z.array(PackPlatform).min(1),
   /** Null when the script asks for no keyword (FR-SC-5). */
   ctaKeyword: CtaKeyword.nullable(),
   styleMd: z.string(),
@@ -214,7 +218,7 @@ export function publishTextsFor(
   input: Pick<PublishPackInput, "platforms" | "ctaKeyword">,
 ) {
   return PublishTextsShape.superRefine((t, ctx) => {
-    for (const p of Platform.options) {
+    for (const p of PackPlatform.options) {
       const wanted = input.platforms.includes(p);
       if (wanted && !t.posts[p])
         ctx.addIssue({
