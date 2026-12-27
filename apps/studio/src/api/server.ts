@@ -190,6 +190,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     db: deps.db,
     assets: deps.assets,
     telegram: deps.telegram ?? false,
+    store: deps.store,
   });
   registerActivityRoutes(app, { db: deps.db });
   const channels =

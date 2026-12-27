@@ -1280,6 +1280,47 @@ reuse.
   (NFR-5).
 - The Studio is stateless (no volume), so the shared app chart needs no change.
 
+### Database backups (FR-BK-1, FR-BK-2)
+
+The Studio checks on startup and every five minutes. It takes a fresh backup
+when the newest size-checked copy is at least 24 hours old or none exists.
+The Studio streams a compressed PostgreSQL 17 custom archive from a temporary
+file to the same private bucket under `backups/`. It verifies the size after
+upload and checks the size reported by the bucket when reading backup status.
+After a successful upload, the Studio removes only its own backup objects
+older than 14 days. Bucket lifecycle rules and CORS are managed separately.
+The Settings storage meter measures media assets. Database copies use space
+in the same bucket.
+
+The Telegram alert is measured from the first check or the most recent good
+backup. Its state is recorded in PostgreSQL so it survives a Studio restart
+or a bucket outage. A bad dump, upload or size check leaves prior copies
+available. See [ADR-M18](adr/0018-daily-database-backups.md).
+
+#### Restore a database
+
+Download a backup object from the private bucket to a secure local directory.
+Choose a copy whose size in bytes matches the number before `.dump` in its
+name.
+Create a fresh PostgreSQL 17 database and role for the recovered Studio. Keep
+the target unused while restoring. With `PGHOST`, `PGDATABASE`, `PGUSER`
+and, if needed, `PGPORT`, `PGPASSWORD` or `PGSSLMODE` set in the environment
+for that target, run this from the directory with the downloaded file:
+
+```sh
+docker run --rm --network <restore-network> \
+  -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
+  --mount "type=bind,source=$PWD/<downloaded-file>,target=/backup.dump,readonly" \
+  media-studio:local dist/main.js restore-database /backup.dump
+```
+
+Use a Docker network that can resolve and reach the target. For a deployed
+Studio, use its image in place of `media-studio:local`. The command checks for
+existing relations and restores the schema and data in one transaction. It
+restores with the target role's ownership and permissions. Point the Studio
+at the restored database after the command succeeds. Keep the existing bucket
+configuration to use the files referenced by the restored rows.
+
 ## 10. Hosting, stages and platform integration
 
 ### 10.1 Stages
@@ -1510,7 +1551,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M2  | Worker: pull-only, no DB access; native `macos-gpu` in the local stage; in production, the homelab K3s through the other org's process, with the image shared (not a fork)                                                      | Accepted: [0002](adr/0002-pull-only-worker.md) (and PC-3)               |
 | ADR-M3  | Storyboards are data, scenes are versioned code; no ad-hoc scene code during runs                                                                                                                                               | Accepted: [0003](adr/0003-storyboards-are-data-scenes-are-code.md)      |
 | ADR-M4  | React over Angular, because Remotion Player is React-only                                                                                                                                                                       | Accepted: [0004](adr/0004-react-for-the-studio-web.md)                  |
-| ADR-M5  | Media in Cloudflare R2 (free tier), with TTL through lifecycle rules and presigned URLs only; never in Git, never on a cluster volume; channel export as the backup                                                             | Accepted: [0005](adr/0005-media-in-r2.md)                               |
+| ADR-M5  | Media in Cloudflare R2 (free tier), with TTL through lifecycle rules and presigned URLs only; never in Git or on a cluster volume; channel export includes settings and bundled files                                           | Accepted: [0005](adr/0005-media-in-r2.md)                               |
 | ADR-M6  | Job queue in Postgres (pg-boss), no Redis                                                                                                                                                                                       | Accepted: [0006](adr/0006-job-queue-in-postgres.md)                     |
 | ADR-M7  | Voice stack: Kokoro for library voices, Qwen3-TTS for the directed one, the owner's clone with Chatterbox on `macos-gpu`                                                                                                        | Accepted: [0007](adr/0007-voice-stack.md) (V1-27, T1/T2)                |
 | ADR-M8  | Mono-repo. Revisit triggers: a part needs different visibility (for example private paid features), its own owner or team, or becomes its own product. Extraction with `git filter-repo`, made cheap by the enforced boundaries | Accepted: [0008](adr/0008-mono-repo.md)                                 |

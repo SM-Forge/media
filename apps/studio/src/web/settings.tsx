@@ -119,6 +119,14 @@ function Storage({
   );
 }
 
+function backupSummary(last: SystemInfo["lastBackupAt"]): string {
+  if (last === "unavailable")
+    return "The Studio could not check the last backup.";
+  return last
+    ? `Last successful backup: ${moment(last)}.`
+    : "There is no database backup.";
+}
+
 const WORKER_STATES: Record<WorkerStatus["state"], [string, string]> = {
   busy: ["running", "Working"],
   idle: ["done", "Ready"],
@@ -238,7 +246,7 @@ export function SettingsPage() {
               title="Telegram"
               note={
                 info.telegram
-                  ? "You get a message when a gate waits, a video is done, a step fails, a limit is reached, the storage fills up or a post of the calendar is due."
+                  ? "You get a message when a gate waits, a video is done, a step fails, a limit is reached, the storage fills up, a backup is overdue or a post of the calendar is due."
                   : "Messages are off: the Studio was started without a Telegram bot. The bell in the top bar shows the same news."
               }
             >
@@ -258,6 +266,16 @@ export function SettingsPage() {
                 No object storage is connected, so files cannot be kept.
               </p>
             )}
+            <Row
+              icon="package"
+              title="Database backup"
+              note={
+                <>
+                  {backupSummary(info.lastBackupAt)} Final videos, voice samples
+                  and other files are outside this backup.
+                </>
+              }
+            />
           </Card>
         </>
       )}

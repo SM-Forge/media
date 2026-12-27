@@ -163,8 +163,8 @@ export const CHANNEL_EXPORT_FORMAT = "media-channel-export";
 /**
  * `manifest.json` of a channel archive (PRD FR-CH-2): the channel's settings,
  * brand kit, STYLE.md, its channel-scoped library items, and every asset they
- * reference (logo, voice samples, item files). The platform has no backups:
- * this file is the backup (ADR-M5).
+ * reference (logo, voice samples, item files). The archive can move a channel
+ * and its bundled files between Studios (ADR-M5).
  */
 export const ChannelExport = z.strictObject({
   format: z.literal(CHANNEL_EXPORT_FORMAT),

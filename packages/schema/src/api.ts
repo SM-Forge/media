@@ -45,6 +45,11 @@ const Bytes = z.number().int().min(0);
 export const SystemInfo = z.strictObject({
   /** Whether it sends Telegram messages (FR-NT-1). */
   telegram: z.boolean(),
+  /** Last size-checked database copy. Null until one exists or without storage. */
+  lastBackupAt: z
+    .union([z.iso.datetime(), z.literal("unavailable")])
+    .nullable()
+    .optional(),
   /** Null without object storage. */
   storage: z
     .strictObject({
