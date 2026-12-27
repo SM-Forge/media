@@ -1,0 +1,141 @@
+import { execFile } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { build } from "vite";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { channelReference } from "../../src/db/schema.js";
+import { NEW_CHANNEL } from "../../src/web/channel-form.js";
+import { startLab } from "../helpers/lab.js";
+import { soundChoice } from "../helpers/sounds.js";
+import { styleOutput } from "../helpers/style.js";
+
+// PRD FR-UI-12: no page scrolls sideways on a phone. check.ts opens every page
+// in a real browser, since jsdom has no layout. GitHub's runners have Chrome;
+// elsewhere, CHROME says where one is, and without it the test is skipped.
+
+const chrome =
+  process.env.CHROME ??
+  ["/usr/bin/google-chrome"].find((path) => existsSync(path));
+const run = promisify(execFile);
+
+let lab: Awaited<ReturnType<typeof startLab>>;
+let web: string;
+
+beforeAll(async () => {
+  if (!chrome) return;
+  web = mkdtempSync(join(tmpdir(), "media-phone-"));
+  lab = await startLab();
+  await build({
+    root: fileURLToPath(new URL("../..", import.meta.url)),
+    logLevel: "error",
+    build: { outDir: web, emptyOutDir: true },
+  });
+  await fill();
+}, 60_000);
+afterAll(async () => {
+  if (web) rmSync(web, { recursive: true, force: true });
+  await lab?.stop();
+});
+
+/** Something on every page, with words that are long and hard to break. */
+async function fill() {
+  const { api, db } = lab;
+  await api.addSample();
+  const { id: channelId } = await api.createChannel({
+    ...NEW_CHANNEL,
+    slug: "long-words",
+    name: "Aaa Internationalisierungsmöglichkeiten",
+    ctaKeyword: "INTERNATIONALISATION",
+  });
+  for (const [i, measures] of styleOutput().measures.entries()) {
+    const name = `a_reference_video_with_a_long_name_${i}.mp4`;
+    const file = new Blob([name], { type: "video/mp4" });
+    const assetId = await api.uploadAsset("reference", file);
+    await db
+      .insert(channelReference)
+      .values({ assetId, channelId, name, measures });
+  }
+  await api.createVoice({
+    name: "The voice of Internationalisierungsmöglichkeiten",
+    language: "en",
+    voice: NEW_CHANNEL.voice,
+    takeIds: [],
+  });
+  // One blind test that waits for a vote, and one with its result.
+  for (const voted of [false, true]) {
+    const { id } = await api.createBlindTest({
+      language: "en",
+      entries: [{ libraryVoice: "af_heart" }, { libraryVoice: "bm_george" }],
+      sentences: ["Donaudampfschifffahrtsgesellschaft, said aloud."],
+    });
+    await lab.speak();
+    await lab.speak();
+    if (voted) await api.voteBlind(id, { round: 0, vote: "a" });
+  }
+  const { sound, title, collection, source, licence, credit, page } =
+    soundChoice("cc0-a-key", {
+      title: "sfx100v2_a_very_long_title_without_any_space_01",
+    });
+  await api.banSound({
+    about: { sound, title, collection, source, licence, credit, page },
+    banned: true,
+  });
+}
+
+/** What it says, and the code it ends with. */
+async function look(...args: string[]) {
+  const { port } = lab.app.server.address() as AddressInfo;
+  return run(process.execPath, [
+    "--experimental-strip-types",
+    fileURLToPath(new URL("check.ts", import.meta.url)),
+    ...["--chrome", chrome!, "--web", web],
+    ...["--api", `http://127.0.0.1:${port}`],
+    ...args,
+  ]).then(
+    ({ stdout }) => ({ code: 0, said: stdout }),
+    (error: { code: number; stdout: string; stderr: string }) => ({
+      code: error.code,
+      said: error.stdout + error.stderr,
+    }),
+  );
+}
+
+const there = test.skipIf(!chrome && !process.env.CI);
+
+there(
+  "no page scrolls sideways, whatever it shows",
+  { timeout: 90_000 },
+  async () => {
+    expect(chrome, "CI needs a Chrome").toBeTruthy();
+    const { said, code } = await look(
+      ...["--sizes", "360,430", "--themes", "dark", "--only", "sideways"],
+    );
+    expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=references 360/);
+    expect(code, said).toBe(0);
+  },
+);
+
+there(
+  "every step of the new channel form fits, and it finds what does not",
+  { timeout: 60_000 },
+  async () => {
+    const next = ".wizard [type=submit]";
+    const steps = ["[name=name]:=Rust tips", next, next, next, next];
+    const form = await look(
+      ...["--pages", "/channels/new", "--sizes", "360", "--themes", "light"],
+      ...["--each", "--tap", steps.join(",")],
+    );
+    expect(form.said.match(/✓/g), form.said).toHaveLength(6);
+    expect(form.code).toBe(0);
+    // A computer's width has the computer's small buttons: a fault, so a 1.
+    const { said, code } = await look(
+      ...["--pages", "/settings", "--sizes", "1440", "--themes", "dark"],
+    );
+    expect(said).toContain("✗ /settings 1440 dark");
+    expect(code).toBe(1);
+  },
+);

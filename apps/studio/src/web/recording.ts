@@ -20,6 +20,11 @@ export interface Recording {
 
 /** Listens to the microphone as it is: a call's clean-up would spoil the clone. */
 export async function record(): Promise<Recording> {
+  // Over plain http, as on a phone, a browser gives no microphone.
+  if (!(navigator.mediaDevices as MediaDevices | undefined))
+    throw new Error(
+      "You can't record from here. Open the Studio on the computer.",
+    );
   const stream = await navigator.mediaDevices
     .getUserMedia({
       audio: {

@@ -1,1 +1,458 @@
 /* Channels, Voices, Avatars, Library, Activity, Settings and Help (#335). */
+
+/* ── Voices and avatars: the list, the lab and its settings in one column ── */
+.review.lab {
+  display: block;
+  flex: none;
+}
+.lab > :is(.rail, .details) {
+  display: block;
+  overflow: visible;
+  border: 0;
+}
+/* The buttons stay in sight all the way down, to save what a setting changed:
+   so they must belong to the page, not to a part of it. */
+.lab :is(.stage, .stage-head, .stage-body) {
+  display: contents;
+}
+.lab .rail {
+  border-bottom: 1px solid var(--line);
+}
+.lab summary.rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+}
+.lab summary.rail-head::-webkit-details-marker {
+  display: none;
+}
+.lab .rail[open] > summary > .icon {
+  transform: rotate(180deg);
+}
+.lab .rail > .hint {
+  margin: 0 16px 6px;
+}
+.voice-link {
+  min-height: 56px;
+}
+.voice-link small,
+.rail-label,
+.rail-note,
+.hint,
+.heard,
+.ends,
+.details h3,
+.text-button {
+  font-size: 13px;
+}
+.lab-title {
+  padding: 16px 16px 4px;
+}
+.lab-title h2 {
+  font-size: 22px;
+}
+.lab-title :is(h2, small) {
+  white-space: normal;
+}
+.lab .stage-head > .actions {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--bg);
+}
+.lab .stage-head > .actions > .primary {
+  flex: 1;
+}
+.lab .stage-body > * {
+  margin-inline: 16px;
+}
+.lab .stage-body > .lab-step,
+.lab .stage-body > .lab-step:first-child {
+  flex-wrap: wrap;
+  margin: 24px 16px 12px;
+  font-size: 16px;
+}
+.lab-step > i {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+.lab-step .actions {
+  flex: 1 0 100%;
+}
+.lab-step .actions > .segmented {
+  flex: 1;
+}
+.lab .details {
+  margin-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.voice-cards li {
+  min-height: 60px;
+}
+:is(.voice-cards, .choices) small,
+.take small,
+.version,
+.version small {
+  font-size: 13px;
+}
+.listen {
+  width: var(--hit);
+  height: var(--hit);
+}
+.text-button {
+  display: block;
+  min-height: var(--hit);
+  text-align: left;
+}
+.choices,
+.channel-cols.even {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* What does not fit beside the words goes under them. */
+.take,
+.samples .row,
+.sample-new {
+  flex-wrap: wrap;
+}
+.take > .take-text {
+  flex-basis: calc(100% - 150px);
+}
+.samples .row > .row-text {
+  flex-basis: calc(100% - 60px);
+}
+.row-text b {
+  white-space: normal;
+}
+.sample-new > .row-text {
+  flex: 1 0 100%;
+}
+.take > .btn:last-child {
+  margin-left: auto;
+}
+.try-line {
+  display: grid;
+}
+.version {
+  min-height: var(--hit);
+  align-items: center;
+}
+.say-list {
+  font-size: 14px;
+}
+
+/* ── The avatar: in sight while its look changes ── */
+.avatar-lab .avatar-screen {
+  height: 240px;
+  margin-inline: 0;
+  border-radius: 0;
+}
+@media (height >= 600px) {
+  .avatar-lab .avatar-screen {
+    position: sticky;
+    top: 60px;
+    z-index: 2;
+  }
+}
+.input.compare {
+  flex: 1;
+  height: var(--hit);
+}
+.backdrops {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.backdrop,
+.swatches > * {
+  width: var(--hit);
+  height: var(--hit);
+}
+.avatar-picks button {
+  font-size: 13px;
+}
+.toggle {
+  height: auto;
+  min-height: var(--hit);
+  font-size: 14px;
+}
+.details .toggle {
+  font-size: 14px;
+}
+
+/* ── Blind test ── */
+.ab-votes {
+  grid-template-columns: 1fr 1fr;
+}
+.ab-votes > .ghost {
+  grid-area: 2 / 1 / 3 / 3;
+}
+
+/* ── Library ── */
+.lib {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.lib-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lib-nav button {
+  gap: 6px;
+  height: var(--hit);
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 22px;
+  font-size: 14px;
+}
+.lib-nav button > .icon {
+  display: none;
+}
+.lib-nav small {
+  margin: 0;
+  font-size: 13px;
+}
+.scenes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.scene-text {
+  overflow-wrap: anywhere;
+}
+.scene-text :is(b, p, small) {
+  font-size: 13px;
+}
+
+/* ── Tables as cards: a row is one thing, its columns are its lines ── */
+:is(.library, .references table) {
+  display: block;
+  border: 0;
+}
+:is(.library, .references table) thead {
+  display: none;
+}
+:is(.library, .references table) tbody {
+  display: grid;
+}
+:is(.library, .references table) tr {
+  position: relative;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+:is(.library, .references table) td {
+  height: auto;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+:is(.library, .references table) td:first-child {
+  padding-right: 52px;
+  font-weight: 500;
+}
+:is(.library, .references table) td:last-child {
+  position: absolute;
+  top: 6px;
+  right: 0;
+}
+.library tr,
+.library td {
+  display: block;
+}
+.library td:not(:first-child, :last-child) {
+  margin-top: 4px;
+  font-size: 13px;
+  white-space: normal;
+}
+.library td:nth-child(2)::before {
+  content: "Version ";
+}
+.references table tr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  padding-inline: 14px;
+}
+.references table td:first-child {
+  grid-column: 1 / 3;
+  padding-left: 0;
+}
+.references table td:last-child {
+  right: 6px;
+}
+.references table td:not(:first-child, :last-child)::before {
+  display: block;
+  color: var(--fg-3);
+  font-family: var(--font);
+  font-size: 12.5px;
+}
+.references td:nth-child(2)::before {
+  content: "Length";
+}
+.references td:nth-child(3)::before {
+  content: "Speech";
+}
+.references td:nth-child(4)::before {
+  content: "Changes";
+}
+.references td:nth-child(5)::before {
+  content: "First word";
+}
+.references td:nth-child(6)::before {
+  content: "Loudness";
+}
+.reference-name b {
+  max-width: none;
+  white-space: normal;
+}
+.reference-name small,
+.dropzone small,
+.style-rules small,
+.enough,
+.reference-chips li {
+  font-size: 13px;
+}
+.dropzone {
+  padding: 20px 14px;
+}
+.reference-chips button {
+  width: var(--hit);
+  height: var(--hit);
+}
+
+/* ── Channels, and a channel: all 9 tabs in sight ── */
+.channel-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+.channel-text h2 {
+  font-size: 17px;
+}
+.channel-text :is(p, p.mono) {
+  font-size: 13px;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  border: 0;
+  overflow: visible;
+}
+.tabs a {
+  justify-content: center;
+  height: var(--hit);
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 14px;
+}
+.tabs a[aria-current] {
+  border-color: transparent;
+  background: rgb(var(--ink) / 0.09);
+}
+.tabs a[aria-current]::after {
+  display: none;
+}
+.palette small,
+.order .mono,
+.source-list li > div small {
+  font-size: 12.5px;
+}
+.source-list li {
+  flex-wrap: wrap;
+}
+.source-list li > div {
+  flex-basis: 60%;
+}
+.savebar {
+  bottom: 8px;
+}
+
+/* ── The new-channel form ── */
+.wizard-steps {
+  gap: 2px;
+  padding: 4px 10px 12px;
+}
+.wizard-steps li {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+.wizard-steps i {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+.with-still {
+  grid-template-columns: minmax(0, 1fr);
+}
+.with-still > .brand-still {
+  max-width: 180px;
+}
+.wizard-avatar {
+  flex-wrap: wrap;
+}
+/* Bare file fields: the button of the browser, large enough for a finger. */
+.field > input[type="file"] {
+  min-height: var(--hit);
+  padding-block: 8px;
+}
+.lab .version :is(time, .mono) {
+  font-size: 12.5px;
+}
+
+/* ── Titles and settings: the buttons go under the words ── */
+.references .card-head {
+  flex-wrap: wrap;
+  padding: 12px 14px;
+}
+.references .card-head > :is(h2, .actions) {
+  flex: 1 0 100%;
+}
+.setting:has(> .segmented) {
+  flex-wrap: wrap;
+}
+.setting > .segmented {
+  flex: 1 0 100%;
+}
+.setting:has(> .segmented) > div:not(.segmented) {
+  flex-basis: 60%;
+}
+.setting small,
+.legend,
+.legend small {
+  font-size: 13px;
+}
+.take > .mono {
+  flex: 1;
+  text-align: left;
+}
+table.library tr {
+  padding-inline: 14px;
+}
+table.library td:last-child {
+  right: 4px;
+}
+.library .sound-banned {
+  font-size: 13px;
+}
+/* A long sentence above the two voices, whole. */
+.blind-round {
+  flex-wrap: wrap;
+}
+.blind-round > .row-text {
+  flex: 1 0 100%;
+}
+.blind-round .row-text b {
+  overflow-wrap: anywhere;
+}

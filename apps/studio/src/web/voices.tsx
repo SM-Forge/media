@@ -21,6 +21,7 @@ import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
+import { Rail } from "./phone-rail.js";
 import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import { player, usePlaying } from "./take-player.js";
@@ -585,14 +586,11 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
   const voices = useVoices().data ?? [];
   const own = useOwnVoices();
   return (
-    <aside className="rail" aria-label="Your voices">
-      <div className="rail-head">
-        <h1>Your voices</h1>
-        <p>
-          A voice is a speaker plus its settings. Tune one here, save it, then
-          use it on any channel.
-        </p>
-      </div>
+    <Rail
+      label="Your voices"
+      title="Your voices"
+      about="A voice is a speaker plus its settings. Tune one here, save it, then use it on any channel."
+    >
       <ul className="voice-list">
         {voices.map((v) => (
           <li key={v.id}>
@@ -661,7 +659,7 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
         Your samples stay in your private storage. They never go to Git or to a
         paid service.
       </p>
-    </aside>
+    </Rail>
   );
 }
 

@@ -8,6 +8,7 @@ import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { workerName } from "./jobs.js";
 import { moment, useStatus } from "./live.js";
+import { usePhone } from "./phone.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { setTheme, useTheme, type ThemeChoice } from "./theme.js";
@@ -152,6 +153,7 @@ export function SettingsPage() {
   const api = useApi();
   const { choice, theme } = useTheme();
   const { sidebar, toggleSidebar } = useShell();
+  const phone = usePhone();
   const { settings, pending, set } = useGlobalAuto();
   const system = useQuery({ queryKey: ["system"], queryFn: api.system });
   const status = useStatus();
@@ -174,24 +176,29 @@ export function SettingsPage() {
           <Segmented
             label="Theme"
             value={choice}
-            options={THEMES}
+            options={THEMES.map(([id, label]) => [
+              id,
+              phone && id === "system" ? "As the phone" : label,
+            ])}
             onChange={setTheme}
           />
         </Row>
-        <Row
-          icon="panelLeft"
-          title="Menu"
-          note="Collapsed, it shows its icons only. The [ key does the same."
-        >
-          <Segmented
-            label="Menu"
-            value={sidebar ? "expanded" : "collapsed"}
-            options={MENU}
-            onChange={(to) => {
-              if ((to === "expanded") !== sidebar) toggleSidebar();
-            }}
-          />
-        </Row>
+        {!phone && (
+          <Row
+            icon="panelLeft"
+            title="Menu"
+            note="Collapsed, it shows its icons only. The [ key does the same."
+          >
+            <Segmented
+              label="Menu"
+              value={sidebar ? "expanded" : "collapsed"}
+              options={MENU}
+              onChange={(to) => {
+                if ((to === "expanded") !== sidebar) toggleSidebar();
+              }}
+            />
+          </Row>
+        )}
       </Card>
       <QueryState
         pending={settings.isPending || system.isPending}
