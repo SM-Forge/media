@@ -4,12 +4,14 @@ import { join } from "node:path";
 import {
   narration,
   STEP_KINDS,
+  timecode,
   type GateAction,
   type ScriptOutput,
   type Step,
   type StepKind,
   type VideoDetail,
   type VideoSummary,
+  wordsDuring,
 } from "@media/schema";
 import { act } from "react";
 import {
@@ -22,9 +24,11 @@ import {
   test,
   vi,
 } from "vitest";
+import { EXAMPLE_DRAWING } from "@media/scenes";
 import type { StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { PHONE } from "../../src/web/phone.js";
+import { sceneName, sceneText } from "../../src/web/step-views.js";
 import { startLab } from "../helpers/lab.js";
 import {
   button,
@@ -782,5 +786,202 @@ describe("what plays", () => {
     expect(full()).toBeNull();
     await click(button("Scenes"));
     expect(dialog()!.textContent).toContain("Now playing");
+  });
+});
+
+const cards = () => [...document.querySelectorAll(".scene-cards > li")];
+
+describe("the storyboard and the publish pack", () => {
+  test("each scene is a card: its time, its kind, what is on screen and what is said", async () => {
+    at("storyboard");
+    const [first, second] = plan.plan.scenes;
+    const step3 = video.steps.at(-1)!;
+    const picture = {
+      kind: "image",
+      assetId: FILE,
+      shows: "A terminal",
+      source: "https://example.org/a",
+      licence: "CC0",
+      credit: null,
+      width: 800,
+      height: 600,
+    };
+    const clip = "6f1c1b7e-0000-4000-8000-0000000000a2";
+    step3.input = {
+      ...(step3.input as object),
+      visuals: [picture, { ...picture, kind: "video", assetId: clip }],
+    };
+    step3.output = {
+      ...plan,
+      plan: {
+        ...plan.plan,
+        scenes: [
+          { ...first, props: { ...first.props, visual: FILE } },
+          { ...second, props: { visual: clip, startMs: 11_000 } },
+          ...plan.plan.scenes.slice(2),
+        ],
+      },
+    };
+    await open();
+    expect(cards()).toHaveLength(plan.plan.scenes.length);
+    expect(document.querySelector("table")).toBeNull();
+    expect(cards()[0]!.querySelector(".scene-time")!.textContent).toContain(
+      "0:00.0",
+    );
+    expect(cards()[1]!.querySelector(".scene-time")!.textContent).toBe(
+      `${timecode(first.durationMs)}${(second.durationMs / 1_000).toFixed(1)} s`,
+    );
+    expect(cards()[0]!.querySelector("b")!.textContent).toBe(
+      sceneName(first.scene),
+    );
+    expect(cards()[0]!.querySelector(".scene-what > span")!.textContent).toBe(
+      sceneText(first.props),
+    );
+    // The words of that scene, not of the whole script.
+    expect(cards()[0]!.querySelector(".scene-said p")!.textContent).toBe(
+      wordsDuring(plan.plan, script, 0).join(" "),
+    );
+    await until(() =>
+      expect(cards()[0]!.querySelector("img")!.getAttribute("src")).toBe(
+        `https://files.example/${FILE}`,
+      ),
+    );
+    expect(cards()[0]!.querySelector("img")!.alt).toBe("A terminal");
+    // A clip shows the moment it starts from.
+    expect(cards()[1]!.querySelector("video")!.getAttribute("src")).toBe(
+      `https://files.example/${clip}#t=11`,
+    );
+    // No text and no picture: the number of the scene, and it says so.
+    expect(cards()[1]!.textContent).toContain("No text on screen");
+  });
+
+  test("a scene shows its drawing, and never what would stand in for it", async () => {
+    at("storyboard");
+    const step3 = video.steps.at(-1)!;
+    const [first, ...rest] = plan.plan.scenes;
+    const props = {
+      brief: "A crack that runs over the cup",
+      instead: { scene: "photo@2", props: { visual: FILE } },
+      drawing: EXAMPLE_DRAWING,
+    };
+    step3.output = {
+      ...plan,
+      plan: {
+        ...plan.plan,
+        scenes: [{ ...first, scene: "drawing@1", props }, ...rest],
+      },
+    };
+    await open();
+    expect(cards()[0]!.querySelector("b")!.textContent).toBe("Drawing");
+    expect(cards()[0]!.querySelector(".scene-what")!.textContent).toContain(
+      "A crack that runs over the cup",
+    );
+    await until(() =>
+      expect(cards()[0]!.querySelector(".scene-shows > div")).toBeTruthy(),
+    );
+    expect(cards()[0]!.querySelector("img")).toBeNull();
+  });
+
+  const POSTS = {
+    instagram: { caption: "Three aliases." },
+    tiktok: null,
+    youtube_shorts: { title: "Git aliases", description: "Type less." },
+  };
+  const packed = () => {
+    at("publish_pack");
+    video.steps.at(-1)!.output = {
+      ...(OUTPUTS.publish_pack as object),
+      posts: POSTS,
+      hashtags: ["#git", "#code", "#dev"],
+    };
+  };
+
+  test("each text is copied whole, with one tap and a clear Copied", async () => {
+    packed();
+    const taken: string[] = [];
+    let allowed = true;
+    // Over plain http there is no clipboard: the hidden field is copied.
+    Object.assign(document, {
+      execCommand: () => {
+        const box = document.activeElement as HTMLTextAreaElement;
+        if (allowed) taken.push(box.value);
+        return allowed;
+      },
+    });
+    await open();
+    const card = (name: string) =>
+      [...document.querySelectorAll(".pack-platform")].find(
+        (c) => c.querySelector("h2")!.textContent === name,
+      )!;
+    expect(document.querySelectorAll(".pack-platform")).toHaveLength(2);
+    expect(card("Instagram").textContent).toContain("31 / 2200");
+    await click(button("Copy the Instagram caption"));
+    expect(taken).toEqual(["Three aliases.\n\n#git #code #dev"]);
+    expect(button("Copied: the Instagram caption")!.textContent).toBe("Copied");
+    allowed = false;
+    await click(button("Copy the YouTube Shorts title"));
+    expect(card("YouTube Shorts").textContent).toContain(
+      "Press and hold the text to copy it.",
+    );
+    allowed = true;
+    await click(button("Copy the YouTube Shorts title"));
+    expect(taken.at(-1)).toBe("Git aliases");
+    expect(card("YouTube Shorts").querySelector(".error")).toBeNull();
+    await click(button("Copy the YouTube Shorts description"));
+    expect(taken.at(-1)).toBe("Type less.\n\n#git #code #dev");
+  });
+
+  test("the film, the cover and the pack are saved under their names, with a link that still works", async () => {
+    packed();
+    let asked = 0;
+    api.assetUrl = async (id, name) =>
+      `https://files.example/${id}?${name ?? "shown"}&${(asked += 1)}`;
+    await open();
+    await until(() => expect(link("Download the film")).toBeTruthy());
+    for (const [words, name] of [
+      ["Download the film", "git-aliases-final.mp4"],
+      ["Download the cover", "git-aliases-cover.png"],
+      ["Download the pack", "git-aliases-publish-pack.zip"],
+    ] as const)
+      expect(link(words)!.getAttribute("href")).toContain(`?${name}&`);
+    const tap = async (words: string) => {
+      const event = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+      });
+      // jsdom goes nowhere: only whether the link itself was followed counts.
+      let followed = false;
+      const see = (e: Event) => {
+        followed = !e.defaultPrevented;
+        e.preventDefault();
+      };
+      window.addEventListener("click", see, { once: true });
+      await act(async () => void link(words)!.dispatchEvent(event));
+      return followed;
+    };
+    const before = asked;
+    expect(await tap("Download the film")).toBe(true);
+    expect(asked).toBe(before);
+    // The phone slept: its link is too old, so a new one is asked for first.
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 20 * 60_000);
+    expect(await tap("Download the film")).toBe(false);
+    vi.mocked(Date.now).mockRestore();
+    expect(asked).toBeGreaterThan(before);
+  });
+
+  test("turned into a computer's window, both have the computer layout again", async () => {
+    at("storyboard");
+    await open();
+    await act(async () => turn(false));
+    expect(cards()).toHaveLength(0);
+    expect(document.querySelector(".scene-table")).toBeTruthy();
+    await cleanup();
+    turn(true);
+    packed();
+    await open();
+    expect(document.querySelector(".phone-pack")).toBeTruthy();
+    await act(async () => turn(false));
+    expect(document.querySelector(".pack .post")).toBeTruthy();
   });
 });

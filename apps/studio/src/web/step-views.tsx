@@ -27,6 +27,7 @@ import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { usePhone } from "./phone.js";
+import { PhoneScenes } from "./phone-storyboard.js";
 import { PhoneVoice } from "./phone-voice.js";
 import { useMedia, type Playback } from "./playback.js";
 import { useVoiceName } from "./video-voice.js";
@@ -441,6 +442,7 @@ export function StoryboardView({
   output: StoryboardOutput;
   input: unknown;
 }) {
+  const phone = usePhone();
   const { plan, sceneRequests } = output;
   const script = StoryboardInput.safeParse(input).data?.script;
   const section = (i: number) => {
@@ -464,6 +466,39 @@ export function StoryboardView({
       });
     at = endMs;
   }
+  const requests = sceneRequests.length > 0 && (
+    <>
+      <h3>Scene requests</h3>
+      <p className="muted">
+        No library scene fitted these moments; the closest one is used. Each
+        request can become a scene task (FR-SB-2).
+      </p>
+      <ul>
+        {sceneRequests.map((r, i) => (
+          <li key={i}>
+            {section(r.section)}: {r.description}{" "}
+            <span className="muted">Closest: {sceneName(r.closestScene)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  if (phone)
+    return (
+      <div className="reading">
+        <PhoneScenes
+          plan={plan}
+          input={input}
+          cards={plan.scenes.map((s, i) => ({
+            startMs: scenes[i]!.startMs,
+            label: scenes[i]!.label,
+            text: sceneText(s.props),
+            section: section(s.section),
+          }))}
+        />
+        {requests}
+      </div>
+    );
   return (
     <div className="reading wide">
       <h3>
@@ -521,25 +556,7 @@ export function StoryboardView({
           ))}
         </tbody>
       </table>
-      {sceneRequests.length > 0 && (
-        <>
-          <h3>Scene requests</h3>
-          <p className="muted">
-            No library scene fitted these moments; the closest one is used. Each
-            request can become a scene task (FR-SB-2).
-          </p>
-          <ul>
-            {sceneRequests.map((r, i) => (
-              <li key={i}>
-                {section(r.section)}: {r.description}{" "}
-                <span className="muted">
-                  Closest: {sceneName(r.closestScene)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {requests}
     </div>
   );
 }

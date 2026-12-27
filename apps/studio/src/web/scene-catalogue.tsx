@@ -13,6 +13,7 @@ import {
   type ChannelAvatar,
   type LibraryItem,
   type LookName,
+  type PlannedScene,
   type Side,
 } from "@media/schema";
 import { Thumbnail } from "@remotion/player";
@@ -190,6 +191,31 @@ export function SceneCatalogue({
         from them; the text shown here is an example.
       </p>
     </>
+  );
+}
+
+/** A storyboard's drawing as it ends, in its video's colours. */
+export function DrawingStill({
+  scene,
+  look,
+  brandKit,
+}: {
+  scene: PlannedScene;
+  look: LookName | undefined;
+  brandKit: BrandKit | undefined;
+}) {
+  useEffect(loadSceneFonts, []);
+  const drawn = sceneByRef(scene.scene);
+  return (
+    drawn && (
+      <Still
+        scene={drawn}
+        props={scene.props}
+        brandKit={brandKit}
+        on={look && { look, side: scene.side ?? "dark" }}
+        atMs={scene.durationMs}
+      />
+    )
   );
 }
 
