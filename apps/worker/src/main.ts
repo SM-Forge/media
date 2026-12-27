@@ -81,6 +81,7 @@ const worker = new Worker(
         {
           exec: execProcess,
           stills: remotionStills,
+          correction: config.drawingCorrection,
           say: (report) =>
             jsonLog(report.drawn ? "info" : "warn", "drawing", { ...report }),
           sum: (count) =>

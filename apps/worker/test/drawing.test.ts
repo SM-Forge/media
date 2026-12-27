@@ -13,6 +13,7 @@ import {
   storyboardOutputFor,
   type ClaimedJob,
   type Drawing,
+  type DrawingChanges,
   type DrawingRequest,
 } from "@media/schema";
 import {
@@ -24,6 +25,8 @@ import {
   test,
 } from "vitest";
 import {
+  changesPrompt,
+  correctDrawing,
   correctionPrompt,
   drawingHandler,
   drawingPrompt,
@@ -154,6 +157,18 @@ describe("a drawing", () => {
         scene: planned.plan.scenes[AT]!.id,
         drawn: true,
         seconds: expect.any(Number),
+        runs: [
+          {
+            way: "first",
+            seconds: expect.any(Number),
+            written: expect.any(Number),
+          },
+          {
+            way: "whole",
+            seconds: expect.any(Number),
+            written: JSON.stringify(better).length,
+          },
+        ],
       },
     ]);
 
@@ -215,6 +230,121 @@ test("a recorded drawing goes all the way through (V12-27)", async () => {
   const drawn = (made.scenes[0]!.props as { drawing: Drawing }).drawing;
   expect(drawn.ground).toBe("lamplight");
   expect(drawn.moves).toHaveLength(answers[1]!.moves.length);
+});
+
+// V12-67: the second run answers with changes only, when the setting says so.
+describe("a correction by changes", () => {
+  const none: DrawingChanges = {
+    done: false,
+    idea: null,
+    ground: null,
+    light: null,
+    svg: null,
+    moves: null,
+    loops: null,
+    finish: null,
+    particles: null,
+    words: null,
+    camera: null,
+  };
+  const better: DrawingChanges = { ...none, idea: "A better lock." };
+  const changing = (over: Partial<DrawingTools> = {}) =>
+    studio({ correction: "changes", ...over });
+  const made = (plan: { scenes: { props?: unknown }[] }) =>
+    (plan.scenes[AT]!.props as { drawing: Drawing }).drawing;
+
+  test("is applied to the first version, and the log compares", async () => {
+    const a = artist(drawing(), better);
+    const s = changing();
+    const plan = await make(a, s);
+    expect(made(plan)).toEqual(drawing({ idea: "A better lock." }));
+    expect(a.tasks).toHaveLength(2);
+    expect(a.tasks[1]!.prompt).toContain('id=\\"n1\\"');
+    expect(a.tasks[1]!.prompt).toContain('"key":"m1"');
+    expect(a.tasks[1]!.images).toHaveLength(1);
+    expect(a.tasks[1]!.timeoutMs).toBe(a.tasks[0]!.timeoutMs);
+    expect(s.pictures).toHaveLength(2);
+    expect(s.said[0]!.runs).toMatchObject([
+      { way: "first" },
+      { way: "changes", written: JSON.stringify(better).length },
+    ]);
+  });
+
+  test.each<[string, unknown, string]>([
+    [
+      "names something unknown",
+      { ...none, svg: { replace: [], add: [], remove: ["nobody"] } },
+      "no element nobody",
+    ],
+    [
+      "breaks the drawing",
+      { ...none, svg: { replace: [], add: [], remove: ["key"] } },
+      "no shape left",
+    ],
+    [
+      "leaves too little",
+      { ...none, moves: { replace: [], add: [], remove: ["m1", "m2"] } },
+      "only 2 things",
+    ],
+    ["is no list of changes", { nonsense: true }, "claude-cli"],
+    [
+      "brings too much that is not allowed",
+      {
+        ...none,
+        svg: {
+          replace: [],
+          add: [
+            {
+              before: null,
+              after: "key",
+              svg: "<image/><script/><style/><use/><rect/>",
+            },
+          ],
+          remove: [],
+        },
+      },
+      "4 things in it break a rule",
+    ],
+  ])("one that %s gets the way of today", async (_, answer, why) => {
+    const second = drawing({ idea: "Whole again." });
+    const a = artist(drawing(), answer as Drawing, second);
+    const s = changing();
+    const plan = await make(a, s);
+    expect(made(plan)).toEqual(second);
+    expect(a.tasks).toHaveLength(3);
+    expect(a.tasks[2]!.prompt).toContain("answer with the whole version");
+    const runs = s.said[0]!.runs!;
+    expect(runs.map((r) => r.way)).toEqual(["first", "changes", "whole"]);
+    expect(runs[1]!.unusable).toContain(why);
+  });
+
+  test("a usage limit is no reason for another run", async () => {
+    const a = artist(drawing(), "limit");
+    const s = changing();
+    const plan = await make(a, s);
+    expect(plan.scenes[AT]).toEqual(replaced());
+    expect(a.tasks).toHaveLength(2);
+    expect(s.said[0]!.runs!.map((r) => r.way)).toEqual(["first", "changes"]);
+  });
+
+  test.each(["whole", "changes"] as const)(
+    "a given first version is corrected the %s way alone",
+    async (way) => {
+      const a = artist(way === "whole" ? drawing() : { ...none, done: true });
+      const r = await correctDrawing(
+        a.runners,
+        input,
+        planned.plan,
+        AT,
+        context(),
+        studio().tools,
+        drawing(),
+        way,
+      );
+      expect(r).toMatchObject({ drawing: drawing(), runs: [{ way }] });
+      expect(a.tasks).toHaveLength(1);
+    },
+  );
 });
 
 // V12-52: the runs of the agent are counted; a kept drawing has none.
@@ -508,6 +638,28 @@ describe("a drawing as a job of its own (V12-62)", () => {
 });
 
 describe("the prompts", () => {
+  test("changes are asked for by id and by key", () => {
+    const prompt = changesPrompt(
+      {
+        brief: BRIEF,
+        text: "It turns.",
+        script: "It turns.",
+        facts: [],
+        durationMs: 4000,
+        sober: false,
+        tone: {
+          side: "dark",
+          accent: "#aa0000",
+          ink: "#ffffff",
+          ground: "#000000",
+        } as Parameters<typeof changesPrompt>[0]["tone"],
+      },
+      { previous: drawing(), sheet: "/s.jpg", problems: [], rests: [] },
+    );
+    expect(prompt).toContain("answer only with what changes");
+    expect(prompt).not.toContain("answer with the whole version");
+  });
+
   const shot = {
     brief: BRIEF,
     text: "It turns.",

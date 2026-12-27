@@ -13,6 +13,7 @@ export * from "./cues.js";
 export * from "./looks.js";
 export * from "./svg.js";
 export * from "./drawing.js";
+export * from "./drawing-changes.js";
 export * from "./storyboard.js";
 export * from "./library.js";
 export * from "./script.js";
