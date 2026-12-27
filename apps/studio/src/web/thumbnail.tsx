@@ -319,7 +319,7 @@ export function ThumbnailStage({
         )
       : bar(
           "check",
-          `Option ${number}${changed ? " with your words" : ""} is not in use yet.${done ? " With it the pack is made again, with new texts; the film stays." : ""}`,
+          `Option ${number}${changed ? " with your words" : ""} is not in use yet.${done ? " With it the pack updates without another approval. The texts and film stay the same." : ""}`,
           main(`Use option ${number}`, approve),
           again,
         );
@@ -458,7 +458,7 @@ export function ThumbnailStage({
 
 function inUseNote(done: boolean, phone: boolean): string {
   if (done)
-    return `${phone ? "Done." : "This video is done."} If you change the thumbnail, the pack is made again, with new texts; the film stays.`;
+    return `${phone ? "Done." : "This video is done."} If you change the thumbnail, the pack updates without another approval. The texts and film stay the same.`;
   return phone
     ? "Approved. If you change it, the pack is made again."
     : "Approved. If you change it, the pack is made again; the film is not.";

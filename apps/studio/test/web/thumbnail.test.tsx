@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   STEP_KINDS,
   type Calendar,
@@ -50,6 +52,22 @@ vi.mock("../../../../packages/schema/src/thumbnail-switch.js", () => ({
   THUMBNAIL_STEP: true,
 }));
 
+HTMLImageElement.prototype.decode ??= async () => {};
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+// As in review.test.tsx: Remotion's own tests ask for a timeline we do not have.
+vi.stubEnv("NODE_ENV", "development");
+
+const fixture = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      join(__dirname, `../../../worker/test/fixtures/${name}.json`),
+      "utf8",
+    ),
+  );
 const id = (n: number) =>
   `6f1c1b7e-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const option = (n: number, over: Partial<ThumbnailOption> = {}) => ({
@@ -333,8 +351,6 @@ describe("three options wait", () => {
     await click(button("Take the first words back"));
     expect(drawn()).toBeUndefined();
     expect(button("Take the first words back")).toBeUndefined();
-    await type(words(1), "a very long line indeed");
-    expect(text()).toContain("Long lines get small");
     await type(words(1), " ");
     expect(text()).toContain("Each part needs a word.");
     expect(inBar("Approve")!.disabled).toBe(true);
@@ -363,6 +379,97 @@ describe("three options wait", () => {
     await until(() =>
       expect(text()).toContain("Option 2 is drawn with your words"),
     );
+  });
+
+  const drawingInput = () => ({
+    script: fixture("script/en-script"),
+    plan: fixture("storyboard/plan").plan,
+    visuals: [],
+    facts: [],
+    brandKit: owner.brandKit,
+    avatar: null,
+  });
+
+  test("changing words draws the source picture, not the saved cover", async () => {
+    const assetId = id(90);
+    at({
+      ...waiting,
+      input: {
+        ...drawingInput(),
+        visuals: [
+          {
+            kind: "image",
+            assetId,
+            shows: "An emu",
+            width: 800,
+            height: 900,
+            credit: null,
+            source: "https://example.org/bird",
+            licence: "CC0",
+          },
+        ],
+      },
+      output: three({
+        options: [
+          option(0),
+          option(1, {
+            pictures: [
+              {
+                from: { type: "visual", visual: assetId },
+                crop: { x: 0, y: 0, width: 1, height: 1 },
+              },
+            ],
+          }),
+          option(2),
+        ],
+      } as never),
+    });
+    await open();
+    await type(words(1), "since then");
+    await until(() =>
+      expect(
+        document.querySelector(
+          `.thumb img[src="https://files.example/${assetId}"]`,
+        ),
+      ).toBeTruthy(),
+    );
+    expect(document.querySelector(".thumb-live")).toBeNull();
+  });
+
+  test("the words are drawn as the worker will draw them, and checked", async () => {
+    at({
+      ...waiting,
+      input: drawingInput(),
+      output: three({
+        options: [
+          option(0),
+          option(1, { layout: "plain-card", pictures: [] }),
+          option(2),
+        ],
+      } as never),
+    });
+    await open();
+    await type(words(1), "since then");
+    await until(() =>
+      expect(
+        [...document.querySelectorAll("[data-thumbnail-line]")].map((line) =>
+          line.textContent!.toLowerCase(),
+        ),
+      ).toEqual(["wanted", "since then"]),
+    );
+    expect(text()).toContain("The picture follows while you type");
+    await type(words(1), "since 1932");
+    await until(() =>
+      expect(text()).toContain("1932 is a number the video does not say."),
+    );
+    await type(words(1), "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
+    await until(() =>
+      expect(text()).toContain(
+        "is too long to be read at the size of a phone's grid",
+      ),
+    );
+    // It is said, not forbidden.
+    expect(inBar("Approve")!.disabled).toBe(false);
   });
 
   test("words the owner changed before go back to the agent's", async () => {
@@ -646,10 +753,12 @@ describe.each([false, true])("a finished video (phone: %s)", (small) => {
   test("posted nowhere: another one can be chosen, and only the pack is made again", async () => {
     finished(null);
     await toThumbnail("Change it");
-    expect(note()).toContain("the pack is made again, with new texts");
-    expect(note()).toContain("the film stays");
+    expect(note()).toContain("the pack updates without another approval");
+    expect(note()).toContain("The texts and film stay the same.");
     await click(radios()[2]);
-    expect(note()).toContain("Option 3 is not in use yet. With it the pack");
+    expect(note()).toContain(
+      "Option 3 is not in use yet. With it the pack updates without another approval. The texts and film stay the same.",
+    );
     await click(inBar("Use option 3"));
     await until(() =>
       expect(asked).toEqual([[of(), { action: "choose", option: 2 }]]),

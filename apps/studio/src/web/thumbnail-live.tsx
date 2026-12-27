@@ -1,8 +1,13 @@
 import type { ThumbnailDesign } from "@media/schema";
+import { useQuery } from "@tanstack/react-query";
+import { Suspense } from "react";
+import { lazyPart } from "./update.js";
 
-// The one place that draws an option in the browser, while its words change.
-// #360 gives `ThumbnailImage` and `thumbnailIssues` in @media/scenes: until
-// then this lays the words over the stored picture. Only this file changes.
+// Draws an option in the browser while its words change, as the worker will
+// (V12-100): thumbnail-draw.tsx, which loads when it is first needed.
+
+const load = () => import("./thumbnail-draw.js");
+const Drawn = lazyPart(() => load().then((m) => m.DrawnThumbnail));
 
 export interface Drawable {
   design: ThumbnailDesign;
@@ -13,12 +18,14 @@ export interface Drawable {
 /** A design with its words as they are now, before the worker drew them. */
 export function LiveThumbnail({
   design,
+  input,
   stored,
 }: Drawable & {
   /** The picture as it was drawn last, when there is one. */
   stored: string | undefined;
 }) {
-  return (
+  // The words over the last picture, until the design itself can be drawn.
+  const meanwhile = (
     <span className="thumb-live">
       {stored && <img src={stored} alt="" />}
       <span>
@@ -28,11 +35,23 @@ export function LiveThumbnail({
       </span>
     </span>
   );
+  return (
+    <Suspense fallback={meanwhile}>
+      <Drawn design={design} input={input} meanwhile={meanwhile} />
+    </Suspense>
+  );
 }
 
-const LONG_LINE = 13;
 /** What is wrong with the words of a design, for the owner to read. */
-export const useWordIssues = ({ design }: Drawable): string[] =>
-  design.words.some((w) => w.split("\n").some((l) => l.length > LONG_LINE))
-    ? ["Long lines get small. Break the line, or use fewer words."]
-    : [];
+export function useWordIssues(
+  { design, input }: Drawable,
+  changed: boolean,
+): string[] {
+  const draw = useQuery({
+    queryKey: ["thumbnail-draw"],
+    queryFn: async () => ({ issues: (await load()).wordIssues }),
+    enabled: changed,
+    staleTime: Infinity,
+  });
+  return changed ? (draw.data?.issues(design, input) ?? []) : [];
+}
