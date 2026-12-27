@@ -7,7 +7,7 @@ import {
   type PublishPackInput,
 } from "@media/schema";
 
-const LANGUAGE_NAMES: Record<Language, string> = {
+export const LANGUAGE_NAMES: Record<Language, string> = {
   en: "English",
   fr: "French",
 };

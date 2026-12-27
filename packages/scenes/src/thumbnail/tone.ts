@@ -53,7 +53,8 @@ export function paintOf(
   { tone, sober }: Pick<ThumbnailStyle, "tone" | "sober">,
   paint: ThumbnailSettings["paint"] = "ground",
 ): Paint {
-  if (paint === "accent")
+  // A bold look is painted with the channel's colour on one side already.
+  if (paint === "accent" && tone.accent !== tone.ink)
     return { ground: tone.accent, ink: tone.onAccent, strong: tone.onAccent };
   if (paint === "alert" && !sober)
     return { ground: tone.alert, ink: tone.onAlert, strong: tone.onAlert };

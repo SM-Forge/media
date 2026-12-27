@@ -471,7 +471,10 @@ const banner: Place = ({ words: [word = ""], settings, style }) => {
 export const bannerPaint = (
   settings: ThumbnailSettings,
   style: ThumbnailStyle,
-) => paintOf(style, settings.paint === "alert" ? "alert" : "accent");
+) =>
+  settings.paint === "alert" && !style.sober
+    ? paintOf(style, "alert")
+    : { ground: style.tone.accent, ink: style.tone.onAccent };
 
 const quoted: Place = ({ words: [said = "", who], style }) => {
   const { tone } = style;

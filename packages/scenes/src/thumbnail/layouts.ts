@@ -29,7 +29,7 @@ export const ThumbnailSettings = z.object({
   /** One of the library's shapes. */
   glyph: z.enum(GLYPH_NAMES).optional().catch(undefined),
   /** What a pattern repeats. */
-  pattern: z.string().trim().min(1).max(24).optional().catch(undefined),
+  signs: z.string().trim().min(1).max(24).optional().catch(undefined),
   /** Up to four keys of a keyboard, with spaces between them. */
   keys: z
     .string()
@@ -151,7 +151,7 @@ export const THUMBNAIL_LAYOUTS = [
       { title: "The line under it", max: 26, optional: true },
     ],
     pictures: { min: 0, max: 0 },
-    settings: [...TONE, "paint", "pattern", "glyph"],
+    settings: [...TONE, "paint", "signs", "glyph"],
   },
   {
     name: "close-up",
@@ -193,7 +193,7 @@ export const THUMBNAIL_LAYOUTS = [
       "A picture above, and real words from the research or the script in large quotation marks under it, with who said them. Only words that were really said.",
     words: [
       { title: "The words that were said", max: 44 },
-      { title: "Who said them", max: 30, optional: true },
+      { title: "Who said them", max: 24, optional: true },
     ],
     pictures: { min: 1, max: 1 },
     settings: [...PICTURE],

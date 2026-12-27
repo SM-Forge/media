@@ -245,3 +245,13 @@ export function defaultAgentOrder(): readonly AgentId[] {
   return DEFAULT_AGENT_ORDER;
 }
 export { guessedWords } from "@media/scenes";
+export {
+  THUMBNAIL_RUNS,
+  THUMBNAIL_TIMEOUT_MS,
+  ThumbnailAnswer,
+  thumbnailHandler,
+  type ThumbnailReport,
+  type ThumbnailTools,
+} from "./thumbnail.js";
+export { unreadable } from "./checks/thumbnail.js";
+export { thumbnailCorrection, thumbnailPrompt } from "./prompts/thumbnail.js";

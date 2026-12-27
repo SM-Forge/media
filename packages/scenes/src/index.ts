@@ -86,3 +86,4 @@ export {
 } from "./composition.js";
 export * from "./thumbnail/index.js";
 export { guessedWords } from "./guessed-words.js";
+export { GLYPH_NAMES } from "./glyphs.js";

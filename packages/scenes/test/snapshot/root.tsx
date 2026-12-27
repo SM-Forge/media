@@ -1,6 +1,7 @@
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import monoUrl from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2";
 import serifItalicUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2";
+import serifUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2";
 import { useState, type FC } from "react";
 import {
   cancelRender,
@@ -17,6 +18,7 @@ import {
 } from "@media/schema";
 import { beatsOf, OUTFIT_IDS, outfitOf, POSE_IDS, RICH_IDS } from "./poses.js";
 import { LOOK_IDS, lookOf, WIDE_IDS } from "./looks.js";
+import { THUMBNAILS } from "./thumbnails.js";
 import { AbsoluteFill } from "remotion";
 import { Avatar, AvatarProvider } from "../../src/avatar/avatar.js";
 import {
@@ -28,6 +30,9 @@ import {
   SCENES,
   sceneByRef,
   StoryboardVideo,
+  THUMBNAIL_PLAYER,
+  ThumbnailImage,
+  UPRIGHT_SERIF,
   type StoryboardVideoProps,
 } from "../../src/index.js";
 
@@ -59,6 +64,7 @@ function useFonts(): void {
         style: "italic",
         weight: "400",
       }),
+      new FontFace(UPRIGHT_SERIF, `url(${serifUrl})`, { weight: "400" }),
     ];
     Promise.all(faces.map((f) => f.load()))
       .then((loaded) => {
@@ -123,6 +129,7 @@ function Root() {
       <Looks />
       <WideCaptions />
       <Poses />
+      <Thumbnails />
     </>
   );
 }
@@ -325,6 +332,24 @@ function Poses() {
       />
     );
   });
+}
+
+/** V12-100: the thumbnails, each one still. */
+function Thumbnails() {
+  const { compositionWidth, compositionHeight, fps, durationInFrames } =
+    THUMBNAIL_PLAYER;
+  return Object.entries(THUMBNAILS).map(([id, props]) => (
+    <Composition
+      key={id}
+      id={id}
+      component={ThumbnailImage}
+      width={compositionWidth}
+      height={compositionHeight}
+      fps={fps}
+      durationInFrames={durationInFrames}
+      defaultProps={props}
+    />
+  ));
 }
 
 registerRoot(Root);

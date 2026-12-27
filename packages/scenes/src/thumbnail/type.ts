@@ -1,4 +1,4 @@
-import { largest, sized, type Lines, type Type } from "../clear.js";
+import { lineEm, sized, type Lines, type Type } from "../clear.js";
 
 // How large the words of a thumbnail can be. Worked out from the width of the
 // letters, with no browser: the page, the checks and the worker agree.
@@ -66,9 +66,27 @@ export const typeOf = (face: Face): Type => {
   };
 };
 
+/** Every way to put words on one, two or three lines. */
+function splits(words: readonly string[]): string[][] {
+  const join = (from: number, to?: number) => words.slice(from, to).join(" ");
+  const all = [[join(0)]];
+  for (let i = 1; i < words.length; i += 1) {
+    all.push([join(0, i), join(i)]);
+    for (let k = i + 1; k < words.length; k += 1)
+      all.push([join(0, i), join(i, k), join(k)]);
+  }
+  return all;
+}
+
+/** A line more has to make the words this much larger. */
+const WORTH_A_LINE = 1.12;
+/** Sizes this close look the same: the more even lines are better then. */
+const SAME = 0.97;
+
 /**
  * The largest size at which a text fits its box. Its own line breaks are kept;
- * without any, it breaks where that makes it larger, on three lines at most.
+ * without any, it breaks where that makes it larger, on three lines at most,
+ * as even as they can be.
  */
 export function arrange(
   text: string,
@@ -82,21 +100,29 @@ export function arrange(
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
-  if (own.length < 2)
-    return largest(
-      own[0] ?? "",
-      width,
-      height,
-      Math.min(max, height / type.leading!),
-      type,
-    );
-  return {
-    lines: own,
-    size: sized(
-      own,
-      width,
-      Math.min(max, height / own.length / type.leading!),
-      type,
-    ),
-  };
+  const ways = own.length > 1 ? [own] : splits((own[0] ?? "").split(/\s+/));
+  const made = ways.map((lines) => {
+    const ems = lines.map((l) => lineEm(l, type));
+    return {
+      lines,
+      size: sized(
+        lines,
+        width,
+        Math.min(max, height / lines.length / type.leading!),
+        type,
+      ),
+      uneven: Math.max(...ems) - Math.min(...ems),
+    };
+  });
+  let best = made[0]!;
+  for (const count of [2, 3]) {
+    const some = made.filter((m) => m.lines.length === count);
+    if (some.length === 0) continue;
+    const top = Math.max(...some.map((m) => m.size));
+    const [even] = some
+      .filter((m) => m.size >= top * SAME)
+      .sort((a, b) => a.uneven - b.uneven);
+    if (even!.size > best.size * WORTH_A_LINE) best = even!;
+  }
+  return { lines: best.lines, size: best.size };
 }

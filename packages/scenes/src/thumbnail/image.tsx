@@ -158,7 +158,7 @@ function FullPicture({ drawn, pictures, sources }: Parts) {
         box={FULL}
         area={
           above
-            ? { x: 0, y: 130, width: W, height: Math.max(600, top - 170) }
+            ? { x: 0, y: 130, width: W, height: Math.max(430, top - 190) }
             : { x: 0, y: bottom + 30, width: W, height: H - bottom - 160 }
         }
         moment={drawn.settings.moment}
@@ -317,7 +317,7 @@ function Poster({ drawn, pictures, sources }: Parts) {
         filter={
           drawn.settings.grey === false
             ? "contrast(1.08)"
-            : "grayscale(1) sepia(0.3) contrast(1.15) brightness(1.08)"
+            : "grayscale(1) sepia(0.3) contrast(1.12) brightness(1.02)"
         }
         style={{ outline: `${edge}px solid ${tone.ink}` }}
       />
@@ -382,7 +382,7 @@ function Pattern({ drawn }: Parts) {
   const { settings, style, blocks } = drawn;
   const paint = paintOf(style, settings.paint ?? "accent");
   const { top, bottom } = extent(blocks);
-  const { glyph, pattern = "?" } = settings;
+  const { glyph, signs = "?" } = settings;
   const sign = mix(paint.ink, paint.ground, 0.62);
   const air = 84;
   return (
@@ -421,7 +421,7 @@ function Pattern({ drawn }: Parts) {
           }}
         >
           {Array.from({ length: 26 }, () =>
-            Array.from({ length: 24 }, () => pattern)
+            Array.from({ length: 24 }, () => signs)
               .join(" ")
               .slice(0, 26),
           ).join("\n")}
