@@ -61,6 +61,7 @@ describe("Channel (PRD FR-CH-1)", () => {
         ...channelInput(),
         id: uuid(2),
         archivedAt: null,
+        deletingAt: null,
         voiceVersionId: null,
       }).success,
     ).toBe(true);
