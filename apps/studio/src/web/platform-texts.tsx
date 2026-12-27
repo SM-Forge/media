@@ -313,7 +313,7 @@ function PlatformCard({
     if (!open || o.type === "film") return null;
     if (o.type === "no_text")
       return (
-        <>
+        <div className="actions">
           <button
             type="button"
             className="btn sm"
@@ -331,7 +331,7 @@ function PlatformCard({
           >
             Have it made
           </button>
-        </>
+        </div>
       );
     return (
       <button

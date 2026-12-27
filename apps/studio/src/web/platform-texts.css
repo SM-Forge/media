@@ -25,7 +25,7 @@
   color: var(--red);
 }
 .pack-stop p {
-  flex: 1 1 200px;
+  flex: 1 1 140px;
   margin: 0;
   font-weight: 550;
   overflow-wrap: anywhere;
@@ -108,7 +108,24 @@
 .old-zip p {
   margin: 0;
 }
+/* Beside the steps on a tablet the words need the width more than the cover. */
+@media (768px <= width < 1280px) {
+  .pack:not(.alone) {
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 18px;
+  }
+}
 @media (max-width: 767px) {
+  .pack-platforms > p > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .pack-stop .actions {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
   .pack-platform .card-head h4 {
     font-size: 16px;
   }

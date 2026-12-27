@@ -230,8 +230,7 @@ function Review({ video }: { video: VideoDetail }) {
   if (at !== held) setHeld(at);
   const kind = search.step ?? at;
   const { rail, toggleRail, details, toggleDetails } = useReviewPanels(
-    kind === "thumbnail" ||
-      (kind === "publish_pack" && !!versions.get("thumbnail")?.length),
+    kind === "thumbnail" || kind === "publish_pack",
   );
   const all = versions.get(kind)!;
   const latest = all[0];

@@ -468,26 +468,28 @@ label.thumb-cell:has(:focus-visible) {
 
 /* On a tablet an open panel must leave its own toggle within reach. */
 @media (768px <= width < 1280px) {
-  .review:has(.thumb-stage, .pack-thumbnail) {
+  .review:has(.thumb-stage, .pack-thumbnail, .pack-platforms) {
     position: relative;
     grid-template-columns: 56px minmax(0, 1fr);
   }
-  .review:has(.thumb-stage, .pack-thumbnail) > .stage {
+  .review:has(.thumb-stage, .pack-thumbnail, .pack-platforms) > .stage {
     grid-area: 1 / 2;
   }
-  .review:has(.thumb-stage, .pack-thumbnail):not(.rail-closed) > .rail,
-  .review:has(.thumb-stage, .pack-thumbnail) > .details {
+  .review:has(.thumb-stage, .pack-thumbnail, .pack-platforms):not(.rail-closed)
+    > .rail,
+  .review:has(.thumb-stage, .pack-thumbnail, .pack-platforms) > .details {
     position: absolute;
     top: 50px;
     bottom: 0;
     z-index: 3;
     box-shadow: var(--shadow-pop);
   }
-  .review:has(.thumb-stage, .pack-thumbnail) > .details {
+  .review:has(.thumb-stage, .pack-thumbnail, .pack-platforms) > .details {
     right: 0;
     width: 320px;
   }
-  .review:has(.thumb-stage, .pack-thumbnail):not(.rail-closed) > .rail {
+  .review:has(.thumb-stage, .pack-thumbnail, .pack-platforms):not(.rail-closed)
+    > .rail {
     left: 0;
     width: 252px;
   }
