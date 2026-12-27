@@ -554,6 +554,18 @@ closely, except where this file says otherwise.
 - **FR-UI-11** MUST: behave as a well-made site: icons, a manifest, a title and
   breadcrumbs for every page, one `h1` per page, and a 404 for a missing file.
   It is private, so every answer tells search engines not to index it.
+- **FR-UI-12** MUST (owner decision, 2026-12-27): work on a phone, a window
+  under 768 px wide. The computer layout does not change.
+  - A bar at the bottom, in the owner's order: Inbox with its count, Videos,
+    New in the middle as the main button, Calendar, More. More opens the other
+    pages, the theme, global auto, the worker's state and help. The bar is
+    hidden while a video is open; a back button leads to where one came from.
+  - On a video, Approve is always in reach. Everything else one can do with the
+    step is behind "Change...".
+  - The calendar is a list, day by day. The storyboard is read on a phone, not
+    edited by hand.
+  - Nothing scrolls the page sideways. Buttons are 44 px or more, fields 16 px
+    or more, and no key hints show.
 
 ### 3.13 Calendar — Release v1.2
 
@@ -606,17 +618,17 @@ closely, except where this file says otherwise.
 | Carousels, static posts, long-form, horizontal video | later, unplanned      |
 | Multi-user, login, OAuth, billing                    | v2+                   |
 | Paid AI, TTS or avatar APIs                          | only through C-BUD    |
-| Phone layout, bulk actions, CSV export               | later, unplanned      |
+| Bulk actions, CSV export                             | later, unplanned      |
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                                                                                                                                                   |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                  |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                              |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                               |
-| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*`, `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
-| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                 |
+| Release | Requirements in scope                                                                                                                                                                                                                                                                                                                  |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                                                                 |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                                                                             |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                              |
+| v1.2    | FR-CH-4, FR-CH-5, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                |
 
 ## 8. Success metrics
 

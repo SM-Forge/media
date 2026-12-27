@@ -17,11 +17,8 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useApi } from "./api.js";
-import { useGlobalAuto } from "./global-auto.js";
 import { Icon } from "./icons.js";
-import { workersState } from "./jobs.js";
 import { ShortcutsSheet, useKeys } from "./keys.js";
-import { REFRESH_MS, useStatus } from "./live.js";
 import { NotificationBell } from "./notifications.js";
 import { NewVideo } from "./new-video.js";
 import {
@@ -32,15 +29,20 @@ import {
   Tour,
   Welcome,
 } from "./onboarding.js";
-import { PAGES } from "./pages.js";
+import { PAGES, useDocumentTitle } from "./pages.js";
 import { CommandPalette } from "./palette.js";
+import { usePhone } from "./phone.js";
+import { PhoneBar, PhoneTop } from "./phone-bars.js";
 import { useRemembered } from "./player.js";
+import { GlobalAuto, InboxCount, WorkerState } from "./studio-state.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal, usePageTitle } from "./ui.js";
 import { useUpdateNotice } from "./update.js";
 
 const ShellContext = createContext<{
   newVideo: (channelId?: string) => void;
+  /** Search, and every command. */
+  search: () => void;
   /** Shows the main screens, one by one (FR-UI-7). */
   tour: () => void;
   /** The dialog of the first visit. */
@@ -55,83 +57,6 @@ export function useShell() {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("useShell needs the <Layout>");
   return shell;
-}
-
-function GlobalAuto() {
-  const { on, pending, set, settings } = useGlobalAuto();
-  const state = settings.isError
-    ? "Not available"
-    : on
-      ? "Every step passes its gate"
-      : "Each step follows its own mode";
-  return (
-    <div
-      className={on ? "auto-row on" : "auto-row"}
-      title={`Global auto: ${state}`}
-    >
-      <Icon name="bolt" />
-      <div>
-        <b>Global auto</b>
-        <small>{state}</small>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        className="switch"
-        aria-label="Global auto"
-        aria-checked={on ?? false}
-        disabled={on === undefined || pending}
-        onClick={() => set(!on)}
-      />
-    </div>
-  );
-}
-
-const WORKER_STATES = {
-  busy: "The worker is working",
-  idle: "The worker is ready",
-  offline: "The worker is not connected",
-  none: "No worker yet",
-} as const;
-
-/** FR-UI-3: seen from every page, because without it every job waits. */
-function WorkerState() {
-  const state = workersState(useStatus().data);
-  if (!state) return null;
-  return (
-    <Link to="/inbox" className="worker-state" title={WORKER_STATES[state]}>
-      <span className={`dot dot-${state}`} />
-      <span>{WORKER_STATES[state]}</span>
-    </Link>
-  );
-}
-
-/** The videos at a gate or failed and the STYLE.md to review, on the Inbox's entry. */
-function InboxCount() {
-  const api = useApi();
-  const { data } = useQuery({
-    queryKey: ["videos", "all"],
-    queryFn: () => api.videos(),
-    refetchInterval: REFRESH_MS,
-  });
-  const channels = useQuery({
-    queryKey: ["channels", "all"],
-    queryFn: () => api.channels({ archived: true }),
-    refetchInterval: REFRESH_MS,
-  });
-  const videos =
-    data?.filter(
-      (v) =>
-        v.status === "in_progress" &&
-        (v.step?.status === "waiting_owner" || v.step?.status === "failed"),
-    ).length ?? 0;
-  const n =
-    videos + (channels.data?.filter((c) => c.styleToReview).length ?? 0);
-  return n > 0 ? (
-    <span className="count" aria-label={`${n} need you`}>
-      {n}
-    </span>
-  ) : null;
 }
 
 function Sidebar({
@@ -276,12 +201,7 @@ function Breadcrumbs({ title }: { title: string }) {
   const { pathname } = useLocation();
   const { videoId }: { videoId?: string } = useParams({ strict: false });
   const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
-  useEffect(() => {
-    // An avatar has its channel's name: the section tells their tabs apart.
-    document.title = [title, section?.label, PRODUCT_NAME]
-      .filter(Boolean)
-      .join(" · ");
-  }, [title, section]);
+  useDocumentTitle(title);
   return (
     <nav className="crumbs" aria-label="Breadcrumb">
       <ol>
@@ -355,15 +275,19 @@ export function Layout() {
   const [sidebar, toggleSidebar] = useRemembered("sidebar", true);
   /** The tour shows the menu, so it is wide while the tour lasts. */
   const [touring, setTouring] = useState(false);
-  const collapsed = !sidebar && !touring;
+  const phone = usePhone();
+  const collapsed = !phone && !sidebar && !touring;
   const { pathname } = useLocation();
-  const here: { channelId?: string } = useParams({ strict: false });
+  const here: { channelId?: string; videoId?: string } = useParams({
+    strict: false,
+  });
   const { channel }: { channel?: string } = useSearch({ strict: false });
   const content = useRef<HTMLElement>(null);
   const shell = useMemo(
     () => ({
       newVideo: (channelId?: string) =>
         setVideo(channelId ? { channelId } : {}),
+      search: () => setPalette(true),
       tour: () => {
         // On the page first: the tour measures where the menu's entries are.
         flushSync(() => setTouring(true));
@@ -405,15 +329,17 @@ export function Layout() {
       <div
         className={`app${collapsed ? " side-collapsed" : ""}${touring ? " touring" : ""}`}
       >
-        <Sidebar collapsed={collapsed} onSearch={() => setPalette(true)} />
+        {!phone && <Sidebar collapsed={collapsed} onSearch={shell.search} />}
         <div className="main">
-          <TopBar onNewVideo={newVideoHere} />
+          {phone ? <PhoneTop /> : <TopBar onNewVideo={newVideoHere} />}
           <main id="content" ref={content} tabIndex={-1}>
             <div className="page">
               <SampleBanner />
               <Outlet />
             </div>
           </main>
+          {/* A video needs the height, for its film and its own buttons. */}
+          {phone && !here.videoId && <PhoneBar onNewVideo={newVideoHere} />}
         </div>
       </div>
       {palette && (
@@ -438,6 +364,8 @@ export function Layout() {
       )}
       {tour && (
         <Tour
+          // The two layouts point at different things.
+          key={String(phone)}
           onClose={() => {
             setTour(false);
             setTouring(false);

@@ -1,0 +1,151 @@
+/* Every dialog on a phone comes up from the bottom: `Sheet` (../sheet.tsx) and
+   the older ones, which have the same parts (`card-head` or `modal-head`,
+   `modal-body`, `modal-foot`). The tour points at things, so it stays a box. */
+.overlay {
+  align-items: flex-end;
+  /* What stays free above is wide enough for a finger: a tap there closes it. */
+  padding: calc(var(--safe-top) + 52px) 0 0;
+}
+.modal:not(.tour-pop) {
+  width: 100%;
+  max-height: 100%;
+  border-radius: 20px 20px 0 0;
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 -16px 48px -12px rgb(0 0 0 / 0.4);
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  animation: sheet-up 0.26s var(--ease);
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0.4;
+    transform: translateY(60%);
+  }
+}
+/* The title and the buttons stay in sight while the content scrolls. */
+.modal > :is(.card-head, .modal-head) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  min-height: 62px;
+  padding: 12px 6px 0 18px;
+  border-bottom: 0;
+  background: var(--bg-pop);
+}
+.modal > :is(.card-head, .modal-head) h2 {
+  font-size: 19px;
+}
+/* A finger can pull it down by its title (`usePull` in ../ui.tsx). */
+.modal.light > .card-head {
+  touch-action: none;
+}
+.modal.light > .card-head::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: calc(50% - 19px);
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-3);
+}
+.modal form,
+.modal-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.modal-body h2 {
+  font-size: 19px;
+}
+.modal:not(.tour-pop) .modal-body {
+  padding: 18px;
+}
+.modal > .card-head + .modal-body {
+  padding-top: 4px;
+}
+.modal:not(.tour-pop) .modal-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex: none;
+  padding: 10px 14px calc(12px + var(--safe-bottom));
+  background: var(--bg-pop);
+}
+.modal-foot > .btn {
+  min-height: 52px;
+  font-size: 16px;
+}
+.modal-foot > .btn:last-child:not(.ghost) {
+  flex: 1;
+}
+/* Without a row of buttons the content keeps clear of the phone's line. */
+.modal:not(.tour-pop, :has(.modal-foot))::after {
+  content: "";
+  flex: none;
+  height: calc(18px + var(--safe-bottom));
+}
+.sheet .modal-foot {
+  justify-content: stretch;
+}
+
+/* ── The older dialogs ── */
+.command {
+  height: 100%;
+}
+.command-in {
+  height: 60px;
+  padding: 0 6px 0 18px;
+}
+.command-in input {
+  min-width: 0;
+  height: var(--hit);
+}
+.command-list {
+  flex: 1;
+  max-height: none;
+}
+.command-it {
+  height: auto;
+  min-height: 48px;
+}
+.command-group {
+  font-size: 13px;
+}
+.command-foot {
+  display: none;
+}
+.notifications .card-head {
+  flex-wrap: wrap;
+  padding-right: 58px;
+}
+.notifications .card-head h2 {
+  line-height: var(--hit);
+}
+.notifications .card-head .actions {
+  flex: 1 0 100%;
+  margin-left: -12px;
+}
+.notifications .card-head .icon-only {
+  position: absolute;
+  top: 12px;
+  right: 6px;
+}
+
+/* ── The tour ── */
+.tour:not(.nowhere) .tour-pop {
+  top: var(--pop-y);
+  right: 12px;
+  bottom: var(--pop-bottom);
+  left: 12px;
+  width: auto;
+}
+.tour.nowhere .overlay {
+  padding: 20px 12px calc(20px + var(--safe-bottom));
+}
+.tour-pop h2 {
+  font-size: 16px;
+}
+.tour-pop small {
+  font-size: 12px;
+}

@@ -6,6 +6,7 @@ import { useApi } from "./api.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { PAGES } from "./pages.js";
+import { usePhone } from "./phone.js";
 import { useSearch, useSettled } from "./search.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal } from "./ui.js";
@@ -53,6 +54,7 @@ export function CommandPalette({
   const id = useId();
   const { choice, theme } = useTheme();
   const auto = useGlobalAuto();
+  const phone = usePhone();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -101,22 +103,27 @@ export function CommandPalette({
           {
             group: "Actions",
             icon: "monitor" as const,
-            text: "Use the Mac's theme",
+            text: phone ? "Use the phone's theme" : "Use the Mac's theme",
             run: () => setTheme("system"),
           },
         ]),
-    {
-      group: "Actions",
-      icon: "panelLeft",
-      text: sidebar ? "Collapse the menu" : "Expand the menu",
-      run: onSidebar,
-    },
-    {
-      group: "Actions",
-      icon: "keyboard",
-      text: "Keyboard shortcuts",
-      run: onShortcuts,
-    },
+    // A phone has neither the menu nor the keys.
+    ...(phone
+      ? []
+      : [
+          {
+            group: "Actions",
+            icon: "panelLeft" as const,
+            text: sidebar ? "Collapse the menu" : "Expand the menu",
+            run: onSidebar,
+          },
+          {
+            group: "Actions",
+            icon: "keyboard" as const,
+            text: "Keyboard shortcuts",
+            run: onShortcuts,
+          },
+        ]),
     { group: "Actions", icon: "star", text: "Take the tour", run: onTour },
     ...PAGES.map((p) => ({
       group: "Go to",
@@ -232,7 +239,18 @@ export function CommandPalette({
           }}
           onKeyDown={onKeyDown}
         />
-        <kbd>Esc</kbd>
+        {phone ? (
+          <button
+            type="button"
+            className="btn ghost icon-only"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <Icon name="x" />
+          </button>
+        ) : (
+          <kbd>Esc</kbd>
+        )}
       </div>
       <div
         ref={list}

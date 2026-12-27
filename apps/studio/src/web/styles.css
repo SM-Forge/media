@@ -81,6 +81,12 @@ body,
 #root {
   height: 100%;
 }
+/* The page draws under a tablet's or phone's own bars (index.html): this leaves
+   their room free. On a computer there are none. */
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 body {
   margin: 0;
   overflow: hidden;

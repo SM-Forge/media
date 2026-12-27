@@ -24,6 +24,7 @@ import { HelpPage } from "./help.js";
 import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
 import { VideoPage } from "./review.js";
+import { MorePage } from "./phone-more.js";
 import { SettingsPage } from "./settings.js";
 import { Layout } from "./shell.js";
 import { TopicsPage } from "./topics.js";
@@ -231,6 +232,13 @@ const helpRoute = createRoute({
   component: HelpPage,
 });
 
+/** What a phone's bottom bar has no room for. */
+const moreRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/more",
+  component: MorePage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   inboxRoute,
@@ -252,6 +260,7 @@ const routeTree = rootRoute.addChildren([
   avatarRoute,
   settingsRoute,
   helpRoute,
+  moreRoute,
 ]);
 
 /** The browser uses its own history; tests pass a memory history. */

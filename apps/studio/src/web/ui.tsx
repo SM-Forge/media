@@ -8,8 +8,11 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
+  type TouchEvent,
 } from "react";
 import { Icon, type IconName } from "./icons.js";
+import { isPhone, usePhone } from "./phone.js";
 
 // What every page shares (PRD FR-UI-2, FR-UI-8): the page head, the empty
 // state, dialogs, the confirmation and the messages with their undo.
@@ -163,10 +166,43 @@ const openDialogs: symbol[] = [];
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 
+/** How far down a sheet is pulled to close it. */
+const PULLED = 80;
+
+/** On a phone a finger pulls a sheet down by its title. */
+function usePull(box: RefObject<HTMLDivElement | null>, onClose: () => void) {
+  const from = useRef<number | null>(null);
+  const move = (y: number) => {
+    if (box.current)
+      box.current.style.transform = y > 0 ? `translateY(${y}px)` : "";
+  };
+  const down = (e: TouchEvent) =>
+    from.current === null
+      ? 0
+      : (e.changedTouches[0]?.clientY ?? 0) - from.current;
+  return {
+    onTouchStart: (e: TouchEvent) => {
+      const head = (e.target as Element).closest(".card-head");
+      from.current = head ? (e.touches[0]?.clientY ?? null) : null;
+    },
+    onTouchMove: (e: TouchEvent) => move(down(e)),
+    onTouchEnd: (e: TouchEvent) => {
+      if (down(e) > PULLED) onClose();
+      else move(0);
+      from.current = null;
+    },
+    onTouchCancel: () => {
+      move(0);
+      from.current = null;
+    },
+  };
+}
+
 /**
  * A dialog over the page. The focus starts on `[data-autofocus]`, stays
  * inside, and goes back where it was; Escape closes. `light` dialogs also
  * close on a click outside: leave it off where that would lose typed text.
+ * On a phone it is a sheet that comes up from the bottom (phone/sheet.css).
  */
 export function Modal({
   label,
@@ -191,6 +227,8 @@ export function Modal({
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
+  const pull = usePull(box, onClose);
   const [before] = useState(() => document.activeElement);
   const latestClose = useRef(onClose);
   useEffect(() => {
@@ -198,7 +236,11 @@ export function Modal({
   });
   useEffect(() => {
     const start = box.current?.querySelector<HTMLElement>("[data-autofocus]");
-    (start ?? box.current)?.focus();
+    // On a phone a focused text field opens the keyboard over the sheet: only
+    // the search is there to type at once.
+    const typing =
+      isPhone() && start?.matches("input:not([role=combobox]), textarea");
+    ((typing ? null : start) ?? box.current)?.focus({ preventScroll: true });
     const me = Symbol("dialog");
     openDialogs.push(me);
     const onKey = (e: KeyboardEvent) => {
@@ -227,20 +269,25 @@ export function Modal({
   }, [before]);
   return (
     <div
-      className={popover ? "overlay popover" : "overlay"}
+      className={popover && !phone ? "overlay popover" : "overlay"}
       onMouseDown={(e) => {
-        if (light && e.target === e.currentTarget) onClose();
+        if (light && !phone && e.target === e.currentTarget) onClose();
+      }}
+      // A finger: at the end of the tap, or the page under it gets the rest.
+      onClick={(e) => {
+        if (light && phone && e.target === e.currentTarget) onClose();
       }}
     >
       <div
         ref={box}
-        className={`modal ${className}`}
+        className={`modal ${light ? "light " : ""}${className}`}
         role={role}
         aria-modal="true"
         aria-label={label}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         tabIndex={-1}
+        {...(light && phone ? pull : {})}
       >
         {children}
       </div>
@@ -370,8 +417,16 @@ export function Segmented<T extends string>({
   options: readonly (readonly [T, ReactNode])[];
   onChange: (value: T) => void;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // On a phone a long row scrolls inside itself: what is chosen is in sight.
+    const on = row.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row.current && on && isPhone())
+      row.current.scrollLeft =
+        on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
+  }, [value]);
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div ref={row} className="segmented" role="group" aria-label={label}>
       {options.map(([option, text]) => (
         <button
           key={option}
