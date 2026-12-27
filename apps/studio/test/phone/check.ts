@@ -160,12 +160,20 @@ const LOOK = (inside: string) => `(() => {
   const inText = (e) => e.matches("a") && getComputedStyle(e).display === "inline" && e.closest("p, li, dd, small");
   const scrolls = (e) => ["auto", "scroll"].includes(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1;
   const off = (e) => { const r = e.getBoundingClientRect(); return r.right > wide + 1 || r.left < -1; };
+  // Remotion mounts a full-size canvas before measuring the avatar player.
+  // Only that hidden, clipped child is exempt. Still check the frame and player.
+  const unscaledAvatar = (e) => {
+    const player = e.parentElement;
+    if (!player.matches(".avatar-screen > div:first-child")) return false;
+    const style = getComputedStyle(player);
+    return style.opacity === "0" && style.overflowX === "hidden";
+  };
   const targets = all.filter((e) => e.matches("button, a[href], select, textarea, input, summary, [role=slider]") && !inText(e)).map(target);
   const found = {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
       ...all.filter((e) => scrolls(e) && !e.matches(".segmented")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
-      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still")).map((e) => "outside: " + name(e)),
+      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !unscaledAvatar(e)).map((e) => "outside: " + name(e)),
     ],
     small: targets.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => name(e) + " " + px(e)),
     zooms: all.filter((e) => e.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=range])") && font(e) < 16).map(name),
