@@ -152,9 +152,7 @@ function fixture(initial: CalendarPost[] = []) {
           obstacle: null,
           platforms: channel.platforms,
         },
-      ].filter(
-        (video) => !posts.some((p) => p.videoId === video.videoId),
-      ),
+      ].filter((video) => !posts.some((p) => p.videoId === video.videoId)),
     }),
     planPosts: vi.fn<StudioApi["planPosts"]>(
       async (id, { plannedAt, platforms }) => {

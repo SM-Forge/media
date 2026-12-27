@@ -976,7 +976,7 @@ function ReadyList({
                 <button type="button" onClick={() => onPick(v)}>
                   <b>{v.title}</b>
                   <small>{channel?.name}</small>
-                  {why(v) && <small className="why">{why(v)}</small>}
+                  {why(v) && <small className="wait-why">{why(v)}</small>}
                 </button>
                 <button
                   type="button"

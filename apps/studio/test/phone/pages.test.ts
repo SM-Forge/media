@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { build } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { channelReference } from "../../src/db/schema.js";
+import { account, channelReference, post, video } from "../../src/db/schema.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { startLab } from "../helpers/lab.js";
 import { soundChoice } from "../helpers/sounds.js";
@@ -58,6 +58,48 @@ async function fill() {
     await db
       .insert(channelReference)
       .values({ assetId, channelId, name, measures });
+  }
+  // Posting hours, and two posts the Studio is to make: one waits for a yes.
+  const platforms = ["instagram", "youtube_shorts"] as const;
+  await db.insert(account).values(
+    platforms.map((platform) => ({
+      channelId,
+      platform,
+      externalId: "1",
+      name: "Internationalisierungsmöglichkeiten",
+      sealed: "sealed",
+      state: "connected" as const,
+      connectedAt: new Date(),
+      checkedAt: new Date(),
+    })),
+  );
+  await api.changePosting(channelId, {
+    hours: [{ time: "18:00", days: [1, 2, 3, 4, 5, 6, 7] }],
+    timeZone: "America/Argentina/ComodRivadavia",
+    before: "yes",
+    noticeHours: 4,
+    lateHours: 3,
+  });
+  for (const hours of [1, 26]) {
+    const title = `Donaudampfschifffahrtsgesellschaft number ${hours}`;
+    const [v] = await db
+      .insert(video)
+      .values({
+        channelId,
+        title,
+        topic: { type: "text", text: title },
+        status: "done",
+      })
+      .returning();
+    await db.insert(post).values(
+      platforms.map((platform) => ({
+        videoId: v!.id,
+        channelId,
+        platform,
+        plannedAt: new Date(Date.now() + hours * 3_600_000),
+        state: "planned" as const,
+      })),
+    );
   }
   await api.createVoice({
     name: "The voice of Internationalisierungsmöglichkeiten",

@@ -65,7 +65,7 @@
   gap: 10px;
 }
 .hours .input {
-  width: 104px;
+  width: 122px;
 }
 .days {
   display: flex;
@@ -165,6 +165,19 @@
 }
 
 /* The calendar */
+.day > div,
+.post-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+.post-card-top {
+  flex-wrap: wrap;
+  gap: 2px 4px;
+}
+.day .post-card .status {
+  height: auto;
+  min-height: 18px;
+  white-space: normal;
+}
 .cal-legend {
   display: flex;
   flex-wrap: wrap;
@@ -252,7 +265,7 @@
   border-color: var(--accent);
   color: var(--fg);
 }
-.cal-ready .why {
+.cal-ready .wait-why {
   color: var(--fg-2);
   overflow-wrap: anywhere;
 }
@@ -364,6 +377,15 @@
 .fill-hour small {
   color: var(--fg-2);
   font-size: 12px;
+}
+
+/* Between the phone's list and a wide screen, the week keeps readable days and
+   scrolls sideways in its own frame. */
+@media (768px <= width <= 1100px) {
+  .cal-cols .week {
+    grid-template-columns: repeat(7, minmax(108px, 1fr));
+    overflow-x: auto;
+  }
 }
 
 @media (width < 768px) {
