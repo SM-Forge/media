@@ -233,11 +233,19 @@ export class JobService {
    */
   async restoreJob(tx: Tx, row: JobStep): Promise<boolean> {
     const payload = { stepId: row.id, stepVersion: row.version };
-    if (row.status === "running" && row.toDraw) {
+    const retryAt =
+      row.status === "paused_usage_limit"
+        ? await resumesAt(tx, row.videoId, row)
+        : null;
+    const startAfter = retryAt ? new Date(retryAt) : undefined;
+    if (row.toDraw) {
       let sent = false;
       for (const sceneId of row.toDraw) {
         if (await this.queue.holds({ ...payload, sceneId }, tx)) continue;
-        await this.queue.send({ ...payload, sceneId }, "drawing", { tx });
+        await this.queue.send({ ...payload, sceneId }, "drawing", {
+          startAfter,
+          tx,
+        });
         sent = true;
       }
       return sent;
@@ -248,11 +256,7 @@ export class JobService {
       return true;
     }
     await endRun(tx, { stepId: row.id });
-    const retryAt =
-      row.status === "paused_usage_limit"
-        ? await resumesAt(tx, row.videoId, row)
-        : null;
-    await this.sendStep(tx, row, retryAt ? new Date(retryAt) : undefined);
+    await this.sendStep(tx, row, startAfter);
     return true;
   }
 
@@ -499,7 +503,7 @@ export class JobService {
   ): Promise<Saved | Ignored> {
     if (jobId) await endRuns(tx, { jobId });
     const { draft } = row;
-    if (!isCurrent(row, stepVersion) || !draft?.toDraw.includes(sceneId))
+    if (!isDrawn(row, stepVersion) || !draft?.toDraw.includes(sceneId))
       return IGNORED;
     const output = drawnIn(draft.output, sceneId, drawing);
     const valid = checked(row, output);
@@ -655,19 +659,18 @@ export class JobService {
 
   /**
    * A drawing that did not end well, as when its worker stopped, is tried again.
-   * When that is over, or every agent is limited, it gives its place to the
-   * scene planned instead: no video waits for a drawing (FR-SB-6).
+   * When that is over, it gives its place to the scene planned instead
+   * (FR-SB-6). When every agent is limited, it waits for the reset (V12-80).
    */
   private async failDrawing(
     job: QueuedJob,
     payload: DrawingJobPayload,
     failure: StepFailure,
-    { attempt }: FailRequest,
+    { attempt, reason, retryAt }: FailRequest,
   ): Promise<FailResult> {
-    const { retry } = retryDecision(
-      job.retryCount + 1,
-      !!failure.cause || failure.reason === "usage_limit",
-    );
+    if (reason === "usage_limit")
+      return this.pauseDrawing(job, payload, failure, attempt, retryAt!);
+    const { retry } = retryDecision(job.retryCount + 1, !!failure.cause);
     const report = this.reportOf(job.id, attempt, (tx, result) =>
       retry
         ? this.queue.fail(job.id, failure, tx)
@@ -679,10 +682,67 @@ export class JobService {
         if (!retry)
           return this.saveDrawing(tx, row, payload, undefined, job.id);
         await endRuns(tx, { jobId: job.id });
-        return isCurrent(row, payload.stepVersion) ? stillRuns(row) : IGNORED;
+        return isDrawn(row, payload.stepVersion) ? stillRuns(row) : IGNORED;
       });
     });
     this.tell(result);
+    return result.status === "completed"
+      ? { status: "recorded", stepStatus: result.stepStatus }
+      : result;
+  }
+
+  /**
+   * V12-80: every agent is at its limit. The drawing comes back once it resets,
+   * and its step is paused until then, so that the owner sees why nothing moves.
+   * Another drawing of the plan may still be at work: its result counts, and
+   * the step stays paused as long as one waits. No retry is used up.
+   */
+  private async pauseDrawing(
+    job: QueuedJob,
+    payload: DrawingJobPayload,
+    failure: StepFailure,
+    attempt: number | undefined,
+    retryAt: string,
+  ): Promise<FailResult> {
+    let told: { videoId: string; kind: StepRow["kind"] } | undefined;
+    const report = this.reportOf(job.id, attempt, (tx, result) =>
+      this.endJob(job.id, tx, result),
+    );
+    const result = await this.db.transaction(async (tx) => {
+      const row = await lockStep(tx, payload.stepId);
+      const paused = await report<Saved | Ignored>(tx, async () => {
+        // Said twice, the second time would send the drawing once more.
+        if (!(await this.queue.touch(job.id, tx))) return IGNORED;
+        await endRuns(tx, { jobId: job.id });
+        if (
+          !isDrawn(row, payload.stepVersion) ||
+          !row.draft?.toDraw.includes(payload.sceneId)
+        )
+          return IGNORED;
+        // The second drawing meets the same limit: it is said once.
+        if (row.status === "paused_usage_limit") return stillRuns(row);
+        const next = transition(row.status, { type: "usage_limited" });
+        await tx
+          .update(step)
+          .set({ status: next.to, failure })
+          .where(eq(step.id, row.id));
+        await recordEvent(tx, {
+          ...of(row),
+          type: "usage_limit",
+          actor: "worker",
+          data: { retryAt },
+        });
+        told = { videoId: row.videoId, kind: row.kind };
+        return stillRuns({ ...row, status: next.to });
+      });
+      if (paused.status === "completed")
+        await this.queue.send(payload, "drawing", {
+          startAfter: new Date(retryAt),
+          tx,
+        });
+      return paused;
+    });
+    if (told) this.emit({ type: "usage_limit", ...told, retryAt });
     return result.status === "completed"
       ? { status: "recorded", stepStatus: result.stepStatus }
       : result;
@@ -1055,7 +1115,7 @@ export class JobService {
     });
   }
 
-  /** Hands out one drawing of a saved plan; undefined means drop the job. */
+  /** Hands out one drawing of a saved plan, resuming a usage-limit pause; undefined means drop the job. */
   private async prepareDrawing(
     jobId: string,
     { stepId, stepVersion, sceneId }: DrawingJobPayload,
@@ -1064,8 +1124,15 @@ export class JobService {
   ): Promise<ClaimedJob | undefined> {
     return this.db.transaction(async (tx) => {
       const row = await findStep(tx, stepId);
-      if (!row || !isCurrent(row, stepVersion)) return undefined;
+      if (!row || !isDrawn(row, stepVersion)) return undefined;
       if (!row.draft?.toDraw.includes(sceneId)) return undefined;
+      if (row.status === "paused_usage_limit") {
+        const next = transition(row.status, { type: "usage_reset" });
+        await tx
+          .update(step)
+          .set({ status: next.to, failure: null })
+          .where(eq(step.id, row.id));
+      }
       const { script, facts, brandKit, agentOrder } = StoryboardInput.parse(
         row.input,
       );
@@ -1099,6 +1166,11 @@ export class JobService {
 /** Whether a report about this version still counts. */
 const isCurrent = (row: StepRow, version: number): boolean =>
   row.version === version && row.status === "running";
+
+/** The same for its drawings, which count while the step waits for a limit too (V12-80). */
+const isDrawn = (row: StepRow, version: number): boolean =>
+  row.version === version &&
+  (row.status === "running" || row.status === "paused_usage_limit");
 
 const stillRuns = ({ status, videoId, kind }: StepRow): Saved => ({
   status: "completed",

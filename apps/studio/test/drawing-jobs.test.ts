@@ -263,19 +263,96 @@ test("a drawing that says why it failed gives its place to the scene planned ins
   expect((await at(id)).status).toBe("waiting_owner");
 });
 
-test("a limit ends a drawing at once, and never pauses the storyboard", async () => {
+const HOUR = 3_600_000;
+const inAnHour = () => new Date(Date.now() + HOUR).toISOString();
+/** The limit is over: what waits for it may start. */
+const reset = () =>
+  db().execute(
+    sql`update pgboss.job set start_after = now() where name = ${JOB_QUEUE} and state = 'created'`,
+  );
+const paused = { status: "recorded", stepStatus: "paused_usage_limit" };
+
+test("at a limit the drawings wait, and their storyboard says so (V12-80)", async () => {
   const { id, one, two } = await drawingNow();
-  const retryAt = new Date(Date.now() + 3_600_000).toISOString();
-  expect(await fail(one, { reason: "usage_limit", retryAt })).toEqual({
-    status: "recorded",
-    stepStatus: "running",
-  });
-  await fail(two, { reason: "usage_limit", retryAt });
+  const retryAt = inAnHour();
+  const limit = { reason: "usage_limit", retryAt };
+  expect(await fail(one, limit)).toEqual(paused);
+  expect(await fail(two, limit)).toEqual(paused);
+  // Said twice, it counts once.
+  expect(await fail(two, limit)).toEqual({ status: "ignored" });
+  const row = await at(id);
+  expect([row.status, row.draft!.toDraw]).toEqual([
+    "paused_usage_limit",
+    draft().toDraw,
+  ]);
+  expect(told).toEqual([
+    { type: "usage_limit", videoId: row.videoId, kind: "storyboard", retryAt },
+  ]);
+  expect((await studioStatus(db())).jobs).toMatchObject([
+    { kind: "storyboard", stepId: id, state: "paused", retryAt },
+  ]);
+  expect(await claim()).toBeUndefined();
+  // The jobs that wait are the ones it needs: nothing to repair but the voice.
+  expect(await pipeline.repair()).toMatchObject([{ started: ["voice"] }]);
+  expect(await pipeline.repair()).toEqual([]);
+
+  await reset();
+  const again = [(await claim())!, (await claim())!];
+  expect(again.map(sceneOf).toSorted()).toEqual(
+    [one, two].map(sceneOf).toSorted(),
+  );
+  // No try was used up, and nothing of the pause is left.
+  expect(again.map((j) => j.attempt)).toEqual([1, 1]);
+  expect([(await at(id)).status, (await at(id)).failure]).toEqual([
+    "running",
+    null,
+  ]);
+  await complete(again[0]!, { drawing: drawing("a") });
+  await complete(again[1]!, { drawing: drawing("b") });
   expect((await at(id)).status).toBe("waiting_owner");
-  expect((await scenesOf(id)).some((s) => s.scene === "drawing@1")).toBe(false);
-  // Nothing waits for that reset: another job may start.
-  const next = await queued("Keys");
-  expect((await claim())!.stepId).toBe(next);
+  expect((await scenesOf(id)).map(ideaIn).filter(Boolean)).toHaveLength(2);
+});
+
+test("a drawing that ends while the other waits for the limit is kept (V12-80)", async () => {
+  const { id, one, two } = await drawingNow();
+  await fail(one, { reason: "usage_limit", retryAt: inAnHour() });
+  expect(await complete(two, { drawing: drawing("b") })).toEqual({
+    status: "completed",
+    stepStatus: "paused_usage_limit",
+  });
+  expect((await at(id)).draft!.toDraw).toEqual([sceneOf(one)]);
+  await reset();
+  await complete((await claim())!, { drawing: drawing("a") });
+  expect((await at(id)).status).toBe("waiting_owner");
+  expect((await scenesOf(id)).map(ideaIn).filter(Boolean).toSorted()).toEqual([
+    "a",
+    "b",
+  ]);
+});
+
+test("a drawing that waits for a limit is not lost, and stops with its storyboard (V12-80)", async () => {
+  const { id, one, two } = await drawingNow();
+  await complete(two, { drawing: drawing("b") });
+  const retryAt = inAnHour();
+  await fail(one, { reason: "usage_limit", retryAt });
+  // Its job is lost: the repair pass sends it, for the same hour.
+  await db().execute(
+    sql`delete from pgboss.job where name = ${JOB_QUEUE} and state = 'created' and data ->> 'sceneId' is not null`,
+  );
+  const found = await pipeline.repair();
+  expect(found.flatMap((r) => ("started" in r ? r.started : []))).toContain(
+    "storyboard",
+  );
+  const { rows } = await db().execute<{ at: string }>(
+    sql`select start_after as at from pgboss.job where name = ${JOB_QUEUE} and state = 'created' and data ->> 'sceneId' = ${sceneOf(one)}`,
+  );
+  expect(rows.map((r) => new Date(r.at).toISOString())).toEqual([retryAt]);
+  await pipeline.cancel(id);
+  const row = await at(id);
+  expect([row.status, row.draft]).toEqual(["failed", null]);
+  await reset();
+  const next = await claim();
+  expect(next?.kind).not.toBe("drawing");
 });
 
 test("a drawing that breaks is tried again alone, three times in all", async () => {

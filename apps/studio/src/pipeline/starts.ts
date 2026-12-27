@@ -200,7 +200,7 @@ export async function awakeUntil(
     .innerJoin(channel, eq(channel.id, video.channelId))
     .where(and(WAITS, ACTIVE, gt(video.startAt, from), lte(video.startAt, to)));
   // Only the latest version of a step can be paused (state machine). A drawing
-  // or the pictures made ahead never pause: the video goes on without them.
+  // pauses its storyboard; the pictures made ahead never pause.
   const paused = await db
     .select({
       limit: sql<EventData | null>`(${lastLimit(db, step.videoId, step)})`,

@@ -278,7 +278,9 @@ owner on 2026-12-25; V12-25 to V12-28).
   - The agent gets the research's facts. It then looks at pictures of its own
     drawing and corrects it once.
   - The plan names the scene that takes its place. A drawing that fails, for
-    whatever reason, is replaced by it, and the video goes on.
+    whatever reason, is replaced by it, and the video goes on. A usage limit is
+    no failure: the drawing waits for its end, like any step (owner decision,
+    2026-12-27).
   - The storyboard's plan is saved before its drawings are made, so the
     channel's next video already differs from it, and a stop loses one drawing
     at most. The owner sees the storyboard once all its drawings are there.

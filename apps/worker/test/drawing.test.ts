@@ -622,12 +622,25 @@ describe("a drawing as a job of its own (V12-62)", () => {
     ]);
   });
 
-  test("one that fails, at a limit too, is an answer: the scene planned instead takes its place", async () => {
+  test("one that fails is an answer: the scene planned instead takes its place", async () => {
     const s = studio();
-    const { output } = await run(artist("limit"), s);
-    expect(output).toEqual({ failed: expect.stringContaining("usage limit") });
+    const { output } = await run(artist(new Error("no claude")), s);
+    expect(output).toEqual({ failed: expect.stringContaining("no claude") });
     expect(s.said).toMatchObject([{ drawn: false }]);
     expect(drawnScene(planned.plan.scenes[AT]!, undefined)).toEqual(replaced());
+  });
+
+  test("one at a usage limit waits for it, also in its correction (V12-80)", async () => {
+    for (const answers of [["limit"], [drawing(), "limit"]] as Answer[][]) {
+      const s = studio();
+      await expect(run(artist(...answers), s)).rejects.toMatchObject({
+        reason: "usage_limit",
+      });
+      // The log says it all the same.
+      expect(s.said).toMatchObject([
+        { drawn: false, why: expect.stringContaining("usage limit") },
+      ]);
+    }
   });
 
   test("a scene the plan does not have is no reason to try again", async () => {

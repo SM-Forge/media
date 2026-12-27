@@ -469,20 +469,26 @@ export async function correctDrawing(
   return { ...made, runs };
 }
 
-/** Makes the drawing of one scene, or says why there is none. Only a cancelled job throws. */
+/**
+ * Makes the drawing of one scene, or says why there is none. Only a cancelled
+ * job throws. `limit` is there when every agent is at its usage limit.
+ */
 async function tryDrawing(
   runners: Runners,
   order: readonly AgentId[],
   ctx: JobContext,
   shot: Shot,
   tools: DrawingTools | undefined,
-): Promise<{ drawing?: Drawing; report: DrawingReport }> {
+): Promise<{ drawing?: Drawing; report: DrawingReport; limit?: JobFailure }> {
   const started = Date.now();
   const runs: DrawingRun[] = [];
+  let limit: JobFailure | undefined;
   const made = tools
     ? await draw(runners, order, ctx, shot, tools, runs).catch(
         (error: unknown) => {
           ctx.signal.throwIfAborted();
+          if (error instanceof JobFailure && error.reason === "usage_limit")
+            limit = error;
           return { why: (error as Error).message };
         },
       )
@@ -492,13 +498,17 @@ async function tryDrawing(
   const told = { scene, seconds, ...(runs.length > 0 && { runs }) };
   return "drawing" in made
     ? { drawing: made.drawing, report: { ...told, drawn: true } }
-    : { report: { ...told, drawn: false, why: made.why.slice(0, 400) } };
+    : {
+        report: { ...told, drawn: false, why: made.why.slice(0, 400) },
+        ...(limit && { limit }),
+      };
 }
 
 /**
  * The `drawing` job (V12-62): one drawing of a saved plan. One that fails for
  * whatever reason is an answer too, as its place goes to the scene planned
- * instead (FR-SB-6). Only a worker that stops has it made again.
+ * instead (FR-SB-6). It is made again when the worker stops, and once a usage
+ * limit is over (V12-80).
  */
 export function drawingHandler(
   runners: Runners,
@@ -510,7 +520,7 @@ export function drawingHandler(
     const i = plan.scenes.findIndex((s) => s.id === sceneId);
     if (i < 0)
       throw new LastingFailure("bad_input", `the plan has no scene ${sceneId}`);
-    const { drawing, report } = await tryDrawing(
+    const { drawing, report, limit } = await tryDrawing(
       runners,
       agentOrder,
       inPhase(ctx, "drawing"),
@@ -518,6 +528,7 @@ export function drawingHandler(
       tools,
     );
     tools.say?.(report);
+    if (limit) throw limit;
     const output: DrawingOutput = drawing
       ? { drawing }
       : { failed: report.why ?? "" };
