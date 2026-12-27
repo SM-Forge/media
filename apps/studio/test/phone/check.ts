@@ -3,16 +3,23 @@
 // text under 12 px. It serves the built pages (npm run build) and passes only
 // GET requests on to a running Studio, so nothing there can change.
 //
-//   node --experimental-strip-types apps/studio/test/phone/check.ts \
+//   npm run build && npm run check:phone -w @media/studio -- \
 //     --chrome <path to Chrome> [--api http://127.0.0.1:8080]
 //     [--pages /inbox,/videos] [--sizes 360,390,430] [--themes dark,light]
 //     [--height 420: what an open keyboard leaves]
 //     [--tap ".phone-bar .new,#other"] [--in ".phone-top,.phone-bar"]
+//     [--each] [--skip /calendar,/videos/] [--only sideways,small,zooms,tiny]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
 //
-// --tap clicks each selector in turn before it looks; --in looks only inside
-// those. Chrome can also come from CHROME; `npx remotion browser ensure` gets
-// one. It ends with 1 when it found something.
+// Without --pages it opens every page: each tab of a channel, a voice of each
+// kind, an avatar and the newest video too, as the Studio it reads has them.
+// --tap clicks each selector in turn before it looks, and `selector:=text`
+// types; --each looks after each of them too. --skip leaves out the pages that
+// begin so. --in looks only inside those; --only counts only those faults. Chrome
+// can also come from CHROME; `npx remotion browser ensure` gets one.
+//
+// It ends with 0 when all is well, 1 when it found something, and 2 when it
+// could not look. pages.test.ts runs it in CI, on made-up content.
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -27,16 +34,15 @@ const { values: options } = parseArgs({
   options: {
     api: { type: "string", default: "http://127.0.0.1:8080" },
     chrome: { type: "string", default: process.env.CHROME ?? "" },
-    pages: {
-      type: "string",
-      default:
-        "/inbox,/videos,/calendar,/more,/topics,/voices,/avatars,/library,/channels,/activity,/settings,/help",
-    },
+    pages: { type: "string", default: "" },
     sizes: { type: "string", default: "360,390,430" },
     themes: { type: "string", default: "dark,light" },
     height: { type: "string", default: "844" },
     tap: { type: "string", default: "" },
     in: { type: "string", default: "" },
+    only: { type: "string", default: "" },
+    skip: { type: "string", default: "" },
+    each: { type: "boolean", default: false },
     shots: { type: "string", default: "" },
     web: {
       type: "string",
@@ -46,6 +52,44 @@ const { values: options } = parseArgs({
 });
 const list = (value: string) => value.split(",").filter(Boolean);
 if (!options.chrome) throw new Error("Say where Chrome is: --chrome <path>");
+
+/** Every page there is, with something of the Studio on those that show one thing. */
+async function everyPage(): Promise<string[]> {
+  const read = async <T>(path: string): Promise<T[]> => {
+    const got = await fetch(options.api + path);
+    if (!got.ok) throw new Error(`${path} answers ${got.status}`);
+    return (await got.json()) as T[];
+  };
+  const [channels, voices, videos] = await Promise.all([
+    read<{ id: string }>("/api/channels"),
+    read<{ id: string; versions: { config: { source: string } }[] }>(
+      "/api/voices",
+    ),
+    read<{ id: string }>("/api/videos"),
+  ]);
+  const kinds = ["library", "clone"].flatMap(
+    (kind) =>
+      voices.find((v) => v.versions[0]?.config.source === kind)?.id ?? [],
+  );
+  const [channel] = channels;
+  return [
+    ..."/inbox /videos /calendar /more /topics /activity /settings /help".split(
+      " ",
+    ),
+    ...videos.slice(0, 1).map((v) => `/videos/${v.id}`),
+    ..."/voices/new /voices/new?from=clone /voices/blind-test".split(" "),
+    ...kinds.map((id) => `/voices/${id}`),
+    "/avatars",
+    ..."scene font sfx drawing".split(" ").map((k) => `/library?kind=${k}`),
+    "/channels",
+    "/channels/new",
+    ...(channel
+      ? "basics brand avatar voice references style pipeline sources videos"
+          .split(" ")
+          .map((tab) => `/channels/${channel.id}?tab=${tab}`)
+      : []),
+  ];
+}
 
 const TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -86,7 +130,8 @@ const server = createServer(async (request, answer) => {
   }
 });
 
-/** Runs in the page. `.segmented` may scroll inside itself: that is its design. */
+/** Runs in the page. `.segmented` may scroll inside itself: that is its design.
+    The still of a scene cuts what leaves its frame. */
 const LOOK = (inside: string) => `(() => {
   const within = ${JSON.stringify(inside)};
   const wide = innerWidth;
@@ -118,13 +163,14 @@ const LOOK = (inside: string) => `(() => {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
       ...all.filter((e) => scrolls(e) && !e.matches(".segmented")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
-      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented")).map((e) => "outside: " + name(e)),
+      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .scene-still")).map((e) => "outside: " + name(e)),
     ],
     small: targets.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => name(e) + " " + px(e)),
     zooms: all.filter((e) => e.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=range])") && font(e) < 16).map(name),
     tiny: all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && font(e) < 12).map((e) => name(e) + " " + font(e)),
   };
-  return Object.fromEntries(Object.entries(found).map(([k, v]) => [k, [...new Set(v)]]).filter(([, v]) => v.length));
+  const only = ${JSON.stringify(list(options.only))};
+  return Object.fromEntries(Object.entries(found).filter(([k]) => !only.length || only.includes(k)).map(([k, v]) => [k, [...new Set(v)]]).filter(([, v]) => v.length));
 })()`;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -144,6 +190,12 @@ const chrome = spawn(
   ],
   { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
 );
+/** Chrome did not start, or fell over: nothing would answer any more. */
+const fell = new Promise<never>((_, no) => {
+  chrome.once("error", no);
+  chrome.once("exit", (code) => no(new Error(`Chrome ended (${code})`)));
+});
+fell.catch(() => undefined);
 const input = chrome.stdio[3] as Writable;
 type Answer = {
   id?: number;
@@ -170,8 +222,14 @@ const send = (method: string, params: object = {}, sessionId?: string) =>
     input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
   });
 
-/** One tab per size and theme, side by side: the whole look takes seconds. */
-async function look(width: number, theme: string): Promise<number> {
+interface Look {
+  page: string;
+  width: number;
+  theme: string;
+}
+
+/** One tab: it takes the next page until none is left. */
+async function look(todo: Look[]): Promise<number> {
   const { targetId } = await send("Target.createTarget", {
     url: "about:blank",
     newWindow: true,
@@ -195,59 +253,76 @@ async function look(width: number, theme: string): Promise<number> {
       throw new Error(exceptionDetails.exception?.description ?? expression);
     return result.value;
   };
-  /** Until nothing loads and the page looks the same three times in a row. */
+  /** Until nothing loads and the page says the same three times in a row; a
+      drawing may move on. */
   const settled = async () => {
     let before = "";
     for (let same = 0, i = 0; same < 3 && i < 60; i++) {
       await sleep(120);
       const now = await run<string>(
-        `document.querySelector("h1") && !document.querySelector(".skeleton") && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? String(document.body.innerHTML.length) : ""`,
+        `document.querySelector("h1") && !document.querySelector(".skeleton") && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
       );
       same = now && now === before ? same + 1 : 0;
       before = now;
     }
   };
-  const mobile = width < 768;
   await tell("Page.enable");
   await tell("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await tell("Emulation.setTouchEmulationEnabled", { enabled: mobile });
-  await tell("Emulation.setDeviceMetricsOverride", {
-    width,
-    height: mobile ? Number(options.height) : 900,
-    deviceScaleFactor: mobile ? 2 : 1,
-    mobile,
-  });
-  // The Studio follows the system, so each tab can have its own theme.
-  await tell("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-color-scheme", value: theme }],
-  });
   // Not a first visit: the welcome would cover the page.
   await tell("Page.addScriptToEvaluateOnNewDocument", {
     source: `localStorage.setItem("onboarded", "1")`,
   });
   let problems = 0;
-  for (const page of list(options.pages)) {
-    await tell("Page.navigate", { url: at + page });
-    await settled();
-    for (const selector of list(options.tap)) {
-      const there = await run<boolean>(
-        `(() => { const e = document.querySelector(${JSON.stringify(selector)}); e?.click(); return Boolean(e); })()`,
-      );
-      if (!there) throw new Error(`${page} has no ${selector}`);
-      await settled();
-    }
+  /** What is wrong with what is in sight. */
+  const inspect = async (what: string) => {
     const found = await run<Record<string, string[]>>(LOOK(options.in));
     const count = Object.values(found).flat().length;
     problems += count;
     console.log(
       [
-        `${count ? "✗" : "✓"} ${page} ${width} ${theme}`,
+        `${count ? "✗" : "✓"} ${what}`,
         ...Object.entries(found).map(
           ([what, where]) =>
             `    ${what} (${where.length}): ${where.slice(0, 5).join("; ")}`,
         ),
       ].join("\n"),
     );
+  };
+  for (let next = todo.shift(); next; next = todo.shift()) {
+    const { page, width, theme } = next;
+    const mobile = width < 768;
+    await tell("Emulation.setTouchEmulationEnabled", { enabled: mobile });
+    await tell("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: mobile ? Number(options.height) : 900,
+      deviceScaleFactor: mobile ? 2 : 1,
+      mobile,
+    });
+    // The Studio follows the system, so each tab can have its own theme.
+    await tell("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: theme }],
+    });
+    await tell("Page.navigate", { url: at + page });
+    await settled();
+    for (const step of list(options.tap)) {
+      const [selector, typed] = step.split(":=");
+      const there = await run<boolean>(
+        `(() => {
+          const e = document.querySelector(${JSON.stringify(selector)}), typed = ${JSON.stringify(typed ?? null)};
+          if (typed === null) e?.click();
+          else if (e) {
+            Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set.call(e, typed);
+            e.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          return Boolean(e);
+        })()`,
+      );
+      if (!there) throw new Error(`${page} has no ${selector}`);
+      await settled();
+      if (options.each)
+        await inspect(`${page} ${width} ${theme}, after ${step}`);
+    }
+    await inspect(`${page} ${width} ${theme}`);
     if (options.shots) {
       const { data } = await tell("Page.captureScreenshot", { format: "png" });
       const file = `${page.replace(/[^a-z0-9]+/gi, "-").slice(1)}-${width}-${theme}.png`;
@@ -261,16 +336,31 @@ async function look(width: number, theme: string): Promise<number> {
 }
 
 try {
-  const counts = await Promise.all(
-    list(options.themes).flatMap((theme) =>
-      list(options.sizes).map((width) => look(Number(width), theme)),
+  const pages = list(options.pages);
+  if (pages.length === 0) pages.push(...(await everyPage()));
+  const kept = pages.filter(
+    (page) => !list(options.skip).some((start) => page.startsWith(start)),
+  );
+  const todo = list(options.themes).flatMap((theme) =>
+    list(options.sizes).flatMap((width) =>
+      kept.map((page) => ({ page, width: Number(width), theme })),
     ),
   );
+  // Eight tabs side by side: every page, size and theme within a minute.
+  const counts = await Promise.race([
+    Promise.all(Array.from({ length: 8 }, () => look(todo))),
+    fell,
+  ]);
   if (counts.some(Boolean)) process.exitCode = 1;
+} catch (error) {
+  console.error(error);
+  process.exitCode = 2;
 } finally {
-  const gone = new Promise((done) => chrome.once("exit", done));
-  chrome.kill();
-  await gone;
+  if (chrome.pid && chrome.exitCode === null) {
+    const gone = new Promise((done) => chrome.once("exit", done));
+    chrome.kill();
+    await gone;
+  }
   server.close();
   server.closeAllConnections();
   await rm(profile, { recursive: true, force: true, maxRetries: 5 });

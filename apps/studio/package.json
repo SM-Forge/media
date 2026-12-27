@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json",
     "lint": "eslint .",
     "test": "vitest run",
+    "check:phone": "node --experimental-strip-types test/phone/check.ts",
     "db:generate": "npm run build -w @media/schema && drizzle-kit generate",
     "db:check": "npm run build -w @media/schema && drizzle-kit check",
     "dev:web": "vite"

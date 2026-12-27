@@ -56,6 +56,7 @@ import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
 import { FPS } from "./playback.js";
+import { Rail } from "./phone-rail.js";
 import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import {
@@ -432,11 +433,11 @@ function AvatarRail({ channelId }: { channelId: string }) {
   const channels = useChannels().data ?? [];
   const avatars = useAvatars().data;
   return (
-    <aside className="rail" aria-label="Avatars">
-      <div className="rail-head">
-        <h1>Avatars</h1>
-        <p>One per channel, so its videos always show the same person.</p>
-      </div>
+    <Rail
+      label="Avatars"
+      title="Avatars"
+      about="One per channel, so its videos always show the same person."
+    >
       <ul className="voice-list">
         {channels.map((c) => {
           const history = avatars?.find((h) => h.channelId === c.id);
@@ -486,7 +487,7 @@ function AvatarRail({ channelId }: { channelId: string }) {
         Drawn by code from the choices here. No photo, no face scan, no paid
         service.
       </p>
-    </aside>
+    </Rail>
   );
 }
 
