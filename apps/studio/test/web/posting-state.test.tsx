@@ -206,7 +206,7 @@ test("too late: post it now, after a question, and its story to the end", async 
   expect(text()).toContain("The Studio asked you what to do");
   expect(text()).toContain("You said yes");
   expect(text()).toContain("Marked as made with AI");
-  expect(text()).toContain("Park it.");
+  await shows("Park it.");
   expect(
     document.querySelector('a[href^="https://simulated"]')?.textContent,
   ).toContain("Open it on Instagram");
