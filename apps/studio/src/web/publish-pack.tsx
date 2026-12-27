@@ -12,6 +12,8 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
+import { usePhone } from "./phone.js";
+import { PhonePack } from "./phone-pack.js";
 import { useIsSample } from "./sample.js";
 
 /** A file name from the video's title: ASCII letters, digits and dashes. */
@@ -81,7 +83,13 @@ export function usePackUrls(
     staleTime: 5 * 60_000,
     refetchInterval: 10 * 60_000,
   });
-  return { data: urls.data, error: urls.error, sample };
+  return {
+    data: urls.data,
+    error: urls.error,
+    updatedAt: urls.dataUpdatedAt,
+    refetch: urls.refetch,
+    sample,
+  };
 }
 
 function PostText({
@@ -130,7 +138,10 @@ export function PublishPack({
 }) {
   const pack = PublishPackOutput.safeParse(step.output).data;
   const urls = usePackUrls(video, pack && { step, output: pack });
+  const phone = usePhone();
   if (!pack) return null;
+  // Another version has other texts: none of them is copied yet.
+  if (phone) return <PhonePack key={step.id} pack={pack} urls={urls} />;
   return (
     <div className="pack">
       <div className="still">

@@ -1,1 +1,275 @@
-/* The publish pack and the storyboard (#332). */
+/* The publish pack and the storyboard (#332). The markup is in
+   ../phone-pack.tsx and ../phone-storyboard.tsx. */
+
+/* ── The storyboard: a card per scene ── */
+.scene-line {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 10px 0 16px;
+}
+.scene-line i {
+  flex: 1 1 0;
+  border-radius: 2px;
+  background: var(--line-3);
+}
+.scene-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scene-cards > li {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-1);
+}
+.scene-cards summary {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: start;
+  padding: 10px 12px 10px 10px;
+  list-style: none;
+}
+.scene-cards summary::-webkit-details-marker {
+  display: none;
+}
+.scene-cards summary > .icon {
+  grid-area: 2 / 3;
+  align-self: end;
+  justify-self: end;
+  color: var(--fg-3);
+  transform: rotate(90deg);
+}
+.scene-cards [open] summary > .icon {
+  transform: rotate(-90deg);
+}
+.scene-shows {
+  position: relative;
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-3);
+}
+.scene-shows > :is(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scene-shows > img.logo {
+  padding: 5px;
+  background: #ffffff;
+  object-fit: contain;
+}
+.scene-shows > .scene-gone {
+  display: none;
+}
+/* The tile has room for one picture; the open card shows them all. */
+.scene-cards
+  details:not([open])
+  .scene-shows
+  > :is(img, video)
+  ~ :is(img, video) {
+  display: none;
+}
+.scene-number {
+  color: var(--fg-2);
+  font-size: 15px;
+}
+.scene-shows > :not(.scene-number, .scene-gone) ~ .scene-number {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.65);
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+.scene-what {
+  grid-row: 1 / 3;
+  display: grid;
+  gap: 3px;
+}
+.scene-what b {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-2);
+}
+.scene-what > span {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.scene-time {
+  display: grid;
+  font-size: 13px;
+  text-align: right;
+}
+.scene-time small {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.scene-cards [open] .scene-what > span {
+  display: block;
+}
+/* Open: what is on screen takes the width of the card. */
+.scene-cards [open] .scene-shows:has(> :not(.scene-number)) {
+  grid-area: 3 / 1 / auto / 4;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+.scene-cards [open] .scene-shows:has(> :not(.scene-number)) ~ .scene-what {
+  grid-column: 1 / 3;
+}
+.scene-cards [open] .scene-shows > :is(img, video) {
+  height: auto;
+  max-height: 52dvh;
+  object-fit: contain;
+}
+.scene-cards [open] .scene-gone {
+  display: block;
+  padding: 14px 34px;
+  color: var(--fg-3);
+  font-size: 14px;
+}
+.scene-cards [open] .scene-shows > div {
+  max-width: 200px;
+}
+.scene-said {
+  margin: 0 12px;
+  padding: 10px 0 14px;
+  border-top: 1px solid var(--line);
+}
+.scene-said h4 {
+  margin: 0 0 4px;
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.scene-said p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.scene-said p.muted {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+/* ── The publish pack ── */
+.phone-pack .btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+.phone-pack > p {
+  margin: 10px 0 14px;
+  font-size: 14px;
+}
+.pack-files {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+.pack-cover {
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+.pack-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pack-files .btn {
+  margin-bottom: 8px;
+  padding-inline: 8px;
+}
+.pack-files p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.pack-platform {
+  margin-bottom: 12px;
+  border-radius: 14px;
+}
+.pack-platform .card-head {
+  padding-inline: 14px;
+}
+.pack-platform .card-head h2 {
+  flex: 1;
+  font-size: 16px;
+}
+.pack-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 500;
+}
+.pack-platform:has(.pack-text > .btn:not(.copied)) .pack-done {
+  display: none;
+}
+.pack-text {
+  padding: 12px 14px 14px;
+}
+.pack-text + .pack-text {
+  border-top: 1px solid var(--line);
+}
+.pack-text header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.pack-text h4 {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.pack-text h4::first-letter {
+  text-transform: uppercase;
+}
+.pack-text .mono {
+  font-size: 13px;
+}
+.pack-text p {
+  margin: 6px 0 12px;
+  font-size: 16px;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.pack-text p.error {
+  font-size: 14px;
+}
+.pack-text .btn.copied {
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  background: color-mix(in srgb, var(--green) 15%, var(--bg-1));
+  color: var(--green);
+}
