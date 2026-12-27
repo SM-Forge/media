@@ -2,6 +2,10 @@
    the older ones, which have the same parts (`card-head` or `modal-head`,
    `modal-body`, `modal-foot`). The tour points at things, so it stays a box. */
 .overlay {
+  /* The part above an open keyboard (`useKeyboardRoom` in ../phone.ts). */
+  top: var(--view-top, 0);
+  bottom: auto;
+  height: var(--view-height, 100%);
   align-items: flex-end;
   /* What stays free above is wide enough for a finger: a tap there closes it. */
   padding: calc(var(--safe-top) + 52px) 0 0;
@@ -14,6 +18,8 @@
     0 0 0 1px var(--line-2),
     0 -16px 48px -12px rgb(0 0 0 / 0.4);
   overscroll-behavior: contain;
+  /* A field that gets the focus stays clear of the title and the buttons. */
+  scroll-padding: 70px 0 96px;
   scrollbar-width: none;
   animation: sheet-up 0.26s var(--ease);
 }

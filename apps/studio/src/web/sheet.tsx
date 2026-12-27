@@ -2,6 +2,33 @@ import { useId, type ReactNode } from "react";
 import { Icon } from "./icons.js";
 import { Modal } from "./ui.js";
 
+/** The title of a sheet, and the button that closes it. */
+export function SheetHead({
+  id,
+  onClose,
+  children,
+}: {
+  id: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="card-head">
+      <h2 id={id}>{children}</h2>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn ghost sm icon-only"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * A panel for one task: on a phone it comes up from the bottom, on a computer
  * it is an ordinary dialog. The title and the buttons stay, the content
@@ -32,19 +59,9 @@ export function Sheet({
       light={light}
       onClose={onClose}
     >
-      <div className="card-head">
-        <h2 id={id}>{title}</h2>
-        <div className="actions">
-          <button
-            type="button"
-            className="btn ghost sm icon-only"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <Icon name="x" size={13} />
-          </button>
-        </div>
-      </div>
+      <SheetHead id={id} onClose={onClose}>
+        {title}
+      </SheetHead>
       <div className="modal-body">{children}</div>
       {actions && <div className="modal-foot">{actions}</div>}
     </Modal>

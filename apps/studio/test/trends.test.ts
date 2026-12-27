@@ -516,8 +516,27 @@ describe("using the list", () => {
     ).toBe(201);
   });
 
+  test("restore takes a dismissal back, once; a used topic stays used", async () => {
+    const { channelId, topics } = await listWithTopics("restore");
+    const post = (what: string) =>
+      inject("POST", `/api/topics/${topics[1]!.id}/${what}`);
+    await post("dismiss");
+    for (let i = 0; i < 2; i++) {
+      const r = await post("restore");
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toMatchObject({ id: topics[1]!.id, status: "new" });
+    }
+    const { events } = (
+      await inject("GET", `/api/events?channelId=${channelId}`)
+    ).json() as { events: { type: string }[] };
+    expect(events.filter((e) => e.type === "topic_restored")).toHaveLength(1);
+    expect((await post("video")).statusCode).toBe(201);
+    expect((await post("restore")).statusCode).toBe(409);
+  });
+
   test("unknown ids: 404", async () => {
     for (const url of [
+      `/api/topics/${randomUUID()}/restore`,
       `/api/topics/${randomUUID()}/dismiss`,
       `/api/topics/${randomUUID()}/video`,
       "/api/topics/not-a-uuid/video",

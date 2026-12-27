@@ -13,7 +13,9 @@ import { JobLine, useJobs } from "./jobs.js";
 import { SOURCE_LABELS, sourceName } from "./labels.js";
 import { moment } from "./live.js";
 import { MakeVideo, startedText } from "./make-tonight.js";
+import { usePhone } from "./phone.js";
 import { useRemembered } from "./player.js";
+import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
 import { EmptyState, PageHead, Segmented, useUi } from "./ui.js";
 import { ChannelTag } from "./video-parts.js";
@@ -218,7 +220,8 @@ function ChannelSwitch({
   value: string | undefined;
   onChange: (id: string) => void;
 }) {
-  if (channels.length <= TABS)
+  const phone = usePhone();
+  if (!phone && channels.length <= TABS)
     return (
       <Segmented
         label="Channel"
@@ -246,13 +249,33 @@ function ChannelSwitch({
   );
 }
 
+/** On a phone: the way to a video whose subject is not in the list. */
+function OwnIdea({ channelId }: { channelId: string | undefined }) {
+  const { newVideo } = useShell();
+  return (
+    <div className="own-idea">
+      <Icon name="pencil" size={18} />
+      <span>
+        <b>Your own idea?</b>
+        <small>Give your words, a page or an app.</small>
+      </span>
+      <button type="button" className="btn" onClick={() => newVideo(channelId)}>
+        New video
+      </button>
+    </div>
+  );
+}
+
 /** Trend discovery (PRD FR-TP-2): the day's scored topics of a channel. */
 export function TopicsPage() {
   const api = useApi();
   const { channel } = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [compact, toggleCompact] = useRemembered("topics-compact", false);
+  const phone = usePhone();
+  const [asked, toggleCompact] = useRemembered("topics-compact", false);
+  // A phone has one layout: cards, with the reasons in sight.
+  const compact = asked && !phone;
   const channels = useQuery({
     queryKey: ["channels", "live"],
     queryFn: () => api.channels(),
@@ -274,11 +297,22 @@ export function TopicsPage() {
     mutationFn: () => api.scanTopics(channelId!),
     onSuccess: refresh,
   });
-  const dismiss = useMutation({
-    mutationFn: (topicId: string) => api.dismissTopic(topicId),
+  const { toast } = useUi();
+  const restore = useMutation({
+    mutationFn: (topicId: string) => api.restoreTopic(topicId),
     onSuccess: refresh,
   });
-  const { toast } = useUi();
+  const dismiss = useMutation({
+    mutationFn: (topicId: string) => api.dismissTopic(topicId),
+    onSuccess: (topic) => {
+      toast({
+        text: "Topic dismissed",
+        detail: topic.title,
+        action: { label: "Undo", run: () => restore.mutate(topic.id) },
+      });
+      return refresh();
+    },
+  });
   const [chosen, setChosen] = useState<ChannelTopic | null>(null);
   const make = async (topicId: string, startAt: string | undefined) => {
     const created = await api.videoFromTopic(topicId, startAt);
@@ -298,7 +332,7 @@ export function TopicsPage() {
   const latest = topics.data?.latest ?? null;
   const scanning = latest !== null && ACTIVE.has(latest.status);
   const here = channels.data?.find((c) => c.id === channelId);
-  const busy = dismiss.isPending;
+  const busy = dismiss.isPending || restore.isPending;
   const scans = useJobs((j) => j.scanId !== null && j.scanId === latest?.id);
 
   return (
@@ -341,19 +375,21 @@ export function TopicsPage() {
               void navigate({ to: "/topics", search: { channel: id } })
             }
           />
-          <div className="actions">
-            <Segmented
-              label="Layout"
-              value={compact ? "compact" : "detailed"}
-              options={[
-                ["detailed", "Detailed"],
-                ["compact", "Compact"],
-              ]}
-              onChange={(to) => {
-                if ((to === "compact") !== compact) toggleCompact();
-              }}
-            />
-          </div>
+          {!phone && (
+            <div className="actions">
+              <Segmented
+                label="Layout"
+                value={compact ? "compact" : "detailed"}
+                options={[
+                  ["detailed", "Detailed"],
+                  ["compact", "Compact"],
+                ]}
+                onChange={(to) => {
+                  if ((to === "compact") !== compact) toggleCompact();
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
       <QueryState
@@ -372,13 +408,14 @@ export function TopicsPage() {
           <Link to="/channels/new">Create one</Link> first.
         </EmptyState>
       )}
-      <Problems error={scan.error ?? dismiss.error} />
+      <Problems error={scan.error ?? dismiss.error ?? restore.error} />
       {topics.data && (
         <>
           <ScanState scan={latest} />
           {scans.map((j) => (
             <JobLine key={j.scanId} job={j} />
           ))}
+          {phone && <OwnIdea channelId={channelId} />}
           {topics.data.topics.length === 0 && latest?.status === "done" && (
             <EmptyState
               icon="radar"

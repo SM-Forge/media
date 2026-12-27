@@ -32,6 +32,7 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   scan_failed: "alert",
   scan_cancelled: "stop",
   topic_dismissed: "x",
+  topic_restored: "refresh",
   style_started: "pencil",
   style_attempt_failed: "warning",
   style_ready: "eye",
@@ -148,6 +149,8 @@ export function sentence(e: StudioEvent): string {
       return `The topic scan found ${data.topics === 1 ? "1 topic" : `${data.topics ?? 0} topics`}`;
     case "topic_dismissed":
       return "You dismissed a topic";
+    case "topic_restored":
+      return "You took a dismissed topic back";
     case "channel_created":
       return `You created the channel ${name}`;
     case "channel_imported":

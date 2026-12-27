@@ -223,6 +223,7 @@ The owner's side of the same facts:
 | `DELETE /api/comments/:id`                         | Deletes it                                                                                                                                                                                               |
 | `POST /api/steps/:id/cancel`                       | Stops the step's job (§6)                                                                                                                                                                                |
 | `POST /api/scans/:id/cancel`                       | Stops a trend scan; a new one can start at once                                                                                                                                                          |
+| `POST /api/topics/:id/restore`                     | Takes a dismissal back: the topic waits for the owner again. `409` once a video was made from it                                                                                                         |
 | `GET /api/channels/:id/references`                 | The channel's reference videos (FR-CH-5) with what each one measured and its expiry, and its latest STYLE.md run                                                                                         |
 | `POST /api/channels/:id/references`                | `{assetId, name}`: gives the channel an uploaded `reference` asset, a video of 200 MB at most; five at most                                                                                              |
 | `DELETE /api/references/:id`                       | Deletes the reference and its video; `409` while a STYLE.md is being written from it                                                                                                                     |
@@ -1169,8 +1170,8 @@ owner asks. A channel has at most one unfinished scan. The exclude list is the
 keys of all the channel's videos and of its suggestions of the last 30 days;
 when the result comes back, topics seen since the scan started are dropped
 again. The owner's list is the newest finished scan's topics, best first. A
-topic becomes a video as a URL topic (FR-TP-1), or is dismissed; either way
-it is never offered again.
+topic becomes a video as a URL topic (FR-TP-1), or is dismissed, which the
+owner can take back; either way no later scan offers it again.
 
 STYLE.md from reference videos (PRD FR-CH-3, FR-CH-5): the owner uploads 3 to
 5 videos in the new-channel wizard or on the channel's page, and asks for a

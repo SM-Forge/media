@@ -12,7 +12,7 @@ import {
   type TouchEvent,
 } from "react";
 import { Icon, type IconName } from "./icons.js";
-import { isPhone, usePhone } from "./phone.js";
+import { isPhone, useKeyboardRoom, usePhone } from "./phone.js";
 
 // What every page shares (PRD FR-UI-2, FR-UI-8): the page head, the empty
 // state, dialogs, the confirmation and the messages with their undo.
@@ -229,6 +229,7 @@ export function Modal({
   const box = useRef<HTMLDivElement>(null);
   const phone = usePhone();
   const pull = usePull(box, onClose);
+  useKeyboardRoom();
   const [before] = useState(() => document.activeElement);
   const latestClose = useRef(onClose);
   useEffect(() => {

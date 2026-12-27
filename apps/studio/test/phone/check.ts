@@ -6,6 +6,7 @@
 //   node --experimental-strip-types apps/studio/test/phone/check.ts \
 //     --chrome <path to Chrome> [--api http://127.0.0.1:8080]
 //     [--pages /inbox,/videos] [--sizes 360,390,430] [--themes dark,light]
+//     [--height 420: what an open keyboard leaves]
 //     [--tap ".phone-bar .new,#other"] [--in ".phone-top,.phone-bar"]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
 //
@@ -33,6 +34,7 @@ const { values: options } = parseArgs({
     },
     sizes: { type: "string", default: "360,390,430" },
     themes: { type: "string", default: "dark,light" },
+    height: { type: "string", default: "844" },
     tap: { type: "string", default: "" },
     in: { type: "string", default: "" },
     shots: { type: "string", default: "" },
@@ -211,7 +213,7 @@ async function look(width: number, theme: string): Promise<number> {
   await tell("Emulation.setTouchEmulationEnabled", { enabled: mobile });
   await tell("Emulation.setDeviceMetricsOverride", {
     width,
-    height: mobile ? 844 : 900,
+    height: mobile ? Number(options.height) : 900,
     deviceScaleFactor: mobile ? 2 : 1,
     mobile,
   });

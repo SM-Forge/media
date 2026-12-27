@@ -386,6 +386,35 @@ export class TrendService {
     });
   }
 
+  /** Takes a dismissal back: the topic waits for the owner again. */
+  async restore(topicId: string): Promise<ChannelTopic> {
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(trendTopic)
+        .set({ status: "new" })
+        .where(
+          and(eq(trendTopic.id, topicId), eq(trendTopic.status, "dismissed")),
+        )
+        .returning();
+      if (updated) {
+        await recordEvent(tx, {
+          type: "topic_restored",
+          actor: "owner",
+          channelId: updated.channelId,
+        });
+        return toTopic(updated);
+      }
+      const [row] = await tx
+        .select()
+        .from(trendTopic)
+        .where(eq(trendTopic.id, topicId));
+      if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
+      if (row.status === "used")
+        throw new ConflictError("a video was already made from this topic");
+      return toTopic(row);
+    });
+  }
+
   /** Starts a video on the topic's page (a URL topic, FR-TP-1), now or at its hour, and marks the topic used. */
   async makeVideo(
     topicId: string,
