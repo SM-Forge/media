@@ -142,6 +142,7 @@ export class Worker {
       takesRedraw: true,
       ...(this.handlers.pictures && { drawsAhead: true }),
       ...(this.handlers.drawing && { drawsApart: true }),
+      ...(this.handlers.thumbnail && { makesThumbnails: true }),
     };
     return lane
       ? this.studio.claim(stop, info, lane)

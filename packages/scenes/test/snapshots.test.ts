@@ -8,6 +8,7 @@ import { refOf, SCENES } from "../src/index.js";
 import { decodePng, diffRatio } from "./png.js";
 import { OUTFIT_IDS, POSE_IDS, RICH_IDS } from "./snapshot/poses.js";
 import { LOOK_IDS, WIDE_IDS } from "./snapshot/looks.js";
+import { THUMBNAIL_IDS } from "./snapshot/thumbnails.js";
 
 // TRD TS-3: each scene rendered with renderStill at fixed frames, compared
 // with the stored PNG in test/__snapshots__ within a pixel-diff tolerance.
@@ -74,6 +75,8 @@ const cases = [
     file: `${id}-f15`,
     frame: 15,
   })),
+  // V12-100: each thumbnail layout, with short words and with long ones.
+  ...THUMBNAIL_IDS.map((id) => ({ id, file: id, frame: 0 })),
 ];
 
 describe.runIf(process.platform === "linux")("scene snapshots (TS-3)", () => {

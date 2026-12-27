@@ -14,8 +14,11 @@ import {
   readTextsLine,
   storyboardMetadata,
   STORYBOARD_COMPOSITION_ID,
+  THUMBNAIL_COMPOSITION_ID,
+  THUMBNAIL_PLAYER,
   type StoryboardVideoProps,
   type TextSample,
+  type ThumbnailImageProps,
 } from "@media/scenes";
 import { renderBundleDir } from "@media/scenes/node";
 import {
@@ -438,30 +441,95 @@ async function drawStills({
     ...shared,
     id: STORYBOARD_COMPOSITION_ID,
   });
-  const waiting = [...frames.entries()];
-  await Promise.all(
-    Array.from(
-      { length: Math.min(STILL_BROWSERS, frames.length) },
-      async () => {
-        const browser = await openBrowser("chrome", { chromeMode });
-        try {
-          for (let next = waiting.shift(); next; next = waiting.shift()) {
-            signal?.throwIfAborted();
-            const [i, frame] = next;
-            await renderStill({
-              ...shared,
-              puppeteerInstance: browser,
-              composition,
-              frame,
-              scale,
-              imageFormat: "jpeg",
-              output: join(dir, `${String(i).padStart(2, "0")}.jpg`),
-            });
-          }
-        } finally {
-          await browser.close({ silent: true });
-        }
-      },
-    ),
+  await inBrowsers([...frames.entries()], signal, ([i, frame], browser) =>
+    renderStill({
+      ...shared,
+      puppeteerInstance: browser,
+      composition,
+      frame,
+      scale,
+      imageFormat: "jpeg",
+      output: join(dir, `${String(i).padStart(2, "0")}.jpg`),
+    }),
   );
 }
+
+type Browser = Awaited<ReturnType<typeof openBrowser>>;
+
+/** Shares stills out over a few browsers, each with one tab. */
+async function inBrowsers<T>(
+  all: readonly T[],
+  signal: AbortSignal | undefined,
+  still: (item: T, browser: Browser) => Promise<unknown>,
+): Promise<void> {
+  const waiting = [...all];
+  await Promise.all(
+    Array.from({ length: Math.min(STILL_BROWSERS, all.length) }, async () => {
+      const browser = await openBrowser("chrome", {
+        chromeMode: chromeModeFor(process.platform),
+      });
+      try {
+        while (waiting.length > 0) {
+          signal?.throwIfAborted();
+          await still(waiting.shift()!, browser);
+        }
+      } finally {
+        await browser.close({ silent: true });
+      }
+    }),
+  );
+}
+
+export interface ThumbnailRequest {
+  props: ThumbnailImageProps;
+  /** Absolute path of the file to write, `.png` or `.jpg`. */
+  output: string;
+  /** The part of the full size; 1 when absent. */
+  scale?: number;
+}
+export type Thumbnails = (
+  requests: readonly ThumbnailRequest[],
+  signal?: AbortSignal,
+) => Promise<void>;
+
+/** Thumbnails, or parts of them, each its own image (V12-100). */
+export const remotionThumbnails: Thumbnails = (requests, signal) =>
+  stillsInLine(async () => {
+    signal?.throwIfAborted();
+    const { compositionWidth, compositionHeight, fps, durationInFrames } =
+      THUMBNAIL_PLAYER;
+    await inBrowsers(
+      requests,
+      signal,
+      ({ props, output, scale = 1 }, puppeteerInstance) =>
+        renderStill({
+          serveUrl: renderBundleDir(),
+          // No browser only to ask the root what is known here.
+          composition: {
+            id: THUMBNAIL_COMPOSITION_ID,
+            width: compositionWidth,
+            height: compositionHeight,
+            fps,
+            durationInFrames,
+            props,
+            defaultProps: {},
+            defaultCodec: null,
+            defaultOutName: null,
+            defaultVideoImageFormat: null,
+            defaultPixelFormat: null,
+            defaultProResProfile: null,
+            defaultSampleRate: null,
+          },
+          inputProps: props,
+          chromeMode: chromeModeFor(process.platform),
+          puppeteerInstance,
+          frame: THUMBNAIL_PLAYER.frameToDisplay,
+          scale,
+          output,
+          timeoutInMilliseconds: FRAME_TIMEOUT_MS,
+          ...(output.endsWith(".png")
+            ? { imageFormat: "png" as const }
+            : { imageFormat: "jpeg" as const, jpegQuality: 90 }),
+        }),
+    );
+  });

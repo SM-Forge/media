@@ -1,7 +1,8 @@
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import monoUrl from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2";
 import serifItalicUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2";
-import { ACCENT_SERIF } from "@media/scenes";
+import serifUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2";
+import { ACCENT_SERIF, UPRIGHT_SERIF } from "@media/scenes";
 
 /**
  * The fonts the scenes are drawn with (OFL, bundled from npm), under the
@@ -17,6 +18,7 @@ export function loadSceneFonts(): void {
       style: "italic",
       weight: "400",
     }),
+    new FontFace(UPRIGHT_SERIF, `url(${serifUrl})`, { weight: "400" }),
   ])
     document.fonts.add(face);
 }
