@@ -110,7 +110,7 @@ const ASSETS = [
   "6f1c1b7e-0000-4000-8000-000000000053",
   "6f1c1b7e-0000-4000-8000-000000000054",
 ];
-function studio() {
+function studio(files: Record<string, Buffer> = {}) {
   const created: {
     kind: string;
     mime: string;
@@ -127,6 +127,8 @@ function studio() {
     upload: async (url: string, body: Uint8Array, mime: string) => {
       uploaded.push({ url, body, mime });
     },
+    assetUrl: async (id: string) => id,
+    download: async (url: string) => new Uint8Array(files[url]!),
   } as unknown as StudioClient;
   return { client, created, uploaded };
 }
@@ -156,12 +158,13 @@ async function run(
   over: {
     still?: ReturnType<typeof still>;
     job?: Partial<StepClaimedJob>;
+    files?: Record<string, Buffer>;
   } = {},
 ) {
   phases = [];
   const exec = claudeReplay(answer);
   const s = over.still ?? still();
-  const st = studio();
+  const st = studio(over.files);
   const result = await publishPackHandler(
     { "claude-cli": new ClaudeCliRunner(exec) },
     s,
@@ -259,6 +262,31 @@ describe("the publish_pack job (FR-PP-1)", () => {
     expect(entries.some((e) => /\.(mp4|mov|m4a|wav)$/i.test(e.name))).toBe(
       false,
     );
+  });
+
+  test("the chosen thumbnail is the cover, as PNG and as JPEG: nothing is rendered (V12-99)", async () => {
+    const [pngAssetId, jpegAssetId] = [ASSETS[0]!, ASSETS[1]!];
+    const jpeg = Buffer.from("the same as JPEG");
+    const files = { [pngAssetId]: COVER_PNG, [jpegAssetId]: jpeg };
+    const {
+      result,
+      still: s,
+      studio: st,
+    } = await run(texts(), input({ cover: { pngAssetId, jpegAssetId } }), {
+      files,
+    });
+    expect(result.ok && result.r.output).toMatchObject({
+      coverAssetId: ASSETS[0],
+    });
+    expect(s.calls).toEqual([]);
+    expect(Buffer.from(st.uploaded[0]!.body).equals(COVER_PNG)).toBe(true);
+    const zipped = readZip(st.uploaded[1]!.body);
+    expect(zipped.slice(0, 2).map((e) => e.name)).toEqual([
+      "cover.png",
+      "cover.jpg",
+    ]);
+    expect(zipped[0]!.data.equals(COVER_PNG)).toBe(true);
+    expect(zipped[1]!.data.equals(jpeg)).toBe(true);
   });
 
   test("a video that asks for no keyword gets none in its texts or its zip (FR-SC-5)", async () => {
