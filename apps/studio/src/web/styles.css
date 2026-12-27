@@ -4125,6 +4125,15 @@ input[type="range"] {
   box-shadow: 0 0 0 1px var(--line-2);
   overflow: hidden;
 }
+.brand-stills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-self: start;
+  justify-self: center;
+  width: 100%;
+  max-width: 470px;
+}
 .modes {
   margin: -8px 0;
   padding: 0;
@@ -4312,7 +4321,7 @@ input[type="range"] {
 }
 .with-still {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px;
+  grid-template-columns: minmax(0, 1fr) 250px;
   gap: 20px;
 }
 .with-still > div:first-child {

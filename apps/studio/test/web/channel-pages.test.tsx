@@ -311,6 +311,15 @@ describe("the page of a channel (FR-CH-1)", () => {
 
     await tab("Brand kit");
     expect(location()).toBe(`/channels/${c.id}?tab=brand`);
+    // The accent alone counts in a new video (V12-91).
+    expect(
+      [...document.querySelectorAll("input[type=color]")].map(
+        (i) => (i as HTMLInputElement).name,
+      ),
+    ).toEqual(["palette-accent"]);
+    expect(document.querySelectorAll(".brand-stills .brand-still").length).toBe(
+      2,
+    );
     await type(field("palette-accent"), "#ff5500");
     await type(field("font"), "Space Grotesk");
     await type(field("mono"), "Fira Code");
