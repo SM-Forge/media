@@ -3,6 +3,7 @@ import {
   type GateAction,
   type Step,
   type StepKind,
+  type ThumbnailAction,
   type VideoDetail,
 } from "@media/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ export const CHANGE_LABELS: Partial<Record<StepKind, string>> = {
   voice: "Speak it again",
   preview: "Redo the sounds",
   final: "Render it again",
+  thumbnail: "Make it again",
 };
 
 /** What the message says after an action. */
@@ -41,6 +43,20 @@ export interface Act {
   error: Error | null;
 }
 
+/** Puts an updated video on the page, then has what else shows it ask again. */
+function useUpdated(video: VideoDetail) {
+  const queryClient = useQueryClient();
+  return async (updated: VideoDetail, onDone: () => void) => {
+    queryClient.setQueryData(["video", video.id], updated);
+    onDone();
+    await Promise.all(
+      ["videos", "status", "events"].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      ),
+    );
+  };
+}
+
 /** Decides on `step`; `onDone` runs once the page has the updated video. */
 export function useGate(
   video: VideoDetail,
@@ -48,18 +64,24 @@ export function useGate(
   onDone: (action: GateAction) => void,
 ) {
   const api = useApi();
-  const queryClient = useQueryClient();
+  const updated = useUpdated(video);
   return useMutation({
     mutationFn: (action: GateAction) => api.gate(step.id, action),
-    onSuccess: async (updated, action) => {
-      queryClient.setQueryData(["video", video.id], updated);
-      onDone(action);
-      await Promise.all(
-        ["videos", "status", "events"].map((key) =>
-          queryClient.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
-    },
+    onSuccess: (now, action) => updated(now, () => onDone(action)),
+  });
+}
+
+/** The same for what only a thumbnail step can do, also on an older version of it. */
+export function useThumbnailGate(
+  video: VideoDetail,
+  step: Step,
+  onDone: (action: ThumbnailAction) => void,
+) {
+  const api = useApi();
+  const updated = useUpdated(video);
+  return useMutation({
+    mutationFn: (action: ThumbnailAction) => api.thumbnail(step.id, action),
+    onSuccess: (now, action) => updated(now, () => onDone(action)),
   });
 }
 

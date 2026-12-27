@@ -3,7 +3,6 @@ import {
   hasJob,
   latestSteps,
   readsComments,
-  STEP_KINDS,
   STEP_LABELS,
   stepsBefore,
   type Step,
@@ -41,6 +40,7 @@ import { HourDialog, useStartActions } from "./make-tonight.js";
 import { Sheet } from "./sheet.js";
 import { startsShort, startsWhen } from "./start-hour.js";
 import { useVideoFiles } from "./storage-parts.js";
+import { stepsOf } from "./thumbnail-video.js";
 import { useUi } from "./ui.js";
 import { needsYou } from "./video-filter.js";
 import { Poster } from "./video-parts.js";
@@ -54,7 +54,7 @@ type Versions = ReadonlyMap<StepKind, readonly Step[]>;
 
 /* ── The top ── */
 
-/** The step and its status under the title, the way to the details, and the 8 steps. */
+/** The step and its status under the title, the way to the details, and the row of steps. */
 export function PhoneSteps({
   video,
   kind,
@@ -104,7 +104,7 @@ export function PhoneSteps({
           top,
         )}
       <nav className="phone-steps" aria-label="Steps">
-        {STEP_KINDS.map((k) => {
+        {stepsOf(video).map((k) => {
           const status = versions.get(k)?.[0]?.status;
           const says = status ? STEP_STATUS_LABELS[status] : "Not started";
           return (
@@ -419,7 +419,7 @@ export function PhoneStart({ video }: { video: VideoDetail }) {
 
 /* ── The sheets ── */
 
-function Row({
+export function Row({
   icon,
   title,
   note,
@@ -463,7 +463,7 @@ const EDIT_NOTES: Partial<Record<StepKind, string>> = {
 };
 
 /** The earlier steps that can be made again, the closest first. */
-const earlier = (video: VideoDetail, kind: StepKind) =>
+export const earlier = (video: VideoDetail, kind: StepKind) =>
   latestSteps(video.steps)
     .filter(
       (s) =>
@@ -725,7 +725,10 @@ export function AfterSheet({
     )
     .map((s) => nameOf(s.kind));
   const done = video.status === "done";
-  let now = "The preview starts when both are approved.";
+  let now =
+    kind === "thumbnail"
+      ? "The post texts are written once the film is approved too."
+      : "The preview starts when both are approved.";
   if (done) now = "This video is done. Its film and its texts are ready.";
   else if (busy.length > 0)
     now = `Now: the ${busy.join(" and the ")} ${busy.length > 1 ? "are" : "is"} being made. You get a message when something waits for you.`;

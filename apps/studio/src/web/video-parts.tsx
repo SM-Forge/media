@@ -9,6 +9,7 @@ import type { CSSProperties } from "react";
 import { useAssetUrl } from "./assets.js";
 import { STEP_STATUS_LABELS } from "./labels.js";
 import { startsShort } from "./start-hour.js";
+import { thumbnailOf } from "./thumbnail-video.js";
 import { bothWait } from "./video-filter.js";
 
 // What a video looks like in a list: its picture, its steps and where it is.
@@ -85,7 +86,7 @@ export function ChannelTag({
   );
 }
 
-/** The video's title in its channel's colours; its cover once it has one. */
+/** The video's title in its channel's colours; its thumbnail or its cover once it has one. */
 export function Poster({
   video,
   palette,
@@ -97,7 +98,7 @@ export function Poster({
   large?: boolean;
 }) {
   const cover = useAssetUrl(
-    large ? (video.coverAssetId ?? undefined) : undefined,
+    thumbnailOf(video) ?? (large ? video.coverAssetId : null) ?? undefined,
   );
   return (
     <span

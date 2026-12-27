@@ -593,7 +593,8 @@ closely, except where this file says otherwise.
   - The calendar is a list, day by day. The storyboard is read on a phone, not
     edited by hand.
   - Nothing scrolls the page sideways. Buttons are 44 px or more, fields 16 px
-    or more, and no key hints show.
+    or more, and no key hints show. Only a video's nine steps with the
+    thumbnail step share the width: 43 px each at 390 px, 40 px at 360 px.
 
 ### 3.13 Calendar — Release v1.2
 

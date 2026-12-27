@@ -57,6 +57,7 @@ import {
   type SettingsUpdate,
   type SoundBan,
   type StepKind,
+  type ThumbnailAction,
   BlindTest,
   BlindTestList,
   type BlindTestCreate,
@@ -124,6 +125,8 @@ export interface StudioApi {
   discardVideo(id: string): Promise<VideoDetail>;
   /** A gate action on the latest version of a step (FR-PL-3). */
   gate(stepId: string, action: GateAction): Promise<VideoDetail>;
+  /** What only a thumbnail step can do (V12-99): each makes a new version. */
+  thumbnail(stepId: string, action: ThumbnailAction): Promise<VideoDetail>;
   /** Runs a failed step again (TRD §6). */
   retryStep(stepId: string): Promise<VideoDetail>;
   /** Stops a step's job (FR-PL-10); `retryStep` starts it again. */
@@ -450,6 +453,12 @@ export function createApi(
     gate: (stepId, action) =>
       json(
         `/api/steps/${encodeURIComponent(stepId)}/gate`,
+        VideoDetail,
+        send("POST", action),
+      ),
+    thumbnail: (stepId, action) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/thumbnail`,
         VideoDetail,
         send("POST", action),
       ),
