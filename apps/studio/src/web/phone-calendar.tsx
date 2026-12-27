@@ -24,15 +24,17 @@ type Channels = ReadonlyMap<string, ChannelSummary>;
 export function PhoneReadyList({
   videos,
   channels,
+  why,
   onPlan,
 }: {
   videos: readonly Ready[];
   channels: Channels;
+  why: (video: Ready) => string | undefined;
   onPlan: (video: Ready, day?: Date) => void;
 }) {
   return (
-    <section className="phone-cal-ready" aria-label="Finished, not planned yet">
-      <h2>Finished, not planned yet</h2>
+    <section className="phone-cal-ready" aria-label="Finished, without a date">
+      <h2>Finished, without a date</h2>
       {videos.length ? (
         <ul className="card">
           {videos.map((video) => {
@@ -46,12 +48,13 @@ export function PhoneReadyList({
                 <span>
                   <b>{video.title}</b>
                   <small>{channel?.name}</small>
+                  {why(video) && <small>{why(video)}</small>}
                 </span>
                 <button
                   type="button"
                   className="btn"
                   aria-label={`Plan ${video.title}`}
-                  disabled={!channel?.platforms.length}
+                  disabled={!video.platforms.length}
                   onClick={() => onPlan(video)}
                 >
                   Plan

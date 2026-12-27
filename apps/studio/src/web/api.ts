@@ -8,6 +8,7 @@ import {
   VideoFiles,
   Calendar,
   CalendarPost,
+  PostingOverview,
   AvatarHistory,
   AvatarHistoryList,
   Channel,
@@ -43,6 +44,8 @@ import {
   type VideoSummary,
   type AssetKind,
   type CalendarQuery,
+  type PostAction,
+  type PostingChange,
   type PackTextsAction,
   type Platform,
   type PostPlan,
@@ -227,10 +230,20 @@ export interface StudioApi {
   addSample(): Promise<Setup>;
   /** Everything in the sample workspace, and nothing else. */
   removeSample(): Promise<Setup>;
-  /** The posts of a week, and the finished videos not planned yet (FR-CA-1). */
+  /** The posts of a week, the finished videos without a date, and the free hours (FR-CA-1). */
   calendar(query: CalendarQuery): Promise<Calendar>;
   /** Plans, moves or (`plannedAt: null`) takes off; answers with the video's posts. */
   planPosts(videoId: string, plan: PostPlan): Promise<CalendarPost[]>;
+  /** The next free hour, the owner's yes, their stop, and that taken back (FR-PO-3 to FR-PO-5). */
+  actOnPosts(videoId: string, action: PostAction): Promise<CalendarPost[]>;
+  posting(): Promise<PostingOverview>;
+  /** A channel's settings together, or its pause alone. */
+  changePosting(
+    channelId: string,
+    change: PostingChange,
+  ): Promise<PostingOverview>;
+  /** The one Stop for everything. */
+  stopPosting(stopped: boolean): Promise<PostingOverview>;
   /** The owner posted it, or did not after all, and where it is (FR-CA-3). */
   updatePost(
     videoId: string,
@@ -661,6 +674,17 @@ export function createApi(
       json(`/api/calendar?${new URLSearchParams({ ...query })}`, Calendar),
     planPosts: (videoId, plan) =>
       json(postsPath(videoId), CalendarPost.array(), send("PUT", plan)),
+    actOnPosts: (videoId, action) =>
+      json(postsPath(videoId), CalendarPost.array(), send("POST", action)),
+    posting: () => json("/api/posting", PostingOverview),
+    changePosting: (channelId, change) =>
+      json(
+        `/api/channels/${encodeURIComponent(channelId)}/posting`,
+        PostingOverview,
+        send("PUT", change),
+      ),
+    stopPosting: (stopped) =>
+      json("/api/posting", PostingOverview, send("PUT", { stopped })),
     updatePost: (videoId, platform, update) =>
       json(
         `${postsPath(videoId)}/${platform}`,

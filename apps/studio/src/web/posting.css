@@ -1,0 +1,432 @@
+/* When the channels post (FR-PO-3 to FR-PO-5): the tab of a channel, and what
+   the Studio posts in the calendar. */
+.post-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 11px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+.post-note > .icon {
+  flex: none;
+  color: var(--fg-2);
+}
+.post-note > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.post-note b {
+  font-weight: 550;
+}
+.post-note span {
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+.post-note.bad {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 9%, transparent);
+}
+.post-note.bad > .icon {
+  color: var(--red);
+}
+.post-note.warn {
+  border-color: color-mix(in srgb, var(--orange) 45%, transparent);
+  background: color-mix(in srgb, var(--orange) 9%, transparent);
+}
+.post-note.warn > .icon {
+  color: var(--orange);
+}
+
+/* The tab */
+.posting-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.posting-tab .card-body > p {
+  margin: 0;
+}
+.hours {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hours li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hours .input {
+  width: 104px;
+}
+.days {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+.days button {
+  flex: 1;
+  max-width: 58px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.days button:hover {
+  border-color: var(--line-3);
+}
+.days [aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--fg);
+  color: var(--on-fg);
+}
+.post-sum {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--fg-2);
+}
+.post-sum b {
+  color: var(--fg);
+  font-weight: 550;
+}
+.post-sum .icon {
+  flex: none;
+}
+.post-choices {
+  display: grid;
+  gap: 8px;
+}
+.post-choices > div {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+}
+.post-choices > div:hover {
+  border-color: var(--line-3);
+}
+.post-choices > .on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.post-choices label:not(.post-notice) {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.post-choices input {
+  margin-top: 3px;
+}
+.post-choices label > span {
+  display: grid;
+  gap: 2px;
+}
+.post-choices b,
+.post-pause b {
+  font-weight: 550;
+}
+.post-choices small,
+.post-pause small {
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.post-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 12px 40px;
+}
+.post-pause {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.post-pause > div {
+  display: grid;
+  flex: 1;
+}
+.post-stop-all {
+  justify-self: start;
+}
+
+/* The calendar */
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.cal-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-legend i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line-3);
+  border-radius: 3px;
+  background: var(--bg-3);
+}
+.cal-legend .hand {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--line-3) 0 2px,
+    transparent 2px 4px
+  );
+}
+.cal-legend .free {
+  border-style: dashed;
+  background: none;
+}
+.post-card.by-hand {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgb(var(--ink) / 0.045) 0 3px,
+      transparent 3px 7px
+    ),
+    var(--bg-1);
+}
+.post-card:is(.stop, .yes, .ask) {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.post-card:is(.failed, .blocked) {
+  border-color: color-mix(in srgb, var(--red) 50%, transparent);
+}
+.post-card.late {
+  border-color: color-mix(in srgb, var(--orange) 50%, transparent);
+}
+.post-card:is(.stopped, .held) > b {
+  color: var(--fg-2);
+}
+.post-card.stopped > b {
+  text-decoration: line-through;
+}
+.platforms .off {
+  color: var(--red);
+}
+.free-hour {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 7px 7px 9px;
+  border: 1px dashed var(--line-3);
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--fg-2);
+  font-size: 11px;
+  text-align: left;
+}
+.free-hour time {
+  font-size: 10.5px;
+}
+.free-hour small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.free-hour:hover,
+.free-hour.over {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+.cal-ready .why {
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.post-says {
+  display: grid;
+  gap: 4px;
+}
+.post-says b {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.post-says p {
+  margin: 0;
+  color: var(--fg-2);
+}
+.post-acts {
+  flex-wrap: wrap;
+}
+.post-when {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+.post-when > span {
+  flex: 1;
+}
+.post-when > .icon {
+  flex: none;
+  color: var(--fg-2);
+}
+.move-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+}
+.move-form .error {
+  margin: 0;
+}
+.move-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.post-platforms {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  list-style: none;
+}
+.post-platforms li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  padding: 8px 10px;
+}
+.post-platforms li + li {
+  border-top: 1px solid var(--line);
+}
+.post-platforms b {
+  flex: 1;
+  font-weight: 500;
+}
+.post-platforms p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.fill-hour ul {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.fill-hour li button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: none;
+  text-align: left;
+}
+.fill-hour li button:hover {
+  border-color: var(--line-3);
+}
+.fill-hour .poster {
+  flex: none;
+  width: 32px;
+}
+.fill-hour li span:not(.poster, .poster *) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fill-hour small {
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+@media (width < 768px) {
+  .post-note {
+    flex-wrap: wrap;
+  }
+  .post-note > div {
+    flex-basis: calc(100% - 40px);
+  }
+  .post-note span,
+  .cal-legend {
+    font-size: 13px;
+  }
+  .hours li {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .hours .input {
+    flex: 1;
+  }
+  .days {
+    flex: 1 0 100%;
+    order: 3;
+    gap: 3px;
+  }
+  .days button {
+    max-width: none;
+    min-width: 0;
+    height: 44px;
+  }
+  .post-notice {
+    padding-left: 14px;
+  }
+  .post-choices small,
+  .post-pause small {
+    font-size: 13px;
+  }
+  .cal-legend {
+    margin: 4px 0 8px;
+  }
+  .free-hour {
+    grid-template-columns: 44px auto 1fr;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin-block: 4px;
+    padding: 6px 11px;
+    font-size: 14px;
+  }
+  .free-hour time {
+    font-size: 12px;
+  }
+  .free-hour small {
+    grid-column: auto;
+    font-size: 13px;
+    text-align: right;
+  }
+  .post-acts .btn {
+    flex: 1 1 auto;
+  }
+  .post-platforms p {
+    font-size: 13px;
+  }
+}

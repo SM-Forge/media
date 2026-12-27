@@ -64,6 +64,9 @@ const postOf = (
   plannedAt,
   postedAt: null,
   link: null,
+  state: "hand",
+  approvedAt: null,
+  obstacle: null,
 });
 
 function detail(id: string): VideoDetail {
@@ -135,11 +138,21 @@ function fixture(initial: CalendarPost[] = []) {
     ),
     channels: async () => [channel],
     settings: async () => DEFAULT_SETTINGS,
+    posting: async () => ({ stopped: false, channels: [] }),
     video: async (id) => detail(id),
     assetUrl: async (_id, name) => `https://files.example/${name}`,
     calendar: async (): Promise<Calendar> => ({
       posts: [...posts].sort((a, b) => a.plannedAt.localeCompare(b.plannedAt)),
-      ready: [{ ...ready, thumbnailAssetId: null }].filter(
+      free: [],
+      ready: [
+        {
+          ...ready,
+          thumbnailAssetId: null,
+          reason: "no_account" as const,
+          obstacle: null,
+          platforms: channel.platforms,
+        },
+      ].filter(
         (video) => !posts.some((p) => p.videoId === video.videoId),
       ),
     }),

@@ -25,6 +25,9 @@ const post = (over: Partial<CalendarPost>): CalendarPost => ({
   plannedAt: local("2026-12-24T18:30").toISOString(),
   postedAt: null,
   link: null,
+  state: "hand",
+  approvedAt: null,
+  obstacle: null,
   ...over,
 });
 

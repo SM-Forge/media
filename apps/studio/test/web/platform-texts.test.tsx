@@ -132,6 +132,7 @@ beforeEach(async () => {
     assetUrl: async (file) => `https://files.example/${file}`,
     calendar: async () => ({
       ready: [],
+      free: [],
       posts: posted.map((platform) => ({
         videoId: video.id,
         channelId: video.channelId,
@@ -141,6 +142,9 @@ beforeEach(async () => {
         plannedAt: "2026-12-27T10:00:00.000Z",
         postedAt: "2026-12-27T10:01:00.000Z",
         link: null,
+        state: "hand" as const,
+        approvedAt: null,
+        obstacle: null,
       })),
     }),
     // As the Studio does: a saved text is a new version of the pack.

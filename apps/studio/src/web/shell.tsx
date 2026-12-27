@@ -36,6 +36,7 @@ import { CommandPalette } from "./palette.js";
 import { usePhone } from "./phone.js";
 import { PhoneBar, PhoneTop } from "./phone-bars.js";
 import { useRemembered } from "./player.js";
+import { PostingRow } from "./posting.js";
 import { GlobalAuto, InboxCount, WorkerState } from "./studio-state.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal, usePageTitle } from "./ui.js";
@@ -154,6 +155,7 @@ function Sidebar({
       <div className="sidebar-foot">
         <SetupWidget />
         <WorkerState />
+        <PostingRow />
         <GlobalAuto />
         <div className="foot-links">
           <button

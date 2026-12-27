@@ -24,6 +24,7 @@ export const TABS = {
   pipeline: "Pipeline",
   sources: "Topic sources",
   accounts: "Accounts",
+  posting: "Posting",
   videos: "Videos",
 } as const;
 export type Tab = keyof typeof TABS;
