@@ -586,13 +586,15 @@ Every scene exports:
 
 | Table               | Key fields                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`, `post_reminders bool`, `agents jsonb` (what the owner changed, §4.1)                                                                                                                                                                                                                                                                                                    |
+| `settings`          | `global_auto bool`, `ttl jsonb`, `telegram_chat_ref text`, `post_reminders bool`, `posting_stopped bool`, `agents jsonb` (what the owner changed, §4.1)                                                                                                                                                                                                                                                                            |
 | `channel`           | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null` (a copy of the approved `avatar_version`), `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `drawings_per_video int`, `sample bool`, `archived_at`, `deleting_at` (§9) |
 | `avatar_version`    | `id`, `channel_id`, `version`, `avatar jsonb`, `approved_at null` (the latest one is in use), `created_at`. Unique on `(channel_id, version)`                                                                                                                                                                                                                                                                                      |
 | `library_item`      | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                                                                                                                              |
 | `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `voice jsonb null` and `voice_version_id null` (a voice of its own, FR-VO-11), `start_at null` and `started_at null` (FR-PL-12), `created_at`                                                                                                                                                  |
 | `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                                                                                                                                |
-| `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted)                                                                                                                                                                                                                                                                                   |
+| `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted), `state (hand\|planned\|handed\|sending\|ask\|failed\|stopped)`, `approved_at null`, `remote_ref null`, `sealed_upload null`, `tries`, `retry_at null`, `story jsonb`                                                                                                             |
+| `account`           | `id`, `channel_id`, `platform`, `external_id`, `name`, `sealed` (its access, encrypted), `ends_at null`, `state (connected\|sign_in\|refused)`, `connected_at`, `checked_at`. Unique on `(channel_id, platform)`                                                                                                                                                                                                                   |
+| `channel_posting`   | `channel_id` (the key), `hours jsonb`, `time_zone`, `before (yes\|stop\|nothing)`, `notice_hours`, `late_hours`, `ai_label`, `paused`. No row: the defaults                                                                                                                                                                                                                                                                        |
 | `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `draft jsonb` (a storyboard whose drawings are being made: §6), `comment`, `rationale`, `stale bool`, `keepable bool` (stale, and approved before that: §6). Unique on `(video_id, kind, version)`                                                                                                                                                   |
 | `asset`             | `id`, `kind`, `object_key`, `ttl_class (keep\|14d\|60d)`, `bytes`, `sha256`, `mime`, `expires_at null`, `video_id null`, `channel_id null`                                                                                                                                                                                                                                                                                         |
 | `voice`             | `id`, `name unique`, `language`                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -620,8 +622,8 @@ Every scene exports:
   read and the new event names it (`beside`); Telegram stays silent unless the
   owner acted on the video since the first. An owner action on a step, on a
   STYLE.md or on a due post marks its notifications read.
-- **The calendar (V12-10, FR-CA-1 to FR-CA-3).** The Studio plans, reminds and
-  keeps track; it never posts. A `post` that is out does not move until the
+- **The calendar (V12-10, FR-CA-1 to FR-CA-3).** For the posts by hand (`state`
+  `hand`) the Studio plans, reminds and keeps track. A `post` that is out does not move until the
   owner says it is not out after all. Times are stored in UTC; the days and the
   weeks are the browser's. A pg-boss schedule runs every minute: it sets
   `noticed_at` and writes the `post_due` event (the notification centre) in one
@@ -632,6 +634,17 @@ Every scene exports:
   the send and its commit can repeat a message; losing one would be worse. A
   post that moves is said again; one planned in the past is not, because the
   owner has just chosen it.
+- **Posting (V13-1, FR-PO-\*, [ADR-M20](adr/0020-platforms-behind-one-interface.md)).**
+  `posting/platform.ts` is the one interface to a platform, and
+  `test/helpers/platform-contract.ts` the tests every platform passes. What a
+  platform can do is data in `packages/schema/src/posting.ts`, for the pages too.
+  Today only simulated ones exist, with `POSTING_PLATFORMS=simulated`; the Studio
+  does not start with them next to Telegram or real storage. Nothing posts yet.
+- **Secrets of accounts (FR-PO-2).** AES-256-GCM with a random nonce for each value,
+  the version of the key, and the row's id as additional data, so a value copied
+  to another row does not open. The key is `POSTING_TOKEN_KEY`
+  (`<version>:<32 bytes in base64>`); a new one goes in front, with a comma. Only
+  `posting/accounts.ts` seals and opens. A lost key costs a new sign-in per account.
 - **The sample workspace (V12-11, FR-UI-7).** Two made-up channels
   (`channel.sample`) with videos at different steps, topics and planned posts,
   written in `samples/content.ts` to the same rules as the real steps. Nothing
@@ -1603,12 +1616,12 @@ database `true`, memory `256Mi / 384Mi`.
 
 **Platform changes needed at the production stage:**
 
-| ID   | Change                                                                                                                                                                                       | Who                 |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                                      | owner               |
-| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`. Never shown to agents | owner               |
-| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                                          | agent (platform PR) |
-| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                                          | owner               |
+| ID   | Change                                                                                                                                                                                                            | Who                 |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                                                           | owner               |
+| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `POSTING_TOKEN_KEY`. Never shown to agents | owner               |
+| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                                                               | agent (platform PR) |
+| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                                                               | owner               |
 
 ## 11. Non-functional requirements
 
@@ -1672,6 +1685,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M16 | Steps depend on what they use: the storyboard and the voice both follow the script, and a new version redoes only the later steps that use what changed                                                                         | Accepted (V12-54, `docs/adr/0016-steps-depend-on-what-they-use.md`)     |
 | ADR-M17 | Lanes: voice, AI and render jobs run side by side, from one queue filtered at the claim                                                                                                                                         | Accepted: [0017](adr/0017-lanes.md) (V12-61)                            |
 | ADR-M19 | The thumbnail is a step that ships in two releases: the first reads it, the second makes it                                                                                                                                     |
+| ADR-M20 | Every platform behind one interface, sending in two halves, tokens sealed, films by link or by the worker                                                                                                                       | Accepted: [0020](adr/0020-platforms-behind-one-interface.md) (V13-1)    |
 
 ## 14. Testing requirements
 

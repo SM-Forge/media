@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { loadConfig } from "../src/index.js";
 
@@ -85,6 +86,36 @@ describe("loadConfig", () => {
     ).toBe("http://127.0.0.1:9000");
     expect(() => loadConfig({ R2_ENDPOINT: "http://minio:9000" })).toThrow(
       /R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY missing/,
+    );
+  });
+  test("the key for accounts: without it there is no vault, a wrong one is refused", () => {
+    expect(loadConfig({}).vault).toBeUndefined();
+    const key = randomBytes(32).toString("base64");
+    expect(loadConfig({ POSTING_TOKEN_KEY: `1:${key}` }).vault).toBeDefined();
+    expect(() => loadConfig({ POSTING_TOKEN_KEY: "short" })).toThrow(
+      /POSTING_TOKEN_KEY must be/,
+    );
+  });
+  test("simulated platforms are asked for by name, and never in the live Studio (FR-PO-8)", () => {
+    const on = { POSTING_PLATFORMS: "simulated" };
+    const storage = (endpoint: string) => ({
+      R2_ENDPOINT: endpoint,
+      R2_BUCKET: "media-local",
+      R2_ACCESS_KEY_ID: "a",
+      R2_SECRET_ACCESS_KEY: "b",
+    });
+    expect(loadConfig({}).postingPlatforms).toBeUndefined();
+    expect(loadConfig(on).postingPlatforms).toBe("simulated");
+    expect(
+      loadConfig({ ...on, ...storage("http://minio:9000") }).postingPlatforms,
+    ).toBe("simulated");
+    for (const live of [
+      storage("https://account.r2.cloudflarestorage.com"),
+      { TELEGRAM_BOT_TOKEN: "123:abc", TELEGRAM_CHAT_ID: "1" },
+    ])
+      expect(() => loadConfig({ ...on, ...live })).toThrow(/for development/);
+    expect(() => loadConfig({ POSTING_PLATFORMS: "real" })).toThrow(
+      /must be simulated/,
     );
   });
   test("rejects a bad port", () => {

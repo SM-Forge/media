@@ -181,6 +181,16 @@ if (process.argv[2] === "storage-setup") {
       enabled: notifications.enabled,
     }),
   );
+  // FR-PO-2: the Studio works without the key; only accounts do not.
+  console.log(
+    JSON.stringify({
+      level: config.vault ? 30 : 40,
+      msg: config.vault
+        ? "accounts can be connected"
+        : "accounts cannot be connected: POSTING_TOKEN_KEY is not set",
+      platforms: config.postingPlatforms ?? "none",
+    }),
+  );
   const pipeline =
     database && jobs ? new PipelineService(database.db, jobs) : undefined;
   const standstills = new StandstillLog(log.warn);

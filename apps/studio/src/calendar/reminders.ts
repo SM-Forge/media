@@ -18,6 +18,7 @@ const GIVE_UP = sql`now() - interval '1 day'`;
 
 /** Still to post, and not of the sample workspace (FR-UI-7) nor of an archived channel, which asks for nothing. */
 const DUE = and(
+  eq(post.state, "hand"),
   isNull(post.postedAt),
   lte(post.plannedAt, sql`now()`),
   sql`NOT EXISTS (SELECT 1 FROM ${video} JOIN ${channel} ON ${channel.id} = ${video.channelId} WHERE ${video.id} = ${post.videoId} AND (${channel.sample} OR ${channel.archivedAt} IS NOT NULL))`,

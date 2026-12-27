@@ -13,6 +13,8 @@ import {
   TrendScanStatus,
   TtlClass,
   VideoStatus,
+  DEFAULT_POSTING,
+  type AccountState,
   type Actor,
   type AgentId,
   type BlindVote,
@@ -27,6 +29,11 @@ import {
   type Mode as ModeT,
   type Pace,
   type Platform,
+  type PostingHour,
+  type PostingPlatform,
+  type PostingSettings,
+  type PostState,
+  type PostStoryLine,
   type ReferenceMeasures,
   type SampleQuality,
   type StepFailure,
@@ -113,6 +120,8 @@ export const settings = pgTable(
       .default({ "14d": 14, "60d": 60 }),
     telegramChatRef: text("telegram_chat_ref"),
     postReminders: boolean("post_reminders").notNull().default(true),
+    /** The one Stop for everything: no channel posts by itself (FR-PO-5). */
+    postingStopped: boolean("posting_stopped").notNull().default(false),
     /** Only what the owner changed (FR-PL-11). */
     agents: jsonb("agents").$type<ChangedChoices>().notNull().default({}),
     updatedAt: updatedAt(),
@@ -531,7 +540,55 @@ export const styleRun = pgTable(
 );
 
 /**
- * A video the owner posts by hand on one platform (FR-CA-1). `noticed_at`:
+ * An account a channel posts to (FR-PO-1): one per platform. `sealed` is its
+ * access, encrypted for this very row (FR-PO-2): only `posting/accounts.ts`
+ * reads it.
+ */
+export const account = pgTable(
+  "account",
+  {
+    id: id(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    platform: text("platform").$type<PostingPlatform>().notNull(),
+    /** The platform's id of it. */
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    sealed: text("sealed").notNull(),
+    /** When its access ends; null: not by itself. */
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    state: text("state").$type<AccountState>().notNull().default("connected"),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull(),
+    /** When the platform last said that it is good. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [unique("account_channel_platform").on(t.channelId, t.platform)],
+);
+
+/** How a channel posts (FR-PO-3 to FR-PO-7); no row: `DEFAULT_POSTING`. */
+export const channelPosting = pgTable("channel_posting", {
+  channelId: uuid("channel_id")
+    .primaryKey()
+    .references(() => channel.id, { onDelete: "cascade" }),
+  hours: jsonb("hours").$type<PostingHour[]>().notNull().default([]),
+  timeZone: text("time_zone").notNull().default(DEFAULT_POSTING.timeZone),
+  before: text("before")
+    .$type<PostingSettings["before"]>()
+    .notNull()
+    .default(DEFAULT_POSTING.before),
+  noticeHours: smallint("notice_hours")
+    .notNull()
+    .default(DEFAULT_POSTING.noticeHours),
+  lateHours: smallint("late_hours")
+    .notNull()
+    .default(DEFAULT_POSTING.lateHours),
+  aiLabel: boolean("ai_label").notNull().default(DEFAULT_POSTING.aiLabel),
+  paused: boolean("paused").notNull().default(DEFAULT_POSTING.paused),
+});
+
+/**
+ * A video on one platform, by hand or by the Studio (FR-CA-1). `noticed_at`:
  * its time came and the Studio says so (FR-NT-2); `reminded_at`: Telegram
  * said so too, or was not asked to (FR-CA-2). Both start again when it moves.
  */
@@ -547,6 +604,20 @@ export const post = pgTable(
     remindedAt: timestamp("reminded_at", { withTimezone: true }),
     postedAt: timestamp("posted_at", { withTimezone: true }),
     link: text("link"),
+    /** `hand`: the owner posts it. Once `posted_at` is set, it says nothing more. */
+    state: text("state").$type<PostState>().notNull().default("hand"),
+    /** The owner's yes, where the channel waits for one. */
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** The platform's id of it: to look whether it is online, and for its numbers. */
+    remoteRef: text("remote_ref"),
+    /** The address the worker sends the film to, sealed: whoever has it can upload. */
+    sealedUpload: text("sealed_upload"),
+    /** How often it was sent and refused. */
+    tries: smallint("tries").notNull().default(0),
+    /** Not before: a limit of the platform is waited for. */
+    retryAt: timestamp("retry_at", { withTimezone: true }),
+    /** What happened to it, in order. */
+    story: jsonb("story").$type<PostStoryLine[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

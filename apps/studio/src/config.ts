@@ -1,4 +1,5 @@
 import type { TelegramConfig } from "./notify/notifications.js";
+import { Vault } from "./posting/vault.js";
 import type { StorageConfig } from "./storage/object-store.js";
 
 // Runtime configuration from the environment. Secrets never have defaults
@@ -21,6 +22,10 @@ export interface Config {
   publicUrl: string;
   /** Daily trend scans (FR-TP-2), a UTC cron; undefined when off. */
   trendScanCron: string | undefined;
+  /** Seals the access of accounts (FR-PO-2); without it none can be connected. */
+  vault: Vault | undefined;
+  /** What the Studio posts to. Undefined: nowhere, until the real ones exist (V13-9). */
+  postingPlatforms: "simulated" | undefined;
 }
 
 function telegramConfig(
@@ -61,6 +66,8 @@ function storageConfig(
 export function loadConfig(
   env: Record<string, string | undefined> = process.env,
 ): Config {
+  const storage = storageConfig(env);
+  const telegram = telegramConfig(env);
   const port = Number(env.PORT ?? 8080);
   if (!Number.isInteger(port) || port <= 0 || port > 65535)
     throw new Error("PORT must be a TCP port");
@@ -70,12 +77,41 @@ export function loadConfig(
     databaseUrl: env.DATABASE_URL || undefined,
     logLevel: env.LOG_LEVEL ?? "info",
     workerToken: env.WORKER_TOKEN || undefined,
-    storage: storageConfig(env),
+    storage,
     webDir: env.WEB_DIR || undefined,
-    telegram: telegramConfig(env),
+    telegram,
     publicUrl: publicUrl(env.STUDIO_PUBLIC_URL, port),
     trendScanCron: trendScanCron(env.TREND_SCAN_CRON),
+    vault: env.POSTING_TOKEN_KEY ? new Vault(env.POSTING_TOKEN_KEY) : undefined,
+    postingPlatforms: postingPlatforms(
+      env.POSTING_PLATFORMS,
+      telegram !== undefined ||
+        (storage !== undefined && !onThisMachine(storage)),
+    ),
   };
+}
+
+/** MinIO, of Compose or of a test. Every other address holds real films. */
+const onThisMachine = ({ endpoint }: StorageConfig): boolean =>
+  ["minio", "localhost", "127.0.0.1"].includes(new URL(endpoint).hostname);
+
+/**
+ * FR-PO-8: the simulated platforms are asked for by name, and never beside
+ * what only the live Studio has. It would say "posted" about videos that are
+ * nowhere, so it does not start.
+ */
+function postingPlatforms(
+  value: string | undefined,
+  live: boolean,
+): "simulated" | undefined {
+  if (!value) return undefined;
+  if (value !== "simulated")
+    throw new Error("POSTING_PLATFORMS must be simulated or not set");
+  if (live)
+    throw new Error(
+      "POSTING_PLATFORMS=simulated is for development: not with Telegram or real storage",
+    );
+  return value;
 }
 
 /** TREND_SCAN_CRON (UTC): when the daily trend scans start; `off` disables them. Default 05:30. */
