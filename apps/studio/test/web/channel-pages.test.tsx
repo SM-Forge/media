@@ -143,7 +143,7 @@ describe("the wizard (FR-CH-4)", () => {
     await next();
 
     expect(at()).toBe("3Brand kit");
-    await click(option("Start from", "Ember"));
+    await click(option("Start from", "Orange"));
     await type(field("palette-accent"), "#ff5500");
     await next();
 
@@ -177,7 +177,7 @@ describe("the wizard (FR-CH-4)", () => {
       platforms: ["instagram", "youtube_shorts"],
       ctaKeyword: "RUST",
       voice: { source: "library", engine: "kokoro", voice: "ff_siwis" },
-      brandKit: { palette: { ...PALETTES.Ember, accent: "#ff5500" } },
+      brandKit: { palette: { ...PALETTES.Orange, accent: "#ff5500" } },
       defaultModes: {},
       topicSources: [
         { type: "github_trending", language: "rust" },
@@ -311,6 +311,15 @@ describe("the page of a channel (FR-CH-1)", () => {
 
     await tab("Brand kit");
     expect(location()).toBe(`/channels/${c.id}?tab=brand`);
+    // The accent alone counts in a new video (V12-91).
+    expect(
+      [...document.querySelectorAll("input[type=color]")].map(
+        (i) => (i as HTMLInputElement).name,
+      ),
+    ).toEqual(["palette-accent"]);
+    expect(document.querySelectorAll(".brand-stills .brand-still").length).toBe(
+      2,
+    );
     await type(field("palette-accent"), "#ff5500");
     await type(field("font"), "Space Grotesk");
     await type(field("mono"), "Fira Code");

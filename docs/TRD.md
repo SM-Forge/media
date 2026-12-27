@@ -315,7 +315,10 @@ Every scene exports:
     no look is timed exactly as before.
   - **Looks.** The colours are data in `packages/scenes/src/looks.ts`.
     `toneFor(look, side, palette)` takes the brand's accent where it can be
-    read on that ground, and the look's own where it cannot. `LookProvider`
+    read on that ground, and where it cannot its nearest shade of the same hue
+    that can (`readableShade`, in OKLCH), never the look's own (V12-91). It is
+    the only colour of the kit a video with a look takes; a drawing gets the
+    same shade. `LookProvider`
     also gives the tone as a brand palette, so older scenes follow the look.
     Without a look a scene takes the brand kit's colours as they are.
   - **Finish.** `finish.tsx` gives every shot a moving ground, a slow camera,

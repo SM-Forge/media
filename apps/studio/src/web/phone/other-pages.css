@@ -396,8 +396,8 @@
 .with-still {
   grid-template-columns: minmax(0, 1fr);
 }
-.with-still > .brand-still {
-  max-width: 180px;
+.with-still > .brand-stills {
+  max-width: 340px;
 }
 .wizard-avatar {
   flex-wrap: wrap;

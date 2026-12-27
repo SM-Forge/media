@@ -9,6 +9,7 @@ import {
   type BrandKit,
   type ChannelAvatar,
   type Platform,
+  type Side,
   type TopicSource,
   type VoiceConfig,
 } from "@media/schema";
@@ -167,25 +168,16 @@ export function BasicsFields({
   );
 }
 
-const PALETTE_LABELS: Record<keyof BrandKit["palette"], string> = {
-  bg: "Background",
-  grid: "Grid",
-  fg: "Text",
-  muted: "Muted text",
-  card: "Card",
-  accent: "Accent",
-  accentSoft: "Soft accent",
-  warn: "Warning",
-};
-
 const brandOf = ({ draft, set }: PartProps) => ({
   kit: draft.brandKit,
   setBrand: (part: Partial<BrandKit>) =>
     set({ brandKit: { ...draft.brandKit, ...part } }),
 });
 
+/** The accent: the one colour of the kit that a new video takes (V12-91). */
 export function PaletteFields(props: PartProps) {
   const { kit, setBrand } = brandOf(props);
+  const { accent } = kit.palette;
   return (
     <>
       <div className="field">
@@ -196,12 +188,11 @@ export function PaletteFields(props: PartProps) {
               key={name}
               type="button"
               aria-pressed={
-                JSON.stringify(palette) === JSON.stringify(kit.palette)
+                palette.accent.toLowerCase() === accent.toLowerCase()
               }
               onClick={() => setBrand({ palette })}
             >
-              <span aria-hidden="true" style={{ background: palette.bg }}>
-                <i style={{ background: palette.card }} />
+              <span aria-hidden="true">
                 <i style={{ background: palette.accent }} />
               </span>
               {name}
@@ -210,25 +201,20 @@ export function PaletteFields(props: PartProps) {
         </div>
       </div>
       <div className="palette">
-        {(Object.keys(PALETTE_LABELS) as (keyof BrandKit["palette"])[]).map(
-          (k) => (
-            <label key={k}>
-              <input
-                type="color"
-                name={`palette-${k}`}
-                value={kit.palette[k]}
-                onChange={(e) =>
-                  setBrand({
-                    palette: { ...kit.palette, [k]: e.target.value },
-                  })
-                }
-              />
-              <span>{PALETTE_LABELS[k]}</span>
-              <small className="mono">{kit.palette[k]}</small>
-            </label>
-          ),
-        )}
+        <label>
+          <input
+            type="color"
+            name="palette-accent"
+            value={accent}
+            onChange={(e) =>
+              setBrand({ palette: { ...kit.palette, accent: e.target.value } })
+            }
+          />
+          <span>Accent</span>
+          <small className="mono">{accent}</small>
+        </label>
       </div>
+      <p className="hint">New videos use this colour in every scene.</p>
     </>
   );
 }
@@ -362,10 +348,12 @@ const Still = lazyPart(
 export function BrandPreview({
   draft,
   avatar = false,
+  side = "dark",
 }: {
   draft: Pick<ChannelDraft, "brandKit" | "avatar">;
   /** Show the presenter. */
   avatar?: boolean;
+  side?: Side;
 }) {
   return (
     <div className="brand-still" aria-hidden="true">
@@ -373,8 +361,19 @@ export function BrandPreview({
         <Still
           brandKit={draft.brandKit}
           avatar={avatar ? draft.avatar : null}
+          side={side}
         />
       </Suspense>
+    </div>
+  );
+}
+
+/** The accent on a dark and on a light scene: a video has both. */
+export function AccentPreview({ draft }: { draft: ChannelDraft }) {
+  return (
+    <div className="brand-stills">
+      <BrandPreview draft={draft} />
+      <BrandPreview draft={draft} side="light" />
     </div>
   );
 }

@@ -272,9 +272,11 @@ owner on 2026-12-25; V12-25 to V12-28).
   number, a line, a photo, a highlight) on a spoken word. The word is the
   script's own, spoken while the scene is on screen.
 - **FR-SB-4** MUST: give a video one look out of `night`, `paper`, `bold` and
-  `print`, each with a dark and a light side in the channel's colours. Never
-  more than three scenes in a row on the same side. A **sober** video (deaths,
-  disasters) has no shake, no slam and no stamp.
+  `print`, each with a dark and a light side on grounds of its own. The
+  channel's accent, or a darker or lighter shade of it where it could not be
+  read, is in every scene (owner decision, 2026-12-27). Never more than three
+  scenes in a row on the same side. A **sober** video (deaths, disasters) has
+  no shake, no slam and no stamp.
 - **FR-SB-5** MUST: show the research's real pictures, clips and pages
   (FR-RS-2) first, and only those. The Studio writes their source on screen
   for as long as they show; no agent can leave it out.
