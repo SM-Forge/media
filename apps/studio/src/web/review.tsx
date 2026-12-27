@@ -27,7 +27,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { useApi } from "./api.js";
+import { DeleteVideo } from "./delete-video.js";
+import { ApiError, useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
 import { Details, MODE_LABELS, modeOf, rejectedAt } from "./details.js";
@@ -127,17 +128,32 @@ function versionsByKind(video: VideoDetail): Map<StepKind, Step[]> {
   return all;
 }
 
+const isGone = (error: unknown) =>
+  error instanceof ApiError && error.status === 404;
 export function VideoPage() {
   const api = useApi();
   const { videoId } = route.useParams();
   const video = useQuery({
     queryKey: ["video", videoId],
     queryFn: () => api.video(videoId),
-    // Follow it until it is done; a hidden tab asks for nothing.
-    refetchInterval: (q) =>
-      q.state.data?.status === "in_progress" ? REFRESH_MS : false,
+    // Finished videos can also be deleted from another tab.
+    refetchInterval: (q) => {
+      if (isGone(q.state.error)) return false;
+      return q.state.data?.status === "in_progress" ? REFRESH_MS : 30_000;
+    },
   });
-  usePageHead(video.data?.title ?? "Video");
+  usePageHead(
+    isGone(video.error) ? "Video deleted" : (video.data?.title ?? "Video"),
+  );
+  if (isGone(video.error))
+    return (
+      <section>
+        <h1>This video has been deleted.</h1>
+        <Link to="/videos" search={{}}>
+          Back to Videos
+        </Link>
+      </section>
+    );
   if (video.data) return <Review key={videoId} video={video.data} />;
   return (
     <QueryState
@@ -257,7 +273,10 @@ function Review({ video }: { video: VideoDetail }) {
       {!phone && (
         <aside className="rail" aria-label="Steps">
           <div className="rail-head">
-            <h1>{video.title}</h1>
+            <div className="card-head" style={{ padding: 0 }}>
+              <h1>{video.title}</h1>
+              {rail && !sample && <DeleteVideo video={video} detail />}
+            </div>
             <p>
               {channel.data && (
                 <Link
@@ -423,6 +442,7 @@ function Review({ video }: { video: VideoDetail }) {
                   {channel.data.name}
                 </Link>
               )}
+              {!sample && <DeleteVideo video={video} detail />}
               {foot}
             </section>
           </div>

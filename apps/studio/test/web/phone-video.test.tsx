@@ -25,7 +25,7 @@ import {
   vi,
 } from "vitest";
 import { EXAMPLE_DRAWING } from "@media/scenes";
-import type { StudioApi } from "../../src/web/api.js";
+import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { PHONE } from "../../src/web/phone.js";
 import { sceneName, sceneText } from "../../src/web/step-views.js";
@@ -984,4 +984,62 @@ describe("the storyboard and the publish pack", () => {
     await act(async () => turn(false));
     expect(document.querySelector(".pack .post")).toBeTruthy();
   });
+});
+
+test.each([true, false])(
+  "FR-UI-8: confirm by name and return to Videos (phone %s)",
+  async (phone) => {
+    turn(phone);
+    at("research", making);
+    const remove = vi.fn(async () => undefined);
+    api.deleteVideo = remove;
+    await render(api, `/videos/${made.id}`);
+    await until(() => expect(button("Details")).toBeTruthy());
+    if (phone) await click(button("Details"));
+    await click(button("Delete video"));
+    const confirmation = () => document.querySelector('[role="alertdialog"]');
+    expect(confirmation()?.textContent).toContain(made.title);
+    expect(confirmation()?.textContent).toContain("cannot be undone");
+    await click(button("Cancel"));
+    expect(remove).not.toHaveBeenCalled();
+    await click(button("Delete video"));
+    await click(confirmation()?.querySelector(".danger-solid"));
+    await until(() => expect(location()).toBe("/videos"));
+    expect(remove).toHaveBeenCalledWith(made.id);
+  },
+);
+
+test.each([true, false])(
+  "FR-UI-12: the Videos list explains the calendar refusal (phone %s)",
+  async (phone) => {
+    turn(phone);
+    others = [other("script")];
+    api.deleteVideo = async () => {
+      throw new ApiError(409, "Take it off the calendar first.");
+    };
+    await render(api, "/videos");
+    await until(() => expect(button("Delete “The other video”")).toBeTruthy());
+    await click(button("Delete “The other video”"));
+    await click(button("Delete video"));
+    await until(() =>
+      expect(link("Open calendar")?.getAttribute("href")).toContain(
+        others[0]!.id,
+      ),
+    );
+    expect(dialog()?.textContent).toContain("Take it off the calendar first.");
+    await click(button("Close"));
+  },
+);
+test("A deleted video replaces stale detail even with a cached result", async () => {
+  at("research", making);
+  const page = await render(api, `/videos/${made.id}`);
+  await until(() => expect(bar()).toBeTruthy());
+  api.video = async () => {
+    throw new ApiError(404, "gone");
+  };
+  await act(() =>
+    page.queryClient.invalidateQueries({ queryKey: ["video", made.id] }),
+  );
+  await until(() => expect(heading()).toContain("deleted"));
+  expect(bar()).toBeNull();
 });

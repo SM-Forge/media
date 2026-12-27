@@ -546,7 +546,11 @@ closely, except where this file says otherwise.
   help, and a sample workspace that is easy to tell from real data and to
   remove.
 - **FR-UI-8** MUST: ask before a destructive action, and offer undo where the
-  action can be reversed.
+  action can be reversed. From Videos or the video page, the owner can
+  permanently delete a video in any state after confirming its name. Stop
+  its work and remove its steps, comments, notifications and private files.
+  Keep shared files, library items, sound bans and the used topic. A planned
+  video must come off the calendar first. A posted video cannot be deleted.
 - **FR-UI-9** MUST NOT: show a page, number or control for a feature that does
   not exist yet (§6).
 - **FR-UI-10** MUST: keep the product name in one place, and hard-code nothing

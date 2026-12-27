@@ -11,7 +11,7 @@ import {
   type Video,
 } from "@media/schema";
 import { direct, type Report } from "../jobs/report.js";
-import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
@@ -496,7 +496,7 @@ export class TrendService {
       .where(
         and(
           eq(trendTopic.channelId, channelId),
-          gte(trendTopic.createdAt, since),
+          or(eq(trendTopic.status, "used"), gte(trendTopic.createdAt, since)),
         ),
       );
     return [

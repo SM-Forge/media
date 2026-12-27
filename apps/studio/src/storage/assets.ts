@@ -6,8 +6,9 @@ import {
 } from "@media/schema";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { asset, settings } from "../db/schema.js";
-import { NotFoundError, RejectedError } from "../errors.js";
+import type { Tx } from "../pipeline/steps.js";
+import { asset, objectDeletion, settings } from "../db/schema.js";
+import { errorCode, NotFoundError, RejectedError } from "../errors.js";
 import { PRESIGN_SECONDS, type ObjectStore } from "./object-store.js";
 
 /** TRD §9: what R2 stores for free. */
@@ -37,6 +38,21 @@ export interface Capacity {
   alert: boolean;
 }
 
+/** Keep recent keys for a second pass: a signed PUT may land after the first DELETE. */
+export async function queueDeletion(
+  tx: Tx,
+  files: { objectKey: string; createdAt: Date }[],
+) {
+  if (files.length)
+    await tx.insert(objectDeletion).values(
+      files.map(({ objectKey, createdAt }) => ({
+        objectKey,
+        finishAfter: new Date(createdAt.getTime() + UNVERIFIED_GRACE_MS),
+      })),
+    );
+  return files.map((f) => f.objectKey);
+}
+
 /** Asset rows and their objects (TRD §9): presigned upload and download, verification, capacity, TTL sweep. */
 export class AssetService {
   constructor(
@@ -57,30 +73,36 @@ export class AssetService {
         : (s?.ttl[ttlClass] ?? Number.parseInt(ttlClass, 10));
     const id = randomUUID();
     const objectKey = `${PREFIX[ttlClass]}${owner.channelSlug ?? "global"}/${id}`;
-    await this.db.insert(asset).values({
-      id,
-      kind: request.kind,
+    const uploadUrl = await this.store.presignPut(
       objectKey,
-      ttlClass,
-      bytes: request.bytes,
-      sha256: request.sha256,
-      mime: request.mime,
-      expiresAt:
-        days === undefined
-          ? null
-          : new Date(this.now().getTime() + days * DAY_MS),
-      videoId: owner.videoId,
-      channelId: owner.channelId,
-      createdAt: this.now(),
-    });
-    return {
-      assetId: id,
-      uploadUrl: await this.store.presignPut(
+      request.mime,
+      request.bytes,
+    );
+    try {
+      await this.db.insert(asset).values({
+        id,
+        kind: request.kind,
         objectKey,
-        request.mime,
-        request.bytes,
-      ),
-    };
+        ttlClass,
+        bytes: request.bytes,
+        sha256: request.sha256,
+        mime: request.mime,
+        expiresAt:
+          days === undefined
+            ? null
+            : new Date(this.now().getTime() + days * DAY_MS),
+        videoId: owner.videoId,
+        channelId: owner.channelId,
+        createdAt: this.now(),
+      });
+    } catch (error) {
+      // The FK takes a key-share lock. Either deletion collects this row,
+      // or the video disappeared between resolving the job and registering it.
+      if (owner.videoId && errorCode(error) === "23503")
+        throw new NotFoundError("This video has been deleted.");
+      throw error;
+    }
+    return { assetId: id, uploadUrl };
   }
 
   async downloadUrl(
@@ -145,25 +167,63 @@ export class AssetService {
     return { bytes, alert: bytes >= CAPACITY_ALERT_BYTES };
   }
 
+  /** A failed or partial batch stays durable. DELETE is idempotent on a missing key. */
+  async removeCommitted(keys: string[]): Promise<void> {
+    if (!keys.length) return;
+    try {
+      await this.store.remove(keys);
+      await this.db
+        .delete(objectDeletion)
+        .where(
+          and(
+            inArray(objectDeletion.objectKey, keys),
+            lt(objectDeletion.finishAfter, this.now()),
+          ),
+        );
+    } catch {
+      // Already committed. The daily sweep retries even after a restart.
+    }
+  }
+
   /**
    * The daily job (TRD §9): deletes the rows whose expires_at has passed (the
    * bucket's lifecycle rules delete the objects) and uploads never verified.
-   * keep/ objects are never touched.
+   * Only explicit deletions and abandoned uploads may remove keep/ objects.
    */
   async sweep(): Promise<number> {
     const now = this.now();
-    const deleted = await this.db
-      .delete(asset)
-      .where(
-        or(
-          lt(asset.expiresAt, now),
-          and(
-            isNull(asset.verifiedAt),
-            lt(asset.createdAt, new Date(now.getTime() - UNVERIFIED_GRACE_MS)),
+    const deleted = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .delete(asset)
+        .where(
+          or(
+            lt(asset.expiresAt, now),
+            and(
+              isNull(asset.verifiedAt),
+              lt(
+                asset.createdAt,
+                new Date(now.getTime() - UNVERIFIED_GRACE_MS),
+              ),
+            ),
           ),
-        ),
-      )
-      .returning({ id: asset.id });
-    return deleted.length;
+        )
+        .returning({
+          objectKey: asset.objectKey,
+          createdAt: asset.createdAt,
+          ttl: asset.ttlClass,
+          videoId: asset.videoId,
+        });
+      await queueDeletion(
+        tx,
+        rows.filter((r) => r.videoId && r.ttl === "keep"),
+      );
+      return rows.length;
+    });
+    const pending = await this.db.select().from(objectDeletion);
+    for (let i = 0; i < pending.length; i += 1000)
+      await this.removeCommitted(
+        pending.slice(i, i + 1000).map((r) => r.objectKey),
+      );
+    return deleted;
   }
 }

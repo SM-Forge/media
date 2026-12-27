@@ -113,6 +113,7 @@ export interface StudioApi {
   /** A video that waits for its hour (FR-PL-12): starts now, at another one, or never. */
   startVideo(id: string): Promise<VideoDetail>;
   moveStart(id: string, startAt: string): Promise<VideoDetail>;
+  deleteVideo(id: string): Promise<void>;
   discardVideo(id: string): Promise<VideoDetail>;
   /** A gate action on the latest version of a step (FR-PL-3). */
   gate(stepId: string, action: GateAction): Promise<VideoDetail>;
@@ -408,6 +409,9 @@ export function createApi(
       json(`${videoPath(id)}/start`, VideoDetail, send("POST")),
     moveStart: (id, startAt) =>
       json(`${videoPath(id)}/start-at`, VideoDetail, send("PUT", { startAt })),
+    deleteVideo: async (id) => {
+      await call(videoPath(id), send("DELETE"));
+    },
     discardVideo: (id) =>
       json(`${videoPath(id)}/discard`, VideoDetail, send("POST")),
     gate: (stepId, action) =>

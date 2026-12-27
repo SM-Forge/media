@@ -628,3 +628,9 @@ export const event = pgTable(
     index("event_type_idx").on(t.type, t.id),
   ],
 );
+
+/** V12-92: committed alongside the deletion, survives a crash or a partial bucket failure. */
+export const objectDeletion = pgTable("object_deletion", {
+  objectKey: text("object_key").primaryKey(),
+  finishAfter: timestamp("finish_after", { withTimezone: true }).notNull(),
+});

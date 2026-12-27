@@ -206,6 +206,7 @@ The owner's side of the same facts:
 | `POST /api/videos/:id/start`                       | Starts a video that waits for its hour now; one that has started stays as it is                                                                                                                          |
 | `PUT /api/videos/:id/start-at`                     | `{startAt}`: changes the hour; `409` once the video has started                                                                                                                                          |
 | `POST /api/videos/:id/discard`                     | Rejects a video that waits for its hour; `409` once it has started                                                                                                                                       |
+| `DELETE /api/videos/:id`                           | Permanently deletes one video (§9), 204 on success, 409 if planned or posted                                                                                                                             |
 | `GET /api/videos/last-night`                       | What was made in the last night (§6), by hour: as in `GET /api/videos`, with `night`: `finished`, `failed`, `waiting` or `making`                                                                        |
 | `GET /api/search`                                  | Query `q`, 2 characters or more (FR-UI-6): the videos (title, topic), the lines of the latest scripts and the listed topics that hold every word, whatever the case and the accents; 100 of each at most |
 | `GET /api/system`                                  | For the Settings page: whether Telegram is set up, and the bytes stored per TTL class with the limit and the alert (§9). Never a secret                                                                  |
@@ -1167,7 +1168,8 @@ fetched item and its link is never written by the agent. At most 10 topics.
 The Studio starts one scan per live channel with topic sources every day
 (`TREND_SCAN_CRON`, UTC, default `30 5 * * *`, `off` to disable) and when the
 owner asks. A channel has at most one unfinished scan. The exclude list is the
-keys of all the channel's videos and of its suggestions of the last 30 days;
+keys of the channel's videos, all used topics (even after deletion) and
+suggestions from the last 30 days;
 when the result comes back, topics seen since the scan started are dropped
 again. The owner's list is the newest finished scan's topics, best first. A
 topic becomes a video as a URL topic (FR-TP-1), or is dismissed, which the
@@ -1269,8 +1271,24 @@ reuse.
   `<prefix><channelSlug>/<assetId>`.
 - **Expiry:** R2 lifecycle rules delete objects under `ttl-14d/` and `ttl-60d/`
   by age. A daily Studio job deletes the `asset` rows whose `expires_at` has
-  passed. The Studio never deletes `keep/` objects, except on an explicit owner
-  action.
+  passed. Only explicit deletions and abandoned uploads remove `keep/` objects.
+- **Video deletion (V12-92, FR-UI-8).** Check posts under the video lock.
+  Lock videos in ID order, then steps, then cancel all their live queue jobs,
+  including retries, pictures and drawings. Only assets owned by those videos
+  qualify. Keep any UUID mentioned by a remaining step (input, output or
+  draft), video topic or voice, library item (file or metadata), channel
+  brand, avatar or voice, avatar or voice version, voice sample, take, blind
+  test, channel reference or style input. Even UUIDs in stringified props
+  count. Shared assets lose the video link and retain their original TTL.
+  Library drawings, recording sources and bans survive independently of
+  temporary cuts. The cascade removes steps, comments, runs and events.
+  Write a channel-only owner event without content. The used topic loses
+  its video link and keeps its keys. Deleted videos leave recent history.
+- Commit exclusive object keys in `object_deletion` with the row changes.
+  Delete from the bucket after commit and retry outstanding batches in the
+  daily sweep. A key stays queued until a successful delete at least a day
+  after registration, covering signed PUTs still in flight. Late reports for
+  missing steps are ignored, new uploads refused and heartbeats return 409.
 - **Capacity guard:** the Studio tracks the total `bytes`, and sends a Telegram
   alert at 8 GB (80% of the free tier). Estimate at 2 videos/day: about
   3–4 GB steady state.

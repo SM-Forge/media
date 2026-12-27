@@ -494,6 +494,43 @@ describe("using the list", () => {
     ).toBe(409);
   });
 
+  test("FR-TP-2: a deleted video's topic stays used beyond suggestion expiry", async () => {
+    const { channelId, topics } = await listWithTopics("used-after-delete");
+    const id = topics[0]!.id;
+    const made = await inject("POST", `/api/topics/${id}/video`);
+    await db()
+      .update(trendTopic)
+      .set({ createdAt: new Date("2025-01-01") })
+      .where(eq(trendTopic.id, id));
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/api/videos/${made.json().id}`,
+        })
+      ).statusCode,
+    ).toBe(204);
+    const [kept] = await db()
+      .select()
+      .from(trendTopic)
+      .where(eq(trendTopic.id, id));
+    expect(kept).toMatchObject({ status: "used", videoId: null });
+    const scan = await scanRow(await startScan(channelId));
+    expect(scan.input.exclude).toEqual(expect.arrayContaining(kept!.keys));
+    expect(scan.input.pastTitles).not.toContain(made.json().title);
+    const job = await claimScan(scan.id);
+    await inject("POST", `/api/worker/jobs/${job.id}/complete`, {
+      output: output([item(kept!.title, kept!.url, 85)]),
+      assetIds: [],
+    });
+    expect(
+      await db()
+        .select()
+        .from(trendTopic)
+        .where(eq(trendTopic.scanId, scan.id)),
+    ).toHaveLength(0);
+  });
+
   test("make a video at a set hour (FR-PL-12); a refused hour leaves the topic", async () => {
     const { topics } = await listWithTopics("make-tonight");
     const make = (startAt: string) =>

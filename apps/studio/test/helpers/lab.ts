@@ -87,6 +87,11 @@ export async function startLab() {
     api,
     db,
     speak,
+    store,
+    assets,
+    queue,
+    jobs,
+    post,
     stop: async () => {
       await app.close();
       await queue.stop();

@@ -213,7 +213,9 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   const pipeline =
     deps.db && deps.jobs ? new PipelineService(deps.db, deps.jobs) : undefined;
   const videos =
-    deps.db && pipeline ? new VideoService(deps.db, pipeline) : undefined;
+    deps.db && pipeline
+      ? new VideoService(deps.db, pipeline, deps.assets)
+      : undefined;
   const starts =
     deps.db && pipeline ? new StartService(deps.db, pipeline) : undefined;
   registerVideoRoutes(app, { videos, starts });
