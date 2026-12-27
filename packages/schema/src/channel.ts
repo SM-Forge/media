@@ -9,6 +9,7 @@ import {
   LibraryItemKind,
   Language,
   Mode,
+  CHANNEL_PLATFORMS,
   Platform,
   Sha256,
   Slug,
@@ -123,6 +124,10 @@ export type ChannelInput = z.infer<typeof ChannelInput>;
  * channel speaks with that saved version (FR-VO-8), whatever `voice` says.
  */
 export const ChannelSave = ChannelInput.extend({
+  platforms: ChannelInput.shape.platforms.refine(
+    (all) => all.every((p) => CHANNEL_PLATFORMS.includes(p)),
+    "a channel cannot post there yet",
+  ),
   voiceVersionId: Id.optional(),
 });
 export type ChannelSave = z.infer<typeof ChannelSave>;

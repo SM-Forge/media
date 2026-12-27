@@ -27,10 +27,12 @@ import { channelInput } from "./helpers/fixtures.js";
 import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 
 const TABLES = [
+  "account",
   "asset",
   "avatar_version",
   "blind_test",
   "channel",
+  "channel_posting",
   "channel_reference",
   "event",
   "job_run",

@@ -24,3 +24,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M16 | [0016](0016-steps-depend-on-what-they-use.md)        | Steps depend on what they use, not on their place in a line                                        | Accepted (V12-54)       |
 | ADR-M17 | [0017](0017-lanes.md)                                | Lanes: voice, AI and render jobs work side by side                                                 | Accepted (V12-61)       |
 | ADR-M18 | [0018](0018-daily-database-backups.md)               | Daily database backups run in the Studio                                                           | Accepted (V12-90)       |
+| ADR-M20 | [0020](0020-platforms-behind-one-interface.md)       | Every platform behind one interface, tokens sealed, films by link or by the worker                 | Accepted (V13-1)        |

@@ -70,7 +70,7 @@ describe("Channel (PRD FR-CH-1)", () => {
     ["two languages", { language: "en,fr" }],
     ["no platform", { platforms: [] }],
     ["duplicate platforms", { platforms: ["tiktok", "tiktok"] }],
-    ["unknown platform", { platforms: ["facebook"] }],
+    ["unknown platform", { platforms: ["myspace"] }],
     ["bad slug", { slug: "Sandbox Channel" }],
     ["lowercase CTA keyword", { ctaKeyword: "git" }],
     ["empty agent order", { agentOrder: [] }],

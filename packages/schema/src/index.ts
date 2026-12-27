@@ -37,6 +37,7 @@ export * from "./storyboard-answer.js";
 export * from "./film-checks.js";
 export * from "./final.js";
 export * from "./publish.js";
+export * from "./posting.js";
 export * from "./style.js";
 export * from "./trends.js";
 export * from "./avatar.js";

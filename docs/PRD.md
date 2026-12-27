@@ -603,9 +603,48 @@ closely, except where this file says otherwise.
   channel has none, and its posts still to come leave the calendar; both are back
   when it is restored.
 - **FR-CA-3** MUST: let the owner mark a post as published, with an optional
-  link. The Studio never posts by itself (§6).
+  link, also one the Studio was to post.
 
-### 3.14 Database backups — Release v1.2
+### 3.14 Posting — Release v1.3
+
+The Studio posts finished videos by itself, through the official APIs only.
+Built step by step in #364; it is switched on after the test with the real
+accounts (#374). Until then the owner posts by hand (§3.13).
+
+- **FR-PO-1** MUST: connect one Instagram account, one Facebook Page and one
+  YouTube channel per channel. TikTok stays by hand, with its text and its
+  reminder.
+- **FR-PO-2** MUST: encrypt the access to an account before it is stored, with a
+  key that is not in the database. Without the key the Studio works and says that
+  accounts cannot be connected.
+- **FR-PO-3** MUST: give a channel posting hours, by day, in its own time zone. A
+  finished video takes the next free one. Changed hours leave planned videos
+  where they are.
+- **FR-PO-4** MUST: before a video goes out, wait for the owner's yes (the
+  default), or tell them some hours before and post unless they stop it, or
+  just post.
+- **FR-PO-5** MUST: stop one post, pause a channel, or stop everything, at once.
+  A platform gets a video before its hour only if it can be moved and taken back
+  there.
+- **FR-PO-6** MUST: never post a video twice. Before it sends anything again, the
+  Studio looks whether it is online; if it cannot tell, it asks the owner.
+- **FR-PO-7** MUST: after a missed hour, still post by itself within the channel's
+  limit (3 hours by default), and ask after that. A refused video is tried once
+  more; then the Studio stops, and says why and what to do.
+- **FR-PO-8** MUST: work against simulated platforms in tests and development.
+  They can never be on in the live Studio.
+- **FR-PO-9** MUST: tell each platform that a video is made with AI, unless the
+  channel's setting says otherwise.
+- **FR-PO-10** MUST: keep the story of each post, step by step.
+
+### 3.15 Statistics — Release v1.3
+
+- **FR-ST-1** MUST: collect the numbers of the posts and the followers of the
+  accounts. What a platform does not give is "not given", never zero.
+- **FR-ST-2** MUST: show them per video and per channel. Views of different
+  platforms are never added up, and nothing is claimed from too few videos.
+
+### 3.16 Database backups — Release v1.2
 
 - **FR-BK-1** MUST: with object storage connected, save a full database backup
   daily and catch up when the Studio starts after a missed backup. Keep copies
@@ -647,12 +686,12 @@ closely, except where this file says otherwise.
   production (TRD §10.1). No authentication in v1. The
   code MUST keep a single place where auth can be added later (TRD §11).
 
-## 6. Explicit non-goals — MUST NOT implement in v1 or v1.2
+## 6. Explicit non-goals — MUST NOT implement
 
 | Non-goal                                             | Planned               |
 | ---------------------------------------------------- | --------------------- |
-| Auto-posting to any platform                         | v2                    |
-| Analytics, metrics import, performance feedback      | v2, with auto-posting |
+| Posting to TikTok by itself                          | later, unplanned      |
+| Hints from the statistics, full auto posting         | later, unplanned      |
 | Comment-to-DM automation                             | never (external tool) |
 | Carousels, static posts, long-form, horizontal video | later, unplanned      |
 | Multi-user, login, OAuth, billing                    | v2+                   |
@@ -667,6 +706,7 @@ closely, except where this file says otherwise.
 | v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                                                                               |
 | v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                                |
 | v1.2    | FR-CH-4 to FR-CH-6, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v1.3    | `FR-PO-*`, `FR-ST-*` (#364)                                                                                                                                                                                                                                                                                                              |
 | v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                  |
 
 ## 8. Success metrics

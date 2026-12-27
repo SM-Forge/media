@@ -57,21 +57,18 @@ export interface SafeZone {
  * measured. Top and bottom stay as they were for every platform: the apps cover
  * less, at most 216 px and 377 px, but the captions are good at this height,
  * and the rest is room for the row of buttons Instagram adds to some posts
- * (476 px).
+ * (476 px). Facebook has none, so it changes the margins of no video.
  */
-export const SAFE_ZONES: Record<Platform, SafeZone> = {
+export const SAFE_ZONES: Partial<Record<Platform, SafeZone>> = {
   instagram: { top: 260, bottom: 420, left: 120, right: 195 },
   tiktok: { top: 260, bottom: 420, left: 90, right: 150 },
   youtube_shorts: { top: 260, bottom: 420, left: 90, right: 160 },
 };
 
-const ALL_PLATFORMS = Object.keys(SAFE_ZONES) as Platform[];
-
 /** The intersection of the channel's platform safe zones: the largest margin on each side. */
 export function safeZoneFor(platforms: readonly Platform[]): SafeZone {
-  const zones = (platforms.length > 0 ? platforms : ALL_PLATFORMS).map(
-    (p) => SAFE_ZONES[p],
-  );
+  const its = platforms.flatMap((p) => SAFE_ZONES[p] ?? []);
+  const zones = its.length > 0 ? its : Object.values(SAFE_ZONES);
   return {
     top: Math.max(...zones.map((z) => z.top)),
     bottom: Math.max(...zones.map((z) => z.bottom)),

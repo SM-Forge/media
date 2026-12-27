@@ -212,7 +212,9 @@ export function postLine(
   const text =
     platform === "youtube_shorts"
       ? posts?.youtube_shorts?.title
-      : posts?.[platform]?.caption;
+      : platform === "facebook"
+        ? undefined
+        : posts?.[platform]?.caption;
   return text?.split("\n", 1)[0];
 }
 
