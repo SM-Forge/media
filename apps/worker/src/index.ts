@@ -66,7 +66,11 @@ export {
   type BoardSheet,
   type VisualPicture,
 } from "./prompts/storyboard.js";
-export { correctionPrompt, drawingPrompt } from "./prompts/drawing.js";
+export {
+  changesPrompt,
+  correctionPrompt,
+  drawingPrompt,
+} from "./prompts/drawing.js";
 export {
   DRAWING_BAR,
   DRAWING_SHEET,
@@ -77,6 +81,10 @@ export {
   type DrawingCount,
   type DrawingReport,
   type DrawingTools,
+  type DrawingCorrection,
+  type DrawingRun,
+  correctDrawing,
+  DRAWING_CORRECTIONS,
 } from "./drawing.js";
 export {
   STORYBOARD_RUNS,

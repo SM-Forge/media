@@ -2,6 +2,7 @@ import type { Tone } from "@media/scenes";
 import {
   groundsFor,
   MAX_SHAPES,
+  namedDrawing,
   SMALLEST_TEXT,
   type Drawing,
   type DrawingGround,
@@ -86,28 +87,19 @@ export function drawingPrompt(shot: DrawingShot): string {
   ].join("\n");
 }
 
-/** The second look: the agent sees moments of its own drawing (FR-SB-6). */
-export function correctionPrompt(
-  shot: DrawingShot,
-  {
-    previous,
-    sheet,
-    problems,
-    rests,
-  }: {
-    previous: Drawing;
-    /** Absolute path of the contact sheet. */
-    sheet: string;
-    problems: readonly string[];
-    rests: readonly { from: number; to: number }[];
-  },
-): string {
+/** What the second look is told of the first. */
+export interface SecondLook {
+  previous: Drawing;
+  /** Absolute path of the contact sheet. */
+  sheet: string;
+  problems: readonly string[];
+  rests: readonly { from: number; to: number }[];
+}
+
+/** What the agent saw and what was found, whatever way it answers. */
+function lookedAt({ sheet, problems, rests }: SecondLook): string[] {
   const seconds = (s: number) => s.toFixed(1);
   return [
-    drawingPrompt(shot),
-    "",
-    "This is your previous version (JSON):",
-    JSON.stringify(previous),
     "",
     `The image ${sheet} shows 12 moments of it in order, left to right, then down, with the captions. Read it first.`,
     ...(problems.length > 0
@@ -126,6 +118,42 @@ export function correctionPrompt(
         ]
       : []),
     "",
-    "Be a hard judge of it: what is wrong, broken, empty, too small, unclear, out of place, frozen, ugly or not true? What would a professional illustrator add? Keep what already works, the composition first: correct it, enrich it, and never lay something new over the subject or over the moment the line is about. Then answer with the whole version, not only the changes.",
+  ];
+}
+
+const JUDGE =
+  "Be a hard judge of it: what is wrong, broken, empty, too small, unclear, out of place, frozen, ugly or not true? What would a professional illustrator add? Keep what already works, the composition first: correct it, enrich it, and never lay something new over the subject or over the moment the line is about.";
+
+/** The second look: the agent sees moments of its own drawing (FR-SB-6). */
+export function correctionPrompt(shot: DrawingShot, look: SecondLook): string {
+  return [
+    drawingPrompt(shot),
+    "",
+    "This is your previous version (JSON):",
+    JSON.stringify(look.previous),
+    ...lookedAt(look),
+    `${JUDGE} Then answer with the whole version, not only the changes.`,
+  ].join("\n");
+}
+
+/**
+ * The second look that answers with changes only (V12-67). `previous` is the
+ * version as checked: what was left out is no longer in it.
+ */
+export function changesPrompt(shot: DrawingShot, look: SecondLook): string {
+  return [
+    drawingPrompt(shot),
+    "",
+    "This is your previous version (JSON), as the player shows it. So that you can name things, every element of its svg has an id (those like n1, n2 are names for this answer), and every entry of its lists has a `key` (m1: the first move, l1 loop, f1 finish, p1 particles, w1 word, c1 camera stop), which is not a part of the entry:",
+    JSON.stringify(namedDrawing(look.previous)),
+    ...lookedAt(look),
+    `${JUDGE}`,
+    "",
+    "This time do not answer with a drawing: answer only with what changes in it. The player keeps everything you do not name, exactly as it is, so never write again what stays.",
+    "- Nothing at all to correct: `done` true, everything else null.",
+    "- Else `done` false. `idea`, `ground`, `light`: the new value, or null to keep it.",
+    "- `svg` (null if the picture stays): `replace`: {id, svg}, the elements that take the place of that one; a group is replaced with all in it, so change the smallest element that will do, and keep its id if it has one that moves. `add`: {before, after, svg}, new elements just before or just after the element with that id (one of the two, the other null); the order is the order they are painted in, and they go in the group of that element. `remove`: ids.",
+    "- `moves`, `loops`, `finish`, `particles`, `words`, `camera` (each null if it stays): `replace`: {key, value}; `add`: {before, after, value}, by key, both null for the end of the list; `remove`: keys. A `value` is a whole entry, without `key`. A move, loop or finish may name any element by its id, an n one too. When you remove something that moves, remove its moves, loops and finish.",
+    "- Name each thing once, and nothing inside an element you replace or remove.",
   ].join("\n");
 }
