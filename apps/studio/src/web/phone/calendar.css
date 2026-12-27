@@ -1,1 +1,253 @@
-/* The calendar as a list (#334). */
+/* The calendar as a list (FR-UI-12). */
+.phone-cal h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.phone-cal .toolbar > .actions,
+.phone-cal select {
+  width: 100%;
+}
+.phone-cal .cal-due > .btn,
+.phone-cal .cal-reminder > .switch {
+  flex: none;
+}
+.phone-cal .cal-reminder {
+  margin-top: 16px;
+}
+.phone-cal-ready > ul,
+.phone-cal-picker {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.phone-cal-ready li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+}
+.phone-cal-ready li + li {
+  border-top: 1px solid var(--line);
+}
+.phone-cal-ready li > span {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.phone-cal-ready small {
+  color: var(--fg-2);
+}
+.phone-cal-ready .poster {
+  width: 44px;
+}
+.phone-cal-days {
+  margin-top: 14px;
+}
+.phone-cal-days-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+  margin-bottom: 4px;
+}
+.phone-cal-days-head .actions {
+  flex-wrap: wrap;
+}
+.phone-cal-day {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.phone-cal-day > header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: var(--hit);
+  gap: 10px;
+}
+.phone-cal-day > header time {
+  color: var(--fg-2);
+  font-size: 21px;
+  text-align: center;
+}
+.phone-cal-day.today > header time,
+.phone-cal-day.today > header small {
+  color: var(--accent-text);
+}
+.phone-cal-day h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  margin: 0;
+  font-size: 15px;
+}
+.phone-cal-day h3 small {
+  color: var(--fg-2);
+}
+.phone-cal-day .post-card {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-height: 60px;
+  margin-block: 4px;
+  padding: 8px 11px;
+}
+.phone-cal-day .post-card > b {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  font-size: 14px;
+}
+.phone-cal-day .post-card > small {
+  display: none;
+}
+.phone-cal-day .post-card-top {
+  display: contents;
+}
+.phone-cal-day .post-card-top time {
+  grid-area: 1 / 1 / span 2;
+  font-size: 12px;
+}
+.phone-cal-day .platforms {
+  grid-area: 2 / 2;
+  gap: 5px;
+}
+.phone-cal-day .platforms svg {
+  width: 15px;
+  height: 15px;
+}
+.phone-cal-day .post-card .status {
+  grid-area: 2 / 3;
+  height: auto;
+  min-height: 20px;
+  font-size: 12px;
+  white-space: normal;
+}
+
+/* The planning and posting sheets use the same keyboard and scroll frame. */
+.phone-cal-sheet .modal-body {
+  display: grid;
+  gap: 14px;
+}
+.phone-cal-sheet .cal-video a {
+  display: flex;
+  align-items: center;
+  min-height: var(--hit);
+  min-width: var(--hit);
+}
+.phone-cal-sheet .cal-video .poster {
+  flex: none;
+}
+.phone-cal-sheet .cal-video .chan {
+  font-size: 12px;
+}
+.phone-cal-sheet h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.phone-cal-sheet .status {
+  justify-self: start;
+  font-size: 12px;
+}
+.phone-cal-picker {
+  display: grid;
+  gap: 6px;
+}
+.phone-cal-picker .btn {
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.phone-cal-sheet .phone-cal-plan {
+  display: grid;
+  gap: 8px;
+}
+.phone-cal-field {
+  display: grid;
+  gap: 4px;
+  font-weight: 500;
+}
+.phone-cal-field .input {
+  width: 100%;
+  min-width: 0;
+}
+.phone-cal-plan-days,
+.phone-cal-hours {
+  display: grid;
+  gap: 6px;
+}
+.phone-cal-plan-days {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.phone-cal-hours {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.phone-cal-plan :is(.phone-cal-plan-days, .phone-cal-hours) > .btn {
+  width: 100%;
+}
+.phone-cal-plan-days .btn {
+  flex-direction: column;
+  gap: 2px;
+  padding-inline: 3px;
+}
+.phone-cal-plan :is(small, .mono) {
+  font-size: 12px;
+}
+.phone-cal-plan .btn[aria-pressed="true"] {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-2));
+  color: var(--accent-text);
+}
+.phone-cal-platforms {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+}
+.phone-cal-platforms legend {
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.phone-cal-platforms label,
+.phone-cal-post .cal-platforms label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hit);
+}
+.phone-cal-platforms label {
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+.phone-cal-when {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.phone-cal-post .downloads {
+  margin: 0;
+}
+.phone-cal-post .cal-platforms li {
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+.phone-cal-post .cal-platforms label {
+  flex-basis: 100%;
+  white-space: normal;
+}
+.phone-cal-post .cal-link .input {
+  width: 0;
+}
+.phone-cal-post .cal-remove {
+  width: 100%;
+}

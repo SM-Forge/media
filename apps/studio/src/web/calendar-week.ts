@@ -36,6 +36,7 @@ export const mondayOf = (d: Date): Date =>
 
 const label = (d: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", options).format(d);
+export const longDay = (d: Date) => label(d, { weekday: "long" });
 export const weekday = (d: Date) => label(d, { weekday: "short" });
 /** `Thu 24 Dec`. */
 export const shortDay = (d: Date) =>
