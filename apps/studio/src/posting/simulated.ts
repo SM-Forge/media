@@ -287,7 +287,9 @@ export class SimulatedPlatform implements PlatformPart {
   /** One call: what was told to go wrong, the access, then the work itself. */
   private async answer<T>(call: Call, who: Who, work: () => T): Promise<T> {
     await this.on?.(call, "before");
-    const at = this.faults.findIndex((f) => f.call === call);
+    const at = this.faults.findIndex(
+      (f) => f.call === call && !["bad_film", "unknown"].includes(f.fault),
+    );
     const [told] = at < 0 ? [] : this.faults.splice(at, 1);
     const lost = told?.fault === "answer_lost";
     if (told && !lost) throw this.error(told.fault as PlatformProblem);

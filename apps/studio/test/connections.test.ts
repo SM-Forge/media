@@ -13,6 +13,7 @@ import {
   video,
 } from "../src/db/schema.js";
 import { Connections } from "../src/posting/connections.js";
+import { Sending } from "../src/posting/sending.js";
 import { simulatedPlatforms } from "../src/posting/simulated.js";
 import { Vault } from "../src/posting/vault.js";
 import { AssetService } from "../src/storage/assets.js";
@@ -50,12 +51,9 @@ beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
   assets = new AssetService(db(), await freshStore());
-  service = new Connections(
-    db(),
-    new Vault(`1:${randomBytes(32).toString("base64")}`),
-    platforms,
-    assets,
-  );
+  const vault = new Vault(`1:${randomBytes(32).toString("base64")}`);
+  const sending = new Sending({ db: db(), vault, platforms, files: assets });
+  service = new Connections(db(), vault, platforms, assets, sending);
   app = buildServer({ db: db(), connections: service, assets });
   api = createApi(await app.listen({ port: 0 }));
 });
@@ -251,6 +249,8 @@ test("take back an early upload before removing access, keep it on uncertain ans
     platform,
     plannedAt,
     state: "handed",
+    remote: "scheduled",
+    remoteAt: plannedAt,
     remoteRef: look.ref,
   });
   const remove = () =>

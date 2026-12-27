@@ -158,9 +158,8 @@ export class ChannelDeletion {
       throw new ConflictError(
         `Another channel uses ${shared.map((v) => v.name).join(", ")}, so it cannot be deleted.`,
       );
-    const asked = new Date();
     await this.mark(id, name);
-    await this.takeBack(id, asked);
+    await this.takeBack(id, c.deletingAt !== null);
     await this.stop(id);
     for (;;) {
       const ids = await this.db
@@ -180,7 +179,7 @@ export class ChannelDeletion {
    * with the channel goes all that could do it. If it does not, the owner is
    * told where to delete it there; asked once more after that, they have.
    */
-  private async takeBack(id: string, asked: Date): Promise<void> {
+  private async takeBack(id: string, again: boolean): Promise<void> {
     const there = () =>
       this.db
         .select({
@@ -202,7 +201,7 @@ export class ChannelDeletion {
         );
     if ((await there()).length === 0) return;
     await this.sending?.settle({ channelId: id });
-    const left = (await there()).filter((p) => !p.stuckAt || p.stuckAt > asked);
+    const left = (await there()).filter((p) => !again || !p.stuckAt);
     if (left.length === 0) return;
     // Now the owner knows: the next time, it is their decision.
     await this.db

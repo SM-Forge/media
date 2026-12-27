@@ -132,7 +132,15 @@ function Story({
   );
 }
 
-function Outgoing({ post, aiLabel }: { post: CalendarPost; aiLabel: boolean }) {
+function Outgoing({
+  post,
+  aiLabel,
+  channel,
+}: {
+  post: CalendarPost;
+  aiLabel: boolean;
+  channel: ChannelSummary | undefined;
+}) {
   const files = useFiles(post.videoId);
   const texts = files.texts.filter((t) => t.platform === post.platform);
   return (
@@ -196,7 +204,10 @@ export function PostPage() {
     enabled: platform !== undefined,
     refetchInterval: REFRESH_MS,
   });
-  const channels = useQuery({ queryKey: ["channels"], queryFn: api.channels });
+  const channels = useQuery({
+    queryKey: ["channels"],
+    queryFn: () => api.channels(),
+  });
   // Its other platforms: the calendar gives every post of a video, whenever it is.
   const all = useQuery({
     queryKey: ["calendar", "posts", videoId],

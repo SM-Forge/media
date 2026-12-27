@@ -559,28 +559,19 @@ describe("the owner", () => {
     expect((await http("GET", "/api/posting")).body.stopped).toBe(false);
   });
 
-  test("what a platform has already does not change here", async () => {
-    for (const state of ["handed", "sending"] as const) {
-      await db()
-        .update(post)
-        .set({ state })
-        .where(and(eq(post.videoId, one), eq(post.platform, "instagram")));
-      for (const r of [
-        await plan(one, studio, nextHours(4)[3]!),
-        await plan(one, studio, null),
-        await act(one, "stop", studio),
-      ])
-        expect(r).toMatchObject({
-          status: 409,
-          body: {
-            error: expect.stringContaining("already on its way to Instagram"),
-          },
-        });
-    }
+  test("what is being published right now does not move", async () => {
+    await db()
+      .update(post)
+      .set({ state: "sending", remote: "ready", doing: "publish" })
+      .where(and(eq(post.videoId, one), eq(post.platform, "instagram")));
+    expect(await plan(one, studio, nextHours(4)[3]!)).toMatchObject({
+      status: 409,
+      body: { error: expect.stringContaining("Look first") },
+    });
     // Nobody can tell whether this one is online: moving it could post it twice.
     await db()
       .update(post)
-      .set({ state: "ask", remoteRef: "r" })
+      .set({ state: "ask", problem: "unsure", remote: null, doing: null })
       .where(and(eq(post.videoId, one), eq(post.platform, "instagram")));
     expect((await act(one, "next", studio)).body.error).toContain(
       "Look first whether it is online on Instagram",

@@ -1,0 +1,573 @@
+import { randomUUID } from "node:crypto";
+import type { PostingPlatform } from "@media/schema";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { ChannelDeletion } from "../src/channels/delete.js";
+import {
+  account,
+  asset,
+  channel,
+  post,
+  postingRun,
+  settings,
+  video,
+} from "../src/db/schema.js";
+import { Connections } from "../src/posting/connections.js";
+import { AssetService } from "../src/storage/assets.js";
+import {
+  AT,
+  HOUR,
+  MINUTE,
+  postingWorld,
+  type PostingWorld,
+} from "./helpers/posting-world.js";
+
+// PRD FR-PO-5 to FR-PO-7, FR-PO-10: the answers of a platform one by one, and
+// what the owner is asked and told. The cuts are in sending-*-*.test.ts.
+
+let world: PostingWorld;
+let studio: ReturnType<PostingWorld["studio"]>;
+beforeAll(async () => {
+  world = await postingWorld();
+}, 60_000);
+afterAll(async () => {
+  await world?.drop();
+});
+beforeEach(() => vi.setSystemTime(AT - HOUR));
+
+const begin = async (
+  on: readonly PostingPlatform[],
+  rules?: Parameters<PostingWorld["begin"]>[1],
+) => {
+  await world.begin(on, rules);
+  studio = world.studio();
+};
+/** The Studio runs each minute from now to that minute after the hour. */
+async function until(minutes: number, each = MINUTE) {
+  for (;;) {
+    await studio.sending.run();
+    await world.work(studio.sending);
+    if (Date.now() >= AT + minutes * MINUTE) return;
+    vi.setSystemTime(Math.min(Date.now() + each, AT + minutes * MINUTE));
+  }
+}
+const act = (
+  platform: PostingPlatform,
+  action: Parameters<typeof studio.calendar.act>[1]["action"],
+) => studio.calendar.act(world.videoId, { action, platforms: [platform] });
+const said = async (platform: PostingPlatform) =>
+  (await world.row(platform))!.story.map((l) => l.what);
+const part = (platform: PostingPlatform) => world.platforms.parts[platform];
+
+test("each platform by itself: YouTube early, the others at the hour, one message each", async () => {
+  await begin(["instagram", "facebook", "youtube_shorts"]);
+  await until(-20);
+  expect(await world.row("youtube_shorts")).toMatchObject({
+    state: "handed",
+    remote: "scheduled",
+  });
+  expect(part("instagram").calls).toEqual([]);
+  // Hidden until then: the first copy had no hour to publish at.
+  expect(part("youtube_shorts").items[0]!.publishAt).toBeNull();
+  await until(5);
+  for (const p of ["instagram", "facebook", "youtube_shorts"] as const) {
+    expect(part(p).online).toBe(1);
+    expect((await world.row(p))!.link).toMatch(/^https:/);
+    expect((await said(p)).at(-1)).toBe("online");
+  }
+  expect(
+    (await world.events()).filter((t) => t === "post_published"),
+  ).toHaveLength(3);
+  // What the owner did not ask for is not a message.
+  expect(world.told).toEqual([]);
+});
+
+test("one platform that fails stops no other, and is not sent a third time", async () => {
+  await begin(["instagram", "facebook"]);
+  part("instagram").next("start", "film_refused");
+  part("instagram").next("start", "film_refused");
+  await until(20);
+  expect(part("facebook").online).toBe(1);
+  expect(part("instagram").online).toBe(0);
+  expect(await world.row("instagram")).toMatchObject({
+    state: "failed",
+    problem: "film_refused",
+  });
+  expect(world.told).toHaveLength(1);
+  expect(world.told[0]).toContain("is not on Instagram");
+  expect(world.told[0]).toContain(`/posts/${world.videoId}/instagram`);
+  // A fresh copy, and only once.
+  await act("instagram", "retry");
+  await until(30);
+  expect(part("instagram").online).toBe(1);
+  await expect(act("instagram", "retry")).rejects.toThrow("already posted");
+});
+
+test("a film found bad afterwards is sent once more", async () => {
+  await begin(["instagram"]);
+  part("instagram").next("start", "bad_film");
+  await until(10);
+  expect(part("instagram").online).toBe(1);
+  expect(await said("instagram")).toContain("refused");
+});
+
+test("late by less than the limit it goes out by itself; later, the owner is asked", async () => {
+  await begin(["instagram"]);
+  await studio.sending.run();
+  vi.setSystemTime(AT + 2.5 * HOUR);
+  await until(155);
+  expect(part("instagram").online).toBe(1);
+  expect(await said("instagram")).toContain("missed");
+  const { away } = await studio.posting.overview();
+  expect(Date.parse(away!.to) - Date.parse(away!.from)).toBeGreaterThan(
+    2 * HOUR,
+  );
+  expect((await studio.posting.back()).away).toBeNull();
+
+  await begin(["instagram"]);
+  await studio.sending.run();
+  vi.setSystemTime(AT + 3 * HOUR + MINUTE);
+  await until(200);
+  expect(part("instagram").calls).toEqual([]);
+  expect(await world.row("instagram")).toMatchObject({
+    state: "ask",
+    problem: "late",
+  });
+  expect(world.told).toHaveLength(1);
+  expect(world.told[0]).toContain("missed its hour on Instagram");
+  await act("instagram", "now");
+  await until(205);
+  expect(part("instagram").online).toBe(1);
+});
+
+test("asleep without a missed hour is nobody's business", async () => {
+  await begin(["instagram"]);
+  await studio.sending.run();
+  vi.setSystemTime(AT - 10 * MINUTE);
+  await studio.sending.run();
+  expect((await studio.posting.overview()).away).toBeNull();
+  // The clock of the Mac was set back: nothing breaks.
+  vi.setSystemTime(AT - 30 * MINUTE);
+  await studio.sending.run();
+  expect((await studio.posting.overview()).away).toBeNull();
+});
+
+test("before a yes nothing is sent, not even hidden", async () => {
+  await begin(["instagram", "youtube_shorts"], { before: "yes" });
+  await until(-10);
+  expect(part("youtube_shorts").calls).toEqual([]);
+  await act("youtube_shorts", "approve");
+  await until(60);
+  expect(part("youtube_shorts").online).toBe(1);
+  expect(part("instagram").calls).toEqual([]);
+  await until(190, 10 * MINUTE);
+  expect((await world.row("instagram"))!.state).toBe("ask");
+  await expect(act("instagram", "approve")).rejects.toThrow("has changed");
+});
+
+test("no answer: it is said since when, and gone when it answers", async () => {
+  await begin(["instagram", "facebook"]);
+  vi.setSystemTime(AT - 4 * MINUTE);
+  for (let i = 0; i < 3; i += 1) part("instagram").next("start", "no_answer");
+  await studio.sending.run();
+  const { silent } = await studio.posting.overview();
+  expect(silent).toEqual({
+    platforms: ["instagram"],
+    since: new Date(AT - 4 * MINUTE).toISOString(),
+  });
+  // Asked again at once, on the owner's word.
+  await studio.posting.tryNow();
+  await studio.posting.tryNow();
+  expect((await studio.posting.tryNow()).silent).toBeNull();
+  await until(5);
+  expect(part("instagram").online).toBe(1);
+  expect(
+    (await said("instagram")).filter((w) => w === "no_answer"),
+  ).toHaveLength(1);
+});
+
+test("nobody waits for an answer any more: no banner stays", async () => {
+  await begin(["instagram"]);
+  vi.setSystemTime(AT - 4 * MINUTE);
+  part("instagram").next("start", "no_answer");
+  await studio.sending.run();
+  await world.db.delete(post);
+  await studio.sending.run();
+  expect((await studio.posting.overview()).silent).toBeNull();
+});
+
+test("a limit is waited for; a sign-in is asked for, and then it goes on", async () => {
+  await begin(["instagram", "facebook"]);
+  part("instagram").next("start", "limit");
+  part("facebook").next("start", "sign_in");
+  await until(30);
+  expect(part("instagram").online).toBe(0);
+  expect((await world.row("instagram"))!.retryAt!.getTime()).toBeGreaterThan(
+    Date.now(),
+  );
+  const [fb] = await world.db
+    .select()
+    .from(account)
+    .where(eq(account.platform, "facebook"));
+  expect(fb!.state).toBe("sign_in");
+  expect(part("facebook").items).toEqual([]);
+  await world.db.update(account).set({ state: "connected" });
+  await until(70);
+  expect(part("instagram").online).toBe(1);
+  expect(part("facebook").online).toBe(1);
+});
+
+test("a sign-in that cannot be opened is a new sign-in, not a call", async () => {
+  await begin(["instagram"]);
+  await world.db.update(account).set({ sealed: "1.a.b" });
+  await until(1);
+  expect(part("instagram").calls).toEqual([]);
+  expect((await world.db.select().from(account))[0]!.state).toBe("sign_in");
+});
+
+test("nobody can tell whether it is online: the owner is asked, and nothing is sent", async () => {
+  await begin(["instagram"]);
+  await until(-1);
+  part("instagram").next("publish", "answer_lost");
+  for (let i = 0; i < 20; i += 1) part("instagram").next("look", "unknown");
+  await until(6);
+  expect(await world.row("instagram")).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+  });
+  expect(world.told[0]).toContain("online on Instagram?");
+  const calls = () =>
+    part("instagram").calls.filter((c) => c === "publish").length;
+  expect(calls()).toBe(1);
+  for (const action of ["now", "next", "retry", "resume"] as const)
+    await expect(act("instagram", action)).rejects.toThrow();
+  // It is seen after all, later and by itself.
+  await until(420, 15 * MINUTE);
+  expect(calls()).toBe(1);
+  expect(part("instagram").online).toBe(1);
+  expect((await world.row("instagram"))!.postedAt).not.toBeNull();
+});
+
+test("the owner looked, and it is not there: the same video goes out, once", async () => {
+  await begin(["instagram"]);
+  await until(-1);
+  part("instagram").next("publish", "no_answer");
+  for (let i = 0; i < 3; i += 1) part("instagram").next("look", "unknown");
+  await until(2);
+  await expect(act("instagram", "taken_back")).rejects.toThrow("has changed");
+  await act("instagram", "not_there");
+  await until(10);
+  expect(part("instagram").items).toHaveLength(1);
+  expect(part("instagram").online).toBe(1);
+  await begin(["instagram"]);
+  await expect(act("instagram", "not_there")).rejects.toThrow("has changed");
+});
+
+test("look again, on the owner's word", async () => {
+  await begin(["instagram"]);
+  await until(-1);
+  part("instagram").next("publish", "answer_lost");
+  part("instagram").next("look", "unknown");
+  await until(1);
+  expect((await world.row("instagram"))!.problem).toBe("unsure");
+  await act("instagram", "look");
+  expect((await world.row("instagram"))!.postedAt).not.toBeNull();
+  expect(part("instagram").online).toBe(1);
+});
+
+test("somebody deleted it there before its hour: asked, never sent again alone", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").lose((await world.row("youtube_shorts"))!.remoteRef!);
+  await until(15);
+  expect(await world.row("youtube_shorts")).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    remote: null,
+  });
+  expect(part("youtube_shorts").items).toHaveLength(1);
+});
+
+test("a Stop that YouTube does not take is said, with the way there", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  const { remoteRef } = (await world.row("youtube_shorts"))!;
+  for (let i = 0; i < 40; i += 1)
+    part("youtube_shorts").next("takeBack", "no_answer");
+  const stopped = await studio.posting.stop(true);
+  expect(stopped.stuck).toMatchObject([
+    {
+      videoId: world.videoId,
+      platform: "youtube_shorts",
+      link: expect.stringContaining(remoteRef!),
+    },
+  ]);
+  await until(-15);
+  expect(world.told).toHaveLength(1);
+  expect(world.told[0]).toContain("could not stop or change");
+  // It publishes by itself, and the owner hears that too.
+  await until(3);
+  expect(part("youtube_shorts").online).toBe(1);
+  expect((await world.row("youtube_shorts"))!.postedAt).not.toBeNull();
+  expect(await world.events()).toContain("post_published");
+});
+
+test("the owner took it back there themselves", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  for (let i = 0; i < 9; i += 1)
+    part("youtube_shorts").next("takeBack", "no_answer");
+  const [shown] = await act("youtube_shorts", "stop");
+  expect(shown).toMatchObject({ state: "stopped", stuck: true });
+  expect((await act("youtube_shorts", "taken_back"))[0]).toMatchObject({
+    stuck: false,
+  });
+  expect((await studio.posting.overview()).stuck).toEqual([]);
+});
+
+test("a move and a new text arrive there; another label needs another copy", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  await world.rewrite("Second text");
+  await until(-19);
+  expect(await said("youtube_shorts")).toContain("changed");
+  expect(part("youtube_shorts").items).toHaveLength(1);
+  await studio.posting.change(world.channelId, { paused: true });
+  expect(await said("youtube_shorts")).toContain("taken_back");
+  await studio.posting.change(world.channelId, { paused: false });
+  await until(5);
+  expect(part("youtube_shorts").posts).toHaveLength(1);
+  expect(JSON.stringify(part("youtube_shorts").posts)).toContain("Second text");
+});
+
+test("YouTube gets the cover on its own, also a later one; without it the post still goes out", async () => {
+  await begin(["youtube_shorts"]);
+  await world.draw();
+  await until(-20);
+  expect(part("youtube_shorts").covers).toBe(1);
+  expect(await said("youtube_shorts")).toContain("cover_sent");
+  part("youtube_shorts").next("cover", "refused");
+  await world.draw();
+  await until(5);
+  expect(await said("youtube_shorts")).toContain("cover_failed");
+  expect(part("youtube_shorts").online).toBe(1);
+  // The others take a link, with the film.
+  await begin(["instagram"]);
+  await world.draw();
+  await until(3);
+  expect(part("instagram").items[0]!.coverUrl).toMatch(/^https:/);
+});
+
+test("uploads: one worker at a time, handed out again after a silence, ended when unwanted", async () => {
+  await begin(["youtube_shorts"]);
+  await studio.sending.run();
+  const claim = (await studio.sending.upload())!;
+  expect(claim).toMatchObject({ bytes: 1000, mime: "video/mp4" });
+  expect(await studio.sending.upload()).toBeUndefined();
+  vi.setSystemTime(Date.now() + 90_000);
+  expect(await studio.sending.uploadNews(claim.id, { state: "sending" })).toBe(
+    true,
+  );
+  vi.setSystemTime(Date.now() + 90_000);
+  expect(await studio.sending.upload()).toBeUndefined();
+  vi.setSystemTime(Date.now() + 3 * MINUTE);
+  const again = (await studio.sending.upload())!;
+  expect(again.to).toBe(claim.to);
+  // The first one is told to stop.
+  expect(await studio.sending.uploadNews(claim.id, { state: "sending" })).toBe(
+    false,
+  );
+  expect(await studio.sending.uploadNews(again.id, { state: "failed" })).toBe(
+    true,
+  );
+  expect(await studio.sending.upload()).toBeUndefined();
+  vi.setSystemTime(Date.now() + 2 * MINUTE);
+  const third = (await studio.sending.upload())!;
+  await studio.posting.stop(true);
+  expect(await studio.sending.uploadNews(third.id, { state: "sent" })).toBe(
+    false,
+  );
+  expect(await studio.sending.uploadNews(randomUUID(), { state: "sent" })).toBe(
+    false,
+  );
+  // The address is a secret: no row shows it.
+  expect(JSON.stringify(await world.db.select().from(post))).not.toContain(
+    claim.to,
+  );
+});
+
+test("a cover that cannot be sent is given up, and the post is not", async () => {
+  await begin(["youtube_shorts"]);
+  await studio.sending.run();
+  await world.work(studio.sending);
+  await world.draw();
+  await studio.sending.run();
+  for (let i = 0; i < 3; i += 1) {
+    vi.setSystemTime(Date.now() + 4 * MINUTE);
+    const cover = (await studio.sending.upload())!;
+    expect(cover.mime).toBe("image/jpeg");
+    await studio.sending.uploadNews(cover.id, { state: "failed" });
+  }
+  expect(await said("youtube_shorts")).toContain("cover_failed");
+  await until(3);
+  expect(part("youtube_shorts").online).toBe(1);
+});
+
+test("a film that is gone is a failure that says so", async () => {
+  await begin(["instagram"]);
+  await world.db.delete(asset);
+  await until(0);
+  expect(await world.row("instagram")).toMatchObject({
+    state: "failed",
+    problem: "no_film",
+  });
+  expect(part("instagram").calls).toEqual([]);
+});
+
+test("post it now: only when it may go, and not over an open question", async () => {
+  await begin(["instagram"]);
+  await studio.posting.stop(true);
+  await expect(act("instagram", "now")).rejects.toThrow("stopped");
+  await studio.posting.stop(false);
+  await studio.posting.change(world.channelId, { paused: true });
+  await expect(act("instagram", "now")).rejects.toThrow("paused");
+  await studio.posting.change(world.channelId, { paused: false });
+  await world.db.update(account).set({ state: "sign_in" });
+  await expect(act("instagram", "now")).rejects.toThrow("cannot take");
+  await world.db.update(account).set({ state: "connected" });
+  await world.db.update(channel).set({ archivedAt: new Date() });
+  await expect(act("instagram", "now")).rejects.toThrow("archived");
+  await world.db.update(channel).set({ archivedAt: null });
+  await act("instagram", "now");
+  expect(part("instagram").online).toBe(1);
+});
+
+test("messages can be off; the bell still has it", async () => {
+  await begin(["instagram"]);
+  await world.db
+    .insert(settings)
+    .values({ id: 1, postReminders: false })
+    .onConflictDoUpdate({ target: settings.id, set: { postReminders: false } });
+  vi.setSystemTime(AT + 4 * HOUR);
+  await until(245);
+  expect(world.told).toEqual([]);
+  expect(await world.events()).toContain("post_asked");
+});
+
+test("the story and the way there, for the page of one post", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  const story = await studio.calendar.story(world.videoId, "youtube_shorts");
+  expect(story.manage).toMatch(/^https:/);
+  expect(story.story.map((l) => l.what)).toEqual(["sent", "handed"]);
+  await expect(
+    studio.calendar.story(world.videoId, "instagram"),
+  ).rejects.toThrow("not on the calendar");
+});
+
+test("not after all: what the owner said is out is asked about, not sent", async () => {
+  await begin(["instagram"]);
+  await until(3);
+  await studio.calendar.update(world.videoId, "instagram", { posted: false });
+  // It looks, and it is there: the tick comes back.
+  await until(20);
+  expect(part("instagram").online).toBe(1);
+  expect(part("instagram").items).toHaveLength(1);
+  expect((await world.row("instagram"))!.postedAt).not.toBeNull();
+});
+
+test("disconnecting takes back first, and keeps the account when that fails", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  const connections = new Connections(
+    world.db,
+    world.vault,
+    world.platforms,
+    undefined,
+    studio.sending,
+  );
+  const remove = () =>
+    connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: 1,
+      keep: true,
+    });
+  part("youtube_shorts").next("takeBack", "refused");
+  await expect(remove()).rejects.toThrow("take the video back");
+  expect(await world.db.select().from(account)).toHaveLength(1);
+  vi.setSystemTime(Date.now() + 2 * MINUTE);
+  await remove();
+  expect(await world.db.select().from(account)).toEqual([]);
+  expect((await world.row("youtube_shorts"))!.state).toBe("hand");
+  await until(30);
+  expect(part("youtube_shorts").online).toBe(0);
+});
+
+test("an archived channel posts nothing, and gets back what is there", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  await world.db.update(channel).set({ archivedAt: new Date() });
+  await studio.sending.settle({ channelId: world.channelId });
+  await until(30);
+  expect(part("youtube_shorts").online).toBe(0);
+  expect((await world.row("youtube_shorts"))!.remote).toBeNull();
+});
+
+test("a deleted channel leaves nothing that goes out, or says what does", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  const [c] = await world.db.select().from(channel);
+  const deletion = new ChannelDeletion(
+    world.db,
+    { stopVideos: () => Promise.resolve() } as never,
+    {} as never,
+    {} as never,
+    studio.sending,
+  );
+  for (let i = 0; i < 9; i += 1)
+    part("youtube_shorts").next("takeBack", "no_answer");
+  await expect(
+    deletion.remove(world.channelId, { name: c!.name } as never),
+  ).rejects.toThrow(/First text/);
+  expect(await world.db.select().from(video)).toHaveLength(1);
+  // Told once, it is their decision: the deletion goes on, here to its next step.
+  await expect(
+    deletion.remove(world.channelId, { name: c!.name } as never),
+  ).rejects.toThrow("deleteMany");
+});
+
+test("the film of a planned video outlives its days, and one that is out does not", async () => {
+  await begin(["instagram"]);
+  // Without a store: MinIO refuses a clock that is not its own.
+  const done = () => Promise.resolve();
+  const assets = new AssetService(world.db, {
+    size: () => Promise.resolve(1000),
+    copy: done,
+    delete: done,
+    remove: done,
+  } as never);
+  const film = async () =>
+    (
+      await world.db
+        .select({ ttl: asset.ttlClass, kept: asset.keptForPost })
+        .from(asset)
+        .where(eq(asset.videoId, world.videoId))
+    )[0];
+  // A plan far ahead: its film would expire first.
+  await world.db.update(asset).set({
+    expiresAt: new Date(AT + HOUR),
+    createdAt: new Date(AT - 59 * 24 * HOUR),
+  });
+  await assets.keepPlanned();
+  expect(await film()).toEqual({ ttl: "keep", kept: true });
+  await until(3);
+  await assets.keepPlanned();
+  expect(await film()).toEqual({ ttl: "60d", kept: false });
+});
+
+test("without a run before, nothing was missed", async () => {
+  await begin(["instagram"]);
+  await studio.sending.run();
+  expect(await world.db.select().from(postingRun)).toHaveLength(1);
+});
