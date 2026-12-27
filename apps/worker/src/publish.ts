@@ -12,11 +12,13 @@ import {
   PublishPackInput,
   PublishPackOutput,
   publishTextsFor,
+  savedPosts,
   storyboardSchema,
   withCredits,
   type AssetKind,
   type ClaimedJob,
   type CompleteRequest,
+  type Posts,
 } from "@media/schema";
 import { runAgent, withLastFailure, type Runners } from "./agent.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
@@ -28,6 +30,8 @@ export const PUBLISH_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** The cover: one title card of 2 s, taken at 1.5 s, once its entrance has settled. */
 export const COVER = { durationMs: 2000, frame: 45, width: 1080, height: 1920 };
+
+const NO_POSTS: Posts = { instagram: null, tiktok: null, youtube_shorts: null };
 
 const COVER_SCENE = refOf(SCENES.filter((s) => s.key === "title-card").at(-1)!);
 
@@ -137,9 +141,10 @@ export function publishPackHandler(runners: Runners, still: Still) {
       PublishPackInput.safeParse(job.input),
       "publish_pack",
     );
-    // V12-99: with only a new cover, the texts stay as they are.
-    const written =
-      input.kept?.texts ??
+    // V12-99: with only a new cover, the texts stay as they are. V13-3: an
+    // agent may write what a platform lacks, and only that is taken from it.
+    const answer =
+      (!input.kept || input.write) &&
       (
         await runAgent(runners, input.agentOrder, ctx, {
           kind: "publish_pack",
@@ -150,6 +155,15 @@ export function publishPackHandler(runners: Runners, still: Still) {
         })
       ).output;
 
+    const written = !answer
+      ? input.kept!.texts
+      : input.kept
+        ? {
+            ...input.kept.texts,
+            posts: savedPosts(input.kept.texts.posts, answer.posts),
+          }
+        : // As `Posts` stores it: without a text for Facebook, no key.
+          { ...answer, posts: savedPosts(NO_POSTS, answer.posts) };
     const texts = {
       ...written,
       posts: withCredits(written.posts, written.hashtags, input.credits),

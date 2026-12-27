@@ -57,7 +57,7 @@ describe("every agent job has a strict answer format for Claude and Codex", () =
       "publish pack",
       () =>
         publishTextsFor({
-          platforms: ["instagram", "tiktok", "youtube_shorts"],
+          platforms: ["instagram", "facebook", "tiktok", "youtube_shorts"],
         } as PublishPackInput),
     ],
     ["topic scan", () => trendPicksFor(3)],
@@ -89,6 +89,13 @@ describe("every agent job has a strict answer format for Claude and Codex", () =
     const json = cliJsonSchema(schema());
     expect(json.type).toBe("object");
     expect(refused(json)).toEqual([]);
+  });
+
+  test("the publish pack asks for a Facebook key, which older packs lack", () => {
+    const json = cliJsonSchema(
+      publishTextsFor({ platforms: ["facebook"], ctaKeyword: null }),
+    ) as { properties: { posts: { required: string[] } } };
+    expect(json.properties.posts.required).toContain("facebook");
   });
 
   test("the check finds what Codex refused: props of no type", () => {

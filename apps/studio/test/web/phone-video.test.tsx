@@ -940,9 +940,11 @@ describe("the storyboard and the publish pack", () => {
     await open();
     const card = (name: string) =>
       [...document.querySelectorAll(".pack-platform")].find(
-        (c) => c.querySelector("h2")!.textContent === name,
+        (c) => c.querySelector("h4")!.textContent === name,
       )!;
-    expect(document.querySelectorAll(".pack-platform")).toHaveLength(2);
+    await until(() =>
+      expect(document.querySelectorAll(".pack-platform")).toHaveLength(3),
+    );
     expect(card("Instagram").textContent).toContain("31 / 2200");
     await click(button("Copy the Instagram caption"));
     expect(taken).toEqual(["Three aliases.\n\n#git #code #dev"]);
@@ -950,7 +952,7 @@ describe("the storyboard and the publish pack", () => {
     allowed = false;
     await click(button("Copy the YouTube Shorts title"));
     expect(card("YouTube Shorts").textContent).toContain(
-      "Press and hold the text to copy it.",
+      "Select the text to copy it.",
     );
     allowed = true;
     await click(button("Copy the YouTube Shorts title"));
@@ -1011,7 +1013,7 @@ describe("the storyboard and the publish pack", () => {
     await open();
     expect(document.querySelector(".phone-pack")).toBeTruthy();
     await act(async () => turn(false));
-    expect(document.querySelector(".pack .post")).toBeTruthy();
+    expect(document.querySelector(".pack .pack-platform")).toBeTruthy();
   });
 });
 

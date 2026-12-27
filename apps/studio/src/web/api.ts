@@ -43,6 +43,7 @@ import {
   type VideoSummary,
   type AssetKind,
   type CalendarQuery,
+  type PackTextsAction,
   type Platform,
   type PostPlan,
   type PostUpdate,
@@ -137,6 +138,8 @@ export interface StudioApi {
   gate(stepId: string, action: GateAction): Promise<VideoDetail>;
   /** What only a thumbnail step can do (V12-99): each makes a new version. */
   thumbnail(stepId: string, action: ThumbnailAction): Promise<VideoDetail>;
+  /** What the owner does with the texts of a publish pack (FR-PP-2). */
+  packTexts(stepId: string, action: PackTextsAction): Promise<VideoDetail>;
   /** Runs a failed step again (TRD §6). */
   retryStep(stepId: string): Promise<VideoDetail>;
   /** Stops a step's job (FR-PL-10); `retryStep` starts it again. */
@@ -478,6 +481,12 @@ export function createApi(
     thumbnail: (stepId, action) =>
       json(
         `/api/steps/${encodeURIComponent(stepId)}/thumbnail`,
+        VideoDetail,
+        send("POST", action),
+      ),
+    packTexts: (stepId, action) =>
+      json(
+        `/api/steps/${encodeURIComponent(stepId)}/texts`,
         VideoDetail,
         send("POST", action),
       ),

@@ -134,6 +134,9 @@ test("the account is the channel; the text is the video's own once it has one", 
   await choose("youtube_shorts");
   expect(shown()!.querySelector("p")!.textContent).toBe("Git, faster");
   expect(postLine(video, "tiktok")).toBeUndefined();
+  expect(postLine(video, "facebook")).toBeUndefined();
+  const there = videoWith(pack(1, { facebook: { text: "A note.\nMore" } }));
+  expect(postLine(there, "facebook")).toBe("A note.");
 });
 
 test("it takes no taps, has nothing to focus and is not read aloud", async () => {

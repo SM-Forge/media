@@ -2,11 +2,13 @@ import { describe, expect, test } from "vitest";
 import {
   FILE_STEPS,
   isEditable,
+  PackTextsAction,
   packTexts,
   POST_LIMITS,
   postTexts,
   PublishPackOutput,
   publishTextsFor,
+  savedPosts,
   STEP_KINDS,
   withCredits,
   type PublishTexts,
@@ -287,4 +289,90 @@ test("the thumbnail, final and publish-pack outputs describe files, so only they
   expect(STEP_KINDS.filter((k) => !isEditable(k))).toEqual(
     STEP_KINDS.filter((k) => FILE_STEPS.has(k)),
   );
+});
+
+describe("Facebook's own text (V13-3, FR-PP-2)", () => {
+  const facebook = { text: "A note for people who follow the Page. GIT" };
+  const both = { ...texts().posts, tiktok: null, youtube_shorts: null };
+  const asked = (over: object = {}) =>
+    publishTextsFor({
+      platforms: ["instagram", "facebook"],
+      ctaKeyword: "GIT",
+      ...over,
+    });
+
+  test("it has no hashtags and no limit, and is a file of the zip", () => {
+    const posts = { ...both, facebook: { text: "x".repeat(9000) } };
+    const text = postTexts(posts, tags).find((t) => t.platform === "facebook")!;
+    expect(text).toMatchObject({ field: "text", limit: null, tail: "" });
+    expect(text.file).toEqual({
+      path: "facebook/text.txt",
+      text: "x".repeat(9000),
+    });
+    expect(withCredits(posts, tags, ["Sound: “Rain”, Bo"]).facebook!.text).toBe(
+      `${"x".repeat(9000)}\n\nSound: “Rain”, Bo`,
+    );
+  });
+
+  test("an answer for a channel that posts there needs one, in its own words", () => {
+    expect(messages(asked().safeParse(texts({ posts: both })))).toEqual([
+      "a post for facebook is missing",
+    ]);
+    const ok = texts({ posts: { ...both, facebook } });
+    expect(asked().safeParse(ok).success).toBe(true);
+    const copy = {
+      ...both,
+      facebook: { text: ` ${both.instagram!.caption.toUpperCase()}\nMore` },
+    };
+    expect(messages(asked().safeParse(texts({ posts: copy })))).toEqual([
+      expect.stringContaining("opens with the line of the instagram caption"),
+    ]);
+  });
+
+  test("asked for one text only, an answer has that one, and it is no copy either", () => {
+    const kept = { approved: true, texts: texts({ posts: both }) };
+    const only = asked({ write: ["facebook"], kept });
+    const alone = { ...both, instagram: null };
+    expect(
+      only.safeParse(texts({ posts: { ...alone, facebook } })).success,
+    ).toBe(true);
+    expect(
+      messages(
+        only.safeParse(
+          texts({
+            posts: { ...both, facebook: { text: both.instagram!.caption } },
+          }),
+        ),
+      ),
+    ).toEqual([
+      expect.stringContaining("opens with the line"),
+      "the text for instagram stays as it is: answer null",
+    ]);
+  });
+
+  test("a pack from before it opens as it was, with no key for it", () => {
+    const pack = {
+      ...texts(),
+      ctaKeyword: "GIT",
+      zipAssetId: uuid(1),
+      coverAssetId: uuid(2),
+    };
+    expect(PublishPackOutput.parse(pack)).toEqual(pack);
+    expect(packTexts(PublishPackOutput.parse(pack)).map((f) => f.path)).toEqual(
+      expect.not.arrayContaining(["facebook/text.txt"]),
+    );
+  });
+
+  test("what the owner saves takes the place of that platform's text only", () => {
+    expect(savedPosts(both, { facebook, instagram: null })).toEqual({
+      ...both,
+      facebook,
+    });
+    const saves = (posts: object) =>
+      PackTextsAction.safeParse({ action: "save", posts }).success;
+    expect(saves({ facebook })).toBe(true);
+    expect(saves({ facebook: null })).toBe(false);
+    expect(saves({})).toBe(false);
+    expect(saves({ facebook: { text: " " } })).toBe(false);
+  });
 });

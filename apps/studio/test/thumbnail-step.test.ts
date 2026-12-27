@@ -27,6 +27,7 @@ import {
 } from "vitest";
 import { runMigrations } from "../src/db/migrate.js";
 import {
+  account,
   asset,
   channel,
   event,
@@ -993,6 +994,186 @@ describe("a finished video that is not posted yet", () => {
       .where(eq(video.id, id));
     await act(id, choose, { status: 409 });
     expect(await at(id, "thumbnail")).toBe("1:approved");
+  });
+
+  describe("the texts for the platforms (V13-3, FR-PP-2)", () => {
+    const facebook = { text: "A note for the Page. Comment GIT." };
+    const texts = async (id: string, body: object, stepId?: string) =>
+      post(
+        `/api/steps/${stepId ?? (await latest(id, "publish_pack")).id}/texts`,
+        body,
+      );
+    const input = async (id: string) =>
+      (await latest(id, "publish_pack")).input as PublishPackInput;
+    const out = (id: string, over: object) =>
+      db()
+        .insert(calendarPost)
+        .values({
+          videoId: id,
+          platform: "instagram" as const,
+          plannedAt: new Date(),
+          ...over,
+        });
+
+    test("the owner's own words are saved at once, also after it is posted; another cover keeps them", async () => {
+      const id = await finished();
+      const before = await pack(id);
+      const saved = await texts(id, { action: "save", posts: { facebook } });
+      expect(VideoDetail.parse(saved.json()).status).toBe("done");
+      expect(await at(id, "publish_pack")).toBe("2:approved");
+      expect(await pack(id)).toEqual({
+        ...before,
+        posts: { ...before.posts, facebook },
+      });
+      // The same again is no new version.
+      await texts(id, { action: "save", posts: { facebook } });
+      expect(await at(id, "publish_pack")).toBe("2:approved");
+      await act(id, { action: "choose", option: 0 });
+      expect((await input(id)).kept!.texts.posts).toEqual({
+        ...before.posts,
+        facebook,
+      });
+      const f = await file(id, "publish_pack");
+      await jobs.complete((await jobOf(id, "publish_pack")).id, {
+        output: {
+          ...before,
+          posts: { ...before.posts, facebook },
+          coverAssetId: f,
+          zipAssetId: f,
+        },
+        assetIds: [f],
+      });
+      await out(id, { postedAt: new Date() });
+      const instagram = { caption: "New words. Comment GIT." };
+      const r = await texts(id, { action: "save", posts: { instagram } });
+      expect(r.statusCode).toBe(200);
+      expect((await pack(id)).posts).toMatchObject({ instagram, facebook });
+      expect(await status(id)).toBe("done");
+    });
+
+    test("an agent writes only the text that is missing, and no new yes is needed", async () => {
+      const id = await finished();
+      const before = await pack(id);
+      await out(id, { postedAt: new Date() });
+      const write = { action: "write", platform: "facebook" };
+      expect((await texts(id, write)).statusCode).toBe(200);
+      expect(await input(id)).toMatchObject({
+        write: ["facebook"],
+        comment: null,
+        ctaKeyword: "GIT",
+        kept: { approved: true, texts: { posts: before.posts } },
+      });
+      expect((await texts(id, write)).statusCode).toBe(409);
+      // Not for a worker from before covers; an agent's limit holds it too.
+      expect(await claim({ ...NOW, takesCover: undefined })).toBeUndefined();
+      // Stopped and tried again, it is still the same task, posted or not.
+      await pipeline.cancel((await latest(id, "publish_pack")).id);
+      await pipeline.retry((await latest(id, "publish_pack")).id);
+      expect((await input(id)).write).toEqual(["facebook"]);
+      const f = await file(id, "publish_pack");
+      const output = {
+        ...before,
+        posts: { ...before.posts, facebook },
+        coverAssetId: f,
+        zipAssetId: f,
+      };
+      await jobs.complete((await jobOf(id, "publish_pack")).id, {
+        output,
+        assetIds: [f],
+      });
+      expect(await at(id, "publish_pack")).toBe("3:approved");
+      expect(await pack(id)).toEqual(output);
+      expect(await status(id)).toBe("done");
+      expect((await texts(id, write)).body).toContain("already");
+      await notifications.drain();
+      expect(sent).toEqual([]);
+      // Its cover changes later: nothing is left to write.
+      await db().delete(calendarPost).where(eq(calendarPost.videoId, id));
+      await act(id, { action: "choose", option: 0 });
+      expect(await input(id)).not.toHaveProperty("write");
+      expect((await input(id)).kept!.texts.posts).toHaveProperty("facebook");
+    });
+
+    test("after a try that failed the owner can write it; the zip is made again with no agent", async () => {
+      const id = await finished();
+      const good = await latest(id, "publish_pack");
+      await texts(id, { action: "write", platform: "facebook" });
+      const save = { action: "save", posts: { facebook } };
+      expect((await texts(id, save, good.id)).statusCode).toBe(409);
+      await pipeline.cancel((await latest(id, "publish_pack")).id);
+      expect((await texts(id, save, good.id)).statusCode).toBe(200);
+      expect(await at(id, "publish_pack")).toBe("3:approved");
+      expect((await texts(id, save, good.id)).statusCode).toBe(409);
+      await texts(id, { action: "zip" });
+      const task = await input(id);
+      expect(task).not.toHaveProperty("write");
+      expect(task.kept).toMatchObject({
+        approved: true,
+        texts: { posts: { facebook } },
+      });
+    });
+
+    test("at the gate a saved text still waits for the yes", async () => {
+      const id = await atPack();
+      await texts(id, { action: "save", posts: { facebook } });
+      expect(await at(id, "publish_pack")).toBe("2:waiting_owner");
+      expect(await status(id)).toBe("in_progress");
+      await texts(id, { action: "zip" });
+      expect((await input(id)).kept!.approved).toBe(false);
+    });
+
+    test("what cannot be: too long, without the keyword, on its way, another step", async () => {
+      const id = await finished();
+      const say = async (posts: object) =>
+        (await texts(id, { action: "save", posts })).body;
+      expect(
+        await say({ instagram: { caption: `GIT ${"x".repeat(2200)}` } }),
+      ).toContain("at most 2200");
+      expect(await say({ facebook: { text: "No word of it" } })).toContain(
+        "must name the CTA keyword GIT",
+      );
+      await out(id, { state: "handed" });
+      expect(await say({ instagram: { caption: "Other. GIT" } })).toContain(
+        "on its way to Instagram",
+      );
+      expect(await say({ facebook })).not.toContain("on its way");
+      const film = (await latest(id, "final")).id;
+      expect((await texts(id, { action: "zip" }, film)).statusCode).toBe(409);
+      expect(await at(id, "publish_pack")).toBe("2:approved");
+    });
+
+    test("a pack from before the thumbnail step: the owner writes; an agent needs the script", async () => {
+      const row = await latest(oldId, "publish_pack");
+      const { posts } = row.output as PublishPackOutput;
+      const write = { action: "write", platform: "facebook" };
+      expect((await texts(oldId, write)).body).toContain("older Studio");
+      await texts(oldId, { action: "save", posts: { facebook } });
+      expect(await pack(oldId)).toEqual({
+        ...(row.output as object),
+        posts: { ...posts, facebook },
+      });
+      await db()
+        .delete(step)
+        .where(and(eq(step.videoId, oldId), eq(step.version, 2)));
+    });
+
+    test("an account asks for a text too, on a channel that did not name the platform", async () => {
+      const id = await atThumbnail();
+      await db().insert(account).values({
+        channelId,
+        platform: "facebook",
+        externalId: "1",
+        name: "Page",
+        sealed: "x",
+        connectedAt: new Date(),
+        checkedAt: new Date(),
+      });
+      await pipeline.gate((await latest(id, "thumbnail")).id, {
+        action: "approve",
+      });
+      await work(id, ["voice", "preview", "final"]);
+      expect((await input(id)).platforms).toContain("facebook");
+    });
   });
 
   test("one from before the step stays as it is", async () => {

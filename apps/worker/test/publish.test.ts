@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
+import { publishPrompt } from "../src/prompts/publish.js";
 import { ClaudeCliRunner } from "@media/agents";
 import { DEFAULT_BRAND_KIT } from "@media/scenes";
 import {
@@ -446,5 +447,63 @@ describe("the publish_pack job (FR-PP-1)", () => {
     expect(createHandlers({}, undefined, undefined, still())).toHaveProperty(
       "publish_pack",
     );
+  });
+});
+
+describe("Facebook's text (V13-3, FR-PP-2)", () => {
+  const facebook = { text: "Most of us type git far too often. Say GIT." };
+  const paths = (r: { studio: ReturnType<typeof studio> }) =>
+    Buffer.from(r.studio.uploaded.at(-1)!.body).toString("latin1");
+
+  test("a channel that posts there gets one, asked for in its own right", async () => {
+    const r = await run(
+      texts({ posts: { ...texts().posts, tiktok: null, facebook } }),
+      input({ platforms: ["instagram", "facebook", "youtube_shorts"] }),
+    );
+    if (!r.result.ok) throw r.result.e;
+    expect(r.result.r.output).toMatchObject({ posts: { facebook } });
+    expect(paths(r)).toContain("facebook/text.txt");
+    const prompt = publishPrompt(input({ platforms: ["facebook"] }));
+    expect(prompt).toContain("never the Instagram caption again");
+    expect(prompt).toContain("never on Facebook");
+    expect(prompt).toContain("Facebook text names the keyword");
+    expect(publishPrompt(input())).not.toContain("Facebook");
+  });
+
+  test("a channel that does not has no key for it: a Studio from before reads the pack", async () => {
+    const r = await run(
+      { ...texts(), posts: { ...texts().posts, facebook: null } },
+      input(),
+    );
+    if (!r.result.ok) throw r.result.e;
+    const { posts } = r.result.r.output as { posts: object };
+    expect(posts).not.toHaveProperty("facebook");
+  });
+
+  test("asked to write only that one, the others stay word for word", async () => {
+    const kept = { approved: true, texts: texts() };
+    const task = input({ kept, write: ["facebook"] });
+    const r = await run(
+      {
+        coverTitle: "Another title",
+        posts: {
+          instagram: null,
+          facebook,
+          tiktok: null,
+          youtube_shorts: null,
+        },
+        hashtags: ["#other", "#tags", "#here"],
+      },
+      task,
+    );
+    if (!r.result.ok) throw r.result.e;
+    expect(r.result.r.output).toMatchObject({
+      ...texts(),
+      posts: { ...texts().posts, facebook },
+    });
+    const prompt = publishPrompt(task);
+    expect(prompt).toContain("write only `posts.facebook`");
+    expect(prompt).toContain(texts().posts.instagram!.caption);
+    expect(prompt).not.toContain("`posts.tiktok.caption`: a TikTok");
   });
 });

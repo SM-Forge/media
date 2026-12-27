@@ -1,6 +1,7 @@
 import {
   isStepOn,
   GateAction,
+  PackTextsAction,
   StepKind,
   StepModeUpdate,
   ThumbnailAction,
@@ -13,7 +14,7 @@ import type { VideoService } from "../videos/service.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** Gate actions (FR-PL-3), the thumbnail's own actions (V12-99), retries of failed steps, cancelling a job (FR-PL-10), a video's own mode for a step (FR-PL-4) and voice (FR-VO-11), and version diffs (FR-PL-7). Each action answers with the updated video. */
+/** Gate actions (FR-PL-3), the thumbnail's own actions (V12-99), the texts of a pack (V13-3), retries of failed steps, cancelling a job (FR-PL-10), a video's own mode for a step (FR-PL-4) and voice (FR-VO-11), and version diffs (FR-PL-7). Each action answers with the updated video. */
 export function registerStepRoutes(
   app: FastifyInstance,
   deps: {
@@ -51,6 +52,14 @@ export function registerStepRoutes(
       return videos().get(
         await pipeline().thumbnail(request.params.id, action),
       );
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    "/api/steps/:id/texts",
+    opts,
+    async (request) => {
+      const action = parse(PackTextsAction, request.body, "invalid texts");
+      return videos().get(await pipeline().texts(request.params.id, action));
     },
   );
   app.post<{ Params: { id: string } }>(
