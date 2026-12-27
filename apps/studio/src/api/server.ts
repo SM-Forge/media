@@ -24,6 +24,8 @@ import { registerLibraryRoutes } from "./library.js";
 import { registerSearchRoutes } from "./search.js";
 import { SpaceService } from "../storage/space.js";
 import { registerStorageRoutes } from "./storage.js";
+import { PostingService } from "../posting/service.js";
+import { registerPostingRoutes } from "./posting.js";
 import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
 import { registerStyleRoutes } from "./styles.js";
@@ -192,6 +194,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerCalendarRoutes(app, {
     calendar: deps.db && new CalendarService(deps.db),
   });
+  registerPostingRoutes(app, deps.db && new PostingService(deps.db));
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,

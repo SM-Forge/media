@@ -67,7 +67,7 @@ export function slotOn(day: Date, now: Date): Date {
   return dayOf(next) === dayOf(now) ? next : new Date(`${dayOf(now)}T23:59`);
 }
 
-/** What one card shows: a video on the platforms it goes out on together. */
+/** What one card shows: a video on the platforms it goes out on together, by hand or by the Studio. */
 export interface Outing {
   key: string;
   videoId: string;
@@ -75,6 +75,8 @@ export interface Outing {
   title: string;
   thumbnailAssetId: string | null;
   at: Date;
+  /** The owner posts it. */
+  hand: boolean;
   posts: CalendarPost[];
 }
 
@@ -82,7 +84,8 @@ export interface Outing {
 export function outings(posts: readonly CalendarPost[]): Outing[] {
   const all = new Map<string, Outing>();
   for (const p of posts) {
-    const key = `${p.videoId}@${p.plannedAt}`;
+    const hand = p.state === "hand";
+    const key = `${p.videoId}@${p.plannedAt}${hand ? "" : "/studio"}`;
     const outing = all.get(key);
     if (outing) outing.posts.push(p);
     else
@@ -93,6 +96,7 @@ export function outings(posts: readonly CalendarPost[]): Outing[] {
         title: p.title,
         thumbnailAssetId: p.thumbnailAssetId,
         at: new Date(p.plannedAt),
+        hand,
         posts: [p],
       });
   }
@@ -101,6 +105,7 @@ export function outings(posts: readonly CalendarPost[]): Outing[] {
 
 export type OutingState = "planned" | "due" | "posted";
 
+/** Of one posted by hand. */
 export function stateOf(
   { posts }: Outing,
   now: number,

@@ -630,6 +630,10 @@ closely, except where this file says otherwise.
 - **FR-CA-3** MUST: let the owner mark a post as published, with an optional
   link, also one the Studio was to post.
 
+A post by hand has no yes and no stop: the owner is the one who posts it. What the
+Studio posts itself stands in the same calendar, with its hour, its state and the free
+hours of the channel (§3.14).
+
 ### 3.14 Posting — Release v1.3
 
 The Studio posts finished videos by itself, through the official APIs only.
@@ -645,13 +649,16 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   key that is not in the database. Without the key the Studio works and says that
   accounts cannot be connected.
 - **FR-PO-3** MUST: give a channel posting hours, by day, in its own time zone. A
-  finished video takes the next free one. Changed hours leave planned videos
-  where they are.
+  finished video takes the next free one, on every platform with an account at once;
+  two videos never share an hour. Platforms without an account, like TikTok, are then
+  planned at the same hour, by hand. Without any account nothing is planned unless the
+  owner asks. Changed hours leave planned videos where they are.
 - **FR-PO-4** MUST: before a video goes out, wait for the owner's yes (the
   default), or tell them some hours before and post unless they stop it, or
   just post.
 - **FR-PO-5** MUST: stop one post, pause a channel, or stop everything, at once.
-  A platform gets a video before its hour only if it can be moved and taken back
+  A stopped video gives its hour back; a pause keeps every hour. A platform gets a
+  video before its hour only if it can be moved and taken back
   there.
 - **FR-PO-6** MUST: never post a video twice. Before it sends anything again, the
   Studio looks whether it is online; if it cannot tell, it asks the owner.

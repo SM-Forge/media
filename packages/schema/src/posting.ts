@@ -147,13 +147,26 @@ export interface PostStoryLine {
  * What stops a video on one platform, known before its hour (FR-PO-11). The
  * other platforms go on without it.
  */
-export type Obstacle =
-  | { type: "account"; state: "off" | "sign_in" | "refused" }
+export const Obstacle = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("account"),
+    state: z.enum(["off", "sign_in", "refused"]),
+  }),
   /** Nothing helps but another film: the platform is left out. */
-  | { type: "film"; seconds: number; max: number }
-  | { type: "no_text" }
-  | { type: "too_long"; field: string; over: number }
-  | { type: "refused_characters"; field: string };
+  z.strictObject({
+    type: z.literal("film"),
+    seconds: z.number(),
+    max: z.number(),
+  }),
+  z.strictObject({ type: z.literal("no_text") }),
+  z.strictObject({
+    type: z.literal("too_long"),
+    field: z.string(),
+    over: z.number(),
+  }),
+  z.strictObject({ type: z.literal("refused_characters"), field: z.string() }),
+]);
+export type Obstacle = z.infer<typeof Obstacle>;
 
 /**
  * Everything that stops this platform now, in the order to solve it.
@@ -243,6 +256,97 @@ export const DEFAULT_POSTING: PostingSettings = {
   aiLabel: true,
   paused: false,
 };
+
+/** A free hour this near is not taken: the owner could not say no in time. */
+export const LEAD_MS = 20 * 60_000;
+/** How far ahead a finished video looks for a free hour. */
+export const PLAN_DAYS = 28;
+
+const HOUR_MS = 60 * 60_000;
+
+/** `PUT /api/channels/:id/posting`: the settings together, or the pause alone, which needs no saving. */
+export const PostingHours = PostingSettings.pick({
+  timeZone: true,
+  before: true,
+  noticeHours: true,
+  lateHours: true,
+}).extend({ hours: z.array(PostingHour).max(24) });
+export type PostingHours = z.infer<typeof PostingHours>;
+export const PostingChange = z.union([
+  PostingHours,
+  z.strictObject({ paused: z.boolean() }),
+]);
+export type PostingChange = z.infer<typeof PostingChange>;
+
+/** How a channel posts, and what that means now. */
+export const ChannelPosting = PostingSettings.omit({ aiLabel: true }).extend({
+  channelId: z.uuid(),
+  /** The platforms with an account, whatever its state. */
+  accounts: z.array(PostingPlatform),
+  /** Its next free hours, three at most. */
+  next: z.array(z.iso.datetime()),
+  /** The videos the Studio has planned here. */
+  planned: z.number(),
+});
+export type ChannelPosting = z.infer<typeof ChannelPosting>;
+
+/** `GET /api/posting`, and the answer to every change of it. */
+export const PostingOverview = z.object({
+  /** The one Stop for everything. */
+  stopped: z.boolean(),
+  channels: z.array(ChannelPosting),
+});
+export type PostingOverview = z.infer<typeof PostingOverview>;
+
+/**
+ * What a post is now: its state, its hour and the settings together, for the
+ * pages, the messages and whatever sends. What holds it comes first.
+ */
+export type PostPhase =
+  | "posted"
+  /** By hand: its hour is to come, or has come. */
+  | "hand"
+  | "due"
+  | "failed"
+  | "ask"
+  | "sending"
+  /** Its channel is paused, or all posting is stopped. */
+  | "held"
+  /** After its hour, and still within the channel's limit. */
+  | "late"
+  | "yes"
+  /** The owner can stop it now; if they do nothing, it goes out. */
+  | "stop"
+  | "handed"
+  | "planned"
+  | "stopped";
+
+export function phaseOf(
+  post: {
+    state: PostState;
+    plannedAt: string;
+    postedAt: string | null;
+    approvedAt: string | null;
+  },
+  posting: Pick<
+    PostingSettings,
+    "before" | "noticeHours" | "lateHours" | "paused"
+  > & { stopped: boolean },
+  now: number,
+): PostPhase {
+  const at = Date.parse(post.plannedAt);
+  if (post.postedAt) return "posted";
+  if (post.state === "hand") return at <= now ? "due" : "hand";
+  if (post.state !== "planned" && post.state !== "handed") return post.state;
+  if (now > at + posting.lateHours * HOUR_MS && post.state === "planned")
+    return "ask";
+  if (posting.stopped || posting.paused) return "held";
+  if (posting.before === "yes" && !post.approvedAt) return "yes";
+  if (at <= now) return "late";
+  if (posting.before === "stop" && now >= at - posting.noticeHours * HOUR_MS)
+    return "stop";
+  return post.state;
+}
 
 const Count = z.number().int().min(0).nullable();
 

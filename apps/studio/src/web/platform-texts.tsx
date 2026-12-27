@@ -115,7 +115,8 @@ const lengthOf = (seconds: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-function wordsOf(o: Obstacle, name: string): string {
+/** What stops a platform, for the owner to read. */
+export function wordsOf(o: Obstacle, name: string): string {
   switch (o.type) {
     case "account":
       return {

@@ -6,6 +6,7 @@ import {
   type Calendar,
   type CalendarPost,
   type ChannelSummary,
+  type PostAction,
   type PostPlan,
   type PostUpdate,
 } from "@media/schema";
@@ -34,20 +35,32 @@ import {
   weekLabel,
   type Outing,
 } from "./calendar-week.js";
+import {
+  FillHour,
+  FreeHour,
+  Legend,
+  MoveForm,
+  OutgoingPanel,
+  phaseOfOuting,
+  toMove,
+  whyWaiting,
+} from "./calendar-posting.js";
 import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
 import { REFRESH_MS, useNow } from "./live.js";
 import { usePhone } from "./phone.js";
 import { PhoneDays, PhonePlanSheet, PhoneReadyList } from "./phone-calendar.js";
 import { thumbnailOf } from "./thumbnail-video.js";
+import { StoppedNote, usePosting, type Posting } from "./posting.js";
 import { PackGone, packOf, usePackUrls } from "./publish-pack.js";
 import { Sheet } from "./sheet.js";
 import { QueryState } from "./status.js";
 import { PageHead, useUi } from "./ui.js";
 import { ChannelTag, Poster } from "./video-parts.js";
 
-// The calendar of the videos posted by hand (PRD FR-CA-1 to FR-CA-3): the
-// finished videos on top, the week in the middle, the chosen post on the right.
+// The calendar (PRD FR-CA-1 to FR-CA-3, FR-PO-3 to FR-PO-5): the finished
+// videos on top, the week in the middle, the chosen post on the right. What the
+// Studio posts and the free hours are in calendar-posting.tsx.
 
 const route = getRouteApi("/calendar");
 
@@ -81,11 +94,14 @@ const READY_SHOWN = 6;
 type Ready = Calendar["ready"][number];
 type Channels = ReadonlyMap<string, ChannelSummary>;
 type Change = { videoId: string } & PostPlan;
+type Act = { videoId: string } & PostAction;
 
 const names = (platforms: readonly Platform[]) =>
   platforms.map((p) => PLATFORM_LABELS[p]).join(", ");
 const toPost = (o: Outing) =>
-  o.posts.filter((p) => !p.postedAt).map((p) => p.platform);
+  o.hand
+    ? o.posts.filter((p) => !p.postedAt).map((p) => p.platform)
+    : toMove(o);
 
 /** What is dragged: a finished video, or the posts of a card that are not out yet. */
 const DRAG_TYPE = "application/x-studio-post";
@@ -93,6 +109,13 @@ function drag(e: DragEvent, videoId: string, platforms: readonly Platform[]) {
   e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ videoId, platforms }));
   e.dataTransfer.effectAllowed = "move";
 }
+
+const isOurs = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
+const dragged = (e: DragEvent) =>
+  JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as {
+    videoId: string;
+    platforms: Platform[];
+  };
 
 /** Every change of the calendar, with its message. */
 function usePlanning() {
@@ -102,6 +125,7 @@ function usePlanning() {
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["calendar"] }),
+      queryClient.invalidateQueries({ queryKey: ["posting"] }),
       queryClient.invalidateQueries({ queryKey: ["notifications"] }),
     ]);
   const failed = (error: Error) => {
@@ -127,6 +151,38 @@ function usePlanning() {
         detail: names(platforms),
         ...(undo && {
           action: { label: "Undo", run: () => plan.mutate(undo) },
+        }),
+      });
+      await refresh();
+    },
+    onError: failed,
+  });
+  const act = useMutation({
+    mutationFn: ({ videoId, ...action }: Act) =>
+      api.actOnPosts(videoId, action),
+    onSuccess: async (posts, { videoId, action, platforms }) => {
+      const at = new Date(
+        posts.find((p) => p.platform === platforms[0])!.plannedAt,
+      );
+      const when = `${shortDay(at)}, ${timeOf(at)}`;
+      toast({
+        text: {
+          next: `Planned for ${when}`,
+          approve: "Your yes is noted",
+          stop: "Stopped",
+          resume: `Goes out after all: ${when}`,
+        }[action],
+        detail:
+          action === "stop"
+            ? "Its hour is free again"
+            : action === "approve"
+              ? when
+              : names(platforms),
+        ...(action === "stop" && {
+          action: {
+            label: "Undo",
+            run: () => act.mutate({ videoId, action: "resume", platforms }),
+          },
         }),
       });
       await refresh();
@@ -168,7 +224,7 @@ function usePlanning() {
       },
       { onSuccess },
     );
-  return { plan, schedule, update };
+  return { plan, schedule, update, act };
 }
 type Planning = ReturnType<typeof usePlanning>;
 /** Shows the post where it is now. */
@@ -385,7 +441,8 @@ function PostPanel({
   others,
   channel,
   now,
-  planning: { plan, schedule, update },
+  posting,
+  planning: { plan, schedule, update, act },
   onPick,
   onPlanned,
   phoneClose,
@@ -395,6 +452,7 @@ function PostPanel({
   others: readonly Outing[];
   channel: ChannelSummary | undefined;
   now: number;
+  posting: Posting;
   planning: Planning;
   onPick: (outing: Outing) => void;
   onPlanned: OnPlanned;
@@ -405,12 +463,16 @@ function PostPanel({
   const [own, setOwn] = useState<Platform>();
   const [moving, setMoving] = useState(false);
   const phone = phoneClose !== undefined;
-  const state = stateOf(outing, now);
+  const state = outing.hand
+    ? stateOf(outing, now)
+    : phaseOfOuting(outing, posting, now);
   const left = toPost(outing);
   const elsewhere = new Set(
     others.flatMap((o) => o.posts).map((p) => p.platform),
   );
-  const missing = (channel?.platforms ?? []).filter(
+  const accounts: readonly Platform[] =
+    posting.of(outing.channelId)?.accounts ?? [];
+  const missing = (outing.hand ? (channel?.platforms ?? []) : accounts).filter(
     (p) => !elsewhere.has(p) && !posts.some((q) => q.platform === p),
   );
   const move = (platforms: Platform[], to: Date | null) =>
@@ -422,7 +484,7 @@ function PostPanel({
   const status = (
     <span className={`status status-${state.tone}`}>{state.text}</span>
   );
-  if (phone && moving && left.length > 0) {
+  if (phone && outing.hand && moving && left.length > 0) {
     return (
       <PhonePlanSheet
         title="Move this post"
@@ -438,7 +500,53 @@ function PostPanel({
       />
     );
   }
-  const body = (
+  const otherTimes = others.map((o) => (
+    <button
+      key={o.key}
+      type="button"
+      className="btn ghost sm cal-other"
+      onClick={() => onPick(o)}
+    >
+      {names(o.posts.map((p) => p.platform))}: {shortDay(o.at)}, {timeOf(o.at)}
+    </button>
+  ));
+  const body = !outing.hand ? (
+    <>
+      <OutgoingPanel
+        outing={outing}
+        head={head}
+        channel={channel}
+        posting={posting}
+        missing={missing}
+        now={now}
+        actions={{
+          pending: plan.isPending || act.isPending || update.isPending,
+          move,
+          takeOff: (platforms) => move(platforms, null),
+          add: (platform) =>
+            plan.mutate({
+              videoId,
+              platforms: [platform],
+              plannedAt: at.toISOString(),
+            }),
+          act: (action, platforms) =>
+            act.mutate(
+              { videoId, action, platforms },
+              {
+                onSuccess: (now) => {
+                  const its = now.find((p) => p.platform === platforms[0]);
+                  if (its && its.plannedAt !== at.toISOString())
+                    onPlanned(videoId, its.platform, new Date(its.plannedAt));
+                },
+              },
+            ),
+          tick: (platform, posted) =>
+            update.mutate({ videoId, platform, change: { posted } }),
+        }}
+      />
+      {otherTimes}
+    </>
+  ) : (
     <>
       {head}
       {phone ? (
@@ -611,17 +719,7 @@ function PostPanel({
           ))}
         </div>
       )}
-      {others.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          className="btn ghost sm cal-other"
-          onClick={() => onPick(o)}
-        >
-          {names(o.posts.map((p) => p.platform))}: {shortDay(o.at)},{" "}
-          {timeOf(o.at)}
-        </button>
-      ))}
+      {otherTimes}
       {left.length > 0 && (
         <button
           type="button"
@@ -647,7 +745,7 @@ function PostPanel({
   ) : (
     <>
       <div className="card-head">
-        <h2>Post</h2>
+        <h2>{outing.hand ? "Post" : "The Studio posts it"}</h2>
         <div className="actions">{status}</div>
       </div>
       <div className="card-body">{body}</div>
@@ -659,37 +757,56 @@ function ReadyPanel({
   video,
   channel,
   slot,
+  next,
+  why,
+  now,
   planning: { plan, schedule },
   onPlanned,
 }: {
   video: Ready;
   channel: ChannelSummary | undefined;
   slot: Date;
+  /** The next free hours of its channel. */
+  next: readonly string[];
+  why: string | undefined;
+  now: number;
   planning: Planning;
   onPlanned: OnPlanned;
 }) {
+  const onPlan = (to: Date) =>
+    schedule(video.videoId, video.platforms, to, undefined, () =>
+      onPlanned(video.videoId, video.platforms[0]!, to),
+    );
   return (
     <>
       <div className="card-head">
-        <h2>Not planned yet</h2>
+        <h2>Without a date</h2>
       </div>
       <div className="card-body">
         <VideoHead video={video} channel={channel} />
-        {channel && (
+        {why && <p className="muted">{why}</p>}
+        {channel && video.platforms.length > 0 && (
           <>
-            <p className="muted">On {names(channel.platforms)}.</p>
-            <WhenForm
-              at={slot}
-              what=""
-              action="Plan it"
-              always
-              pending={plan.isPending}
-              onPlan={(to) =>
-                schedule(video.videoId, channel.platforms, to, undefined, () =>
-                  onPlanned(video.videoId, channel.platforms[0]!, to),
-                )
-              }
-            />
+            <p className="muted">On {names(video.platforms)}.</p>
+            {next.length > 0 ? (
+              <MoveForm
+                at={slot}
+                next={next}
+                action="Plan it"
+                pending={plan.isPending}
+                now={now}
+                onMove={onPlan}
+              />
+            ) : (
+              <WhenForm
+                at={slot}
+                what=""
+                action="Plan it"
+                always
+                pending={plan.isPending}
+                onPlan={onPlan}
+              />
+            )}
           </>
         )}
       </div>
@@ -702,6 +819,7 @@ function PostCard({
   channel,
   chosen,
   now,
+  posting,
   onPick,
   phone = false,
 }: {
@@ -709,17 +827,22 @@ function PostCard({
   channel: ChannelSummary | undefined;
   chosen: boolean;
   now: number;
+  posting: Posting;
   onPick: () => void;
   phone?: boolean;
 }) {
-  const { state, tone, text } = stateOf(o, now);
+  const its = o.hand ? undefined : phaseOfOuting(o, posting, now);
+  const { tone, text } = its ?? stateOf(o, now);
+  const look = its
+    ? `${its.phase}${its.blocked ? " blocked" : ""}`
+    : `${stateOf(o, now).state}${posting.active ? " by-hand" : ""}`;
   const picture = useAssetUrl(thumbnailOf(o.posts[0]!) ?? undefined);
   return (
     <button
       type="button"
-      className={`post-card ${state}`}
+      className={`post-card ${look}`}
       aria-pressed={chosen}
-      draggable={!phone && state !== "posted"}
+      draggable={!phone && toPost(o).length > 0}
       style={{ "--ch": channel?.palette.accent } as CSSProperties}
       onDragStart={phone ? undefined : (e) => drag(e, o.videoId, toPost(o))}
       onClick={onPick}
@@ -737,8 +860,14 @@ function PostCard({
           {o.posts.map((p) => (
             <span
               key={p.platform}
-              className={p.postedAt ? "out" : undefined}
-              title={`${PLATFORM_LABELS[p.platform]}${p.postedAt ? ": posted" : ""}`}
+              className={
+                p.postedAt
+                  ? "out"
+                  : p.obstacle || ["ask", "failed"].includes(p.state)
+                    ? "off"
+                    : undefined
+              }
+              title={`${PLATFORM_LABELS[p.platform]}${p.postedAt ? ": posted" : p.obstacle ? ": not ready" : ""}`}
             >
               <PlatformIcon platform={p.platform} decorative size={11} />
             </span>
@@ -766,13 +895,12 @@ function Day({
   const [over, setOver] = useState(false);
   const today = dayOf(day) === dayOf(now);
   const past = !today && day < now;
-  const ours = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE);
   return (
     <section
       className={`day${today ? " today" : ""}${past ? " past" : ""}${over ? " over" : ""}`}
       aria-label={shortDay(day)}
       onDragOver={(e) => {
-        if (!ours(e)) return;
+        if (!isOurs(e)) return;
         e.preventDefault();
         setOver(true);
       }}
@@ -782,11 +910,9 @@ function Day({
       }}
       onDrop={(e) => {
         setOver(false);
-        if (!ours(e)) return;
+        if (!isOurs(e)) return;
         e.preventDefault();
-        const { videoId, platforms } = JSON.parse(
-          e.dataTransfer.getData(DRAG_TYPE),
-        ) as { videoId: string; platforms: Platform[] };
+        const { videoId, platforms } = dragged(e);
         onDrop(videoId, platforms);
       }}
     >
@@ -804,20 +930,25 @@ function ReadyList({
   videos,
   channels,
   chosen,
+  why,
+  hasHour,
   onPick,
   onPlan,
 }: {
   videos: readonly Ready[];
   channels: Channels;
   chosen: string | undefined;
+  why: (video: Ready) => string | undefined;
+  /** Its channel has a free hour, which it then gets. */
+  hasHour: (video: Ready) => boolean;
   onPick: (video: Ready) => void;
   onPlan: (video: Ready) => void;
 }) {
   const [all, setAll] = useState(false);
   return (
-    <section className="cal-ready" aria-label="Finished, not planned yet">
+    <section className="cal-ready" aria-label="Finished, without a date">
       <h2>
-        Finished, not planned yet
+        Finished, without a date
         {videos.length > 0 && (
           <span className="muted"> · drag one onto a day, or click +</span>
         )}
@@ -835,8 +966,8 @@ function ReadyList({
               <li
                 key={v.videoId}
                 className={v.videoId === chosen ? "on" : undefined}
-                draggable={channel !== undefined}
-                onDragStart={(e) => drag(e, v.videoId, channel!.platforms)}
+                draggable={v.platforms.length > 0}
+                onDragStart={(e) => drag(e, v.videoId, v.platforms)}
               >
                 <Poster
                   video={{ ...v, coverAssetId: null, durationMs: null }}
@@ -845,13 +976,14 @@ function ReadyList({
                 <button type="button" onClick={() => onPick(v)}>
                   <b>{v.title}</b>
                   <small>{channel?.name}</small>
+                  {why(v) && <small className="wait-why">{why(v)}</small>}
                 </button>
                 <button
                   type="button"
                   className="btn ghost sm icon-only"
-                  aria-label={`Plan ${v.title} on the next free day`}
-                  title="Plan it on the next free day"
-                  disabled={!channel}
+                  aria-label={`Plan ${v.title} on the next free ${hasHour(v) ? "hour" : "day"}`}
+                  title={`Plan it on the next free ${hasHour(v) ? "hour" : "day"}`}
+                  disabled={!v.platforms.length}
                   onClick={() => onPlan(v)}
                 >
                   <Icon name="plus" size={13} />
@@ -876,10 +1008,13 @@ function ReadyList({
 
 export function CalendarPage() {
   const api = useApi();
+  const { toast } = useUi();
   const search = route.useSearch();
   const { channel, video, platform } = search;
   const navigate = useNavigate();
   const planning = usePlanning();
+  const posting = usePosting();
+  const [filling, setFilling] = useState<{ channelId: string; at: Date }>();
   const phone = usePhone();
   const [pickedDay, setPickedDay] = useState<{ videoId: string; day: Date }>();
   const ms = useNow();
@@ -911,14 +1046,19 @@ export function CalendarPage() {
   const ready = (calendar.data?.ready ?? []).filter(
     (v) => !channel || v.channelId === channel,
   );
-  const due = shown.filter((o) => stateOf(o, ms).state === "due");
+  const free = (calendar.data?.free ?? [])
+    .filter((f) => !channel || f.channelId === channel)
+    .map((f) => ({ ...f, at: new Date(f.at) }));
+  const nextOf = (v: Ready) => posting.of(v.channelId)?.next ?? [];
+  const why = (v: Ready) => whyWaiting(v, posting.active);
+  const due = shown.filter((o) => o.hand && stateOf(o, ms).state === "due");
 
   const its = all.filter((o) => o.videoId === video);
   // A reminder names only the video: the post that is due, else the next one.
   const chosen =
     its.find((o) => o.posts.some((p) => p.platform === platform)) ??
-    its.find((o) => stateOf(o, ms).state === "due") ??
-    its.find((o) => stateOf(o, ms).state === "planned") ??
+    its.find((o) => o.hand && stateOf(o, ms).state === "due") ??
+    its.find((o) => o.posts.some((p) => !p.postedAt)) ??
     its[0];
   const toPlan = calendar.data?.ready.find((v) => v.videoId === video);
 
@@ -948,6 +1088,92 @@ export function CalendarPage() {
     setPickedDay(day ? { videoId: v.videoId, day } : undefined);
     go({ ...week, video: v.videoId });
   };
+  /** A free hour of its channel that day, else the usual time. */
+  const hourOn = (videoId: string, day: Date) => {
+    const its = calendar.data?.ready.find((v) => v.videoId === videoId);
+    return (
+      free.find(
+        (f) => f.channelId === its?.channelId && dayOf(f.at) === dayOf(day),
+      )?.at ?? slotOn(day, now)
+    );
+  };
+  const planNext = (v: Ready) =>
+    planning.act.mutate(
+      { videoId: v.videoId, action: "next", platforms: v.platforms },
+      {
+        onSuccess: (posts) => {
+          const [first] = posts;
+          if (first) show(v.videoId, first.platform, new Date(first.plannedAt));
+        },
+      },
+    );
+  /** One dragged onto a free hour: only on one of its own channel. */
+  const fill = (
+    videoId: string,
+    platforms: Platform[],
+    slot: (typeof free)[number],
+  ) => {
+    const from = all.find(
+      (o) =>
+        o.videoId === videoId &&
+        o.posts.some((p) => platforms.includes(p.platform)),
+    );
+    const its = from ?? calendar.data?.ready.find((v) => v.videoId === videoId);
+    if (its?.channelId !== slot.channelId)
+      return toast({
+        kind: "error",
+        text: `That hour belongs to ${byId.get(slot.channelId)?.name}`,
+        detail: "Drop it on an hour of its own channel",
+      });
+    planning.schedule(videoId, platforms, slot.at, from?.at ?? null, () =>
+      show(videoId, platforms[0]!, slot.at),
+    );
+  };
+  /** The cards of a day and its free hours, by time. */
+  const inDay = (day: Date) =>
+    [
+      ...shown
+        .filter((o) => dayOf(o.at) === dayOf(day))
+        .map((o) => ({
+          at: o.at,
+          card: (
+            <PostCard
+              key={o.key}
+              outing={o}
+              channel={byId.get(o.channelId)}
+              chosen={o === chosen}
+              now={ms}
+              posting={posting}
+              onPick={() => pick(o)}
+              phone={phone}
+            />
+          ),
+        })),
+      ...free
+        .filter((f) => dayOf(f.at) === dayOf(day))
+        .map((f) => ({
+          at: f.at,
+          card: (
+            <FreeHour
+              key={`${f.channelId}@${f.at.toISOString()}`}
+              at={f.at}
+              channel={byId.get(f.channelId)}
+              onFill={() => setFilling(f)}
+              {...(!phone && {
+                drop: {
+                  takes: isOurs,
+                  onDrop: (e: DragEvent) => {
+                    const { videoId, platforms } = dragged(e);
+                    fill(videoId, platforms, f);
+                  },
+                },
+              })}
+            />
+          ),
+        })),
+    ]
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .map(({ card }) => card);
   const planOn = (videoId: string, platforms: Platform[], day: Date) => {
     const from = all.find(
       (o) =>
@@ -958,7 +1184,7 @@ export function CalendarPage() {
     // A post that moves to another day keeps its time.
     const at = from
       ? new Date(`${dayOf(day)}T${timeOf(from.at)}`)
-      : slotOn(day, now);
+      : hourOn(videoId, day);
     planning.schedule(videoId, platforms, at, from?.at ?? null, () =>
       show(videoId, platforms[0]!, at),
     );
@@ -983,6 +1209,7 @@ export function CalendarPage() {
   const step = (weeks: number) =>
     go({ week: dayOf(addDays(monday, 7 * weeks)) });
   const loaded = calendar.data && channels.data;
+  const fillChannel = filling && byId.get(filling.channelId);
   const readyChannel = toPlan && byId.get(toPlan.channelId);
   const dueBanner = due.length > 0 && (
     <div className="cal-due" role="status">
@@ -1007,7 +1234,9 @@ export function CalendarPage() {
         actions={phone ? undefined : <ReminderSwitch />}
       >
         {!phone &&
-          "Plan your finished videos. You post them yourself; the Studio reminds you and keeps track."}
+          (posting.active
+            ? "Finished videos take the next free hour of their channel. TikTok stays with you."
+            : "Plan your finished videos. You post them yourself; the Studio reminds you and keeps track.")}
       </PageHead>
       <QueryState
         pending={!loaded}
@@ -1020,6 +1249,7 @@ export function CalendarPage() {
       />
       {loaded && (
         <>
+          <StoppedNote posting={posting} />
           {phone && dueBanner}
           <div className="toolbar">
             {!phone && (
@@ -1054,6 +1284,7 @@ export function CalendarPage() {
                 )}
               </div>
             )}
+            {!phone && (posting.active || free.length > 0) && <Legend />}
             <div className="actions">
               <select
                 className="input"
@@ -1084,29 +1315,17 @@ export function CalendarPage() {
               <PhoneReadyList
                 videos={ready}
                 channels={byId}
+                why={why}
                 onPlan={pickReady}
               />
+              {(posting.active || free.length > 0) && <Legend />}
               <PhoneDays
                 start={start}
                 today={today}
                 videos={ready}
                 onPlan={pickReady}
                 onToday={() => go({})}
-                postsOn={(day) =>
-                  shown
-                    .filter((o) => dayOf(o.at) === dayOf(day))
-                    .map((o) => (
-                      <PostCard
-                        key={o.key}
-                        outing={o}
-                        channel={byId.get(o.channelId)}
-                        chosen={o === chosen}
-                        now={ms}
-                        onPick={() => pick(o)}
-                        phone
-                      />
-                    ))
-                }
+                postsOn={inDay}
               />
               <ReminderSwitch />
               {video && chosen ? (
@@ -1116,6 +1335,7 @@ export function CalendarPage() {
                   others={its.filter((o) => o !== chosen)}
                   channel={byId.get(chosen.channelId)}
                   now={ms}
+                  posting={posting}
                   planning={planning}
                   onPick={pick}
                   onPlanned={showOnPhone}
@@ -1126,15 +1346,16 @@ export function CalendarPage() {
                   key={video}
                   title="Plan this video"
                   video={<VideoHead video={toPlan} channel={readyChannel} />}
-                  at={slotOn(
+                  at={
                     pickedDay?.videoId === video
-                      ? pickedDay.day
-                      : freeDay(mondayOf(start), all, now),
-                    now,
-                  )}
+                      ? hourOn(video, pickedDay.day)
+                      : nextOf(toPlan)[0]
+                        ? new Date(nextOf(toPlan)[0]!)
+                        : slotOn(freeDay(mondayOf(start), all, now), now)
+                  }
                   today={today}
                   now={ms}
-                  platforms={readyChannel.platforms}
+                  platforms={toPlan.platforms}
                   pending={planning.plan.isPending}
                   onClose={closePhone}
                   onPlan={(at, platforms) =>
@@ -1152,13 +1373,13 @@ export function CalendarPage() {
                 videos={ready}
                 channels={byId}
                 chosen={video}
+                why={why}
+                hasHour={(v) => nextOf(v).length > 0}
                 onPick={(v) => go({ week: dayOf(monday), video: v.videoId })}
                 onPlan={(v) =>
-                  planOn(
-                    v.videoId,
-                    byId.get(v.channelId)!.platforms,
-                    freeDay(monday, all, now),
-                  )
+                  nextOf(v).length > 0
+                    ? planNext(v)
+                    : planOn(v.videoId, v.platforms, freeDay(monday, all, now))
                 }
               />
               <div className="cal-cols">
@@ -1173,18 +1394,7 @@ export function CalendarPage() {
                           planOn(videoId, platforms, day)
                         }
                       >
-                        {shown
-                          .filter((o) => dayOf(o.at) === dayOf(day))
-                          .map((o) => (
-                            <PostCard
-                              key={o.key}
-                              outing={o}
-                              channel={byId.get(o.channelId)}
-                              chosen={o === chosen}
-                              now={ms}
-                              onPick={() => pick(o)}
-                            />
-                          ))}
+                        {inDay(day)}
                       </Day>
                     ),
                   )}
@@ -1197,6 +1407,7 @@ export function CalendarPage() {
                       others={its.filter((o) => o !== chosen)}
                       channel={byId.get(chosen.channelId)}
                       now={ms}
+                      posting={posting}
                       planning={planning}
                       onPick={pick}
                       onPlanned={show}
@@ -1206,7 +1417,14 @@ export function CalendarPage() {
                       key={toPlan.videoId}
                       video={toPlan}
                       channel={byId.get(toPlan.channelId)}
-                      slot={slotOn(freeDay(monday, all, now), now)}
+                      slot={
+                        nextOf(toPlan)[0]
+                          ? new Date(nextOf(toPlan)[0]!)
+                          : slotOn(freeDay(monday, all, now), now)
+                      }
+                      next={nextOf(toPlan)}
+                      why={why(toPlan)}
+                      now={ms}
                       planning={planning}
                       onPlanned={show}
                     />
@@ -1218,6 +1436,27 @@ export function CalendarPage() {
                 </aside>
               </div>
             </>
+          )}
+          {fillChannel && filling && (
+            <FillHour
+              at={filling.at}
+              channel={fillChannel}
+              videos={ready}
+              pending={planning.plan.isPending}
+              onClose={() => setFilling(undefined)}
+              onFill={(v) =>
+                planning.schedule(
+                  v.videoId,
+                  v.platforms,
+                  filling.at,
+                  null,
+                  () => {
+                    setFilling(undefined);
+                    if (!phone) show(v.videoId, v.platforms[0]!, filling.at);
+                  },
+                )
+              }
+            />
           )}
         </>
       )}

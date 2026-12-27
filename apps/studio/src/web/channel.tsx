@@ -44,6 +44,7 @@ import { DeleteChannel, HalfDeleted } from "./delete-channel.js";
 import { lastUsed } from "./avatar-draft.js";
 import { useAvatars } from "./avatars.js";
 import { Icon } from "./icons.js";
+import { PostingTab } from "./posting-tab.js";
 import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
 import { REFRESH_MS } from "./live.js";
@@ -272,6 +273,8 @@ function Editor({ channel }: { channel: Channel }) {
       </nav>
       {tab === "accounts" ? (
         <AccountsPanel channel={channel} locked={sample || !!archivedAt} />
+      ) : tab === "posting" ? (
+        <PostingTab channel={channel} locked={sample || !!archivedAt} />
       ) : tab === "videos" ? (
         <ChannelVideos channelId={id} archived={archivedAt !== null} />
       ) : tab === "references" ? (
@@ -354,7 +357,7 @@ function TabBody({
   channel,
   onUpload,
 }: {
-  tab: Exclude<Tab, "videos" | "references" | "accounts">;
+  tab: Exclude<Tab, "videos" | "references" | "accounts" | "posting">;
   part: PartProps;
   channel: Channel;
   onUpload: (busy: boolean) => void;

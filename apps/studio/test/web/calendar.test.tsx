@@ -176,7 +176,7 @@ test("a finished video is planned, moved and taken off", async () => {
   const c = await newChannel();
   const id = await finished(c, "Git stash");
   await render(api, "/calendar");
-  await until(() => expect(text()).toContain("Finished, not planned yet"));
+  await until(() => expect(text()).toContain("Finished, without a date"));
   expect(text()).toContain(
     "Choose a post, or drag a finished video onto a day",
   );
@@ -212,7 +212,7 @@ test("a finished video is planned, moved and taken off", async () => {
   expect(location()).toContain(`week=${dayOf(addDays(monday, 7))}`);
 
   await pressReady(() => button("Remove from the calendar"));
-  await until(() => expect(side().textContent).toContain("Not planned yet"));
+  await until(() => expect(side().textContent).toContain("Without a date"));
   expect(await posts(id)).toEqual([]);
   // The message that came last.
   await click(

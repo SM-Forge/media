@@ -19,6 +19,7 @@ import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
 import type { AssetService } from "../storage/assets.js";
 import { Accounts } from "./accounts.js";
+import { lockHours } from "./planning.js";
 import { PlatformError, type Platforms } from "./platform.js";
 import { SealError, type Vault } from "./vault.js";
 
@@ -38,7 +39,8 @@ function pending(db: Db, id: string) {
   );
 }
 
-async function editable(db: Db, id: string) {
+/** Locks a channel whose posting may change. */
+export async function editable(db: Db, id: string) {
   const [c] = await db
     .select()
     .from(channel)
@@ -330,6 +332,8 @@ export class Connections {
   ) {
     await this.db.transaction(async (tx) => {
       await editable(tx, id);
+      // No video takes an hour with this account meanwhile.
+      await lockHours(tx, id);
       const p = input.platform;
       const where = and(pending(tx, id), eq(post.platform, p));
       const rows = await tx

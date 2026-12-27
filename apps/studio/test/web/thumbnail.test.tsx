@@ -975,15 +975,20 @@ describe("the chosen one elsewhere", () => {
       plannedAt: soon,
       postedAt: null,
       link: null,
+      state: "hand",
+      approvedAt: null,
+      obstacle: null,
     };
+    const waits = { ...entry, reason: "no_account", platforms: ["instagram"] };
     calendar = {
+      free: [],
       posts: [
         { ...post, thumbnailAssetId: id(22) },
         { ...post, videoId: id(3), title: "Without" },
       ],
       ready: [
-        { ...entry, videoId: id(4), thumbnailAssetId: id(23) },
-        { ...entry, videoId: id(5), title: "Without" },
+        { ...waits, videoId: id(4), thumbnailAssetId: id(23) },
+        { ...waits, videoId: id(5), title: "Without" },
       ],
     } as unknown as Calendar;
     for (const on of [false, true]) {
