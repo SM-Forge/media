@@ -37,7 +37,8 @@ export async function oldChannels(
   );
   const there = new Set(columns.map((c) => c.column_name));
   const missing = Object.keys(ADDED).filter((name) => !there.has(name));
-  const alter = (change: (name: string) => string) =>
+  const alter = async (change: (name: string) => string) =>
+    missing.length > 0 &&
     db.execute(
       sql.raw(`alter table channel ${missing.map(change).join(", ")}`),
     );

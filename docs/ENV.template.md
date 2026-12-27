@@ -4,22 +4,24 @@ Values never go here, nor anywhere else in Git. Secrets live in the Infisical pr
 
 ## `/media-studio` (the Studio)
 
-| Key                    | What it is                                                                                                                               | Where it comes from                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `R2_ENDPOINT`          | S3 API endpoint of the account, without the bucket: `https://<account-id>.r2.cloudflarestorage.com`                                      | R2 → the API token page                                      |
-| `R2_BUCKET`            | `media-dev` (`dev`), then `media-staging` and `media-prod`                                                                               | The bucket name; not secret, kept here with the others       |
-| `R2_ACCESS_KEY_ID`     | Access key of a token limited to that bucket, Object Read & Write                                                                        | R2 → Manage R2 API Tokens                                    |
-| `R2_SECRET_ACCESS_KEY` | Its secret                                                                                                                               | Same page, shown once                                        |
-| `WORKER_TOKEN`         | Bearer token the worker presents to the Studio (TRD §4.2)                                                                                | `openssl rand -hex 32`, never displayed                      |
-| `TELEGRAM_BOT_TOKEN`   | The notification bot (FR-NT-1); optional, notifications are off without it                                                               | @BotFather `/newbot`                                         |
-| `TELEGRAM_CHAT_ID`     | The owner's chat with the bot (a number); set together with the token                                                                    | The bot's `getUpdates`, once                                 |
-| `STUDIO_PHONE_ADDRESS` | Optional, `dev` only: this computer's address in the private network, for `compose.phone.yaml`. Never `0.0.0.0`: the Studio has no login | `netbird status --ipv4`                                      |
-| `STUDIO_PUBLIC_URL`    | Optional: the address in Telegram's links; default `http://localhost:8080`. Not secret, but no address goes in this repo                 | `http://<name of this computer in the private network>:8080` |
+| Key                    | What it is                                                                                                                                                                            | Where it comes from                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `R2_ENDPOINT`          | S3 API endpoint of the account, without the bucket: `https://<account-id>.r2.cloudflarestorage.com`                                                                                   | R2 → the API token page                                      |
+| `R2_BUCKET`            | `media-dev` (`dev`), then `media-staging` and `media-prod`                                                                                                                            | The bucket name; not secret, kept here with the others       |
+| `R2_ACCESS_KEY_ID`     | Access key of a token limited to that bucket, Object Read & Write                                                                                                                     | R2 → Manage R2 API Tokens                                    |
+| `R2_SECRET_ACCESS_KEY` | Its secret                                                                                                                                                                            | Same page, shown once                                        |
+| `WORKER_TOKEN`         | Bearer token the worker presents to the Studio (TRD §4.2)                                                                                                                             | `openssl rand -hex 32`, never displayed                      |
+| `TELEGRAM_BOT_TOKEN`   | The notification bot (FR-NT-1); optional, notifications are off without it                                                                                                            | @BotFather `/newbot`                                         |
+| `TELEGRAM_CHAT_ID`     | The owner's chat with the bot (a number); set together with the token                                                                                                                 | The bot's `getUpdates`, once                                 |
+| `POSTING_TOKEN_KEY`    | Encrypts the access to the connected accounts (FR-PO-2): `1:` and 32 bytes in base64. Optional: without it no account can be connected. Keep a copy: it is not in the database backup | `openssl rand -base64 32`, never displayed                   |
+| `STUDIO_PHONE_ADDRESS` | Optional, `dev` only: this computer's address in the private network, for `compose.phone.yaml`. Never `0.0.0.0`: the Studio has no login                                              | `netbird status --ipv4`                                      |
+| `STUDIO_PUBLIC_URL`    | Optional: the address in Telegram's links; default `http://localhost:8080`. Not secret, but no address goes in this repo                                                              | `http://<name of this computer in the private network>:8080` |
 
 Not in Infisical:
 
 - `DATABASE_URL` is the local Compose default; at the production stage the platform provides it.
 - `R2_PUBLIC_ENDPOINT` exists only for MinIO in Compose.
+- `POSTING_PLATFORMS=simulated` is for development and tests only (FR-PO-8).
 
 ## The worker's secrets (`dev` only)
 

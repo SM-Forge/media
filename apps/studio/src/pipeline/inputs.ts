@@ -4,6 +4,7 @@ import {
   narration,
   narrationBeats,
   paceFromStyle,
+  PackPlatform,
   safeZoneFor,
   scriptLines,
   speakingOf,
@@ -253,7 +254,9 @@ export function publishPackInput({
     language: channel.language,
     title: video.title,
     script,
-    platforms: channel.platforms,
+    platforms: PackPlatform.options.filter((p) =>
+      channel.platforms.includes(p),
+    ),
     ctaKeyword: asksForKeyword(script, channel.ctaKeyword)
       ? channel.ctaKeyword
       : null,
