@@ -1,5 +1,5 @@
 import { cueTime } from "@media/scenes";
-import { isBreath, SoundLevel, type Storyboard } from "@media/schema";
+import { SoundLevel, type Storyboard } from "@media/schema";
 import { z } from "zod";
 import { codeOf } from "../prompts/sounds.js";
 import type { BreathWindow } from "./closing.js";
