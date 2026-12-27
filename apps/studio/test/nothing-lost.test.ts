@@ -34,6 +34,7 @@ import { JobService, type Standstill } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";
 import { PipelineService } from "../src/pipeline/service.js";
 import { keepSounds } from "../src/pipeline/sounds.js";
+import { TrySoon } from "../src/pipeline/soon.js";
 import { StandstillLog } from "../src/pipeline/standstill.js";
 import type { Tx } from "../src/pipeline/steps.js";
 import type { AssetService } from "../src/storage/assets.js";
@@ -618,6 +619,70 @@ describe("a next step that cannot be built", () => {
       { videoId, started: ["script"], done: false },
     ]);
     expect((await claim()).kind).toBe("script");
+  });
+
+  test("a next step that did not start is tried again within seconds", async () => {
+    await db().update(settings).set({ globalAuto: true });
+    const videoId = await create();
+    const other = await create();
+    const said: unknown[] = [];
+    const soon = new TrySoon(
+      (id) => studio.pipeline.repair(id),
+      (found) => said.push(found),
+      [10, 10],
+    );
+    studio.jobs.onStandstill((found) => soon.video(found.videoId));
+    const send = studio.queue.send;
+    let refused = 0;
+    Object.assign(studio.queue, {
+      send: async (...args: Parameters<typeof send>) => {
+        refused += 1;
+        if (refused <= 2)
+          throw Object.assign(new Error("away"), { code: "57014" });
+        return send.apply(studio.queue, args);
+      },
+    });
+    const job = await claim();
+    expect(await complete(job)).toMatchObject({ stepStatus: "approved" });
+    await expect
+      .poll(() => said, { timeout: 5_000 })
+      .toEqual([
+        { videoId, problem: "57014" },
+        { videoId, started: ["script"], done: false },
+      ]);
+    expect((await at(videoId, "script")).status).toBe("running");
+    expect((await at(other, "research")).status).toBe("running");
+    await soon.stop();
+  });
+
+  test("a start that keeps failing is left to the repair pass, and a stop ends the attempts", async () => {
+    const said: string[] = [];
+    const still = { videoId: "a", problem: "57014" };
+    let away = true;
+    let tries = 0;
+    const repair = async () => {
+      tries += 1;
+      if (away) throw new Error("away");
+      return [still];
+    };
+    const soon = new TrySoon(repair, (f) => said.push(f.videoId), [1, 1, 1]);
+    soon.video("a");
+    soon.video("a");
+    await expect.poll(() => tries).toBe(3);
+    expect(said).toEqual([]);
+    // It stood still again later: a new round, which now has a reason to say.
+    away = false;
+    await expect
+      .poll(() => {
+        soon.video("a");
+        return said.length;
+      })
+      .toBeGreaterThanOrEqual(3);
+    await soon.stop();
+    const before = tries;
+    soon.video("a");
+    await new Promise((done) => setTimeout(done, 30));
+    expect(tries).toBe(before);
   });
 
   test("a final is kept while another video adds the same new sound", async () => {

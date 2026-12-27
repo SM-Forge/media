@@ -29,8 +29,13 @@ export class StandstillLog {
     );
     for (const videoId of this.said.keys())
       if (!still.has(videoId)) this.said.delete(videoId);
-    for (const found of repairs)
-      if ("problem" in found) this.stands(found);
-      else this.warn({ ...found }, "video repaired");
+    for (const found of repairs) this.tried(found);
+  }
+
+  /** What one attempt did for one video. */
+  tried(found: Repair): void {
+    if ("problem" in found) return this.stands(found);
+    this.said.delete(found.videoId);
+    this.warn({ ...found }, "video repaired");
   }
 }

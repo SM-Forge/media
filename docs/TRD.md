@@ -756,8 +756,9 @@ Every scene exports:
 - A next step that cannot be built from the approved ones (an older format)
   refuses the owner's approval, and names the step to make again. A worker's
   result stays approved whatever goes wrong with the start of the next step: only
-  that start is undone (a savepoint), and the repair pass tries it again. The log
-  says the reason once, not at every pass.
+  that start is undone (a savepoint). It is tried again after 2, 10 and 30
+  seconds (`pipeline/soon.ts`), then left to the repair pass. The log says the
+  reason once, not at every pass.
 - **A video at a set hour** (V12-65, PRD FR-PL-12, `pipeline/starts.ts`) waits
   while it has a `start_at` and no `started_at`: `advance` starts nothing for it,
   so no pass takes it for one that stands still. The hour is only in this row.

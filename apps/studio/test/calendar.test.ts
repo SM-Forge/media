@@ -199,6 +199,34 @@ describe("the plan (FR-CA-1)", () => {
   });
 });
 
+describe("an archived channel", () => {
+  test("shows only what is out, plans nothing new, and gets its plan back when restored", async () => {
+    const id = await finished("Git stash");
+    const evening = at(3 * 60 * MINUTE);
+    await plan(id, ["instagram", "tiktok"], evening);
+    await mark(id, "tiktok", { posted: true });
+    const shown = async (videoId?: string) =>
+      (await calendar(undefined, undefined, videoId)).posts.map(
+        (p) => p.platform,
+      );
+    const archive = (archivedAt: Date | null) =>
+      db().update(channel).set({ archivedAt }).where(eq(channel.id, channelId));
+    await archive(new Date());
+    expect(await shown()).toEqual(["tiktok"]);
+    // Asked for by its own link, a video shows all of it.
+    expect(await shown(id)).toEqual(["instagram", "tiktok"]);
+    expect(await plan(id, ["instagram"], at(DAY))).toMatchObject({
+      status: 409,
+      body: { error: "the channel is archived: restore it first" },
+    });
+    await archive(null);
+    expect(await shown()).toEqual(["instagram", "tiktok"]);
+    // What is planned can be taken off all the same.
+    await archive(new Date());
+    expect((await plan(id, ["instagram"], null)).status).toBe(200);
+  });
+});
+
 describe("what was posted (FR-CA-3)", () => {
   test("a post is marked as published, with an optional link, and back", async () => {
     const id = await finished("Git stash");
@@ -355,6 +383,52 @@ describe("the reminder (FR-CA-2)", () => {
     expect(second.sent).toEqual([
       `📅 Time to post: “Git stash” on Instagram, TikTok\n${STUDIO}/calendar?video=${id}`,
     ]);
+  });
+
+  // Who plans holds the video and wants its posts; the news held the posts and
+  // wanted the video, so each waited for the other.
+  test("a post is due while the owner changes the plan of its video", async () => {
+    const id = await finished("Git stash");
+    await plan(id, ["instagram"], at(MINUTE));
+    await comes(id);
+    const { run, sent } = studio();
+    let news: Promise<number> | undefined;
+    await db().transaction(async (owner) => {
+      await owner.select().from(video).where(eq(video.id, id)).for("update");
+      news = run();
+      news.catch(() => {});
+      await vi.waitUntil(
+        async () => {
+          const { rows } = await db().execute(
+            sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          return rows.length > 0;
+        },
+        { timeout: 5_000, interval: 20 },
+      );
+      await owner
+        .update(post)
+        .set({ plannedAt: new Date(Date.now() + DAY) })
+        .where(eq(post.videoId, id));
+    });
+    // It was moved to tomorrow meanwhile: nothing is due.
+    expect(await news).toBe(0);
+    expect(sent).toEqual([]);
+    expect((await centre()).unread).toBe(0);
+  });
+
+  test("an archived channel reminds of nothing; restored, its due post is said", async () => {
+    const id = await finished("Git stash");
+    await plan(id, ["instagram"], at(MINUTE));
+    await comes(id);
+    const archive = (archivedAt: Date | null) =>
+      db().update(channel).set({ archivedAt }).where(eq(channel.id, channelId));
+    await archive(new Date());
+    expect(await studio().run()).toBe(0);
+    expect((await centre()).unread).toBe(0);
+    await archive(null);
+    expect(await studio().run()).toBe(1);
+    expect((await centre()).unread).toBe(1);
   });
 
   test("a message Telegram did not take is tried again, for a day", async () => {

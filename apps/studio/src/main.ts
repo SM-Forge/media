@@ -16,6 +16,7 @@ import {
 } from "./notify/notifications.js";
 import { PipelineService } from "./pipeline/service.js";
 import { StartService } from "./pipeline/starts.js";
+import { TrySoon } from "./pipeline/soon.js";
 import { StandstillLog } from "./pipeline/standstill.js";
 import { AssetService } from "./storage/assets.js";
 import { checkStorage } from "./storage/check.js";
@@ -175,7 +176,16 @@ if (process.argv[2] === "storage-setup") {
   const pipeline =
     database && jobs ? new PipelineService(database.db, jobs) : undefined;
   const standstills = new StandstillLog(log.warn);
-  jobs?.onStandstill((found) => standstills.stands(found));
+  const soon =
+    pipeline &&
+    new TrySoon(
+      (videoId) => pipeline.repair(videoId),
+      (found) => standstills.tried(found),
+    );
+  jobs?.onStandstill((found) => {
+    standstills.stands(found);
+    soon?.video(found.videoId);
+  });
   await jobs?.start();
   if (queue && pipeline) {
     const starts = new StartService(database!.db, pipeline);
@@ -267,6 +277,7 @@ if (process.argv[2] === "storage-setup") {
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {
       void app.close().then(async () => {
+        await soon?.stop();
         await queue?.stop();
         await notifications.drain();
         store?.destroy();
