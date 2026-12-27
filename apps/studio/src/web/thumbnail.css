@@ -1,0 +1,464 @@
+/* The thumbnail step (V12-101): thumbnail.tsx, thumbnail-parts.tsx, and the
+   chosen image in the publish pack and the calendar. On a phone, also
+   phone/thumbnail.css. */
+.thumb-stage > * {
+  max-width: 1080px;
+}
+.thumb-stage > .making {
+  max-width: none;
+}
+
+/* ── What to know first ── */
+.thumb-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+.thumb-note > .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--fg-3);
+}
+.thumb-note > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.thumb-note b {
+  font-weight: 600;
+}
+.thumb-note span {
+  color: var(--fg-2);
+}
+.thumb-note .btn {
+  flex: none;
+  align-self: center;
+}
+.thumb-note.good {
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+}
+.thumb-note.good > .icon {
+  color: var(--green);
+}
+.thumb-note.bad {
+  border-color: color-mix(in srgb, var(--orange) 45%, transparent);
+}
+.thumb-note.bad > .icon {
+  color: var(--orange);
+}
+.thumb-note.auto > .icon {
+  color: var(--accent-text);
+}
+.thumb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 18px;
+}
+.thumb-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-2);
+}
+
+/* ── The options, large ── */
+.thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background: var(--bg-3);
+  color: var(--fg-3);
+  text-align: center;
+  container-type: inline-size;
+}
+.thumb > img,
+.thumb-live,
+.thumb-live > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumb-live > img {
+  filter: blur(6cqw) brightness(0.45);
+}
+.thumb-live > span {
+  position: absolute;
+  inset: 21.875% 6%;
+  display: grid;
+  align-content: center;
+  gap: 5cqw;
+  color: #fff;
+  font-size: 15cqw;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.thumb-live b {
+  font-weight: 800;
+}
+.thumb-frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.thumb-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.thumb-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--bg-1);
+  cursor: pointer;
+}
+.thumb-option:hover {
+  border-color: var(--line-3);
+}
+.thumb-option:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+/* The radio button itself is hidden: its card shows the focus. */
+:is(.thumb-option, .thumb-cell):has(:focus-visible) {
+  outline: 2px solid var(--fg);
+  outline-offset: 4px;
+}
+.thumb-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-weight: 600;
+}
+.thumb-name b {
+  flex: 1 1 50%;
+  font-weight: 600;
+}
+.thumb-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--line-3);
+  border-radius: 50%;
+  color: transparent;
+}
+:checked ~ .thumb-name .thumb-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.thumb-tag {
+  flex: none;
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.thumb-why {
+  display: grid;
+  gap: 8px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.thumb-why small {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+
+/* ── What the platforms cut: --feed and --profile come from the component ── */
+.thumb-cuts,
+.thumb-cuts i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.thumb-cuts i:nth-child(1) {
+  bottom: auto;
+  height: var(--feed);
+  background: rgb(0 0 0 / 0.66);
+}
+.thumb-cuts i:nth-child(2) {
+  top: auto;
+  height: var(--feed);
+  background: rgb(0 0 0 / 0.66);
+}
+/* On a picture, not on the page: the same in both themes. */
+.thumb-cuts i:nth-child(3) {
+  inset: var(--profile) 0;
+  border: 1.5px dashed #ffe14a;
+}
+.thumb-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+.thumb-key li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.thumb-key i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-3);
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.66);
+}
+.thumb-key .dashed {
+  border: 1.5px dashed #d8a800;
+  background: none;
+}
+
+/* ── A phone's grid, about its real size ── */
+.thumb-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px;
+}
+.thumb-phone {
+  flex: none;
+  width: 366px;
+  max-width: 100%;
+  padding-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 22px;
+  background: var(--bg-1);
+}
+.thumb-phone header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 12px;
+}
+.thumb-phone header i {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.thumb-phone header span {
+  display: grid;
+  min-width: 0;
+}
+.thumb-phone small {
+  color: var(--fg-3);
+}
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+.thumb-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: var(--bg-3);
+  aspect-ratio: 3 / 4;
+}
+.feed .thumb-cell {
+  aspect-ratio: 1;
+}
+.youtube .thumb-cell {
+  aspect-ratio: 9 / 16;
+}
+.thumb-cell > :is(.thumb, .poster) {
+  flex: none;
+  width: 100%;
+  border-radius: 0;
+}
+span.thumb-cell > * {
+  opacity: 0.5;
+}
+label.thumb-cell {
+  cursor: pointer;
+}
+label.thumb-cell:has(:checked) {
+  z-index: 1;
+  overflow: visible;
+  outline: 3px solid var(--accent);
+  clip-path: inset(-3px);
+}
+label.thumb-cell:has(:focus-visible) {
+  outline: 3px solid var(--fg);
+}
+.thumb-number {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.thumb-about {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.thumb-about h3 {
+  margin-top: 0;
+}
+.thumb-about p {
+  color: var(--fg-2);
+}
+
+/* ── The words ── */
+.thumb-words {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--bg-1);
+}
+.thumb-words header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-height: 28px;
+  margin-bottom: 10px;
+}
+.thumb-words h3 {
+  margin: 0;
+}
+.thumb-words > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.thumb-words .field {
+  flex: 1 1 220px;
+}
+.thumb-words textarea {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  resize: none;
+}
+.thumb-words .hint {
+  margin: 10px 0 0;
+}
+.thumb-words .warn {
+  color: var(--orange);
+}
+.thumb-again .segmented {
+  justify-self: start;
+}
+
+/* ── Being drawn, and failed ── */
+.thumb-drawing {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 150px));
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  margin: 20px 0 14px;
+}
+.thumb-drawing .thumb {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+}
+.thumb-drawing .now {
+  animation: pulse 1.4s infinite;
+}
+.thumb-failed details {
+  max-width: 100%;
+  margin-top: 14px;
+  color: var(--fg-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumb-drawing .now {
+    animation: none;
+  }
+}
+
+/* ── The chosen one elsewhere ── */
+.pack.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pack.alone .sub:first-child > h3 {
+  margin-top: 0;
+}
+.pack-thumbnail .card-body {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 18px;
+}
+.pack-thumbnail img {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pack-thumbnail .card-body > div {
+  grid-column: 2;
+}
+.pack-thumbnail dl {
+  margin: 0 0 14px;
+}
+.pack-thumbnail dl > div {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pack-thumbnail dt {
+  flex: none;
+  width: 118px;
+  font-weight: 550;
+}
+.pack-thumbnail dd {
+  margin: 0;
+  color: var(--fg-2);
+}
+.pack-thumbnail .card-body .actions {
+  flex-wrap: wrap;
+}
+.post-card > img {
+  width: 100%;
+  border-radius: 5px;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+}

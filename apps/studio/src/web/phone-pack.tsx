@@ -3,12 +3,15 @@ import {
   postTexts,
   type Platform,
   type PublishPackOutput,
+  type VideoDetail,
 } from "@media/schema";
 import type { MouseEvent, ReactNode } from "react";
 import { Problems } from "./channel-form.js";
 import { useCopy } from "./copy.js";
 import { Icon, type IconName } from "./icons.js";
+import { PackThumbnail } from "./pack-thumbnail.js";
 import { PackGone, type usePackUrls } from "./publish-pack.js";
+import { chosenOf } from "./thumbnail-video.js";
 
 // The publish pack on a phone (PRD FR-UI-12): the files, then a card per
 // platform with its texts. How it looks: phone/pack-storyboard.css.
@@ -23,12 +26,17 @@ const PLATFORM_ICONS: Record<Platform, IconName> = {
 /** Links live 15 min (TRD §9). */
 const TOO_OLD_MS = 13 * 60_000;
 
+type Files = Urls["data"];
+type FileName = "mp4" | "coverFile" | "png" | "zip";
+const fileOf = (files: Files, file: FileName) =>
+  file === "png" ? files?.thumbnail?.png : files?.[file];
+
 /**
  * The link says "save me under this name", so the Studio stays where it is. A
  * phone that slept still has its old links, and the storage's error page would
  * open in place of the Studio: then a new one is asked for first.
  */
-function Download({
+export function Download({
   urls,
   file,
   className = "btn",
@@ -36,18 +44,18 @@ function Download({
   children,
 }: {
   urls: Urls;
-  file: "mp4" | "coverFile" | "zip";
+  file: FileName;
   className?: string;
   icon?: IconName;
   children: ReactNode;
 }) {
-  const href = urls.data?.[file];
+  const href = fileOf(urls.data, file);
   if (!href) return null;
   const fresh = (e: MouseEvent) => {
     if (Date.now() - urls.updatedAt < TOO_OLD_MS) return;
     e.preventDefault();
     void urls.refetch().then(({ data, isSuccess }) => {
-      const url = data?.[file];
+      const url = fileOf(data, file);
       if (isSuccess && url) window.location.assign(url);
     });
   };
@@ -100,13 +108,16 @@ function PlatformText({
 }
 
 export function PhonePack({
+  video,
   pack,
   urls,
 }: {
+  video: VideoDetail;
   pack: PublishPackOutput;
   urls: Urls;
 }) {
   const texts = postTexts(pack.posts, pack.hashtags);
+  const chosen = chosenOf(video) !== undefined;
   const platforms = [...new Set(texts.map((t) => t.platform))];
   return (
     <div className="phone-pack">
@@ -117,8 +128,11 @@ export function PhonePack({
           cover and the pack here.
         </p>
       ) : (
-        <section className="pack-files" aria-label="The files">
-          {urls.data?.cover !== null && (
+        <section
+          className={chosen ? "pack-files alone" : "pack-files"}
+          aria-label="The files"
+        >
+          {!chosen && urls.data?.cover !== null && (
             <div className="pack-cover">
               {urls.data && <img src={urls.data.cover} alt="Cover" />}
             </div>
@@ -127,9 +141,11 @@ export function PhonePack({
             <Download urls={urls} file="mp4" className="btn primary">
               Download the film
             </Download>
-            <Download urls={urls} file="coverFile">
-              Download the cover
-            </Download>
+            {!chosen && (
+              <Download urls={urls} file="coverFile">
+                Download the cover
+              </Download>
+            )}
             <PackGone urls={urls.data} />
             {urls.data?.mp4 !== null && (
               <p className="muted">
@@ -139,6 +155,7 @@ export function PhonePack({
           </div>
         </section>
       )}
+      {chosen && <PackThumbnail video={video} pack={pack} urls={urls} />}
       {platforms.map((platform) => (
         <section key={platform} className="card pack-platform">
           <div className="card-head">
@@ -174,8 +191,8 @@ export function PhonePack({
       </Download>
       {urls.data?.zip && (
         <p className="muted">
-          The pack is a zip with the cover, the texts and the hashtags; the film
-          is on its own.
+          The pack is a zip with the {chosen ? "thumbnail" : "cover"}, the texts
+          and the hashtags; the film is on its own.
         </p>
       )}
     </div>
