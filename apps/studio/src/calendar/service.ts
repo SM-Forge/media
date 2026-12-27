@@ -530,8 +530,9 @@ export class CalendarService {
   /** Answers with those a platform must give back first: they are stopped. */
   private async takeOff(tx: Tx, v: Opened): Promise<Platform[]> {
     const its = v.platforms.flatMap((p) => v.planned.get(p) ?? []);
-    this.known(its);
     const there = its.filter((p) => p.remote || p.doing);
+    // Stopped first, whatever is open about it: only what left no trace waits for an answer.
+    this.known(its.filter((p) => !there.includes(p)));
     await this.remove(
       tx,
       v,

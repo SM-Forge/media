@@ -1,0 +1,357 @@
+import type { PostingPlatform } from "@media/schema";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { ConflictError } from "../../src/errors.js";
+import type { SimulatedPlatform } from "../../src/posting/simulated.js";
+import {
+  AT,
+  HOUR,
+  Killed,
+  MINUTE,
+  postingWorld,
+  RUNS,
+  type PostingWorld,
+} from "./posting-world.js";
+
+// PRD FR-PO-6, FR-PO-7: never twice, never lost, and never after a Stop. The
+// points where something goes wrong are not picked by hand: a clean story is
+// played once, and then again with a fault at each call and at each write.
+
+let world: PostingWorld;
+beforeAll(async () => {
+  world = await postingWorld();
+}, 60_000);
+afterAll(async () => {
+  await world?.drop();
+});
+
+type Studio = ReturnType<PostingWorld["studio"]>;
+type Meddle = (s: Studio, part: SimulatedPlatform) => Promise<unknown>;
+
+interface Fault {
+  /** At this call, counted over the whole story, before it arrives or before it answers. */
+  call?: number;
+  when?: "before" | "after";
+  /** Before this write or read of the Studio: the process ends there. */
+  kill?: number;
+  /** Before this run: between two calls. */
+  run?: number;
+  do?: Meddle;
+}
+
+/** The whole story of one post, from 40 minutes before its hour to hours after. */
+async function play(platform: PostingPlatform, fault: Fault = {}) {
+  await world.begin([platform]);
+  const part = world.platforms.parts[platform];
+  let calls = 0;
+  let steps = 0;
+  let studio!: Studio;
+  /** A new process: it knows nothing but what is stored. */
+  const start = () => {
+    let dead = false;
+    studio = world.studio(() => {
+      if (!dead && steps++ === fault.kill) dead = true;
+      return !dead;
+    });
+  };
+  start();
+  const states = new Set<string>();
+  const changes: number[] = [];
+  const counted = { mostOnline: 0 };
+  part.on = async (_, when) => {
+    if (when === "before") calls += 1;
+    if (calls - 1 === fault.call && when === fault.when)
+      await fault.do?.(studio, part);
+  };
+  for (const [i, minutes] of RUNS.entries()) {
+    vi.setSystemTime(Math.max(Date.now(), AT + minutes * MINUTE));
+    if (i === fault.run) await fault.do?.(studio, part);
+    try {
+      await studio.sending.run();
+      await world.work(studio.sending);
+    } catch (error) {
+      if (!(error instanceof Killed)) throw error;
+      start();
+    }
+    counted.mostOnline = Math.max(counted.mostOnline, part.online);
+    const row = await world.row(platform);
+    const state = [row?.state, row?.remote, row?.doing].join();
+    if (!states.has(state)) changes.push(i, i + 1);
+    states.add(state);
+  }
+  return {
+    part,
+    calls,
+    steps,
+    row: await world.row(platform),
+    changes: [...new Set(changes)].filter((i) => i < RUNS.length),
+    ...counted,
+  };
+}
+type Played = Awaited<ReturnType<typeof play>>;
+
+/** Out exactly once, and the Studio knows it. */
+function outOnce({ part, row, mostOnline }: Played, text = "First text") {
+  expect(mostOnline).toBe(1);
+  expect(part.online).toBe(1);
+  expect(row).toMatchObject({ state: "handed", remote: "online", doing: null });
+  expect(row!.postedAt).not.toBeNull();
+  expect(JSON.stringify(part.posts[0]!.texts)).toContain(text);
+}
+/** Not out, and the owner was told and decides. Or out, once. */
+async function neverLost(played: Played) {
+  if (played.part.online === 1 && played.row?.postedAt) return outOnce(played);
+  expect(played.mostOnline).toBeLessThanOrEqual(1);
+  expect(["ask", "failed"]).toContain(played.row?.state);
+  expect(await world.events()).toContain(
+    played.row?.state === "ask" ? "post_asked" : "post_failed",
+  );
+}
+const lost = () => {
+  throw new Error("socket hang up");
+};
+const sleep = (ms: number) => () => {
+  vi.setSystemTime(Date.now() + ms);
+  return Promise.resolve();
+};
+
+const WHEN = ["before", "after"] as const;
+
+/** The points of a clean story of this platform. */
+function story(platform: PostingPlatform) {
+  let clean!: Played;
+  /** Every point of a clean story: each call from both sides. */
+  const atCalls = function* () {
+    for (let call = 0; call < clean.calls; call += 1)
+      for (const when of WHEN) yield { call, when };
+  };
+  /** Around each change of its state, between two runs. */
+  const atRuns = function* () {
+    for (const run of clean.changes) yield { run };
+  };
+  beforeAll(async () => {
+    clean = await play(platform);
+  });
+
+  return { clean: () => clean, atCalls, atRuns };
+}
+
+/** The machine and the network go wrong. */
+export const itsFaults = (platform: PostingPlatform) =>
+  describe(platform, () => {
+    const { clean: played, atCalls } = story(platform);
+    test("a clean story", () => {
+      outOnce(played());
+      expect(played().part.posts[0]!.since).toBe(AT);
+      // Else the points below would not be all of them.
+      expect(played().calls).toBeGreaterThanOrEqual(4);
+      expect(played().changes.length).toBeGreaterThanOrEqual(4);
+    });
+
+    test("no answer, at each call", { timeout: 120_000 }, async () => {
+      for (const point of atCalls()) {
+        outOnce(
+          await play(platform, {
+            ...point,
+            do: () => Promise.resolve(lost()),
+          }),
+        );
+      }
+    });
+
+    test(
+      "the process ends before each write",
+      { timeout: 300_000 },
+      async () => {
+        // From the first run on; one more than there are proves the end.
+        for (let kill = 0; kill < played().steps; kill += 1)
+          outOnce(await play(platform, { kill }));
+      },
+    );
+
+    test("the Mac sleeps at each call", { timeout: 300_000 }, async () => {
+      for (const point of atCalls())
+        for (const ms of [5 * MINUTE, HOUR, 6 * HOUR])
+          await neverLost(await play(platform, { ...point, do: sleep(ms) }));
+    });
+
+    test("two runs at once, at each call", { timeout: 120_000 }, async () => {
+      for (const point of atCalls())
+        outOnce(
+          await play(platform, {
+            ...point,
+            do: async () => {
+              const other = world.studio();
+              await Promise.all([other.sending.run(), other.sending.run()]);
+            },
+          }),
+        );
+    });
+
+    test(
+      "a run that slept while another one took over",
+      { timeout: 120_000 },
+      async () => {
+        for (const point of atCalls())
+          await neverLost(
+            await play(platform, {
+              ...point,
+              do: async () => {
+                vi.setSystemTime(Date.now() + 3 * MINUTE);
+                await world.studio().sending.run();
+                vi.setSystemTime(Date.now() + 3 * MINUTE);
+                await world.studio().sending.run();
+              },
+            }),
+          );
+      },
+    );
+  });
+
+/** The owner changes something. */
+export const itsOwner = (platform: PostingPlatform) =>
+  describe(platform, () => {
+    const { atCalls, atRuns } = story(platform);
+    /** What the owner does, at each call and between the runs; with a lost answer, too. */
+    async function meddled(
+      change: Meddle,
+      check: (
+        played: Played,
+        at: number,
+        refused: boolean,
+      ) => void | Promise<void>,
+      losing = true,
+    ) {
+      for (const loses of losing ? [false, true] : [false])
+        for (const point of [...atCalls(), ...(loses ? [] : atRuns())]) {
+          let at = 0;
+          let refused = false;
+          const played = await play(platform, {
+            ...point,
+            do: async (s, part) => {
+              at = Date.now();
+              await change(s, part).catch((error: unknown) => {
+                // It may say no.
+                if (!(error instanceof ConflictError)) throw error;
+                refused = true;
+              });
+              if (loses) lost();
+            },
+          });
+          expect(played.mostOnline).toBeLessThanOrEqual(1);
+          await (async () => check(played, at, refused))().catch(
+            (e: unknown) => {
+              throw new Error(`at ${JSON.stringify(point)}, lost: ${loses}`, {
+                cause: e,
+              });
+            },
+          );
+        }
+    }
+    /** Online only if it was so when the owner said no, or in that same call. And then they know. */
+    async function notAfter({ part, row }: Played, at: number) {
+      for (const p of part.posts) expect(p.since).toBeLessThanOrEqual(at);
+      if (part.online === 0) return expect(row?.postedAt ?? null).toBeNull();
+      expect(row!.postedAt).not.toBeNull();
+      expect(await world.events()).toContain("post_published");
+    }
+
+    test("Stop everything", { timeout: 300_000 }, () =>
+      meddled((s) => s.posting.stop(true), notAfter),
+    );
+    test("this one is stopped", { timeout: 300_000 }, () =>
+      meddled(
+        (s) =>
+          s.calendar.act(world.videoId, {
+            action: "stop",
+            platforms: [platform],
+          }),
+        notAfter,
+      ),
+    );
+    test("the channel is paused", { timeout: 300_000 }, () =>
+      meddled(
+        (s) => s.posting.change(world.channelId, { paused: true }),
+        notAfter,
+      ),
+    );
+    test("it is taken off the calendar", { timeout: 300_000 }, () =>
+      meddled(
+        (s) =>
+          s.calendar.plan(world.videoId, {
+            platforms: [platform],
+            plannedAt: null,
+          }),
+        notAfter,
+      ),
+    );
+    test("the rule is now: wait for my yes", { timeout: 300_000 }, () =>
+      meddled(
+        (s) =>
+          s.posting.change(world.channelId, {
+            hours: [],
+            timeZone: "Europe/Paris",
+            before: "yes",
+            noticeHours: 4,
+            lateHours: 3,
+          }),
+        notAfter,
+      ),
+    );
+    test("the owner posted it themselves", { timeout: 300_000 }, () =>
+      meddled(
+        (s) => s.calendar.update(world.videoId, platform, { posted: true }),
+        ({ part, row }, at) => {
+          for (const p of part.posts) expect(p.since).toBeLessThanOrEqual(at);
+          expect(row!.postedAt).not.toBeNull();
+        },
+      ),
+    );
+
+    test("it moves two hours on", { timeout: 300_000 }, () =>
+      meddled(
+        (s) =>
+          s.calendar.plan(world.videoId, {
+            platforms: [platform],
+            plannedAt: new Date(AT + 2 * HOUR).toISOString(),
+          }),
+        (played, at, refused) => {
+          outOnce(played);
+          const { since } = played.part.posts[0]!;
+          // While it is being published it cannot move, and the owner is told.
+          expect(refused || since <= at || since >= AT + 2 * HOUR).toBe(true);
+        },
+      ),
+    );
+    test("its texts change", { timeout: 300_000 }, () =>
+      meddled(
+        async (s) => {
+          await world.rewrite("Second text");
+          await s.sending.settle({ videoId: world.videoId });
+        },
+        (played, at) =>
+          outOnce(
+            played,
+            played.part.posts[0]!.since <= at ? "" : "Second text",
+          ),
+      ),
+    );
+    test("post it now", { timeout: 300_000 }, () =>
+      meddled(
+        (s) =>
+          s.calendar.act(world.videoId, {
+            action: "now",
+            platforms: [platform],
+          }),
+        (played) => outOnce(played),
+      ),
+    );
+    test("stopped, and then it may go after all", { timeout: 300_000 }, () =>
+      meddled(
+        async (s) => {
+          await s.posting.stop(true);
+          await s.posting.stop(false);
+        },
+        (played) => outOnce(played),
+      ),
+    );
+  });

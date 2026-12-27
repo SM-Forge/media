@@ -1,0 +1,269 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { STEP_KINDS, type PostingPlatform } from "@media/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { vi } from "vitest";
+import { CalendarService } from "../../src/calendar/service.js";
+import type { Db } from "../../src/db/client.js";
+import { runMigrations } from "../../src/db/migrate.js";
+import {
+  account,
+  asset,
+  channel,
+  channelPosting,
+  event,
+  post,
+  postingRun,
+  settings,
+  step,
+  video,
+} from "../../src/db/schema.js";
+import { place } from "../../src/posting/accounts.js";
+import { Sending } from "../../src/posting/sending.js";
+import { PostingService } from "../../src/posting/service.js";
+import {
+  simulatedPlatforms,
+  type SimulatedPlatforms,
+} from "../../src/posting/simulated.js";
+import { Vault } from "../../src/posting/vault.js";
+import { freshDatabase } from "./db.js";
+import { channelInput } from "./fixtures.js";
+
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+/** The hour of the post in every story. */
+export const AT = Date.UTC(2027, 0, 6, 17);
+/** When the Studio runs, in minutes from the hour: often around it, and on for hours. */
+export const RUNS = [
+  -40, -39, -37, -20, -5, -4, -3, -2, -1, 0, 1, 2, 3, 5, 8, 12, 20, 45, 90, 150,
+  182, 200, 215, 260,
+];
+
+/** The process was killed: from now on it reaches nothing. */
+export class Killed extends Error {}
+
+/** One Studio with simulated platforms, on a clock that only the test moves. */
+export async function postingWorld() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(AT - HOUR);
+  const fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  const db = fresh.database.db;
+  const vault = new Vault(`1:${randomBytes(32).toString("base64")}`);
+  let platforms!: SimulatedPlatforms;
+  let told: string[] = [];
+  let videoId = "";
+  let channelId = "";
+  const words = (title: string) => ({
+    coverTitle: "One",
+    posts: {
+      instagram: { caption: title },
+      facebook: { text: title },
+      tiktok: { caption: title },
+      youtube_shorts: { title, description: title },
+    },
+    hashtags: ["#git", "#devtips", "#terminal"],
+    ctaKeyword: null,
+    coverAssetId: randomUUID(),
+    zipAssetId: randomUUID(),
+  });
+
+  /** A process of the Studio. `alive` false: nothing it writes arrives any more. */
+  const studio = (alive: (what: string) => boolean = () => true) => {
+    const guarded = new Proxy(db, {
+      get(target, name) {
+        const value: unknown = Reflect.get(target, name, target);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          if (!alive(String(name))) throw new Killed();
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    }) as Db;
+    const sending = new Sending({
+      db: guarded,
+      vault,
+      platforms,
+      files: {
+        downloadUrl: (id) =>
+          Promise.resolve({ url: `https://files.invalid/${id}` }),
+      },
+      tell: (message) => {
+        told.push(message);
+        return Promise.resolve(true);
+      },
+      studioUrl: "http://studio.invalid",
+    });
+    return {
+      sending,
+      calendar: new CalendarService(guarded, sending),
+      posting: new PostingService(guarded, sending),
+    };
+  };
+
+  const film = async (id: string, kind: "final" | "image" = "final") => {
+    const [a] = await db
+      .insert(asset)
+      .values({
+        kind,
+        objectKey: `60d/${randomUUID()}`,
+        ttlClass: "60d",
+        bytes: 1000,
+        sha256: "a".repeat(64),
+        mime: kind === "final" ? "video/mp4" : "image/jpeg",
+        videoId: id,
+        verifiedAt: new Date(),
+      })
+      .returning();
+    return a!.id;
+  };
+
+  return {
+    db,
+    vault,
+    drop: async () => {
+      vi.useRealTimers();
+      await fresh.drop();
+    },
+    studio,
+    film,
+    get platforms() {
+      return platforms;
+    },
+    get told() {
+      return told;
+    },
+    get videoId() {
+      return videoId;
+    },
+    get channelId() {
+      return channelId;
+    },
+    /** Everything from the start: one finished video, planned on these platforms. */
+    async begin(
+      on: readonly PostingPlatform[],
+      rules: Partial<typeof channelPosting.$inferInsert> = {},
+      at = AT,
+    ) {
+      vi.setSystemTime(at - 41 * MINUTE);
+      platforms = simulatedPlatforms(Date.now);
+      told = [];
+      await db.delete(event);
+      await db.delete(video);
+      await db.delete(channel);
+      await db.delete(settings);
+      await db.delete(postingRun);
+      const [c] = await db
+        .insert(channel)
+        .values({
+          ...channelInput("sending"),
+          platforms: ["instagram"],
+        })
+        .returning();
+      channelId = c!.id;
+      await db.insert(channelPosting).values({
+        channelId,
+        hours: [],
+        timeZone: "Europe/Paris",
+        before: "nothing",
+        ...rules,
+      });
+      for (const platform of on) await this.connect(platform);
+      videoId = await this.finished("First text");
+      await this.plan(on, at);
+      return videoId;
+    },
+    async connect(platform: PostingPlatform) {
+      const id = randomUUID();
+      const its = platforms.parts[platform].newAccount();
+      await db.insert(account).values({
+        id,
+        channelId,
+        platform,
+        externalId: its.externalId,
+        name: its.name,
+        sealed: vault.seal(its.secret, place(id)),
+        state: "connected",
+        connectedAt: new Date(),
+        checkedAt: new Date(),
+      });
+    },
+    async finished(title: string) {
+      const [v] = await db
+        .insert(video)
+        .values({
+          channelId,
+          title,
+          status: "done",
+          topic: { type: "text", text: title },
+        })
+        .returning();
+      const videoAssetId = await film(v!.id);
+      await db.insert(step).values(
+        STEP_KINDS.map((kind) => ({
+          videoId: v!.id,
+          kind,
+          version: 1,
+          status: "approved" as const,
+          output:
+            kind === "final"
+              ? { durationMs: 40_000, videoAssetId }
+              : kind === "publish_pack"
+                ? words(title)
+                : null,
+        })),
+      );
+      return v!.id;
+    },
+    async plan(on: readonly PostingPlatform[], at = AT, id = videoId) {
+      await db.insert(post).values(
+        on.map((platform) => ({
+          videoId: id,
+          channelId,
+          platform,
+          plannedAt: new Date(at),
+          state: "planned" as const,
+        })),
+      );
+    },
+    /** The owner approved other texts. */
+    async rewrite(title: string) {
+      await db
+        .update(step)
+        .set({ output: words(title) })
+        .where(and(eq(step.videoId, videoId), eq(step.kind, "publish_pack")));
+    },
+    /** The owner chose another thumbnail. */
+    async draw() {
+      const jpegAssetId = await film(videoId, "image");
+      await db
+        .update(step)
+        .set({ output: { options: [{ jpegAssetId }], choice: { option: 0 } } })
+        .where(and(eq(step.videoId, videoId), eq(step.kind, "thumbnail")));
+    },
+    async row(platform: PostingPlatform, id = videoId) {
+      const [r] = await db
+        .select()
+        .from(post)
+        .where(and(eq(post.videoId, id), eq(post.platform, platform)));
+      return r;
+    },
+    async events() {
+      return (
+        await db
+          .select({ type: event.type, data: event.data })
+          .from(event)
+          .orderBy(event.at, sql`${event.id}::text`)
+      ).map((e) => e.type);
+    },
+    /** What a worker does: it takes what waits and sends it. */
+    async work(sending: Sending) {
+      for (let i = 0; i < 4; i += 1) {
+        const claim = await sending.upload();
+        if (!claim) return;
+        platforms.parts.youtube_shorts.receive(claim.to);
+        await sending.uploadNews(claim.id, { state: "sent" });
+      }
+    },
+  };
+}
+export type PostingWorld = Awaited<ReturnType<typeof postingWorld>>;
