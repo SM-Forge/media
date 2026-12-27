@@ -1,4 +1,9 @@
-import { STYLE_LIMITS, type ReferenceCreate } from "@media/schema";
+import { AccountsPanel } from "./accounts.js";
+import {
+  type Channel,
+  STYLE_LIMITS,
+  type ReferenceCreate,
+} from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -70,6 +75,8 @@ function Wizard() {
   const { newVideo } = useShell();
   usePageHead("New channel");
   const [typed, setTyped] = useState<Partial<ChannelDraft>>({});
+  const [connect, setConnect] = useState(false);
+  const [created, ready] = useState<Channel>();
   const [step, setStep] = useState(0);
   /** Problems show once the owner tried to go on. */
   const [tried, setTried] = useState(false);
@@ -115,6 +122,13 @@ function Wizard() {
     body.current?.focus();
   }, [step]);
 
+  const finish = (channel: Channel) =>
+    navigate({
+      to: "/channels/$channelId",
+      params: { channelId: channel.id },
+      search: references.length > 0 ? { tab: "references" } : {},
+      ignoreBlocker: true,
+    });
   const create = useMutation({
     mutationFn: async () => {
       const channel = await api.createChannel(toSave(draft));
@@ -131,26 +145,23 @@ function Wizard() {
     },
     onSuccess: async ({ channel, problem }) => {
       queryClient.setQueryData(["channel", channel.id], channel);
-      toast({
-        text: `${channel.name} is ready`,
-        detail:
-          references.length >= STYLE_LIMITS.references[0] && !problem
-            ? "Its STYLE.md is being written from your references"
-            : "Its settings are here; its rules go in STYLE.md",
-        action: { label: "New video", run: () => newVideo(channel.id) },
-      });
+      if (!connect)
+        toast({
+          text: `${channel.name} is ready`,
+          detail:
+            references.length >= STYLE_LIMITS.references[0] && !problem
+              ? "Its STYLE.md is being written from your references"
+              : "Its settings are here; its rules go in STYLE.md",
+          action: { label: "New video", run: () => newVideo(channel.id) },
+        });
       if (problem)
         toast({
           kind: "error",
           text: "Its STYLE.md did not start",
           detail: problem,
         });
-      await navigate({
-        to: "/channels/$channelId",
-        params: { channelId: channel.id },
-        search: references.length > 0 ? { tab: "references" } : {},
-        ignoreBlocker: true,
-      });
+      if (connect) ready(channel);
+      else await finish(channel);
       await queryClient.invalidateQueries({ queryKey: ["channels"] });
     },
     onError: (error) => {
@@ -160,7 +171,8 @@ function Wizard() {
   });
 
   const started =
-    Object.keys(typed).length > 0 || references.length > 0 || upload.busy;
+    !created &&
+    (Object.keys(typed).length > 0 || references.length > 0 || upload.busy);
   useBlocker({
     shouldBlockFn: async () =>
       !(await confirm({
@@ -189,6 +201,34 @@ function Wizard() {
     else go(step + 1);
   };
 
+  if (created) {
+    const done = () => void finish(created);
+    return (
+      <Modal
+        key="accounts"
+        labelledBy="new-accounts"
+        className="wizard"
+        onClose={done}
+      >
+        <div className="modal-head">
+          <h2 id="new-accounts">New channel · Accounts</h2>
+        </div>
+        <div className="modal-body">
+          <p>
+            {created.name} is ready. Connect its accounts now or later in
+            Accounts.
+          </p>
+          <AccountsPanel channel={created} compact />
+        </div>
+        <div className="modal-foot">
+          <span className="muted">6 of 6</span>
+          <button className="btn primary" type="button" onClick={done}>
+            Finish
+          </button>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal labelledBy="new-channel" className="wizard" onClose={close}>
       <form onSubmit={submit} noValidate>
@@ -306,6 +346,15 @@ function Wizard() {
               </p>
               <SourcesFields {...part} />
               <BriefField {...part} />
+              <label className="setting">
+                <input
+                  type="checkbox"
+                  name="connectAccounts"
+                  checked={connect}
+                  onChange={(e) => setConnect(e.target.checked)}
+                />
+                Connect accounts in a final step (optional)
+              </label>
               <p className="hint">
                 Every step waits for your review at first. You can let some pass
                 by themselves in the Pipeline tab.
@@ -321,7 +370,7 @@ function Wizard() {
             </button>
           )}
           <span className="muted">
-            {step + 1} of {STEPS.length}
+            {step + 1} of {STEPS.length + Number(connect)}
           </span>
           <button
             type="submit"

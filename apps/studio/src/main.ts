@@ -1,3 +1,5 @@
+import { Connections } from "./posting/connections.js";
+import { simulatedPlatforms } from "./posting/simulated.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { recordEvent } from "./activity/events.js";
@@ -291,7 +293,24 @@ if (process.argv[2] === "storage-setup") {
     );
   // `npm run build` puts the Vite output in dist/web, next to this file.
   const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
+  const connections =
+    database &&
+    new Connections(
+      database.db,
+      config.vault,
+      config.postingPlatforms === "simulated"
+        ? simulatedPlatforms(Date.now)
+        : undefined,
+      assets,
+    );
+  if (queue && connections && config.vault && config.postingPlatforms) {
+    await connections.renewDue();
+    await queue.schedule("account-check", "15 * * * *", () =>
+      connections.renewDue(),
+    );
+  }
   const app = buildServer({
+    connections,
     webDir:
       config.webDir ??
       (existsSync(`${builtWeb}/index.html`) ? builtWeb : undefined),

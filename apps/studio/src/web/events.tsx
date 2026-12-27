@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
   STEP_LABELS,
@@ -356,6 +357,14 @@ export function EventList({
                   </span>
                   <span className="event-text">
                     <span>
+                      {e.data.platforms?.map((p) => (
+                        <PlatformIcon
+                          key={p}
+                          platform={p}
+                          decorative
+                          size={13}
+                        />
+                      ))}
                       {sentence(e)}
                       {(e.stepVersion ?? 1) > 1 && (
                         <span className="muted"> (v{e.stepVersion})</span>

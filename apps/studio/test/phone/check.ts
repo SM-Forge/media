@@ -86,7 +86,7 @@ async function everyPage(): Promise<string[]> {
     "/channels",
     "/channels/new",
     ...(channel
-      ? "basics brand avatar voice references style pipeline sources videos"
+      ? "basics brand avatar voice references style pipeline sources accounts videos"
           .split(" ")
           .map((tab) => `/channels/${channel.id}?tab=${tab}`)
       : []),

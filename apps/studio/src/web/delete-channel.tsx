@@ -233,6 +233,10 @@ function Goes({ plan, again }: { plan: ChannelDeletionPlan; again: boolean }) {
             Voices. It cannot be made again: save the voice first to keep it.
           </li>
         )}
+        <li>
+          Its account connections and channel picture. Posts already online stay
+          online.
+        </li>
         <li>Its topics, its avatars, its settings and its activity</li>
         <li>
           <b>{some(plan.files, "file")}</b>

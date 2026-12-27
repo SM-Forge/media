@@ -56,6 +56,7 @@ export function registerCatalogRoutes(
           language: channel.language,
           platforms: channel.platforms,
           ctaKeyword: channel.ctaKeyword,
+          pictureAssetId: channel.pictureAssetId,
           archivedAt: channel.archivedAt,
           deletingAt: channel.deletingAt,
           voiceVersionId: channel.voiceVersionId,
@@ -72,7 +73,8 @@ export function registerCatalogRoutes(
         .from(styleRun)
         .where(and(eq(styleRun.status, "done"), isNull(styleRun.decision)));
       const toReview = new Set(waiting.map((w) => w.id));
-      return rows.map(({ brandKit, ...r }) => ({
+      return rows.map(({ brandKit, pictureAssetId, ...r }) => ({
+        ...(pictureAssetId && { pictureAssetId }),
         // An archived channel asks for nothing.
         styleToReview: r.archivedAt === null && toReview.has(r.id),
         ...r,

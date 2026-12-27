@@ -1,0 +1,337 @@
+import {
+  PLATFORM_LABELS,
+  PostingPlatform,
+  type ChannelAccounts,
+  type Channel,
+  type AccountAction,
+} from "@media/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useApi } from "./api.js";
+import { AccountSignIn } from "./account-sign-in.js";
+import { ChannelPicture } from "./channel-picture.js";
+import { Problems } from "./channel-form.js";
+import { PlatformIcon } from "./platform-icon.js";
+import { Modal } from "./ui.js";
+import "./accounts.css";
+
+type Row = ChannelAccounts["accounts"][number];
+const status = {
+  connected: "Connected",
+  ending: "Access ends soon",
+  sign_in: "Sign in again",
+  refused: "Refused",
+  off: "Not connected",
+};
+const action = {
+  connected: "",
+  ending: "Renew access",
+  sign_in: "Sign in again",
+  refused: "Check again",
+  off: "Connect",
+};
+const date = (value: string) =>
+  new Date(value).toLocaleDateString("en-GB", { dateStyle: "medium" });
+function details(p: PostingPlatform, a?: Row) {
+  if (!a)
+    return {
+      instagram: "Use a professional account linked to your Facebook Page.",
+      facebook: "Videos go to a Page you manage, not your personal profile.",
+      youtube_shorts: "Shorts go to one YouTube channel.",
+    }[p];
+  switch (a.state) {
+    case "ending":
+      return `Access ends on ${date(a.endsAt!)}. The Studio will try to renew it automatically.`;
+    case "sign_in":
+      return "Posts wait until you sign in again.";
+    case "refused":
+      return `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`;
+    case "connected":
+      return a.planned
+        ? `${a.planned} planned here.`
+        : "Nothing planned here now.";
+  }
+}
+
+export function AccountsPanel({
+  channel,
+  locked = false,
+  compact = false,
+}: {
+  channel: Channel;
+  locked?: boolean;
+  compact?: boolean;
+}) {
+  const { id } = channel;
+  const api = useApi();
+  const cache = useQueryClient();
+  const queryKey = ["accounts", id];
+  const list = useQuery({
+    queryKey,
+    queryFn: () => api.accounts(id),
+    refetchInterval: 60000,
+  });
+  const [login, signIn] = useState<PostingPlatform>();
+  const [remove, ask] = useState<Row>();
+  const [keep, setKeep] = useState(true);
+  const saved = (value: ChannelAccounts) => {
+    cache.setQueryData(queryKey, value);
+    for (const key of [
+      ["channel", id],
+      ["channels"],
+      ["storage"],
+      ["calendar"],
+    ])
+      void cache.invalidateQueries({ queryKey: key });
+  };
+  const change = useMutation({
+    mutationFn: async (input: AccountAction | File) => {
+      if (input instanceof File) {
+        if (
+          input.size > 5242880 ||
+          !["image/png", "image/jpeg", "image/webp"].includes(input.type)
+        )
+          throw new Error("Choose a PNG, JPEG or WebP of up to 5 MB.");
+        return api.changeAccounts(id, {
+          action: "picture",
+          assetId: await api.uploadAsset("brand", input, id),
+        });
+      }
+      return api.changeAccounts(id, input);
+    },
+    onSuccess: (value) => {
+      saved(value);
+      ask(undefined);
+    },
+    onError: () => void list.refetch(),
+  });
+  if (!list.data)
+    return list.error ? (
+      <Problems error={list.error} />
+    ) : (
+      <p role="status">Loading accounts…</p>
+    );
+  const { available, accounts } = list.data;
+  const busy = change.isPending || locked;
+  const picture = (assetId: string | null) =>
+    change.mutate({ action: "picture", assetId });
+  return (
+    <div className="channel-accounts">
+      <p className="account-note">
+        {!available
+          ? "Accounts can’t be connected yet. The Studio needs its account key and a posting service."
+          : locked
+            ? "Connections are disabled for sample and archived channels."
+            : "Simulated accounts only. Instagram and Facebook share one sign-in. No videos will be posted."}
+      </p>
+      {!remove && <Problems error={change.error} />}
+      <div className={compact ? "account-list compact" : "account-list"}>
+        {PostingPlatform.options.map((p) => {
+          const a = accounts.find((r) => r.platform === p);
+          const state = a?.state ?? "off";
+          const name = PLATFORM_LABELS[p];
+          return (
+            <section className="card" key={p} aria-label={name}>
+              <div className="card-head">
+                <PlatformIcon platform={p} decorative size={18} />
+                <h2>{name}</h2>
+                <span className={`status account-${state}`}>
+                  {status[state]}
+                </span>
+              </div>
+              <div className="card-body">
+                {a && (
+                  <div className="account-who">
+                    <span aria-hidden="true">
+                      <ChannelPicture id={a.pictureAssetId} name={a.name} />
+                    </span>
+                    <div>
+                      <b>{a.name}</b>
+                      <small>Since {date(a.connectedAt)}</small>
+                    </div>
+                  </div>
+                )}
+                {!compact && <p>{details(p, a)}</p>}
+                <div className="actions">
+                  {action[state] && (
+                    <button
+                      className="btn primary"
+                      type="button"
+                      aria-label={`${action[state]} — ${name}`}
+                      disabled={!available || busy}
+                      onClick={() =>
+                        state === "refused"
+                          ? change.mutate({ action: "check", platform: p })
+                          : signIn(p)
+                      }
+                    >
+                      {action[state]}
+                    </button>
+                  )}
+                  {a && (
+                    <button
+                      className="btn"
+                      type="button"
+                      aria-label={`Disconnect ${name}`}
+                      disabled={busy}
+                      onClick={() => {
+                        change.reset();
+                        setKeep(true);
+                        ask(a);
+                      }}
+                    >
+                      Disconnect
+                    </button>
+                  )}
+                </div>
+                {a && !compact && <small>Checked {date(a.checkedAt)}</small>}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {channel.platforms.includes("tiktok") && (
+        <div className="card">
+          <div className="card-head">
+            <PlatformIcon platform="tiktok" decorative size={18} />
+            <h2>TikTok</h2>
+            <span className="muted">Post by hand</span>
+          </div>
+        </div>
+      )}
+      {!compact && (
+        <section className="card">
+          <div className="card-head">
+            <h2>Channel picture</h2>
+          </div>
+          <div className="card-body">
+            <p>Shown in the Studio. The logo in your videos stays the same.</p>
+            <div className="actions">
+              {accounts.map(
+                (a) =>
+                  a.pictureAssetId && (
+                    <button
+                      key={a.platform}
+                      type="button"
+                      className="btn"
+                      disabled={busy}
+                      onClick={() => picture(a.pictureAssetId)}
+                    >
+                      <span className="picture-choice">
+                        <ChannelPicture id={a.pictureAssetId} name={a.name} />
+                      </span>
+                      Use {PLATFORM_LABELS[a.platform]}
+                    </button>
+                  ),
+              )}
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => picture(null)}
+              >
+                Use letters
+              </button>
+            </div>
+            <label className="field">
+              Upload a picture
+              <input
+                type="file"
+                name="channelPicture"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) change.mutate(file);
+                  e.target.value = "";
+                }}
+              />
+              <small>PNG, JPEG or WebP, up to 5 MB</small>
+            </label>
+          </div>
+        </section>
+      )}
+      {login && (
+        <AccountSignIn
+          id={id}
+          platform={login}
+          accounts={accounts}
+          saved={saved}
+          close={() => signIn(undefined)}
+        />
+      )}
+      {remove && (
+        <Modal
+          labelledBy="disconnect"
+          className="account-dialog"
+          onClose={() => {
+            if (!busy) ask(undefined);
+          }}
+        >
+          <div className="modal-head">
+            <h2 id="disconnect">
+              Disconnect {PLATFORM_LABELS[remove.platform]}?
+            </h2>
+          </div>
+          <div className="modal-body">
+            <p>What’s online stays online. The channel picture stays too.</p>
+            {remove.planned > 0 ? (
+              <>
+                <p>
+                  Planned here: {remove.planned}. The Studio takes back any
+                  scheduled uploads first. Other platforms keep their plans.
+                </p>
+                <label>
+                  <input
+                    type="radio"
+                    name="keep"
+                    checked={keep}
+                    onChange={() => setKeep(true)}
+                  />{" "}
+                  Keep in the calendar to post by hand
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="keep"
+                    checked={!keep}
+                    onChange={() => setKeep(false)}
+                  />{" "}
+                  Leave these posts out
+                </label>
+              </>
+            ) : (
+              <p>No posts are planned here.</p>
+            )}
+            <Problems error={change.error} />
+          </div>
+          <div className="modal-foot">
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => ask(undefined)}
+            >
+              Keep it
+            </button>
+            <button
+              className="btn danger-solid"
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                change.mutate({
+                  action: "disconnect",
+                  platform: remove.platform,
+                  planned: remove.planned,
+                  keep,
+                })
+              }
+            >
+              Disconnect
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

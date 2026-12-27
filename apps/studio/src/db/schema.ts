@@ -187,6 +187,9 @@ export const channel = pgTable("channel", {
     .default(MAX_DRAWINGS),
   /** Of the sample workspace (FR-UI-7): no job ever starts for it. */
   sample: boolean("sample").notNull().default(false),
+  // Separate from the logo. Owner includes an explicit choice of letters.
+  pictureAssetId: uuid("picture_asset_id"),
+  pictureSource: text("picture_source").$type<PostingPlatform | "owner">(),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   /**
    * V12-93: its deletion has begun, so part of it may be gone. Always archived
@@ -555,6 +558,7 @@ export const account = pgTable(
     /** The platform's id of it. */
     externalId: text("external_id").notNull(),
     name: text("name").notNull(),
+    pictureAssetId: uuid("picture_asset_id"),
     sealed: text("sealed").notNull(),
     /** When its access ends; null: not by itself. */
     endsAt: timestamp("ends_at", { withTimezone: true }),

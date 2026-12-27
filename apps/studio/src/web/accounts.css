@@ -1,0 +1,138 @@
+.channel-accounts,
+.account-list {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.account-list:not(.compact) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+}
+.channel-accounts .card-head,
+.channel-accounts .actions {
+  flex-wrap: wrap;
+}
+.channel-accounts .card-head .status {
+  margin-left: auto;
+}
+.account-note {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-2);
+  border-radius: var(--r-2);
+  line-height: 1.55;
+}
+.channel-accounts .card-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.channel-accounts p,
+.channel-accounts small,
+.account-dialog p {
+  color: var(--fg-2);
+  line-height: 1.55;
+}
+.channel-accounts small {
+  display: block;
+  font-size: 12px;
+}
+.channel-accounts .account-connected {
+  color: var(--green);
+}
+.channel-accounts :is(.account-ending, .account-sign_in) {
+  color: var(--accent-text);
+}
+.channel-accounts .account-refused {
+  color: var(--red);
+}
+.account-who,
+.account-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.account-who > span,
+.picture-choice {
+  background: var(--bg-3);
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.picture-choice {
+  width: 20px;
+  height: 20px;
+}
+.channel-picture {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  border-radius: inherit;
+}
+:is(.nav .initial, .channel-mark, .picture-choice, .account-who > span):has(
+  .channel-picture
+) {
+  overflow: hidden;
+  grid-template: 100%/100%;
+}
+.account-dialog .modal-body {
+  display: grid;
+  gap: 14px;
+}
+.account-dialog p {
+  margin: 0;
+}
+.account-dialog label {
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  cursor: pointer;
+}
+.account-dialog label:has(:checked) {
+  border-color: var(--accent);
+}
+.account-dialog .modal-foot {
+  flex-wrap: wrap;
+}
+.channel-platforms,
+.platform-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.channel-platforms {
+  color: var(--fg-2);
+}
+@media (max-width: 850px) {
+  .channel-accounts .btn,
+  .account-dialog .btn {
+    min-height: 44px;
+  }
+  .channel-accounts input[type="file"] {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .channel-accounts .status {
+    font-size: 12px;
+  }
+}
+@media (min-width: 768px) {
+  nav.tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+.channel-text .icon,
+.post h4 .icon {
+  margin-right: 4px;
+  vertical-align: middle;
+}

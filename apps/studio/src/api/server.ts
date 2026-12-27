@@ -1,3 +1,5 @@
+import { Connections } from "../posting/connections.js";
+import { registerAccounts } from "./accounts.js";
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -41,6 +43,7 @@ import { registerWebRoutes } from "./web.js";
 import { registerWorkerRoutes } from "./worker.js";
 
 export interface ServerDeps {
+  connections?: Connections | undefined;
   /** Readiness probe for the database; absent when the Studio runs without one. */
   ping?: () => Promise<void>;
   /** Owner auth hook (no-op in v1). */
@@ -223,6 +226,11 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
       deletion &&
       new OnboardingService(deps.db, deletion, deps.telegram ?? false),
   });
+  registerAccounts(
+    app,
+    deps.connections ??
+      (deps.db && new Connections(deps.db, undefined, undefined, deps.assets)),
+  );
   registerChannelRoutes(app, {
     channels,
     deletion,

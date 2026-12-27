@@ -1,3 +1,4 @@
+import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
   type PackPlatform,
@@ -53,7 +54,10 @@ export function PackThumbnail({
           <dl>
             {platforms.map((p) => (
               <div key={p}>
-                <dt>{PLATFORM_LABELS[p]}</dt>
+                <dt>
+                  <PlatformIcon platform={p} decorative />
+                  {PLATFORM_LABELS[p]}
+                </dt>
                 <dd>{USES[p]}</dd>
               </div>
             ))}

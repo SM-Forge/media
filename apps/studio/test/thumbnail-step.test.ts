@@ -46,7 +46,7 @@ import { SpaceService } from "../src/storage/space.js";
 import { VideoService } from "../src/videos/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
-import { migrationsUpTo } from "./helpers/migrations.js";
+import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { thumbnailIdea, thumbnailOutput } from "./helpers/thumbnail.js";
 
@@ -88,10 +88,7 @@ beforeAll(async () => {
   } finally {
     rmSync(previous, { recursive: true, force: true });
   }
-  const [legacy] = await db()
-    .insert(channel)
-    .values(channelInput("legacy"))
-    .returning();
+  const [legacy] = await oldChannels(db(), channelInput("legacy"));
   const [finished] = await db()
     .insert(video)
     .values({
