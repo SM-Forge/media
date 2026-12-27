@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { blockFor, useRoom, withClearText, wrapped } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -49,18 +50,41 @@ function List({ steps, title, at }: Values & { at: number[] }) {
   const room = (AREA.bottom - top) / steps.length;
   const height = Math.min(pictured ? 290 : 230, room - 26);
   const beside = height * 1.15;
+  const free = useRoom(1.05);
+  // The number starts at the clear edge; the card goes on under the buttons.
+  const heading = free.sides(head, head + 110, 64, 1014);
+  const edge = free.clear ? Math.max(64, heading.left - 24) : 64;
   const now = at.findLastIndex((s) => t >= s);
   return (
     <>
       {title && (
-        <div style={{ position: "absolute", left: 64, right: 64, top: head }}>
-          <Heavy width={950} max={104}>
+        <div
+          style={{
+            position: "absolute",
+            left: heading.left,
+            right: 64,
+            top: head,
+          }}
+        >
+          <Heavy width={heading.right - heading.left} max={104}>
             {title}
           </Heavy>
         </div>
       )}
       {steps.map((s, i) => {
         const told = i <= now;
+        const y = top + room * i + (room - height) / 2;
+        // After its number, up to its picture or the buttons; the card being
+        // said is a little larger.
+        const words = free.clear
+          ? Math.min(
+              690 - (s.visual ? beside + edge - 64 : 0),
+              (free.sides(y, y + height, 0, 948).right - edge - 194) / 1.035 -
+                12,
+            )
+          : s.visual
+            ? 690 - beside
+            : 690;
         const current = i === now;
         const p = look.sober ? ease(t, at[i]!, 0.5) : back(t, at[i]!, 0.34);
         const lit = current ? p : 0;
@@ -69,9 +93,9 @@ function List({ steps, title, at }: Values & { at: number[] }) {
             key={i}
             style={{
               position: "absolute",
-              left: 64,
-              width: 952,
-              top: top + room * i + (room - height) / 2,
+              left: edge,
+              width: 1016 - edge,
+              top: y,
               height,
               boxSizing: "border-box",
               borderRadius: 34,
@@ -123,12 +147,12 @@ function List({ steps, title, at }: Values & { at: number[] }) {
                   fontFamily: b.font,
                   fontWeight: 800,
                   flex: 1,
-                  fontSize: wrapSize(
-                    s.text,
-                    s.visual ? 690 - beside : 690,
-                    height - 30,
-                    78,
-                  ),
+                  ...(free.clear && { maxWidth: words }),
+                  fontSize: free.clear
+                    ? wrapped(s.text, words, height - 30, 78, {
+                        ...{ leading: 1.06, tracking: -0.035 },
+                      })
+                    : wrapSize(s.text, words, height - 30, 78),
                   lineHeight: 1.06,
                   letterSpacing: "-0.035em",
                   color: current ? look.onAccent : look.onCard,
@@ -172,6 +196,11 @@ function Countdown({ steps, title, at }: Values & { at: number[] }) {
   const last = left === 1;
   const shown = steps[now]!.visual;
   const R = 330;
+  const room = useRoom(1.05);
+  const block = blockFor(room, steps[now]!.text, {
+    ...{ top: 1150, bottom: AREA.bottom, left: 70, right: 1010 },
+    ...{ max: 118, leading: 1.02, tracking: -0.045 },
+  });
   return (
     <>
       {title && (
@@ -185,7 +214,11 @@ function Countdown({ steps, title, at }: Values & { at: number[] }) {
             placeItems: "center",
           }}
         >
-          <Heavy width={900} max={76} colour={look.dim}>
+          <Heavy
+            width={room.width(900, AREA.top, AREA.top + 80)}
+            max={76}
+            colour={look.dim}
+          >
             {title}
           </Heavy>
         </div>
@@ -251,11 +284,13 @@ function Countdown({ steps, title, at }: Values & { at: number[] }) {
         <div
           key={now}
           style={{
-            width: 940,
+            width: block.width,
             textAlign: "center",
             fontFamily: b.font,
             fontWeight: 850,
-            fontSize: wrapSize(steps[now]!.text, 940, 220, 118),
+            fontSize: room.clear
+              ? block.size
+              : wrapSize(steps[now]!.text, 940, 220, 118),
             letterSpacing: "-0.045em",
             lineHeight: 1.02,
             color: look.ink,
@@ -326,3 +361,6 @@ export const steps2 = defineScene({
     })),
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const steps3 = withClearText(steps2);

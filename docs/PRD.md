@@ -415,7 +415,7 @@ owner on 2026-12-25; V12-25 to V12-28).
   new final still draws it in full. A continuous presenter skips the early job.
 - **FR-RD-3** MUST: show captions word by word, with the current word
   highlighted. The maximum number of words on screen comes from the channel's
-  caption style. Captions stay inside the platform safe zones (TRD §8). In a
+  caption style. Captions, and the words of the scenes, stay inside the platform safe zones (TRD §8). In a
   video with a look (FR-SB-4), a group never runs across the end of a sentence
   or into the next scene, and it leaves when the scene writes the same words
   large. Over the preview and the final, the owner can show what the app of one

@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { withClearText, wrapped } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { contrast } from "../colour.js";
 import { LOGO_SLUGS, LOGOS } from "../logos.js";
 import { defineScene } from "../scene.js";
-import { Stage, useEnter } from "./common.js";
+import { Stage, useEnter, useStageRoom } from "./common.js";
 import { text } from "./text.js";
 
 const props = z.strictObject({ logo: z.enum(LOGO_SLUGS), text: text(70) });
@@ -21,6 +22,8 @@ function LogoCallout({ logo, text: line }: z.infer<typeof props>) {
   const b = useBrand();
   const e = useEnter();
   const icon = LOGOS[logo];
+  const room = useStageRoom();
+  const width = room.width(900, 800, 1200);
   return (
     <Stage>
       <div
@@ -60,7 +63,10 @@ function LogoCallout({ logo, text: line }: z.infer<typeof props>) {
         </div>
         <div
           style={{
-            fontSize: 66,
+            ...(room.clear && { width, textWrap: "balance" }),
+            fontSize: room.clear
+              ? wrapped(line, width, 420, 72, { leading: 1.15, tracking: 0 })
+              : 66,
             fontWeight: 700,
             textAlign: "center",
             lineHeight: 1.15,
@@ -86,3 +92,6 @@ export const logoCallout = defineScene({
   component: LogoCallout,
   defaultProps: { logo: "git", text: "Commit small, commit often" },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const logoCallout2 = withClearText(logoCallout);

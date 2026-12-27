@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { random } from "remotion";
 import { z } from "zod";
+import { inLines, largest, sized, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { GLYPHS } from "../glyphs.js";
 import { Shot } from "../finish.js";
@@ -133,6 +134,17 @@ function Crowd({
     marks ** lerp(Math.min(1, Math.log(OPENING) / Math.log(marks)), 1, p);
   // They come out of a soft edge above the captions, that ends where the last row stands.
   const edge = `linear-gradient(black ${(AREA.bottom - 90 * Math.min(1, zoom - 1)).toFixed(1)}px, transparent ${AREA.bottom + 12}px)`;
+  const room = useRoom(1.02);
+  const head = isLit ? lit.title : title;
+  const broken = room.clear
+    ? largest(
+        head,
+        room.width(950, AREA.top, top) / (1 + 0.01 * duration),
+        190,
+        176,
+        { tracking: -0.05 },
+      )
+    : { lines: [head], size: fitSize([head], 950, 176) };
   const glow = isLit ? ease(t, litAt, 0.4) : 0;
   return (
     <Shot
@@ -198,13 +210,13 @@ function Crowd({
         <Slam
           key={isLit ? "lit" : "all"}
           at={isLit ? litAt : Math.max(0, at - 0.1)}
-          size={fitSize([isLit ? lit.title : title], 950, 176)}
+          size={broken.size}
           style={{
             color: isLit || !lit ? look.accent : look.ink,
             textShadow: shadow,
           }}
         >
-          {isLit ? lit.title : title}
+          {inLines(broken.lines)}
         </Slam>
       </div>
       {each && (
@@ -215,7 +227,11 @@ function Crowd({
             left: 0,
             right: 0,
             textAlign: "center",
-            fontSize: 42,
+            fontSize: room.clear
+              ? sized([each], room.width(900, 1340, AREA.bottom), 42, {
+                  tracking: -0.02,
+                })
+              : 42,
             fontWeight: 750,
             letterSpacing: "-0.02em",
             opacity: look.sober ? ease(t, at, 0.5) : back(t, at, 0.3),
@@ -279,3 +295,6 @@ export const crowd2 = defineScene({
   version: 2,
   component: (values: z.infer<typeof props>) => <Crowd {...values} kept />,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const crowd3 = withClearText(crowd2);

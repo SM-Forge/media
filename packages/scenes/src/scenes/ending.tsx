@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { blockFor, sized, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -46,6 +47,9 @@ const props = z
     path: ["keyword"],
   });
 type Values = z.infer<typeof props>;
+
+/** The camera's push over the words. */
+const ZOOM = 1.05;
 
 /** The box under every video where the answer goes. */
 function CommentBox({
@@ -123,7 +127,14 @@ function Question({ text: line, backdrop }: Values) {
   const words = line.split(/\s+/);
   const at = useSpoken(line, 0.05, 0.13);
   const box = Math.min((at.at(-1) ?? 0) + 0.2, Math.max(0.6, duration - 1.1));
-  const size = wrapSize(line, 940, 660, 168, { em: 0.6, leading: 1.02 });
+  const room = useRoom(ZOOM);
+  const block = blockFor(room, line, {
+    ...{ top: AREA.top, bottom: AREA.top + 720, left: 70, right: 1010 },
+    ...{ max: 168, leading: 1.02, tracking: -0.05 },
+  });
+  const size = room.clear
+    ? block.size
+    : wrapSize(line, 940, 660, 168, { em: 0.6, leading: 1.02 });
   return (
     <>
       {!backdrop && (
@@ -148,9 +159,9 @@ function Question({ text: line, backdrop }: Values) {
       <AbsoluteFill
         style={{
           top: AREA.top,
-          height: 720,
-          left: 70,
-          width: 940,
+          height: room.clear ? block.bottom - block.top : 720,
+          left: block.left,
+          width: block.width,
           justifyContent: "center",
         }}
       >
@@ -199,20 +210,29 @@ function Thought({ text: line }: Values) {
   const shadow = useTypeShadow();
   const words = line.split(/\s+/);
   const at = useSpoken(line, 0.15, 0.16);
-  const size = wrapSize(line, 900, 860, 170, { em: 0.44, leading: 1.08 });
+  const room = useRoom(ZOOM);
+  const block = blockFor(room, line, {
+    ...{ top: AREA.top, bottom: AREA.bottom - 60, left: 90, right: 990 },
+    ...{ max: 170, leading: 1.08, tracking: 0, serif: true },
+  });
+  const size = room.clear
+    ? block.size
+    : wrapSize(line, 900, 860, 170, { em: 0.44, leading: 1.08 });
   const under = (at.at(-1) ?? 0) + 0.3;
   return (
     <AbsoluteFill
       style={{
         top: AREA.top,
-        height: AREA.bottom - AREA.top,
+        height: room.clear
+          ? block.bottom - AREA.top + 60
+          : AREA.bottom - AREA.top,
         justifyContent: "center",
         alignItems: "center",
       }}
     >
       <div
         style={{
-          width: 900,
+          width: block.width,
           textAlign: "center",
           fontFamily: SERIF,
           fontStyle: "italic",
@@ -259,6 +279,18 @@ function Keyword({ text: line, keyword, on }: Values) {
   const shadow = useTypeShadow();
   const at = useCue(on, 0.5);
   const word = (keyword ?? "").toUpperCase();
+  const room = useRoom(ZOOM);
+  // It grows by a twentieth as it is typed.
+  const wide = room.width(940, 400, 700) / (room.clear ? 1.05 : 1);
+  // The box holds 616 px between its two circles; the caret needs some.
+  const typing = Math.min(
+    room.sides(810, 980, 232, 1016).right - 232 - 20,
+    604,
+  );
+  const block = blockFor(room, line, {
+    ...{ top: 1070, bottom: 1370, left: 90, right: 990 },
+    ...{ max: 96, leading: 1.06, tracking: -0.035 },
+  });
   const typed = Math.round(word.length * clamp((t - at) / 0.4, 0, 1));
   const sent = ease(t, at + 0.65, 0.4);
   const got = look.sober ? ease(t, at + 0.75, 0.5) : back(t, at + 0.75, 0.38);
@@ -277,7 +309,7 @@ function Keyword({ text: line, keyword, on }: Values) {
             transform: `scale(${1 + 0.05 * Math.sin(Math.PI * ease(t, at + 0.4, 0.4))})`,
           }}
         >
-          <Heavy width={940} max={300} colour={look.accent}>
+          <Heavy width={wide} max={300} colour={look.accent}>
             {word}
           </Heavy>
         </div>
@@ -287,8 +319,11 @@ function Keyword({ text: line, keyword, on }: Values) {
           style={{
             fontFamily: b.font,
             fontWeight: 800,
-            fontSize: 76,
+            fontSize: room.clear
+              ? sized([word], typing, 76, { tracking: -0.03 })
+              : 76,
             letterSpacing: "-0.03em",
+            ...(room.clear && { whiteSpace: "nowrap" }),
           }}
         >
           {word.slice(0, typed)}
@@ -298,13 +333,13 @@ function Keyword({ text: line, keyword, on }: Values) {
       <div
         style={{
           position: "absolute",
-          left: 90,
-          width: 900,
+          left: block.left,
+          width: block.width,
           top: 1070,
           textAlign: "center",
           fontFamily: b.font,
           fontWeight: 800,
-          fontSize: wrapSize(line, 900, 280, 96),
+          fontSize: room.clear ? block.size : wrapSize(line, 900, 280, 96),
           letterSpacing: "-0.035em",
           lineHeight: 1.06,
           color: look.ink,
@@ -329,6 +364,7 @@ function Ending(values: Values) {
       ground={
         values.backdrop ? <Backdrop visual={values.backdrop} /> : <Ground />
       }
+      zoom={ZOOM}
       over={<SourceNote visuals={[values.backdrop]} />}
     >
       <Style {...values} />
@@ -358,3 +394,6 @@ export const ending = defineScene({
 
 /** V12-36: the picture behind it can be recognised. */
 export const ending2 = withClearBackdrop(ending);
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const ending3 = withClearText(ending2);

@@ -1,6 +1,7 @@
 import { PictureBox } from "@media/schema";
 import { Img } from "remotion";
 import { z } from "zod";
+import { withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -308,3 +309,6 @@ export const page2 = defineScene({
   version: 2,
   component: (p) => <Page {...p} whole />,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const page3 = withClearText(page2);

@@ -1,9 +1,10 @@
 import { Img } from "remotion";
 import { z } from "zod";
+import { inLines, largest, useRoom, withClearText } from "../clear.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
-import { back, ease, useCue, useCues, useT } from "../time.js";
+import { back, ease, useCue, useCues, useDuration, useT } from "../time.js";
 import { useVisual } from "../visuals.js";
 import { MovingPicture, Placeholder, Print } from "./picture.js";
 import { inTurn, text } from "./text.js";
@@ -113,8 +114,21 @@ function PhotoCards({
   // An empty table says nothing: the first print comes with the scene.
   at[0] = Math.min(at[0]!, 0.05);
   const titleAt = useCue(title?.on, 0.1);
-  const size = title ? fitSize([title.text], 960, 150) : 0;
-  const top = AREA.top + (title ? size + 30 : 10);
+  const clear = useRoom(1.05);
+  const duration = useDuration();
+  const broken =
+    clear.clear && title
+      ? largest(
+          title.text,
+          clear.width(960, AREA.top, 600) / (1 + 0.01 * duration),
+          230,
+          150,
+          { tracking: -0.05 },
+        )
+      : null;
+  const size = broken?.size ?? (title ? fitSize([title.text], 960, 150) : 0);
+  const tall = size * (broken ? 0.94 * (broken.lines.length - 1) + 1 : 1);
+  const top = AREA.top + (title ? tall + 30 : 10);
   const room = AREA.bottom - top;
   const layout = LAYOUTS[cards.length - 1]!;
   return (
@@ -130,7 +144,7 @@ function PhotoCards({
       {title && (
         <div style={{ position: "absolute", top: AREA.top, left: 0, right: 0 }}>
           <Slam at={titleAt} size={size} style={{ textShadow: shadow }}>
-            {title.text}
+            {broken ? inLines(broken.lines) : title.text}
           </Slam>
         </div>
       )}
@@ -180,3 +194,6 @@ export const photoCards = defineScene({
     stamp: null,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const photoCards2 = withClearText(photoCards);

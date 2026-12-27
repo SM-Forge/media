@@ -159,6 +159,27 @@ describe("prop variants", () => {
     expect(bare.textContent).toContain("tmp — zsh");
   });
 
+  test("a word being typed holds its whole place from the first letter, so it never jumps to the next line (V12-98)", async () => {
+    for (const [key, frame] of [
+      ["terminal", 15],
+      ["code-snippet", 4],
+    ] as const) {
+      const of = (version: number) =>
+        SCENES.find((s) => s.key === key && s.version === version)!;
+      const unseen = (el: HTMLElement) =>
+        [...el.querySelectorAll<HTMLElement>("span")]
+          .filter((e) => e.style.visibility === "hidden")
+          .map((e) => e.textContent);
+      // "git conf" is typed; the published version stays as it was.
+      const now = await render(of(2), frame, DEFAULT_BRAND_KIT);
+      expect(now.textContent).toContain("git config");
+      expect(unseen(now)).toEqual(["ig"]);
+      const before = await render(of(1), frame, DEFAULT_BRAND_KIT);
+      expect(before.textContent).not.toContain("git config");
+      expect(unseen(before)).toEqual([]);
+    }
+  });
+
   test("terminal lines: a beat after each command and after its output; the first line is a command", () => {
     expect(
       terminalTimeline([

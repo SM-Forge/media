@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { useRoom, withClearText, wrapped } from "../clear.js";
 import { fade } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -31,11 +32,14 @@ function Moment({
   value,
   at,
   now,
+  width,
 }: {
   value: z.infer<typeof point>;
   at: number;
   /** 1 while it is the one being told, 0 before and after. */
   now: number;
+  /** How wide its words can be. */
+  width: number;
 }) {
   const t = useT();
   const b = useBrand();
@@ -44,6 +48,7 @@ function Moment({
   const p = look.sober ? ease(t, at, 0.6) : back(t, at, 0.36);
   const said = t >= at;
   const height = 380;
+  const { clear } = useRoom();
   // The moments to come are on the line already: only their date, faint.
   if (!said)
     return (
@@ -54,29 +59,34 @@ function Moment({
           transformOrigin: "0 60%",
         }}
       >
-        <Heavy width={WIDTH} max={200}>
+        <Heavy width={width} max={200}>
           {value.when}
         </Heavy>
       </div>
     );
   return (
-    <div style={{ opacity: lerp(0.5, 1, now) }}>
+    // One that was told goes up behind the platform's own signs: it steps back.
+    <div style={{ opacity: lerp(clear ? 0.4 : 0.5, 1, now) }}>
       <div
         style={{
           transformOrigin: "0 60%",
           transform: `translateX(${(1 - p) * 60}px) scale(${lerp(0.72, 1, now)})`,
         }}
       >
-        <Heavy width={WIDTH} max={200} colour={look.accent}>
+        <Heavy width={width} max={200} colour={look.accent}>
           {value.when}
         </Heavy>
         <div
           style={{
             marginTop: 14,
-            width: WIDTH,
+            width,
             fontFamily: b.font,
             fontWeight: 750,
-            fontSize: wrapSize(value.what, WIDTH, 190, 88),
+            fontSize: clear
+              ? wrapped(value.what, width, 180, 88, {
+                  ...{ leading: 1.1, tracking: -0.03 },
+                })
+              : wrapSize(value.what, width, 190, 88),
             lineHeight: 1.1,
             letterSpacing: "-0.03em",
             color: look.ink,
@@ -121,7 +131,11 @@ function Timeline({ points }: z.infer<typeof props>) {
     i === 0 ? 1 : inOut(t, at[i]! - 0.3, look.sober ? 0.9 : 0.6),
   );
   const here = go.reduce((n, p) => n + p, 0) - 1;
-  const y = CENTRE - here * step;
+  // The point being told stands above the buttons, as wide as the frame shows.
+  const room = useRoom(1.02);
+  const centre = room.clear ? Math.min(CENTRE, room.buttons - 280) : CENTRE;
+  const free = room.sides(centre - 110, centre + 270, LEFT, LEFT + WIDTH);
+  const y = centre - here * step;
   const length = (points.length - 1) * step;
   return (
     <Shot
@@ -210,6 +224,7 @@ function Timeline({ points }: z.infer<typeof props>) {
               )}
               <div style={{ position: "absolute", left: LEFT, top: -110 }}>
                 <Moment
+                  width={free.right - free.left}
                   value={p}
                   at={at[i]!}
                   now={1 - Math.min(1, Math.abs(here - i))}
@@ -242,3 +257,6 @@ export const timeline = defineScene({
     ],
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const timeline2 = withClearText(timeline);

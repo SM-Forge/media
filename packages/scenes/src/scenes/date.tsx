@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { sized, useRoom, withClearText, wrapped } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -50,6 +51,9 @@ const props = z.strictObject({
   label,
   stamp,
 });
+
+/** The camera's push over the date. */
+const ZOOM = 1.05;
 
 /** Pages that fly off before the right day is there. */
 const TORN = 4;
@@ -214,11 +218,20 @@ function Years({
   const now = Math.round(lerp(from, to, p));
   const there = t >= at;
   const speed = there ? 0 : Math.sin(p * Math.PI);
-  const size = fitSize([String(to)], 920, 400);
+  // The year stands above the buttons, as large as the frame is wide there.
+  const room = useRoom(ZOOM);
+  const up = room.clear ? Math.min(0, room.buttons - 1030) : 0;
+  const size = room.clear
+    ? sized(["0000"], room.width(920, 400, 800) / 1.08, 400, {
+        tracking: -0.06,
+      })
+    : fitSize([String(to)], 920, 400);
   const strip = [-1, 1];
   const ahead = to < from ? -1 : 1;
   return (
-    <AbsoluteFill style={{ top: 330, height: 1040, justifyContent: "center" }}>
+    <AbsoluteFill
+      style={{ top: 330 + up, height: 1040, justifyContent: "center" }}
+    >
       {strip.map((k) => (
         <div
           key={k}
@@ -271,7 +284,11 @@ function Years({
             textAlign: "center",
             fontFamily: b.font,
             fontWeight: 850,
-            fontSize: 96,
+            fontSize: room.clear
+              ? sized([above], room.width(900, 350, 450), 96, {
+                  tracking: -0.04,
+                })
+              : 96,
             letterSpacing: "-0.04em",
             color: look.ink,
             textShadow: shadow,
@@ -301,11 +318,16 @@ function DateScene({
   const b = useBrand();
   const look = useLook();
   const at = useCue(on, 0.9);
-  const under = style === "calendar" ? 1310 : 1240;
+  const room = useRoom(ZOOM);
+  const under =
+    style === "calendar"
+      ? 1310
+      : 1240 + (room.clear ? Math.min(0, room.buttons - 1030) / 2 : 0);
+  const noteWidth = room.width(900, under - 34, under + 100);
   return (
     <Shot
       ground={backdrop ? <Backdrop visual={backdrop} /> : <Ground />}
-      zoom={1.05}
+      zoom={ZOOM}
       over={
         <>
           <Label
@@ -339,7 +361,15 @@ function DateScene({
             textAlign: "center",
             fontFamily: b.font,
             fontWeight: 750,
-            fontSize: fitSize([note], 900, 62),
+            ...(room.clear && {
+              ...{ left: 540 - noteWidth / 2, width: noteWidth },
+              textWrap: "balance",
+            }),
+            fontSize: room.clear
+              ? wrapped(note, noteWidth, 140, 62, {
+                  ...{ tracking: -0.03, leading: 1.21 },
+                })
+              : fitSize([note], 900, 62),
             letterSpacing: "-0.03em",
             color: look.ink,
             opacity: clamp(ease(t, at + 0.3, 0.3), 0, 1),
@@ -378,3 +408,6 @@ export const date = defineScene({
 
 /** V12-36: the picture behind it can be recognised. */
 export const date2 = withClearBackdrop(date);
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const date3 = withClearText(date2);

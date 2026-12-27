@@ -186,7 +186,7 @@ describe("storyboard job (FR-SB-1, FR-SB-2, FR-SB-7)", () => {
     expect(first!.web).toBeUndefined();
     expect(first!.images).toEqual([]);
     // The catalogue, never the code (TRD §4.4).
-    expect(first!.prompt).toContain("code-snippet@1 (");
+    expect(first!.prompt).toContain("code-snippet@2 (");
     expect(first!.prompt).not.toContain("useCurrentFrame");
     // V12-81
     expect(first!.prompt).toContain("no scene shows it or hints at it");
@@ -1016,7 +1016,7 @@ describe("storyboard prompt", () => {
     });
     expect(text).toContain("0 hook: Three(0.0) aliases,(");
     expect(text).toMatch(/It ends at \d\d\.\d s\./);
-    expect(text).toContain("ending@2 (");
+    expect(text).toContain("ending@3 (");
     expect(text).toContain("Cut every 2 s.");
     expect(text).toContain("- Git is from 2005.");
     expect(text).toContain("More code on screen.");
@@ -1110,12 +1110,12 @@ describe("storyboard prompt", () => {
         { ...input, avatar, presenter },
         catalogueForAgent(undefined, { avatar, presenter }),
       );
-    expect(offered(false, false)).not.toContain("presenter@2 (");
-    expect(offered(true, false)).toContain("presenter@2 (");
+    expect(offered(false, false)).not.toContain("presenter@3 (");
+    expect(offered(true, false)).toContain("presenter@3 (");
     expect(offered(true, false)).toContain("The channel has a presenter.");
     expect(offered(true, false)).not.toContain("presenter: {pose");
     const whole = offered(true, true);
-    expect(whole).not.toContain("presenter@2 (");
+    expect(whole).not.toContain("presenter@3 (");
     expect(whole).toContain("on screen for the whole video");
     expect(whole).toContain("Give every scene `presenter: {pose, expression}`");
     expect(whole).toContain("neutral, smile, excited, thinking");

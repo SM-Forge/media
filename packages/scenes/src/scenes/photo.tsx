@@ -1,11 +1,12 @@
 import { PictureBox } from "@media/schema";
 import { AbsoluteFill, Img } from "remotion";
 import { z } from "zod";
+import { inLines, largest, useRoom, withClearText } from "../clear.js";
 import { fade } from "../brand.js";
 import { Ground, Shot, Specks } from "../finish.js";
 import { useLook } from "../look.js";
 import { defineScene } from "../scene.js";
-import { back, ease, lerp, useCue, useT } from "../time.js";
+import { back, ease, lerp, useCue, useDuration, useT } from "../time.js";
 import { useVisual } from "../visuals.js";
 import {
   coverScale,
@@ -65,18 +66,32 @@ function Photo({
   const focusAt = useCue(focus?.on, 0.9);
   const titleAt = useCue(title?.on, 0.25);
   const target = focus && { box: focus.box, how: focus.how, at: focusAt };
-  const size = title ? fitSize([title.text], 920, 190) : 0;
+  const room = useRoom();
+  const duration = useDuration();
+  // At the foot of the frame, beside the buttons: two lines before it is small.
+  const broken =
+    room.clear && title
+      ? largest(
+          title.text,
+          room.width(920, 1100, AREA.bottom) / (1 + 0.01 * duration),
+          330,
+          190,
+          { tracking: -0.05 },
+        )
+      : null;
+  const size = broken?.size ?? (title ? fitSize([title.text], 920, 190) : 0);
+  const tall = size * (broken ? broken.lines.length * 0.94 : 1);
   const heading = title && (
     <div
       style={{
         position: "absolute",
         left: 0,
         right: 0,
-        top: AREA.bottom - 40 - size,
+        top: AREA.bottom - 40 - tall,
       }}
     >
       <Slam at={titleAt} size={size} style={{ textShadow: shadow }}>
-        {title.text}
+        {broken ? inLines(broken.lines) : title.text}
       </Slam>
     </div>
   );
@@ -258,3 +273,6 @@ export const photo2 = defineScene({
   version: 2,
   component: (p) => <Photo {...p} solid />,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const photo3 = withClearText(photo2);

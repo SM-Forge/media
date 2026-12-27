@@ -1,5 +1,6 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import { blockFor, sized, useRoom, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Ground, Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -31,6 +32,9 @@ const props = z.strictObject({
 
 const clean = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}'’-]/gu, "");
 
+/** The camera's push over the words. */
+const ZOOM = 1.045;
+
 /** Real words, with the name under them, written as the voice reads them. */
 function Quote({
   text: line,
@@ -58,12 +62,23 @@ function Quote({
         );
   const top = found ? 800 : 530;
   const height = AREA.bottom - 190 - top;
-  const size = wrapSize(line, 900, height, 150, { em: 0.44, leading: 1.1 });
+  const room = useRoom(ZOOM);
+  const block = blockFor(room, line, {
+    ...{ top, bottom: top + height, left: 90, right: 990, centred: false },
+    ...{ max: 150, leading: 1.1, tracking: 0, serif: true },
+  });
+  const size = room.clear
+    ? block.size
+    : wrapSize(line, 900, height, 150, { em: 0.44, leading: 1.1 });
+  // What stands beside the words moves in with them.
+  const inwards = room.clear ? block.left - 90 : 0;
+  const names = room.sides(AREA.bottom - 150, AREA.bottom, 214, 974);
+  const nameWidth = room.clear ? names.right - 214 - inwards : 760;
   const enter = look.sober ? ease(t, 0, 0.6) : back(t, 0, 0.4);
   return (
     <Shot
       ground={backdrop ? <Backdrop visual={backdrop} /> : <Ground />}
-      zoom={1.045}
+      zoom={ZOOM}
       over={<SourceNote visuals={[id, backdrop]} note={source} />}
     >
       {found && (
@@ -81,7 +96,7 @@ function Quote({
       <div
         style={{
           position: "absolute",
-          left: found ? 96 : 76,
+          left: (found ? 96 : 76) + inwards,
           top: found ? top - 170 : AREA.top - 30,
           fontFamily: SERIF,
           fontStyle: "italic",
@@ -97,8 +112,8 @@ function Quote({
       </div>
       <AbsoluteFill
         style={{
-          left: 90,
-          width: 900,
+          left: block.left,
+          width: block.width,
           top,
           height,
           justifyContent: "center",
@@ -154,7 +169,7 @@ function Quote({
       <div
         style={{
           position: "absolute",
-          left: 96,
+          left: 96 + inwards,
           right: 90,
           top: AREA.bottom - 150,
           display: "flex",
@@ -172,7 +187,7 @@ function Quote({
           }}
         />
         <div style={{ opacity: ease(t, 0.15, 0.3) }}>
-          <Heavy width={760} max={70}>
+          <Heavy width={nameWidth} max={70}>
             {name}
           </Heavy>
           {role && (
@@ -181,7 +196,9 @@ function Quote({
                 marginTop: 8,
                 fontFamily: b.font,
                 fontWeight: 600,
-                fontSize: Math.min(42, 760 / (role.length * 0.54)),
+                fontSize: room.clear
+                  ? sized([role], nameWidth, 42, { tracking: 0 })
+                  : Math.min(42, 760 / (role.length * 0.54)),
                 color: look.dim,
               }}
             >
@@ -219,3 +236,6 @@ export const quote = defineScene({
 
 /** V12-36: the picture behind it can be recognised. */
 export const quote2 = withClearBackdrop(quote);
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const quote3 = withClearText(quote2);

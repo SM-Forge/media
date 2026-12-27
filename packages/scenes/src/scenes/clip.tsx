@@ -1,6 +1,7 @@
 import { PictureBox } from "@media/schema";
 import { AbsoluteFill, Loop, OffthreadVideo, useVideoConfig } from "remotion";
 import { z } from "zod";
+import { inLines, largest, useRoom, withClearText } from "../clear.js";
 import { fade } from "../brand.js";
 import { Shot, Specks } from "../finish.js";
 import { useLook } from "../look.js";
@@ -115,7 +116,21 @@ function Clip({
   const kept = crop ?? WHOLE;
   const wide = (visual?.width ?? 1080) * kept.width;
   const tall = (visual?.height ?? 1920) * kept.height;
-  const size = title ? fitSize([title.text], 920, 180) : 0;
+  const room = useRoom();
+  const duration = useDuration();
+  // At the foot of the frame, beside the buttons: two lines before it is small.
+  const broken =
+    room.clear && title
+      ? largest(
+          title.text,
+          room.width(920, 1100, AREA.bottom) / (1 + 0.01 * duration),
+          330,
+          180,
+          { tracking: -0.05 },
+        )
+      : null;
+  const size = broken?.size ?? (title ? fitSize([title.text], 920, 180) : 0);
+  const high = size * (broken ? broken.lines.length * 0.94 : 1);
   const over = (
     <>
       {title && (
@@ -124,11 +139,11 @@ function Clip({
             position: "absolute",
             left: 0,
             right: 0,
-            top: AREA.bottom - 30 - size,
+            top: AREA.bottom - 30 - high,
           }}
         >
           <Slam at={titleAt} size={size} style={{ textShadow: shadow }}>
-            {title.text}
+            {broken ? inLines(broken.lines) : title.text}
           </Slam>
         </div>
       )}
@@ -230,3 +245,6 @@ export const clip = defineScene({
     stamp: null,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const clip2 = withClearText(clip);

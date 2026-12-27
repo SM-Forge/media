@@ -65,6 +65,15 @@ export const SAFE_ZONES: Partial<Record<Platform, SafeZone>> = {
   youtube_shorts: { top: 260, bottom: 420, left: 90, right: 160 },
 };
 
+/**
+ * V12-98: how far down the frame the right margin counts. Above it there is
+ * only the cut, as wide on the right as on the left. Instagram's column starts
+ * the highest, at 871 (TRD §8); a platform whose buttons start higher moves it.
+ * Not a part of SafeZone: that travels in a final's own input, which a worker
+ * from before would refuse.
+ */
+export const BUTTONS_FROM = 860;
+
 /** The intersection of the channel's platform safe zones: the largest margin on each side. */
 export function safeZoneFor(platforms: readonly Platform[]): SafeZone {
   const its = platforms.flatMap((p) => SAFE_ZONES[p] ?? []);

@@ -1,5 +1,13 @@
 import { AbsoluteFill } from "remotion";
 import { z } from "zod";
+import {
+  inLines,
+  largest,
+  lineEm,
+  useRoom,
+  withClearText,
+  wrapped,
+} from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Grain, Ground, Vignette } from "../finish.js";
 import { OtherSide, useLook } from "../look.js";
@@ -35,6 +43,28 @@ const DISC = 150;
 const GAP = 18;
 const FACT = { width: 860, height: 130, max: 70, leading: 1.08 } as const;
 
+/** V12-98: the words of a half on the lines that make them largest, and how high they stand. */
+function wordsOf(value: z.infer<typeof side>, thing: boolean, width: number) {
+  const name = largest(value.name, width, thing ? 200 : 270, nameSize(thing), {
+    ...{ tracking: -0.04, leading: 1.02 },
+  });
+  const type = { leading: FACT.leading, tracking: -0.03 };
+  const fact = value.fact
+    ? wrapped(value.fact, width, FACT.height + 20, FACT.max, type)
+    : 0;
+  const lines = value.fact
+    ? Math.ceil((lineEm(value.fact, type) * fact) / width)
+    : 0;
+  return {
+    name,
+    fact,
+    height:
+      (thing ? DISC + GAP : 0) +
+      name.size * name.lines.length * 1.02 +
+      (lines > 0 ? GAP + lines * fact * FACT.leading : 0),
+  };
+}
+
 const factSize = (fact: string) =>
   wrapSize(fact, FACT.width - 20, FACT.height, FACT.max);
 /** What a side shows above its name: a picture that fills the half is behind it instead. */
@@ -57,6 +87,7 @@ function Half({
   middle,
   won,
   room,
+  wins = false,
 }: {
   value: z.infer<typeof side>;
   at: number;
@@ -66,6 +97,8 @@ function Half({
   won: number;
   /** V12-44: the height its words may take; left out: whatever they need. */
   room?: number | undefined;
+  /** It will be the larger one. */
+  wins?: boolean;
 }) {
   const t = useT();
   const b = useBrand();
@@ -75,9 +108,17 @@ function Half({
   const photo = found && found.kind !== "logo";
   const p = look.sober ? ease(t, at, 0.6) : back(t, at, 0.38);
   const thing = !photo && (value.icon ?? value.visual);
+  const clear = useRoom();
+  // The half below is beside the buttons, whoever wins.
+  const wide =
+    clear.width(800, middle - 150, middle > SPLIT ? 1300 : 700) /
+    (wins ? 1.1 : 1);
+  const words = clear.clear ? wordsOf(value, !!thing, wide) : undefined;
   const scale = Math.min(
     1 + 0.1 * won,
-    room === undefined ? Infinity : room / heightOf(value, !!thing),
+    room === undefined
+      ? Infinity
+      : room / (words ? words.height : heightOf(value, !!thing)),
   );
   return (
     <AbsoluteFill style={{ background: look.ground }}>
@@ -146,19 +187,35 @@ function Half({
         }}
       >
         {thing && <Disc visual={value.visual} icon={value.icon} size={DISC} />}
-        <Heavy width={900} max={nameSize(!!thing)}>
-          {value.name}
-        </Heavy>
+        {words ? (
+          <div
+            style={{
+              fontFamily: b.font,
+              fontWeight: 850,
+              fontSize: words.name.size,
+              color: look.ink,
+              letterSpacing: "-0.04em",
+              lineHeight: 1.02,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {inLines(words.name.lines)}
+          </div>
+        ) : (
+          <Heavy width={900} max={nameSize(!!thing)}>
+            {value.name}
+          </Heavy>
+        )}
         {value.fact && (
           <div
             style={{
               fontFamily: b.font,
               fontWeight: 750,
-              fontSize: factSize(value.fact),
+              fontSize: words ? words.fact : factSize(value.fact),
               lineHeight: FACT.leading,
               letterSpacing: "-0.03em",
               color: look.accent,
-              maxWidth: FACT.width,
+              maxWidth: words ? wide : FACT.width,
               opacity: ease(t, at + 0.15, 0.3),
             }}
           >
@@ -190,8 +247,15 @@ function Versus({
   const w = winner ? inOut(t, winAt, look.sober ? 0.9 : 0.5) : 0;
   const way = winner?.which === "first" ? 1 : -1;
   const y = SPLIT + way * w * (kept ? 130 : 190);
+  // The badge's letters stand off its middle by 45 px at most; nearer the
+  // middle of the frame, it takes some height from the half above.
+  const room = useRoom();
+  const badgeAt = Math.min(BADGE, room.sides(y, y + 60).right - 45);
   // The free height of each half where its words are, off the slope.
-  const above = { from: AREA.top, to: y - SLOPE * 0.75 };
+  const above = {
+    from: AREA.top,
+    to: y - SLOPE * (room.clear ? 1.35 : 0.75),
+  };
   const below = { from: y + SLOPE * 0.75, to: AREA.bottom };
   const place = ({ from, to }: { from: number; to: number }, before: number) =>
     kept ? { middle: (from + to) / 2, room: to - from } : { middle: before };
@@ -211,6 +275,7 @@ function Versus({
         at={secondAt}
         {...place(below, y + 300 - way * w * 40)}
         won={winner ? -way * w : 0}
+        wins={winner?.which === "second"}
       />
       <AbsoluteFill
         style={{
@@ -223,6 +288,7 @@ function Versus({
             at={firstAt}
             {...place(above, y - 285 - way * w * 20)}
             won={winner ? way * w : 0}
+            wins={winner?.which === "first"}
           />
           <SourceNote visuals={[first.visual, second.visual]} />
         </OtherSide>
@@ -239,8 +305,8 @@ function Versus({
         style={{
           position: "absolute",
           // On the slope, beside the words.
-          left: BADGE,
-          top: y - (SLOPE * (BADGE - 540)) / 540,
+          left: badgeAt,
+          top: y - (SLOPE * (badgeAt - 540)) / 540,
           width: 132,
           height: 132,
           borderRadius: "50%",
@@ -305,3 +371,6 @@ export const versus2 = defineScene({
   version: 2,
   component: (values: z.infer<typeof props>) => <Versus {...values} kept />,
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const versus3 = withClearText(versus2);

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AbsoluteFill, Img } from "remotion";
 import { z } from "zod";
+import { sized, useRoom, withClearText, wrapped } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { Shot } from "../finish.js";
 import { useLook } from "../look.js";
@@ -111,8 +112,16 @@ function Button({ text: line, details, icon, at }: Values) {
   const press = ease(t, at, 0.07) - ease(t, at + 0.12, 0.22);
   const enter = look.sober ? ease(t, 0, 0.5) : back(t, 0, 0.36);
   const height = 260;
-  const top = 700;
   const after = details[0];
+  const room = useRoom(1.05);
+  // Its words end above the buttons, so they keep their size.
+  const top = room.clear ? Math.min(700, room.buttons - height + 10) : 700;
+  const wide = room.width(900, top, top + height * 0.7);
+  const said = after
+    ? wrapped(after, room.width(820, 1000, 1200) - 106, 170, 68, {
+        ...{ leading: 1.08, tracking: -0.03 },
+      })
+    : 0;
   const done = look.sober ? ease(t, at + 0.25, 0.4) : back(t, at + 0.25, 0.36);
   return (
     <>
@@ -134,7 +143,17 @@ function Button({ text: line, details, icon, at }: Values) {
         }}
       >
         {icon && <Glyph name={icon} size={120} colour={look.onAccent} />}
-        <Heavy width={icon ? 600 : 760} max={136} colour={look.onAccent}>
+        <Heavy
+          width={
+            room.clear
+              ? Math.min(icon ? 600 : 760, wide - (icon ? 154 : 0))
+              : icon
+                ? 600
+                : 760
+          }
+          max={136}
+          colour={look.onAccent}
+        >
           {line}
         </Heavy>
       </div>
@@ -144,7 +163,7 @@ function Button({ text: line, details, icon, at }: Values) {
             position: "absolute",
             left: 130,
             width: 820,
-            top: 1090,
+            top: 1090 - (700 - top),
             minHeight: 170,
             display: "flex",
             alignItems: "center",
@@ -162,7 +181,10 @@ function Button({ text: line, details, icon, at }: Values) {
               fontWeight: 800,
               letterSpacing: "-0.03em",
               lineHeight: 1.08,
-              fontSize: wrapSize(after, 600, 140, 68),
+              ...(room.clear && {
+                maxWidth: room.width(820, 1000, 1200) - 106,
+              }),
+              fontSize: room.clear ? said : wrapSize(after, 600, 140, 68),
             }}
           >
             {after}
@@ -183,7 +205,11 @@ function Search({ text: line, details, at }: Values) {
   const n = Math.round(line.length * clamp((t - from) / typing, 0, 1));
   const lift = inOut(t, at, 0.4) * (details.length > 0 ? 1 : 0);
   const top = lerp(720, 420, lift);
-  const size = wrapSize(line, 690, 90, 76, { em: 0.55 });
+  const room = useRoom(1.05);
+  const type = { tracking: -0.03 };
+  const size = room.clear
+    ? sized([line], room.sides(720, 896, 224, 914).right - 230, 76, type)
+    : wrapSize(line, 690, 90, 76, { em: 0.55 });
   return (
     <>
       <Sheet
@@ -234,6 +260,8 @@ function Search({ text: line, details, at }: Values) {
         const start = at + 0.25 + i * 0.16;
         if (t < start) return null;
         const p = look.sober ? ease(t, start, 0.35) : back(t, start, 0.32);
+        const row = 670 + i * 230;
+        const words = room.sides(row, row + 150, 126, 946);
         return (
           <Sheet
             key={i}
@@ -241,9 +269,9 @@ function Search({ text: line, details, at }: Values) {
               position: "absolute",
               left: 80,
               width: 920,
-              top: 670 + i * 230,
+              top: row,
               height: 200,
-              padding: "0 46px",
+              padding: `0 46px 0 ${words.left - 80}px`,
               display: "flex",
               flexDirection: "column",
               justifyContent: "center",
@@ -257,7 +285,9 @@ function Search({ text: line, details, at }: Values) {
                 fontFamily: b.font,
                 fontWeight: 800,
                 letterSpacing: "-0.03em",
-                fontSize: wrapSize(d, 820, 76, 62),
+                fontSize: room.clear
+                  ? sized([d], words.right - words.left, 62, type)
+                  : wrapSize(d, 820, 76, 62),
                 whiteSpace: "nowrap",
               }}
             >
@@ -337,6 +367,10 @@ function Notification({ text: line, details, icon, at }: Values) {
   const buzz =
     look.sober || t < at ? 0 : Math.sin(t * 90) * 7 * (1 - ease(t, at, 0.45));
   const message = details[0];
+  const room = useRoom(1.05);
+  const top = room.clear ? Math.min(700, room.buttons - 240) : 700;
+  // Its words stand above the buttons, after the sign.
+  const wide = room.sides(top, top + 220, 300, 960).right - 300 - 8;
   // On a bold side the accent is the ink itself: the ground gives the colour.
   const tint = look.accent === look.ink ? look.ground : look.accent;
   return (
@@ -373,7 +407,7 @@ function Notification({ text: line, details, icon, at }: Values) {
             position: "absolute",
             left: 60,
             width: 960,
-            top: 700,
+            top,
             minHeight: 250,
             borderRadius: 56,
             display: "flex",
@@ -398,7 +432,7 @@ function Notification({ text: line, details, icon, at }: Values) {
             <Glyph name={icon ?? "chat"} size={94} colour={look.onAccent} />
           </div>
           <div style={{ flex: 1 }}>
-            <Heavy width={660} max={70} colour={look.onCard}>
+            <Heavy width={wide} max={70} colour={look.onCard}>
               {line}
             </Heavy>
             {message && (
@@ -407,7 +441,12 @@ function Notification({ text: line, details, icon, at }: Values) {
                   marginTop: 12,
                   fontFamily: b.font,
                   fontWeight: 600,
-                  fontSize: wrapSize(message, 660, 130, 56),
+                  ...(room.clear && { maxWidth: wide }),
+                  fontSize: room.clear
+                    ? wrapped(message, wide, 130, 56, {
+                        ...{ leading: 1.12, tracking: -0.02 },
+                      })
+                    : wrapSize(message, 660, 130, 56),
                   lineHeight: 1.12,
                   letterSpacing: "-0.02em",
                   opacity: 0.86,
@@ -517,3 +556,6 @@ export const appScreen = defineScene({
     label: null,
   },
 });
+
+/** V12-98: its words stay clear of what the platforms cut off or cover. */
+export const appScreen2 = withClearText(appScreen);
