@@ -169,6 +169,28 @@ export function VideoPage() {
   );
 }
 
+// The sidebar and both panels together take 808 px. Leave the options
+// visible on a tablet without changing the saved desktop preferences.
+function useReviewPanels(thumbnail: boolean) {
+  const [rail, toggleRail] = useRemembered("review-steps", true);
+  const [details, toggleDetails] = useRemembered("review-details", true);
+  const [panel, setPanel] = useState<"rail" | "details" | null>(null);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 1280);
+  useEffect(() => {
+    const resize = () => setNarrow(window.innerWidth < 1280);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  if (!thumbnail || !narrow)
+    return { rail, toggleRail, details, toggleDetails };
+  return {
+    rail: panel === "rail",
+    details: panel === "details",
+    toggleRail: () => setPanel(panel === "rail" ? null : "rail"),
+    toggleDetails: () => setPanel(panel === "details" ? null : "details"),
+  };
+}
+
 function Review({ video }: { video: VideoDetail }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -179,8 +201,6 @@ function Review({ video }: { video: VideoDetail }) {
   });
   const sample = useIsSample(video.channelId);
   const globalAuto = useGlobalAuto().on ?? false;
-  const [rail, toggleRail] = useRemembered("review-steps", true);
-  const [details, toggleDetails] = useRemembered("review-details", true);
   const [playback] = useState(() => new Playback());
   const [choosingVoice, setChoosingVoice] = useState(false);
   const phone = usePhone();
@@ -209,6 +229,10 @@ function Review({ video }: { video: VideoDetail }) {
   const at = video.status === "in_progress" && waits ? held : followed;
   if (at !== held) setHeld(at);
   const kind = search.step ?? at;
+  const { rail, toggleRail, details, toggleDetails } = useReviewPanels(
+    kind === "thumbnail" ||
+      (kind === "publish_pack" && !!versions.get("thumbnail")?.length),
+  );
   const all = versions.get(kind)!;
   const latest = all[0];
   const step = all.find((s) => s.version === search.v) ?? latest;
