@@ -77,7 +77,7 @@ export function loadConfig(
   const heartbeatMs = Number(env.HEARTBEAT_MS ?? 10_000);
   if (!Number.isInteger(heartbeatMs) || heartbeatMs < 100)
     throw new Error("HEARTBEAT_MS must be an integer ≥ 100");
-  const drawingCorrection = env.WORKER_DRAWING_CORRECTION || "whole";
+  const drawingCorrection = env.WORKER_DRAWING_CORRECTION || "changes";
   if (!(DRAWING_CORRECTIONS as readonly string[]).includes(drawingCorrection))
     throw new Error(
       `WORKER_DRAWING_CORRECTION must be one of ${DRAWING_CORRECTIONS.join(", ")}`,
