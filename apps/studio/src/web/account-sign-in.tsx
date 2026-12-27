@@ -13,7 +13,7 @@ import { Modal } from "./ui.js";
 
 /** The simulator's picture lives in the browser, in place of its .invalid URL.
  * Only the browser PUTs the PNG to the presigned address (TC-6). */
-export function simulatedPicture(platform: PostingPlatform, choice: number) {
+function simulatedPicture(platform: PostingPlatform, choice: number) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
@@ -86,10 +86,9 @@ export function AccountSignIn({
         AccountAction,
         { action: "connect" }
       >["pictures"] = {};
-      for (const p of selected!.platforms) {
-        const same = accounts.find(
-          (a) => a.platform === p && a.name.endsWith(` ${choice + 1}`),
-        );
+      for (const { platform: p, name, picture } of selected!.profiles) {
+        if (!picture) continue;
+        const same = accounts.find((a) => a.platform === p && a.name === name);
         pictures[p] =
           same?.pictureAssetId ??
           (await api.uploadAsset(
@@ -166,6 +165,7 @@ export function AccountSignIn({
               <label>
                 <input
                   type="checkbox"
+                  disabled={pending}
                   checked={!instagramOnly}
                   onChange={(e) => setOnly(!e.target.checked)}
                 />{" "}
@@ -189,7 +189,9 @@ export function AccountSignIn({
                   onChange={() => pick(i === 0 ? 0 : 1)}
                 />
                 <b>{o.name}</b>{" "}
-                {o.platforms.map((p) => PLATFORM_LABELS[p]).join(" and ")}
+                {o.profiles
+                  .map(({ platform: p }) => PLATFORM_LABELS[p])
+                  .join(" and ")}
               </label>
             ))}
             {!selected && (
@@ -205,7 +207,7 @@ export function AccountSignIn({
         )}
         {step === "done" && selected && (
           <>
-            {selected.platforms.map((p) => (
+            {selected.profiles.map(({ platform: p }) => (
               <p key={p}>
                 <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}{" "}
                 connected.

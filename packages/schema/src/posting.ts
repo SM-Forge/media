@@ -260,7 +260,13 @@ export const SignInRequest = z.strictObject({
 export const SignInOptions = z.array(
   z.object({
     name: z.string(),
-    platforms: z.array(PostingPlatform),
+    profiles: z.array(
+      z.object({
+        platform: PostingPlatform,
+        name: z.string(),
+        picture: z.boolean(),
+      }),
+    ),
     missing: z.partialRecord(
       PostingPlatform,
       z.enum(["not_linked", "not_allowed"]),

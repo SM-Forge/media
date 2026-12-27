@@ -285,7 +285,8 @@ function Videos({ space }: { space: StorageOverview }) {
       {apart && (
         <p className="card-note">
           {size(apart.bytes)} more belong to no video: the library, logos,
-          recordings and tries of a voice. You delete those where they are.
+          channel pictures, recordings and tries of a voice. You delete those
+          where they are.
         </p>
       )}
       {chosen.length > 0 && (

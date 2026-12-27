@@ -62,6 +62,10 @@ test("only public fields cross the API, partial sign-ins and no key", async () =
   const off = new Connections(db(), undefined, platforms);
   expect((await off.list(id)).available).toBe(false);
   await expect(off.change(id, connect)).rejects.toThrow("cannot be connected");
+  platforms.parts.facebook.next("account", "no_answer");
+  await expect(api.accountOptions("facebook", false)).rejects.toThrow(
+    "read the profile",
+  );
   const choices = await api.accountOptions("facebook", false);
   expect(choices[1]?.missing.instagram).toBe("not_linked");
   expect(
@@ -155,6 +159,14 @@ test("priority, disconnect, owner override, letters and deletion including store
   ).rejects.toThrow("this channel");
   await choose(instagram);
   const deletion = new ChannelDeletion(db(), undefined, undefined, assets);
+  expect((await api.storage()).parts).toContainEqual(
+    expect.objectContaining({
+      channelId: id,
+      bytes: 21,
+      kind: "brand",
+      files: 3,
+    }),
+  );
   expect((await deletion.plan(id)).bytes).toBe(21);
   await deletion.remove(id, { name: channelInput("pictures").name });
   expect((await service.list(id)).accounts).toHaveLength(0);
@@ -199,3 +211,49 @@ test.each([true, false])(
     expect(rows.find((r) => r.platform === "facebook")?.state).toBe("planned");
   },
 );
+
+test("take back an early upload before removing access, keep it on uncertain answers", async () => {
+  const id = await make("early");
+  const platform = "youtube_shorts";
+  await service.change(id, { ...connect, platform });
+  const part = platforms.parts[platform];
+  const who = part.newAccount();
+  const plannedAt = new Date(Date.now() + 3600000);
+  const started = await part.start(who, {
+    film: { url: "https://films.example/a.mp4", bytes: 123 },
+    coverUrl: null,
+    texts: { title: "Example", description: "A film" },
+    aiLabel: true,
+    publishAt: plannedAt,
+  });
+  part.receive(started.upload!);
+  const look = await part.look(who, started);
+  if (look.state !== "scheduled")
+    throw new Error("expected a scheduled upload");
+  const [v] = await db()
+    .insert(video)
+    .values({
+      channelId: id,
+      title: "Early",
+      topic: { type: "text", text: "A film" },
+      status: "done",
+    })
+    .returning();
+  await db()
+    .insert(post)
+    .values({
+      videoId: v!.id,
+      platform,
+      plannedAt,
+      state: "handed",
+      remoteRef: look.ref,
+    });
+  const remove = () =>
+    service.change(id, { ...disconnect, platform, planned: 1 });
+  part.next("takeBack", "no_answer");
+  await expect(remove()).rejects.toThrow("take the video back");
+  expect((await service.list(id)).accounts).toHaveLength(1);
+  await remove();
+  expect((await part.look(who, started)).state).toBe("gone");
+  expect((await service.list(id)).accounts).toHaveLength(0);
+});

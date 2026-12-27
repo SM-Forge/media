@@ -66,7 +66,11 @@ export function AccountsPanel({
   const api = useApi();
   const cache = useQueryClient();
   const queryKey = ["accounts", id];
-  const list = useQuery({ queryKey, queryFn: () => api.accounts(id) });
+  const list = useQuery({
+    queryKey,
+    queryFn: () => api.accounts(id),
+    refetchInterval: 60000,
+  });
   const [login, signIn] = useState<PostingPlatform>();
   const [remove, ask] = useState<Row>();
   const [keep, setKeep] = useState(true);

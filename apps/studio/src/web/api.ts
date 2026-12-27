@@ -3,8 +3,6 @@ import {
   SignInOptions,
   type AccountAction,
   type PostingPlatform,
-} from "@media/schema";
-import {
   StorageFreed,
   StorageOverview,
   VideoFiles,

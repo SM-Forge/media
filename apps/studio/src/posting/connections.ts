@@ -132,7 +132,11 @@ export class Connections {
       s.platforms.includes(platform),
     )!;
     // Simulator answers are repeatable. A real authorization code is single-use.
-    const choices = await signIn.finish({ code: "simulated", redirectUri: "" });
+    const choices = await signIn
+      .finish({ code: "simulated", redirectUri: "" })
+      .catch(() => {
+        throw new ConflictError("Sign-in failed. Try again.");
+      });
     if (instagramOnly && platform !== "youtube_shorts") {
       for (const choice of choices) {
         delete choice.accounts.facebook;
@@ -147,11 +151,31 @@ export class Connections {
 
   async options(platform: PostingPlatform, instagramOnly: boolean) {
     const { choices } = await this.simulated(platform, instagramOnly);
-    return choices.map((c) => ({
-      name: c.name,
-      platforms: order.filter((p) => c.accounts[p]),
-      missing: c.missing,
-    }));
+    // Expose only which simulator portraits to copy, never the source links.
+    return Promise.all(
+      choices.map(async (c) => ({
+        name: c.name,
+        profiles: await Promise.all(
+          order
+            .filter((p) => c.accounts[p])
+            .map(async (p) => {
+              const profile = await this.platforms!.parts[p].account(
+                c.accounts[p]!,
+              ).catch(() => {
+                throw new ConflictError(
+                  "Could not read the profile. Try again.",
+                );
+              });
+              return {
+                platform: p,
+                name: profile.name,
+                picture: profile.pictureUrl !== null,
+              };
+            }),
+        ),
+        missing: c.missing,
+      })),
+    );
   }
 
   private async connect(
@@ -166,6 +190,12 @@ export class Connections {
     if (!choice)
       throw new ConflictError("No account came back. Try signing in again.");
     const selected = order.filter((p) => choice.accounts[p]);
+    if (
+      Object.keys(input.pictures).some(
+        (p) => !selected.includes(PostingPlatform.parse(p)),
+      )
+    )
+      throw new RejectedError("Choose pictures for these accounts only.");
     await this.verify(id, Object.values(input.pictures));
     await this.db.transaction(async (tx) => {
       const c = await editable(tx, id);
@@ -323,7 +353,16 @@ export class Connections {
             })
             .where(and(eq(post.videoId, r.videoId), eq(post.platform, p)));
       }
-      if (!input.keep) await tx.delete(post).where(where);
+      if (!input.keep && rows.length)
+        await tx.delete(post).where(
+          and(
+            where,
+            inArray(
+              post.videoId,
+              rows.map((r) => r.videoId),
+            ),
+          ),
+        );
       await tx.delete(account).where(eq(account.id, a.id));
     });
   }

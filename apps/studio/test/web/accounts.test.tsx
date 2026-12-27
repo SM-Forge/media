@@ -203,14 +203,12 @@ test("account problems have a way back and the disconnection explains the calend
       status: "done",
     })
     .returning();
-  await db()
-    .insert(post)
-    .values({
-      videoId: v!.id,
-      platform: "instagram",
-      state: "planned",
-      plannedAt: new Date(),
-    });
+  await db().insert(post).values({
+    videoId: v!.id,
+    platform: "instagram",
+    state: "planned",
+    plannedAt: new Date(),
+  });
   await render(api, `/channels/${id}?tab=accounts`);
   await hit("Check again");
   await until(() => expect(button("Check again")).toBeUndefined());
@@ -224,4 +222,25 @@ test("account problems have a way back and the disconnection explains the calend
   await click(document.querySelector(".account-dialog .danger-solid"));
   await waitFor("Connect — Instagram");
   expect(await db().select().from(post)).toHaveLength(0);
+});
+
+test("without a key Accounts explains the disabled buttons and the channel remains editable", async () => {
+  const off = buildServer({ db: db() });
+  try {
+    const client = createApi(await off.listen({ port: 0, host: "127.0.0.1" }));
+    const { id } = await client.createChannel({
+      ...NEW_CHANNEL,
+      name: "Garden",
+      slug: "garden",
+      ctaKeyword: "GREEN",
+    });
+    await render(client, `/channels/${id}?tab=accounts`);
+    await waitFor("Connect — Facebook");
+    expect(button("Connect — Facebook")?.disabled).toBe(true);
+    expect(text()).toContain("Accounts can’t be connected yet");
+    await click(document.querySelector(".tabs a"));
+    await until(() => expect(field("name").value).toBe("Garden"));
+  } finally {
+    await off.close();
+  }
 });
