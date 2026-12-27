@@ -1212,7 +1212,7 @@ The same code runs on local files, without the Studio, as
   | Top    | 75 → 260       | 216 → 260      | 260                   |
   | Bottom | 377 → 420      | 170 → 420      | 420                   |
 
-  Top and bottom stay as they were (owner decision, 2026-12-27): the captions
+  Top and bottom stay as they were (2026-12-27): the captions
   are good at this height, and it leaves some room for the row of buttons that
   Instagram adds to some posts (476 px). What each app draws is in `SCREENS`
   (the Studio's `platform-ui.tsx`). The scenes keep their own stage.
