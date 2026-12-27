@@ -72,7 +72,11 @@ const HAIR_LABELS: Record<AvatarLook["hairStyle"], string> = {
   bald: "no hair",
 };
 
-export const newSeed = () => crypto.randomUUID().slice(0, 8);
+/** 8 hex digits. Not `randomUUID`, which a browser only has over https. */
+export const newSeed = () =>
+  [...crypto.getRandomValues(new Uint8Array(4))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 
 /** The avatar drawn from a seed in the brand's colours (FR-AV-1). New looks are rich (V11-02f), with black lines. */
 export function avatarFromSeed(

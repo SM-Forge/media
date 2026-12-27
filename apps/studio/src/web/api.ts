@@ -345,6 +345,12 @@ export function createApi(
         body: new Uint8Array(await archive.arrayBuffer()),
       }),
     uploadAsset: async (kind, file, channelId) => {
+      // Over plain http a browser can't make the checksum, and the storage only
+      // takes files from the origins it knows.
+      if (!(crypto.subtle as SubtleCrypto | undefined))
+        throw new Error(
+          "Files can't be added from here. Open the Studio on the computer.",
+        );
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mime = file.type || "application/octet-stream";
       const created = (await (

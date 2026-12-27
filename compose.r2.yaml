@@ -18,7 +18,8 @@ services:
       WORKER_TOKEN: ${WORKER_TOKEN:?run through infisical run}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-      STUDIO_PUBLIC_URL: http://localhost:8080
+      # The address in Telegram's links; without the setting, this computer.
+      STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-http://localhost:8080}
 
   worker:
     environment:
