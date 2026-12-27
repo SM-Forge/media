@@ -29,6 +29,7 @@ import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { PHONE } from "../../src/web/phone.js";
 import { sceneName, sceneText } from "../../src/web/step-views.js";
+import { thumbnailOutput } from "../helpers/thumbnail.js";
 import { startLab } from "../helpers/lab.js";
 import {
   button,
@@ -394,15 +395,26 @@ describe("the steps", () => {
 
   test("each one that waits can be approved, and changed", async () => {
     for (const kind of STEP_KINDS.slice(1)) {
-      at(kind);
+      const thumbnail = kind === "thumbnail";
+      if (thumbnail)
+        at(kind, {
+          status: "waiting_owner",
+          output: thumbnailOutput(FILE, FILE),
+        });
+      else at(kind);
+      const approve = thumbnail ? "Approve option 2" : "Approve";
       await open();
-      await until(() => expect(choices()).toEqual(["Change…", "Approve"]));
+      await until(() => expect(choices()).toEqual(["Change…", approve]));
       await click(inBar("Change…"));
       expect(rows()[0]!.length, kind).toBeGreaterThan(0);
       expect(rows()[1], kind).toEqual(["Reject this video"]);
       await click(button("Close"));
-      await click(inBar("Approve"));
-      await until(() => expect(title()).toMatch(/ approved$/));
+      await click(inBar(approve));
+      await until(() =>
+        expect(title()).toMatch(
+          thumbnail ? /^Option 2 is the thumbnail$/ : / approved$/,
+        ),
+      );
       expect(did.splice(0)).toEqual([[stepId(kind), { action: "approve" }]]);
       await cleanup();
     }

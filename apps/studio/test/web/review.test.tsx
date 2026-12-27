@@ -1110,9 +1110,11 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   expect(document.querySelectorAll(".segments li")).toHaveLength(12);
   // The video stays still; each of these titles stays until its part is over.
   const parts = () =>
-    [...document.querySelectorAll(".still + div .sub > h3")].map(
-      (h) => h.textContent,
-    );
+    [
+      ...document.querySelectorAll(
+        ":is(.still, .pack-thumbnail) + div .sub > h3",
+      ),
+    ].map((h) => h.textContent);
   expect(parts()).toEqual(["Comments 0 open", "Now playing", "Scenes 12"]);
   expect(document.querySelectorAll(".scrub .seg")).toHaveLength(12);
   expect(alert()).toBeUndefined();
@@ -1166,6 +1168,10 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
     return { output: thumbnailOutput(png, jpeg), assetIds: [png, jpeg] };
   });
   await approve(id, "thumbnail");
+  const thumbnail = (await latest(id, "thumbnail")).output as ReturnType<
+    typeof thumbnailOutput
+  >;
+  const chosen = thumbnail.options[thumbnail.choice.option]!;
 
   // Approving the preview starts the final render; its gate plays the MP4.
   await approve(id, "preview");
@@ -1266,7 +1272,6 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
   await render(api, `/videos/${id}`);
   await until(() => expect(stage()).toContain("Publish packv1Waiting for you"));
   const output = (await latest(id, "publish_pack")).output as {
-    coverAssetId: string;
     zipAssetId: string;
   };
   await until(() => expect(link("Download the MP4")).toBeTruthy());
@@ -1276,8 +1281,10 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
     'attachment; filename="last-steps-publish-pack.zip"',
   );
   expect(
-    document.querySelector<HTMLImageElement>('img[alt="Cover"]')?.src,
-  ).toContain(output.coverAssetId);
+    document.querySelector<HTMLImageElement>('img[alt="Thumbnail"]')?.src,
+  ).toContain(chosen.jpegAssetId);
+  expect(href("Download JPEG").pathname).toContain(chosen.jpegAssetId);
+  expect(href("Download PNG").pathname).toContain(chosen.pngAssetId);
   const caption =
     "Three aliases, hours saved. Comment GATE.\n\n#git #devtips #terminal";
   expect(text()).toContain(`Instagram caption${caption.length} / 2200`);

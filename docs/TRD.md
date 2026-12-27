@@ -721,10 +721,10 @@ Every scene exports:
     its thumbnail and its pack only. A reject is refused, as nothing may discard it.
   - The lists show the JPEG of the last approved version (`chosenImages`).
   - Its page is `src/web/thumbnail.tsx` (V12-101), and `thumbnail-draw.tsx` is the
-  one place that draws an option while its words change. The pack, the Videos
-  list and the calendar show the chosen JPEG; a video without one, its cover.
-  A finished video can still get another thumbnail until one of its posts is
-  out (`thumbnail-open.ts`, read from `GET /api/calendar`).
+    one place that draws an option while its words change. The pack, the Videos
+    list and the calendar show the chosen JPEG; a video without one, its cover.
+    A finished video can still get another thumbnail until one of its posts is
+    out (`thumbnail-open.ts`, read from `GET /api/calendar`).
 - **`PipelineService.advance`** goes through the steps in order, and starts each
   one that has all it needs approved, those steps' own needs included: nothing
   starts from a step while an earlier one is made again. The storyboard and the
