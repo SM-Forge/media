@@ -1,6 +1,7 @@
 import {
   AssetCreateResponse,
   AssetUrlResponse,
+  AWAKE_UNTIL_HEADER,
   ClaimResponse,
   type ClaimedJob,
   type AssetCreateRequest,
@@ -39,6 +40,9 @@ export class StudioClient {
     private readonly baseUrl: string,
     private readonly token: string,
     private readonly fetchImpl: Fetch = fetch,
+    /** Told with every answer to a claim until when to keep the Mac awake; null: no need, or an older Studio. */
+    private readonly awakeUntil: (instant: string | null) => void = () =>
+      undefined,
   ) {}
 
   private async post(
@@ -84,6 +88,7 @@ export class StudioClient {
     );
     if (lane && response.status === 404) throw new NoLanesError();
     const body = await this.ok(response, "claim");
+    this.awakeUntil(response.headers.get(AWAKE_UNTIL_HEADER));
     if (!body) return undefined;
     const { job, reportsAttempt } = ClaimResponse.parse(body);
     this.reportsAttempt = reportsAttempt === true;

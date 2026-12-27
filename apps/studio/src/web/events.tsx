@@ -13,6 +13,8 @@ import { clock, dayLabel, moment } from "./live.js";
 
 const ICONS: Partial<Record<EventType, IconName>> = {
   video_created: "film",
+  video_start_moved: "calendar",
+  video_started: "film",
   video_done: "check",
   video_rejected: "x",
   job_started: "bolt",
@@ -92,7 +94,15 @@ export function sentence(e: StudioEvent): string {
   const name = data.name ?? e.channelName ?? "";
   switch (e.type) {
     case "video_created":
-      return "You started the video";
+      return data.plannedAt
+        ? `You set the video to start${planned}`
+        : "You started the video";
+    case "video_start_moved":
+      return `You moved the start of the video${data.plannedAt ? ` to ${moment(data.plannedAt)}` : ""}`;
+    case "video_started":
+      return e.actor === "owner"
+        ? "You started the video before its hour"
+        : "The video started at its hour";
     case "video_done":
       return "The video is finished";
     case "video_rejected":

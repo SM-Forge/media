@@ -45,6 +45,18 @@ describe("FR-PL-4 effective mode, every combination", () => {
           ).toBe(expected);
         });
       }
+  test("FR-PL-12: global auto does not pass the final a set hour promised to keep", () => {
+    const own = (stepOverride: "manual" | "auto" | null) =>
+      effectiveMode({
+        globalAuto: true,
+        stepOverride,
+        channelDefault: "auto",
+        finalOfSetHour: true,
+      });
+    expect(own("manual")).toBe("manual");
+    expect(own("auto")).toBe("auto");
+    expect(own(null)).toBe("auto");
+  });
   test("spot checks of the rule's precedence", () => {
     expect(
       effectiveMode({

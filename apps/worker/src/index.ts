@@ -21,6 +21,13 @@ export {
   type RunReport,
   type Runners,
 } from "./agent.js";
+export {
+  Awake,
+  AWAKE_AFTER_JOB_MS,
+  caffeinate,
+  MAX_AWAKE_MS,
+  type Hold,
+} from "./awake.js";
 export { inJob, jsonLog, silentLog, type Log } from "./log.js";
 export { researchPrompt } from "./prompts/research.js";
 export { createHandlers } from "./registry.js";

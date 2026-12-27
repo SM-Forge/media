@@ -6,6 +6,7 @@ import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
 import { PipelineService } from "../pipeline/service.js";
+import { awakeUntil, StartService } from "../pipeline/starts.js";
 import { VideoService } from "../videos/service.js";
 import { registerAssetRoutes } from "./assets.js";
 import { CalendarService } from "../calendar/service.js";
@@ -123,6 +124,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerWorkerRoutes(app, {
     jobs: deps.jobs,
     assets: deps.assets,
+    awakeUntil: async () => deps.db && awakeUntil(deps.db),
     claimWaitMs: deps.claimWaitMs,
     claimPollMs: deps.claimPollMs,
   });
@@ -160,7 +162,9 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && deps.jobs ? new PipelineService(deps.db, deps.jobs) : undefined;
   const videos =
     deps.db && pipeline ? new VideoService(deps.db, pipeline) : undefined;
-  registerVideoRoutes(app, { videos });
+  const starts =
+    deps.db && pipeline ? new StartService(deps.db, pipeline) : undefined;
+  registerVideoRoutes(app, { videos, starts });
   registerStepRoutes(app, { pipeline, videos });
   registerTrendRoutes(app, { trends: deps.trends, videos });
   registerStyleRoutes(app, { styles: deps.styles });

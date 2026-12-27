@@ -248,7 +248,7 @@ async function work(id: string, kind: StepKind): Promise<string> {
   return done.json().stepStatus as string;
 }
 
-async function newVideo(title: string): Promise<string> {
+async function newVideo(title: string, startAt?: string): Promise<string> {
   const r = await app.inject({
     method: "POST",
     url: "/api/videos",
@@ -256,6 +256,7 @@ async function newVideo(title: string): Promise<string> {
       channelId,
       title,
       topic: { type: "text", text: "git aliases that save typing" },
+      ...(startAt && { startAt }),
     },
   });
   expect(r.statusCode).toBe(201);
@@ -409,6 +410,57 @@ test("the drawings and the sounds of a finished video join the library (FR-SB-6,
   // What comes after the video adds nothing.
   await work(id, "publish_pack");
   expect(await drawings()).toHaveLength(1);
+});
+
+describe("a video that was set to start at an hour (FR-PL-12)", () => {
+  test.each([false, true])(
+    "runs on its own up to its final, which waits (global auto: %s)",
+    async (globalAuto) => {
+      await app.inject({
+        method: "PUT",
+        url: "/api/settings",
+        payload: { globalAuto },
+      });
+      const id = await newVideo(
+        `Tonight, ${globalAuto}`,
+        new Date(Date.now() + 3_600_000).toISOString(),
+      );
+      const started = await app.inject({
+        method: "POST",
+        url: `/api/videos/${id}/start`,
+      });
+      expect(started.statusCode).toBe(200);
+      for (const kind of [
+        "research",
+        "script",
+        "storyboard",
+        "voice",
+        "preview",
+      ] as const)
+        expect(await work(id, kind)).toBe("approved");
+      expect(await work(id, "final")).toBe("waiting_owner");
+      expect(eventsFor(id)).toContainEqual({
+        type: "gate",
+        videoId: id,
+        kind: "final",
+      });
+    },
+  );
+
+  test("its modes change as any other: here the final passes by itself", async () => {
+    const id = await newVideo(
+      "Tonight, all auto",
+      new Date(Date.now() + 3_600_000).toISOString(),
+    );
+    expect((await setMode(id, "final", "auto")).statusCode).toBe(200);
+    expect((await setMode(id, "script", "manual")).statusCode).toBe(200);
+    await app.inject({ method: "POST", url: `/api/videos/${id}/start` });
+    await work(id, "research");
+    expect(await work(id, "script")).toBe("waiting_owner");
+    await gate(latest(await detail(id), "script").id, { action: "approve" });
+    for (const kind of ["storyboard", "voice", "preview", "final"] as const)
+      expect(await work(id, kind)).toBe("approved");
+  });
 });
 
 describe("modes and stale steps (FR-PL-4, FR-PL-6)", () => {

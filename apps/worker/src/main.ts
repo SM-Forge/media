@@ -2,6 +2,7 @@ import { homedir, tmpdir } from "node:os";
 import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
 import { measured } from "./agent.js";
+import { Awake, caffeinate } from "./awake.js";
 import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
@@ -56,7 +57,16 @@ const update =
   process.env.WORKER_SELF_UPDATE === "on"
     ? await selfUpdate(execProcess, process.cwd(), homedir())
     : undefined;
-const studio = new StudioClient(config.studioUrl, config.workerToken);
+const awake = new Awake(
+  process.platform === "darwin" ? caffeinate() : undefined,
+  jsonLog,
+);
+const studio = new StudioClient(
+  config.studioUrl,
+  config.workerToken,
+  fetch,
+  awake.until,
+);
 const worker = new Worker(
   { ...config, commit: update?.commit },
   studio,
@@ -100,6 +110,7 @@ const worker = new Worker(
       ),
   jsonLog,
   update?.waits,
+  awake,
 );
 
 // On the Mac, say once whether the voice engine reaches the GPU: under
@@ -116,3 +127,4 @@ const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const)
   process.on(signal, () => stop.abort());
 await worker.run(stop.signal);
+awake.stop();

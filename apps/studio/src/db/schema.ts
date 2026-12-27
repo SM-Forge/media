@@ -276,6 +276,10 @@ export const video = pgTable(
     voiceVersionId: uuid("voice_version_id").references(() => voiceVersion.id, {
       onDelete: "set null",
     }),
+    /** The hour it was set to start at (FR-PL-12); null for a video made the usual way. */
+    startAt: timestamp("start_at", { withTimezone: true }),
+    /** When such a video started; null: it still waits for its hour. */
+    startedAt: timestamp("started_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

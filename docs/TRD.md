@@ -169,6 +169,9 @@ Authentication: `Authorization: Bearer <WORKER_TOKEN>`, with the token at
   hand out a job it did not check: it answers `404`, and the worker then does one
   job at a time, of any kind, until the Studio knows the lanes. An older worker
   names no lane and gets any job, in the order of §7.
+- Both claims answer with the header `x-awake-until` while a video waits for its
+  hour, or was paused by a usage limit after it (PRD FR-PL-12, §10.2), with a job or without: a `204` has no body. An
+  older worker does not read it, and an older Studio does not send it.
 - A claim that the worker cut before its job was handed out takes nothing.
 - A `trend_scan` job belongs to no video: its claim carries `scanId` instead of
   `stepId`/`stepVersion`, and only a running scan accepts a result. It uploads
@@ -196,6 +199,11 @@ The owner's side of the same facts:
 | Method & path                                      | Purpose                                                                                                                                                                                                  |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/videos`                                  | The newest 500 videos, query `channelId?`: the step each one is at, the status of every step so far, the length, and the cover while its pack is stored                                                  |
+| `POST /api/videos`                                 | `{channelId, title, topic, startAt?}`: a new video; `startAt`: an instant, at most 7 days ahead (FR-PL-12). `POST /api/topics/:id/video` takes it too                                                    |
+| `POST /api/videos/:id/start`                       | Starts a video that waits for its hour now; one that has started stays as it is                                                                                                                          |
+| `PUT /api/videos/:id/start-at`                     | `{startAt}`: changes the hour; `409` once the video has started                                                                                                                                          |
+| `POST /api/videos/:id/discard`                     | Rejects a video that waits for its hour; `409` once it has started                                                                                                                                       |
+| `GET /api/videos/last-night`                       | What was made in the last night (§6), by hour: as in `GET /api/videos`, with `night`: `finished`, `failed`, `waiting` or `making`                                                                        |
 | `GET /api/search`                                  | Query `q`, 2 characters or more (FR-UI-6): the videos (title, topic), the lines of the latest scripts and the listed topics that hold every word, whatever the case and the accents; 100 of each at most |
 | `GET /api/system`                                  | For the Settings page: whether Telegram is set up, and the bytes stored per TTL class with the limit and the alert (§9). Never a secret                                                                  |
 | `GET /api/status`                                  | The workers (`busy`, `idle`, or `offline` after 90 s of silence) and every job that has not finished: `queued`, `running` (phase, agent, percent, start) or `paused` until `retryAt`                     |
@@ -563,7 +571,7 @@ Every scene exports:
 | `channel`           | `id`, `slug unique`, `name`, `language`, `platforms text[]`, `brand_kit jsonb`, `style_md text`, `cta_keyword`, `voice jsonb`, `voice_version_id null` (the saved version `voice` is a copy of), `avatar jsonb null` (a copy of the approved `avatar_version`), `agent_order text[]`, `default_modes jsonb`, `topic_sources jsonb`, `topic_brief text`, `sample bool`, `archived_at` |
 | `avatar_version`    | `id`, `channel_id`, `version`, `avatar jsonb`, `approved_at null` (the latest one is in use), `created_at`. Unique on `(channel_id, version)`                                                                                                                                                                                                                                        |
 | `library_item`      | `id`, `scope (global\|channel)`, `channel_id null`, `kind`, `key`, `version`, `meta jsonb`, `asset_id null`, `licence`, `source`. Unique on `(scope, channel_id, kind, key, version)`                                                                                                                                                                                                |
-| `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `voice jsonb null` and `voice_version_id null` (a voice of its own, FR-VO-11), `created_at`                                                                                                                                                      |
+| `video`             | `id`, `channel_id`, `title`, `topic jsonb`, `status (in_progress\|done\|rejected)`, `modes jsonb` (its own mode per step, FR-PL-4), `voice jsonb null` and `voice_version_id null` (a voice of its own, FR-VO-11), `start_at null` and `started_at null` (FR-PL-12), `created_at`                                                                                                    |
 | `video_comment`     | `id`, `video_id`, `step_id` (the preview or final version it was left on), `at_ms`, `text`, `context jsonb` (`scene null`, `words`), `resolved_at null`, `created_at`, `updated_at`                                                                                                                                                                                                  |
 | `post`              | `video_id`, `platform` (the key together), `planned_at`, `noticed_at null`, `reminded_at null`, `posted_at null`, `link null` (only when posted)                                                                                                                                                                                                                                     |
 | `step`              | `id`, `video_id`, `kind`, `version`, `status`, `input jsonb`, `output jsonb`, `draft jsonb` (a storyboard whose drawings are being made: §6), `comment`, `rationale`, `stale bool`, `keepable bool` (stale, and approved before that: §6). Unique on `(video_id, kind, version)`                                                                                                     |
@@ -746,6 +754,20 @@ Every scene exports:
   result stays approved whatever goes wrong with the start of the next step: only
   that start is undone (a savepoint), and the repair pass tries it again. The log
   says the reason once, not at every pass.
+- **A video at a set hour** (V12-65, PRD FR-PL-12, `pipeline/starts.ts`) waits
+  while it has a `start_at` and no `started_at`: `advance` starts nothing for it,
+  so no pass takes it for one that stands still. The hour is only in this row.
+  Every minute, at the Studio's start and with the repair pass, the Studio starts
+  each video whose hour has come, however long ago. A start, a move and a discard
+  are each an update on the condition that the video still waits, so of two at
+  one moment the second changes nothing. `started_at` and the first job are one
+  transaction. Archived and sample channels are left alone.
+- Its own modes are set when it is created: `auto` up to the preview, `manual`
+  for the final. `effectiveMode` keeps that `manual` in global auto
+  (`keepsGate`), for the final of such a video only.
+- **The last night** (`domain/night.ts`) is the last hour that came, and those
+  less than 12 hours before it. It compares instants: the Studio does not know
+  the owner's time zone, and a change of the clocks moves nothing.
 - **The repair pass** (`PipelineService.repair`) runs at the Studio's start and
   every 5 minutes, for what an older Studio or a lost job left behind. In each
   video in progress it sends the job of a `pending`, `running` or
@@ -1325,6 +1347,17 @@ checks skip new cache writes. A store failure costs only reuse.
   failed update keeps the version that worked. The log's `worker started`
   line has the commit. The file `~/.config/media-worker/no-self-update`
   switches it off.
+
+- **Staying awake (V12-65, PRD FR-PL-12, `awake.ts`):** on macOS the worker runs
+  `caffeinate -i -w <its pid>`, one at most, while a job runs and for 3 minutes
+  after it, so that the Mac does not sleep between two steps or before a job's
+  automatic retry; and until the instant of `x-awake-until`: 5 minutes after the
+  last hour that comes in the next 12 hours, or after the end of a usage limit in
+  the same 12 hours that paused a video started this way. It needs no `sudo` and changes no
+  setting. It ends with the worker, however that ends; when it cannot start, the
+  log says so once and the work goes on. It holds off idle sleep only: **closing
+  the lid still puts the Mac to sleep.** A limit that
+  ends later, or that paused any other video, does not keep the Mac awake.
 
 ### 10.3 Production worker (homelab K3s)
 

@@ -42,6 +42,7 @@ export * from "./avatar.js";
 export * from "./terminal.js";
 export * from "./product.js";
 export * from "./activity.js";
+export * from "./set-hour.js";
 export * from "./comments.js";
 export * from "./search.js";
 export * from "./calendar.js";

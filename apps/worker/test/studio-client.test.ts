@@ -57,6 +57,26 @@ describe("StudioClient", () => {
       claim(fakeFetch(503, { error: "x" }).impl, "ai"),
     ).rejects.toThrow(StudioError);
   });
+  test("each answer to a claim says until when to stay awake, or nothing (FR-PL-12)", async () => {
+    const told: (string | null)[] = [];
+    const until = "2026-12-27T22:05:00.000Z";
+    const answers = [
+      new Response(null, { status: 204, headers: { "x-awake-until": until } }),
+      Response.json({ job }, { headers: { "x-awake-until": until } }),
+      new Response(null, { status: 204 }),
+    ];
+    const studio = new StudioClient(
+      "http://s",
+      "t",
+      async () => answers.shift()!,
+      (instant) => told.push(instant),
+    );
+    expect(await studio.claim()).toBeUndefined();
+    expect(await studio.claim()).toEqual(job);
+    // An older Studio, or no video that waits.
+    await studio.claim();
+    expect(told).toEqual([until, until, null]);
+  });
   test("a malformed job is refused", async () => {
     await expect(
       new StudioClient(

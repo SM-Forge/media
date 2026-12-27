@@ -2,14 +2,33 @@ import {
   VIDEO_LIST_LIMIT,
   VideoListQuery,
   type ChannelSummary,
+  type LastNight,
   type StepKind,
   type VideoSummary,
 } from "@media/schema";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client.js";
 import { asset, channel, step, styleRun, video } from "../db/schema.js";
-import { currentStep, latestSteps } from "../domain/index.js";
+import {
+  currentStep,
+  lastNight,
+  latestSteps,
+  nightState,
+  type SetHour,
+} from "../domain/index.js";
 import { RejectedError } from "../errors.js";
 import { need } from "./errors.js";
 
@@ -65,88 +84,130 @@ export function registerCatalogRoutes(
     const query = VideoListQuery.safeParse(request.query);
     if (!query.success)
       throw new RejectedError("invalid query", query.error.issues);
-    const rows = await db()
+    return videoSummaries(
+      db(),
+      query.data.channelId
+        ? eq(video.channelId, query.data.channelId)
+        : undefined,
+    );
+  });
+
+  app.get("/api/videos/last-night", async (): Promise<LastNight> => {
+    const hours = await db()
       .select({
         id: video.id,
-        channelId: video.channelId,
-        title: video.title,
-        topic: video.topic,
-        status: video.status,
-        createdAt: video.createdAt,
+        startAt: video.startAt,
+        startedAt: video.startedAt,
       })
       .from(video)
       .where(
-        query.data.channelId
-          ? eq(video.channelId, query.data.channelId)
-          : undefined,
+        and(
+          isNotNull(video.startAt),
+          // One discarded before its hour is of no night.
+          or(isNotNull(video.startedAt), eq(video.status, "in_progress")),
+        ),
       )
-      .orderBy(desc(video.createdAt), desc(video.id))
-      .limit(VIDEO_LIST_LIMIT);
-    // Never the whole inputs and outputs: a list needs only where each video is.
-    const steps =
-      rows.length === 0
-        ? []
-        : await db()
-            .select({
-              id: step.id,
-              videoId: step.videoId,
-              kind: step.kind,
-              version: step.version,
-              status: step.status,
-              failure: step.failure,
-              updatedAt: step.updatedAt,
-              durationMs: sql<
-                number | null
-              >`(${step.output} ->> 'durationMs')::int`,
-              coverAssetId: sql<
-                string | null
-              >`${step.output} ->> 'coverAssetId'`,
-            })
-            .from(step)
-            .where(
-              inArray(
-                step.videoId,
-                rows.map((r) => r.id),
-              ),
-            );
-    const byVideo = new Map<string, typeof steps>();
-    for (const s of steps)
-      byVideo.set(s.videoId, [...(byVideo.get(s.videoId) ?? []), s]);
-    // A cover expires with its pack (TRD §9); its row goes with the daily sweep.
-    const covers = steps.flatMap((s) => s.coverAssetId ?? []);
-    const kept = new Set(
-      covers.length === 0
-        ? []
-        : (
-            await db()
-              .select({ id: asset.id })
-              .from(asset)
-              .where(inArray(asset.id, covers))
-          ).map((a) => a.id),
+      .orderBy(desc(video.startAt))
+      .limit(LIST_LIMIT);
+    const ids = lastNight(
+      hours as (SetHour & { id: string })[],
+      new Date(),
+    ).map((v) => v.id);
+    // One rejected since counts for which night was the last, and asks nothing.
+    const videos = await videoSummaries(
+      db(),
+      and(inArray(video.id, ids), ne(video.status, "rejected")),
     );
-    return rows.map((r) => {
-      const latest = latestSteps(byVideo.get(r.id) ?? []);
-      const at = currentStep(latest);
-      const of = (kind: StepKind) => latest.find((s) => s.kind === kind);
-      const cover = of("publish_pack")?.coverAssetId;
-      return {
-        ...r,
-        createdAt: r.createdAt.toISOString(),
-        steps: latest.map(({ kind, status }) => ({ kind, status })),
-        durationMs: of("final")?.durationMs ?? of("voice")?.durationMs ?? null,
-        coverAssetId: cover && kept.has(cover) ? cover : null,
-        step: at
-          ? {
-              id: at.id,
-              kind: at.kind,
-              version: at.version,
-              status: at.status,
-              failure: at.failure?.reason ?? null,
-              ...(at.failure?.cause && { cause: at.failure.cause }),
-              since: at.updatedAt.toISOString(),
-            }
-          : null,
-      };
-    });
+    return videos
+      .map((v) => ({ ...v, night: nightState(v) }))
+      .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  });
+}
+
+/** The newest videos of `which`, each with the step it is at. */
+async function videoSummaries(
+  db: Db,
+  which: SQL | undefined,
+): Promise<VideoSummary[]> {
+  const rows = await db
+    .select({
+      id: video.id,
+      channelId: video.channelId,
+      title: video.title,
+      topic: video.topic,
+      status: video.status,
+      createdAt: video.createdAt,
+      startAt: video.startAt,
+      startedAt: video.startedAt,
+    })
+    .from(video)
+    .where(which)
+    .orderBy(desc(video.createdAt), desc(video.id))
+    .limit(VIDEO_LIST_LIMIT);
+  // Never the whole inputs and outputs: a list needs only where each video is.
+  const steps =
+    rows.length === 0
+      ? []
+      : await db
+          .select({
+            id: step.id,
+            videoId: step.videoId,
+            kind: step.kind,
+            version: step.version,
+            status: step.status,
+            failure: step.failure,
+            updatedAt: step.updatedAt,
+            durationMs: sql<
+              number | null
+            >`(${step.output} ->> 'durationMs')::int`,
+            coverAssetId: sql<string | null>`${step.output} ->> 'coverAssetId'`,
+          })
+          .from(step)
+          .where(
+            inArray(
+              step.videoId,
+              rows.map((r) => r.id),
+            ),
+          );
+  const byVideo = new Map<string, typeof steps>();
+  for (const s of steps)
+    byVideo.set(s.videoId, [...(byVideo.get(s.videoId) ?? []), s]);
+  // A cover expires with its pack (TRD §9); its row goes with the daily sweep.
+  const covers = steps.flatMap((s) => s.coverAssetId ?? []);
+  const kept = new Set(
+    covers.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: asset.id })
+            .from(asset)
+            .where(inArray(asset.id, covers))
+        ).map((a) => a.id),
+  );
+  return rows.map((r) => {
+    const latest = latestSteps(byVideo.get(r.id) ?? []);
+    const at = currentStep(latest);
+    const of = (kind: StepKind) => latest.find((s) => s.kind === kind);
+    const cover = of("publish_pack")?.coverAssetId;
+    return {
+      ...r,
+      createdAt: r.createdAt.toISOString(),
+      startAt: r.startAt?.toISOString() ?? null,
+      startedAt: r.startedAt?.toISOString() ?? null,
+      steps: latest.map(({ kind, status }) => ({ kind, status })),
+      durationMs: of("final")?.durationMs ?? of("voice")?.durationMs ?? null,
+      coverAssetId: cover && kept.has(cover) ? cover : null,
+      step: at
+        ? {
+            id: at.id,
+            kind: at.kind,
+            version: at.version,
+            status: at.status,
+            failure: at.failure?.reason ?? null,
+            ...(at.failure?.cause && { cause: at.failure.cause }),
+            since: at.updatedAt.toISOString(),
+          }
+        : null,
+    };
   });
 }
