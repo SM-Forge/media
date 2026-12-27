@@ -282,7 +282,11 @@ function Keyword({ text: line, keyword, on }: Values) {
   const room = useRoom(ZOOM);
   // It grows by a twentieth as it is typed.
   const wide = room.width(940, 400, 700) / (room.clear ? 1.05 : 1);
-  const typing = room.sides(810, 980, 232, 1016).right - 232 - 20;
+  // The box holds 616 px between its two circles; the caret needs some.
+  const typing = Math.min(
+    room.sides(810, 980, 232, 1016).right - 232 - 20,
+    604,
+  );
   const block = blockFor(room, line, {
     ...{ top: 1070, bottom: 1370, left: 90, right: 990 },
     ...{ max: 96, leading: 1.06, tracking: -0.035 },
@@ -319,6 +323,7 @@ function Keyword({ text: line, keyword, on }: Values) {
               ? sized([word], typing, 76, { tracking: -0.03 })
               : 76,
             letterSpacing: "-0.03em",
+            ...(room.clear && { whiteSpace: "nowrap" }),
           }}
         >
           {word.slice(0, typed)}

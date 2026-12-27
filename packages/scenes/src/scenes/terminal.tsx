@@ -1,7 +1,7 @@
 import { MAC_TERMINAL } from "@media/schema";
 import { useCurrentFrame } from "remotion";
 import { z } from "zod";
-import { withClearText } from "../clear.js";
+import { RestOfWord, withClearText } from "../clear.js";
 import { fade, useBrand } from "../brand.js";
 import { defineScene } from "../scene.js";
 import { Stage, useEnter, useStageRoom, useWindowPadding } from "./common.js";
@@ -116,12 +116,19 @@ function Terminal({ folder, branch, lines, caption }: Props) {
           {l.text || " "}
         </div>,
       ];
-    const typed = l.text.slice(0, Math.floor((frame - s.start) * TYPING_SPEED));
+    const count = Math.floor((frame - s.start) * TYPING_SPEED);
     return [
       <div key={i} style={{ whiteSpace: "pre-wrap" }}>
         {prompt}
-        <span style={{ color: t.text }}>{typed}</span>
-        {i === typing && cursor}
+        <span style={{ color: t.text }}>{l.text.slice(0, count)}</span>
+        {i === typing &&
+          (room.clear ? (
+            // Out of the line, so that it does not part the word.
+            <span style={{ position: "absolute" }}>{cursor}</span>
+          ) : (
+            cursor
+          ))}
+        <RestOfWord text={l.text} typed={count} />
       </div>,
     ];
   });

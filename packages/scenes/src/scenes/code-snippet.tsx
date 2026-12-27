@@ -1,6 +1,6 @@
 import { useCurrentFrame } from "remotion";
 import { z } from "zod";
-import { withClearText } from "../clear.js";
+import { RestOfWord, withClearText } from "../clear.js";
 import { useBrand } from "../brand.js";
 import { defineScene } from "../scene.js";
 import { Card, Stage, useStageRoom, useWindowPadding } from "./common.js";
@@ -25,7 +25,7 @@ function CodeSnippet({ language, code, caption }: z.infer<typeof props>) {
   const frame = useCurrentFrame();
   const beside = useWindowPadding(56);
   const room = useStageRoom();
-  const shown = code.slice(0, Math.floor(frame * TYPING_SPEED));
+  const typed = Math.floor(frame * TYPING_SPEED);
   return (
     <Stage>
       <Card
@@ -69,7 +69,8 @@ function CodeSnippet({ language, code, caption }: z.infer<typeof props>) {
             minHeight: 300,
           }}
         >
-          {shown}
+          {code.slice(0, typed)}
+          <RestOfWord text={code} typed={typed} />
         </pre>
       </Card>
       {caption && (

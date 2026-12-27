@@ -58,6 +58,15 @@ export function withClearText<S extends z.ZodType>(
   });
 }
 
+/** The rest of a word being typed, unseen: the word stands on its line from its first letter, instead of jumping there halfway. */
+export function RestOfWord({ text, typed }: { text: string; typed: number }) {
+  const clear = useContext(ClearContext);
+  const [rest] = /^\S*/.exec(text.slice(typed))!;
+  return clear && rest ? (
+    <span style={{ visibility: "hidden" }}>{rest}</span>
+  ) : null;
+}
+
 /** Instrument Serif in italics: letters by their width, in hundredths of an em. */
 const SERIF_WIDTHS: readonly (readonly [number, string])[] = [
   [20, " ’‘"],
