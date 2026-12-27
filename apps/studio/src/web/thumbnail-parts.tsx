@@ -359,7 +359,10 @@ export function WordsForm({
   const hint = useId();
   const agents = option.firstWords ?? option.words;
   const empty = words.some((w) => !w.trim());
-  const found = useWordIssues({ ...option, words: trimmed(words) }, input);
+  const found = useWordIssues({
+    design: { ...option, words: trimmed(words) },
+    input,
+  });
   const issues = empty ? ["Each part needs a word."] : found;
   return (
     <section className="thumb-words" aria-label={`Words of option ${at + 1}`}>

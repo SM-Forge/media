@@ -497,8 +497,9 @@ describe("the other states", () => {
     expect(text()).toContain("Choosing three ideas");
     await cleanup();
     const design = (n: number) => {
-      const { pngAssetId: _p, jpegAssetId: _j, ...rest } = option(n);
-      return rest;
+      return Object.fromEntries(
+        Object.entries(option(n)).filter(([key]) => !key.endsWith("AssetId")),
+      );
     };
     at({
       ...running,
