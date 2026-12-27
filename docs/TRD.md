@@ -732,9 +732,12 @@ Every scene exports:
     draft; the one that leaves nothing to draw finishes the step. Two that end
     at one moment come one after the other.
   - A drawing has its own attempts. When its worker stops, or the job fails,
-    that one is made again; after the last try, or at a usage limit, the scene
-    planned instead takes its place. So a drawing never fails or pauses the step.
-    One that has not started waits for the reset with its lane.
+    that one is made again; after the last try the scene planned instead takes its
+    place. So a drawing never fails the step.
+  - At a usage limit (V12-80) the drawing is not given up: a new job of it waits
+    for the reset, with all its attempts, and the step is `paused_usage_limit`
+    with its draft. A drawing still at work then counts all the same. The first
+    one that starts after the reset makes the step `running` again.
   - A cancel, a rejected video, or another approved script ends all of them:
     those at work get `409`, those that wait are dropped at the claim.
   - Reports about the plan's job no longer count. The repair pass sends a drawing
