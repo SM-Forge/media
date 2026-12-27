@@ -119,24 +119,39 @@ function start(
   return { stop, done: worker.run(stop.signal, 1) };
 }
 
-test("a voice, a render and two AI jobs at once, never more; the next starts when one ends", async () => {
-  const w = world(["script", "research", "style", "voice", "voice", "final"]);
+test("a voice, a render and three AI jobs at once, never more; the next starts when one ends", async () => {
+  const w = world([
+    "script",
+    "research",
+    "style",
+    "preview",
+    "voice",
+    "voice",
+    "final",
+  ]);
   const { stop, done } = start(w);
-  const full = ["final", "research", "script", "voice"];
+  const full = ["final", "research", "script", "style", "voice"];
   await vi.waitFor(() => expect(kindsAtWork(w)).toEqual(full));
   await sleep(30);
   expect(kindsAtWork(w)).toEqual(full);
   w.finish("script");
   await vi.waitFor(() =>
-    expect(kindsAtWork(w)).toEqual(["final", "research", "style", "voice"]),
+    expect(kindsAtWork(w)).toEqual([
+      "final",
+      "preview",
+      "research",
+      "style",
+      "voice",
+    ]),
   );
   stop.abort();
   await sleep(10);
   // The jobs in progress finish first, and the second voice stays in the queue.
-  for (const kind of ["final", "research", "style", "voice"]) w.finish(kind);
+  for (const kind of ["final", "preview", "research", "style", "voice"])
+    w.finish(kind);
   await done;
   expect(w.waiting.map((j) => j.kind)).toEqual(["voice"]);
-  expect(w.ended).toHaveLength(5);
+  expect(w.ended).toHaveLength(6);
 });
 
 test("a failure and a job taken back in one lane leave the others alone", async () => {

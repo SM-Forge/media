@@ -25,7 +25,7 @@ describe("loadConfig", () => {
       runtime: "linux-cpu",
       workdirRoot: "/tmp",
       heartbeatMs: 10_000,
-      places: { ai: 2, voice: 1, render: 1 },
+      places: { ai: 3, voice: 1, render: 1 },
       handlers: "default",
       drawingCorrection: "changes",
       whisperModel: undefined,
@@ -59,9 +59,15 @@ describe("loadConfig", () => {
       voice: 1,
       render: 1,
     });
+    // The way back to what it was before V12-72.
+    expect(places({ WORKER_AI_PLACES: "2" })).toEqual({
+      ai: 2,
+      voice: 1,
+      render: 1,
+    });
     expect(
-      places({ WORKER_AI_PLACES: "3", WORKER_RENDER_PLACES: "0" }),
-    ).toEqual({ ai: 3, voice: 1, render: 0 });
+      places({ WORKER_AI_PLACES: "4", WORKER_RENDER_PLACES: "0" }),
+    ).toEqual({ ai: 4, voice: 1, render: 0 });
     expect(places({ WORKER_LANES: "off" })).toBeUndefined();
     for (const env of [
       { WORKER_LANES: "no" },
