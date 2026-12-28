@@ -7,7 +7,6 @@ import { appRepoProblem, Step, TopicInput } from "./steps.js";
 import { VideoVoice } from "./voices.js";
 
 export const Settings = z.strictObject({
-  globalAuto: z.boolean(),
   /** Days per expiring TTL class (TRD §9). */
   ttlDays: z.strictObject({
     "14d": z.number().int().positive(),
@@ -21,11 +20,9 @@ export const Settings = z.strictObject({
 });
 export type Settings = z.infer<typeof Settings>;
 /**
- * What the owner sets: global auto (PRD FR-PL-5), the calendar's reminders,
- * the model and the effort of each kind of work (FR-PL-11).
+ * What the owner sets: the calendar's reminders (PRD FR-CA-2), the model and the effort of each kind of work (FR-PL-11).
  */
 export const SettingsUpdate = Settings.pick({
-  globalAuto: true,
   postReminders: true,
   agents: true,
 })
@@ -33,7 +30,6 @@ export const SettingsUpdate = Settings.pick({
   .refine((u) => Object.keys(u).length > 0, { message: "nothing to change" });
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
 export const DEFAULT_SETTINGS: Settings = {
-  globalAuto: false,
   ttlDays: { "14d": 14, "60d": 60 },
   telegramChatRef: null,
   postReminders: true,

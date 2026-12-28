@@ -34,7 +34,7 @@ import {
   until,
 } from "./harness.js";
 
-// V12-04 in the browser: the menu, the command palette, global auto, the
+// V12-04 in the browser: the menu, the command palette, the
 // themes, the dialogs and the states every page has (PRD FR-UI-1, 2, 8, 9, 10).
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
@@ -271,59 +271,13 @@ describe("the left panel", () => {
   });
 });
 
-describe("global auto", () => {
-  test("is switched from the sidebar, and undone from its message", async () => {
-    await render(api, "/settings");
-    await until(() => expect(autoSwitch().disabled).toBe(false));
-    expect(autoSwitch().getAttribute("aria-checked")).toBe("false");
-    await click(autoSwitch());
-    await until(() => expect(text()).toContain("Global auto is on"));
-    expect((await api.settings()).globalAuto).toBe(true);
-    // The settings page shows the same state.
-    expect(
-      document
-        .querySelector('[name="globalAuto"]')!
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    await click(button("Undo"));
-    await until(() =>
-      expect(autoSwitch().getAttribute("aria-checked")).toBe("false"),
-    );
-    expect((await api.settings()).globalAuto).toBe(false);
-  });
-
-  test("a change the Studio refuses is said, and the switch stays", async () => {
-    await render(
-      {
-        ...api,
-        updateSettings: () => Promise.reject(new Error("no answer")),
-      },
-      "/channels",
-    );
-    await until(() => expect(autoSwitch().disabled).toBe(false));
-    await click(autoSwitch());
-    await until(() => expect(alert()).toContain("Global auto did not change"));
-    expect(alert()).toContain("no answer");
-    expect(autoSwitch().getAttribute("aria-checked")).toBe("false");
-  });
-
-  test("says when the setting cannot be read", async () => {
-    await render(
-      { ...api, settings: () => Promise.reject(new Error("no answer")) },
-      "/channels",
-    );
-    await until(() => expect(text()).toContain("Not available"));
-    expect(autoSwitch().disabled).toBe(true);
-  });
-});
-
 describe("command palette", () => {
   test("⌘K lists every page, the main actions, the channels and recent videos", async () => {
     await render(api, "/channels");
     await openPalette();
     await until(() => expect(options()).toContain("Git rebase"));
     await until(() => expect(options()).toContain("Dev Shorts"));
-    await until(() => expect(options()).toContain("Turn global auto on"));
+    expect(options().join()).not.toContain("auto");
     expect(options()).toEqual(
       expect.arrayContaining([
         "New video",
@@ -376,7 +330,7 @@ describe("command palette", () => {
     expect(dialog()).toBeTruthy();
   });
 
-  test("runs the actions: new video, new channel, global auto and the themes", async () => {
+  test("runs the actions: new video, new channel and the themes", async () => {
     const run = async (command: string) => {
       await openPalette();
       await until(() => expect(options()).toContain(command));
@@ -395,10 +349,6 @@ describe("command palette", () => {
     await openPalette();
     expect(document.querySelector('[role="combobox"]')).toBeNull();
     await click(button("Cancel"));
-    await run("Turn global auto on");
-    await until(() => expect(text()).toContain("Global auto is on"));
-    await run("Turn global auto off");
-    await until(() => expect(text()).toContain("Global auto is off"));
     await run("Use the light theme");
     expect(document.documentElement.dataset.theme).toBe("light");
     await run("Use the Mac's theme");

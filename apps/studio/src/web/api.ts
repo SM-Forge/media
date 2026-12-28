@@ -276,7 +276,7 @@ export interface StudioApi {
     platform: Platform,
     update: PostUpdate,
   ): Promise<CalendarPost[]>;
-  /** Global auto (FR-PL-5), and the calendar's Telegram reminders (FR-CA-2). */
+  /** The agents (FR-PL-11), and the calendar's Telegram reminders (FR-CA-2). */
   updateSettings(update: SettingsUpdate): Promise<Settings>;
   /** Every global item, plus one channel's (FR-LIB-1). */
   library(query: LibraryQuery): Promise<LibraryItem[]>;

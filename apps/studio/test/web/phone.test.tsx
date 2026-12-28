@@ -172,19 +172,13 @@ describe("the bottom bar", () => {
   });
 });
 
-test("More has the search, the theme, global auto, the worker and help", async () => {
+test("More has the search, the theme, the worker and help", async () => {
   await render(api, "/more");
   await click(button("Light"));
   expect(themeChoice()).toBe("light");
   await click(button("As the phone"));
   expect(themeChoice()).toBe("system");
-  const auto = () =>
-    document.querySelector<HTMLButtonElement>('.more [role="switch"]')!;
-  await until(() => expect(auto().disabled).toBe(false));
-  await click(auto());
-  await until(() => expect(auto().getAttribute("aria-checked")).toBe("true"));
-  await click(auto());
-  await until(() => expect(auto().getAttribute("aria-checked")).toBe("false"));
+  expect(document.querySelector('.more [role="switch"]')).toBeNull();
   await until(() => expect(text()).toContain("No worker yet"));
   expect(inMore("/help")).toBeTruthy();
 

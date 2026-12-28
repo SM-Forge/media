@@ -425,8 +425,16 @@ function TabBody({
         <Card title="Default mode per step">
           <ModeFields {...part} />
           <p className="hint">
-            A manual step waits for your review. A video can have its own modes,
-            and global auto passes every gate.
+            A manual step waits for your review. A video can have its own modes.
+            This is for the videos you start; for a channel that runs by itself,
+            see its{" "}
+            <Link
+              to="/autopilot/$channelId"
+              params={{ channelId: channel.id }}
+            >
+              Autopilot
+            </Link>
+            .
           </p>
         </Card>
         <Card title="Agents">

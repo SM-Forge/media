@@ -363,8 +363,11 @@ describe("worker API (TRD §4.2)", () => {
 });
 
 describe("Studio API", () => {
-  test("default settings are valid and global auto is off", () => {
-    expect(Settings.parse(DEFAULT_SETTINGS).globalAuto).toBe(false);
+  test("default settings are valid, and there is no switch for every step any more", () => {
+    expect(Settings.parse(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+    expect(
+      Settings.safeParse({ ...DEFAULT_SETTINGS, globalAuto: false }).success,
+    ).toBe(false);
   });
   test("creating a video needs a channel and a topic", () => {
     expect(

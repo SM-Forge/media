@@ -35,60 +35,13 @@ describe("FR-PL-4 effective mode, every combination", () => {
     null,
     undefined,
   ];
-  for (const globalAuto of [true, false])
-    for (const stepOverride of modes)
-      for (const channelDefault of modes) {
-        const expected = globalAuto
-          ? "auto"
-          : (stepOverride ?? channelDefault ?? "manual");
-        test(`global=${globalAuto} override=${stepOverride} channel=${channelDefault} → ${expected}`, () => {
-          expect(
-            effectiveMode({ globalAuto, stepOverride, channelDefault }),
-          ).toBe(expected);
-        });
-      }
-  test("FR-PL-12: global auto does not pass the final a set hour promised to keep", () => {
-    const own = (stepOverride: "manual" | "auto" | null) =>
-      effectiveMode({
-        globalAuto: true,
-        stepOverride,
-        channelDefault: "auto",
-        finalOfSetHour: true,
+  for (const stepOverride of modes)
+    for (const channelDefault of modes) {
+      const expected = stepOverride ?? channelDefault ?? "manual";
+      test(`override=${stepOverride} channel=${channelDefault} → ${expected}`, () => {
+        expect(effectiveMode({ stepOverride, channelDefault })).toBe(expected);
       });
-    expect(own("manual")).toBe("manual");
-    expect(own("auto")).toBe("auto");
-    expect(own(null)).toBe("auto");
-  });
-  test("spot checks of the rule's precedence", () => {
-    expect(
-      effectiveMode({
-        globalAuto: true,
-        stepOverride: "manual",
-        channelDefault: "manual",
-      }),
-    ).toBe("auto");
-    expect(
-      effectiveMode({
-        globalAuto: false,
-        stepOverride: "manual",
-        channelDefault: "auto",
-      }),
-    ).toBe("manual");
-    expect(
-      effectiveMode({
-        globalAuto: false,
-        stepOverride: null,
-        channelDefault: "auto",
-      }),
-    ).toBe("auto");
-    expect(
-      effectiveMode({
-        globalAuto: false,
-        stepOverride: null,
-        channelDefault: null,
-      }),
-    ).toBe("manual");
-  });
+    }
 });
 
 describe("pipeline order (FR-PL-1)", () => {

@@ -161,14 +161,21 @@ export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
     );
 }
 
-/** A post that the Studio put online is news; one the owner ticked is not. */
+/**
+ * News only when the Studio did it: a post it put online, not one the owner
+ * ticked; and that Autopilot took the place of a switch (ADR-M29).
+ */
+const NEWS_OF_THE_STUDIO: EventType[] = [
+  "post_published",
+  "global_auto_changed",
+];
 const isNotification = or(
   inArray(event.type, [...NOTIFICATION_TYPES]),
-  and(eq(event.type, "post_published"), eq(event.actor, "system")),
+  and(inArray(event.type, NEWS_OF_THE_STUDIO), eq(event.actor, "system")),
 )!;
 const notified = (e: Pick<typeof event.$inferSelect, "type" | "actor">) =>
   (NOTIFICATION_TYPES as readonly string[]).includes(e.type) ||
-  (e.type === "post_published" && e.actor === "system");
+  ((NEWS_OF_THE_STUDIO as string[]).includes(e.type) && e.actor === "system");
 const inCentre = and(isNotification, isNull(event.clearedAt));
 /** The latest notifications the centre lists. */
 const NOTIFICATION_LIMIT = 50;

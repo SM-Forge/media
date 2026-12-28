@@ -571,11 +571,6 @@ const TOUR: readonly Stop[] = [
     text: "⌘K finds videos, scripts and topics, and runs any action from the keyboard.",
   },
   {
-    at: ".auto-row",
-    title: "Global auto",
-    text: "Off, each step waits or passes as you set it. On, every step passes on its own, up to the finished video.",
-  },
-  {
     at: ".topbar .bell",
     title: "Notifications",
     text: "What you may have missed: a step that waits, a failure, a post that is due.",
@@ -631,12 +626,6 @@ const PHONE_TOUR: readonly Stop[] = [
   under("/voices"),
   under("/avatars"),
   under("/channels"),
-  {
-    to: "/more",
-    at: ".more .auto-row",
-    title: "Global auto",
-    text: "Off, each step waits or passes as you set it. On, every step passes on its own, up to the finished video.",
-  },
   {
     to: "/more",
     at: '.more a[href="/help"]',

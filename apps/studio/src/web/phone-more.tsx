@@ -5,7 +5,7 @@ import { MORE_PAGES } from "./pages.js";
 import { usePhone } from "./phone.js";
 import { useShell } from "./shell.js";
 import { PostingRow } from "./posting.js";
-import { GlobalAuto, WorkerState } from "./studio-state.js";
+import { WorkerState } from "./studio-state.js";
 import { setTheme, useTheme, type ThemeChoice } from "./theme.js";
 import { PageHead, Segmented } from "./ui.js";
 
@@ -64,7 +64,6 @@ export function MorePage() {
         ))}
       </ul>
       <PostingRow />
-      <GlobalAuto />
       <div className="more-theme">
         <b>Theme</b>
         <Segmented

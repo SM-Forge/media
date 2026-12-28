@@ -77,8 +77,12 @@ const WORDS: [string, string][] = [
     "A step in manual stops at its gate. In auto it passes on its own. Each channel has its defaults, and each video can differ.",
   ],
   [
-    "Global auto",
-    "Every step of every video passes its gate while it is on, whatever its own mode.",
+    "Autopilot",
+    "A channel that finds its topics, makes its videos and posts them, as far as you let it: ask me, show me first, or full auto. Each channel starts switched off, and you see its coming week before you switch it on. What you start by hand keeps its own steps in manual or auto.",
+  ],
+  [
+    "Guardrails",
+    "What holds for every channel on Autopilot, in every mode: a most a day, your share of the AI, one Stop, and a yes from you for a sensitive topic. A broken film is never posted.",
   ],
   [
     "Make tonight",

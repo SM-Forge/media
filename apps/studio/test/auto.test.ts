@@ -15,11 +15,11 @@ import type { PipelineEvent } from "../src/notify/notifications.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { allAuto, channelInput } from "./helpers/fixtures.js";
 import { latest, playWorker, recorded } from "./helpers/player.js";
 import { freshStore } from "./helpers/storage.js";
 
-// V1-22 (PRD FR-PL-4…6): global auto runs a video through the publish pack
+// V1-22 (PRD FR-PL-4…6): on auto a video runs through the publish pack
 // with no gate; a revised step makes the later steps stale, and they run
 // again from it, on their own in auto mode. The worker is played through
 // its API with the recorded outputs of the real jobs.
@@ -66,11 +66,7 @@ beforeAll(async () => {
 afterEach(async () => {
   drawn = undefined;
   reworded = undefined;
-  await app.inject({
-    method: "PUT",
-    url: "/api/settings",
-    payload: { globalAuto: false },
-  });
+  await allAuto(fresh.database.db, false);
 });
 afterAll(async () => {
   await app?.close();
@@ -132,37 +128,25 @@ async function atVoiceGate(title: string): Promise<string> {
 const statuses = (v: VideoDetail) =>
   v.steps.map((s) => `${s.kind}@${s.version}:${s.status}`);
 
-describe("global auto (FR-PL-5)", () => {
-  test("the Settings API switches it on and off", async () => {
+describe("every step on auto (FR-PL-4)", () => {
+  test("the settings no longer have a switch for it", async () => {
     const get = async () =>
       (await app.inject({ method: "GET", url: "/api/settings" })).json();
     expect(await get()).toEqual({
-      globalAuto: false,
       ttlDays: { "14d": 14, "60d": 60 },
       telegramChatRef: null,
       postReminders: true,
       agents: DEFAULT_AGENT_CHOICES,
     });
-    const on = await app.inject({
-      method: "PUT",
-      url: "/api/settings",
-      payload: { globalAuto: true },
-    });
-    expect(on.json().globalAuto).toBe(true);
-    expect((await get()).globalAuto).toBe(true);
-    for (const payload of [{}, { globalAuto: "yes" }, { ttlDays: {} }])
+    for (const payload of [{}, { globalAuto: true }, { ttlDays: {} }])
       expect(
         (await app.inject({ method: "PUT", url: "/api/settings", payload }))
           .statusCode,
       ).toBe(422);
   });
 
-  test("a global-auto run reaches the publish pack with no gate", async () => {
-    await app.inject({
-      method: "PUT",
-      url: "/api/settings",
-      payload: { globalAuto: true },
-    });
+  test("a video on auto reaches the publish pack with no gate", async () => {
+    await allAuto(fresh.database.db, true);
     const id = await newVideo("Auto run");
     for (const kind of [
       "research",
@@ -201,11 +185,7 @@ describe("global auto (FR-PL-5)", () => {
 });
 
 test("the drawings and the sounds of a finished video join the library (FR-SB-6, FR-SD-4)", async () => {
-  await app.inject({
-    method: "PUT",
-    url: "/api/settings",
-    payload: { globalAuto: true },
-  });
+  await allAuto(fresh.database.db, true);
   const { answers } = recorded("drawing/clock") as { answers: object[] };
   // Its words are another script's: here, everything keeps to the time.
   const drawing = JSON.parse(
@@ -269,15 +249,11 @@ test("the drawings and the sounds of a finished video join the library (FR-SB-6,
 
 describe("a video that was set to start at an hour (FR-PL-12)", () => {
   test.each([false, true])(
-    "runs on its own up to its final, which waits (global auto: %s)",
-    async (globalAuto) => {
-      await app.inject({
-        method: "PUT",
-        url: "/api/settings",
-        payload: { globalAuto },
-      });
+    "runs on its own up to its final, which waits (the channel on auto: %s)",
+    async (on) => {
+      await allAuto(fresh.database.db, on);
       const id = await newVideo(
-        `Tonight, ${globalAuto}`,
+        `Tonight, ${on}`,
         new Date(Date.now() + 3_600_000).toISOString(),
       );
       const started = await app.inject({

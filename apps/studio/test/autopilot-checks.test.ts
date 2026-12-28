@@ -45,7 +45,7 @@ import { PipelineService } from "../src/pipeline/service.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { ALL_AUTO, channelInput } from "./helpers/fixtures.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { agreeing, latest, playWorker } from "./helpers/player.js";
 import { freshStore } from "./helpers/storage.js";
@@ -120,10 +120,9 @@ beforeEach(async () => {
   for (const t of [autopilotDecision, autopilotStart, autopilot, settings])
     await db().delete(t);
   // Every step passes by itself: only a check holds anything back.
-  await db().insert(settings).values({ globalAuto: true });
   const [c] = await db()
     .insert(channel)
-    .values(channelInput("checks"))
+    .values({ ...channelInput("checks"), defaultModes: ALL_AUTO })
     .returning();
   channelId = c!.id;
 });
@@ -148,6 +147,7 @@ async function byItself(mode: AutopilotMode): Promise<string> {
     (may) => videos.makeByItself(may, made),
   );
   if (!r.started) throw new Error(r.why);
+  await db().update(video).set({ modes: ALL_AUTO });
   return r.result.id;
 }
 const byHand = async () => (await videos.create({ channelId, ...made })).id;

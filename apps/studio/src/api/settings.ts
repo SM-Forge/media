@@ -15,9 +15,7 @@ import type { ObjectStore } from "../storage/object-store.js";
 import { need } from "./errors.js";
 
 /**
- * PRD FR-PL-5: global auto. Switched on, every step that completes from then
- * on is approved with no gate, through `publish_pack`; a gate already open
- * stays open for the owner. FR-CA-2: the reminders of the calendar. FR-PL-11:
+ * PRD FR-CA-2: the reminders of the calendar. FR-PL-11:
  * the model and the effort of each kind of work, for the jobs claimed from
  * then on.
  */
@@ -53,9 +51,8 @@ export function registerSettingsRoutes(
     const body = SettingsUpdate.safeParse(request.body);
     if (!body.success)
       throw new RejectedError("invalid settings", body.error.issues);
-    const { globalAuto, postReminders, agents } = body.data;
+    const { postReminders, agents } = body.data;
     const change = {
-      ...(globalAuto === undefined ? {} : { globalAuto }),
       ...(postReminders === undefined ? {} : { postReminders }),
       ...(agents === undefined ? {} : { agents: changedChoices(agents) }),
     };
@@ -65,14 +62,12 @@ export function registerSettingsRoutes(
         .insert(settings)
         .values({ id: 1, ...change })
         .onConflictDoUpdate({ target: settings.id, set: change });
-      for (const [key, type] of [
-        ["globalAuto", "global_auto_changed"],
-        ["postReminders", "post_reminders_changed"],
-      ] as const) {
-        const on = change[key];
-        if (on !== undefined && on !== before[key])
-          await recordEvent(tx, { type, actor: "owner", data: { on } });
-      }
+      if (postReminders !== undefined && postReminders !== before.postReminders)
+        await recordEvent(tx, {
+          type: "post_reminders_changed",
+          actor: "owner",
+          data: { on: postReminders },
+        });
     });
     return readSettings(db());
   });

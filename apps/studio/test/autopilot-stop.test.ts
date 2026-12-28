@@ -36,7 +36,7 @@ import { awakeUntil, StartService } from "../src/pipeline/starts.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { ALL_AUTO, allAuto, channelInput } from "./helpers/fixtures.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { latest, playWorker } from "./helpers/player.js";
 import { freshStore } from "./helpers/storage.js";
@@ -100,7 +100,6 @@ beforeEach(async () => {
   for (const t of [autopilotDecision, autopilotStart, autopilot, settings])
     await db().delete(t);
   // Every step passes by itself, so that something always wants to follow.
-  await db().insert(settings).values({ globalAuto: true });
   channelId = await newChannel("one");
 });
 
@@ -110,6 +109,7 @@ async function newChannel(slug: string) {
     .values({
       ...channelInput(slug),
       name: slug,
+      defaultModes: ALL_AUTO,
       topicSources: [{ type: "hacker_news" }],
     })
     .returning();
@@ -345,7 +345,7 @@ describe("what the owner starts by hand", () => {
   });
 
   test("a held one goes on when the owner starts it, or has a step made again; a yes is no start", async () => {
-    await db().update(settings).set({ globalAuto: false });
+    await allAuto(db(), false);
     const id = await byHand();
     await player.work(id, "research");
     await stop();
@@ -384,7 +384,7 @@ describe("what the owner starts by hand", () => {
   test.each(["retry", "gate"] as const)(
     "a Stop pressed as soon as a %s is saved is the later one",
     async (what) => {
-      await db().update(settings).set({ globalAuto: false });
+      await allAuto(db(), false);
       const id = await byHand();
       if (what === "gate") await player.work(id, "research");
       else

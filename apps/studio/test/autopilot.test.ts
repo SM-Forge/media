@@ -147,7 +147,8 @@ describe("every channel starts switched off", () => {
       await runMigrations(old.database);
       expect(await old.database.db.select().from(settings)).toMatchObject([
         {
-          globalAuto: true,
+          // V14-8: its switch is gone, and what it did is on the videos.
+          globalAuto: false,
           postingStopped: true,
           stoppedAt: null,
           postingStoppedAlone: false,

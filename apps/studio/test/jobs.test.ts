@@ -19,7 +19,7 @@ import { JobService } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";
 import { freshDatabase } from "./helpers/db.js";
 import { forgetJobs } from "./helpers/jobs.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { allAuto, channelInput } from "./helpers/fixtures.js";
 
 const TOKEN = "test-worker-token";
 const auth = { authorization: `Bearer ${TOKEN}` };
@@ -299,8 +299,8 @@ describe("claim, heartbeat, complete (V1-06)", () => {
     ).toBe(404);
   });
 
-  test("in global auto, completion approves and marks later steps stale (FR-PL-5, FR-PL-6)", async () => {
-    await db().update(settings).set({ globalAuto: true });
+  test("in auto mode, completion approves and marks later steps stale (FR-PL-4, FR-PL-6)", async () => {
+    await allAuto(db(), true);
     try {
       const later = await newStep("storyboard", "approved");
       const s = await newStep("script", "pending", later.videoId);
@@ -321,7 +321,7 @@ describe("claim, heartbeat, complete (V1-06)", () => {
         stale: true,
       });
     } finally {
-      await db().update(settings).set({ globalAuto: false });
+      await allAuto(db(), false);
     }
   });
 

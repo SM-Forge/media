@@ -46,7 +46,6 @@ import {
   type Act,
 } from "./gate.js";
 import { Bar, Reject } from "./gate-bar.js";
-import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { AGENT_LABELS, STEP_ICONS, STEP_STATUS_LABELS } from "./labels.js";
@@ -205,7 +204,6 @@ function Review({ video }: { video: VideoDetail }) {
     queryFn: () => api.channel(video.channelId),
   });
   const sample = useIsSample(video.channelId);
-  const globalAuto = useGlobalAuto().on ?? false;
   const [playback] = useState(() => new Playback());
   const [choosingVoice, setChoosingVoice] = useState(false);
   const phone = usePhone();
@@ -246,7 +244,7 @@ function Review({ video }: { video: VideoDetail }) {
   const onScreen = step?.id ?? kind;
   const openDetails = () => setReading(onScreen);
   const mode = (k: StepKind) =>
-    k === "topic" ? null : modeOf(video, k, channel.data, globalAuto);
+    k === "topic" ? null : modeOf(video, k, channel.data);
 
   const show = (to: StepKind | undefined) =>
     void navigate({
@@ -277,7 +275,6 @@ function Review({ video }: { video: VideoDetail }) {
         key={kind}
         video={video}
         kind={kind}
-        globalAuto={globalAuto}
       />
     );
   const foot = channel.data && (
@@ -662,11 +659,9 @@ const MODE_CHOICES = [
 function ModeSwitch({
   video,
   kind,
-  globalAuto,
 }: {
   video: VideoDetail;
   kind: StepKind;
-  globalAuto: boolean;
 }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -684,16 +679,6 @@ function ModeSwitch({
   });
   const own = change.isPending ? change.variables : (video.modes[kind] ?? null);
   return (
-    <>
-      {globalAuto && (
-        <span
-          className="chip chip-auto"
-          title="Every step passes its gate, whatever its own mode"
-        >
-          <Icon name="bolt" size={11} />
-          Global auto
-        </span>
-      )}
       <div
         className="segmented"
         role="group"
@@ -712,7 +697,6 @@ function ModeSwitch({
           </button>
         ))}
       </div>
-    </>
   );
 }
 
