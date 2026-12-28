@@ -477,6 +477,36 @@ describe("one repair", () => {
     expect(await failures()).toEqual({ failures: 1, paused: false });
   });
 
+  test("nor when a step of the repair failed, the owner tried again, and the fault is still there", async () => {
+    const id = await byItself("full");
+    await work(viewed(finding("preview")));
+    await repairs.run();
+    const job = (await claim())!;
+    expect(job.kind).toBe("preview");
+    const failure = { reason: "error" as const, detail: "ended with code 1" };
+    // No new tries are left.
+    await jobs.fail(job.id, { ...failure, cause: "bad_input" });
+    const failed = latest(await player.detail(id), "preview");
+    expect(failed.status).toBe("failed");
+    expect(await failures()).toEqual({ failures: 1, paused: false });
+    await pipeline.retry(failed.id);
+    await work(viewed(finding("preview")));
+    expect(await its(id)).toMatchObject({ state: "left_out", repairs: 1 });
+    expect(await failures()).toEqual({ failures: 1, paused: false });
+  });
+
+  test("approved during the pause: the count goes to 0, the pause stays", async () => {
+    await db().insert(autopilot).values({ dailyMax: 3 });
+    await stillFaulty("full");
+    await stillFaulty("full");
+    const id = await stillFaulty("full");
+    expect(await failures()).toEqual({ failures: 3, paused: true });
+    await gate((await final(id)).id, { action: "approve" });
+    await work();
+    expect(await status(id)).toBe("done");
+    expect(await failures()).toEqual({ failures: 0, paused: true });
+  });
+
   test("not counted: a fault nobody repaired, sources that disagree, the owner's No", async () => {
     const faulty = await byItself("ask");
     await work(viewed(finding("voice")));
