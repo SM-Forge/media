@@ -25,6 +25,7 @@ import {
 } from "../db/schema.js";
 import { videoKeys } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
+import { remember } from "./remember.js";
 import { stateOf } from "./settings.js";
 import type { Candidate, TopicFacts, UsedTopic } from "./topics-choose.js";
 
@@ -36,8 +37,18 @@ const DAY = 86_400_000;
 export const TOPIC_KEEPS_DAYS = 7;
 
 /** Two texts with the same words. Unlike `titleKey`, short ones count too. */
-const textKey = (text: string) =>
-  `text:${wordsOf(text).join(" ") || foldText(text).trim()}`;
+const textKey = remember(
+  (text) => `text:${wordsOf(text).join(" ") || foldText(text).trim()}`,
+);
+/** What a video is known by. */
+const keysOf = remember((its): readonly string[] => {
+  const v = JSON.parse(its) as { title: string; topic: TopicInput };
+  return [
+    ...videoKeys(v),
+    textKey(v.title),
+    ...(v.topic.type === "text" ? [textKey(v.topic.text)] : []),
+  ];
+});
 
 /** What the search is told of a video that no found topic stands behind. */
 function videoText(v: { title: string; topic: TopicInput }): string {
@@ -171,11 +182,7 @@ async function videosOf(
     return {
       title: v.title,
       text,
-      keys: [
-        ...videoKeys(v),
-        textKey(v.title),
-        ...(v.topic.type === "text" ? [textKey(v.topic.text)] : []),
-      ],
+      keys: keysOf(JSON.stringify({ title: v.title, topic: v.topic })),
       subject: mark?.subject ?? "",
       area: mark?.area ?? "",
       at: (seenAt.get(v.id) ?? v.startAt ?? v.createdAt).getTime(),

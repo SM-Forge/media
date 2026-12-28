@@ -1,4 +1,5 @@
 import { wordsOf } from "@media/schema";
+import { remember } from "./remember.js";
 
 // Whether two topics are about the same subject (#399). First the AI's short
 // English subject, which is the same for one subject in any language; then the
@@ -32,12 +33,14 @@ const pairs = (word: string) => {
     : signs.slice(1).map((sign, i) => signs[i]! + sign);
 };
 
-export const keyWords = (text: string): ReadonlySet<string> =>
+const wordsIn = (text: string): ReadonlySet<string> =>
   new Set(
     wordsOf(text)
       .filter((w) => !EMPTY_WORDS.has(w))
       .flatMap((w) => (UNSPACED.test(w) ? pairs(w) : [stem(w)])),
   );
+/** The same few titles are compared for every hour of a week. */
+export const keyWords = remember(wordsIn);
 
 const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>) => {
   const shared = [...a].filter((w) => b.has(w)).length;
