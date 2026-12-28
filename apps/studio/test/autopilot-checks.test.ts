@@ -411,6 +411,116 @@ describe("one repair", () => {
     expect(await repairs.run()).toEqual([]);
   });
 
+  const failures = async () => {
+    const [row] = await db()
+      .select()
+      .from(autopilotChannel)
+      .where(eq(autopilotChannel.channelId, channelId));
+    return { failures: row!.failures, paused: row!.pausedAt !== null };
+  };
+  /** A video whose repair did not help. */
+  async function stillFaulty(mode: AutopilotMode): Promise<string> {
+    const id = await byItself(mode);
+    await work(viewed(finding("preview")));
+    await repairs.run();
+    await work(viewed(finding("preview")));
+    expect((await its(id))!.repairs).toBe(1);
+    return id;
+  }
+
+  test("three left out in a row pause the channel, and the owner is told once", async () => {
+    await db().insert(autopilot).values({ dailyMax: 3 });
+    await stillFaulty("full");
+    await stillFaulty("full");
+    expect(await failures()).toEqual({ failures: 2, paused: false });
+    const third = await byItself("full");
+    await work(viewed(finding("preview")));
+    // Not yet: its repair may help.
+    expect(await failures()).toEqual({ failures: 2, paused: false });
+    await repairs.run();
+    await work(broken("black"));
+    expect(await its(third)).toMatchObject({ state: "left_out" });
+    expect(await failures()).toEqual({ failures: 3, paused: true });
+    expect((await said()).slice(-2)).toEqual(["video_left_out", "paused"]);
+    expect(told.filter((e) => e.type === "autopilot_paused")).toMatchObject([
+      { failures: 3 },
+    ]);
+    await expect(byItself("full")).rejects.toThrow("paused");
+  });
+
+  test("asked, then approved: it counted, and ends the row like any finished video", async () => {
+    await stillFaulty("full");
+    const id = await stillFaulty("show");
+    expect(await failures()).toEqual({ failures: 2, paused: false });
+    await gate((await final(id)).id, { action: "approve" });
+    await work();
+    expect(await status(id)).toBe("done");
+    expect(await failures()).toEqual({ failures: 0, paused: false });
+  });
+
+  test("a repair that helps ends the row too", async () => {
+    await stillFaulty("full");
+    await byItself("full");
+    await work(viewed(finding("preview")));
+    await repairs.run();
+    await work();
+    expect(await failures()).toEqual({ failures: 0, paused: false });
+  });
+
+  test("one video never counts twice, however often the owner has it made again", async () => {
+    const id = await stillFaulty("show");
+    for (const version of [3, 4]) {
+      const r = await gate((await final(id)).id, {
+        action: "regenerate",
+        comment: "Again, please.",
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      await work(viewed(finding("preview")));
+      expect(await at(id)).toBe(`${version}:waiting_owner`);
+    }
+    expect(await failures()).toEqual({ failures: 1, paused: false });
+  });
+
+  test("nor when a step of the repair failed, the owner tried again, and the fault is still there", async () => {
+    const id = await byItself("full");
+    await work(viewed(finding("preview")));
+    await repairs.run();
+    const job = (await claim())!;
+    expect(job.kind).toBe("preview");
+    const failure = { reason: "error" as const, detail: "ended with code 1" };
+    // No new tries are left.
+    await jobs.fail(job.id, { ...failure, cause: "bad_input" });
+    const failed = latest(await player.detail(id), "preview");
+    expect(failed.status).toBe("failed");
+    expect(await failures()).toEqual({ failures: 1, paused: false });
+    await pipeline.retry(failed.id);
+    await work(viewed(finding("preview")));
+    expect(await its(id)).toMatchObject({ state: "left_out", repairs: 1 });
+    expect(await failures()).toEqual({ failures: 1, paused: false });
+  });
+
+  test("approved during the pause: the count goes to 0, the pause stays", async () => {
+    await db().insert(autopilot).values({ dailyMax: 3 });
+    await stillFaulty("full");
+    await stillFaulty("full");
+    const id = await stillFaulty("full");
+    expect(await failures()).toEqual({ failures: 3, paused: true });
+    await gate((await final(id)).id, { action: "approve" });
+    await work();
+    expect(await status(id)).toBe("done");
+    expect(await failures()).toEqual({ failures: 0, paused: true });
+  });
+
+  test("not counted: a fault nobody repaired, sources that disagree, the owner's No", async () => {
+    const faulty = await byItself("ask");
+    await work(viewed(finding("voice")));
+    await byItself("full");
+    await work({ research: { sources: null } });
+    expect(await failures()).toEqual({ failures: 0, paused: false });
+    await gate((await final(faulty)).id, { action: "reject" });
+    expect(await failures()).toEqual({ failures: 0, paused: false });
+  });
+
   test("only a remark: the video goes on in every mode", async () => {
     for (const mode of Object.keys(AUTOPILOT_MODE_LABELS) as AutopilotMode[]) {
       await db().delete(autopilotStart);

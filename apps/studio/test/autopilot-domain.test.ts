@@ -24,6 +24,10 @@ describe("what counts as a failed video", () => {
     ])
       expect(countsAsFailed(error(detail), true), detail).toBe(false);
   });
+  test("a film with a fault, once its repair is used up (V14-7)", () => {
+    expect(countsAsFailed({ repairs: 0 }, true)).toBe(false);
+    expect(countsAsFailed({ repairs: 1 }, true)).toBe(true);
+  });
 });
 
 describe("the owner's day", () => {

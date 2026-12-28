@@ -169,6 +169,7 @@ test("Meta: every Page to choose from, each with its own lasting access", async 
       .split(",")
       .toSorted((a, b) => a.localeCompare(b)),
   ).toEqual([
+    "business_management",
     "instagram_basic",
     "instagram_content_publish",
     "instagram_manage_insights",
@@ -200,6 +201,18 @@ test("Meta: every Page to choose from, each with its own lasting access", async 
   expect(
     rows.map((r) => r.externalId).toSorted((a, b) => a.localeCompare(b)),
   ).toEqual(["801", "901"]);
+});
+
+test("a Page of a Business portfolio comes only with that permission, others without it", async () => {
+  world.pages[0]!.viaBusiness = true;
+  const names = async () => {
+    const begun = await api.signIn("instagram", false);
+    await back(world.allow(begun.url!));
+    return (await api.signInNow(begun.id)).options.map((o) => o.name);
+  };
+  expect(await names()).toEqual(["Page 1", "Page 2"]);
+  world.granted.delete("business_management");
+  expect(await names()).toEqual(["Page 2"]);
 });
 
 test("Instagram alone asks for less, and brings no Page", async () => {

@@ -260,7 +260,7 @@ export function sentence(e: StudioEvent): string {
     case "global_auto_changed":
       return `You turned global auto ${data.on ? "on" : "off"}`;
     case "autopilot_paused":
-      return `The Autopilot of ${name} paused itself: 3 videos in a row could not be finished`;
+      return `The Autopilot of ${name} paused itself: 3 videos in a row failed or still had a fault after the repair`;
     case "storage_high":
       return `The storage is almost full: ${gigabytes(data.bytes ?? 0)} GB used`;
   }

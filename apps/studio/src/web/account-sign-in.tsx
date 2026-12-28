@@ -280,7 +280,7 @@ export function AccountSignIn({
               <p>
                 {!attempt?.without.length && kind === "real"
                   ? meta
-                    ? "No Facebook Page came back. You need a Page you manage, and tick it in the window."
+                    ? "No Facebook Page came back. You need a Page you manage. Tick it in the window and allow everything; if it belongs to a Business portfolio, tick the portfolio too."
                     : "This Google account has no YouTube channel."
                   : "No account came back. Allow access and try again."}
               </p>

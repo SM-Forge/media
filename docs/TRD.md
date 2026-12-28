@@ -751,7 +751,8 @@ Every scene exports:
   transaction that saves a result; `checksOf` reads what a video waits for. `Repairs`
   (`autopilot/repairs.ts`) runs after it and every minute, and starts the one repair through
   `startByItself`. A post with a broken film ends as `failed` with `broken_film` in
-  `Sending.claim`, before any call.
+  `Sending.claim`, before any call. A film with a fault after its repair goes through
+  `videoFailed` like a step that failed, so three in a row pause the channel.
 - **One yes (V14-6, FR-AP-5, [ADR-M27](adr/0027-one-yes.md)).** `planByItself`
   (`autopilot/one-yes.ts`) gives a finished video of the Autopilot its hour. `standingsOf`
   (`autopilot/standing.ts`) says whether its posts may go out; `Sending.claim`, the calendar

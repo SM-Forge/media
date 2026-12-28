@@ -15,6 +15,7 @@ import type { Db } from "../db/client.js";
 import { autopilotStart, step, video } from "../db/schema.js";
 import type { StepRow, Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
+import { videoFailed, type PausedChannel } from "./outcomes.js";
 import { lockAutopilot } from "./settings.js";
 
 // The checks that act (PRD FR-AP-3, FR-RD-4, ADR-M26). `judge` decides what
@@ -88,6 +89,8 @@ export interface Verdict {
   state: CheckState;
   /** What was found, for the message to the owner. */
   why: string;
+  /** Its channel has paused itself: this was one fault too many. */
+  paused?: PausedChannel | undefined;
 }
 
 /**
@@ -131,7 +134,9 @@ export async function judge(
       kind: "video_asked",
       details: { ...details, repaired },
     });
-  return { state, why };
+  const { repairs } = its;
+  const paused = await videoFailed(tx, { videoId, kind }, { repairs }, true);
+  return { state, why, paused };
 }
 
 const DOUBTS = {
