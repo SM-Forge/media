@@ -187,7 +187,11 @@ describe("a dark scene that waits for its words", () => {
   const label =
     (under: (x: number, y: number) => number) => (x: number, y: number) => {
       if (y < 26 || y > 31 || x < 32 || x > 75) return under(x, y);
-      return y === 26 || y === 31 ? under(x, y) - 2 : x % 4 ? 28 : 150;
+      return y === 26 || y === 31
+        ? Math.max(0, under(x, y) - 2)
+        : x % 4
+          ? 28
+          : 150;
     };
   const glow = picture((x, y) => {
     const far = Math.hypot((x - 54) / 52, (y - 82) / 42);
@@ -230,8 +234,63 @@ describe("a dark scene that waits for its words", () => {
     ["only the ground of the look", picture(() => 5)],
     ["only the source of a photo that is not there", picture(label(() => 5))],
     ["the same on the paper look", picture(label(() => 22))],
+    [
+      "the source and the captions on nothing",
+      picture((x, y) =>
+        y > 141 && y < 152 ? (x % 3 ? 220 : 0) : label(() => 0)(x, y),
+      ),
+    ],
+    [
+      "only the captions",
+      picture((x, y) => (y > 141 && y < 152 && x % 3 ? 220 : 0)),
+    ],
   ])("%s: it is black", (_, dark) => {
     expect(says(dark)).toEqual([["black", 4_000]]);
+  });
+
+  describe("a short black scene between two that are there", () => {
+    const drawn = lookAt(picture((x) => (x % 8 < 4 ? 5 : 200)));
+    const nothing = lookAt(picture(() => 0));
+    const sourced = lookAt(picture(label(() => 5)));
+    const short = { startMs: 4_000, endMs: 4_800 };
+    const what = (
+      at: (i: number) => typeof drawn,
+      scenes = [
+        { startMs: 0, endMs: 4_000 },
+        short,
+        { startMs: 4_800, endMs: 8_000 },
+      ],
+    ) =>
+      breaksOf(
+        Array.from({ length: 240 }, (_, i) => at(i)),
+        sound,
+        { frames: 240, scenes, words },
+      ).map((f) => [f.what, f.atMs]);
+    const within = (i: number, from: number, to: number) => i >= from && i < to;
+    test("it is missing, also with the source of its photo", () => {
+      for (const dark of [nothing, sourced])
+        expect(what((i) => (within(i, 120, 144) ? dark : drawn))).toEqual([
+          ["missing_scene", 4_000],
+        ]);
+    });
+    test("not said twice when it is part of a stretch said to be black", () => {
+      expect(what((i) => (within(i, 120, 160) ? nothing : drawn))).toEqual([
+        ["black", 4_000],
+      ]);
+    });
+    test("said beside a stretch somewhere else that is black", () => {
+      expect(
+        what((i) =>
+          within(i, 20, 60) || within(i, 120, 144) ? nothing : drawn,
+        ),
+      ).toEqual([
+        ["black", 667],
+        ["missing_scene", 4_000],
+      ]);
+    });
+    test("a fade in a longer scene is none", () => {
+      expect(what((i) => (within(i, 60, 80) ? nothing : drawn))).toEqual([]);
+    });
   });
 
   test("a repair is not spent on it: almost empty is a remark, nothing at all a fault", () => {
