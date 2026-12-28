@@ -87,7 +87,9 @@ export function VideoStatistics({
         retry={numbers.refetch}
       />
     );
-  const posts = numbers.data;
+  const posts = PLATFORMS.flatMap((platform) =>
+    numbers.data.filter((p) => p.platform === platform),
+  );
   if (posts.length === 0)
     return (
       <EmptyState

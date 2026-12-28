@@ -20,6 +20,7 @@
   --on: var(--on-youtube);
 }
 .statistics {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -47,7 +48,7 @@
   font-size: 12.5px;
   font-weight: 500;
 }
-.statistics h3.calm {
+.statistics h3.stat-calm {
   margin: 0;
   color: var(--fg);
   font-size: 16px;
@@ -195,10 +196,15 @@
 .chart-tip b {
   color: var(--fg);
 }
-.as-table summary {
+.statistics .as-table summary {
+  display: list-item;
+  list-style: inside disclosure-closed;
   color: var(--fg-2);
   font-size: 12px;
   cursor: pointer;
+}
+.statistics .as-table[open] summary {
+  list-style-type: disclosure-open;
 }
 .table-scroll {
   max-height: 280px;
@@ -224,6 +230,9 @@
   color: var(--fg-2);
   font-size: 12.5px;
   font-weight: 400;
+}
+.numbers-table tbody tr:last-child th {
+  border-bottom: 0;
 }
 .numbers-table td small {
   display: block;
@@ -376,7 +385,7 @@
   padding: 0;
   list-style: none;
 }
-.against a {
+.statistics .against a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 110px 40px;
   align-items: center;
@@ -384,7 +393,7 @@
   padding: 7px 0;
   text-decoration: none;
 }
-.against a:hover b {
+.statistics .against a:hover b {
   text-decoration: underline;
 }
 .against a > span:first-child {
@@ -457,9 +466,14 @@
 .pack-or-numbers a {
   text-decoration: none;
 }
-@media (max-width: 1100px) {
-  .curve-cols,
+/* The room is what the menu, the steps and the details leave. */
+@container (width < 780px) {
   .stat-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (width < 520px) {
+  .curve-cols {
     grid-template-columns: minmax(0, 1fr);
   }
 }

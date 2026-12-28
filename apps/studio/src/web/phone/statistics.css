@@ -23,7 +23,7 @@
 .numbers-table :is(th, tbody th) {
   font-size: 13px;
 }
-.statistics h3.calm {
+.statistics h3.stat-calm {
   font-size: 16px;
 }
 .statistics .post-note {
@@ -33,8 +33,7 @@
   flex-basis: 70%;
 }
 .as-table summary {
-  min-height: var(--hit);
-  align-content: center;
+  padding: 12px 0;
 }
 .strip {
   gap: 1px;
@@ -45,7 +44,7 @@
 .scene-box video {
   width: 112px;
 }
-.against a {
+.statistics .against a {
   grid-template-columns: minmax(0, 1fr) 84px 40px;
   gap: 10px;
   min-height: 50px;

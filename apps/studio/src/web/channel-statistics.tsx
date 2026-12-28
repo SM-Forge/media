@@ -119,7 +119,7 @@ function NothingYet({
       }
     >
       {out > 0 && !connected
-        ? `${videos(out)} ${out === 1 ? "is" : "are"} online, but no account is connected, so the Studio cannot read their numbers. `
+        ? `${videos(out)} ${out === 1 ? "is" : "are"} online, but no account is connected, so the Studio cannot read ${out === 1 ? "its" : "their"} numbers. `
         : noLink > 0
           ? `The Studio does not know where ${videos(noLink)} ${noLink === 1 ? "is" : "are"}: you posted by hand and gave no link. `
           : ""}
@@ -425,7 +425,7 @@ function Against({ its }: { its: ChannelNumbers }) {
     <Card title="Against this channel’s usual">
       {all.length === 0 ? (
         <>
-          <h3 className="calm">Not enough videos to compare</h3>
+          <h3 className="stat-calm">Not enough videos to compare</h3>
           <Progress videos={its.measured} of={FIRST_COMPARISON} />
         </>
       ) : (
@@ -483,7 +483,7 @@ function Hours({ its, channelId }: { its: ChannelNumbers; channelId: string }) {
   if (measured < ENOUGH_VIDEOS)
     return (
       <Card title="Best hours to post">
-        <h3 className="calm">Not enough videos to say</h3>
+        <h3 className="stat-calm">Not enough videos to say</h3>
         <p className="muted">
           An hour needs several videos before it means something. The Studio
           tells you from about {ENOUGH_VIDEOS} videos on.
