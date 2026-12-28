@@ -27,7 +27,6 @@ import {
 import { recordEvent, settlePostNews } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import {
-  account,
   autopilotStart,
   channel,
   post,
@@ -58,7 +57,6 @@ import {
   whoHas,
 } from "../posting/planning.js";
 import type { Sending } from "../posting/sending.js";
-import { filmOf } from "../storage/space.js";
 import { brokenBecause } from "./checks.js";
 import { logDecision } from "./log.js";
 import { lockAutopilot } from "./settings.js";
