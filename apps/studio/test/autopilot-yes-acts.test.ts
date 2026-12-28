@@ -38,6 +38,7 @@ import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
 const STORIES = Number(process.env.STORIES ?? 24);
 const FIRST = Number(process.env.STORY ?? 1);
 const STEPS = 20;
+const MODES = ["nothing", "stop", "yes"] as const;
 
 /** Always the same for the same seed. */
 function dice(seed: number) {
@@ -69,7 +70,8 @@ afterAll(close);
 /** Plays one story, and answers with how each post came to go out. */
 async function play(seed: number) {
   const { next, of } = dice(seed);
-  await begin({ before: "nothing" });
+  const before = MODES[seed % 3]!;
+  await begin({ before });
   let now = AT - 20 * HOUR;
   const said: string[] = [];
   const how: string[] = [];
@@ -78,7 +80,7 @@ async function play(seed: number) {
   let texts = 0;
   let text = "First text";
   let film = "";
-  let free = true;
+  let free = before === "nothing";
   let refusals = 0;
   const good = new Map(ON.map((p) => [p, new Map<string, string>()]));
   const bound = new Set<PostingPlatform>();
@@ -123,11 +125,7 @@ async function play(seed: number) {
       if (why && is) good.get(p)!.set(keyOf({ ...was, hour: is.hour }), why);
     }
   };
-  const set = (
-    before: "yes" | "stop" | "nothing",
-    on: boolean,
-    gentle: number,
-  ) => {
+  const set = (before: (typeof MODES)[number], on: boolean, gentle: number) => {
     free = before === "nothing" && on && gentle === 0;
     return db()
       .update(autopilotChannel)

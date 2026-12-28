@@ -21,7 +21,7 @@ import { checkSilent, checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
 import { pictureFindings } from "./checks/picture.js";
 import { textFindings } from "./checks/texts.js";
-import { filmBreaks } from "./checks/broken.js";
+import { expectedOf, filmBreaks } from "./checks/broken.js";
 import { checkFilm } from "./checks/film.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import { stopwatch, type RenderTimes } from "./render-times.js";
@@ -293,7 +293,7 @@ async function makeFinal(
   const broken = measure
     ? await filmBreaks(exec, cwd, "final.mp4", {
         frames: storyboardMetadata(storyboard).durationInFrames,
-        scenes: storyboard.scenes,
+        scenes: storyboard.scenes.map((s) => expectedOf(s, voice.words)),
         words: voice.words,
       })
     : undefined;

@@ -5,6 +5,7 @@ import {
   numbersIn,
   repeatIssues,
   type ResearchBrief,
+  sourceDoubt,
   type SourceCheck,
   SCRIPT_LIMITS,
   ScriptInput,
@@ -170,6 +171,12 @@ export function ResearchView({ brief }: { brief: ResearchBrief }) {
   return (
     <div className="reading">
       {brief.sources && <Sources check={brief.sources} />}
+      {brief.sources?.verdict === "agree" && sourceDoubt(brief) && (
+        <p className="muted">
+          It says they agree, but it does not name two different pages of its
+          own facts for it. Look at them before you approve it.
+        </p>
+      )}
       {brief.sources === null && (
         <p className="muted">
           The research could not say whether its sources agree on the main

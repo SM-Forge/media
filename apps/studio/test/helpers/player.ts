@@ -20,7 +20,15 @@ import { NEW_WORKER, thumbnailOutput } from "./thumbnail.js";
 export const agreeing: SourceCheck = {
   point: "Git has 100 commands.",
   verdict: "agree",
-  sides: [{ says: "100 commands", source: "https://example.com/git" }],
+  // Two pages of the recorded brief.
+  sides: [
+    {
+      says: "100 commands",
+      source:
+        "https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias",
+    },
+    { says: "About 100", source: "https://example.org/dev-habits-survey" },
+  ],
 };
 
 /** A recorded output of a real job. */

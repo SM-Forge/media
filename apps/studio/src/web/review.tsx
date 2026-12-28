@@ -1181,7 +1181,7 @@ function phoneTurn(
 }
 
 const BROKEN =
-  "This film is broken, so it cannot be approved or posted. Make the final again.";
+  "This film is broken, so it cannot be approved or posted. Make the final again. If it comes out the same, make the storyboard again.";
 
 /** The bar of a step on a phone: what `Bar` below is on a computer. */
 function PhoneStageBar({

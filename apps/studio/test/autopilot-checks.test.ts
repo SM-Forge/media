@@ -279,6 +279,60 @@ describe("a broken film", () => {
   });
 });
 
+describe("a film nobody measured", () => {
+  /** A worker from before the update has it already, without being told to measure. */
+  async function madeBefore(id: string) {
+    for (;;) {
+      const job = (await claim())!;
+      if (job.kind === ("pictures" as string)) {
+        await jobs.complete(job.id, { output: {}, assetIds: [] });
+        continue;
+      }
+      const kind = job.kind as StepKind;
+      if (kind !== "final") {
+        await player.finish(kind, job);
+        continue;
+      }
+      const input = { ...(job.input as Record<string, unknown>) };
+      delete input.measure;
+      await db()
+        .update(step)
+        .set({ input })
+        .where(eq(step.id, (await final(id)).id));
+      await player.finish("final", { ...job, input } as StepClaimedJob, {
+        broken: undefined,
+      });
+      return;
+    }
+  }
+
+  test("does not go out by itself: the owner is asked, and can say yes", async () => {
+    const id = await byItself("full");
+    await madeBefore(id);
+    expect(await at(id)).toBe("1:waiting_owner");
+    expect(await its(id)).toEqual({
+      state: "asked",
+      step: "final",
+      repairs: 0,
+    });
+    expect(gates()).toMatchObject([
+      { why: "Nobody checked whether this film is broken." },
+    ]);
+    expect(await said()).toEqual(["film_unchecked"]);
+    await gate((await final(id)).id, { action: "approve" });
+    await work();
+    expect(await status(id)).toBe("done");
+    expect((await log()).at(-1)!.details).toMatchObject({ unchecked: true });
+  });
+
+  test("by hand it goes on as before", async () => {
+    const id = await byHand();
+    await madeBefore(id);
+    await work();
+    expect(await status(id)).toBe("done");
+  });
+});
+
 describe("one repair", () => {
   // What is made again: the step with the fault, and what uses its new version.
   test.each<[NonNullable<FilmFinding["redo"]>, StepKind[]]>([
@@ -390,6 +444,92 @@ describe("one repair", () => {
     },
   );
 
+  test.each<[StepKind, NonNullable<FilmFinding["redo"]>]>([
+    ["storyboard", "storyboard"],
+    ["voice", "voice"],
+  ])(
+    "a fault of the %s and a loud effect: both are repaired in the one repair",
+    async (first, redo) => {
+      const id = await byItself("full");
+      const loud = "The effect “bell” is as loud as the voice.";
+      await work(
+        viewed(finding(redo, "“X” is cut off."), finding("preview", loud)),
+      );
+      expect(await repairs.run()).toEqual([id]);
+      const second = await work();
+      expect(kinds(second)[0]).toBe(first);
+      const previews = second.filter((j) => j.kind === "preview");
+      expect(previews).toHaveLength(1);
+      const input = previews[0]!.input as {
+        comment: string | null;
+        before?: unknown;
+      };
+      expect(input.comment).toContain(`Correct it: ${loud}`);
+      // The worker keeps the sounds of what did not change: none of these.
+      expect(input.before).toBeUndefined();
+      expect(JSON.stringify(second[0]!.input)).not.toContain(loud);
+      expect(await status(id)).toBe("done");
+      expect((await its(id))!.repairs).toBe(1);
+      expect((await log())[0]!.details).toMatchObject({
+        steps: [redo, "preview"],
+      });
+    },
+  );
+
+  test("what was repaired is not asked for again when the owner changes the storyboard later", async () => {
+    const id = await byItself("show");
+    await work(viewed(finding("storyboard"), finding("preview", "Too loud.")));
+    await repairs.run();
+    await work(viewed(finding("voice")));
+    const board = latest(await player.detail(id), "storyboard");
+    await gate(board.id, { action: "regenerate", comment: "Another." });
+    const again = await work();
+    const preview = again.find((j) => j.kind === "preview");
+    expect(JSON.stringify(preview?.input ?? null)).not.toContain("Too loud.");
+  });
+
+  test.each(["final", "storyboard"] as const)(
+    "left out, then the owner has the %s made again: still a fault, and they are asked",
+    async (kind) => {
+      const id = await byItself("full");
+      await work(viewed(finding("preview")));
+      await repairs.run();
+      await work(viewed(finding("preview")));
+      expect(await its(id)).toMatchObject({ state: "left_out" });
+      expect(gates()).toEqual([]);
+      const row = latest(await player.detail(id), kind);
+      const r = await gate(row.id, { action: "regenerate", comment: "Again." });
+      expect(r.statusCode, r.body).toBe(200);
+      await work(viewed(finding("preview")));
+      expect(await its(id)).toMatchObject({ state: "asked", repairs: 1 });
+      expect(gates()).toHaveLength(1);
+      const opened = await db()
+        .select()
+        .from(event)
+        .where(eq(event.type, "gate_opened"));
+      expect(opened.filter((e) => e.stepKind === "final")).toHaveLength(1);
+    },
+  );
+
+  test("held back, then the owner wants to be asked: the repair is not made", async () => {
+    const id = await byItself("full");
+    await work(viewed(finding("preview")));
+    full = { why: "limits" };
+    expect(await repairs.run()).toEqual([]);
+    expect((await its(id))!.state).toBe("repair");
+    await inMode("ask");
+    full = null;
+    expect(await repairs.run()).toEqual([]);
+    expect(await its(id)).toEqual({
+      state: "asked",
+      step: "final",
+      repairs: 0,
+    });
+    expect(gates()).toHaveLength(1);
+    expect(await said()).toEqual(["video_asked"]);
+    expect(await work()).toEqual([]);
+  });
+
   test("a broken film is drawn again from the start", async () => {
     const id = await byItself("full");
     await work(broken("black"));
@@ -496,7 +636,8 @@ describe("one repair", () => {
     expect(await failures()).toEqual({ failures: 1, paused: false });
     await pipeline.retry(failed.id);
     await work(viewed(finding("preview")));
-    expect(await its(id)).toMatchObject({ state: "left_out", repairs: 1 });
+    // They tried again, so they hear of it.
+    expect(await its(id)).toMatchObject({ state: "asked", repairs: 1 });
     expect(await failures()).toEqual({ failures: 1, paused: false });
   });
 
@@ -701,6 +842,25 @@ describe("the sources (FR-AP-3)", () => {
       expect(await said()).toEqual(["video_made", "yes_needed"]);
     },
   );
+
+  test("agree, but not by two pages of the brief: the owner decides, also in Full auto", async () => {
+    const [side] = agreeing.sides;
+    for (const sides of [[], [side], [side, { ...side, says: "900" }]]) {
+      await db().delete(autopilotStart);
+      const id = await byItself("full");
+      await work({ research: { sources: { ...agreeing, sides } } });
+      expect(await its(id)).toMatchObject({ state: "asked", step: "research" });
+    }
+  });
+
+  test("the numbers a script writes in letters: read for the Autopilot, by hand as before", async () => {
+    const script = async () =>
+      (await work()).find((j) => j.kind === "script")!.input;
+    await byItself("full");
+    expect(await script()).toMatchObject({ letters: true });
+    await byHand();
+    expect(await script()).not.toHaveProperty("letters");
+  });
 
   test("an older worker is not asked for it, so the owner is", async () => {
     const id = await byItself("full");

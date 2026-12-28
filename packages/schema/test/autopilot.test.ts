@@ -307,6 +307,7 @@ describe("the log in plain words", () => {
       { title, why: "contradict" },
       { title, why: "unclear" },
     ],
+    film_unchecked: [{ title }],
     film_blocked: [{ title, faults: ["silent", "cut_off"] }],
     approved: [{ title }],
     declined: [{ title }],

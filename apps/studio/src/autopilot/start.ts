@@ -1,4 +1,8 @@
-import { REPAIRS_PER_VIDEO, type HourEmpty } from "@media/schema";
+import {
+  autopilotSettings,
+  REPAIRS_PER_VIDEO,
+  type HourEmpty,
+} from "@media/schema";
 import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.js";
@@ -19,7 +23,7 @@ import { readStops } from "./stop.js";
 
 type Empty = z.infer<typeof HourEmpty>;
 
-/** Why nothing was started. All but two are reasons of `hour_empty` in the log. */
+/** Why nothing was started. All but the last four are reasons of `hour_empty` in the log. */
 export interface Refusal {
   why:
     | Extract<
@@ -36,7 +40,9 @@ export interface Refusal {
     /** It is archived, a sample, or gone. */
     | "no_channel"
     /** Only of a repair: its video has none coming, or had it already. */
-    | "not_due";
+    | "not_due"
+    /** Only of a repair: the owner wants to be asked first, by now. */
+    | "asks_first";
   /** When it is worth asking again, where that is known. */
   until?: Date | undefined;
 }
@@ -170,6 +176,9 @@ export function startByItself(
     if (ask.what === "topics") return { started: true, result: await run() };
 
     if (ask.what === "repair") {
+      // It may have waited, and the owner changed the mode meanwhile.
+      const { check } = autopilotSettings(await lockAutopilot(tx, channelId));
+      if (check === "ask") return { started: false, why: "asks_first" };
       const { weekShare } = await lockAutopilotForAll(tx);
       const full = await ask.ai({ tx, channelId, weekShare, now });
       if (full) return { started: false, ...full };

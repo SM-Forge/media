@@ -234,6 +234,25 @@ test("a number written in letters needs its source too, from an agent (V14-7, FR
   };
   expect(says("Fifty-seven thousand came in nineteen sixty-two.")).toEqual([]);
   expect(says("Two of them said a hundred things.")).toEqual([]);
+  // What by hand passed before passes still: only the Autopilot asks for it.
+  const s = clone(fixture("en-script"));
+  s.sections[1]!.text += " Eighty thousand came.";
+  const given = {
+    title: "Git",
+    language: "en" as const,
+    brief,
+    styleMd: "",
+    ctaKeyword: "GIT",
+    agentOrder: ["claude-cli" as const],
+    comment: null,
+  };
+  const refused = (more: object) =>
+    (
+      freshScriptFor({ ...given, ...more } as ScriptInput).safeParse(s).error
+        ?.issues ?? []
+    ).filter((i) => i.message.includes('"eighty thousand"'));
+  expect(refused({})).toEqual([]);
+  expect(refused({ letters: true })).toHaveLength(1);
   expect(says("Eighty thousand came.")).toEqual([
     'the number "eighty thousand" is not in any fact of the brief, nor worked out from one',
   ]);

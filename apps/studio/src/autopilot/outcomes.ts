@@ -112,7 +112,9 @@ export async function videoFinished(
     details: {
       title: about!.title,
       repaired: its.repairs > 0,
-      ...(filmFaults(film) && { accepted: true }),
+      ...(filmFaults(film)
+        ? { accepted: true as const }
+        : film.broken === undefined && { unchecked: true as const }),
     },
   });
   await tx

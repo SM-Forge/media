@@ -1078,6 +1078,9 @@ describe("a broken film (V14-7, FR-AP-3)", () => {
           "This film is broken, so it cannot be approved or posted.",
         ),
       );
+      expect(document.body.textContent).toContain(
+        "If it comes out the same, make the storyboard again",
+      );
       expect(button("Approve")).toBeFalsy();
       if (!phone)
         expect(button("Watch at 0:12.0: The picture is black.")).toBeTruthy();
@@ -1114,6 +1117,12 @@ describe("a broken film (V14-7, FR-AP-3)", () => {
     await open();
     expect(document.body.textContent).toContain(
       "could not say whether its sources agree",
+    );
+    await cleanup();
+    say({ point: "How often it is typed", verdict: "agree", sides: [] });
+    await open();
+    expect(document.body.textContent).toContain(
+      "does not name two different pages",
     );
   });
 });

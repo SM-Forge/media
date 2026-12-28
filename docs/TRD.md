@@ -1045,11 +1045,12 @@ Whether the film is broken (V14-7, ADR-M26): before that, `checks/broken.ts` rea
 the whole MP4 once with FFmpeg, in 1 to 2 s, every damaged packet an error, as
 108×192 grey frames and 8 kHz sound. Broken is: an error (`unreadable`); fewer
 frames than the storyboard, or no sound at the last word (`cut_off`); more frames,
-or sound over 1 s longer (`length`); 1 s of black; a scene whose frames have
-next to nothing in them (`missing_scene`); 1.5 s under −50 dBFS while the voice
+or sound over 1 s longer (`length`); 1 s of black, one flat dark colour with a
+small label at most (a dark scene that waits for its words has light and grain); a scene whose frames have
+next to nothing in them, from its first word on if it waits for one (`missing_scene`); 1.5 s under −50 dBFS while the voice
 speaks (`silent`). The result is `FinalOutput.broken`, empty for a whole film.
 The 42 finals of 2026-12-28 stay far from each limit: every one had its exact
-frames, 8 dark frames in a row at most, and 0.4 s of quiet inside speech. A film
+frames, no black, and 0.4 s of quiet inside speech. A film
 that could not be measured fails the job, which is tried again.
 
 The text check (V12-47) cannot read the pixels, so the film reports its texts
