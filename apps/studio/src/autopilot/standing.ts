@@ -17,7 +17,7 @@ import type { Db } from "../db/client.js";
 import { autopilotStart, video } from "../db/schema.js";
 import { isQuiet, standingOf, type Standing } from "../domain/one-yes.js";
 import type { Tx } from "../pipeline/steps.js";
-import { seenOf } from "../posting/outgoing.js";
+import { allPieces, seenIn } from "../posting/outgoing.js";
 import { postingOf, settingsIn } from "../posting/planning.js";
 import { autopilots, stateIn } from "./settings.js";
 
@@ -91,9 +91,10 @@ export async function standingsOf(
   const rules = await rulesOf(db, v!.channelId, videoId);
   const { quiet: keeps } = rules.settings;
   const quiet = keeps && isQuiet(rules.posting.timeZone, now);
+  const pieces = await allPieces(db, videoId);
   const all = new Map<Platform, PostStanding>();
   for (const p of posts) {
-    const seen = await seenOf(db, videoId, p.platform, p.plannedAt);
+    const seen = seenIn(pieces, p.platform, p.plannedAt);
     all.set(p.platform, {
       seen,
       quiet,

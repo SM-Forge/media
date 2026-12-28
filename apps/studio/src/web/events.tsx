@@ -223,7 +223,9 @@ export function sentence(e: StudioEvent): string {
     case "sound_unbanned":
       return `You allowed the sound “${name}” again`;
     case "post_planned":
-      return `You planned the post on ${on}${planned}`;
+      return e.actor === "owner"
+        ? `You planned the post on ${on}${planned}`
+        : `The post on ${on} is planned${planned}`;
     case "post_moved":
       return `You moved the post on ${on}${data.plannedAt ? ` to ${moment(data.plannedAt)}` : ""}`;
     case "post_removed":

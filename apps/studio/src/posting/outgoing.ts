@@ -30,40 +30,33 @@ export interface Outgoing {
   cover: { id: string; bytes: number; mime: string } | null;
 }
 
-/** The account it goes to; null: none, the owner posts it there by hand. */
-async function accountOf(tx: Db | Tx, videoId: string, platform: Platform) {
-  const [its] = await tx
-    .select({ externalId: account.externalId })
-    .from(account)
-    .innerJoin(video, eq(video.channelId, account.channelId))
-    .where(
-      and(
-        eq(video.id, videoId),
-        eq(account.platform, platform as PostingPlatform),
-      ),
-    );
-  return its?.externalId ?? null;
-}
+/** All that goes out of a video, for every platform: read once, however many ask. */
+export type Pieces = Awaited<ReturnType<typeof allPieces>>;
 
 /**
  * The film, the cover, the texts, the account and the hour of one platform as one
  * hash (#401, ADR-M27): a yes, or a message with the Stop, is about exactly this.
  */
-export async function seenOf(
-  tx: Db | Tx,
-  videoId: string,
+export function seenIn(
+  all: Pieces,
   platform: Platform,
   hour: Date | null,
-): Promise<string> {
-  const { film, cover, texts } = await piecesOf(tx, videoId, platform);
+): string {
+  const { film, cover, texts } = piecesIn(all, platform);
   return hashOf([
     film?.id,
     cover?.id,
     texts,
-    await accountOf(tx, videoId, platform),
+    all.accounts.get(platform)?.externalId ?? null,
     hour?.toISOString() ?? null,
   ]);
 }
+export const seenOf = async (
+  tx: Db | Tx,
+  videoId: string,
+  platform: Platform,
+  hour: Date | null,
+): Promise<string> => seenIn(await allPieces(tx, videoId), platform, hour);
 export const hashOf = (what: unknown): string =>
   createHash("sha256").update(JSON.stringify(what)).digest("hex").slice(0, 16);
 
@@ -77,9 +70,8 @@ export async function outgoing(
   platform: PostingPlatform,
   aiLabel: boolean,
 ): Promise<Outgoing> {
-  const { its, texts, film, broken, cover } = await piecesOf(
-    tx,
-    videoId,
+  const { its, texts, film, broken, cover } = piecesIn(
+    await allPieces(tx, videoId),
     platform,
   );
   return {
@@ -97,12 +89,7 @@ export async function outgoing(
   };
 }
 
-/** Also of a platform the owner posts to by hand. */
-export async function piecesOf(
-  tx: Db | Tx,
-  videoId: string,
-  platform: Platform,
-) {
+export async function allPieces(tx: Db | Tx, videoId: string) {
   const [pack] = await tx
     .select({ output: step.output })
     .from(step)
@@ -116,13 +103,7 @@ export async function piecesOf(
     )
     .orderBy(desc(step.version))
     .limit(1);
-  const read = Texts.safeParse(pack?.output).data;
-  const its = (read ? postTexts(read.posts, read.hashtags) : []).filter(
-    (t) => t.platform === platform,
-  );
-  const texts = Object.fromEntries(its.map((t) => [t.field, t.file.text]));
   const final = await filmOf(tx, videoId);
-  const film = final?.row;
   const coverId = (await chosenImages(tx, [videoId])).get(videoId);
   const [cover] = coverId
     ? await tx
@@ -130,11 +111,36 @@ export async function piecesOf(
         .from(asset)
         .where(and(eq(asset.id, coverId), isNotNull(asset.verifiedAt)))
     : [];
+  const accounts = await tx
+    .select({
+      platform: account.platform,
+      externalId: account.externalId,
+      name: account.name,
+    })
+    .from(account)
+    .innerJoin(video, eq(video.channelId, account.channelId))
+    .where(eq(video.id, videoId));
+  return {
+    pack: Texts.safeParse(pack?.output).data,
+    final,
+    cover: cover ?? null,
+    accounts: new Map<Platform, (typeof accounts)[number]>(
+      accounts.map((a) => [a.platform, a]),
+    ),
+  };
+}
+
+/** Of one platform, also of one the owner posts to by hand. */
+export function piecesIn({ pack, final, cover }: Pieces, platform: Platform) {
+  const its = (pack ? postTexts(pack.posts, pack.hashtags) : []).filter(
+    (t) => t.platform === platform,
+  );
+  const film = final?.row;
   return {
     its,
-    texts,
+    texts: Object.fromEntries(its.map((t) => [t.field, t.file.text])),
     film: film ? { id: film.id, bytes: film.bytes } : null,
     broken: final?.broken ?? [],
-    cover: cover ?? null,
+    cover,
   };
 }

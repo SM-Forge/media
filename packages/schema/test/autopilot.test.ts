@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  YES_REASONS,
   AUTOPILOT_DEFAULTS,
   AUTOPILOT_GUARDRAILS,
   AUTOPILOT_OFF,
@@ -309,6 +310,8 @@ describe("the log in plain words", () => {
     film_blocked: [{ title, faults: ["silent", "cut_off"] }],
     approved: [{ title }],
     declined: [{ title }],
+    changing: [{ title }],
+    yes_needed: YES_REASONS.map((why) => ({ title, why })),
     told: [{ title, goesOut: at }],
     not_told: [{ title }],
     posted: [

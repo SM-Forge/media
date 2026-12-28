@@ -766,7 +766,8 @@ export function InboxPage() {
   const [cardOf, setCardOf] = useState<string | null>(null);
   const phone = usePhone();
   const [showAll, setShowAll] = useState(false);
-  if (!videos.data || !channels.data || !status.data)
+  // Never "nothing needs you" before that is known; without an answer the rest still helps.
+  if (!videos.data || !channels.data || !status.data || yes.isPending)
     return (
       <section>
         <header className="inbox-head">

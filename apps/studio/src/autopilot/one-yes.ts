@@ -38,7 +38,14 @@ import {
 import { transition } from "../domain/index.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import type { StepRow, Tx } from "../pipeline/steps.js";
-import { hashOf, piecesOf, seenOf } from "../posting/outgoing.js";
+import {
+  allPieces,
+  hashOf,
+  piecesIn,
+  seenIn,
+  seenOf,
+  type Pieces,
+} from "../posting/outgoing.js";
 import {
   freeHours,
   goingOf,
@@ -680,15 +687,7 @@ export class OneYes {
     const open = rows.filter((p) => !p.postedAt);
     const active = open.filter((p) => isActive(p) || p.state === "hand");
     const going = (await goingOf(tx, [videoId])).get(videoId)!;
-    const accounts = new Map(
-      (
-        await tx
-          .select({ platform: account.platform, name: account.name })
-          .from(account)
-          .where(eq(account.channelId, v.channelId))
-      ).map((a) => [a.platform as Platform, a.name]),
-    );
-
+    const pieces = await allPieces(tx, videoId);
     const platforms: Offer["platforms"] = [];
     const hashes: unknown[] = [];
     const hour = await this.hourOf(tx, videoId, v.channelId, its, open, now);
@@ -710,7 +709,7 @@ export class OneYes {
         return going.studio.some((p) => p === platform) ? "studio" : undefined;
       })();
       if (!by) continue;
-      const { texts } = await piecesOf(tx, videoId, platform);
+      const { texts } = piecesIn(pieces, platform);
       const at =
         row &&
         active.includes(row) &&
@@ -720,19 +719,15 @@ export class OneYes {
       platforms.push({
         platform,
         by,
-        account: accounts.get(platform) ?? null,
+        account: pieces.accounts.get(platform)?.name ?? null,
         at: at?.toISOString() ?? null,
         texts: Object.entries(texts).map(([field, text]) => ({ field, text })),
         obstacle: stopped?.what ?? null,
       });
-      hashes.push([
-        platform,
-        by,
-        await seenOf(tx, videoId, platform, at ?? hour),
-      ]);
+      hashes.push([platform, by, seenIn(pieces, platform, at ?? hour)]);
     }
 
-    const film = await filmOf(tx, videoId);
+    const film = pieces.final;
     const [pack] = await tx
       .select({ cover: sql<string | null>`${step.output} ->> 'coverAssetId'` })
       .from(step)
@@ -759,10 +754,10 @@ export class OneYes {
       )
       .orderBy(sql`${step.version} desc`)
       .limit(1);
-    const cover = (await piecesOf(tx, videoId, "instagram")).cover;
+    const { cover } = pieces;
 
-    const { state, why, tellsAt } = await this.stateOf(tx, {
-      videoId,
+    const { state, why, tellsAt } = stateOf({
+      pieces,
       status: v.status,
       its,
       rules,
@@ -844,79 +839,77 @@ export class OneYes {
     if (!old || old.getTime() <= now + (its.noAt ? LEAD_MS : 0)) return null;
     return (await whoHas(tx, { videoId, channelId, at: old })) ? null : old;
   }
+}
 
-  private async stateOf(
-    tx: Tx,
-    l: {
-      videoId: string;
-      status: string;
-      its: Begun;
-      rules: RulesOf;
-      rows: readonly PostRow[];
-      open: readonly PostRow[];
-      now: number;
-    },
-  ): Promise<{
-    state: OneYesState;
-    why: YesReason | null;
-    tellsAt: string | null;
-  }> {
-    const { its, rules, rows, open, now } = l;
-    const is = (state: OneYesState, why: YesReason | null = null) => ({
-      state,
-      why,
-      tellsAt: null as string | null,
-    });
-    if (l.status === "in_progress") return is("making");
-    if (l.status !== "done") return is("no");
-    if (rows.length > 0 && open.length === 0) return is("posted");
-    const studio = open.filter((p) => p.state !== "hand");
-    if (
-      studio.some(
-        (p) =>
-          isUnsure(p) ||
-          leftOf(p) ||
-          (p.state === "sending" && p.plannedAt.getTime() <= now) ||
-          (p.state === "stopped" && isExposed(p)),
-      )
+/** Where it stands, read from its posts and what was said about them. */
+function stateOf(l: {
+  pieces: Pieces;
+  status: string;
+  its: Begun;
+  rules: RulesOf;
+  rows: readonly PostRow[];
+  open: readonly PostRow[];
+  now: number;
+}): {
+  state: OneYesState;
+  why: YesReason | null;
+  tellsAt: string | null;
+} {
+  const { its, rules, rows, open, now } = l;
+  const is = (state: OneYesState, why: YesReason | null = null) => ({
+    state,
+    why,
+    tellsAt: null as string | null,
+  });
+  if (l.status === "in_progress") return is("making");
+  if (l.status !== "done") return is("no");
+  if (rows.length > 0 && open.length === 0) return is("posted");
+  const studio = open.filter((p) => p.state !== "hand");
+  if (
+    studio.some(
+      (p) =>
+        isUnsure(p) ||
+        leftOf(p) ||
+        (p.state === "sending" && p.plannedAt.getTime() <= now) ||
+        (p.state === "stopped" && isExposed(p)),
     )
-      return is("posting");
-    if (studio.some((p) => p.state === "failed")) return is("failed");
-    const active = open.filter((p) => p.state !== "stopped");
-    if (active.length === 0 && (its.noAt || open.length > 0)) return is("no");
-    if (
-      studio.some(
-        (p) =>
-          p.state === "ask" ||
-          (p.state === "planned" &&
-            now > lateAfter(p.plannedAt.getTime(), rules.posting.lateHours)),
-      )
+  )
+    return is("posting");
+  if (studio.some((p) => p.state === "failed")) return is("failed");
+  const active = open.filter((p) => p.state !== "stopped");
+  if (active.length === 0 && (its.noAt || open.length > 0)) return is("no");
+  if (
+    studio.some(
+      (p) =>
+        p.state === "ask" ||
+        (p.state === "planned" &&
+          now > lateAfter(p.plannedAt.getTime(), rules.posting.lateHours)),
     )
-      return is("late");
-    if (active.length === 0) return is("waits", its.waits ?? "changed");
-    // Of several, the one that asks the owner most.
-    const all = [];
-    for (const p of active)
-      all.push(
-        standOn(
-          its,
-          rules,
-          p.platform,
-          await seenOf(tx, l.videoId, p.platform, p.plannedAt),
-          p.plannedAt,
-          now,
-        ),
-      );
-    const waits = all.find((s) => s.is === "waits");
-    if (waits?.is === "waits") return is("waits", waits.why);
-    const tells = all.find((s) => s.is === "will_tell");
-    if (tells?.is === "will_tell")
-      return {
-        ...is("will_tell"),
-        tellsAt: new Date(tells.at).toISOString(),
-      };
-    return is(all.find((s) => s.is !== "approved")?.is ?? "approved");
-  }
+  )
+    return is("late");
+  if (active.length === 0) return is("waits", its.waits ?? "changed");
+  // Of several, the one that asks the owner most.
+  const all = [];
+  for (const p of active)
+    all.push(
+      standOn(
+        its,
+        rules,
+        p.platform,
+        seenIn(l.pieces, p.platform, p.plannedAt),
+        p.plannedAt,
+        now,
+      ),
+    );
+  const waits = all.find((s) => s.is === "waits");
+  if (waits?.is === "waits") return is("waits", waits.why);
+  const tells = all.find((s) => s.is === "will_tell");
+  if (tells?.is === "will_tell")
+    return {
+      ...is("will_tell"),
+      tellsAt: new Date(tells.at).toISOString(),
+    };
+  return is(all.find((s) => s.is !== "approved")?.is ?? "approved");
 }
 
 const sameHour = (asked: string, hour: string | null) =>
