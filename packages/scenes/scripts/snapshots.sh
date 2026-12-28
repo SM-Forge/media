@@ -18,7 +18,7 @@ docker run --rm -e UPDATE_SNAPSHOTS="${UPDATE_SNAPSHOTS:-}" \
     npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
     cd packages/scenes
     status=0
-    npx vitest run test/snapshots.test.ts || status=$?
+    npx vitest run test/snapshots- || status=$?
     rm -f /snapshots/*.actual.png
     if [ "${UPDATE_SNAPSHOTS:-}" = 1 ]; then
       cp test/__snapshots__/*.png /snapshots/
