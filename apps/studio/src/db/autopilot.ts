@@ -54,9 +54,38 @@ export const autopilotChannel = pgTable(
       .default(AUTOPILOT_OFF.mode),
     /** Only what differs from the mode and the defaults; read with `readAutopilotChanges`. */
     changes: jsonb("changes").$type<AutopilotChanges>().notNull().default({}),
+    /** Failed videos in a row (`countsAsFailed`). */
+    failures: smallint("failures").notNull().default(0),
+    /** It paused itself; only the owner takes that back. */
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
   },
   (t) => [
     check("autopilot_channel_mode", sql`${t.mode} in ('ask', 'show', 'full')`),
+  ],
+);
+
+/**
+ * Each video the Autopilot began; only `startByItself` adds one. The rows are
+ * counted against the daily maximum, so they outlive their video and channel.
+ */
+export const autopilotStart = pgTable(
+  "autopilot_start",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    channelId: uuid("channel_id").references(() => channel.id, {
+      onDelete: "set null",
+    }),
+    videoId: uuid("video_id")
+      .unique()
+      .references(() => video.id, { onDelete: "set null" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    /** What became of it; null: it is being made, or the owner said no. */
+    ended: text("ended").$type<"failed" | "done">(),
+  },
+  (t) => [
+    index("autopilot_start_at_idx").on(t.startedAt),
+    index("autopilot_start_channel_idx").on(t.channelId),
+    check("autopilot_start_ended", sql`${t.ended} in ('failed', 'done')`),
   ],
 );
 

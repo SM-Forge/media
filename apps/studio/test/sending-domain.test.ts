@@ -13,7 +13,7 @@ import {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const NOW = Date.UTC(2027, 0, 6, 18);
-type Rules = PostingSettings & { stopped: boolean };
+type Rules = PostingSettings & { stopped: boolean; wentOnAt?: number };
 const RULES: Rules = { ...DEFAULT_POSTING, before: "nothing", stopped: false };
 const base: SendingPost = {
   state: "planned",
@@ -200,6 +200,17 @@ describe("what comes next", () => {
   test("before a yes nothing is sent, after it all goes on", () => {
     expect(move({}, { before: "yes" })).toBe("none");
     expect(move({ approved: true }, { before: "yes" })).toBe("start");
+  });
+
+  // ADR-M25: letting it go on sends nothing by itself that was due meanwhile.
+  test("an hour that passed during a Stop is asked about, one to come is kept", () => {
+    const ended = { wentOnAt: NOW - MINUTE };
+    expect(move(at(-2 * MINUTE), ended)).toBe("ask");
+    expect(move(at(-2 * MINUTE), { ...ended, stopped: true })).toBe("none");
+    expect(move(at(-2 * MINUTE), { ...ended, paused: true })).toBe("none");
+    expect(move(at(-2 * MINUTE))).toBe("start");
+    // Given its hour after the Stop: also "Post it now".
+    expect(move(at(0), ended)).toBe("start");
   });
 
   // Whatever the state, the hour and the past are: a Stop is a Stop.

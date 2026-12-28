@@ -33,6 +33,7 @@ const TABLES = [
   "autopilot",
   "autopilot_channel",
   "autopilot_decision",
+  "autopilot_start",
   "avatar_version",
   "blind_test",
   "channel",

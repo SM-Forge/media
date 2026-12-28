@@ -205,7 +205,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && new PostingService(deps.db, deps.sending),
   );
   registerNumbersRoutes(app, deps.db);
-  registerAutopilotRoutes(app, deps.db);
+  registerAutopilotRoutes(app, deps.db, deps.sending);
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,
@@ -253,7 +253,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     avatars: deps.db && new AvatarService(deps.db),
   });
   registerVideoRoutes(app, { videos, starts });
-  registerStepRoutes(app, { pipeline, videos, sending: deps.sending });
+  registerStepRoutes(app, {
+    pipeline,
+    videos,
+    sending: deps.sending,
+    db: deps.db,
+  });
   registerTrendRoutes(app, { trends: deps.trends, videos });
   registerStyleRoutes(app, { styles: deps.styles });
   registerVoiceRoutes(app, {

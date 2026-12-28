@@ -14,6 +14,7 @@ import {
 } from "@media/schema";
 import { direct, type Report } from "../jobs/report.js";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
+import { readStops } from "../autopilot/stop.js";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
@@ -111,6 +112,12 @@ export class TrendService {
       notInSample(c);
       if (c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
+      // The Studio's own searches rest under a Stop; the owner's never do.
+      if (actor !== "owner") {
+        const stops = await readStops(tx, channelId);
+        if (stops.all || stops.channel)
+          throw new ConflictError("the channel is stopped");
+      }
       if (c.topicSources.length === 0)
         throw new ConflictError(
           "the channel has no topic sources: add one in its settings",

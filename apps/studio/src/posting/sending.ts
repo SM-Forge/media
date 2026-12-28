@@ -339,7 +339,10 @@ export class Sending {
         return "done" as const;
       await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
       const [s] = await tx
-        .select({ stopped: settings.postingStopped })
+        .select({
+          stopped: settings.postingStopped,
+          wentOnAt: settings.wentOnAt,
+        })
         .from(settings)
         .for("share");
       const [c] = await tx
@@ -363,7 +366,14 @@ export class Sending {
           (!a.closingAt || a.closingAt.getTime() < now - LEASE_MS) &&
           !out.bad,
       });
-      const all = { ...rules, stopped: s!.stopped };
+      const all = {
+        ...rules,
+        stopped: s!.stopped,
+        wentOnAt: Math.max(
+          s!.wentOnAt?.getTime() ?? 0,
+          rules.wentOnAt?.getTime() ?? 0,
+        ),
+      };
       const move = nextMove(facts, all, now);
       const save = (change: Change, story: PostStoryLine[] = []) =>
         tx

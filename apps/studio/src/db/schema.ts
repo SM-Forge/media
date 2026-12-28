@@ -130,11 +130,28 @@ export const settings = pgTable(
     postReminders: boolean("post_reminders").notNull().default(true),
     /** The one Stop for everything: no channel posts by itself (FR-PO-5). */
     postingStopped: boolean("posting_stopped").notNull().default(false),
+    /**
+     * The one Stop, for searching, making and posting (FR-AP-3, ADR-M25); null:
+     * not stopped. It always stops posting too: the check below.
+     */
+    stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    /** While stopped: posting was stopped on its own too, and stays so afterwards. */
+    postingStoppedAlone: boolean("posting_stopped_alone")
+      .notNull()
+      .default(false),
+    /** When the last Stop ended: a post whose hour passed before it asks the owner. */
+    wentOnAt: timestamp("went_on_at", { withTimezone: true }),
     /** Only what the owner changed (FR-PL-11). */
     agents: jsonb("agents").$type<ChangedChoices>().notNull().default({}),
     updatedAt: updatedAt(),
   },
-  (t) => [check("settings_single_row", sql`${t.id} = 1`)],
+  (t) => [
+    check("settings_single_row", sql`${t.id} = 1`),
+    check(
+      "settings_stop_stops_posting",
+      sql`${t.stoppedAt} is null or ${t.postingStopped}`,
+    ),
+  ],
 );
 
 /** A voice the owner saved (PRD FR-VO-8). */
@@ -318,6 +335,8 @@ export const video = pgTable(
     startAt: timestamp("start_at", { withTimezone: true }),
     /** When such a video started; null: it still waits for its hour. */
     startedAt: timestamp("started_at", { withTimezone: true }),
+    /** When the owner last started something of it by hand: an earlier Stop does not hold it. */
+    byHandAt: timestamp("by_hand_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -587,25 +606,38 @@ export const account = pgTable(
 );
 
 /** How a channel posts (FR-PO-3 to FR-PO-7); no row: `DEFAULT_POSTING`. */
-export const channelPosting = pgTable("channel_posting", {
-  channelId: uuid("channel_id")
-    .primaryKey()
-    .references(() => channel.id, { onDelete: "cascade" }),
-  hours: jsonb("hours").$type<PostingHour[]>().notNull().default([]),
-  timeZone: text("time_zone").notNull().default(DEFAULT_POSTING.timeZone),
-  before: text("before")
-    .$type<PostingSettings["before"]>()
-    .notNull()
-    .default(DEFAULT_POSTING.before),
-  noticeHours: smallint("notice_hours")
-    .notNull()
-    .default(DEFAULT_POSTING.noticeHours),
-  lateHours: smallint("late_hours")
-    .notNull()
-    .default(DEFAULT_POSTING.lateHours),
-  aiLabel: boolean("ai_label").notNull().default(DEFAULT_POSTING.aiLabel),
-  paused: boolean("paused").notNull().default(DEFAULT_POSTING.paused),
-});
+export const channelPosting = pgTable(
+  "channel_posting",
+  {
+    channelId: uuid("channel_id")
+      .primaryKey()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    hours: jsonb("hours").$type<PostingHour[]>().notNull().default([]),
+    timeZone: text("time_zone").notNull().default(DEFAULT_POSTING.timeZone),
+    before: text("before")
+      .$type<PostingSettings["before"]>()
+      .notNull()
+      .default(DEFAULT_POSTING.before),
+    noticeHours: smallint("notice_hours")
+      .notNull()
+      .default(DEFAULT_POSTING.noticeHours),
+    lateHours: smallint("late_hours")
+      .notNull()
+      .default(DEFAULT_POSTING.lateHours),
+    aiLabel: boolean("ai_label").notNull().default(DEFAULT_POSTING.aiLabel),
+    paused: boolean("paused").notNull().default(DEFAULT_POSTING.paused),
+    /** The Stop for this channel only, as the three columns of `settings`. */
+    stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    pausedAlone: boolean("paused_alone").notNull().default(false),
+    wentOnAt: timestamp("went_on_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "channel_posting_stop_pauses",
+      sql`${t.stoppedAt} is null or ${t.paused}`,
+    ),
+  ],
+);
 
 /** When the Studio last looked at what is to be posted (FR-PO-7). One row. */
 export const postingRun = pgTable(

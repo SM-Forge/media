@@ -82,6 +82,7 @@ import {
   reasonOf,
   RejectedError,
 } from "../errors.js";
+import { videoFinished } from "../autopilot/outcomes.js";
 import { planFinished } from "../posting/planning.js";
 import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
@@ -673,6 +674,7 @@ export class PipelineService {
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
     await planFinished(tx, v);
+    await videoFinished(tx, videoId);
     return { started, done: true };
   }
 

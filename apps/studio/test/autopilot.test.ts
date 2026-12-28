@@ -117,32 +117,48 @@ describe("every channel starts switched off", () => {
   test("those from before the migration, and nothing else changes", async () => {
     const old = await freshDatabase();
     const tmp = migrationsUpTo(36);
+    // Only the migration this is about: 0039 adds columns elsewhere.
+    const its = migrationsUpTo(37);
     try {
       await runMigrations(old.database, tmp);
       const [c] = await old.database.db
         .insert(channel)
         .values(channelInput())
         .returning();
-      await old.database.db
-        .insert(channelPosting)
-        .values({ channelId: c!.id, before: "nothing" });
-      await old.database.db.insert(video).values({
-        channelId: c!.id,
-        title: "One",
-        topic: { type: "text", text: "One" },
-        modes: { script: "auto" },
-      });
-      await old.database.db.update(settings).set({ globalAuto: true });
+      // As the Studio of then wrote them: the tables have more columns now.
+      await old.database.db.execute(
+        sql`insert into channel_posting (channel_id, before) values (${c!.id}, 'nothing')`,
+      );
+      await old.database.db.execute(
+        sql`insert into video (channel_id, title, topic, modes) values (${c!.id}, 'One', '{"type":"text","text":"One"}', '{"script":"auto"}')`,
+      );
+      await old.database.db.execute(
+        sql`update settings set global_auto = true, posting_stopped = true`,
+      );
       const before = await everythingElse(old.database.db);
       expect(before["video"]).toHaveLength(1);
 
-      await runMigrations(old.database);
+      await runMigrations(old.database, its);
       expect(await everythingElse(old.database.db)).toEqual(before);
+      // V14-2: no Stop that nobody pressed; posting stopped on its own stays so.
+      await runMigrations(old.database);
+      expect(await old.database.db.select().from(settings)).toMatchObject([
+        {
+          globalAuto: true,
+          postingStopped: true,
+          stoppedAt: null,
+          postingStoppedAlone: false,
+        },
+      ]);
+      expect(await old.database.db.select().from(channelPosting)).toMatchObject(
+        [{ before: "nothing", paused: false, stoppedAt: null }],
+      );
       expect(await old.database.db.select().from(autopilotChannel)).toEqual([]);
       const state = stateIn(await autopilots(old.database.db), c!.id);
       expect(state).toEqual({ on: false, mode: "show", changes: {} });
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+      rmSync(its, { recursive: true, force: true });
       await old.drop();
     }
   });
@@ -150,6 +166,13 @@ describe("every channel starts switched off", () => {
   test("a new one too, and the numbers for all channels are the plan's", async () => {
     expect(await overview()).toEqual({
       forAll: { dailyMax: 2, weekShare: 70 },
+      stop: { at: null, held: 0, left: [] },
+      today: {
+        day: new Date().toISOString().slice(0, 10),
+        timeZone: "UTC",
+        started: 0,
+        byHand: 0,
+      },
       channels: [
         {
           channelId,
@@ -157,6 +180,9 @@ describe("every channel starts switched off", () => {
           mode: "show",
           settings: autopilotSettings({ mode: "show", changes: {} }),
           changed: [],
+          stoppedAt: null,
+          pausedAt: null,
+          failures: 0,
         },
       ],
     });
@@ -202,6 +228,8 @@ describe("changing the settings", () => {
       on: true,
       mode: "full",
       changes: { floor: 80 },
+      failures: 0,
+      pausedAt: null,
     });
   });
 
