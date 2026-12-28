@@ -165,11 +165,12 @@ export class PostMessages {
     let reached = true;
     for (const { m, its, card, done } of drawn) {
       if (m.messageId !== null) {
-        if (!same(m.shown, card)) {
+        // Without a bot the message cannot follow, and must not hold up the next.
+        if (this.o.bot && !same(m.shown, card)) {
           if (!reached) continue;
-          const said = await this.o.bot?.edit(m.messageId, card);
+          const said = await this.o.bot.edit(m.messageId, card);
           // 400: it says this already, or it was deleted there.
-          reached = said !== undefined && (said.ok || said.status === 400);
+          reached = said.ok || said.status === 400;
           if (!reached) continue;
         }
       } else if (its && on && (!m.muted || QUESTIONS.includes(m.kind))) {

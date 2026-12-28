@@ -638,6 +638,29 @@ describe("the messages", () => {
     expect(rows.every((r) => r.doneAt)).toBe(true);
   });
 
+  test("Telegram is disconnected: the notification centre goes on without it", async () => {
+    await begin(["instagram"], { before: "yes" });
+    await minute();
+    await studio.calendar.plan(world.videoId, {
+      platforms: ["instagram"],
+      plannedAt: new Date(AT + HOUR).toISOString(),
+    });
+    const messages = new PostMessages({
+      db: world.db,
+      calendar: studio.calendar,
+      manage: () => null,
+      studioUrl: "http://studio.invalid",
+      log: { warn: () => {} },
+    });
+    await messages.run();
+    const { events } = await notifications(world.db);
+    expect(events.map((e) => [e.type, e.read])).toEqual([
+      ["post_asked", false],
+      ["post_asked", true],
+    ]);
+    expect(world.chat).toHaveLength(1);
+  });
+
   test("how long an answer can have waited survives a restart", async () => {
     await begin(["instagram"]);
     await studio.sending.run();
