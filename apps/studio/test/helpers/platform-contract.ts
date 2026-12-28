@@ -11,6 +11,8 @@ import type {
 export interface Rig {
   part: PlatformPart;
   who: Who;
+  /** Another account, with good access. */
+  other: Who;
   /** Access that is not good any more. */
   signedOut: Who;
   now(): number;
@@ -176,6 +178,24 @@ export function platformContract(
       ).toBeNull();
     });
 
+    test("no other account finds it, publishes it or takes it back", async () => {
+      const { started, ref } = await held();
+      const { other } = rig;
+      expect(await rig.part.look(other, started)).toEqual({ state: "gone" });
+      await expect(rig.part.publish(other, ref)).rejects.toMatchObject({
+        problem: "refused",
+      });
+      await rig.part.early?.takeBack(other, ref).catch(() => undefined);
+      expect(rig.online()).toBe(0);
+      expect(await rig.part.look(rig.who, started)).toMatchObject({
+        state: "ready",
+      });
+      await rig.part.publish(rig.who, ref);
+      const look = await rig.part.look(rig.who, started);
+      if (look.state !== "online") throw new Error(look.state);
+      expect(await rig.part.find(other, look.link)).toBeNull();
+    });
+
     test("gives numbers, with null for what it does not tell", async () => {
       const { started, ref } = await held();
       await rig.part.publish(rig.who, ref);
@@ -282,6 +302,19 @@ export function platformContract(
         });
         rig.wait(48 * HOUR);
         expect(rig.online()).toBe(0);
+      });
+
+      // The Studio looks first; the hour can still come on the way.
+      test("what the public sees is not deleted by a take-back", async () => {
+        const { started, ref } = await planned();
+        rig.wait(4 * HOUR);
+        await expect(early().takeBack(rig.who, ref)).rejects.toMatchObject({
+          problem: "refused",
+        });
+        expect(await rig.part.look(rig.who, started)).toMatchObject({
+          state: "online",
+        });
+        expect(rig.online()).toBe(1);
       });
 
       test("it can go online at once, and not again at its hour", async () => {
