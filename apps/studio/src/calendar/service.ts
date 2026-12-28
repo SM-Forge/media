@@ -12,7 +12,7 @@ import type {
   PostUpdate,
 } from "@media/schema";
 import { brokenBecause } from "../autopilot/checks.js";
-import { forgetYes, yesToThese } from "../autopilot/one-yes.js";
+import { carry, forgetYes, yesToThese } from "../autopilot/one-yes.js";
 import {
   asPost,
   begunBy,
@@ -441,12 +441,14 @@ export class CalendarService {
         "The Studio is talking to the platform right now. Try again in a minute.",
       );
     await this.mayGo(tx, v);
+    // As it was at its hour. A yes, or a message, that does not fit any more is
+    // not made to fit here: such a post asks again (ADR-M27).
     const begun = await begunBy(tx, v.videoId);
-    if (begun && action === "now" && !shown) {
-      const all = await standingsOf(tx, v.videoId, its, Date.now());
-      if (its.some((p) => !mayGoOut(all!.get(p.platform)!)))
-        throw new ConflictError(WHOLE);
-    }
+    const stood = await standingsOf(tx, v.videoId, its, Date.now());
+    const mayGo = (p: Row) => !stood || mayGoOut(stood.get(p.platform)!);
+    const isYes = begun !== undefined && action === "now" && shown;
+    if (action === "now" && !isYes && !its.every(mayGo))
+      throw new ConflictError(WHOLE);
     // One instant for all of them, which no other video has.
     const at = new Date();
     await this.set(
@@ -455,7 +457,7 @@ export class CalendarService {
       its,
       {
         plannedAt: at,
-        approvedAt: at,
+        approvedAt: null,
         channelId: v.channelId,
         problem: null,
         retryAt: null,
@@ -468,13 +470,33 @@ export class CalendarService {
         }),
         state: sql`case when ${post.remote} = 'scheduled' then 'handed' else 'planned' end`,
       },
-      action === "not_there" ? "not_there" : "approved",
+      action === "not_there" ? "not_there" : undefined,
     );
-    if (begun)
+    const go = isYes ? its : its.filter(mayGo);
+    if (go.length > 0)
+      await this.set(
+        tx,
+        v,
+        go,
+        { approvedAt: at },
+        action === "not_there" ? undefined : "approved",
+      );
+    if (isYes)
       await yesToThese(
         tx,
         begun,
-        its.map(({ platform }) => ({ platform, plannedAt: at })),
+        its.map((p) => p.platform),
+        at,
+      );
+    else if (begun)
+      await carry(
+        tx,
+        begun,
+        its.map(({ platform }) => ({
+          platform,
+          is: stood!.get(platform)!.is,
+        })),
+        at,
       );
   }
 

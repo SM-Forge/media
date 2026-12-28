@@ -1,9 +1,4 @@
-import type {
-  AutopilotChanges,
-  Platform,
-  PostingPlatform,
-} from "@media/schema";
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -13,130 +8,55 @@ import {
   test,
   vi,
 } from "vitest";
-import { planByItself } from "../src/autopilot/one-yes.js";
 import {
-  account,
   asset,
   autopilotChannel,
   autopilotDecision,
-  autopilotStart,
   channel,
   channelPosting,
   event,
   settings,
   step,
-  video,
 } from "../src/db/schema.js";
-import { readData } from "../src/notify/post-cards.js";
 import {
-  AT,
-  HOUR,
-  MINUTE,
-  postingWorld,
-  type PostingWorld,
-} from "./helpers/posting-world.js";
+  AROUND,
+  begin,
+  close,
+  db,
+  DAY,
+  draw,
+  finish,
+  finished,
+  id,
+  isOut,
+  log,
+  offer,
+  ON,
+  open,
+  press,
+  reconnect,
+  refilm,
+  restart,
+  rewrite,
+  row,
+  run,
+  studio,
+  texts,
+  use,
+  world,
+  yes,
+} from "./helpers/one-yes-world.js";
+import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
 
-// V14-6 (#401, PRD FR-AP-5, ADR-M27): one yes for a finished video. The hour is
-// 18:00 in Paris, on Wednesday 6 January; simulated platforms, no Telegram.
+// V14-6 (#401, PRD FR-AP-5, ADR-M27): one yes for a finished video.
 
-const ON: readonly PostingPlatform[] = ["instagram", "youtube_shorts"];
-const DAY = 24 * HOUR;
-let world: PostingWorld;
-let studio: ReturnType<PostingWorld["studio"]>;
-let id: string;
-const db = () => world.db;
-
-beforeAll(async () => {
-  world = await postingWorld();
-});
-afterAll(() => world.drop());
-
-/** A channel that posts at 18:00, and its Autopilot. `gentle` 0: no first videos. */
-async function begin(
-  its: AutopilotChanges = {},
-  more: Partial<typeof channelPosting.$inferInsert> = {},
-) {
-  await db().delete(autopilotDecision);
-  await db().delete(autopilotStart);
-  await world.begin(ON, {
-    hours: [{ time: "18:00", days: [1, 2, 3, 4, 5, 6, 7] }],
-    before: "nothing",
-    ...more,
-  });
-  await db().delete(video);
-  await db()
-    .insert(autopilotChannel)
-    .values({
-      channelId: world.channelId,
-      on: true,
-      changes: { gentle: 0, ...its },
-    })
-    .onConflictDoNothing();
-  vi.setSystemTime(AT - 20 * HOUR);
-  studio = world.studio();
-}
-
-/** The Autopilot has made one for this hour, and it is finished now. */
-async function finished(title = "First text", hour: number | null = AT) {
-  const videoId = await world.finished(title);
-  await db()
-    .insert(autopilotStart)
-    .values({
-      channelId: world.channelId,
-      videoId,
-      startedAt: new Date(),
-      hour: hour === null ? null : new Date(hour),
-    });
-  await db().transaction(async (tx) => {
-    await (await planByItself(tx, {
-      id: videoId,
-      channelId: world.channelId,
-      title,
-    }))!();
-  });
-  return videoId;
-}
-
-const offer = (of = id) => studio.oneYes.offer(of);
-const yes = async (of = id) => {
-  const { seen, hour } = await offer(of);
-  return studio.oneYes.yes(of, { seen, at: hour! });
-};
-const row = (platform: PostingPlatform = "instagram", of = id) =>
-  world.row(platform, of);
-/** The Studio runs at these minutes from the hour. */
-async function run(...minutes: number[]) {
-  for (const m of minutes) {
-    vi.setSystemTime(AT + m * MINUTE);
-    await studio.sending.run();
-    await world.work(studio.sending);
-    await studio.messages.run();
-  }
-}
-const AROUND = [-5, -4, -2, 0, 1, 2, 3, 5, 8, 12];
-const isOut = async (of = id) => (await row("instagram", of))?.postedAt != null;
-const log = async () =>
-  (
-    await db()
-      .select({ kind: autopilotDecision.kind })
-      .from(autopilotDecision)
-      .orderBy(asc(autopilotDecision.at), asc(autopilotDecision.id))
-  ).map((d) => d.kind);
-const texts = () => world.chat.map((m) => m.card.text);
-async function press(answer: "yes" | "stop" | "now", n = world.chat.length) {
-  const message = world.chat[n - 1]!;
-  const data = message.card.buttons
-    .flat()
-    .flatMap((b) => ("data" in b ? b.data : []))
-    .find((d) => readData(d)?.answer === answer)!;
-  const its = { id: `p${n}`, messageId: message.id, data };
-  await studio.messages.press(its, { together: [its], waitedMs: 0 });
-}
+beforeAll(open);
+afterAll(close);
 
 describe("one yes", () => {
   beforeEach(async () => {
     await begin();
-    id = await finished();
+    use(await finished());
   });
 
   test("shows the film, the cover, the texts and the hour, and nothing goes out without it", async () => {
@@ -240,7 +160,7 @@ describe("one yes", () => {
     await run(61, 62, 63, 65, 70);
     expect(await isOut()).toBe(true);
 
-    id = await finished("Second", AT + DAY);
+    use(await finished("Second", AT + DAY));
     vi.setSystemTime(AT + DAY + 4 * HOUR);
     await studio.sending.run();
     const late = await offer();
@@ -358,15 +278,7 @@ describe("one yes", () => {
     await studio.oneYes.change(id);
     await expect(studio.oneYes.no(id)).rejects.toThrow("not finished");
 
-    await db().update(video).set({ status: "done" });
-    await db().update(step).set({ status: "approved" });
-    await db().transaction(async (tx) => {
-      await (await planByItself(tx, {
-        id,
-        channelId: world.channelId,
-        title: "First text",
-      }))!();
-    });
+    await finish();
     expect(await offer()).toMatchObject({
       state: "waits",
       hour: new Date(AT).toISOString(),
@@ -454,7 +366,7 @@ describe("Full auto", () => {
 
   test("tells the owner the set hours before, and posts it if they do nothing", async () => {
     await begin(FULL);
-    id = await finished();
+    use(await finished());
     expect(await offer()).toMatchObject({
       state: "will_tell",
       tellsAt: new Date(AT - 4 * HOUR).toISOString(),
@@ -474,7 +386,7 @@ describe("Full auto", () => {
 
   test("the message did not arrive: it waits for a yes, also when Telegram is back", async () => {
     await begin(FULL);
-    id = await finished();
+    use(await finished());
     world.telegram(false);
     await run(-240, -230, -211);
     expect((await offer()).state).toBe("will_tell");
@@ -490,7 +402,7 @@ describe("Full auto", () => {
 
   test("Telegram was away for some minutes: the late message still counts", async () => {
     await begin(FULL);
-    id = await finished();
+    use(await finished());
     world.telegram(false);
     await run(-240, -230);
     world.telegram(true);
@@ -501,14 +413,14 @@ describe("Full auto", () => {
   test("messages switched off: it waits from the start", async () => {
     await begin(FULL);
     await db().insert(settings).values({ id: 1, postReminders: false });
-    id = await finished();
+    use(await finished());
     await studio.messages.run();
     expect(await offer()).toMatchObject({ state: "waits", why: "not_told" });
   });
 
   test("changed after the message: it asks again and does not go out", async () => {
     await begin(FULL);
-    id = await finished();
+    use(await finished());
     await run(-240, -200);
     await rewrite("Other text");
     expect(await offer()).toMatchObject({ state: "waits", why: "changed" });
@@ -519,7 +431,7 @@ describe("Full auto", () => {
 
   test("changed while there is still time: it tells the owner once more", async () => {
     await begin(FULL);
-    id = await finished();
+    use(await finished());
     await run(-240);
     await rewrite("Other text");
     await run(-235, -234);
@@ -530,7 +442,7 @@ describe("Full auto", () => {
 
   test("stopped in the message: nothing goes out", async () => {
     await begin(FULL);
-    id = await finished();
+    use(await finished());
     await run(-240);
     await press("stop");
     expect(await offer()).toMatchObject({ state: "no" });
@@ -541,7 +453,7 @@ describe("Full auto", () => {
 
   test("the first videos wait for a yes; only a yes counts", async () => {
     await begin({ ...FULL, gentle: 1 });
-    id = await finished();
+    use(await finished());
     expect(await offer()).toMatchObject({
       state: "waits",
       why: "first",
@@ -559,7 +471,7 @@ describe("Full auto", () => {
 
   test("without asking: it goes out, and nobody is told before", async () => {
     await begin({ before: "nothing" });
-    id = await finished();
+    use(await finished());
     expect((await offer()).state).toBe("free");
     await run(...AROUND);
     expect(await isOut()).toBe(true);
@@ -568,7 +480,7 @@ describe("Full auto", () => {
   test("switched off, the finished video waits", async () => {
     await begin(FULL);
     await db().update(autopilotChannel).set({ on: false });
-    id = await finished();
+    use(await finished());
     expect(await offer()).toMatchObject({ state: "waits", why: "off" });
     expect(await log()).toEqual(["yes_needed"]);
   });
@@ -576,7 +488,7 @@ describe("Full auto", () => {
   test("an early post is told the evening before, and never at night", async () => {
     const early = AT + 14 * HOUR; // Thursday 08:00
     await begin(FULL);
-    id = await finished("First text", early);
+    use(await finished("First text", early));
     expect((await offer()).tellsAt).toBe(
       new Date(AT + 3.5 * HOUR).toISOString(),
     );
@@ -596,7 +508,7 @@ describe("in Telegram", () => {
   beforeEach(async () => {
     await begin();
     vi.setSystemTime(AT - 21 * HOUR);
-    id = await finished();
+    use(await finished());
   });
 
   test("asks as soon as it is finished, and the yes counts", async () => {
@@ -648,7 +560,7 @@ describe("in Telegram", () => {
 
 test("nothing changes for a video made by hand, with every Autopilot off", async () => {
   await world.begin(ON, { before: "yes" });
-  studio = world.studio();
+  restart();
   const [ig] = await studio.calendar.act(world.videoId, {
     action: "approve",
     platforms: [...ON],
@@ -656,48 +568,8 @@ test("nothing changes for a video made by hand, with every Autopilot off", async
   expect(ig).not.toHaveProperty("autopilot");
   expect(ig!.approvedAt).not.toBeNull();
   expect(await studio.oneYes.waiting()).toEqual([]);
-  id = world.videoId;
+  use(world.videoId);
   await run(...AROUND);
   expect(await isOut()).toBe(true);
   expect(await db().select().from(autopilotDecision)).toEqual([]);
 });
-
-const rewrite = async (title: string) => {
-  await db()
-    .update(step)
-    .set({
-      output: {
-        coverTitle: "One",
-        posts: Object.fromEntries(
-          (
-            [
-              ["instagram", { caption: title }],
-              ["facebook", { text: title }],
-              ["tiktok", { caption: title }],
-              ["youtube_shorts", { title, description: title }],
-            ] as [Platform, object][]
-          ).map((p) => p),
-        ),
-        hashtags: ["#git", "#devtips", "#terminal"],
-        ctaKeyword: null,
-      },
-    })
-    .where(eq(step.kind, "publish_pack"));
-};
-const draw = async () => {
-  const jpegAssetId = await world.film(id, "thumbnail_jpeg");
-  await db()
-    .update(step)
-    .set({ output: { options: [{ jpegAssetId }], choice: { option: 0 } } })
-    .where(eq(step.kind, "thumbnail"));
-};
-const refilm = async () => {
-  const videoAssetId = await world.film(id);
-  await db()
-    .update(step)
-    .set({ output: { durationMs: 41_000, videoAssetId } })
-    .where(eq(step.kind, "final"));
-};
-const reconnect = async () => {
-  await db().update(account).set({ externalId: "another" });
-};

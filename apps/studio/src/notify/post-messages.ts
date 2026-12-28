@@ -5,6 +5,7 @@ import {
   PostingPlatform,
   type Platform,
   type PostingSettings,
+  type YesReason,
 } from "@media/schema";
 import {
   and,
@@ -19,7 +20,7 @@ import {
   or,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
-import { markNotTold, markTold, type OneYes } from "../autopilot/one-yes.js";
+import { markAsked, markTold, type OneYes } from "../autopilot/one-yes.js";
 import {
   standingsIn,
   standingsOf,
@@ -93,7 +94,7 @@ interface Need {
 }
 interface Now {
   needs: Need[];
-  posts: PostRow[];
+  posts: (PostRow & { archivedAt: Date | null; sample: boolean })[];
   accounts: Map<string, { state: string; connectedAt: Date }>;
   at: number;
 }
@@ -163,6 +164,9 @@ export class PostMessages {
       .from(postMessage)
       .where(isNull(postMessage.doneAt));
     const now = await this.look(open);
+    const on = await this.wanted();
+    // Before anything is sent: an answer to a question counts from the start.
+    await this.asked(now, on);
     const needs = new Map(now.needs.map((n) => [keyOf(n), n]));
     const drawn = open.map((m) => {
       const need = needs.get(keyOf(m));
@@ -174,7 +178,6 @@ export class PostMessages {
     });
     const cards = new Map(drawn.map(({ m, card }) => [m.id, card]));
 
-    const on = await this.wanted();
     let reached = true;
     for (const { m, its, card, done } of drawn) {
       if (m.messageId !== null) {
@@ -206,7 +209,6 @@ export class PostMessages {
       cards.set(m.id, card);
       if (on && reached) reached = await this.send(m, card, need);
     }
-    await this.notTold(now, on);
     await this.o.db
       .delete(postMessage)
       .where(lt(postMessage.doneAt, new Date(now.at - KEEP_MS)));
@@ -228,17 +230,21 @@ export class PostMessages {
       await markTold(this.o.db, about, { at, seen });
   }
 
-  /** It could not be told in time, or there is nothing to tell it with. */
-  private async notTold({ posts }: Now, on: boolean): Promise<void> {
-    const its = posts.filter(
-      ({ row, standing: s }) =>
-        !row.postedAt &&
-        row.state !== "stopped" &&
-        ((s?.is === "waits" && s.why === "not_told") ||
-          (s?.is === "will_tell" && !on)),
-    );
-    for (const id of new Set(its.map((p) => p.row.videoId)))
-      await markNotTold(this.o.db, id);
+  /** What waits for a yes, in the Inbox at least, or cannot be told: no setting lets it go any more. */
+  private async asked({ posts }: Now, on: boolean): Promise<void> {
+    const its = new Map<string, Partial<Record<Platform, YesReason>>>();
+    for (const p of posts) {
+      const { row, standing: s, archivedAt, sample } = p;
+      if (!s || s.held || row.postedAt || archivedAt || sample) continue;
+      if (row.state === "stopped" || row.state === "hand") continue;
+      const why = s.is === "waits" ? s.why : undefined;
+      if (!why && (s.is !== "will_tell" || on)) continue;
+      its.set(row.videoId, {
+        ...its.get(row.videoId),
+        [row.platform]: why ?? "not_told",
+      });
+    }
+    for (const [id, asked] of its) await markAsked(this.o.db, id, asked);
   }
 
   private async send(m: Message, card: Card, its: Need): Promise<boolean> {
@@ -507,11 +513,17 @@ export class PostMessages {
       const other = readData(p.data);
       return other?.id === m.id && other.answer === "stop";
     });
-    const refused = m.doneAt
-      ? "This was settled already"
-      : read.answer !== "stop" && stops
-        ? "You pressed Stop too, and Stop counts"
-        : await this.follow(m, read.answer, waitedMs);
+    // Sent twice, and only the other one was followed: this Stop counts still.
+    const forgotten =
+      read.answer === "stop" &&
+      m.messageId !== null &&
+      m.messageId !== press.messageId;
+    const refused =
+      m.doneAt && !forgotten
+        ? "This was settled already"
+        : read.answer !== "stop" && stops
+          ? "You pressed Stop too, and Stop counts"
+          : await this.follow(m, read.answer, waitedMs);
     // Sent, and stopped before that was written down.
     if (m.messageId === null && !m.doneAt)
       await this.o.db
@@ -710,7 +722,13 @@ function canAnswer(
   now: number,
 ): boolean {
   const { row } = p;
-  if (row.postedAt || row.plannedAt.getTime() !== m.at.getTime()) return false;
+  if (row.postedAt) return false;
+  // A Stop is about the whole video of the Autopilot, whatever its hour is now.
+  if (
+    row.plannedAt.getTime() !== m.at.getTime() &&
+    !(answer === "stop" && p.standing)
+  )
+    return false;
   const whole = { ...p, title: "", channel: "", channelId: "", manage: null };
   if (answer === "stop")
     return ["planned", "handed", "sending", "ask"].includes(row.state);
@@ -723,7 +741,7 @@ async function seenNow(
   tx: Tx,
   { row, rules, standing }: Pick<PostRow, "row" | "rules" | "standing">,
 ): Promise<string> {
-  if (standing) return standing.seen;
+  if (standing) return standing.asked;
   const its = await outgoing(
     tx,
     row.videoId,
