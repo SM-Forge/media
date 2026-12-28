@@ -37,6 +37,7 @@ export interface VoiceTools {
   cloneProject?: string;
   /** The uv project of the directed voice (Qwen3-TTS); the worker's own by default. */
   directedProject?: string;
+  modalVoice?: import("./config.js").ModalVoice | undefined;
 }
 
 /** The whisper.cpp model, or a failure that says what the worker misses. */
@@ -251,6 +252,8 @@ export async function speakTake(
         whisperModel: whisperModelOf(tools),
         seed: settings.seed ?? DEFAULT_VOICE_SETTINGS.seed,
         project: tools.directedProject,
+        remote: tools.modalVoice,
+        signal: ctx.signal,
       });
     }
     const { own, min, max } = DIRECTED_TEMPO;

@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
-import { moment } from "./live.js";
+import { moment, useLinuxVoices } from "./live.js";
 import { QueryState } from "./status.js";
 import { player } from "./take-player.js";
 import { EmptyState, PageHead, Segmented, useUi } from "./ui.js";
@@ -41,18 +41,24 @@ interface Option {
   seconds: number;
 }
 
-function optionsIn(language: Language, voices: readonly Voice[]): Option[] {
+function optionsIn(
+  language: Language,
+  voices: readonly Voice[],
+  linux: boolean,
+): Option[] {
   const saved = voices
     .filter((v) => v.language === language)
     .flatMap((v) =>
-      v.versions.map((version, i) => ({
-        key: version.id,
-        name: `${v.name} v${version.version}`,
-        about: speakerLine(version.config, language),
-        entry: { versionId: version.id },
-        first: i === 0,
-        seconds: version.config.source === "clone" ? 30 : 10,
-      })),
+      v.versions
+        .filter((version) => !linux || version.config.source !== "clone")
+        .map((version, i) => ({
+          key: version.id,
+          name: `${v.name} v${version.version}`,
+          about: speakerLine(version.config, language),
+          entry: { versionId: version.id },
+          first: i === 0,
+          seconds: version.config.source === "clone" ? 30 : 10,
+        })),
     );
   const library = LIBRARY_VOICES.filter((v) => v.language === language).map(
     (v, i) => ({
@@ -69,6 +75,7 @@ function optionsIn(language: Language, voices: readonly Voice[]): Option[] {
 
 export function BlindTestsPage() {
   const voices = useVoices();
+  const linux = useLinuxVoices();
   const [language, setLanguage] = useState<Language>("en");
   return (
     <section className="blind">
@@ -90,7 +97,7 @@ export function BlindTestsPage() {
           <Setup
             key={language}
             language={language}
-            options={optionsIn(language, voices.data)}
+            options={optionsIn(language, voices.data, linux)}
           />
           <Earlier />
         </>
@@ -502,6 +509,7 @@ function Result({ test }: { test: BlindTest }) {
   const voices = useVoices().data ?? [];
   const [using, setUsing] = useState<string | null>(null);
   const winner = winnerOf(test);
+  const linux = useLinuxVoices();
   const entries = test.entries!;
 
   const versions = voices
@@ -555,7 +563,7 @@ function Result({ test }: { test: BlindTest }) {
         {score(test)}
       </PageHead>
       <div className="actions">
-        {winner && (
+        {winner && !(linux && winner.voice.source === "clone") && (
           <button
             type="button"
             className="btn primary"

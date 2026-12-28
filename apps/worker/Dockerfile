@@ -93,6 +93,7 @@ COPY --from=build /app/apps/worker/package.json apps/worker/
 COPY --from=build /app/apps/worker/dist apps/worker/dist
 # The headless shell, fetched at build time so a render never downloads.
 RUN cd apps/worker && node -e "import('@remotion/renderer').then((r) => r.ensureBrowser({ chromeMode: 'headless-shell' }))"
+COPY apps/worker/directed/directed_tts.py apps/worker/directed/
 COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock apps/worker/voice/kokoro_tts.py apps/worker/voice/lexicon.py apps/worker/voice/lexicon.json apps/worker/voice/
 WORKDIR /app/apps/worker
 USER 65532:65532

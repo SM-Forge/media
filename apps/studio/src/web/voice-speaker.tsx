@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "./api.js";
 import { Icon } from "./icons.js";
-import { duration, moment, useNow } from "./live.js";
+import { duration, moment, useNow, useLinuxVoices } from "./live.js";
 import {
   checkSample,
   record,
@@ -47,6 +47,7 @@ export function WhoSpeaks({
   /** A saved voice keeps its language: its channels count on it. */
   languageFixed: boolean;
 }) {
+  const linux = useLinuxVoices();
   return (
     <>
       <h3 className="lab-step">
@@ -63,19 +64,27 @@ export function WhoSpeaks({
               onChange={(language) => change(inLanguage(draft, language))}
             />
           )}
-          <Segmented
-            label="Who speaks"
-            value={draft.source}
-            options={[
-              ["library", "AI voice"],
-              ["clone", "My voice"],
-            ]}
-            onChange={(source) => change({ source })}
-          />
+          {linux ? (
+            <small>Cloned voices speak on the Mac only.</small>
+          ) : (
+            <Segmented
+              label="Who speaks"
+              value={draft.source}
+              options={[
+                ["library", "AI voice"],
+                ["clone", "My voice"],
+              ]}
+              onChange={(source) => change({ source })}
+            />
+          )}
         </span>
       </h3>
       {draft.source === "library" ? (
         <LibraryPicker draft={draft} change={change} takes={takes} />
+      ) : linux ? (
+        <button type="button" onClick={() => change({ source: "library" })}>
+          Choose an AI voice
+        </button>
       ) : (
         <>
           <Samples draft={draft} change={change} />
@@ -160,7 +169,12 @@ export function LibraryPicker({
   useEffect(() => {
     if (!awaited || isActive(awaited)) return;
     setWanted(null);
-    if (awaited.status === "failed") failed("The worker could not make it.");
+    if (awaited.status === "failed")
+      failed(
+        awaited.failure?.detail.startsWith("Aiden on Modal ")
+          ? awaited.failure.detail
+          : "The worker could not make it.",
+      );
     // The owner may be listening to something else by now.
     else if (player.state.key === null && awaited.voice.source === "library")
       listen(awaited.voice.voice, awaited);
