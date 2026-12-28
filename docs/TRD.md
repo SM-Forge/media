@@ -127,6 +127,22 @@ export interface AgentRunner {
   the subscriptions include are offered (2026-12-26: Claude's Fable needs paid
   credits). The recommended choices are not compared on real videos yet
   (#134: the next ones made are the comparison).
+- Before a video (V14-3), `GET /api/ai-limits` gives percentages, read and
+  reset times (Unix milliseconds), estimated costs, the weekly share and any
+  queue pause. The native worker sends each CLI's readings independently on
+  its next claim. Codex's `account/rateLimits/read` runs on request at most
+  once in three minutes (`x-read-ai-limits`). Its figures expire after two
+  intervals. Claude's last valid `rate_limit_event.unifiedWindows` comes
+  from each run, even a failed one. It lasts 30 minutes so a planner can use
+  recent work throughout the probe cooldown. Either reset invalidates that
+  CLI's reading immediately. Unknown figures prevent automatic starts only.
+  The Studio keeps two weeks of readings in `ai_usage` to measure videos.
+- Only a planner about to start a video can call `planningBudget` to request
+  a missing Claude reading. This is the one reading that costs a little.
+  An idle claim can carry `x-probe-claude` for one short Haiku run with one
+  word and no tools, outside job statistics. The Studio reserves at most one
+  per 30 minutes in `ai_probe`. A known exhausted window prevents the probe.
+  A page or GET never requests one.
 - Usage-limit detection uses the CLI's own error output. When Claude stops at a
   limit, the last rejected `rate_limit_event` supplies the reset in epoch seconds.
   Without a usable event, the adapter reads the error text. Claude may give a

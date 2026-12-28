@@ -14,6 +14,7 @@ import {
   TtlClass,
   VideoStatus,
   DEFAULT_POSTING,
+  type AiLimits,
   type AccountState,
   type Actor,
   type AgentId,
@@ -841,6 +842,18 @@ export const postMessage = pgTable(
       .where(sql`${t.doneAt} is null`),
   ],
 );
+
+/** One shared cooldown, including across worker or Studio restarts. */
+export const aiProbe = pgTable("ai_probe", {
+  id: smallint("id").primaryKey(),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+});
+
+/** Short history for measuring the change across one video (V14-3). */
+export const aiUsage = pgTable("ai_usage", {
+  at: timestamp("at", { withTimezone: true }).primaryKey(),
+  limits: jsonb("limits").$type<AiLimits>().notNull(),
+});
 
 /** A worker the Studio has heard from (FR-UI-3): one row per runtime. */
 export const worker = pgTable("worker", {

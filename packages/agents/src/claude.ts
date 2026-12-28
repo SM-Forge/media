@@ -1,3 +1,11 @@
+import {
+  DEFAULT_AGENT_CHOICES,
+  freshClaude,
+  PROBE_INTERVAL,
+  type AiReading,
+} from "@media/schema";
+import { z } from "zod";
+import { claudeReading } from "./limits.js";
 import { dirname } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
@@ -119,7 +127,70 @@ export class ClaudeCliRunner implements AgentRunner {
     private readonly command = "claude",
   ) {}
 
+  onLimits?: (reading: AiReading | null) => void;
+  private active = 0;
+  private latest: AiReading | null = null;
+  private blockedUntil = 0;
+  private nextProbe = 0;
+
+  /** Only the planner can request this. Bypass the job measurement wrapper. */
+  async probe(cwd: string) {
+    const now = Date.now();
+    if (
+      this.active ||
+      now < this.nextProbe ||
+      now < this.blockedUntil ||
+      freshClaude(this.latest, now)
+    )
+      return;
+    this.nextProbe = now + PROBE_INTERVAL;
+    await this.run({
+      kind: "limits",
+      cwd,
+      prompt: "Ready?",
+      timeoutMs: 15000,
+      outputSchema: z.object({ ok: z.boolean() }),
+      choices: { "claude-cli": DEFAULT_AGENT_CHOICES.trend_scan["claude-cli"] },
+    });
+  }
+
   async run<T>(task: AgentTask<T>): Promise<AgentResult<T>> {
+    this.active++;
+    let last: AiReading | null = null;
+    try {
+      const result = await this.execute(task, (reading) => {
+        last = reading;
+      });
+      if (!result.ok && result.reason === "usage_limit") {
+        this.blockedUntil = Math.max(
+          this.blockedUntil,
+          result.resetsAt
+            ? Date.parse(result.resetsAt)
+            : Date.now() + PROBE_INTERVAL,
+        );
+      }
+      return result;
+    } finally {
+      this.active--;
+      this.observe(last);
+    }
+  }
+
+  private observe(reading: AiReading | null) {
+    if (reading && reading.at >= (this.latest?.at ?? 0)) {
+      this.latest = reading;
+      for (const window of [reading.fiveHours, reading.week]) {
+        if (window.used === 100)
+          this.blockedUntil = Math.max(this.blockedUntil, window.reset ?? 0);
+      }
+    }
+    this.onLimits?.(reading);
+  }
+
+  private async execute<T>(
+    task: AgentTask<T>,
+    observe: (reading: AiReading) => void,
+  ): Promise<AgentResult<T>> {
     let r;
     try {
       r = await this.exec({
@@ -130,6 +201,16 @@ export class ClaudeCliRunner implements AgentRunner {
         timeoutMs: task.timeoutMs,
         signal: task.signal,
         onLine: (line) => {
+          if (line.includes('"rate_limit_event"')) {
+            const rejected = rejectedReset(line);
+            if (rejected)
+              this.blockedUntil = Math.max(
+                this.blockedUntil,
+                Date.parse(rejected),
+              );
+            const reading = claudeReading(tryJson(line), Date.now());
+            if (reading) observe(reading);
+          }
           const activity = claudeActivity(line);
           if (activity) task.onActivity?.(activity);
         },

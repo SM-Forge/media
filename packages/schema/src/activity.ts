@@ -1,3 +1,4 @@
+import { AiLimits } from "./ai-limits.js";
 import { z } from "zod";
 import { AgentId, Id, Mode, Platform, StepKind, StepStatus } from "./common.js";
 import { Video } from "./api.js";
@@ -106,7 +107,10 @@ export type WorkerInfo = z.infer<typeof WorkerInfo>;
  * are dropped, never the call.
  */
 export const ClaimRequest = z
-  .object({ worker: WorkerInfo.optional().catch(undefined) })
+  .object({
+    worker: WorkerInfo.optional().catch(undefined),
+    limits: AiLimits.optional().catch(undefined),
+  })
   .catch({});
 export const HeartbeatRequest = z
   .object({

@@ -1,3 +1,4 @@
+import { codexLimits } from "./limits.js";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
@@ -82,6 +83,10 @@ export class CodexCliRunner implements AgentRunner {
     private readonly exec: Exec = execProcess,
     private readonly command = "codex",
   ) {}
+
+  readLimits(cwd: string, source = process.env) {
+    return codexLimits(this.exec, this.command, cwd, cliEnv(source));
+  }
 
   async run<T>(task: AgentTask<T>): Promise<AgentResult<T>> {
     // The schema and the last message go to a private folder inside the job's workdir.

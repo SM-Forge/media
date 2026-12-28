@@ -137,7 +137,11 @@ describe("every channel starts switched off", () => {
       expect(before["video"]).toHaveLength(1);
 
       await runMigrations(old.database);
-      expect(await everythingElse(old.database.db)).toEqual(before);
+      expect(await everythingElse(old.database.db)).toEqual({
+        ...before,
+        ai_probe: [],
+        ai_usage: [],
+      });
       expect(await old.database.db.select().from(autopilotChannel)).toEqual([]);
       const state = stateIn(await autopilots(old.database.db), c!.id);
       expect(state).toEqual({ on: false, mode: "show", changes: {} });

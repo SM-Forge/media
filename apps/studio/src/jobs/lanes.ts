@@ -46,7 +46,7 @@ export async function nextJob(
         barred(
           waiting.filter((g): g is LabelledJobs => g.label !== null),
           lane,
-          await agentsLimited(tx),
+          (await agentsLimitedUntil(tx)) !== null,
           draws,
           ahead,
           thumbnails,
@@ -115,17 +115,17 @@ const labels = async (tx: Tx) =>
  * that started after it means newer news: the wait was over; a redraw and a pack with its old texts have none. The limit of a
  * channel that uses fewer agents says nothing about the others.
  */
-async function agentsLimited(tx: Tx): Promise<boolean> {
+export async function agentsLimitedUntil(tx: Tx | Db): Promise<number | null> {
   const every = JSON.stringify(EVERY_AGENT);
   const kinds = JobKind.options.filter((kind) => LANE_OF[kind] === "ai");
-  const { rows } = await tx.execute<{ limited: boolean }>(sql`
-    select j.start_after > now() and not exists (
+  const { rows } = await tx.execute<{ limited: number | null }>(sql`
+    select case when j.start_after > now() and not exists (
       select 1 from pgboss.job later
       where later.name = ${JOB_QUEUE} and later.started_on > j.created_on
         and split_part(later.group_id, '/', 1) in ${kinds}
         and later.group_id not like ${"%/redraw"}
         and later.group_id not like ${"%/kept"}
-    ) as limited
+    ) then (extract(epoch from j.start_after)*1000)::float8 end as limited
     from pgboss.job j
     left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid
     left join ${trendScan} on ${trendScan.id} = (j.data ->> 'scanId')::uuid
@@ -138,5 +138,5 @@ async function agentsLimited(tx: Tx): Promise<boolean> {
         -> 'agentOrder' @> ${every}::jsonb
     order by j.created_on desc
     limit 1`);
-  return rows[0]?.limited ?? false;
+  return rows[0]?.limited ?? null;
 }
