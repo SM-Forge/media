@@ -1,3 +1,4 @@
+import { AiLimitService } from "../ai-limits/service.js";
 import { Connections } from "../posting/connections.js";
 import { registerAccounts } from "./accounts.js";
 import { createServer } from "node:http";
@@ -40,7 +41,7 @@ import { SampleService } from "../voices/samples.js";
 import type { VoiceService } from "../voices/service.js";
 import { registerVoiceRoutes } from "./voices.js";
 import { registerVideoRoutes } from "./videos.js";
-import { registerErrorHandler } from "./errors.js";
+import { need, registerErrorHandler } from "./errors.js";
 import { registerActivityRoutes } from "./activity.js";
 import { registerAutopilotRoutes } from "./autopilot.js";
 import { registerAuth, type AuthHook } from "./auth.js";
@@ -71,6 +72,8 @@ export interface ServerDeps {
   store?: ObjectStore | undefined;
   /** Drizzle, for the routes that read the database directly. */
   db?: Db | undefined;
+  /** Share the demand for readings with the automatic planner. */
+  aiLimits?: AiLimitService;
   /** Whether Telegram messages are set up (FR-NT-1); never the token. */
   telegram?: boolean;
   /** The built web app (dist/web); unset serves the API only. */
@@ -186,7 +189,15 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
       ),
   );
   app.get("/api", async () => ({ service: "media-studio" }));
+  const limits =
+    deps.aiLimits ?? (deps.db && new AiLimitService(deps.db, !!deps.jobs));
+  app.get("/api/ai-limits", () => need(limits, "AI limits").budget());
+  deps.jobs?.onEvent((e) => {
+    if (e.type === "done" || (e.type === "gate" && e.kind === "publish_pack"))
+      limits?.finished();
+  });
   registerWorkerRoutes(app, {
+    limits,
     jobs: deps.jobs,
     assets: deps.assets,
     sending: deps.sending,
@@ -205,7 +216,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && new PostingService(deps.db, deps.sending),
   );
   registerNumbersRoutes(app, deps.db);
-  registerAutopilotRoutes(app, deps.db);
+  registerAutopilotRoutes(app, deps.db, deps.sending);
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,
@@ -253,7 +264,11 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     avatars: deps.db && new AvatarService(deps.db),
   });
   registerVideoRoutes(app, { videos, starts });
-  registerStepRoutes(app, { pipeline, videos, sending: deps.sending });
+  registerStepRoutes(app, {
+    pipeline,
+    videos,
+    sending: deps.sending,
+  });
   registerTrendRoutes(app, { trends: deps.trends, videos });
   registerStyleRoutes(app, { styles: deps.styles });
   registerVoiceRoutes(app, {

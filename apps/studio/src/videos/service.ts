@@ -9,7 +9,8 @@ import {
   type VideoCreate,
   type VideoDetail,
 } from "@media/schema";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import type { MayStart } from "../autopilot/start.js";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import { stepsOf } from "../domain/index.js";
@@ -120,6 +121,7 @@ export class VideoService {
     return queueDeletion(tx, files);
   }
 
+  /** The owner starts a video. The Autopilot never comes here: `makeByItself`. */
   async create(input: VideoCreate, topicId?: string): Promise<Video> {
     const startAt = input.startAt ? hourToStart(input.startAt) : null;
     const created = await this.db.transaction(async (tx) => {
@@ -132,42 +134,102 @@ export class VideoService {
       notInSample(c);
       if (c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
-      const [created] = await tx
-        .insert(video)
-        .values({
-          channelId: input.channelId,
-          title: input.title,
-          topic: input.topic,
-          // FR-PL-12: what is made while the owner sleeps stops only at its final.
-          ...(startAt && { startAt, modes: SET_HOUR_MODES }),
-        })
-        .returning();
-      // Publish the link with the video. A deletion can then only see both,
-      // and the FK clears the link without changing the topic's used status.
-      if (topicId)
-        await tx
-          .update(trendTopic)
-          .set({ videoId: created!.id })
-          .where(eq(trendTopic.id, topicId));
-      await tx.insert(step).values({
-        videoId: created!.id,
-        kind: "topic",
-        version: 1,
-        status: "approved",
-        output: { title: input.title, topic: input.topic },
-      });
-      await recordEvent(tx, {
-        type: "video_created",
+      return this.add(tx, input, {
         actor: "owner",
-        videoId: created!.id,
-        data: startAt ? { plannedAt: startAt.toISOString() } : {},
+        topicId,
+        // FR-PL-12: what is made while the owner sleeps stops only at its final.
+        set: startAt ? { startAt, modes: SET_HOUR_MODES } : {},
       });
-      // The research step is built from the channel and queued like every later
-      // step; with an hour to wait for, nothing starts yet.
-      await this.pipeline.advance(tx, created!.id);
-      return created!;
     });
     return toVideo(created);
+  }
+
+  /**
+   * A video the Autopilot starts now, with the permission of `startByItself`
+   * and in its transaction. One permission is good for one video. A topic is taken with it: one that has a video
+   * already is refused, and then nothing has started.
+   */
+  async makeByItself(
+    may: MayStart<"video">,
+    input: Pick<VideoCreate, "title" | "topic"> & {
+      topicId?: string | undefined;
+      /** Which steps wait for the owner; without one, as the channel says. */
+      modes?: VideoRow["modes"];
+    },
+  ): Promise<Video> {
+    may.use();
+    const { tx, channelId } = may;
+    const { topicId, modes = {} } = input;
+    if (topicId) {
+      const taken = await tx
+        .update(trendTopic)
+        .set({ status: "used" })
+        .where(
+          and(
+            eq(trendTopic.id, topicId),
+            eq(trendTopic.channelId, channelId),
+            ne(trendTopic.status, "used"),
+          ),
+        )
+        .returning({ id: trendTopic.id });
+      if (taken.length === 0)
+        throw new ConflictError("a video was already made from this topic");
+    }
+    return toVideo(
+      await this.add(
+        tx,
+        { ...input, channelId },
+        { actor: "system", topicId, set: { modes } },
+      ),
+    );
+  }
+
+  /** The caller holds the channel's row. */
+  private async add(
+    tx: Tx,
+    {
+      channelId,
+      title,
+      topic,
+    }: Pick<VideoCreate, "channelId" | "title" | "topic">,
+    {
+      actor,
+      topicId,
+      set,
+    }: {
+      actor: "owner" | "system";
+      topicId: string | undefined;
+      set: Pick<typeof video.$inferInsert, "startAt" | "modes">;
+    },
+  ): Promise<VideoRow> {
+    const [created] = await tx
+      .insert(video)
+      .values({ channelId, title, topic, ...set })
+      .returning();
+    // Publish the link with the video. A deletion can then only see both,
+    // and the FK clears the link without changing the topic's used status.
+    if (topicId)
+      await tx
+        .update(trendTopic)
+        .set({ videoId: created!.id })
+        .where(eq(trendTopic.id, topicId));
+    await tx.insert(step).values({
+      videoId: created!.id,
+      kind: "topic",
+      version: 1,
+      status: "approved",
+      output: { title, topic },
+    });
+    await recordEvent(tx, {
+      type: "video_created",
+      actor,
+      videoId: created!.id,
+      data: set.startAt ? { plannedAt: set.startAt.toISOString() } : {},
+    });
+    // The research step is built from the channel and queued like every later
+    // step; with an hour to wait for, nothing starts yet.
+    await this.pipeline.advance(tx, created!.id);
+    return created!;
   }
 
   /** FR-PL-9: a comment at a time of a preview or a final; returns its video's id. */

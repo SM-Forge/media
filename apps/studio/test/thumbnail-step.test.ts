@@ -49,6 +49,7 @@ import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import {
   migrationsUpTo,
+  oldVideos,
   oldAssets,
   oldChannels,
 } from "./helpers/migrations.js";
@@ -94,15 +95,12 @@ beforeAll(async () => {
     rmSync(previous, { recursive: true, force: true });
   }
   const [legacy] = await oldChannels(db(), channelInput("legacy"));
-  const [finished] = await db()
-    .insert(video)
-    .values({
-      channelId: legacy!.id,
-      title: "Before thumbnails",
-      topic: { type: "text", text: "Git aliases" },
-      status: "done",
-    })
-    .returning();
+  const [finished] = await oldVideos(db(), {
+    channelId: legacy!.id,
+    title: "Before thumbnails",
+    topic: { type: "text", text: "Git aliases" },
+    status: "done",
+  });
   oldId = finished!.id;
   oldCover = await file(oldId, "publish_pack");
   await db()

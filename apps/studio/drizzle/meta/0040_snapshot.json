@@ -1,6 +1,6 @@
 {
-  "id": "8a7364d5-04aa-4d34-9be7-7b96057c6ede",
-  "prevId": "8100d103-cea3-4a47-b30c-8da591243b03",
+  "id": "15d52ba1-95a0-42de-a418-aeb7d9c7c080",
+  "prevId": "7e262dd3-0d07-4382-b315-143375f4f8c5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -194,6 +194,56 @@
           ]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ai_probe": {
+      "name": "ai_probe",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ai_usage": {
+      "name": "ai_usage",
+      "schema": "",
+      "columns": {
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "limits": {
+          "name": "limits",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -742,6 +792,25 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paused_alone": {
+          "name": "paused_alone",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "went_on_at": {
+          "name": "went_on_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -763,7 +832,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "channel_posting_stop_pauses": {
+          "name": "channel_posting_stop_pauses",
+          "value": "\"channel_posting\".\"stopped_at\" is null or \"channel_posting\".\"paused\""
+        }
+      },
       "isRLSEnabled": false
     },
     "public.channel_reference": {
@@ -2154,6 +2228,25 @@
           "notNull": true,
           "default": false
         },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "posting_stopped_alone": {
+          "name": "posting_stopped_alone",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "went_on_at": {
+          "name": "went_on_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "agents": {
           "name": "agents",
           "type": "jsonb",
@@ -2178,6 +2271,10 @@
         "settings_single_row": {
           "name": "settings_single_row",
           "value": "\"settings\".\"id\" = 1"
+        },
+        "settings_stop_stops_posting": {
+          "name": "settings_stop_stops_posting",
+          "value": "\"settings\".\"stopped_at\" is null or \"settings\".\"posting_stopped\""
         }
       },
       "isRLSEnabled": false
@@ -2809,6 +2906,12 @@
         },
         "started_at": {
           "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "by_hand_at": {
+          "name": "by_hand_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -3521,6 +3624,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::jsonb"
+        },
+        "failures": {
+          "name": "failures",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "paused_at": {
+          "name": "paused_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -3762,6 +3878,120 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.autopilot_start": {
+      "name": "autopilot_start",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigserial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "video_id": {
+          "name": "video_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended": {
+          "name": "ended",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "autopilot_start_at_idx": {
+          "name": "autopilot_start_at_idx",
+          "columns": [
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "autopilot_start_channel_idx": {
+          "name": "autopilot_start_channel_idx",
+          "columns": [
+            {
+              "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "autopilot_start_channel_id_channel_id_fk": {
+          "name": "autopilot_start_channel_id_channel_id_fk",
+          "tableFrom": "autopilot_start",
+          "tableTo": "channel",
+          "columnsFrom": [
+            "channel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "autopilot_start_video_id_video_id_fk": {
+          "name": "autopilot_start_video_id_video_id_fk",
+          "tableFrom": "autopilot_start",
+          "tableTo": "video",
+          "columnsFrom": [
+            "video_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "autopilot_start_video_id_unique": {
+          "name": "autopilot_start_video_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "video_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "autopilot_start_ended": {
+          "name": "autopilot_start_ended",
+          "value": "\"autopilot_start\".\"ended\" in ('failed', 'done')"
+        }
+      },
       "isRLSEnabled": false
     }
   },

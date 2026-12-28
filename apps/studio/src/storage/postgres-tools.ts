@@ -90,6 +90,10 @@ const STOP_POSTING = `
       INSERT INTO public.settings (id, posting_stopped) VALUES (1, true)
         ON CONFLICT (id) DO UPDATE SET posting_stopped = true;
     END IF;
+    -- A backup made during the Stop for everything: posting stays stopped after that ends too.
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'settings' AND column_name = 'posting_stopped_alone') THEN
+      UPDATE public.settings SET posting_stopped_alone = stopped_at IS NOT NULL;
+    END IF;
   END $$;
 `;
 

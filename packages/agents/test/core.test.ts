@@ -366,3 +366,19 @@ describe("runWithFallback (TRD §4.1)", () => {
     });
   });
 });
+
+test("TC-5: a local RPC answers one line at a time and closes on reply", async () => {
+  const result = await execProcess({
+    command: process.execPath,
+    args: ["-e", "process.stdin.pipe(process.stdout)"],
+    env: cliEnv(),
+    cwd: process.cwd(),
+    timeoutMs: 10000,
+    stdin: "first\n",
+    rpc(line, send, finish) {
+      if (line === "first") send("second\n");
+      else finish();
+    },
+  });
+  expect(result).toMatchObject({ timedOut: false, stdout: "first\nsecond\n" });
+});

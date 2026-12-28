@@ -70,6 +70,7 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   sample_added: "package",
   sample_removed: "package",
   global_auto_changed: "bolt",
+  autopilot_paused: "warning",
   storage_high: "warning",
 };
 const iconOf = (type: EventType): IconName =>
@@ -113,7 +114,9 @@ export function sentence(e: StudioEvent): string {
     case "video_created":
       return data.plannedAt
         ? `You set the start of the video to ${moment(data.plannedAt)}`
-        : "You started the video";
+        : e.actor === "owner"
+          ? "You started the video"
+          : "The Autopilot started the video";
     case "video_start_moved":
       return `You moved the start of the video${data.plannedAt ? ` to ${moment(data.plannedAt)}` : ""}`;
     case "video_started":
@@ -254,6 +257,8 @@ export function sentence(e: StudioEvent): string {
       return "You removed the sample workspace";
     case "global_auto_changed":
       return `You turned global auto ${data.on ? "on" : "off"}`;
+    case "autopilot_paused":
+      return `The Autopilot of ${name} paused itself: 3 videos in a row could not be finished`;
     case "storage_high":
       return `The storage is almost full: ${gigabytes(data.bytes ?? 0)} GB used`;
   }

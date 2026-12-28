@@ -262,9 +262,23 @@
       "breakpoints": true
     },
     {
+      "idx": 38,
+      "version": "7",
+      "when": 1798444188206,
+      "tag": "0038_ai_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798448262017,
+      "tag": "0039_autopilot_stop",
+      "breakpoints": true
+    },
+    {
       "idx": 40,
       "version": "7",
-      "when": 1798446230873,
+      "when": 1798451229193,
       "tag": "0040_autopilot_topics",
       "breakpoints": true
     }

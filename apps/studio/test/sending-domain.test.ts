@@ -13,7 +13,7 @@ import {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const NOW = Date.UTC(2027, 0, 6, 18);
-type Rules = PostingSettings & { stopped: boolean };
+type Rules = PostingSettings & { stopped: boolean; wentOnAt?: number };
 const RULES: Rules = { ...DEFAULT_POSTING, before: "nothing", stopped: false };
 const base: SendingPost = {
   state: "planned",
@@ -200,6 +200,32 @@ describe("what comes next", () => {
   test("before a yes nothing is sent, after it all goes on", () => {
     expect(move({}, { before: "yes" })).toBe("none");
     expect(move({ approved: true }, { before: "yes" })).toBe("start");
+  });
+
+  // ADR-M25: letting it go on sends nothing by itself that was due meanwhile.
+  test("an hour that passed during a Stop is asked about, one to come is kept", () => {
+    const ended = { wentOnAt: NOW - MINUTE };
+    expect(move(at(-2 * MINUTE), ended)).toBe("ask");
+    expect(move(at(-2 * MINUTE), { ...ended, stopped: true })).toBe("none");
+    expect(move(at(-2 * MINUTE), { ...ended, paused: true })).toBe("none");
+    expect(move(at(-2 * MINUTE))).toBe("start");
+    // Given its hour after the Stop: also "Post it now".
+    expect(move(at(0), ended)).toBe("start");
+  });
+
+  // The Stop could not get it back, and then the owner moved it.
+  test("also of one that YouTube still has, unless it may be out there", () => {
+    const ended = { wentOnAt: NOW - MINUTE };
+    const post = { ...there, plannedAt: NOW - 6 * MINUTE };
+    expect(move({ ...post, remoteAt: NOW + 9 * MINUTE }, ended)).toBe("ask");
+    const past = { ...post, remoteAt: NOW - 6 * MINUTE };
+    expect(move(past, ended)).toBe("look");
+    expect(move({ ...past, retryAt: NOW + 1 }, ended)).toBe("none");
+    expect(move({ ...past, lookedAt: NOW - 1 }, ended)).toBe("ask");
+    // An old look says nothing, also if its hour there is not known.
+    const unknown = { ...post, remoteAt: null, lookedAt: NOW - 5 * MINUTE };
+    expect(move(unknown, ended)).toBe("look");
+    expect(move({ ...post, remoteAt: NOW + 9 * MINUTE })).toBe("publish");
   });
 
   // Whatever the state, the hour and the past are: a Stop is a Stop.

@@ -15,9 +15,11 @@ import {
   video,
 } from "../db/schema.js";
 import type { Sending } from "./sending.js";
+import { ConflictError } from "../errors.js";
 import { editable } from "./connections.js";
 import {
   freeHours,
+  lockHours,
   PLANNED_STATES,
   postingOf,
   settingsIn,
@@ -98,8 +100,8 @@ export class PostingService {
     };
   }
 
-  /** What a platform may still show although it should not go out. */
-  private async stuck(): Promise<PostingOverview["stuck"]> {
+  /** What a platform may still show although it should not go out; of one channel, or of all. */
+  async stuck(channelId?: string): Promise<PostingOverview["stuck"]> {
     const rows = await this.db
       .select({
         videoId: post.videoId,
@@ -114,6 +116,7 @@ export class PostingService {
       .leftJoin(settings, eq(settings.id, 1))
       .where(
         and(
+          channelId ? eq(video.channelId, channelId) : undefined,
           inArray(post.platform, [...PostingPlatform.options]),
           or(
             isNotNull(post.stuckAt),
@@ -163,10 +166,20 @@ export class PostingService {
   ): Promise<PostingOverview> {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
+      const { stoppedAt } = await lockHours(tx, channelId);
+      // Under the Stop of the channel posting stays paused (ADR-M25); a pause
+      // asked for now is kept for afterwards.
+      if (stoppedAt && "paused" in set && !set.paused)
+        throw new ConflictError(
+          "This channel is stopped. Let its Autopilot go on first.",
+        );
       await tx
-        .insert(channelPosting)
-        .values({ channelId, ...set })
-        .onConflictDoUpdate({ target: channelPosting.channelId, set });
+        .update(channelPosting)
+        .set({
+          ...set,
+          ...(stoppedAt && "paused" in set && { pausedAlone: true }),
+        })
+        .where(eq(channelPosting.channelId, channelId));
     });
     // A pause works at once, and a new rule too: what is there early follows.
     await this.sending?.settle({ channelId });
@@ -178,10 +191,23 @@ export class PostingService {
    * platform has already is taken back now, or named in the answer.
    */
   async stop(postingStopped: boolean): Promise<PostingOverview> {
-    await this.db
-      .insert(settings)
-      .values({ id: 1, postingStopped })
-      .onConflictDoUpdate({ target: settings.id, set: { postingStopped } });
+    await this.db.transaction(async (tx) => {
+      await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
+      const [now] = await tx
+        .select({ stoppedAt: settings.stoppedAt })
+        .from(settings)
+        .for("update");
+      // The Stop for everything stops posting too (ADR-M25): only its own end
+      // ends that. Posting stopped as well now stays stopped afterwards.
+      if (now!.stoppedAt && !postingStopped)
+        throw new ConflictError(
+          "Everything is stopped. Let the Autopilot go on first.",
+        );
+      await tx.update(settings).set({
+        postingStopped,
+        ...(now!.stoppedAt && { postingStoppedAlone: true }),
+      });
+    });
     await this.sending?.settle({});
     return this.overview();
   }

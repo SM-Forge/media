@@ -60,6 +60,8 @@ export interface SendingPost {
 
 type Rules = Pick<PostingSettings, "before" | "lateHours" | "paused"> & {
   stopped: boolean;
+  /** When the owner last ended the Stop for everything, or for the channel (ADR-M25). */
+  wentOnAt?: number | undefined;
 };
 
 const MINUTE = 60_000;
@@ -90,15 +92,20 @@ export function nextMove(p: SendingPost, rules: Rules, now: number): Move {
   if (p.doing && p.doing !== "start" && p.doing !== "cover")
     return waits(p, now) ? none : call("look");
 
+  // An hour that passed during a Stop is never made up for by itself.
+  const missed =
+    !rules.stopped && !rules.paused && p.plannedAt <= (rules.wentOnAt ?? 0);
   const late = now > lateAfter(p.plannedAt, rules.lateHours);
   if (
-    late &&
+    (missed || (late && p.remote !== "scheduled")) &&
     p.alive &&
     !p.posted &&
-    SENDS.includes(p.state) &&
-    p.remote !== "scheduled"
-  )
+    SENDS.includes(p.state)
+  ) {
+    // The Stop did not get it back, and its hour there has come: it may be out.
+    if (mayBeOut(p, now)) return waits(p, now) ? none : call("look");
     return { type: "ask" };
+  }
   if (!wanted(p, rules)) return back(p, now);
   if (waits(p, now)) return none;
 

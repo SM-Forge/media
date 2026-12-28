@@ -1,22 +1,27 @@
 import {
   AutopilotChange,
   AutopilotForAllChange,
+  AutopilotPause,
+  AutopilotStop,
   DecisionQuery,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { listDecisions } from "../autopilot/log.js";
 import { AutopilotService } from "../autopilot/service.js";
 import type { Db } from "../db/client.js";
+import type { Sending } from "../posting/sending.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
-/** The Autopilot's settings and its log (FR-AP-1 to FR-AP-4). Every change answers with the whole. */
+/** The Autopilot's settings, its Stop, its pause and its log (FR-AP-1 to FR-AP-4). Every change answers with the whole. */
 export function registerAutopilotRoutes(
   app: FastifyInstance,
   database: Db | undefined,
+  /** What a platform has already is given back at a Stop. */
+  sending?: Sending,
 ): void {
   const db = () => need(database, "the database");
-  const service = () => new AutopilotService(db());
+  const service = () => new AutopilotService(db(), sending);
   app.get("/api/autopilot", () => service().overview());
   app.put("/api/autopilot", (request) =>
     service().changeForAll(
@@ -35,6 +40,25 @@ export function registerAutopilotRoutes(
         request.params.id,
         parse(AutopilotChange, request.body, "invalid Autopilot settings"),
       ),
+  );
+  const stopped = (body: unknown) =>
+    parse(AutopilotStop, body, "invalid change of the Stop").stopped;
+  app.put("/api/autopilot/stop", (request) =>
+    service().stop(stopped(request.body)),
+  );
+  app.put<{ Params: { id: string } }>(
+    "/api/channels/:id/autopilot/stop",
+    { preHandler: uuidParam },
+    (request) =>
+      service().stopChannel(request.params.id, stopped(request.body)),
+  );
+  app.put<{ Params: { id: string } }>(
+    "/api/channels/:id/autopilot/pause",
+    { preHandler: uuidParam },
+    (request) => {
+      parse(AutopilotPause, request.body, "only a pause can be ended");
+      return service().goOn(request.params.id);
+    },
   );
   app.get("/api/autopilot/log", (request) =>
     listDecisions(db(), parse(DecisionQuery, request.query, "invalid query")),

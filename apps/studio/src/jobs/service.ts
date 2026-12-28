@@ -29,6 +29,7 @@ import {
   type WorkerInfo,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
+import { videoFailed, type PausedChannel } from "../autopilot/outcomes.js";
 import { recordEvent, type NewEvent } from "../activity/events.js";
 import {
   endRun,
@@ -98,6 +99,8 @@ type Applied =
       stepStatus: StepRow["status"];
       videoId: string;
       kind: StepRow["kind"];
+      /** Its channel's Autopilot has paused itself after this failure. */
+      paused?: PausedChannel | undefined;
     }
   | { status: "ignored" };
 
@@ -847,6 +850,7 @@ export class JobService {
       }),
       // pg-boss ends this job itself; reported twice, the second time is ignored.
       direct,
+      false,
     );
     this.failedForGood(result, "timeout");
   }
@@ -857,14 +861,16 @@ export class JobService {
     reason: string,
     cause?: FailCause,
   ): void {
-    if (result.status === "recorded" && result.stepStatus === "failed")
-      this.emit({
-        type: "failed",
-        videoId: result.videoId,
-        kind: result.kind,
-        reason,
-        ...(cause && { cause }),
-      });
+    if (result.status !== "recorded" || result.stepStatus !== "failed") return;
+    this.emit({
+      type: "failed",
+      videoId: result.videoId,
+      kind: result.kind,
+      reason,
+      ...(cause && { cause }),
+    });
+    if (result.paused)
+      this.emit({ type: "autopilot_paused", ...result.paused });
   }
 
   /** Records how an attempt ended, and settles its job (`report`) in the same transaction. */
@@ -875,6 +881,8 @@ export class JobService {
     failure: StepFailure,
     news: (agent: AgentId | null | undefined) => NewEvent,
     report: Report,
+    /** False: no worker said it; the job expired. */
+    reported = true,
   ): Promise<Applied> {
     return this.db.transaction(async (tx) => {
       const row = await findStep(tx, stepId);
@@ -890,11 +898,16 @@ export class JobService {
           .set({ status: next.to, failure })
           .where(eq(step.id, row.id));
         await recordEvent(tx, { ...of(row), ...news(run?.agent) });
+        const paused =
+          next.to === "failed"
+            ? await videoFailed(tx, row, failure, reported)
+            : undefined;
         return {
           status: "recorded",
           stepStatus: next.to,
           videoId: row.videoId,
           kind: row.kind,
+          paused,
         };
       });
     });

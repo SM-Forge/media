@@ -21,6 +21,7 @@ import {
   autopilotChannel,
   autopilotMark,
   channel,
+  channelPosting,
   post,
   trendScan,
   trendTopic,
@@ -241,6 +242,19 @@ describe("the marks of a search", () => {
       "Sundials",
     ]);
   });
+});
+
+test("under a Stop the daily search does not run, and so marks nothing", async () => {
+  await set({ ideas: ["Salt flats"] });
+  await db()
+    .insert(channelPosting)
+    .values({ channelId, paused: true, stoppedAt: NOW });
+  expect(await trends.daily()).toEqual({ started: 0, skipped: 1 });
+  expect(await db().select().from(trendScan)).toEqual([]);
+  await db().delete(channelPosting);
+  expect(await trends.daily()).toEqual({ started: 1, skipped: 0 });
+  const [scan] = await db().select().from(trendScan);
+  expect(scan!.input.check?.texts).toEqual(["Salt flats"]);
 });
 
 describe("the facts", () => {

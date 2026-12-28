@@ -1,4 +1,7 @@
+import type { AiLimitService } from "../ai-limits/service.js";
 import {
+  AI_LIMITS_HEADER,
+  CLAUDE_PROBE_HEADER,
   AssetCreateRequest,
   AWAKE_UNTIL_HEADER,
   ClaimRequest,
@@ -15,6 +18,7 @@ import type { Sending } from "../posting/sending.js";
 import { need, parse } from "./errors.js";
 
 export interface WorkerRouteOptions {
+  limits?: AiLimitService | undefined;
   jobs: JobService | undefined;
   assets: AssetService | undefined;
   /** Films and covers a platform wants as bytes (ADR-M20); absent: none ever waits. */
@@ -53,16 +57,23 @@ export function registerWorkerRoutes(
     const abort = new AbortController();
     // The response closes when the worker hangs up (or once we answered): stop polling then.
     reply.raw.once("close", () => abort.abort());
+    const { worker, limits } = ClaimRequest.parse(request.body);
+    const monitor =
+      worker?.runtime === "macos-gpu" ? options.limits : undefined;
+    if (limits) void monitor?.report(limits).catch(() => undefined);
     const job = await jobs().claim({
       waitMs: claimWaitMs,
       pollMs: claimPollMs,
       signal: abort.signal,
-      worker: ClaimRequest.parse(request.body).worker,
+      worker,
       lane,
     });
     // A header, as a claim with no job has no body; an older worker reads neither.
     // A job was maybe handed out: whatever goes wrong here must not lose it.
     const awake = await options.awakeUntil?.().catch(() => undefined);
+    if (monitor?.wanted()) reply.header(AI_LIMITS_HEADER, "1");
+    if (!job && (await monitor?.takeProbe().catch(() => false)))
+      reply.header(CLAUDE_PROBE_HEADER, "1");
     if (awake) reply.header(AWAKE_UNTIL_HEADER, awake.toISOString());
     return job
       ? reply.send({ job, reportsAttempt: true })

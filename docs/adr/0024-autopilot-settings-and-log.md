@@ -44,6 +44,8 @@ share`) before its own, as the deletion of a channel does, since a line in the l
   `autopilot` is a row of its own and not a column of `settings`: a start that counts against
   the daily maximum locks it, and must not hold up a post.
 
+- **Starting:** nothing begins for the Autopilot but through `startByItself` ([ADR-M25](0025-one-stop-and-one-start.md)).
+
 ## Alternatives
 
 - **A column for each setting:** it cannot tell "the owner chose this" from "it was so

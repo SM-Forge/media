@@ -125,7 +125,7 @@ export const storyLine = (
 export async function lockHours(
   tx: Tx,
   channelId: string,
-): Promise<PostingSettings> {
+): Promise<typeof channelPosting.$inferSelect> {
   await tx.insert(channelPosting).values({ channelId }).onConflictDoNothing();
   const [row] = await tx
     .select()

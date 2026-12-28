@@ -22,15 +22,18 @@ import {
   isNull,
   lt,
   lte,
+  notExists,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
+import { holdStops } from "../autopilot/stop.js";
 import type { Db } from "../db/client.js";
 import {
   account,
   channel,
+  channelPosting,
   post,
   postingRun,
   settings,
@@ -339,7 +342,10 @@ export class Sending {
         return "done" as const;
       await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
       const [s] = await tx
-        .select({ stopped: settings.postingStopped })
+        .select({
+          stopped: settings.postingStopped,
+          wentOnAt: settings.wentOnAt,
+        })
         .from(settings)
         .for("share");
       const [c] = await tx
@@ -363,7 +369,14 @@ export class Sending {
           (!a.closingAt || a.closingAt.getTime() < now - LEASE_MS) &&
           !out.bad,
       });
-      const all = { ...rules, stopped: s!.stopped };
+      const all = {
+        ...rules,
+        stopped: s!.stopped,
+        wentOnAt: Math.max(
+          s!.wentOnAt?.getTime() ?? 0,
+          rules.wentOnAt?.getTime() ?? 0,
+        ),
+      };
       const move = nextMove(facts, all, now);
       const save = (change: Change, story: PostStoryLine[] = []) =>
         tx
@@ -1070,6 +1083,32 @@ export class Sending {
 
   // The bytes a worker sends (TC-6, ADR-M20).
 
+  /**
+   * Its bytes may go to the platform: the cover of a post that is online, or
+   * what the Studio still sends, with no Stop. Asked again here, as the Studio
+   * may have been cut off before it took the address back.
+   */
+  private mayArrive(): SQL | undefined {
+    const stopped = this.o.db
+      .select({ one: sql`1` })
+      .from(video)
+      .leftJoin(channelPosting, eq(channelPosting.channelId, video.channelId))
+      .leftJoin(settings, eq(settings.id, 1))
+      .where(
+        and(
+          eq(video.id, post.videoId),
+          or(
+            eq(settings.postingStopped, true),
+            eq(channelPosting.paused, true),
+          ),
+        ),
+      );
+    return or(
+      eq(post.remote, "online"),
+      and(inArray(post.state, [...SENDS]), notExists(stopped)),
+    );
+  }
+
   /** A film or a cover that waits for a worker. The address and the link are secrets. */
   async upload(): Promise<UploadClaim | undefined> {
     // Development: nothing leads to those addresses.
@@ -1077,6 +1116,9 @@ export class Sending {
     const now = new Date(this.now());
     const id = randomUUID();
     const next = async (tx: Tx) => {
+      // A Stop waits until this film is handed out, or it is not. Before the
+      // post, unlike elsewhere: this never waits for one (`skipLocked`).
+      await holdStops(tx);
       const [row] = await tx
         .select()
         .from(post)
@@ -1084,6 +1126,7 @@ export class Sending {
           and(
             isNotNull(post.sealedUpload),
             or(isNull(post.uploadUntil), lt(post.uploadUntil, now)),
+            this.mayArrive(),
           ),
         )
         .orderBy(asc(post.plannedAt), asc(post.videoId))
@@ -1177,7 +1220,13 @@ export class Sending {
           story: [...row.story, line("cover_failed", now)],
         }),
       })
-      .where(and(eq(post.uploadKey, id), isNotNull(post.sealedUpload)))
+      .where(
+        and(
+          eq(post.uploadKey, id),
+          isNotNull(post.sealedUpload),
+          state === "sending" ? this.mayArrive() : undefined,
+        ),
+      )
       .returning({ id: post.videoId });
     if (saved && state !== "sending" && !cover)
       await this.withLimit(this.advanceAfter(k));

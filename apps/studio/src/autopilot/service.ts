@@ -8,12 +8,25 @@ import {
   type AutopilotOverview,
   type AutopilotState,
 } from "@media/schema";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { autopilot, autopilotChannel, channel } from "../db/schema.js";
+import {
+  autopilot,
+  autopilotChannel,
+  autopilotStart,
+  channel,
+  channelPosting,
+  settings as studio,
+  video,
+} from "../db/schema.js";
+import { dayIn } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
 import { editable } from "../posting/connections.js";
+import { lockHours } from "../posting/planning.js";
+import type { Sending } from "../posting/sending.js";
+import { PostingService } from "../posting/service.js";
 import { logDecision } from "./log.js";
+import { countAnew } from "./outcomes.js";
 import {
   autopilotForAll,
   autopilots,
@@ -21,20 +34,46 @@ import {
   lockAutopilotForAll,
   stateIn,
 } from "./settings.js";
+import { startedToday } from "./start.js";
+import { isHeld, THIS_MOMENT, VIDEO_BEGUN } from "./stop.js";
 
-/** The settings of the Autopilot, as the owner reads and changes them (FR-AP-1, FR-AP-2). */
+const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
+
+/** The Autopilot as the owner reads and changes it: the settings (FR-AP-1, FR-AP-2), the Stop and the pause (FR-AP-3). */
 export class AutopilotService {
-  constructor(private readonly db: Db) {}
+  private readonly posting: PostingService;
+
+  constructor(
+    private readonly db: Db,
+    /** Absent: nothing is posted by the Studio, so nothing is taken back. */
+    private readonly sending?: Sending,
+  ) {
+    this.posting = new PostingService(db, sending);
+  }
 
   async overview(): Promise<AutopilotOverview> {
     const channels = await this.db
-      .select({ id: channel.id })
+      .select({
+        id: channel.id,
+        stoppedAt: channelPosting.stoppedAt,
+        pausedAt: autopilotChannel.pausedAt,
+        failures: autopilotChannel.failures,
+      })
       .from(channel)
+      .leftJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+      .leftJoin(autopilotChannel, eq(autopilotChannel.channelId, channel.id))
       .orderBy(asc(channel.name), asc(channel.id));
     const all = await autopilots(this.db);
+    const [s] = await this.db.select({ at: studio.stoppedAt }).from(studio);
     return {
       forAll: await autopilotForAll(this.db),
-      channels: channels.map(({ id }) => {
+      stop: {
+        at: iso(s?.at),
+        held: await this.held(),
+        left: await this.posting.stuck(),
+      },
+      today: await this.today(new Date()),
+      channels: channels.map(({ id, stoppedAt, pausedAt, failures }) => {
         const state = stateIn(all, id);
         const settings = autopilotSettings(state);
         return {
@@ -43,8 +82,149 @@ export class AutopilotService {
           mode: state.mode,
           settings,
           changed: changedFromMode(state.mode, settings),
+          stoppedAt: iso(stoppedAt),
+          pausedAt: iso(pausedAt),
+          failures: failures ?? 0,
         };
       }),
+    };
+  }
+
+  /**
+   * The one Stop, for everything. It holds at once for searching, making and
+   * posting (ADR-M25); then the platforms are asked to give back what they have,
+   * and what they keep is in the answer (`stop.left`) and in the log. Pressed
+   * again it also holds what the owner started since. Only the owner ends it.
+   */
+  async stop(stopped: boolean): Promise<AutopilotOverview> {
+    await this.db.transaction(async (tx) => {
+      const now = await lockStudio(tx);
+      if (!stopped && !now.stoppedAt) return;
+      await tx.update(studio).set(
+        stopped
+          ? {
+              stoppedAt: THIS_MOMENT,
+              postingStopped: true,
+              ...(!now.stoppedAt && {
+                postingStoppedAlone: now.postingStopped,
+              }),
+            }
+          : {
+              stoppedAt: null,
+              postingStopped: now.postingStoppedAlone,
+              postingStoppedAlone: false,
+              wentOnAt: new Date(),
+            },
+      );
+      if (stopped !== !!now.stoppedAt) await logStop(tx, stopped, null);
+    });
+    return this.afterStop(stopped, undefined);
+  }
+
+  /** The same for one channel. The Stop for everything holds it as well, whatever is said here. */
+  async stopChannel(
+    channelId: string,
+    stopped: boolean,
+  ): Promise<AutopilotOverview> {
+    await this.db.transaction(async (tx) => {
+      await editable(tx, channelId);
+      const now = await lockHours(tx, channelId);
+      // Whoever begins something holds this row, not the channel's (`readStops`).
+      await lockStudio(tx);
+      if (!stopped && !now.stoppedAt) return;
+      await tx
+        .update(channelPosting)
+        .set(
+          stopped
+            ? {
+                stoppedAt: THIS_MOMENT,
+                paused: true,
+                ...(!now.stoppedAt && { pausedAlone: now.paused }),
+              }
+            : {
+                stoppedAt: null,
+                paused: now.pausedAlone,
+                pausedAlone: false,
+                wentOnAt: new Date(),
+              },
+        )
+        .where(eq(channelPosting.channelId, channelId));
+      if (stopped !== !!now.stoppedAt) await logStop(tx, stopped, channelId);
+    });
+    return this.afterStop(stopped, channelId);
+  }
+
+  private async afterStop(
+    stopped: boolean,
+    channelId: string | undefined,
+  ): Promise<AutopilotOverview> {
+    await this.sending?.settle({ ...(channelId && { channelId }) });
+    const left = stopped ? await this.posting.stuck(channelId) : [];
+    if (left.length > 0)
+      await this.db.transaction((tx) =>
+        logDecision(tx, {
+          kind: "posts_left",
+          channelId: channelId ?? null,
+          details: {
+            posts: left.map(({ title, platform }) => ({ title, platform })),
+          },
+        }),
+      );
+    return this.overview();
+  }
+
+  /** The owner lets a channel go on that had paused itself. */
+  async goOn(channelId: string): Promise<AutopilotOverview> {
+    await this.db.transaction(async (tx) => {
+      await editable(tx, channelId);
+      await lockAutopilot(tx, channelId);
+      const [row] = await tx
+        .select({ pausedAt: autopilotChannel.pausedAt })
+        .from(autopilotChannel)
+        .where(eq(autopilotChannel.channelId, channelId));
+      if (!row!.pausedAt) return;
+      await countAnew(tx, channelId);
+      await logDecision(tx, { kind: "resumed", channelId, details: {} });
+    });
+    return this.overview();
+  }
+
+  private async held(): Promise<number> {
+    const rows = await this.db
+      .select({ id: video.id })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .leftJoin(channelPosting, eq(channelPosting.channelId, video.channelId))
+      .leftJoin(studio, eq(studio.id, 1))
+      .where(
+        and(
+          eq(video.status, "in_progress"),
+          isNull(channel.archivedAt),
+          eq(channel.sample, false),
+          isHeld(VIDEO_BEGUN),
+        ),
+      );
+    return rows.length;
+  }
+
+  private async today(now: Date): Promise<AutopilotOverview["today"]> {
+    const today = await startedToday(this.db, now);
+    const rows = await this.db
+      .select({ at: video.createdAt })
+      .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .leftJoin(autopilotStart, eq(autopilotStart.videoId, video.id))
+      .where(
+        and(
+          isNull(autopilotStart.id),
+          eq(channel.sample, false),
+          gt(video.createdAt, new Date(now.getTime() - 2 * 86_400_000)),
+        ),
+      );
+    return {
+      ...today,
+      byHand: rows.filter((r) => dayIn(today.timeZone, r.at) === today.day)
+        .length,
     };
   }
 
@@ -60,6 +240,8 @@ export class AutopilotService {
         .update(autopilotChannel)
         .set(after)
         .where(eq(autopilotChannel.channelId, channelId));
+      // Switched on again, the owner starts it anew after failures too.
+      if (after.on && !before.on) await countAnew(tx, channelId);
       await logChange(tx, channelId, before, after);
     });
     return this.overview();
@@ -86,6 +268,20 @@ export class AutopilotService {
     return this.overview();
   }
 }
+
+/** The row of `settings`, held: whoever begins something or posts is before this, or after. */
+async function lockStudio(tx: Tx) {
+  await tx.insert(studio).values({ id: 1 }).onConflictDoNothing();
+  const [row] = await tx.select().from(studio).for("update");
+  return row!;
+}
+
+const logStop = (tx: Tx, stopped: boolean, channelId: string | null) =>
+  logDecision(tx, {
+    kind: stopped ? "stopped" : "resumed",
+    channelId,
+    details: {},
+  });
 
 /** One line for each thing the owner did; none for a change that changes nothing. */
 async function logChange(
