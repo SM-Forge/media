@@ -283,8 +283,9 @@ export function TopicAsk({
           <b>Make a video about “{first.title}”?</b>
           <p>
             {first.points !== null && `${first.points} points. `}
-            {first.sensitive} So the Studio does not decide alone. If you say
-            yes, you see the video before it goes out. {by}
+            {first.sensitive || "It is a sensitive topic."} So the Studio does
+            not decide alone. If you say yes, you see the video before it goes
+            out. {by}
           </p>
         </div>
         <div className="actions">
@@ -359,7 +360,7 @@ export function TopicAsk({
             <Score points={t.points} top />
             <span>
               {t.title}
-              <small>{t.sensitive ?? t.why}</small>
+              <small>{t.sensitive || t.why}</small>
             </span>
             <Icon name="chevron" size={13} />
           </button>
@@ -381,11 +382,12 @@ export function TopicAsk({
 
 /** The same questions in the Inbox. */
 export function WaitsForTopic({
+  asks,
   channels,
 }: {
+  asks: readonly AutopilotAsk[];
   channels: readonly ChannelSummary[];
 }) {
-  const asks = useDay().data?.asks ?? [];
   if (asks.length === 0) return null;
   return (
     <section className="card needs" aria-label="Waits for your topic">

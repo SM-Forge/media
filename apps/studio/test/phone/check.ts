@@ -82,7 +82,7 @@ async function everyPage(): Promise<string[]> {
       )
     : {};
   return [
-    ..."/inbox /videos /calendar /more /topics /activity /settings /settings/storage /help".split(
+    ..."/inbox /autopilot /videos /calendar /more /topics /activity /settings /settings/storage /help".split(
       " ",
     ),
     ...videos.slice(0, 1).map((v) => `/videos/${v.id}`),

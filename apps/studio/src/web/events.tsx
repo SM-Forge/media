@@ -265,24 +265,26 @@ export function sentence(e: StudioEvent): string {
     case "autopilot_paused":
       return `The Autopilot of ${name} paused itself: 3 videos in a row failed or still had a fault after the repair`;
     case "autopilot_asked":
-      return {
-        topic: `${name} waits for a topic: pick one of three`,
-        no_topic: `No idea was good enough for the next hour of ${name}`,
-        sensitive: `The Autopilot left out a sensitive topic for ${name}`,
-        limits: "The AI is used up: the Autopilot waits",
-        week_share: "Your weekly share of the AI is used",
-        account: `${name} has no account to post to`,
-        asleep: "The Studio was asleep or off, and a post missed its hour",
-      }[
-        data.why as
-          | "topic"
-          | "no_topic"
-          | "sensitive"
-          | "limits"
-          | "week_share"
-          | "account"
-          | "asleep"
-      ];
+      return (
+        {
+          topic: `${name} waits for a topic: pick one of three`,
+          no_topic: `No idea was good enough for the next hour of ${name}`,
+          sensitive: `The Autopilot left out a sensitive topic for ${name}`,
+          limits: "The AI is used up: the Autopilot waits",
+          week_share: "Your weekly share of the AI is used",
+          account: `${name} has no account to post to`,
+          asleep: "The Studio was asleep or off, and a post missed its hour",
+        }[
+          data.why as
+            | "topic"
+            | "no_topic"
+            | "sensitive"
+            | "limits"
+            | "week_share"
+            | "account"
+            | "asleep"
+        ] ?? "The Autopilot waits for you"
+      );
     case "storage_high":
       return `The storage is almost full: ${gigabytes(data.bytes ?? 0)} GB used`;
   }
