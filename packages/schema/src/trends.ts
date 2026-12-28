@@ -2,6 +2,13 @@ import { z } from "zod";
 import { TopicSource } from "./channel.js";
 import { AgentId, Id, Language } from "./common.js";
 import { StepFailure } from "./steps.js";
+import {
+  MarkAnswer,
+  MarkedText,
+  MarkRequest,
+  TextAnswers,
+  TopicMark,
+} from "./topic-mark.js";
 
 // Trend discovery (PRD FR-TP-2, TRD §7 `trend_scan`): the worker fetches a
 // channel's topic sources, drops what was already used or suggested, and an
@@ -31,6 +38,8 @@ export const TrendScanInput = z.strictObject({
   agentOrder: z.array(AgentId).min(1),
   /** The day the list is for (YYYY-MM-DD). */
   date: z.iso.date(),
+  /** What to mark (#399); absent from a Studio before that. */
+  check: MarkRequest.optional(),
 });
 export type TrendScanInput = z.infer<typeof TrendScanInput>;
 
@@ -53,6 +62,11 @@ export const TrendTopic = TrendCandidate.omit({ summary: true }).extend({
   /** The video's idea, in the channel's language. */
   angle: z.string().min(1).max(300),
   keys: z.array(z.string().min(1)).min(1),
+  /** Only when the Studio asked. One that cannot be read counts as none. */
+  mark: z.preprocess(
+    (v) => (TopicMark.safeParse(v).success ? v : undefined),
+    TopicMark.optional(),
+  ),
 });
 export type TrendTopic = z.infer<typeof TrendTopic>;
 
@@ -76,6 +90,8 @@ export const TrendScanOutput = z.strictObject({
     ),
   candidates: z.number().int().min(0),
   sources: z.array(TrendSourceReport),
+  /** Of the texts the Studio asked about, those that got an answer. */
+  marks: z.array(MarkedText).optional(),
 });
 export type TrendScanOutput = z.infer<typeof TrendScanOutput>;
 
@@ -144,6 +160,7 @@ export function trendPicksFor(count: number) {
           score: z.number().int().min(0).max(100),
           why: z.string().min(1).max(300),
           angle: z.string().min(1).max(300),
+          mark: MarkAnswer,
         }),
       )
       .max(MAX_TREND_TOPICS)
@@ -151,6 +168,7 @@ export function trendPicksFor(count: number) {
         (ps) => new Set(ps.map((p) => p.candidate)).size === ps.length,
         "each candidate may be picked once",
       ),
+    texts: TextAnswers,
   });
 }
 export type TrendPicks = z.infer<ReturnType<typeof trendPicksFor>>;
@@ -184,7 +202,7 @@ export const TrendScanSummary = z.strictObject({
 export type TrendScanSummary = z.infer<typeof TrendScanSummary>;
 
 /** A stored topic, as the Studio lists it. */
-export const ChannelTopic = TrendTopic.omit({ keys: true }).extend({
+export const ChannelTopic = TrendTopic.omit({ keys: true, mark: true }).extend({
   id: Id,
   scanId: Id,
   rank: z.number().int().min(1),

@@ -7,6 +7,7 @@ import {
   type DecisionKind,
   type Platform,
   type YesReason,
+  type StoredMark,
 } from "@media/schema";
 import { sql } from "drizzle-orm";
 import {
@@ -16,6 +17,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -156,4 +158,21 @@ export const autopilotDecision = pgTable(
     index("autopilot_decision_video_idx").on(t.videoId, t.id),
     index("autopilot_decision_topic_idx").on(t.topicId),
   ],
+);
+
+/**
+ * What a search said of a text that is no found topic of its own (#399): an own
+ * idea, or a video made by hand. By its words, so a changed text is a new one.
+ */
+export const autopilotMark = pgTable(
+  "autopilot_mark",
+  {
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    /** Read with `readMark`. */
+    mark: jsonb("mark").$type<StoredMark>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.text] })],
 );

@@ -1,6 +1,6 @@
 {
-  "id": "cbe9bacb-1fd4-4abd-a5aa-dcb983b978d2",
-  "prevId": "7e262dd3-0d07-4382-b315-143375f4f8c5",
+  "id": "83f245a7-ce88-4508-9e55-cae3cba88275",
+  "prevId": "15d52ba1-95a0-42de-a418-aeb7d9c7c080",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2730,6 +2730,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "mark": {
+          "name": "mark",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "topic_status",
@@ -3816,6 +3822,59 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.autopilot_mark": {
+      "name": "autopilot_mark",
+      "schema": "",
+      "columns": {
+        "channel_id": {
+          "name": "channel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mark": {
+          "name": "mark",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "autopilot_mark_channel_id_channel_id_fk": {
+          "name": "autopilot_mark_channel_id_channel_id_fk",
+          "tableFrom": "autopilot_mark",
+          "tableTo": "channel",
+          "columnsFrom": [
+            "channel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "autopilot_mark_channel_id_text_pk": {
+          "name": "autopilot_mark_channel_id_text_pk",
+          "columns": [
+            "channel_id",
+            "text"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
