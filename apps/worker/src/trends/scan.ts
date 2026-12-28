@@ -1,9 +1,11 @@
 import {
+  markOf,
   TrendScanInput,
   topicKeys,
   trendPicksFor,
   type ClaimedJob,
   type CompleteRequest,
+  type MarkedText,
   type TopicSource,
   type TrendCandidate,
   type TrendScanOutput,
@@ -99,6 +101,8 @@ export function trendScanHandler(runners: Runners, deps: TrendDeps) {
     if (candidates.length === 0)
       return { output: result([], 0, reports), assetIds: [] };
 
+    const texts = input.check?.texts ?? [];
+    const never = input.check?.never ?? [];
     const { output } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "trend_scan",
       prompt: withLastFailure(trendPrompt(input, candidates), job),
@@ -119,10 +123,31 @@ export function trendScanHandler(runners: Runners, deps: TrendDeps) {
           why: pick.why,
           angle: pick.angle,
           keys: keysOf(c),
+          // A Studio that did not ask would refuse the answer.
+          ...(input.check && {
+            mark: markOf(
+              pick.mark,
+              [c.title, c.summary, pick.why, pick.angle].join("\n"),
+              never,
+            ),
+          }),
         };
       })
       .sort((a, b) => b.score - a.score);
-    return { output: result(topics, candidates.length, reports), assetIds: [] };
+    // Two answers about one text: neither is to be trusted.
+    const marks = texts.flatMap((text, index): MarkedText[] => {
+      const [its, again] = output.texts.filter((t) => t.text === index);
+      return its && !again
+        ? [{ text, mark: markOf(its.mark, text, never) }]
+        : [];
+    });
+    return {
+      output: {
+        ...result(topics, candidates.length, reports),
+        ...(input.check && { marks }),
+      },
+      assetIds: [],
+    };
   };
 }
 
