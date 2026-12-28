@@ -120,6 +120,7 @@ function covering(
             check: "sound",
             atMs: found.atMs,
             what: "A sound effect is as loud as the voice, and may cover it.",
+            redo: "preview",
           },
         ]
       : [];

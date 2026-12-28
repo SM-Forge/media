@@ -141,6 +141,7 @@ export class Worker {
       keepsSounds: true,
       takesRedraw: true,
       takesCover: true,
+      measures: true,
       ...(this.handlers.pictures && { drawsAhead: true }),
       ...(this.handlers.drawing && { drawsApart: true }),
       ...(this.handlers.thumbnail && { makesThumbnails: true }),

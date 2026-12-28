@@ -161,6 +161,8 @@ export const POST_PROBLEMS = [
   "unsure",
   /** The film is not stored any more. */
   "no_film",
+  /** The film is broken (V14-7): it goes out in no mode. */
+  "broken_film",
 ] as const;
 export type PostProblem = (typeof POST_PROBLEMS)[number];
 
@@ -190,6 +192,8 @@ export const Obstacle = z.discriminatedUnion("type", [
     seconds: z.number(),
     max: z.number(),
   }),
+  /** Its film is broken: nothing helps but to make the final again (V14-7). */
+  z.strictObject({ type: z.literal("broken_film") }),
   z.strictObject({ type: z.literal("no_text") }),
   z.strictObject({
     type: z.literal("too_long"),
@@ -210,11 +214,13 @@ export function obstacles(
   {
     account,
     durationMs,
+    broken = false,
     texts,
   }: {
     account: AccountState | "ending" | "off" | undefined;
     /** Null: not known yet. */
     durationMs: number | null;
+    broken?: boolean | undefined;
     /** All the texts of the pack, or only those of this platform. */
     texts: readonly Pick<PostText, "platform" | "field" | "limit" | "file">[];
   },
@@ -222,6 +228,7 @@ export function obstacles(
   const found: Obstacle[] = [];
   if (account === "off" || account === "sign_in" || account === "refused")
     found.push({ type: "account", state: account });
+  if (broken) found.push({ type: "broken_film" });
   const { maxSeconds: max, refuses } = PLATFORM_CAN[platform];
   if (durationMs !== null && durationMs > max * 1000)
     found.push({ type: "film", seconds: durationMs / 1000, max });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AvatarLook } from "./avatar.js";
 import { BrandKit } from "./channel.js";
 import { Id } from "./common.js";
-import { FilmChecks } from "./film-checks.js";
+import { FilmBreak, FilmChecks } from "./film-checks.js";
 import { StoryboardPlan } from "./plan.js";
 import { ScriptOutput } from "./steps.js";
 import { HeardSound } from "./sounds.js";
@@ -58,6 +58,11 @@ export const FinalInput = z.strictObject({
    * changed, or all when nothing did.
    */
   redraw: z.boolean().optional(),
+  /**
+   * V14-7: the worker measures whether the film is broken, and says which
+   * findings are faults. Set when the job starts; absent before.
+   */
+  measure: z.literal(true).optional(),
 });
 export type FinalInput = z.infer<typeof FinalInput>;
 
@@ -70,6 +75,8 @@ export const FinalOutput = z
     truePeakDb: z.number(),
     /** What a viewer would notice (FR-RD-4); absent in a film from before V12-46. */
     checks: FilmChecks.optional(),
+    /** Whether the file is broken (V14-7): empty when it is whole, absent when it was not measured. */
+    broken: z.array(FilmBreak).max(40).optional(),
   })
   .superRefine((v, ctx) => {
     const s = FINAL_SPEC;

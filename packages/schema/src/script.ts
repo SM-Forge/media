@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { AgentId, Language } from "./common.js";
 import { numbersIn, ResearchBrief, ScriptOutput } from "./steps.js";
-import { numbersOfSums, sumIssues } from "./sums.js";
+import { lettersIn } from "./figures.js";
+import { numbersOfSums, quantitiesIn, sumIssues } from "./sums.js";
 import {
   ENDINGS,
   HOOK_KINDS,
@@ -363,6 +364,37 @@ export function scriptOutputFor(input: ScriptInput) {
 }
 
 /**
+ * V14-7 (FR-AP-3): the numbers a script writes in letters that no fact and no
+ * calculation has. Only asked of an agent, so an older script stays as it is,
+ * and only in English, the one language whose numbers are read here.
+ */
+export function letteredIssues(
+  script: ScriptOutput,
+  input: Pick<ScriptInput, "language" | "brief">,
+): ScriptIssue[] {
+  if (input.language !== "en") return [];
+  const given = [
+    ...input.brief.facts.map((f) => f.claim),
+    ...(script.sums ?? []).map((s) => `${s.number} ${s.assumes ?? ""}`),
+  ];
+  const known = new Set(
+    given.flatMap((text) => [
+      ...quantitiesIn(text),
+      ...numbersIn(text).map(Number),
+      ...lettersIn(text).map((n) => n.value),
+    ]),
+  );
+  return script.sections.flatMap(({ text }, i) =>
+    lettersIn(text)
+      .filter((n) => !known.has(n.value))
+      .map(({ words }) => ({
+        path: ["sections", i, "text"],
+        message: `the number "${words}" is not in any fact of the brief, nor worked out from one`,
+      })),
+  );
+}
+
+/**
  * What the worker asks of the agent: `scriptOutputFor`, nothing the last
  * videos used, and no offer: only the owner knows what they can send
  * (FR-SC-5). When their comment asked for this version, their wish wins, and
@@ -370,6 +402,8 @@ export function scriptOutputFor(input: ScriptInput) {
  */
 export function freshScriptFor(input: ScriptInput) {
   return scriptOutputFor(input).superRefine((script, ctx) => {
+    for (const issue of letteredIssues(script, input))
+      ctx.addIssue({ code: "custom", ...issue });
     if (input.comment !== null) return;
     if (script.ending === "offer")
       ctx.addIssue({

@@ -1,7 +1,7 @@
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
-import type { FilmFinding } from "@media/schema";
+import type { FilmFinding, FilmRedo } from "@media/schema";
 import { runTool } from "../audio/tools.js";
 
 // V12-46: a picture that is dead, empty or has a hole. Measured small, frame
@@ -136,6 +136,7 @@ export class PictureWatch {
         this.say(
           this.frame - 1,
           "A part of the picture is missing for a moment.",
+          "final",
         );
       this.holeAt = this.frame;
     }
@@ -163,12 +164,17 @@ export class PictureWatch {
     if (this.emptyFrom === null) return;
     const ms = msAt(this.frame - this.emptyFrom);
     if (ms >= EMPTY_MS)
-      this.say(this.emptyFrom, `The picture is empty for ${inSeconds(ms)}.`);
+      this.say(this.emptyFrom, `The picture is empty for ${inSeconds(ms)}.`, "final");
     this.emptyFrom = null;
   }
 
-  private say(frame: number, what: string): void {
-    this.found.push({ check: "picture", atMs: msAt(frame), what });
+  private say(frame: number, what: string, redo?: FilmRedo): void {
+    this.found.push({
+      check: "picture",
+      atMs: msAt(frame),
+      what,
+      ...(redo && { redo }),
+    });
   }
 }
 

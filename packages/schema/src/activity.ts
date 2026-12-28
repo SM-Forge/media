@@ -98,6 +98,8 @@ export const WorkerInfo = z.object({
   makesThumbnails: z.literal(true).optional().catch(undefined),
   /** It takes `cover` in a publish pack's input (V12-99). */
   takesCover: z.literal(true).optional().catch(undefined),
+  /** It measures whether a film is broken, and takes `weighs` in a research's input (V14-7). */
+  measures: z.literal(true).optional().catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
 

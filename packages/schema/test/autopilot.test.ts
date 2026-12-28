@@ -291,9 +291,20 @@ describe("the log in plain words", () => {
       { title, repaired: false },
       { title, repaired: true },
     ],
-    video_repaired: [{ title, step: "voice" }],
-    video_left_out: [{ title, step: "preview" }],
-    video_asked: [{ title, step: "final" }],
+    video_repaired: [
+      { title, steps: ["voice", "preview"], fault: "A word is missing." },
+    ],
+    video_left_out: [
+      { title, steps: ["preview"], fault: "A sound is too loud." },
+    ],
+    video_asked: [
+      { title, steps: ["final"], fault: "It is black.", repaired: false },
+      { title, steps: ["final"], fault: "It is black.", repaired: true },
+    ],
+    sources_asked: [
+      { title, why: "contradict" },
+      { title, why: "unclear" },
+    ],
     film_blocked: [{ title, faults: ["silent", "cut_off"] }],
     approved: [{ title }],
     declined: [{ title }],

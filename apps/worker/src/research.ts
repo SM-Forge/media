@@ -34,7 +34,7 @@ export function researchHandler(runners: Runners, visuals?: VisualTools) {
       cwd: ctx.workdir,
       web: true,
       ...(repo ? { readOnlyPaths: [repo] } : {}),
-      outputSchema: researchBriefFor(input.topic),
+      outputSchema: researchBriefFor(input.topic, input.weighs),
       timeoutMs: RESEARCH_TIMEOUT_MS,
     });
     const { visualIdeas, ...brief } = output;

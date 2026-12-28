@@ -1,20 +1,20 @@
 import { z } from "zod";
 import { STEP_LABELS, StepKind } from "../../common.js";
+import { BrokenFilm, FILM_BREAKS } from "../../film-checks.js";
 import { Count, kind, Title } from "./kind.js";
 
 // Making a video, and the checks that act (#402).
 
-const BROKEN = {
-  black: "The picture is black.",
-  silent: "There is no sound.",
-  cut_off: "It stops too early.",
-  length: "It has the wrong length.",
-  size: "It has the wrong size.",
-  missing_scene: "A scene is missing.",
-} as const;
-export const BrokenFilm = z.enum(Object.keys(BROKEN) as [keyof typeof BROKEN]);
-
-const OfStep = z.strictObject({ title: Title, step: StepKind });
+/** What the check found, first things first; a check with more to say has one cause. */
+const Fault = z.string().transform((t) => t.slice(0, 300));
+const ofSteps = {
+  title: Title,
+  /** Made again, or to be made again. */
+  steps: z.array(StepKind).min(1),
+  fault: Fault,
+};
+const named = (steps: readonly StepKind[]) =>
+  `${steps.length === 1 ? "The step" : "The steps"}: ${steps.map((s) => STEP_LABELS[s]).join(", ")}.`;
 
 export const filmDecisions = {
   video_started: kind(
@@ -35,24 +35,49 @@ export const filmDecisions = {
         : "The check found nothing.",
     }),
   ),
-  video_repaired: kind("made", OfStep, ({ title, step }) => ({
-    text: `Repairs “${title}”`,
-    why: `The check found a fault. This step is made again, once: ${STEP_LABELS[step]}.`,
-  })),
-  video_left_out: kind("guard", OfStep, ({ title, step }) => ({
-    text: `Left out “${title}”`,
-    why: `The check still found a fault after one repair. The step: ${STEP_LABELS[step]}.`,
-  })),
-  video_asked: kind("guard", OfStep, ({ title, step }) => ({
-    text: `Did not decide alone about “${title}”`,
-    why: `The check found a fault, and it waits for your answer. The step: ${STEP_LABELS[step]}.`,
-  })),
+  video_repaired: kind(
+    "made",
+    z.strictObject(ofSteps),
+    ({ title, steps, fault }) => ({
+      text: `Repairs “${title}”`,
+      why: `The check found: ${fault} It is repaired once. ${named(steps)}`,
+    }),
+  ),
+  video_left_out: kind(
+    "guard",
+    z.strictObject(ofSteps),
+    ({ title, steps, fault }) => ({
+      text: `Left out “${title}”`,
+      why: `After one repair the check still found: ${fault} ${named(steps)}`,
+    }),
+  ),
+  video_asked: kind(
+    "guard",
+    z.strictObject({ ...ofSteps, repaired: z.boolean() }),
+    ({ title, steps, fault, repaired }) => ({
+      text: `Did not decide alone about “${title}”`,
+      why: `${repaired ? "After one repair the check still found" : "The check found"}: ${fault} It waits for your answer. ${named(steps)}`,
+    }),
+  ),
+  /** The research is done, and nothing is written yet. */
+  sources_asked: kind(
+    "guard",
+    z.strictObject({ title: Title, why: z.enum(["contradict", "unclear"]) }),
+    ({ title, why }) => ({
+      text: `Did not decide alone about “${title}”`,
+      why: `${
+        why === "contradict"
+          ? "Its sources contradict each other on the main point."
+          : "It is not clear whether its sources agree on the main point."
+      } Nothing is written before you decide.`,
+    }),
+  ),
   film_blocked: kind(
     "guard",
     z.strictObject({ title: Title, faults: z.array(BrokenFilm).min(1) }),
     ({ title, faults }) => ({
       text: `Did not post “${title}”: the film is broken`,
-      why: faults.map((f) => BROKEN[f]).join(" "),
+      why: faults.map((f) => FILM_BREAKS[f]).join(" "),
     }),
   ),
 };
