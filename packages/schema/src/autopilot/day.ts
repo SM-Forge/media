@@ -44,6 +44,8 @@ export const AutopilotNote = z.strictObject({
   videoId: Id.nullable(),
   /** The posting hour it is about. */
   hour: Hour.nullable(),
+  /** Of the AIs' limits: when the window that is used up begins anew. */
+  until: Hour.optional(),
   bad: z.boolean(),
   /** What happened; then what it means and what the owner can do. */
   title: z.string(),
@@ -99,7 +101,7 @@ export const ComingHour = z.strictObject({
 export type ComingHour = z.infer<typeof ComingHour>;
 
 const Percent = z.number().min(0).max(100);
-/** `GET /api/autopilot/day`. It writes nothing, and asks no AI. */
+/** `GET /api/autopilot/day`. It asks no AI, and writes only what it promises. */
 export const AutopilotDay = z.strictObject({
   asks: z.array(AutopilotAsk),
   steps: z.array(AutopilotStep),
@@ -129,6 +131,8 @@ export const AutopilotCount = z.strictObject({
   stopped: z.strictObject({
     /** The Stop for everything. */
     all: z.boolean(),
+    /** Since when that is; null: it is not. */
+    at: z.string().nullable(),
     /** Posting: with the Stop for everything, or alone. */
     posting: z.boolean(),
   }),
@@ -136,7 +140,12 @@ export const AutopilotCount = z.strictObject({
 export type AutopilotCount = z.infer<typeof AutopilotCount>;
 
 /** `PUT /api/autopilot/notes/seen`. */
-export const NoteSeen = z.strictObject({ key: z.string().min(1).max(200) });
+export const NoteSeen = z.strictObject({
+  key: z.string().min(1).max(200),
+  /** That of the note the owner saw. */
+  until: Hour.optional(),
+});
+export type NoteSeen = z.infer<typeof NoteSeen>;
 /** `PUT /api/channels/:id/autopilot/hour`: left empty by the owner, or filled again. */
 export const HourLeft = z.strictObject({ hour: Hour, empty: z.boolean() });
 export type HourLeft = z.infer<typeof HourLeft>;

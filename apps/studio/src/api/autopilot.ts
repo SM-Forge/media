@@ -110,27 +110,34 @@ export function registerAutopilotRoutes(
   app.get("/api/autopilot/day", () => daily().page());
   app.get("/api/autopilot/count", () => daily().count());
   app.put("/api/autopilot/notes/seen", async (request) => {
-    const { key } = parse(NoteSeen, request.body, "invalid note");
+    const its = parse(NoteSeen, request.body, "invalid note");
     const now = Date.now();
-    return noteSeen(db(), key, { now, budget: await storedBudget(db(), now) });
+    return noteSeen(db(), its, { now, budget: await storedBudget(db(), now) });
   });
   const stopped = (body: unknown) =>
-    parse(AutopilotStop, body, "invalid change of the Stop").stopped;
-  app.put("/api/autopilot/stop", (request) =>
-    service().stop(stopped(request.body)),
-  );
+    parse(AutopilotStop, body, "invalid change of the Stop");
+  app.put("/api/autopilot/stop", (request) => {
+    const its = stopped(request.body);
+    return service().stop(its.stopped, its.shown);
+  });
   app.put<{ Params: { id: string } }>(
     "/api/channels/:id/autopilot/stop",
     { preHandler: uuidParam },
-    (request) =>
-      service().stopChannel(request.params.id, stopped(request.body)),
+    (request) => {
+      const its = stopped(request.body);
+      return service().stopChannel(request.params.id, its.stopped, its.shown);
+    },
   );
   app.put<{ Params: { id: string } }>(
     "/api/channels/:id/autopilot/pause",
     { preHandler: uuidParam },
     (request) => {
-      parse(AutopilotPause, request.body, "only a pause can be ended");
-      return service().goOn(request.params.id);
+      const { shown } = parse(
+        AutopilotPause,
+        request.body,
+        "only a pause can be ended",
+      );
+      return service().goOn(request.params.id, shown);
     },
   );
   // The one yes for a finished video (FR-AP-5).

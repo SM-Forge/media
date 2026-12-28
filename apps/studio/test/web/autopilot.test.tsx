@@ -74,7 +74,12 @@ const note = (
   kind: AutopilotNote["kind"],
   over: Partial<AutopilotNote> = {},
 ): AutopilotNote => ({
-  ...{ key: `${nb}/x/${kind}`, kind, channelId: nb, videoId: null },
+  ...{
+    key: `${nb}/${Date.parse(soon)}/${kind}`,
+    kind,
+    channelId: nb,
+    videoId: null,
+  },
   ...{ hour: null, bad: false, title: `Title of ${kind}` },
   ...{ text: `Text of ${kind}`, topics: [], failures: [], ...over },
 });
@@ -111,7 +116,10 @@ function stub(): StudioApi {
     autopilotCount: async () => ({
       ...{ asks: structuredClone(day.asks), steps: day.steps.length },
       ...{ notes: day.notes.length, planned: 0 },
-      stopped: { all: !!overview.stop.at, posting: !!overview.stop.at },
+      stopped: {
+        ...{ all: !!overview.stop.at, at: overview.stop.at },
+        posting: !!overview.stop.at,
+      },
     }),
     autopilot: async () => now(),
     waitingForYes: async () => waiting,
@@ -124,7 +132,7 @@ function stub(): StudioApi {
         ? { decisions: all.slice(2), next: null }
         : { decisions: all.slice(0, 2), next: all.length > 2 ? 7 : null };
     },
-    noteSeen: async (key) => {
+    noteSeen: async ({ key }) => {
       asked.push(["noteSeen", key]);
       day.notes = day.notes.filter((n) => n.key !== key);
     },
@@ -361,12 +369,15 @@ describe("each guardrail says what the owner can do", () => {
     button: string,
     asks: () => unknown[],
   ];
-  const seen = (kind: string) => () => ["noteSeen", `${nb}/x/${kind}`];
+  const seen = (kind: string) => () => [
+    "noteSeen",
+    `${nb}/${Date.parse(soon)}/${kind}`,
+  ];
   const cases: Case[] = [
     [
       () => note("paused", { bad: true }),
       "Let it go on",
-      () => ["endPause", nb],
+      () => ["endPause", nb, soon],
     ],
     [() => note("paused"), "Keep it paused", seen("paused")],
     [() => note("film", { videoId }), "Leave it so", seen("film")],
@@ -434,7 +445,7 @@ describe("each guardrail says what the owner can do", () => {
         (b) => b.textContent === "Let it go on",
       ),
     );
-    await until(() => expect(changes()).toEqual([["endPause", nb]]));
+    await until(() => expect(changes()).toEqual([["endPause", nb, soon]]));
     expect(dialog()).toBeNull();
   });
 
@@ -529,7 +540,9 @@ test("a channel the owner stopped goes on again from its row", async () => {
   overview.channels[0]!.stoppedAt = soon;
   await open();
   await does("Let Night Byte go on");
-  await until(() => expect(changes()).toEqual([["stopChannel", nb, false]]));
+  await until(() =>
+    expect(changes()).toEqual([["stopChannel", nb, false, soon]]),
+  );
 });
 
 describe("the one Stop", () => {
@@ -583,13 +596,59 @@ describe("the one Stop", () => {
     await until(async () => expect(await stopped()).toBe(false));
   });
 
-  test("the posting stopped alone, by an older Studio, goes on with it", async () => {
+  test("the posting stopped alone, by an older Studio: it goes on, or all is stopped", async () => {
     await real.stopPosting(true);
     await render(real, "/autopilot");
     await until(() => expect(text()).toContain("All posting is stopped"));
     await does("Go on");
     await answer("Go on");
     await until(async () => expect((await real.posting()).stopped).toBe(false));
+    await cleanup();
+    await real.stopPosting(true);
+    await render(real, "/voices");
+    await until(() => expect(text()).toContain("All posting is stopped"));
+    await does("Stop everything");
+    await answer("Stop everything");
+    await until(async () => expect(await stopped()).toBe(true));
+    await real.stopAutopilot(false);
+    await real.stopPosting(false);
+    await cleanup();
+    phone();
+    await real.stopPosting(true);
+    await render(real, "/calendar");
+    await until(() =>
+      expect(document.querySelector(".phone-top .go-icon")).toBeTruthy(),
+    );
+    expect(document.querySelector(".phone-top .stop-icon")).toBeTruthy();
+    await real.stopPosting(false);
+  });
+
+  test("an old “Go on?” does not end a Stop that came after it", async () => {
+    // Only the posting is stopped when the question opens.
+    await real.stopPosting(true);
+    await render(real, "/voices");
+    await until(() => expect(text()).toContain("All posting is stopped"));
+    await does("Go on");
+    // Another window.
+    await real.stopAutopilot(true);
+    await answer("Go on");
+    await until(() => expect(text()).toContain("It was stopped again since"));
+    expect(await stopped()).toBe(true);
+    expect((await real.posting()).stopped).toBe(true);
+    await cleanup();
+    await real.stopAutopilot(false);
+    await real.stopPosting(false);
+    // The same with a Stop that ended and came again.
+    await real.stopAutopilot(true);
+    await render(real, "/voices");
+    await until(() => expect(text()).toContain("Everything is stopped"));
+    await does("Go on");
+    await real.stopAutopilot(false);
+    await real.stopAutopilot(true);
+    await answer("Go on");
+    await until(() => expect(text()).toContain("It was stopped again since"));
+    expect(await stopped()).toBe(true);
+    await real.stopAutopilot(false);
   });
 
   const lost = async () => {
@@ -648,8 +707,10 @@ describe("the one Stop", () => {
 
   test("“Go on” that leaves the posting stopped says so", async () => {
     await real.stopPosting(true);
-    await pressed({ ...real, stopPosting: lost }, "Go on");
+    await real.stopAutopilot(true);
+    await pressed(real, "Go on");
     await until(() => expect(text()).toContain("all posting is still stopped"));
+    expect(text()).toContain("Press “Go on” again");
     await real.stopPosting(false);
   });
 

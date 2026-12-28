@@ -330,7 +330,7 @@ export class Planner {
     const now = this.clock();
     await this.attempt("pass", null, () => this.pass(now));
     await this.attempt("message", null, () =>
-      tellNotices(this.o.db, this.o.tell, now),
+      tellNotices(this.o.db, this.o.tell, this.clock()),
     );
   }
 

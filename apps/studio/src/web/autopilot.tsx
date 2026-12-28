@@ -139,11 +139,11 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
   const navigate = useNavigate();
   const { answer, pending } = useAnswer();
   const [sheet, setSheet] = useState<"found" | "give" | "fails" | null>(null);
-  const { kind, key, channelId, videoId, hour, topics } = its;
+  const { kind, key, until, channelId, videoId, hour, topics } = its;
   const close = () => setSheet(null);
   const seen = (said: string, detail?: string) =>
     answer({
-      run: (api) => api.noteSeen(key),
+      run: (api) => api.noteSeen({ key, ...(until && { until }) }),
       said,
       ...(detail && { detail }),
     });
@@ -160,7 +160,12 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
   const keepPaused = () => seen("It stays paused");
   const goOn = () =>
     answer({
-      run: (api) => api.endPause(channelId!),
+      // Its key names the pause this note is about.
+      run: (api) =>
+        api.endPause(
+          channelId!,
+          new Date(Number(key.split("/")[1])).toISOString(),
+        ),
       said: "It goes on",
       detail: "After three more failures in a row it pauses again",
     });
@@ -703,8 +708,8 @@ function ChannelRow({
             answer({
               run: (api) =>
                 its!.stoppedAt
-                  ? api.stopChannel(channel.id, false)
-                  : api.endPause(channel.id),
+                  ? api.stopChannel(channel.id, false, its!.stoppedAt)
+                  : api.endPause(channel.id, its!.pausedAt!),
               said: `${channel.name} goes on`,
             })
           }

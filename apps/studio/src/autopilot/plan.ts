@@ -45,6 +45,8 @@ export interface ChannelFacts {
     number,
     { title: string; topicId: string | null; seeFirst?: true | undefined }
   >;
+  /** Asked about as sensitive: "you see it before it goes out" was said of it. */
+  promised: { hour: number; title: string; topicId: string | null }[];
   /** Those of the last two weeks, and those for hours ahead. */
   starts: { at: number; hour: number | null; kept: boolean }[];
   /** When it last began a video, ever. */
@@ -199,17 +201,26 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     }
     const options = choice ? bestThree(choice) : [];
     const pick = c.chosen.get(hour);
-    const its = choice?.ranked.find(
+    const selected = choice?.ranked.find(
       (t) => t.title === pick?.title && t.topicId === pick.topicId,
     );
-    // A promise is kept, also when a second look finds the topic harmless.
-    const selected = its && {
-      ...its,
-      needsYes: its.needsYes ?? (pick?.seeFirst ? PROMISED : null),
-    };
-    const topic = selected ?? options[0];
+    const best = selected ?? options[0];
     const ask =
-      !!topic && !selected && (s.topic === "me" || !!topic.needsYes || !!pick);
+      !!best && !selected && (s.topic === "me" || !!best.needsYes || !!pick);
+    // A promise is kept, answered or not, also when nothing speaks against the
+    // topic any more: then it is made, and waits for a yes.
+    const promised =
+      !!(selected && pick?.seeFirst) ||
+      c.promised.some(
+        (p) =>
+          p.hour === hour &&
+          p.title === best?.title &&
+          p.topicId === best.topicId,
+      );
+    const topic = best && {
+      ...best,
+      needsYes: best.needsYes ?? (promised ? PROMISED : null),
+    };
     const spent = started >= s.maxPerWeek;
     const limits = due ? ai.now : ai.later;
     const deadline = hour - WORK;

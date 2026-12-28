@@ -1,4 +1,4 @@
-import type { AutopilotCount, AutopilotDay } from "@media/schema";
+import type { AutopilotAsk, AutopilotCount, AutopilotDay } from "@media/schema";
 import { inArray, sql } from "drizzle-orm";
 import type { Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
@@ -21,7 +21,9 @@ import {
   video,
 } from "../db/schema.js";
 import { PLANNED_STATES } from "../posting/planning.js";
-import { autopilotDay } from "./day.js";
+import { autopilotDay, SOON } from "./day.js";
+import { WORK } from "./plan.js";
+import { promise } from "./promise.js";
 
 // The daily view reads the plan of a whole week and every video there is, and an
 // open window asks again and again. So it is read once for all windows, and read
@@ -36,7 +38,22 @@ const COUNT_MS = 5 * 60_000;
 interface Known {
   print: string;
   at: number;
+  /** When the time alone changes it: an hour or a last moment to answer has come. */
+  ends: number;
   day: Promise<AutopilotDay>;
+}
+
+/** The next moment at which the time alone changes what it says. */
+function endOf({ asks, coming, notes }: AutopilotDay, now: number): number {
+  const hours = coming.map((c) => Date.parse(c.hour));
+  return Math.min(
+    ...[
+      // Until that moment an answer still counts.
+      ...asks.map((a) => Date.parse(a.until) + 1),
+      ...hours.flatMap((h) => [h, h - WORK + 1, h - SOON + 1]),
+      ...notes.flatMap((n) => (n.until ? Date.parse(n.until) : [])),
+    ].filter((t) => t > now),
+  );
 }
 
 /** One for a Studio. */
@@ -64,20 +81,32 @@ export class DayView {
 
   private async read(maxAge: number) {
     const now = this.now();
-    const { print, all, posting, planned } = await this.look();
+    const { print, at, posting, planned } = await this.look();
     const { known } = this;
     const good =
-      known?.print === print && now >= known.at && now - known.at < maxAge;
+      known?.print === print &&
+      now >= known.at &&
+      now - known.at < maxAge &&
+      now < known.ends;
     const its = good ? known : this.anew(print, now);
-    return { day: await its.day, stopped: { all, posting }, planned };
+    return {
+      day: await its.day,
+      stopped: { all: at !== null, at, posting },
+      planned,
+    };
   }
 
   private anew(print: string, now: number): Known {
     const its: Known = {
-      ...{ print, at: now },
-      day: this.budget(now).then((budget) =>
-        autopilotDay(this.db, { now, budget }),
-      ),
+      ...{ print, at: now, ends: Infinity },
+      day: this.budget(now).then(async (budget) => {
+        const day = await autopilotDay(this.db, { now, budget });
+        its.ends = endOf(day, now);
+        const asks: AutopilotAsk[] = [];
+        for (const a of day.asks)
+          if (!a.sensitive || (await promise(this.db, a))) asks.push(a);
+        return { ...day, asks };
+      }),
     };
     this.known = its;
     // Who asks next tries again.
@@ -93,7 +122,7 @@ export class DayView {
       sql`(select md5(string_agg(x::text, '' order by x::text)) from ${t} x)`;
     const { rows } = await this.db.execute<{
       print: string;
-      all: boolean | null;
+      at: Date | string | null;
       posting: boolean | null;
       planned: number;
     }>(sql`select concat_ws('/',
@@ -111,13 +140,13 @@ export class DayView {
       (select concat(count(*), ',', sum(hashtext(concat_ws(',', ${postMessage.id}, ${postMessage.at}, ${postMessage.doneAt})))) from ${postMessage} where ${postMessage.muted} and ${postMessage.kind} = 'ap_note'),
       (select max(${aiUsage.at}) from ${aiUsage})
     ) as print,
-    (select ${settings.stoppedAt} is not null from ${settings}) as "all",
+    (select ${settings.stoppedAt} from ${settings}) as at,
     (select ${settings.postingStopped} from ${settings}) as posting,
     (select count(distinct ${post.videoId})::int from ${post} where ${inArray(post.state, PLANNED_STATES)} and ${post.postedAt} is null) as planned`);
     const [r] = rows;
     return {
       print: r!.print,
-      all: !!r!.all,
+      at: r!.at === null ? null : new Date(r!.at).toISOString(),
       posting: !!r!.posting,
       planned: r!.planned,
     };

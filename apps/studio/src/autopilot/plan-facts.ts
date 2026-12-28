@@ -197,6 +197,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
           "hour_empty",
           "hour_opened",
           "topic_chosen",
+          "topic_asked",
           "hour_missed",
         ]),
       ),
@@ -224,11 +225,18 @@ export async function readChannels(db: Db | Tx, which: Which) {
     const posting = { ...(p ?? DEFAULT_POSTING), ...its?.posting };
     const own = of(starts, id);
     const chosen: ChannelFacts["chosen"] = new Map();
+    const promised: ChannelFacts["promised"] = [];
     const decided = new Set<number>();
     for (const d of of(decisions, id)) {
       if (d.kind === "topic_chosen")
         chosen.set(+d.hour!, {
           ...(d.details as { title: string; seeFirst?: true }),
+          topicId: d.topicId,
+        });
+      else if (d.kind === "topic_asked")
+        promised.push({
+          hour: +d.hour!,
+          title: (d.details as { title: string }).title,
           topicId: d.topicId,
         });
       else if (d.kind === "hour_opened") decided.delete(+d.hour!);
@@ -256,6 +264,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
       hours: [],
       taken,
       chosen,
+      promised,
       order: c.agentOrder,
       yeses: all?.yeses ?? 0,
       last: all?.last?.getTime() ?? 0,
