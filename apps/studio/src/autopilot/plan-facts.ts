@@ -5,7 +5,7 @@ import {
   type AutopilotChange,
   type PostingHours,
 } from "@media/schema";
-import { and, eq, gte, isNull, inArray, or, gt } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, max, or, sql } from "drizzle-orm";
 import type { Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
@@ -15,36 +15,63 @@ import {
   autopilotStart,
   channel,
   channelPosting,
-  settings,
   post,
+  settings,
   video,
 } from "../db/schema.js";
+import { dayIn } from "../domain/autopilot.js";
 import { hoursBetween, instantOf, wallClock } from "../domain/posting.js";
 import { NotFoundError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
-import { freeHours } from "../posting/planning.js";
-import { leftEmpty } from "./one-yes.js";
 import { DAY, type ChannelFacts, type Capacity } from "./plan.js";
 import { stateOf, autopilotForAll } from "./settings.js";
-import { startedToday } from "./start.js";
+import { ownerZone } from "./start.js";
 import { topicFacts } from "./topics.js";
 
+const HOUR = 3600000;
+/** Longer than any week that still counts, on any clock. */
+const RECENT = 15 * DAY;
+
+type Start = Pick<
+  typeof autopilotStart.$inferSelect,
+  "channelId" | "startedAt" | "hour" | "videoId" | "noAt" | "ended"
+>;
+
+/** Those begun of late and those for an hour ahead, of all channels. */
+const startsSince = (db: Db | Tx, since: Date): Promise<Start[]> =>
+  db
+    .select({
+      channelId: autopilotStart.channelId,
+      startedAt: autopilotStart.startedAt,
+      hour: autopilotStart.hour,
+      videoId: autopilotStart.videoId,
+      noAt: autopilotStart.noAt,
+      ended: autopilotStart.ended,
+    })
+    .from(autopilotStart)
+    .where(
+      or(gte(autopilotStart.startedAt, since), gte(autopilotStart.hour, since)),
+    );
+
+/** Of the owner's day, over all channels, and what the AIs have not reported yet. */
 export async function capacity(
   db: Db | Tx,
   budget: Budget,
   now: number,
+  known?: readonly Start[],
 ): Promise<Capacity> {
   const { dailyMax, weekShare } = await autopilotForAll(db);
-  const { started } = await startedToday(db, new Date(now));
-  const recent = await db
-    .select({ at: autopilotStart.startedAt })
-    .from(autopilotStart)
-    .where(gte(autopilotStart.startedAt, new Date(now - DAY)));
+  const zone = await ownerZone(db);
+  const day = dayIn(zone, new Date(now));
+  const near = (known ?? (await startsSince(db, new Date(now - 2 * DAY))))
+    .map((s) => s.startedAt)
+    .filter((at) => Math.abs(+at - now) < 2 * DAY);
   return {
     budget: { ...budget, weekShare },
     now,
-    remaining: dailyMax - started,
-    recent: recent.map((r) => +r.at),
+    zone,
+    remaining: dailyMax - near.filter((at) => dayIn(zone, at) === day).length,
+    recent: near.map(Number).filter((at) => at >= now - DAY),
   };
 }
 
@@ -53,56 +80,109 @@ export interface Draft {
   posting?: PostingHours | undefined;
 }
 
-export async function factsOf(
-  db: Db | Tx,
-  id: string,
-  now: number,
-  draft?: Draft,
-) {
-  const [row] = await db
-    .select({ c: channel, a: autopilotChannel, p: channelPosting })
+/** So far ahead can an hour be whose video has to begin now. */
+function reach(c: Pick<ChannelFacts, "settings" | "posting" | "whole">) {
+  const { make, reserve } = c.settings;
+  if (c.whole || make === "now" || reserve > 0) return 7 * DAY;
+  // From 20:00 the evening before; or the message, moved out of the night, and the work before it.
+  return Math.min(7 * DAY, Math.max(30, c.posting.noticeHours + 14) * HOUR);
+}
+
+const inUse = and(
+  eq(channel.sample, false),
+  isNull(channel.archivedAt),
+  isNull(channel.deletingAt),
+);
+
+export interface Read {
+  /** Its topics are not read yet. */
+  facts: ChannelFacts;
+  plannedThrough: Date | null;
+  pending: Record<string, string>;
+  /** Something is over since the last look, or it was never looked at. */
+  over: boolean;
+}
+
+interface Which {
+  now: number;
+  /** Besides every channel that is switched on: this one, as if on, with its draft. */
+  draft?: { id: string; draft: Draft };
+  /** Only this one. */
+  only?: string;
+  /** Its stored facts cannot be read; the others go on. */
+  problem?: (channelId: string, e: unknown) => void;
+}
+
+/**
+ * What the plan is made from, of all channels together: the number of queries
+ * does not grow with the channels, nor with their history.
+ */
+export async function readChannels(db: Db | Tx, which: Which) {
+  const { now, draft, only } = which;
+  const wanted = only ?? draft?.id;
+  const rows = await db
+    .select({
+      c: channel,
+      a: autopilotChannel,
+      p: channelPosting,
+      stoppedAt: settings.stoppedAt,
+    })
     .from(channel)
     .leftJoin(autopilotChannel, eq(channel.id, autopilotChannel.channelId))
     .leftJoin(channelPosting, eq(channel.id, channelPosting.channelId))
+    .leftJoin(settings, eq(settings.id, 1))
     .where(
       and(
-        eq(channel.id, id),
-        eq(channel.sample, false),
-        isNull(channel.archivedAt),
-        isNull(channel.deletingAt),
+        inUse,
+        or(
+          only ? undefined : eq(autopilotChannel.on, true),
+          wanted ? eq(channel.id, wanted) : undefined,
+        ),
       ),
     );
-  if (!row) throw new NotFoundError("Channel not found");
-  const { c, a, p } = row;
-  const state = changeAutopilot(stateOf(a ?? undefined), draft?.change ?? {});
-  const rules = autopilotSettings(state);
-  const posting = { ...(p ?? DEFAULT_POSTING), ...draft?.posting };
-  const from = draft ? now : (a?.plannedThrough?.getTime() ?? now);
-  const to = instantOf(
-    posting.timeZone,
-    wallClock(posting.timeZone, now) + 7 * DAY,
+  if (wanted && !rows.some((r) => r.c.id === wanted))
+    throw new NotFoundError("Channel not found");
+  const ids = rows.map((r) => r.c.id);
+  const of = <T extends { channelId: string | null }>(all: T[], id: string) =>
+    all.filter((x) => x.channelId === id);
+  const since = new Date(
+    Math.min(
+      now - RECENT,
+      ...rows.map((r) => r.a?.plannedThrough?.getTime() ?? now),
+    ),
   );
-  const hours = hoursBetween(posting, from, to);
-  const free = new Set(
-    (await freeHours(db, id, posting, from, to)).map(Number),
-  );
-  const taken = new Set([
-    ...(await leftEmpty(db, id)),
-    ...hours.filter((h) => !free.has(h)),
-  ]);
-  for (const h of await leftByOwner(db, id, from)) taken.add(h);
-  const starts = await db
-    .select()
+  const starts = await startsSince(db, since);
+  if (!ids.length) return { reads: [], starts };
+  const ever = await db
+    .select({
+      channelId: autopilotStart.channelId,
+      last: max(autopilotStart.startedAt),
+      yeses: sql<number>`count(${autopilotStart.yesAt})`.mapWith(Number),
+    })
     .from(autopilotStart)
-    .where(eq(autopilotStart.channelId, id));
-  for (const v of starts) if (v.hour) taken.add(+v.hour);
+    .where(inArray(autopilotStart.channelId, ids))
+    .groupBy(autopilotStart.channelId);
+  // Any post at an hour, even a stopped one, belongs to the owner.
+  const posts = await db
+    .selectDistinct({ channelId: video.channelId, at: post.plannedAt })
+    .from(post)
+    .innerJoin(video, eq(video.id, post.videoId))
+    .where(
+      and(inArray(video.channelId, ids), gte(post.plannedAt, new Date(now))),
+    );
   const decisions = await db
-    .select()
+    .select({
+      channelId: autopilotDecision.channelId,
+      hour: autopilotDecision.hour,
+      kind: autopilotDecision.kind,
+      topicId: autopilotDecision.topicId,
+      details: autopilotDecision.details,
+    })
     .from(autopilotDecision)
     .where(
       and(
-        eq(autopilotDecision.channelId, id),
-        gte(autopilotDecision.hour, new Date(from)),
+        inArray(autopilotDecision.channelId, ids),
+        gte(autopilotDecision.hour, new Date(now)),
         inArray(autopilotDecision.kind, [
           "hour_filled",
           "hour_empty",
@@ -112,70 +192,126 @@ export async function factsOf(
       ),
     )
     .orderBy(autopilotDecision.id);
-  const chosen: ChannelFacts["chosen"] = new Map();
-  for (const d of decisions) {
-    if (d.kind === "topic_chosen")
-      chosen.set(+d.hour!, {
-        title: (d.details as { title: string }).title,
-        topicId: d.topicId,
-      });
-    else taken.add(+d.hour!);
-  }
-  const [global] = await db.select({ at: settings.stoppedAt }).from(settings);
-  const connected =
-    (await db.$count(
-      account,
-      and(
-        eq(account.channelId, id),
-        eq(account.state, "connected"),
-        isNull(account.closingAt),
-        or(isNull(account.endsAt), gt(account.endsAt, new Date(now))),
-        inArray(
-          account.platform,
-          c.platforms.filter((p) => p !== "tiktok"),
-        ),
-      ),
-    )) > 0;
-  const topics = await topicFacts(db, id, {
-    now: new Date(now),
-    hour: new Date(now),
-    settings: rules,
-  });
-  const facts: ChannelFacts = {
-    id,
-    on: !!draft || state.on,
-    stopped: !!(global?.at || p?.stoppedAt),
-    paused: !!a?.pausedAt,
-    connected,
-    settings: rules,
-    posting,
-    topics,
-    hours,
-    taken,
-    chosen,
-    order: c.agentOrder,
-    yeses: starts.filter((v) => v.yesAt).length,
-    starts: starts.map((v) => ({
-      at: +v.startedAt,
-      hour: v.hour && +v.hour,
-      kept: !!v.videoId && !v.noAt && v.ended !== "failed",
-    })),
-  };
-  return { facts, a, starts, name: c.name, from };
-}
-
-/** Any post at this hour, even a stopped one, belongs to the owner. */
-export async function leftByOwner(db: Db | Tx, id: string, from: number) {
-  const rows = await db
-    .select({ at: post.plannedAt })
-    .from(post)
-    .innerJoin(video, eq(video.id, post.videoId))
+  const accounts = await db
+    .select({
+      channelId: account.channelId,
+      platform: account.platform,
+      endsAt: account.endsAt,
+    })
+    .from(account)
     .where(
       and(
-        eq(video.channelId, id),
-        gte(post.plannedAt, new Date(from)),
-        eq(post.state, "stopped"),
+        inArray(account.channelId, ids),
+        eq(account.state, "connected"),
+        isNull(account.closingAt),
       ),
     );
-  return new Set(rows.map((r) => +r.at));
+
+  const readOne = ({ c, a, p, stoppedAt }: (typeof rows)[number]): Read => {
+    const { id } = c;
+    const its = draft?.id === id ? draft.draft : undefined;
+    const state = changeAutopilot(stateOf(a ?? undefined), its?.change ?? {});
+    const posting = { ...(p ?? DEFAULT_POSTING), ...its?.posting };
+    const own = of(starts, id);
+    const chosen: ChannelFacts["chosen"] = new Map();
+    const taken = new Set(
+      [...of(posts, id).map((x) => x.at), ...own.map((v) => v.hour)].map(
+        Number,
+      ),
+    );
+    for (const d of of(decisions, id)) {
+      if (d.kind === "topic_chosen")
+        chosen.set(+d.hour!, {
+          title: (d.details as { title: string }).title,
+          topicId: d.topicId,
+        });
+      else taken.add(+d.hour!);
+    }
+    const all = ever.find((e) => e.channelId === id);
+    const facts: ChannelFacts = {
+      id,
+      on: !!its || state.on,
+      stopped: !!(stoppedAt || p?.stoppedAt),
+      paused: !!a?.pausedAt,
+      connected: of(accounts, id).some(
+        (x) =>
+          c.platforms.includes(x.platform) &&
+          (!x.endsAt || +x.endsAt > now),
+      ),
+      settings: autopilotSettings(state),
+      posting,
+      topics: null,
+      whole: id === wanted,
+      hours: [],
+      taken,
+      chosen,
+      order: c.agentOrder,
+      yeses: all?.yeses ?? 0,
+      last: all?.last?.getTime() ?? 0,
+      starts: own.map((v) => ({
+        at: +v.startedAt,
+        hour: v.hour && +v.hour,
+        kept: !!v.videoId && !v.noAt && v.ended !== "failed",
+      })),
+    };
+    const zone = posting.timeZone;
+    facts.hours = hoursBetween(
+      posting,
+      now,
+      facts.whole
+        ? instantOf(zone, wallClock(zone, now) + 7 * DAY)
+        : now + reach(facts),
+    );
+    const from = a?.plannedThrough?.getTime();
+    return {
+      facts,
+      plannedThrough: a?.plannedThrough ?? null,
+      pending: a?.pending ?? {},
+      over:
+        from === undefined ||
+        own.some((v) => v.hour && +v.hour >= from && +v.hour <= now) ||
+        hoursBetween(p ?? DEFAULT_POSTING, from, now + 1).length > 0,
+    };
+  };
+  const reads: Read[] = [];
+  for (const row of rows) {
+    try {
+      reads.push(readOne(row));
+    } catch (e) {
+      if (!which.problem || row.c.id === wanted) throw e;
+      which.problem(row.c.id, e);
+    }
+  }
+  return { reads, starts };
+}
+
+export async function readTopics(
+  db: Db | Tx,
+  facts: ChannelFacts,
+  now: number,
+): Promise<ChannelFacts> {
+  const at = new Date(now);
+  return {
+    ...facts,
+    topics: await topicFacts(db, facts.id, {
+      now: at,
+      hour: at,
+      settings: facts.settings,
+    }),
+  };
+}
+
+/** One channel with its whole week and its topics. */
+export async function factsOf(
+  db: Db | Tx,
+  id: string,
+  now: number,
+  draft?: Draft,
+) {
+  const { reads } = await readChannels(db, {
+    now,
+    only: id,
+    ...(draft && { draft: { id, draft } }),
+  });
+  return { facts: await readTopics(db, reads[0]!.facts, now) };
 }

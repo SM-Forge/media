@@ -5,6 +5,7 @@ import {
 } from "@media/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { holdWaiting } from "../autopilot/standing.js";
+import { settleHours } from "../autopilot/settle.js";
 import type { Db } from "../db/client.js";
 import {
   account,
@@ -169,6 +170,7 @@ export class PostingService {
       await editable(tx, channelId);
       const { stoppedAt } = await lockHours(tx, channelId);
       await holdWaiting(tx, channelId);
+      await settleHours(tx, channelId);
       // Under the Stop of the channel posting stays paused (ADR-M25); a pause
       // asked for now is kept for afterwards.
       if (stoppedAt && "paused" in set && !set.paused)

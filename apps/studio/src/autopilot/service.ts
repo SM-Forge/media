@@ -25,6 +25,7 @@ import { editable } from "../posting/connections.js";
 import { lockHours } from "../posting/planning.js";
 import type { Sending } from "../posting/sending.js";
 import { PostingService } from "../posting/service.js";
+import { settleHours } from "./settle.js";
 import { logDecision } from "./log.js";
 import { countAnew } from "./outcomes.js";
 import {
@@ -236,6 +237,7 @@ export class AutopilotService {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
       await holdWaiting(tx, channelId);
+      await settleHours(tx, channelId);
       const before = await lockAutopilot(tx, channelId);
       const after = changeAutopilot(before, change);
       await tx
@@ -243,7 +245,7 @@ export class AutopilotService {
         .set({
           ...after,
           ...(before.on !== after.on && {
-            plannedThrough: after.on ? new Date() : null,
+            plannedThrough: after.on ? new Date(Date.now()) : null,
             pending: {},
           }),
         })

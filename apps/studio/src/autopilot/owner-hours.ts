@@ -8,6 +8,7 @@ import {
 import { hoursBetween } from "../domain/posting.js";
 import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
+import { settleHours } from "./settle.js";
 
 /** A move or removal can erase the last post at an hour. Remember it under the
  * calendar's lock, even if the owner deletes that video a moment later. */
@@ -32,6 +33,7 @@ export async function leaveHours(
     .from(autopilotChannel)
     .where(eq(autopilotChannel.channelId, channelId));
   if (!row?.on) return;
+  await settleHours(tx, channelId);
   for (const at of hours) {
     if (at < Date.now() || !hoursBetween(v.settings, at, at + 1).length)
       continue;

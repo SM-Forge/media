@@ -282,15 +282,8 @@ async function channelRefuses(
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/**
- * The owner's day and what the Autopilot began in it, on all channels. The day
- * is that of the oldest channel with posting hours, UTC without one: a new
- * channel never moves it, which would open the daily maximum a second time.
- */
-export async function startedToday(
-  db: Db | Tx,
-  now: Date,
-): Promise<{ day: string; timeZone: string; started: number }> {
+/** The clock of the owner's day: that of the oldest channel with posting hours. */
+export async function ownerZone(db: Db | Tx): Promise<string> {
   const [oldest] = await db
     .select({ zone: channelPosting.timeZone })
     .from(channelPosting)
@@ -304,7 +297,19 @@ export async function startedToday(
     )
     .orderBy(asc(channel.createdAt), asc(channel.id))
     .limit(1);
-  const timeZone = oldest?.zone ?? "UTC";
+  return oldest?.zone ?? "UTC";
+}
+
+/**
+ * The owner's day and what the Autopilot began in it, on all channels. The day
+ * is that of the oldest channel with posting hours, UTC without one: a new
+ * channel never moves it, which would open the daily maximum a second time.
+ */
+export async function startedToday(
+  db: Db | Tx,
+  now: Date,
+): Promise<{ day: string; timeZone: string; started: number }> {
+  const timeZone = await ownerZone(db);
   const day = dayIn(timeZone, now);
   // No day is longer than 25 hours; the calendar there decides about the rest.
   const near = await db

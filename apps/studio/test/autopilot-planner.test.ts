@@ -37,6 +37,7 @@ let videos: VideoService;
 let now: number;
 let used: number;
 const messages: string[] = [];
+const problems: string[] = [];
 const hours = [{ days: [1, 2, 3, 4, 5, 6, 7], time: "12:00" }];
 const ideas =
   "amber cactus dolphin ember forest gravel honey island kettle lemon magnet needle ocean planet quartz river sandal tiger walnut zebra".split(
@@ -70,6 +71,7 @@ function planner(make: Pick<VideoService, "makeByItself"> = videos) {
       messages.push(text);
       return true;
     },
+    problem: (_, e, what) => problems.push(what + " " + (e as Error).message),
   });
 }
 beforeAll(async () => {
@@ -91,6 +93,7 @@ beforeEach(async () => {
   await db().delete(settings);
   await db().insert(settings).values({ id: 1 });
   messages.length = 0;
+  problems.length = 0;
   now = Date.parse("2027-03-08T21:00:00Z");
   used = 0;
 });
@@ -130,14 +133,14 @@ const starts = () => db().select().from(autopilotStart);
 const lines = () => db().select().from(autopilotDecision);
 test("restart in a start, concurrent passes, a deleted film and a missed hour", async () => {
   const id = await add("first");
-  await expect(
-    planner({
-      async makeByItself(may, input) {
-        await videos.makeByItself(may, input);
-        throw new Error("restart");
-      },
-    }).run(),
-  ).rejects.toThrow("restart");
+  // Nothing of a start that broke stays, and the pass goes on.
+  await planner({
+    async makeByItself(may, input) {
+      await videos.makeByItself(may, input);
+      throw new Error("restart");
+    },
+  }).run();
+  expect(problems).toEqual(["start restart"]);
   expect(await db().$count(video)).toBe(0);
   await Promise.all([planner().run(), planner().run()]);
   const [v] = await starts();

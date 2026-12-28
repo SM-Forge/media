@@ -1,5 +1,5 @@
-import { autopilotModes, HourEmpty } from "@media/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { autopilotModes } from "@media/schema";
+import { and, eq } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
@@ -7,10 +7,8 @@ import {
   channel,
   channelPosting,
   account,
-  video,
   trendTopic,
 } from "../db/schema.js";
-import { isQuiet } from "../domain/one-yes.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
 import type { VideoService } from "../videos/service.js";
@@ -22,12 +20,21 @@ import {
   type Slot,
   type Capacity,
   type ChannelFacts,
+  wantsTopics,
 } from "./plan.js";
-import { factsOf, capacity } from "./plan-facts.js";
+import { tellNotices } from "./notices.js";
+import {
+  capacity,
+  factsOf,
+  readChannels,
+  readTopics,
+  type Read,
+} from "./plan-facts.js";
+import { settleHours } from "./settle.js";
 import { startByItself } from "./start.js";
 import { leftOutDecision, pickedDecision } from "./topics-choose.js";
 
-const unknown: Budget = {
+const UNKNOWN: Budget = {
   limits: null,
   costs: INITIAL_COSTS,
   weekShare: 0,
@@ -39,7 +46,8 @@ interface Dependencies {
   videos: Pick<VideoService, "makeByItself">;
   budget: (now: number) => Promise<Budget>;
   tell?: ((message: string) => Promise<boolean>) | undefined;
-  problem?: (id: string) => void;
+  /** A lasting fault once, not at every pass. Null: not about one channel. */
+  problem?: (channelId: string | null, error: unknown, what: string) => void;
   clock?: () => number;
 }
 export interface PickTopic {
@@ -67,49 +75,6 @@ async function hold(tx: Tx, id: string) {
     .for("update");
 }
 
-type Read = Awaited<ReturnType<typeof factsOf>>;
-
-async function missed(tx: Tx, { facts, starts, from, a }: Read, now: number) {
-  const { id: channelId } = facts;
-  const notices = [...a!.notices];
-  for (const at of facts.hours) {
-    if (at > now || facts.taken.has(at)) continue;
-    const why = HourEmpty.catch("too_late").parse(a!.pending[at]);
-    await logDecision(tx, {
-      kind: "hour_empty",
-      channelId,
-      hour: new Date(at),
-      details: { why },
-    });
-    notices.push(new Date(at).toISOString());
-  }
-  for (const v of starts) {
-    if (
-      !v.hour ||
-      +v.hour < from ||
-      +v.hour > now ||
-      !v.videoId ||
-      v.noAt ||
-      v.ended === "done"
-    )
-      continue;
-    const [film] = await tx
-      .select({ title: video.title })
-      .from(video)
-      .where(eq(video.id, v.videoId));
-    if (!film) continue;
-    await logDecision(tx, {
-      kind: "hour_missed",
-      channelId,
-      hour: v.hour,
-      videoId: v.videoId,
-      details: film,
-    });
-    notices.push(v.hour.toISOString());
-  }
-  return notices;
-}
-
 async function record(
   tx: Tx,
   slot: Slot,
@@ -119,12 +84,12 @@ async function record(
 ) {
   const t = slot.topic!;
   const about = { channelId: c.id, hour: new Date(slot.hour) };
-  for (const skipped of slot.choice.leftOut)
+  for (const skipped of slot.choice!.leftOut)
     await logDecision(tx, {
       ...about,
       ...leftOutDecision(skipped, c.settings.floor),
     });
-  const picked = pickedDecision(t, slot.choice);
+  const picked = pickedDecision(t, slot.choice!);
   if (!c.chosen.has(slot.hour) && picked.kind === "topic_picked")
     await logDecision(tx, { ...about, ...picked });
   await logDecision(tx, {
@@ -136,6 +101,36 @@ async function record(
   });
 }
 
+/** For the log: never a text of the database, which can quote a topic or a setting. */
+export function faultName(e: unknown): string {
+  const cause = e instanceof Error && e.cause ? e.cause : e;
+  if (!(cause instanceof Error)) return "unknown";
+  const { code } = cause as { code?: unknown };
+  return typeof code === "string" ? `${cause.name} ${code}` : cause.name;
+}
+
+/**
+ * Once the Studio answers: nothing here may keep it from starting. The first
+ * look at once, then `schedule`, which is tried again until it holds.
+ */
+export async function beginPlanning(
+  planner: Pick<Planner, "run">,
+  schedule: () => Promise<void>,
+  problem: (error: unknown) => void,
+  waitMs = 60_000,
+): Promise<void> {
+  for (let first = true; ; first = false) {
+    try {
+      await planner.run();
+      await schedule();
+      return;
+    } catch (e) {
+      if (first) problem(e);
+      await new Promise((r) => setTimeout(r, waitMs).unref());
+    }
+  }
+}
+
 export class Planner {
   private readonly clock: () => number;
   constructor(private readonly o: Dependencies) {
@@ -144,20 +139,17 @@ export class Planner {
 
   /** A choice is durable even if making must wait for the limits to reset. */
   async pick(id: string, pick: PickTopic) {
+    const budget = await this.budget(this.clock());
     await this.o.db.transaction(async (tx) => {
       await hold(tx, id);
       const now = this.clock();
       const { facts } = await factsOf(tx, id, now);
       const hour = Date.parse(pick.hour);
-      const slot = plan([facts], {
-        now,
-        budget: unknown,
-        remaining: 0,
-        recent: [],
-      }).slots.find((s) => s.hour === hour);
+      const slot = plan([facts], await capacity(tx, budget, now)).slots.find(
+        (s) => s.hour === hour,
+      );
       if (
         !slot?.ask ||
-        slot.full ||
         !slot.options.some(
           (t) => t.title === pick.title && t.topicId === pick.topicId,
         )
@@ -175,120 +167,118 @@ export class Planner {
     return { chosen: true };
   }
 
-  async run() {
+  /**
+   * One look at every channel. It never fails: what goes wrong is told to
+   * `problem` once, for as long as it lasts, and the next pass tries again.
+   */
+  async run(): Promise<void> {
+    const now = this.clock();
+    await this.attempt("pass", null, () => this.pass(now));
+    await this.attempt("message", null, () =>
+      tellNotices(this.o.db, this.o.tell, now),
+    );
+  }
+
+  /** What failed at its last try. */
+  private readonly failing = new Set<string>();
+  private failed(what: string, channelId: string | null, e: unknown) {
+    const key = `${what}/${channelId}`;
+    if (this.failing.has(key)) return;
+    this.failing.add(key);
+    this.o.problem?.(channelId, e, what);
+  }
+  private async attempt<T>(
+    what: string,
+    channelId: string | null,
+    act: () => Promise<T>,
+  ): Promise<T | undefined> {
+    try {
+      const done = await act();
+      this.failing.delete(`${what}/${channelId}`);
+      return done;
+    } catch (e) {
+      // The owner was quicker, or the channel is gone: no fault.
+      if (!(e instanceof NotFoundError || e instanceof ConflictError))
+        this.failed(what, channelId, e);
+      return undefined;
+    }
+  }
+
+  /** Unread, the limits are not known: then nothing starts, and the log says why. */
+  private budget = async (now: number): Promise<Budget> =>
+    (await this.attempt("limits", null, () => this.o.budget(now))) ?? UNKNOWN;
+
+  private async pass(now: number) {
     const { db } = this.o;
-    const ids = await db
-      .select({ id: channel.id })
-      .from(channel)
-      .innerJoin(autopilotChannel, eq(channel.id, autopilotChannel.channelId))
+    const { reads, starts } = await readChannels(db, {
+      now,
+      problem: (id, e) => this.failed("read", id, e),
+    });
+    const looked: { read: Read; facts: ChannelFacts; through: Date }[] = [];
+    if (reads.length === 0) return;
+    const cap = await capacity(db, UNKNOWN, now, starts);
+    for (const read of reads) {
+      const { id } = read.facts;
+      this.failing.delete(`read/${id}`);
+      await this.attempt("channel", id, async () => {
+        if (read.over) await db.transaction((tx) => settleHours(tx, id, now));
+        const facts = wantsTopics(read.facts, cap)
+          ? await readTopics(db, read.facts, now)
+          : read.facts;
+        looked.push({
+          read,
+          facts,
+          through: read.over ? new Date(now + 1) : read.plannedThrough!,
+        });
+      });
+    }
+    const all = looked.map((l) => l.facts);
+    let { slots, turns } = plan(all, cap);
+    // A reading of the limits is work too: only when a film could begin with it.
+    if (slots.some((s) => s.due && s.reason === "limits_unknown")) {
+      cap.budget = {
+        ...(await this.budget(now)),
+        weekShare: cap.budget.weekShare,
+      };
+      ({ slots, turns } = plan(all, cap));
+    }
+    for (const { read, through } of looked)
+      await this.attempt("reasons", read.facts.id, () =>
+        this.remember(read, through, slots),
+      );
+    for (const slot of turns)
+      await this.attempt("start", slot.channelId, () =>
+        this.start(slot, cap.budget),
+      );
+  }
+
+  /** Keeps what is in the way of the hours that are due, for the day one is over. */
+  private async remember({ facts, pending }: Read, through: Date, all: Slot[]) {
+    const { id } = facts;
+    const next = Object.fromEntries(
+      all
+        .filter((s) => s.channelId === id && s.due && s.reason)
+        .map((s) => [
+          s.hour,
+          // Three hours before, it is decided: what comes later was not the cause.
+          (s.late && pending[s.hour]) || s.reason!,
+        ]),
+    );
+    const same = (a: Record<string, string>, b: Record<string, string>) =>
+      Object.keys(a).length === Object.keys(b).length &&
+      Object.entries(a).every(([k, v]) => b[k] === v);
+    if (same(next, pending)) return;
+    await this.o.db
+      .update(autopilotChannel)
+      .set({ pending: next })
       .where(
         and(
+          eq(autopilotChannel.channelId, id),
           eq(autopilotChannel.on, true),
-          isNull(channel.archivedAt),
-          isNull(channel.deletingAt),
-          eq(channel.sample, false),
+          // A newer look, or a change by the owner, wins.
+          eq(autopilotChannel.plannedThrough, through),
         ),
       );
-    if (!ids.length) return;
-    const now = this.clock();
-    const cap = await capacity(db, unknown, now);
-    const channels: ChannelFacts[] = [];
-    let needsBudget = false;
-    for (const { id } of ids) {
-      try {
-        const result = await this.observe(id, cap);
-        if (!result) continue;
-        channels.push(result.facts);
-        needsBudget ||= result.needsBudget;
-        for (const message of result.messages) await this.o.tell?.(message);
-      } catch (e) {
-        this.problem(id, e);
-      }
-    }
-    // A probe is work too. Ask for it only when a film could otherwise begin.
-    if (!needsBudget) return;
-    cap.budget = await this.o.budget(now);
-    const { slots, turns } = plan(channels, cap);
-    // Only amend this pass. A newer pass or a switch off wins.
-    for (const slot of slots) {
-      if (
-        slot.due &&
-        slot.reason &&
-        ["limits", "week_share", "daily_maximum"].includes(slot.reason)
-      ) {
-        await db
-          .update(autopilotChannel)
-          .set({
-            pending: sql`jsonb_set(${autopilotChannel.pending}, ARRAY[${String(slot.hour)}]::text[], to_jsonb(${slot.reason}::text))`,
-          })
-          .where(
-            and(
-              eq(autopilotChannel.channelId, slot.channelId),
-              eq(autopilotChannel.plannedThrough, new Date(now + 1)),
-            ),
-          );
-      }
-    }
-    for (const slot of turns) {
-      try {
-        await this.start(slot, cap.budget);
-      } catch (e) {
-        this.problem(slot.channelId, e);
-      }
-    }
-  }
-
-  private problem(id: string, e: unknown) {
-    if (e instanceof NotFoundError || e instanceof ConflictError) return;
-    if (!this.o.problem) throw e;
-    this.o.problem(id);
-  }
-
-  private observe(id: string, cap: Capacity) {
-    return this.o.db.transaction(async (tx) => {
-      await hold(tx, id);
-      const read = await factsOf(tx, id, cap.now);
-      const { facts, a, name } = read;
-      if (!a?.on || +(a.plannedThrough ?? 0) > cap.now + 1) return;
-      const notices = await missed(tx, read, cap.now);
-      const { slots } = plan([facts], cap);
-      const pending = Object.fromEntries(
-        slots
-          .filter((s) => s.due && s.reason)
-          .map((s) => [
-            s.hour,
-            s.reason === "too_late"
-              ? (a.pending[s.hour] ?? s.reason)
-              : s.reason!,
-          ]),
-      );
-      const quiet =
-        facts.settings.quiet && isQuiet(facts.posting.timeZone, cap.now);
-      const messages = quiet
-        ? []
-        : notices.map(
-            (h) =>
-              name +
-              " missed its posting hour on " +
-              new Date(h).toLocaleString("en-GB", {
-                timeZone: facts.posting.timeZone,
-              }) +
-              ". Its checks will not be hurried.",
-          );
-      await tx
-        .update(autopilotChannel)
-        .set({
-          plannedThrough: new Date(cap.now + 1),
-          pending,
-          notices: quiet ? notices : [],
-        })
-        .where(eq(autopilotChannel.channelId, id));
-      return {
-        facts,
-        messages,
-        needsBudget: slots.some((s) => s.due && s.reason === "limits_unknown"),
-      };
-    });
   }
 
   private async start(slot: Slot, budget: Budget) {

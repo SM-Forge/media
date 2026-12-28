@@ -1,5 +1,5 @@
 {
-  "id": "10052089-d298-46c5-a14b-db7b83bfc587",
+  "id": "e71d7e09-9d96-42b6-a4fa-84c4867ad391",
   "prevId": "f4370c05-69fb-4255-b563-3505c3c988a4",
   "version": "7",
   "dialect": "postgresql",
@@ -3789,6 +3789,27 @@
           "columns": [
             {
               "expression": "topic_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "autopilot_decision_hour_idx": {
+          "name": "autopilot_decision_hour_idx",
+          "columns": [
+            {
+              "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "hour",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

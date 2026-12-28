@@ -7,18 +7,20 @@ import {
 } from "@media/schema";
 import type { z } from "zod";
 import { videoFits, type Budget } from "../ai-limits/decision.js";
+import { dayIn } from "../domain/autopilot.js";
 import { instantOf, wallClock } from "../domain/posting.js";
 import { tellingOf } from "../domain/one-yes.js";
 import {
   chooseTopics,
   bestThree,
+  type TopicChoice,
   type TopicFacts,
   type ChosenTopic,
 } from "./topics-choose.js";
 
 export const DAY = 86400000;
 const HOUR = 3600000;
-const WORK = 3 * HOUR;
+export const WORK = 3 * HOUR;
 export type Empty = z.infer<typeof HourEmpty>;
 export interface ChannelFacts {
   id: string;
@@ -28,11 +30,17 @@ export interface ChannelFacts {
   connected: boolean;
   settings: AutopilotSettings;
   posting: PostingSettings;
-  topics: TopicFacts;
+  /** Null: not read, as no hour near enough needs a topic (`wantsTopics`). */
+  topics: TopicFacts | null;
+  /** The whole week is asked for, not only the hours a pass can begin now. */
+  whole: boolean;
   hours: number[];
   taken: Set<number>;
   chosen: Map<number, { title: string; topicId: string | null }>;
+  /** Those of the last two weeks, and those for hours ahead. */
   starts: { at: number; hour: number | null; kept: boolean }[];
+  /** When it last began a video, ever. */
+  last: number;
   order: AgentId[];
   yeses: number;
 }
@@ -40,6 +48,8 @@ export interface Capacity {
   now: number;
   budget: Budget;
   remaining: number;
+  /** The clock of the owner's day, which `remaining` counts in. */
+  zone: string;
   recent: number[];
 }
 
@@ -81,20 +91,27 @@ function timing(c: ChannelFacts, hour: number, now: number) {
   return { makeAt, notice };
 }
 
-function limit(c: ChannelFacts, cap: Capacity): Empty | null {
+/** What holds back the whole channel, whatever the hour. */
+function holds(c: ChannelFacts): Empty | null {
   if (c.stopped) return "stopped";
   if (c.paused) return "paused";
-  if (!c.connected && !c.settings.byHand) return "account";
-  if (cap.remaining <= 0) return "daily_maximum";
+  return c.connected || c.settings.byHand ? null : "account";
+}
+
+/** Whether the AIs have room, and until when they surely have none. */
+function room(c: ChannelFacts, cap: Capacity) {
   const b = afterStarts(cap.budget, cap.recent);
   const fit = videoFits(b, cap.now, b.weekShare, c.order);
-  if (fit.reason === "not known") return "limits_unknown";
   if ("agent" in fit) return null;
-  return c.order.every(
+  if (fit.reason === "not known")
+    return { why: "limits_unknown" as const, until: 0 };
+  const share = c.order.every(
     (id) => (b.limits?.[id]?.week.used ?? 0) + b.costs[id].week > b.weekShare,
-  )
-    ? "week_share"
-    : "limits";
+  );
+  return {
+    why: share ? ("week_share" as const) : ("limits" as const),
+    until: "from" in fit ? fit.from : 0,
+  };
 }
 
 function used(t: ChosenTopic, at: number) {
@@ -107,105 +124,155 @@ function used(t: ChosenTopic, at: number) {
   };
 }
 
-function forChannel(c: ChannelFacts, cap: Capacity) {
-  const { now } = cap;
+function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
+  const { now } = left;
   const {
     settings: s,
     posting: { timeZone: zone },
   } = c;
-  const previous = [...c.topics.used];
-  const allocated = c.starts.flatMap((v) => (v.hour === null ? [] : [v.hour]));
-  const count = (times: number[], at: number) =>
-    times.filter((t) => week(zone, t) === week(zone, at)).length;
-  const started = count(
-    c.starts.map((v) => v.at),
-    now,
-  );
-  const held = limit(c, cap);
+  const previous = [...(c.topics?.used ?? [])];
+  const thisWeek = week(zone, now);
+  const today = dayIn(left.zone, new Date(now));
+  const perWeek = new Map<number, number>();
+  const allocate = (hour: number) => {
+    const w = week(zone, hour);
+    perWeek.set(w, (perWeek.get(w) ?? 0) + 1);
+  };
+  for (const v of c.starts) if (v.hour !== null) allocate(v.hour);
+  const started = c.starts.filter((v) => week(zone, v.at) === thisWeek).length;
+  const held = holds(c);
+  const ai = { now: room(c, left), later: room(c, real) };
   let reserve =
     s.reserve -
     c.starts.filter((v) => v.kept && v.hour !== null && v.hour > now).length;
-  return c.hours
-    .filter((h) => h > now && !c.taken.has(h))
-    .map((hour) => {
-      const choice = chooseTopics({
-        ...c.topics,
-        settings: s,
-        at: hour,
-        used: previous,
-      });
-      const options = bestThree(choice);
-      const pick = c.chosen.get(hour);
-      const selected = choice.ranked.find(
-        (t) => t.title === pick?.title && t.topicId === pick.topicId,
-      );
-      const topic = selected ?? options[0];
-      const ask =
-        !!topic &&
-        !selected &&
-        (s.topic === "me" || !!topic.needsYes || !!pick);
-      const { makeAt, notice } = timing(c, hour, now);
-      const early = makeAt > now && reserve > 0;
-      const due = makeAt <= now || early;
-      const full = count(allocated, hour) >= s.maxPerWeek;
-      const why: Empty | null = full
-        ? "weekly_maximum"
-        : !topic
-          ? "no_topic"
-          : ask
-            ? "no_answer"
-            : null;
-      if (!full && topic) {
-        previous.push(used(topic, hour));
-        allocated.push(hour);
-        if (early) reserve--;
+  /** Nothing fits, and nothing about a later hour could change that. */
+  let barren: TopicChoice | null = null;
+  let wants = false;
+  const slots = [];
+  for (const hour of c.hours) {
+    if (hour <= now || c.taken.has(hour)) continue;
+    const { makeAt, notice } = timing(c, hour, now);
+    const early = makeAt > now && reserve > 0;
+    const due = makeAt <= now || early;
+    // A later hour is never due before an earlier one.
+    if (!due && !c.whole) break;
+    const late = hour - now < WORK;
+    const full = (perWeek.get(week(zone, hour)) ?? 0) >= s.maxPerWeek;
+    let choice: TopicChoice | null = null;
+    if (!full && !late && (!held || c.whole)) {
+      if (!c.topics) {
+        wants = true;
+        break;
       }
-      const blocked =
-        held ?? (started >= s.maxPerWeek ? "weekly_maximum" : null);
-      const reason = why ?? (hour - now < WORK ? "too_late" : blocked);
-      const yes =
+      choice =
+        barren ??
+        chooseTopics({ ...c.topics, settings: s, at: hour, used: previous });
+      if (
+        !choice.ranked.length &&
+        !choice.leftOut.some((t) => ["repeat", "alike"].includes(t.leftOut))
+      )
+        barren = choice;
+    }
+    const options = choice ? bestThree(choice) : [];
+    const pick = c.chosen.get(hour);
+    const selected = choice?.ranked.find(
+      (t) => t.title === pick?.title && t.topicId === pick.topicId,
+    );
+    const topic = selected ?? options[0];
+    const ask =
+      !!topic && !selected && (s.topic === "me" || !!topic.needsYes || !!pick);
+    const spent = started >= s.maxPerWeek;
+    const limits = due ? ai.now : ai.later;
+    const deadline = hour - WORK;
+    /** What is in the way lasts until it is too late. */
+    const dead =
+      (spent && week(zone, deadline) === thisWeek) ||
+      (left.remaining <= 0 && dayIn(left.zone, new Date(deadline)) === today) ||
+      (limits?.until ?? 0) > deadline;
+    const reason = ((): Empty | null => {
+      if (held) return held;
+      if (full) return "weekly_maximum";
+      if (late) return "too_late";
+      if (!topic) return "no_topic";
+      if (ask) return "no_answer";
+      if (spent && (due || dead)) return "weekly_maximum";
+      if (left.remaining <= 0 && (due || dead)) return "daily_maximum";
+      return limits?.why ?? null;
+    })();
+    // Only an hour that can still get its video takes a place, a topic or a
+    // part of the reserve from those after it.
+    if (topic && !dead) {
+      previous.push(used(topic, hour));
+      allocate(hour);
+      if (early && !ask) reserve--;
+    }
+    slots.push({
+      channelId: c.id,
+      hour,
+      makeAt: early ? now : makeAt,
+      notice,
+      yes:
         s.before === "yes" ||
         !!topic?.needsYes ||
         c.yeses < s.gentle ||
         !c.connected ||
-        (s.before === "stop" && now + WORK > notice);
-      return {
-        channelId: c.id,
-        hour,
-        makeAt: early ? now : makeAt,
-        notice,
-        yes,
-        ask,
-        options,
-        topic,
-        choice,
-        reason,
-        due,
-        full,
-        ready: due && !reason,
-      };
+        (s.before === "stop" && now + WORK > notice),
+      ask,
+      options,
+      topic,
+      choice,
+      reason,
+      due,
+      full,
+      late,
+      ready: due && !reason,
     });
+  }
+  return { slots, wants };
 }
-export type Slot = ReturnType<typeof forChannel>[number];
+export type Slot = ReturnType<typeof forChannel>["slots"][number];
 
-/** Least recently served first. Give every channel a turn before a second start. */
+/** Whether an hour is near enough, and nothing else in its way, that a topic decides. */
+export const wantsTopics = (c: ChannelFacts, cap: Capacity): boolean =>
+  forChannel({ ...c, topics: null }, cap, cap).wants;
+
+/**
+ * Least recently served first, and every channel a turn before a second start.
+ * `turns` begin now. `slots` are the hours as they look once everything that
+ * can begin now has begun: what is left for one channel depends on the others.
+ */
 export function plan(channels: ChannelFacts[], cap: Capacity) {
-  const last = (c: ChannelFacts) =>
-    c.starts.reduce((n, v) => Math.max(n, v.at), 0);
-  const available = { ...cap, recent: [...cap.recent] };
-  const slots: Slot[] = [];
+  const left = { ...cap, recent: [...cap.recent] };
   const turns: Slot[] = [];
   const ordered = channels
     .filter((c) => c.on)
-    .sort((a, b) => last(a) - last(b) || a.id.localeCompare(b.id));
-  for (const c of ordered) {
-    const row = forChannel(c, available);
-    slots.push(...row);
-    const next = row.find((s) => s.ready);
-    if (!next) continue;
-    turns.push(next);
-    available.remaining--;
-    available.recent.push(cap.now);
+    .sort((a, b) => a.last - b.last || a.id.localeCompare(b.id))
+    .map((c) => ({ c, begun: [] as Slot[], rows: [] as Slot[] }));
+  for (let round = 0, more = true; more; round++) {
+    more = false;
+    for (const each of ordered) {
+      const { c } = each;
+      each.rows = forChannel(c, cap, left).slots;
+      const next = each.rows.find((s) => s.ready);
+      if (!next) continue;
+      more = true;
+      if (round === 0) turns.push(next);
+      each.begun.push(next);
+      left.remaining--;
+      left.recent.push(cap.now);
+      each.c = {
+        ...c,
+        taken: new Set(c.taken).add(next.hour),
+        starts: [...c.starts, { at: cap.now, hour: next.hour, kept: true }],
+        topics: c.topics && {
+          ...c.topics,
+          used: [...c.topics.used, used(next.topic!, next.hour)],
+        },
+      };
+    }
   }
+  const slots = ordered.flatMap(({ begun, rows }) =>
+    [...begun, ...rows].sort((a, b) => a.hour - b.hour),
+  );
   return { slots, turns };
 }
