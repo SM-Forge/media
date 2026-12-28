@@ -11,6 +11,7 @@ import {
   FINAL_SPEC,
   FinalInput,
   FinalOutput,
+  isBroken,
   PreviewOutput,
   safeZoneFor,
   StoryboardInput,
@@ -40,7 +41,7 @@ import {
 import { useApi } from "./api.js";
 import { CAPTION_STYLE_LABELS, Problems } from "./channel-form.js";
 import { CommentMarks, Comments, openComments } from "./comments.js";
-import { FilmChecks } from "./film-checks.js";
+import { BrokenFilm, FilmChecks } from "./film-checks.js";
 import { Icon } from "./icons.js";
 import { usePhone } from "./phone.js";
 import { PhoneFilm, type Panel } from "./phone-film.js";
@@ -532,6 +533,12 @@ export function FinalVideo({
             playback={playback}
             storyboard={storyboard}
           />,
+        ],
+        [
+          "checks",
+          isBroken(final) && (
+            <BrokenFilm broken={final.broken!} playback={playback} />
+          ),
         ],
         [
           "checks",

@@ -164,7 +164,11 @@ export class PictureWatch {
     if (this.emptyFrom === null) return;
     const ms = msAt(this.frame - this.emptyFrom);
     if (ms >= EMPTY_MS)
-      this.say(this.emptyFrom, `The picture is empty for ${inSeconds(ms)}.`, "final");
+      this.say(
+        this.emptyFrom,
+        `The picture is empty for ${inSeconds(ms)}.`,
+        "final",
+      );
     this.emptyFrom = null;
   }
 

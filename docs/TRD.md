@@ -629,7 +629,7 @@ Every scene exports:
 | `channel_posting`    | `channel_id` (the key), `hours jsonb`, `time_zone`, `before (yes\|stop\|nothing)`, `notice_hours`, `late_hours`, `ai_label`, `paused`, `stopped_at null` (the Stop of the channel; only with `paused`), `paused_alone`, `went_on_at null`. No row: the defaults                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `autopilot`          | One row for all channels: `daily_max` (1 to 3), `week_share` (30 to 90)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `autopilot_channel`  | `channel_id` (the key), `switched_on bool`, `mode (ask\|show\|full)`, `changes jsonb` (only what differs from the mode and the defaults), `failures` (in a row), `paused_at null`. No row: off                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `autopilot_start`    | One row per video the Autopilot began: `channel_id null`, `video_id null` (it outlives both), `started_at`, `ended (failed\|done) null`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `autopilot_start`    | One row per video the Autopilot began: `channel_id null`, `video_id null` (it outlives both), `started_at`, `ended (failed\|done) null`, `repairs` (0 or 1, which the database holds to), `check_state (repair\|asked\|left_out) null` with `check_step (research\|final)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `autopilot_decision` | FR-AP-4, only added to: `id`, `at`, `channel_id null` (all channels; deleted with the channel), `video_id null`, `topic_id null`, `hour null`, `kind`, `details jsonb`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `post_message`       | What the owner was asked or told (FR-NT-3): `kind`, `about` (a video, a video and a platform, or an account), `at` (its hour), `platforms`, `seen` (a hash of film, cover and text by platform), `message_id`, `shown`, `muted`, `done_at`. One open row per kind, subject and hour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `post_numbers`       | FR-ST-1, one row per post that is out: `video_id`, `platform` (the key, deleted with the post), `source` (its id or link), `external_id` (the account), `ref null`, `next_at null`, `read_at null`, the numbers (null: not given), `final`, `watching real[]`, `older jsonb` (numbers from before `read_at`), `problem null`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -743,6 +743,12 @@ Every scene exports:
   for one (`jobs/lanes.ts`), and stops posting through `posting_stopped` and `paused`. Whoever
   begins something calls `readStops` first: it shares the row of `settings`, which every Stop
   changes.
+- **Checks that act (V14-7, FR-AP-3, FR-RD-4,
+  [ADR-M26](adr/0026-checks-that-act.md)).** `judge` (`autopilot/checks.ts`) decides in the
+  transaction that saves a result; `checksOf` reads what a video waits for. `Repairs`
+  (`autopilot/repairs.ts`) runs after it and every minute, and starts the one repair through
+  `startByItself`. A post with a broken film ends as `failed` with `broken_film` in
+  `Sending.claim`, before any call.
 - **Statistics (V13-8, FR-ST-2, [ADR-M22](adr/0022-numbers-of-posts.md)).** `domain/statistics.ts`
   compares each post with the others of the same platform and account, at the greatest age
   (2, 3, 7, 14 or 28 days) that at least 10 of them share; the views at that age lie between
@@ -1021,8 +1027,20 @@ picture, an empty one and missing blocks; the effects are compared with the
 voice under them, and the phrases with each other. The limits come from the
 films the owner accepted. The findings go in `FinalOutput.checks`. A check that
 cannot run is left out of `ran` and named in the worker's log ("final times",
-`unable`); the final is kept. `FinalInput.check` says that the Studio asking
+`unable`); the final is kept. A finding with `redo` is a fault, and names the step
+that caused it. `FinalInput.check` says that the Studio asking
 knows the field, so the worker can be updated first.
+
+Whether the film is broken (V14-7, ADR-M26): before that, `checks/broken.ts` reads
+the whole MP4 once with FFmpeg, in 1 to 2 s, every damaged packet an error, as
+108×192 grey frames and 8 kHz sound. Broken is: an error (`unreadable`); fewer
+frames than the storyboard, or no sound at the last word (`cut_off`); more frames,
+or sound over 1 s longer (`length`); 1 s of black; a scene whose frames have
+next to nothing in them (`missing_scene`); 1.5 s under −50 dBFS while the voice
+speaks (`silent`). The result is `FinalOutput.broken`, empty for a whole film.
+The 42 finals of 2026-12-28 stay far from each limit: every one had its exact
+frames, 8 dark frames in a row at most, and 0.4 s of quiet inside speech. A film
+that could not be measured fails the job, which is tried again.
 
 The text check (V12-47) cannot read the pixels, so the film reports its texts
 while it is drawn: `ReportedVideo` (`packages/scenes`) logs, every 5 frames, each
@@ -1080,7 +1098,8 @@ side, in one worker.
   that is only drawn again (`/redraw`) waits for no other one and for no usage
   limit. A pack with a chosen cover (`/cover`), or with the texts it had (`/kept`,
   which waits for no usage limit), waits for a worker that says `takesCover`, and a
-  thumbnail for one that says `makesThumbnails`.
+  thumbnail for one that says `makesThumbnails`. A final waits for one that says
+  `measures` (V14-7).
 - The places are settings of the worker: `WORKER_AI_PLACES` (0 to 4),
   `WORKER_VOICE_PLACES` and `WORKER_RENDER_PLACES` (0 or 1); with 0 it leaves the
   lane to another worker. `WORKER_LANES=off` is one job at a time, of any kind.
@@ -1859,6 +1878,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M20 | Every platform behind one interface, sending in two halves, tokens sealed, films by link or by the worker                                                                                                                       | Accepted: [0020](adr/0020-platforms-behind-one-interface.md) (V13-1)    |
 | ADR-M24 | The Autopilot: a mode and what the owner changed, and a log of kinds                                                                                                                                                            | Accepted: [0024](adr/0024-autopilot-settings-and-log.md) (V14-1)        |
 | ADR-M25 | One Stop for everything, and one way for the Autopilot to start                                                                                                                                                                 | Accepted: [0025](adr/0025-one-stop-and-one-start.md) (V14-2)            |
+| ADR-M26 | Checks that act: a broken film is blocked, a fault repaired once, a doubt asked                                                                                                                                                 | Accepted: [0026](adr/0026-checks-that-act.md) (V14-7)                   |
 
 ## 14. Testing requirements
 

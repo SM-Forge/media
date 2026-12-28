@@ -67,7 +67,7 @@ export const isBroken = (film: CheckedFilm | undefined): boolean =>
 export interface FilmFaults {
   /** The steps to make again, in the order of the pipeline. Never empty. */
   redo: FilmRedo[];
-  found: { atMs: number; what: string }[];
+  found: { atMs: number; what: string; redo: FilmRedo }[];
 }
 
 /**
@@ -82,6 +82,7 @@ export function filmFaults(film: CheckedFilm): FilmFaults | null {
       found: film.broken.map(({ what, atMs }) => ({
         atMs,
         what: FILM_BREAKS[what],
+        redo: "final",
       })),
     };
   const found = (film.checks?.findings ?? []).filter((f) => f.redo);
@@ -92,6 +93,6 @@ export function filmFaults(film: CheckedFilm): FilmFaults | null {
       (kind) =>
         causes.has(kind) && !stepsBefore(kind).some((k) => causes.has(k)),
     ),
-    found: found.map(({ atMs, what }) => ({ atMs, what })),
+    found: found.map(({ atMs, what, redo }) => ({ atMs, what, redo: redo! })),
   };
 }

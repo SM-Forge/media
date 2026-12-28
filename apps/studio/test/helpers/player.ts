@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import {
   ClaimedJob,
   VideoDetail,
+  type FinalInput,
+  type ResearchInput,
   type ScriptOutput,
+  type SourceCheck,
   type StepClaimedJob,
   type StepKind,
   type StoryboardOutput,
@@ -12,6 +15,13 @@ import type { FastifyInstance } from "fastify";
 import { expect } from "vitest";
 import { placedSound, soundChoice } from "./sounds.js";
 import { NEW_WORKER, thumbnailOutput } from "./thumbnail.js";
+
+/** What a research says whose sources agree. */
+export const agreeing: SourceCheck = {
+  point: "Git has 100 commands.",
+  verdict: "agree",
+  sides: [{ says: "100 commands", source: "https://example.com/git" }],
+};
 
 /** A recorded output of a real job. */
 export const recorded = (path: string): unknown =>
@@ -101,7 +111,13 @@ export function playWorker({
   ): Promise<{ output: unknown; assetIds: string[] }> {
     switch (kind) {
       case "research":
-        return { output: recorded("research/text-brief"), assetIds: [] };
+        return {
+          output: {
+            ...(recorded("research/text-brief") as object),
+            ...((job.input as ResearchInput).weighs && { sources: agreeing }),
+          },
+          assetIds: [],
+        };
       case "script":
         return {
           output: reworded() ?? recorded("script/en-script"),
@@ -150,6 +166,7 @@ export function playWorker({
             durationMs: 42_176,
             integratedLufs: -14,
             truePeakDb: -1.4,
+            ...((job.input as FinalInput).measure && { broken: [] }),
           },
           assetIds: [a],
         };
@@ -184,12 +201,18 @@ export function playWorker({
   }
 
   /** The worker is done with a job it has. */
-  async function finish(kind: StepKind, job: ClaimedJob): Promise<string> {
+  async function finish(
+    kind: StepKind,
+    job: ClaimedJob,
+    /** What this result says otherwise. */
+    over: object = {},
+  ): Promise<string> {
+    const made = await resultFor(kind, job);
     const done = await app().inject({
       method: "POST",
       url: `/api/worker/jobs/${job.id}/complete`,
       headers: auth,
-      payload: await resultFor(kind, job),
+      payload: { ...made, output: { ...(made.output as object), ...over } },
     });
     expect(done.statusCode, done.body.slice(0, 600)).toBe(200);
     return done.json().stepStatus as string;

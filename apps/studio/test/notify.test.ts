@@ -27,6 +27,20 @@ describe("messages (FR-NT-1)", () => {
         `${URL_}/`,
       ),
     ).toBe(`⏸ Script is waiting for you: “Git undo”\n${link}`);
+    expect(
+      messageFor(
+        {
+          type: "gate",
+          videoId: id,
+          kind: "final",
+          why: "The picture is black.",
+        },
+        "Git undo",
+        URL_,
+      ),
+    ).toBe(
+      `⏸ Final render is waiting for you: “Git undo”. The picture is black.\n${link}`,
+    );
     expect(messageFor({ type: "done", videoId: id }, "Git undo", URL_)).toBe(
       `✅ Video done: “Git undo”. The MP4 and the publish pack are ready.\n${link}`,
     );

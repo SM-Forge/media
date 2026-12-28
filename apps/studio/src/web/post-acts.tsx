@@ -50,6 +50,7 @@ const refusal = (problem: PostProblem | null, name: string): string =>
     film_refused: `${name} refused the film.`,
     text_refused: `${name} refused the text. Change it in the publish pack first.`,
     no_film: "Its film is not stored any more, so the Studio cannot send it.",
+    broken_film: "The film is broken, so the Studio does not send it.",
   })[problem as string] ?? `${name} refused it, twice.`;
 
 export function says(
@@ -321,7 +322,9 @@ export function PostButtons({
           </>
         ))}
       {phase === "failed" &&
-        its.every((p) => p.problem !== "no_film") &&
+        its.every(
+          (p) => p.problem !== "no_film" && p.problem !== "broken_film",
+        ) &&
         button(
           "Send a fresh copy",
           () => act("retry", left),

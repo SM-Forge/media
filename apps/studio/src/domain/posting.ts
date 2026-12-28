@@ -87,6 +87,8 @@ export function whatGoes(video: {
   platforms: readonly Platform[];
   accounts: ReadonlyMap<Platform, AccountState>;
   durationMs: number | null;
+  /** The film is broken (V14-7). */
+  broken?: boolean;
   texts: readonly PostText[];
 }): Going {
   const going: Going = { studio: [], hand: [], stopped: [] };

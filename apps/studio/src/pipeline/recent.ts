@@ -10,6 +10,7 @@ import {
   chosenThumbnail,
   ThumbnailInput,
   ThumbnailOutput,
+  type ResearchInput,
   type RecentScript,
   type RecentStoryboard,
 } from "@media/schema";
@@ -26,7 +27,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { event, step, video } from "../db/schema.js";
+import { autopilotStart, event, step, video } from "../db/schema.js";
 import { drawnBefore } from "./drawings.js";
 import { soundMemory, soundsBefore } from "./sounds.js";
 import type { StepRow, Tx } from "./steps.js";
@@ -183,7 +184,15 @@ export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
   if (row.kind === "final") {
     const input = FinalInput.safeParse(row.input).data;
     if (!input) return row.input;
-    return { ...input, redraw: await askedAgain(tx, row) };
+    return { ...input, redraw: await askedAgain(tx, row), measure: true };
+  }
+  if (row.kind === "research") {
+    // Whoever starts a video by hand judges its sources; nobody does for the Autopilot (V14-7).
+    const [its] = await tx
+      .select({ id: autopilotStart.id })
+      .from(autopilotStart)
+      .where(eq(autopilotStart.videoId, row.videoId));
+    return its ? { ...(row.input as ResearchInput), weighs: true } : row.input;
   }
   return row.input;
 }

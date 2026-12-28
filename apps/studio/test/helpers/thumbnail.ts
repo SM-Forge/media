@@ -5,6 +5,7 @@ export const NEW_WORKER: WorkerInfo = {
   runtime: "macos-gpu",
   makesThumbnails: true,
   takesCover: true,
+  measures: true,
 };
 
 /** An idea that names nothing of its video, unless `over` does. */

@@ -27,6 +27,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { filmBlocked } from "../autopilot/checks.js";
 import { recordEvent, settlePostNews } from "../activity/events.js";
 import { holdStops } from "../autopilot/stop.js";
 import type { Db } from "../db/client.js";
@@ -50,7 +51,7 @@ import type { NotifyLog } from "../notify/notifications.js";
 import type { Tx } from "../pipeline/steps.js";
 import { place } from "./accounts.js";
 import { outgoing, type Outgoing } from "./outgoing.js";
-import { lockHours, storyLine } from "./planning.js";
+import { isExposed, lockHours, storyLine } from "./planning.js";
 import {
   PlatformError,
   timed,
@@ -367,7 +368,8 @@ export class Sending {
         clear:
           a?.state === "connected" &&
           (!a.closingAt || a.closingAt.getTime() < now - LEASE_MS) &&
-          !out.bad,
+          !out.bad &&
+          out.broken.length === 0,
       });
       const all = {
         ...rules,
@@ -387,6 +389,22 @@ export class Sending {
         await this.record(tx, k, news);
         told = true;
       };
+      // Here nothing gets past, whoever made the video, planned it or said yes
+      // (FR-AP-3). What a platform would show by itself is taken back: not `clear`.
+      if (out.broken.length > 0 && isSending(row) && !isExposed(row)) {
+        await save(
+          {
+            ...NOTHING,
+            retryAt: null,
+            state: "failed",
+            problem: "broken_film",
+          },
+          [line("gave_up", now)],
+        );
+        await filmBlocked(tx, k.videoId, out.broken);
+        await tell({ type: "post_failed" });
+        return "again" as const;
+      }
       const back = row.state === "sending" ? { state: "planned" as const } : {};
 
       if (move.type === "none") {

@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  FinalInput,
+  FinalOutput,
   ScriptInput,
   scriptOutputFor,
   STEP_OUTPUTS,
@@ -10,6 +12,12 @@ import {
   thumbnailOutputFor,
   type StepKind,
 } from "@media/schema";
+
+/** V14-7: a film that was to be measured says what came of it. */
+const MeasuredFinal = FinalOutput.refine((o) => o.broken !== undefined, {
+  message: "the film was not measured",
+  path: ["broken"],
+});
 
 /**
  * The schema a job's result must meet: the step's output schema, plus the
@@ -27,6 +35,7 @@ export function jobOutputSchema(
   | (typeof STEP_OUTPUTS)[StepKind]
   | ReturnType<typeof scriptOutputFor>
   | ReturnType<typeof storyboardOutputFor>
+  | typeof MeasuredFinal
   | ReturnType<typeof thumbnailOutputFor> {
   if (kind === "script") {
     const parsed = ScriptInput.safeParse(input);
@@ -40,6 +49,8 @@ export function jobOutputSchema(
     const parsed = ThumbnailInput.safeParse(input);
     if (parsed.success) return thumbnailFor(parsed.data);
   }
+  if (kind === "final" && FinalInput.safeParse(input).data?.measure)
+    return MeasuredFinal;
   return STEP_OUTPUTS[kind];
 }
 

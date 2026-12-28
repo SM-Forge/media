@@ -11,6 +11,7 @@ import type {
   PostStoryLine,
   PostUpdate,
 } from "@media/schema";
+import { brokenBecause } from "../autopilot/checks.js";
 import { LEAD_MS, lateAfter, PLATFORM_LABELS, stillComes } from "@media/schema";
 import {
   and,
@@ -667,8 +668,10 @@ export class CalendarService {
     this.known(hand.flatMap((p) => planned.get(p) ?? []));
     // Its files may go under the same lock (V12-94). A post already in the
     // calendar can still move: the owner may have the file.
-    const film = planned.size === 0 && (await filmOf(tx, videoId));
-    if (film && !film.row)
+    const film = await filmOf(tx, videoId);
+    if (film && film.broken.length > 0)
+      throw new ConflictError(brokenBecause(film.broken));
+    if (planned.size === 0 && film && !film.row)
       throw new ConflictError(
         "The film of this video is not stored any more, so it cannot be planned.",
       );

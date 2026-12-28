@@ -1,4 +1,5 @@
 import type {
+  FilmBreak,
   StorageFreed,
   StorageOverview,
   StoragePart,
@@ -43,10 +44,13 @@ const sumBytes = sql<number>`coalesce(sum(${asset.bytes}), 0)`.mapWith(Number);
 const stored = isNotNull(asset.verifiedAt);
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-/** The film of a video's approved final: its asset id, and its row while it is stored. */
+/** The film of a video's approved final: its asset id, what is broken in it, and its row while it is stored. */
 export async function filmOf(db: Db | Tx, videoId: string) {
   const [final] = await db
-    .select({ id: sql<string | null>`${step.output} ->> 'videoAssetId'` })
+    .select({
+      id: sql<string | null>`${step.output} ->> 'videoAssetId'`,
+      broken: sql<FilmBreak[] | null>`${step.output} -> 'broken'`,
+    })
     .from(step)
     .where(
       and(
@@ -62,7 +66,7 @@ export async function filmOf(db: Db | Tx, videoId: string) {
     .select()
     .from(asset)
     .where(and(eq(asset.id, final.id), stored));
-  return { id: final.id, row };
+  return { id: final.id, row, broken: final.broken ?? [] };
 }
 
 /** What takes the space, freeing it, and keeping a film past its days (V12-94, TRD §9). */

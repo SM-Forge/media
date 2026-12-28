@@ -282,6 +282,28 @@ describe("what stops a platform is said before the hour, with the way to its fix
     expect(card("YouTube Shorts").textContent).toContain("Ready");
   });
 
+  test("a broken film goes to none of them", async () => {
+    const final = film(40_000);
+    video.steps = [
+      video.steps[0]!,
+      {
+        ...final,
+        output: {
+          ...(final.output as object),
+          broken: [{ what: "silent", atMs: 0 }],
+        },
+      },
+      pack(1, { facebook: { text: "A note." } }),
+    ];
+    await open();
+    for (const name of ["Facebook", "Instagram"]) {
+      expect(card(name).textContent).toContain("Left out");
+      expect(card(name).textContent).toContain(
+        "The film is broken, so it goes nowhere. Make the final again.",
+      );
+    }
+  });
+
   test("a film over 90 seconds leaves out Facebook alone", async () => {
     video.steps = [
       video.steps[0]!,

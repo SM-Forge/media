@@ -274,6 +274,13 @@
       "when": 1798448262017,
       "tag": "0039_autopilot_stop",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798449681994,
+      "tag": "0041_autopilot_checks",
+      "breakpoints": true
     }
   ]
 }

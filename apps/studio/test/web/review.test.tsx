@@ -1184,6 +1184,7 @@ test("the preview plays in the browser; the final is watched, downloaded and ren
         durationMs: 42_176,
         integratedLufs: -14,
         truePeakDb: -1.4,
+        broken: [],
         // V12-46: found in the film; it waits at its gate all the same.
         checks: {
           ran: ["words", "picture"],
@@ -1401,6 +1402,7 @@ test("the owner swaps, silences and bans the sounds of a preview; what they hear
         durationMs: 42_176,
         integratedLufs: -14,
         truePeakDb: -1.4,
+        broken: [],
       },
       assetIds: [assetId],
     };

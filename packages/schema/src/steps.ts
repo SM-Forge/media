@@ -76,7 +76,9 @@ export const SourceCheck = z.strictObject({
   verdict: z.enum(["agree", "one_source", "contradict", "unclear"]),
   /** Who says what about it. */
   sides: z
-    .array(z.strictObject({ says: z.string().min(1).max(500), source: FactSource }))
+    .array(
+      z.strictObject({ says: z.string().min(1).max(500), source: FactSource }),
+    )
     .max(6),
 });
 export type SourceCheck = z.infer<typeof SourceCheck>;

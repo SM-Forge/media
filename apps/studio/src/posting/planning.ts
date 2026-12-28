@@ -249,7 +249,7 @@ export async function goingOf(
     videos.map((v) => {
       const pack = Texts.safeParse(outputs.get(`${v.id}/publish_pack`)).data;
       const film = outputs.get(`${v.id}/final`) as
-        { durationMs?: unknown } | undefined;
+        { durationMs?: unknown; broken?: unknown[] } | undefined;
       const texts: PostText[] = pack
         ? postTexts(pack.posts, pack.hashtags)
         : [];
@@ -264,6 +264,7 @@ export async function goingOf(
           ),
           durationMs:
             typeof film?.durationMs === "number" ? film.durationMs : null,
+          broken: (film?.broken?.length ?? 0) > 0,
           texts,
         }),
       ];

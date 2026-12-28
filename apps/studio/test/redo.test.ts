@@ -151,6 +151,7 @@ async function resultFor(
       durationMs: 42_176,
       integratedLufs: -14,
       truePeakDb: -1.4,
+      broken: [],
     },
     thumbnail: thumbnailOutput(a, a),
     publish_pack: {
@@ -286,6 +287,7 @@ describe("pictures of the film (FR-RD-2, V12-64)", () => {
       worker: {
         runtime: "linux-cpu",
         takesRedraw: true,
+        measures: true,
         ...(ahead && { drawsAhead: true as const }),
       },
     });
@@ -321,7 +323,10 @@ describe("pictures of the film (FR-RD-2, V12-64)", () => {
     await jobs.complete(pictures!.id, { attempt: 1, output: {}, assetIds: [] });
     const final = await render();
     expect(final?.kind).toBe("final");
-    expect(final?.input).toEqual(pictures!.input);
+    expect(final?.input).toEqual({
+      ...(pictures!.input as object),
+      measure: true,
+    });
     expect(final?.input).toMatchObject({ redraw: false, check: true });
     await jobs.complete(final!.id, await resultFor("final", {}));
     expect(await count(id)).toBe(1);

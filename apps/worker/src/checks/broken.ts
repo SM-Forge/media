@@ -102,15 +102,11 @@ export function breaksOf(
   const lastWord = expected.words.at(-1)?.endMs ?? 0;
   if (frames.length < expected.frames - FRAMES_OFF) say("cut_off", pictureMs);
   else if (soundMs < lastWord - LAST_WORD_MS) say("cut_off", soundMs);
-  if (frames.length > expected.frames + FRAMES_OFF)
+  else if (frames.length > expected.frames + FRAMES_OFF)
     say("length", msAt(expected.frames));
   else if (soundMs > pictureMs + SOUND_OVER_MS) say("length", pictureMs);
 
-  const black = firstRun(
-    frames.length,
-    BLACK_FRAMES,
-    (i) => frames[i]!.black,
-  );
+  const black = firstRun(frames.length, BLACK_FRAMES, (i) => frames[i]!.black);
   if (black !== undefined) say("black", msAt(black));
 
   for (const { startMs, endMs } of expected.scenes) {

@@ -15,7 +15,13 @@ import { event as activity, video } from "../db/schema.js";
 
 /** What the pipeline tells the owner about (PRD FR-NT-1; TRD §9 for storage). */
 export type PipelineEvent =
-  | { type: "gate"; videoId: string; kind: StepKind }
+  | {
+      type: "gate";
+      videoId: string;
+      kind: StepKind;
+      /** What a check found: a sentence of the Studio's own. */
+      why?: string;
+    }
   | { type: "done"; videoId: string }
   | {
       type: "failed";
@@ -78,7 +84,7 @@ export function messageFor(
   const name = `“${title}”`;
   switch (event.type) {
     case "gate":
-      return `⏸ ${waits(event.kind, both)} waiting for you: ${name}\n${link}`;
+      return `⏸ ${waits(event.kind, both)} waiting for you: ${name}${event.why ? `. ${event.why}` : ""}\n${link}`;
     case "done":
       return `✅ Video done: ${name}. The MP4 and the publish pack are ready.\n${link}`;
     case "failed":

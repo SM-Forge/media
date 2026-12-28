@@ -155,7 +155,14 @@ const job = (payload: unknown): ClaimedJob => ({
 });
 
 /** FFmpeg and ffprobe as recorded; the remux writes the MP4 the checks read. */
-function tools(over: { probe?: Probe; ebur?: string } = {}) {
+function tools(
+  over: {
+    probe?: Probe;
+    ebur?: string;
+    /** The film as it is measured (V14-7): a frame, and how loud it is. */
+    measured?: { frame: Uint8Array; frames?: number };
+  } = {},
+) {
   const calls: ProcessRequest[] = [];
   const exec: Exec = async (request) => {
     calls.push(request);
@@ -176,6 +183,15 @@ function tools(over: { probe?: Probe; ebur?: string } = {}) {
     // The voice and the sounds as samples: a second of silence.
     if (made.endsWith(".f32"))
       await writeFile(join(request.cwd, made), new Uint8Array(48_000 * 2 * 4));
+    if (made === "broken.pcm") {
+      const { frame, frames = 1_264 } = over.measured!;
+      await writeFile(
+        join(request.cwd, "broken.grey"),
+        Buffer.concat(Array.from({ length: frames }, () => frame)),
+      );
+      const loud = new Int16Array(43 * 8_000).fill(8_000);
+      await writeFile(join(request.cwd, made), new Uint8Array(loud.buffer));
+    }
     if (made === "louder.wav") await writeFile(join(request.cwd, made), "");
     if (request.args.at(-1) === "final.mp4")
       await writeFile(join(request.cwd, "final.mp4"), MP4);
@@ -215,6 +231,58 @@ const ctx = (client: StudioClient): JobContext => ({
     if (phases.at(-1) !== phase) phases.push(phase);
   },
   studio: client,
+});
+
+describe("a film that is measured (V14-7, FR-RD-4)", () => {
+  /** Stripes: every block of the picture has something in it. */
+  const frame = Uint8Array.from({ length: 108 * 192 }, (_, i) =>
+    (i % 108) % 8 < 4 ? 40 : 200,
+  );
+  const viewer = {
+    check: "text" as const,
+    atMs: 100,
+    what: "“X” is cut off.",
+    redo: "storyboard" as const,
+  };
+  const make = async (measure: boolean, dark = false) => {
+    const viewed = vi
+      .spyOn(filmChecks, "checkFilm")
+      .mockResolvedValue({ ran: ["text"], findings: [{ ...viewer }] });
+    const drop = vi.fn();
+    const exec = tools({
+      measured: { frame: dark ? new Uint8Array(108 * 192) : frame },
+    });
+    const { client } = studio();
+    const { output } = await finalHandler({
+      exec,
+      render: async () => ({ keep: vi.fn(), drop }),
+    })(
+      job({ ...input, check: true, ...(measure && { measure: true }) }),
+      ctx(client),
+    );
+    const looked = viewed.mock.calls.length;
+    viewed.mockRestore();
+    return { output: FinalOutput.parse(output), looked, drop };
+  };
+
+  test("a whole one says so, with what of the rest is a fault", async () => {
+    const { output, drop } = await make(true);
+    expect(output.broken).toEqual([]);
+    expect(output.checks!.findings).toEqual([viewer]);
+    expect(drop).not.toHaveBeenCalled();
+  });
+  test("a broken one says where; it is not looked at further, and none of it is kept for the next", async () => {
+    const { output, looked, drop } = await make(true, true);
+    expect(output.broken).toEqual([{ what: "black", atMs: 0 }]);
+    expect(output.checks).toBeUndefined();
+    expect(looked).toBe(0);
+    expect(drop).toHaveBeenCalled();
+  });
+  test("an older Studio gets neither", async () => {
+    const { output } = await make(false);
+    expect(output.broken).toBeUndefined();
+    expect(output.checks!.findings).toEqual([{ ...viewer, redo: undefined }]);
+  });
 });
 
 describe("the final job", () => {

@@ -332,6 +332,7 @@ describe("voice step (FR-VO-1, FR-VO-2, FR-VO-5)", () => {
       durationMs: 42_176,
       integratedLufs: -14,
       truePeakDb: -1.4,
+      broken: [],
     };
     const loud = await complete(
       render,

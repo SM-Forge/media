@@ -194,6 +194,7 @@ const NOW: WorkerInfo = {
   drawsApart: true,
   makesThumbnails: true,
   takesCover: true,
+  measures: true,
 };
 const all = (videoId: string) =>
   db()
@@ -273,6 +274,7 @@ async function answer(videoId: string, job: StepClaimedJob, over?: unknown) {
       durationMs: 42_176,
       integratedLufs: -14,
       truePeakDb: -1.4,
+      broken: [],
     },
     publish_pack: packOutput(a, a),
   };

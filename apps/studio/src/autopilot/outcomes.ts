@@ -1,5 +1,7 @@
 import {
   FAILURES_BEFORE_PAUSE,
+  filmFaults,
+  type CheckedFilm,
   type StepFailure,
   type StepKind,
 } from "@media/schema";
@@ -81,14 +83,36 @@ export async function videoFailed(
 }
 
 /** The video is finished: the failures before it are no longer in a row. A pause stays until the owner ends it. */
-export async function videoFinished(tx: Tx, videoId: string): Promise<void> {
+export async function videoFinished(
+  tx: Tx,
+  videoId: string,
+  /** Its approved film. */
+  film: CheckedFilm = {},
+): Promise<void> {
   const [its] = await tx
     .update(autopilotStart)
     .set({ ended: "done" })
     .where(eq(autopilotStart.videoId, videoId))
-    .returning({ channelId: autopilotStart.channelId });
+    .returning({
+      channelId: autopilotStart.channelId,
+      repairs: autopilotStart.repairs,
+    });
   if (!its?.channelId) return;
   await lockAutopilot(tx, its.channelId);
+  const [about] = await tx
+    .select({ title: video.title })
+    .from(video)
+    .where(eq(video.id, videoId));
+  await logDecision(tx, {
+    kind: "video_made",
+    channelId: its.channelId,
+    videoId,
+    details: {
+      title: about!.title,
+      repaired: its.repairs > 0,
+      ...(filmFaults(film) && { accepted: true }),
+    },
+  });
   await tx
     .update(autopilotChannel)
     .set({ failures: 0 })

@@ -31,3 +31,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M23 | [0023](0023-real-platforms.md)                       | The real platforms: what their documents say, what they do not, and what the Studio does until #374 | Accepted (V13-9)        |
 | ADR-M24 | [0024](0024-autopilot-settings-and-log.md)           | The Autopilot: a mode and what the owner changed, and a log of kinds                                | Accepted (V14-1)        |
 | ADR-M25 | [0025](0025-one-stop-and-one-start.md)               | One Stop for everything, and one way for the Autopilot to start                                     | Accepted (V14-2)        |
+| ADR-M26 | [0026](0026-checks-that-act.md)                      | Checks that act: a broken film is blocked, a fault repaired once, a doubt asked                     | Accepted (V14-7)        |

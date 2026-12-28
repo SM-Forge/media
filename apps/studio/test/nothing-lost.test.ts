@@ -277,6 +277,7 @@ function resultFor(kind: ClaimedJob["kind"]) {
           durationMs: 42_176,
           integratedLufs: -14,
           truePeakDb: -1.4,
+          broken: [],
         },
         assetIds: [a],
       };

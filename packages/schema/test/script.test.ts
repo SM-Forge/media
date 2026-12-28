@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   detectLanguage,
+  letteredIssues,
   ENDINGS,
   freshScriptFor,
   hasStructureOverride,
@@ -215,6 +216,30 @@ describe("numbers come from the brief (FR-RS-1)", () => {
       "the number 45 is not in any fact of the brief, nor worked out from one",
     ]);
   });
+});
+
+test("a number written in letters needs its source too, from an agent (V14-7, FR-AP-3)", () => {
+  const input = {
+    language: "en" as const,
+    brief: {
+      facts: [
+        { claim: "57,000 people came in 1962.", source: "https://a.example" },
+      ],
+    } as never,
+  };
+  const says = (text: string) => {
+    const s = clone(fixture("en-script"));
+    s.sections[1]!.text = text;
+    return letteredIssues(s, input).map((i) => i.message);
+  };
+  expect(says("Fifty-seven thousand came in nineteen sixty-two.")).toEqual([]);
+  expect(says("Two of them said a hundred things.")).toEqual([]);
+  expect(says("Eighty thousand came.")).toEqual([
+    'the number "eighty thousand" is not in any fact of the brief, nor worked out from one',
+  ]);
+  expect(
+    letteredIssues(clone(fixture("en-script")), { ...input, language: "fr" }),
+  ).toEqual([]);
 });
 
 describe("script input", () => {

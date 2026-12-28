@@ -221,8 +221,22 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
     label: hasJob(kind as never) ? `${kind}/c1` : kind,
     active: false,
   }));
-  const open = (lane: Lane | undefined, limited: boolean, draws = true) => {
-    const no = barred(labels, lane, limited, draws, false, true);
+  const open = (
+    lane: Lane | undefined,
+    limited: boolean,
+    draws = true,
+    measures = true,
+  ) => {
+    const no = barred(
+      labels,
+      lane,
+      limited,
+      draws,
+      false,
+      true,
+      false,
+      measures,
+    );
     return labels
       .map((l) => l.label.split("/")[0])
       .filter((_, i) => !no.includes(labels[i]!.label));
@@ -294,6 +308,12 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
         open(lane, false).filter((kind) => kind !== "drawing"),
       );
   });
+  test("a worker that does not measure films makes none (V14-7)", () => {
+    expect(open("render", false, true, false)).toEqual([]);
+    expect(open(undefined, false, true, false)).toEqual(
+      open(undefined, false).filter((kind) => kind !== "final"),
+    );
+  });
   test("with every agent limited, only the AI lane stands still", () => {
     expect(open("ai", true)).toEqual([]);
     expect(open(undefined, true)).toEqual(["voice", "final", "voice_test"]);
@@ -315,7 +335,16 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
   test("pictures wait for a voice and any final, never the reverse (FR-RD-2)", () => {
     const pictures = { label: "pictures", active: false };
     const blocked = (label: string, active = true) =>
-      barred([{ label, active }, pictures], undefined, false, true, true);
+      barred(
+        [{ label, active }, pictures],
+        undefined,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+      );
     expect(blocked("voice/c")).toEqual(["pictures"]);
     expect(blocked("voice_test")).toEqual(["pictures"]);
     expect(blocked("voice/c", false)).toEqual([]);
@@ -332,6 +361,9 @@ describe("the lanes (TRD §7, ADR-M17)", () => {
         undefined,
         false,
         true,
+        true,
+        false,
+        false,
         true,
       ),
     ).toEqual(["pictures", "final/c"]);

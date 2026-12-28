@@ -64,9 +64,11 @@ export function lettersIn(text: string): { value: number; words: string }[] {
       else if (seen && SCALES[w]) {
         total += now * SCALES[w];
         now = 0;
-      } else if (
-        !(seen && w === "and" && /^(hundred|thousand)$/.test(words[i - 1]!))
-      )
+      } else if (!(
+        seen &&
+        w === "and" &&
+        /^(hundred|thousand)$/.test(words[i - 1]!)
+      ))
         break;
       seen = true;
     }

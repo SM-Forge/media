@@ -29,6 +29,7 @@ import {
   type WorkerInfo,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
+import { judge, type Verdict } from "../autopilot/checks.js";
 import { videoFailed, type PausedChannel } from "../autopilot/outcomes.js";
 import { recordEvent, type NewEvent } from "../activity/events.js";
 import {
@@ -133,7 +134,12 @@ interface Saved {
   kind: StepRow["kind"];
   done: boolean;
   problem?: string;
+  /** What a check decided about it (V14-7). */
+  verdict?: Verdict | null;
 }
+/** Whether a gate that opens is for the owner now: not while a repair is due, nor for a video left out. */
+const asks = (verdict: Verdict | null | undefined) =>
+  !verdict || verdict.state === "asked";
 const IGNORED = { status: "ignored" } as const;
 
 export interface ClaimOptions {
@@ -170,6 +176,7 @@ export class JobService {
     ((tx: Tx, videoId: string) => Promise<Pick<Advanced, "done">>) | undefined;
   private listeners: PipelineListener[] = [];
   private stoodStill: ((found: Standstill) => void) | undefined;
+  private repairDue: ((videoId: string) => void) | undefined;
 
   constructor(
     private readonly db: Db,
@@ -196,6 +203,11 @@ export class JobService {
   /** A result was kept, but its video's next step did not start: for the log. */
   onStandstill(listener: (found: Standstill) => void): void {
     this.stoodStill = listener;
+  }
+
+  /** A check found a fault that is to be repaired; it is in the database already. */
+  onRepairDue(listener: (videoId: string) => void): void {
+    this.repairDue = listener;
   }
 
   /** Tells every listener; a listener never throws into the pipeline. */
@@ -325,6 +337,7 @@ export class JobService {
         worker?.drawsAhead === true,
         isStepOn("thumbnail") && worker?.makesThumbnails === true,
         worker?.takesCover === true,
+        worker?.measures === true,
       );
       if (job) {
         const attempt = job.retryCount + 1;
@@ -459,9 +472,15 @@ export class JobService {
   /** After the commit: what a kept result means for the owner, and for the log. */
   private tell(result: Saved | Ignored): void {
     if (result.status === "ignored") return;
-    const { stepStatus, videoId, kind, done, problem } = result;
-    if (stepStatus === "waiting_owner")
-      this.emit({ type: "gate", videoId, kind });
+    const { stepStatus, videoId, kind, done, problem, verdict } = result;
+    if (stepStatus === "waiting_owner" && asks(verdict))
+      this.emit({
+        type: "gate",
+        videoId,
+        kind,
+        ...(verdict && { why: verdict.why }),
+      });
+    if (verdict?.state === "repair") this.repairDue?.(videoId);
     if (done) this.emit({ type: "done", videoId });
     if (problem) this.stoodStill?.({ videoId, problem });
   }
@@ -562,27 +581,31 @@ export class JobService {
   ): Promise<Saved> {
     // What the owner approved before it was made.
     const ahead = approvedAhead(row);
-    const mode = ahead ? "auto" : await modeFor(tx, row);
+    // A check can stop it at its gate, in every mode (FR-AP-3).
+    const verdict = ahead ? null : await judge(tx, row, output);
+    const mode = ahead ? "auto" : verdict ? "manual" : await modeFor(tx, row);
     const next = transition(row.status, { type: "completed", mode });
     await tx
       .update(step)
       .set({ status: next.to, output, draft: null, failure: null })
       .where(eq(step.id, row.id));
     if (next.staleDownstream) await markDownstreamStale(tx, row);
-    await recordEvent(tx, {
-      ...of(row),
-      agent,
-      ...(ahead && row.kind === "thumbnail"
-        ? { type: "step_approved", actor: "owner" }
-        : next.to === "approved"
-          ? { type: "step_auto_approved", actor: "system" }
-          : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
-    });
+    if (asks(verdict))
+      await recordEvent(tx, {
+        ...of(row),
+        agent,
+        ...(ahead && row.kind === "thumbnail"
+          ? { type: "step_approved", actor: "owner" }
+          : next.to === "approved"
+            ? { type: "step_auto_approved", actor: "system" }
+            : { type: "gate_opened", actor: agent ? "agent" : "worker" }),
+      });
     return {
       status: "completed",
       stepStatus: next.to,
       videoId: row.videoId,
       kind: row.kind,
+      verdict,
       ...(next.to === "approved"
         ? await this.moveOn(tx, row.videoId)
         : { done: false }),

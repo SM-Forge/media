@@ -23,6 +23,9 @@ import {
   telegramSender,
   testMessage,
 } from "./notify/notifications.js";
+import { AiLimitService } from "./ai-limits/service.js";
+import { roomFor } from "./autopilot/ai-room.js";
+import { Repairs, REPAIRS_CRON } from "./autopilot/repairs.js";
 import { PipelineService } from "./pipeline/service.js";
 import { StartService } from "./pipeline/starts.js";
 import { TrySoon } from "./pipeline/soon.js";
@@ -218,6 +221,22 @@ if (process.argv[2] === "storage-setup") {
     standstills.stands(found);
     soon?.video(found.videoId);
   });
+  const aiLimits =
+    database && new AiLimitService(database.db, jobs !== undefined);
+  const repairs =
+    pipeline &&
+    new Repairs({
+      db: database!.db,
+      pipeline,
+      room: async () => roomFor(await aiLimits!.planningBudget()),
+      tell: (event) => jobs!.emit(event),
+      problem: (videoId, why) =>
+        log.warn({ videoId, why }, "a repair of the Autopilot did not start"),
+    });
+  jobs?.onRepairDue((videoId) => {
+    // One that does not start now does in a minute.
+    void repairs?.run(videoId).catch(() => undefined);
+  });
   await jobs?.start();
   if (queue && pipeline) {
     const starts = new StartService(database!.db, pipeline);
@@ -239,6 +258,10 @@ if (process.argv[2] === "storage-setup") {
           );
     });
   }
+  if (queue && repairs)
+    await queue.schedule("autopilot-repairs", REPAIRS_CRON, async () => {
+      await repairs.run();
+    });
   if (queue && assets) {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
       // First: a film that is still to be posted does not go with the others.
@@ -379,6 +402,7 @@ if (process.argv[2] === "storage-setup") {
     );
   }
   const app = buildServer({
+    aiLimits,
     connections,
     sending,
     webDir:

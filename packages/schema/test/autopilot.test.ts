@@ -290,6 +290,7 @@ describe("the log in plain words", () => {
     video_made: [
       { title, repaired: false },
       { title, repaired: true },
+      { title, repaired: true, accepted: true },
     ],
     video_repaired: [
       { title, steps: ["voice", "preview"], fault: "A word is missing." },

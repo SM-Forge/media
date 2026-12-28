@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   readsComments,
+  commentContext,
+  composeStoryboard,
+  FinalInput,
+  type CheckedFilm,
   agentAnswer,
   commentLine,
   asLibraryConfig,
@@ -82,8 +86,11 @@ import {
   reasonOf,
   RejectedError,
 } from "../errors.js";
+import { atGate, brokenBecause, clearCheck } from "../autopilot/checks.js";
 import { videoFinished } from "../autopilot/outcomes.js";
 import { byHand } from "../autopilot/stop.js";
+import type { Repaired } from "../autopilot/repairs.js";
+import type { MayStart } from "../autopilot/start.js";
 import { planFinished } from "../posting/planning.js";
 import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
@@ -183,8 +190,11 @@ export class PipelineService {
         (action.action === "edit" && stepsBefore("preview").includes(row.kind))
       )
         await this.jobs.stopPictures(tx, row.videoId);
+      // The owner decides now. Another thumbnail or text says nothing about the film.
+      if (!COVER_STEPS.includes(row.kind)) await clearCheck(tx, row.videoId);
       switch (action.action) {
         case "approve":
+          notBroken(row);
           await tx
             .update(step)
             .set({ status: next.to })
@@ -700,7 +710,11 @@ export class PipelineService {
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
     await planFinished(tx, v);
-    await videoFinished(tx, videoId);
+    await videoFinished(
+      tx,
+      videoId,
+      approved.final?.output as CheckedFilm | undefined,
+    );
     return { started, done: true };
   }
 
@@ -917,6 +931,65 @@ export class PipelineService {
     return row.kind === "thumbnail" && !another ? sameTask(row, input) : input;
   }
 
+  /**
+   * V14-7 (ADR-M26): makes the steps again that put a fault in the finished
+   * film, and nothing else: what follows from them is `advance`'s, as for a
+   * revision of the owner. Only with the permission of `startByItself`, which has
+   * locked the video and counts the repair. Null: there is nothing to repair now.
+   */
+  async repairFault(
+    may: MayStart<"repair">,
+    videoId: string,
+  ): Promise<Repaired | null> {
+    may.use();
+    const { tx } = may;
+    const [v] = await tx.select().from(video).where(eq(video.id, videoId));
+    const final = await atGate(tx, videoId);
+    if (v?.status !== "in_progress" || !final) return null;
+    const { redo, found } = final.faults;
+    const all = await tx.select().from(step).where(eq(step.videoId, videoId));
+    const latest = new Map(latestSteps(all).map((row) => [row.kind, row]));
+    const film = FinalInput.safeParse(final.input).data;
+    const shown =
+      film && composeStoryboard(film.plan, film.script, film.voice).storyboard;
+    for (const kind of redo) {
+      const row = latest.get(kind);
+      if (!row || (kind !== "final" && row.status !== "approved"))
+        throw new ConflictError(`the ${kind} step cannot be made again now`);
+      apply(row, { type: "regenerate" });
+      const its = found.filter((f) => f.redo === kind);
+      const comment = readsComments(kind)
+        ? revisionComment({
+            comment: null,
+            open: [
+              ...(await openComments(tx, row)),
+              ...its.map(({ atMs, what }) => ({
+                atMs,
+                text: `A check of the finished film found a fault here. Correct it: ${what}`,
+                context: commentContext(shown, atMs),
+              })),
+            ],
+            previous: agentAnswer(kind, row.output),
+          })
+        : null;
+      const input = withComment(
+        await this.freshInput(tx, row, { another: true }),
+        comment,
+      );
+      const id = await newVersion(tx, row, null, input);
+      await recordEvent(tx, {
+        type: "step_regenerated",
+        actor: "system",
+        videoId,
+        step: { kind, version: row.version + 1 },
+      });
+      // The film with the fault cannot be approved while its repair is made.
+      if (kind !== "final") await markDownstreamStale(tx, row);
+      await this.jobs.startStep(tx, id);
+    }
+    return { title: v.title, steps: redo, fault: found[0]!.what };
+  }
+
   /** After the commit: tells the owner what only then is true. */
   private finish({ videoId, done }: After): string {
     if (done) this.jobs.emit({ type: "done", videoId });
@@ -977,6 +1050,13 @@ export class PipelineService {
       .limit(1);
     return { row, newest: newest! };
   }
+}
+
+/** No yes gets past a broken film (FR-AP-3): it would be posted. */
+function notBroken({ kind, output }: StepRow): void {
+  const breaks = kind === "final" && (output as CheckedFilm | null)?.broken;
+  if (breaks && breaks.length > 0)
+    throw new ConflictError(brokenBecause(breaks));
 }
 
 function isLatest(row: StepRow, newest: StepRow): void {

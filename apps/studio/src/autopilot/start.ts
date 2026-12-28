@@ -1,4 +1,4 @@
-import type { HourEmpty } from "@media/schema";
+import { REPAIRS_PER_VIDEO, type HourEmpty } from "@media/schema";
 import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.js";
@@ -7,10 +7,13 @@ import {
   autopilotStart,
   channel,
   channelPosting,
+  video,
 } from "../db/schema.js";
 import { dayIn } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
+import { clearCheck } from "./checks.js";
 import { logDecision } from "./log.js";
+import type { Repaired } from "./repairs.js";
 import { lockAutopilot, lockAutopilotForAll } from "./settings.js";
 import { readStops } from "./stop.js";
 
@@ -31,7 +34,9 @@ export interface Refusal {
     /** Its Autopilot is switched off. */
     | "off"
     /** It is archived, a sample, or gone. */
-    | "no_channel";
+    | "no_channel"
+    /** Only of a repair: its video has none coming, or had it already. */
+    | "not_due";
   /** When it is worth asking again, where that is known. */
   until?: Date | undefined;
 }
@@ -49,7 +54,7 @@ export type AiCheck = (now: {
 }) => Promise<Refusal | null> | Refusal | null;
 
 /** What the Autopilot may begin. Only a video counts against the daily maximum. */
-type Work = "video" | "topics";
+type Work = "video" | "topics" | "repair";
 
 /**
  * The permission to begin one thing, in the transaction that checked it. It can
@@ -100,6 +105,13 @@ export interface AskTopics extends Ask {
   what: "topics";
 }
 
+/** The one repair of a video whose check asked for it (#402). It takes none of the day's videos. */
+export interface AskRepair extends Ask {
+  what: "repair";
+  videoId: string;
+  ai: AiCheck;
+}
+
 export type Started<T> =
   { started: true; result: T } | ({ started: false } & Refusal);
 
@@ -109,8 +121,8 @@ export type Started<T> =
  * the planner, not a page, not a check that repairs.
  *
  * In one transaction with the start it looks at the Stop (for everything and for
- * the channel), the channel's switch, its pause, and for a video the daily
- * maximum and the AI limits, and writes the start down. The locks last until the
+ * the channel), the channel's switch, its pause, for a video the daily
+ * maximum, for a video and a repair the AI limits, and writes the start down. The locks last until the
  * start is committed, so a Stop pressed at that moment waits for it or prevents
  * it, and of two starts at one moment the second one counts the first.
  *
@@ -118,7 +130,7 @@ export type Started<T> =
  * A refusal is an answer, not an error, and is not logged here: who asks every
  * minute logs it once (`hour_empty`).
  *
- * Locks, in this order: channel, `settings`, the channel's `autopilot_channel`,
+ * Locks, in this order: for a repair its video, then channel, `settings`, the channel's `autopilot_channel`,
  * `autopilot`, then what `begin` takes: the new video, the queue.
  */
 export function startByItself(
@@ -133,11 +145,18 @@ export function startByItself<T>(
 ): Promise<Started<T>>;
 export function startByItself(
   db: Db,
-  ask: AskVideo | AskTopics,
+  ask: AskRepair,
+  begin: (may: MayStart<"repair">) => Promise<Repaired | null>,
+): Promise<Started<Repaired>>;
+export function startByItself(
+  db: Db,
+  ask: AskVideo | AskTopics | AskRepair,
   begin: (may: never) => Promise<unknown>,
 ): Promise<Started<unknown>> {
   return db.transaction(async (tx) => {
     const { channelId, now = new Date() } = ask;
+    if (ask.what === "repair" && !(await repairDue(tx, ask)))
+      return { started: false, why: "not_due" };
     const refused = await channelRefuses(tx, channelId);
     if (refused) return { started: false, ...refused };
     const run = async () => {
@@ -149,6 +168,27 @@ export function startByItself(
       }
     };
     if (ask.what === "topics") return { started: true, result: await run() };
+
+    if (ask.what === "repair") {
+      const { weekShare } = await lockAutopilotForAll(tx);
+      const full = await ask.ai({ tx, channelId, weekShare, now });
+      if (full) return { started: false, ...full };
+      const { videoId } = ask;
+      const repaired = (await run()) as Repaired | null;
+      await clearCheck(tx, videoId);
+      if (!repaired) return { started: false, why: "not_due" };
+      await tx
+        .update(autopilotStart)
+        .set({ repairs: sql`${autopilotStart.repairs} + 1` })
+        .where(eq(autopilotStart.videoId, videoId));
+      await logDecision(tx, {
+        kind: "video_repaired",
+        channelId,
+        videoId,
+        details: repaired,
+      });
+      return { started: true, result: repaired };
+    }
 
     const { dailyMax, weekShare } = await lockAutopilotForAll(tx);
     const { started } = await startedToday(tx, now);
@@ -170,6 +210,27 @@ export function startByItself(
     });
     return { started: true, result: made };
   });
+}
+
+/** Locks the video; whoever repairs it first leaves nothing for the second. */
+async function repairDue(
+  tx: Tx,
+  { videoId, channelId }: AskRepair,
+): Promise<boolean> {
+  await tx
+    .select({ id: video.id })
+    .from(video)
+    .where(eq(video.id, videoId))
+    .for("update");
+  const [its] = await tx
+    .select()
+    .from(autopilotStart)
+    .where(eq(autopilotStart.videoId, videoId));
+  return (
+    its?.channelId === channelId &&
+    its.checkState === "repair" &&
+    its.repairs < REPAIRS_PER_VIDEO
+  );
 }
 
 /** What holds the channel back, whatever is to be started. Its rows stay locked. */

@@ -27,12 +27,19 @@ export const filmDecisions = {
   ),
   video_made: kind(
     "made",
-    z.strictObject({ title: Title, repaired: z.boolean() }),
-    ({ title, repaired }) => ({
+    z.strictObject({
+      title: Title,
+      repaired: z.boolean(),
+      /** The owner said yes to it with its fault. */
+      accepted: z.literal(true).optional(),
+    }),
+    ({ title, repaired, accepted }) => ({
       text: `Finished “${title}”`,
-      why: repaired
-        ? "The check found a fault. It was repaired once, and now the check finds nothing."
-        : "The check found nothing.",
+      why: accepted
+        ? "The check found a fault, and you approved it as it is."
+        : repaired
+          ? "The check found a fault. It was repaired once, and now the check finds nothing."
+          : "The check found nothing.",
     }),
   ),
   video_repaired: kind(

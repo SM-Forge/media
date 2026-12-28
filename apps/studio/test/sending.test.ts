@@ -1,8 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { PostingPlatform } from "@media/schema";
-import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { BrokenFilm, type PostingPlatform } from "@media/schema";
+import { eq, sql } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { ChannelDeletion } from "../src/channels/delete.js";
 import {
   account,
@@ -11,6 +19,7 @@ import {
   post,
   postingRun,
   settings,
+  step,
   video,
 } from "../src/db/schema.js";
 import { Connections } from "../src/posting/connections.js";
@@ -428,6 +437,60 @@ test("a film that is gone is a failure that says so", async () => {
     problem: "no_film",
   });
   expect(part("instagram").calls).toEqual([]);
+});
+
+describe("a broken film goes nowhere (V14-7, FR-AP-3)", () => {
+  const isBroken = async (what: BrokenFilm) =>
+    world.db
+      .update(step)
+      .set({
+        output: sql`${step.output} || ${JSON.stringify({ broken: [{ what, atMs: 0 }] })}::jsonb`,
+      })
+      .where(eq(step.kind, "final"));
+
+  test.each(BrokenFilm.options)(
+    "%s: whatever was planned and said yes to, nothing is sent",
+    async (what) => {
+      await begin(["instagram", "youtube_shorts"]);
+      await isBroken(what);
+      await until(3);
+      for (const platform of ["instagram", "youtube_shorts"] as const) {
+        expect(await world.row(platform)).toMatchObject({
+          state: "failed",
+          problem: "broken_film",
+          remote: null,
+        });
+        expect(part(platform).calls).toEqual([]);
+        expect(part(platform).online).toBe(0);
+        // Neither the owner's "again" nor "now" gets past it.
+        await act(platform, "retry").catch(() => undefined);
+        await act(platform, "now").catch(() => undefined);
+        await studio.sending.run();
+        expect(part(platform).calls).toEqual([]);
+      }
+    },
+  );
+  test("one that a platform would show by itself is taken back", async () => {
+    await begin(["youtube_shorts"]);
+    await studio.sending.run();
+    await world.work(studio.sending);
+    await until(-10);
+    expect((await world.row("youtube_shorts"))!.remote).toBe("scheduled");
+    await isBroken("black");
+    await until(3);
+    expect(part("youtube_shorts").online).toBe(0);
+    expect((await world.row("youtube_shorts"))!.problem).toBe("broken_film");
+  });
+  test("a film from before was not measured, and goes out", async () => {
+    await begin(["instagram"]);
+    const [final] = await world.db
+      .select({ output: step.output })
+      .from(step)
+      .where(eq(step.kind, "final"));
+    expect(final!.output).not.toHaveProperty("broken");
+    await until(3);
+    expect(part("instagram").online).toBe(1);
+  });
 });
 
 test("post it now: only when it may go, and not over an open question", async () => {
