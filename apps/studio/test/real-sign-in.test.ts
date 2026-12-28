@@ -163,7 +163,12 @@ test("Meta: every Page to choose from, each with its own lasting access", async 
   expect(url.origin + url.pathname).toBe(
     "https://www.facebook.com/v27.0/dialog/oauth",
   );
-  expect(url.searchParams.get("scope")!.split(",").toSorted()).toEqual([
+  expect(
+    url.searchParams
+      .get("scope")!
+      .split(",")
+      .toSorted((a, b) => a.localeCompare(b)),
+  ).toEqual([
     "instagram_basic",
     "instagram_content_publish",
     "instagram_manage_insights",
@@ -192,7 +197,9 @@ test("Meta: every Page to choose from, each with its own lasting access", async 
     expect(vault.open(row.sealed, place(row.id))).toBe("page-access-1");
     expect(row.endsAt).toBeNull();
   }
-  expect(rows.map((r) => r.externalId).toSorted()).toEqual(["801", "901"]);
+  expect(
+    rows.map((r) => r.externalId).toSorted((a, b) => a.localeCompare(b)),
+  ).toEqual(["801", "901"]);
 });
 
 test("Instagram alone asks for less, and brings no Page", async () => {

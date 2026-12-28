@@ -150,7 +150,9 @@
   padding-left: 18px;
   line-height: 1.55;
 }
-.account-stays li,
-.account-dialog a.btn {
+.account-stays li {
   overflow-wrap: anywhere;
+}
+.account-dialog a.btn {
+  text-decoration: none;
 }

@@ -165,23 +165,19 @@ export function nextQuotaDay(now: number): Date {
   return new Date(now + DAY - passed + 60 * SECOND);
 }
 
+/** For a reason that is not in the list. */
+function problemOfStatus(status: number): PlatformProblem {
+  if (status === 401) return "sign_in";
+  if (status === 429) return "limit";
+  return status >= 500 || status === 409 ? "no_answer" : "refused";
+}
+
 function refusalOf(answer: Answer, now: number): PlatformError {
   const reason = reasonOf(answer);
-  const problem =
-    BY_REASON[reason] ??
-    (answer.status === 401
-      ? "sign_in"
-      : answer.status === 429
-        ? "limit"
-        : answer.status >= 500 || answer.status === 409
-          ? "no_answer"
-          : "refused");
-  const until =
-    problem !== "limit"
-      ? null
-      : FOR_TODAY.has(reason)
-        ? nextQuotaDay(now)
-        : retryAt(answer, now, HOUR / 4);
+  const problem = BY_REASON[reason] ?? problemOfStatus(answer.status);
+  let until: Date | null = null;
+  if (FOR_TODAY.has(reason)) until = nextQuotaDay(now);
+  else if (problem === "limit") until = retryAt(answer, now, HOUR / 4);
   return new PlatformError("youtube_shorts", problem, until);
 }
 
