@@ -118,6 +118,16 @@ export function nextMove(p: SendingPost, rules: Rules, now: number): Move {
 const waits = (p: SendingPost, now: number): boolean =>
   p.retryAt !== null && p.retryAt > now;
 
+/** Its hour there has come, and nobody has just seen that it is still hidden. */
+const mayBeOut = (p: SendingPost, now: number): boolean => {
+  const at = p.remoteAt ?? 0;
+  return (
+    p.remote === "scheduled" &&
+    at <= now &&
+    (p.lookedAt === null || p.lookedAt < Math.max(at, now - MINUTE))
+  );
+};
+
 /** It should not go out: the platform gives back what it has. */
 function back(p: SendingPost, now: number): Move {
   if (p.remote === null) return none;
@@ -126,12 +136,14 @@ function back(p: SendingPost, now: number): Move {
     return none;
   if (!p.early) return { type: "forget" };
   if (waits(p, now)) return none;
-  // Without its id it cannot be named yet.
-  return call(p.remote === "film" ? "look" : "take_back");
+  // Without its id it cannot be named yet; and what may be online is not deleted.
+  return call(p.remote === "film" || mayBeOut(p, now) ? "look" : "take_back");
 }
 
 function prepared(p: SendingPost, now: number): Move {
-  if (!p.sameTexts) return p.early ? call("take_back") : { type: "forget" };
+  // Neither can change in what is prepared: the texts only with an hour.
+  if (!p.sameTexts || !p.sameLabel)
+    return p.early ? call("take_back") : { type: "forget" };
   if (p.plannedAt <= now) return call("publish");
   if (p.early) return p.plannedAt - now > SCHEDULE_MS ? call("schedule") : none;
   // Moved to a later hour: what it prepared may not last until then.
@@ -145,6 +157,7 @@ function scheduled(p: SendingPost, now: number): Move {
     return call("look");
   if (p.plannedAt <= now)
     return at > now || now > at + BEHIND_MS ? call("publish") : call("look");
+  if (mayBeOut(p, now)) return call("look");
   const near = p.plannedAt - now <= SCHEDULE_MS;
   if (!p.sameLabel) return call("take_back");
   // Too near to be sure that a change arrives before it: back, and then again.

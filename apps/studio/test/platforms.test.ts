@@ -32,6 +32,7 @@ for (const platform of PostingPlatform.options)
     return {
       part,
       who: part.newAccount(),
+      other: part.newAccount(2),
       signedOut,
       now,
       wait,

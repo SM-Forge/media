@@ -532,7 +532,14 @@ export class CalendarService {
 
   /** Its own hour again, or the next free one when that is gone. */
   private async resume(tx: Tx, v: Opened): Promise<void> {
-    const at = this.inState(v, "stopped")[0]!.plannedAt;
+    const its = this.inState(v, "stopped");
+    // Left out with the question open: it is asked again before anything goes.
+    const open = its.filter((p) => p.problem === "unsure");
+    if (open.length > 0) {
+      await this.set(tx, v, open, { state: "ask" }, "asked");
+      return;
+    }
+    const at = its[0]!.plannedAt;
     const gone =
       at.getTime() <= Date.now() ||
       (await whoHas(tx, { ...v, at })) !== undefined;
