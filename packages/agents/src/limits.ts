@@ -1,60 +1,34 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import {
-  freshReading,
-  type AgentId,
-  type AiLimits,
-  type AiReading,
-} from "@media/schema";
+import { freshReading, type AiReading } from "@media/schema";
 import { z } from "zod";
 import type { Exec } from "./process.js";
 
 const claudeWindow = z
   .object({
-    utilization: z.number(),
-    resets_at: z.iso.datetime({ offset: true }).nullable(),
+    utilization: z.number().min(0).max(1),
+    resetsAt: z.int().positive(),
   })
   .transform((w) => ({
-    used: w.utilization,
-    reset: w.resets_at === null ? null : Date.parse(w.resets_at),
+    used: Number((100 * w.utilization).toFixed(8)),
+    reset: w.resetsAt * 1000,
   }));
-const cache = z.object({
-  cachedUsageUtilization: z.object({
-    fetchedAtMs: z.int(),
-    utilization: z.object({ five_hour: claudeWindow, seven_day: claudeWindow }),
+const event = z.object({
+  type: z.literal("rate_limit_event"),
+  rate_limit_info: z.object({
+    unifiedWindows: z.object({
+      five_hour: claudeWindow,
+      seven_day: claudeWindow,
+    }),
   }),
 });
 
-/** The same restricted environment as ClaudeCliRunner. Only the worker's
- * fixed OAuth token, never a request to refresh an interactive login. */
-export async function claudeLimits(
-  exec: Exec,
-  command: string,
-  cwd: string,
-  env: Record<string, string>,
-  read = (path: string) =>
-    readFile(path, { encoding: "utf8", signal: AbortSignal.timeout(2000) }),
-) {
-  if (!env.HOME || !env.CLAUDE_CODE_OAUTH_TOKEN) return null;
-  const start = Date.now();
-  const result = await exec({
-    command,
-    args: ["-p", "/usage", "--no-session-persistence", "--tools", ""],
-    stdin: "",
-    cwd,
-    env,
-    timeoutMs: 20000,
-  });
-  if (result.code !== 0 || result.timedOut) return null;
-  const { fetchedAtMs: at, utilization: u } = cache.parse(
-    JSON.parse(await read(join(env.HOME, ".claude.json"))),
-  ).cachedUsageUtilization;
-  return at < start
-    ? null
-    : freshReading(
-        { at, fiveHours: u.five_hour, week: u.seven_day },
-        Date.now(),
-      );
+export function claudeReading(message: unknown, at: number) {
+  const windows = event.safeParse(message).data?.rate_limit_info.unifiedWindows;
+  return windows
+    ? freshReading(
+        { at, fiveHours: windows.five_hour, week: windows.seven_day },
+        at,
+      )
+    : null;
 }
 
 const codexWindow = (minutes: number) =>
@@ -84,7 +58,7 @@ export async function codexLimits(
   command: string,
   cwd: string,
   env: Record<string, string>,
-) {
+): Promise<AiReading | null> {
   let reading: AiReading | null = null;
   let ready = false;
   const result = await exec({
@@ -129,19 +103,4 @@ export async function codexLimits(
     },
   });
   return result.timedOut ? null : reading;
-}
-
-/** No prompts, CLI output or errors leave the adapter (TC-5, NFR-5). */
-export async function readAiLimits(
-  cwd: string,
-  runners: Record<
-    AgentId,
-    { readLimits(cwd: string): Promise<AiReading | null> }
-  >,
-): Promise<AiLimits> {
-  const [first, second] = await Promise.all([
-    runners["claude-cli"].readLimits(cwd).catch(() => null),
-    runners["codex-cli"].readLimits(cwd).catch(() => null),
-  ]);
-  return { checkedAt: Date.now(), "claude-cli": first, "codex-cli": second };
 }

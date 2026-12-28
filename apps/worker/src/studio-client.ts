@@ -1,5 +1,7 @@
 import {
   AI_LIMITS_HEADER,
+  CLAUDE_PROBE_HEADER,
+  type AiReading,
   LIMIT_INTERVAL,
   type AiLimits,
   AssetCreateResponse,
@@ -50,22 +52,36 @@ export class StudioClient {
     /** Told with every answer to a claim until when to keep the Mac awake; null: no need, or an older Studio. */
     private readonly awakeUntil: (instant: string | null) => void = () =>
       undefined,
-    private readonly readLimits?: () => Promise<AiLimits>,
+    private readonly readCodex?: () => Promise<AiReading | null>,
+    private readonly probeClaude?: () => Promise<void>,
   ) {}
 
-  /** One clock for all lanes. Never wait for a CLI to accept a job. */
-  private requestLimits(): void {
-    if (!this.readLimits || Date.now() < this.nextRead) return;
+  /** Reports are sparse. A pending observation from one CLI survives the other. */
+  reportClaude(reading: AiReading | null) {
+    this.pending = {
+      ...this.pending,
+      checkedAt: Date.now(),
+      "claude-cli": reading,
+    };
+  }
+
+  private requestLimits(headers: Headers): void {
+    if (headers.get(CLAUDE_PROBE_HEADER) === "1")
+      void this.probeClaude?.().catch(() => undefined);
+    if (
+      headers.get(AI_LIMITS_HEADER) !== "1" ||
+      !this.readCodex ||
+      Date.now() < this.nextRead
+    )
+      return;
     this.nextRead = Date.now() + LIMIT_INTERVAL;
-    void this.readLimits()
-      .then((limits) => {
-        this.pending = limits;
-      })
-      .catch(() => {
+    void this.readCodex()
+      .catch(() => null)
+      .then((reading) => {
         this.pending = {
+          ...this.pending,
           checkedAt: Date.now(),
-          "claude-cli": null,
-          "codex-cli": null,
+          "codex-cli": reading,
         };
       });
   }
@@ -115,7 +131,7 @@ export class StudioClient {
     if (lane && response.status === 404) throw new NoLanesError();
     const body = await this.ok(response, "claim");
     if (this.pending === limits) this.pending = undefined;
-    if (response.headers.get(AI_LIMITS_HEADER) === "1") this.requestLimits();
+    this.requestLimits(response.headers);
     this.awakeUntil(response.headers.get(AWAKE_UNTIL_HEADER));
     if (!body) return undefined;
     const { job, reportsAttempt } = ClaimResponse.parse(body);

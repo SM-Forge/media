@@ -13,13 +13,23 @@ function measure(
   { start, end, agent }: Production,
   history: AiLimits[],
 ): Cost | undefined {
-  const before = history.find((r) => r.checkedAt <= start)?.[agent];
-  const after = history.findLast((r) => (r[agent]?.at ?? 0) >= end)?.[agent];
+  const before = history.find((r) => (r[agent]?.at ?? Infinity) <= start)?.[
+    agent
+  ];
+  // Claude reports while making the pack, before its job completes.
+  const finalRun =
+    agent === "claude-cli"
+      ? history.find(
+          (r) => r[agent] && r[agent].at >= start && r[agent].at <= end,
+        )?.[agent]
+      : undefined;
+  const after =
+    finalRun ?? history.findLast((r) => (r[agent]?.at ?? 0) >= end)?.[agent];
   if (
     !before ||
     !after ||
     start - before.at > 2 * LIMIT_INTERVAL ||
-    after.at - end > 2 * LIMIT_INTERVAL ||
+    Math.abs(after.at - end) > 2 * LIMIT_INTERVAL ||
     before.week.reset !== after.week.reset ||
     before.fiveHours.reset !== after.fiveHours.reset
   )

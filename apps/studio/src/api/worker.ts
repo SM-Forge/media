@@ -1,6 +1,7 @@
 import type { AiLimitService } from "../ai-limits/service.js";
 import {
   AI_LIMITS_HEADER,
+  CLAUDE_PROBE_HEADER,
   AssetCreateRequest,
   AWAKE_UNTIL_HEADER,
   ClaimRequest,
@@ -71,6 +72,8 @@ export function registerWorkerRoutes(
     // A job was maybe handed out: whatever goes wrong here must not lose it.
     const awake = await options.awakeUntil?.().catch(() => undefined);
     if (monitor?.wanted()) reply.header(AI_LIMITS_HEADER, "1");
+    if (!job && (await monitor?.takeProbe().catch(() => false)))
+      reply.header(CLAUDE_PROBE_HEADER, "1");
     if (awake) reply.header(AWAKE_UNTIL_HEADER, awake.toISOString());
     return job
       ? reply.send({ job, reportsAttempt: true })

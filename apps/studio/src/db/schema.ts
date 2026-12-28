@@ -846,7 +846,7 @@ export const postMessage = pgTable(
 /** One shared cooldown, including across worker or Studio restarts. */
 export const aiProbe = pgTable("ai_probe", {
   id: smallint("id").primaryKey(),
-  requestedAt: timestamp("requested_at",{withTimezone:true}).notNull(),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
 });
 
 /** Short history for measuring the change across one video (V14-3). */

@@ -1,5 +1,7 @@
 import {
   AGENT_IDS,
+  freshClaude,
+  DEFAULT_AUTOPILOT_FOR_ALL,
   freshReading,
   type AgentId,
   type AiLimits,
@@ -19,6 +21,7 @@ export const INITIAL_COSTS: VideoCosts = {
 export interface Budget {
   limits: AiLimits | null;
   costs: VideoCosts;
+  weekShare: number;
   /** Existing queue pause when all agents were exhausted. */
   pausedUntil: number | null;
 }
@@ -29,9 +32,9 @@ export type Fit =
 
 /** For automatic starts only. A reset is a time to check again, never permission to start. */
 export function videoFits(
-  { limits, costs, pausedUntil }: Budget,
+  { limits, costs, pausedUntil, weekShare: configured }: Budget,
   now: number,
-  weekShare = 70,
+  weekShare = configured ?? DEFAULT_AUTOPILOT_FOR_ALL.weekShare,
   order: readonly AgentId[] = AGENT_IDS,
 ): Fit {
   if (
@@ -45,7 +48,10 @@ export function videoFits(
   const fits: AgentId[] = [];
   let from = Infinity;
   for (const id of order) {
-    const r = freshReading(limits[id], now);
+    const r =
+      id === "claude-cli"
+        ? freshClaude(limits[id], now)
+        : freshReading(limits[id], now);
     if (!r) return { reason: "not known" };
     const cost = costs[id];
     if (cost.week > weekShare || cost.fiveHours > 100) continue;

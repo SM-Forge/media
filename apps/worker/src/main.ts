@@ -1,10 +1,5 @@
 import { homedir, tmpdir } from "node:os";
-import {
-  ClaudeCliRunner,
-  CodexCliRunner,
-  execProcess,
-  readAiLimits,
-} from "@media/agents";
+import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
 import { measured } from "./agent.js";
 import { Awake, caffeinate } from "./awake.js";
@@ -68,15 +63,20 @@ const awake = new Awake(
   process.platform === "darwin" ? caffeinate() : undefined,
   jsonLog,
 );
+const native = config.runtime === "macos-gpu" && config.handlers === "default";
 const studio = new StudioClient(
   config.studioUrl,
   config.workerToken,
   fetch,
   awake.until,
-  config.runtime === "macos-gpu" && config.handlers === "default"
-    ? () => readAiLimits(tmpdir(), cli)
-    : undefined,
+  native ? () => cli["codex-cli"].readLimits(tmpdir()) : undefined,
+  native ? () => cli["claude-cli"].probe(tmpdir()) : undefined,
 );
+if (native)
+  cli["claude-cli"].onLimits = (reading) => {
+    jsonLog("info", "Claude limits read", { found: !!reading });
+    studio.reportClaude(reading);
+  };
 const worker = new Worker(
   { ...config, commit: update?.commit },
   studio,

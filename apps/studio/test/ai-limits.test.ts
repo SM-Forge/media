@@ -1,4 +1,9 @@
-import { LIMIT_INTERVAL, type AiLimits } from "@media/schema";
+import {
+  PROBE_INTERVAL,
+  CLAUDE_PROBE_HEADER,
+  LIMIT_INTERVAL,
+  type AiLimits,
+} from "@media/schema";
 import { expect, test, vi } from "vitest";
 import {
   INITIAL_COSTS,
@@ -8,7 +13,7 @@ import {
 import { AiLimitService } from "../src/ai-limits/service.js";
 import { buildServer } from "../src/index.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { aiUsage, channel, video, event } from "../src/db/schema.js";
+import { autopilot, aiUsage, channel, video, event } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import { freshDatabase } from "./helpers/db.js";
@@ -32,6 +37,7 @@ const limits = (first = reading(), second = reading()): AiLimits => ({
 const budget = (values: AiLimits | null): Budget => ({
   limits: values,
   costs: INITIAL_COSTS,
+  weekShare: 70,
   pausedUntil: null,
 });
 test("V14-3: a whole video including thumbnail, channel order, weekly share and both resets", () => {
@@ -61,7 +67,7 @@ test("unknown, expired, changed, future and old readings cannot authorise an aut
     limits(reading(-1)),
     limits(reading(101)),
     limits(reading(5, 2, now + 1)),
-    limits(reading(5, 2, now - 2 * LIMIT_INTERVAL)),
+    limits(reading(5, 2, now - PROBE_INTERVAL)),
     limits({ ...reading(), week: { used: 1, reset: now } }),
   ]) {
     expect(videoFits(budget(r), now)).toEqual({ reason: "not known" });
@@ -72,7 +78,14 @@ test("TC-4: demand through claims, numbers only, across Studio restarts", async 
   const { db } = fresh.database;
   const queue = new JobQueue(fresh.url);
   const jobs = new JobService(db, queue);
-  const app = buildServer({ db, jobs, workerToken: "fixture", claimWaitMs: 1 });
+  const monitor = new AiLimitService(db);
+  const app = buildServer({
+    db,
+    jobs,
+    aiLimits: monitor,
+    workerToken: "fixture",
+    claimWaitMs: 1,
+  });
   try {
     await runMigrations(fresh.database);
     await jobs.start();
@@ -86,7 +99,12 @@ test("TC-4: demand through claims, numbers only, across Studio restarts", async 
     const header = "x-read-ai-limits";
     expect((await claim()).headers[header]).toBeUndefined();
     expect((await app.inject("/api/ai-limits")).json().limits).toBeNull();
-    expect((await claim()).headers[header]).toBe("1");
+    const plain = (await claim()).headers;
+    expect(plain[header]).toBe("1");
+    expect(plain[CLAUDE_PROBE_HEADER]).toBeUndefined();
+    await monitor.planningBudget();
+    expect((await claim()).headers[CLAUDE_PROBE_HEADER]).toBe("1");
+    expect((await claim()).headers[CLAUDE_PROBE_HEADER]).toBeUndefined();
     const report = {
       ...limits(),
       account: "discard",
@@ -101,14 +119,17 @@ test("TC-4: demand through claims, numbers only, across Studio restarts", async 
     expect((await claim()).headers[header]).toBeUndefined();
     const service = new AiLimitService(db);
     expect((await service.budget()).limits).toEqual(limits());
-    await service.report(limits(reading(3, 4, now - 1)));
+    await service.report({
+      "codex-cli": reading(3, 4, now - 1),
+      checkedAt: now - 1,
+    });
     expect((await db.select().from(aiUsage)).length).toBe(1);
     service.finished(now + LIMIT_INTERVAL);
     expect(service.wanted(now + LIMIT_INTERVAL)).toBe(true);
     expect(service.wanted(now + 2 * LIMIT_INTERVAL)).toBe(false);
-    expect(
-      (await service.budget(now + 2 * LIMIT_INTERVAL)).limits?.["claude-cli"],
-    ).toBeNull();
+    const later = (await service.budget(now + 2 * LIMIT_INTERVAL)).limits;
+    expect(later?.["claude-cli"]).toEqual(reading());
+    expect(later?.["codex-cli"]).toBeNull();
   } finally {
     await app.close();
     await queue.stop();
@@ -151,13 +172,51 @@ test("three clean video measurements correct the estimate despite a concurrent s
       ]);
       await service.report(limits(reading(1, 1, start - 1000)), start);
       await service.report(
-        limits(reading(cost + 1, 4, end + 1000)),
+        {
+          checkedAt: end + 1000,
+          "claude-cli": reading(cost + 1, 4, end - 1000),
+        },
         end + 2000,
       );
     }
     const { costs } = await service.budget(now);
     expect(costs["claude-cli"]).toEqual({ fiveHours: 16, week: 3 });
     expect(costs["codex-cli"]).toEqual(INITIAL_COSTS["codex-cli"]);
+  } finally {
+    await fresh.drop();
+  }
+}, 60000);
+
+test("V14-3: independent clocks, configured share, durable probe cooldown and exhaustion", async () => {
+  const fresh = await freshDatabase();
+  try {
+    await runMigrations(fresh.database);
+    const { db } = fresh.database;
+    await db.insert(autopilot).values({ weekShare: 40 });
+    const monitor = new AiLimitService(db, false);
+    const first = await monitor.planningBudget(now);
+    expect(first.weekShare).toBe(40);
+    expect(await monitor.takeProbe(now)).toBe(true);
+    const restart = new AiLimitService(db, false);
+    await restart.planningBudget(now + 1);
+    expect(await restart.takeProbe(now + 1)).toBe(false);
+
+    await restart.report({ checkedAt: now, "claude-cli": reading(100) }, now);
+    const budget = await restart.planningBudget(now + 1000);
+    expect(budget.limits?.["claude-cli"]?.fiveHours.used).toBe(100);
+    expect(restart.wanted(now + 1000)).toBe(true);
+    expect(await restart.takeProbe(now + 1000)).toBe(false);
+    const later = new AiLimitService(db, false);
+    await later.planningBudget(now + PROBE_INTERVAL);
+    expect(await later.takeProbe(now + PROBE_INTERVAL)).toBe(false);
+    await later.planningBudget(reset);
+    expect(await later.takeProbe(reset)).toBe(true);
+    expect(
+      videoFits(
+        { ...budget, limits: limits(reading(4, 39), reading(4, 38)) },
+        now,
+      ),
+    ).toEqual({ reason: "from", from: weekReset });
   } finally {
     await fresh.drop();
   }

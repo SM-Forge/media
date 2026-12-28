@@ -224,20 +224,16 @@ describe("StudioClient", () => {
 });
 
 test("V14-3: only on request, once across lanes, without waiting to take a job", async () => {
-  const limits = {
-    checkedAt: Date.now(),
-    "claude-cli": null,
-    "codex-cli": null,
-  };
-  let finish!: (value: typeof limits) => void;
+  let finish!: (value: null) => void;
   let calls = 0;
   const read = () => {
     calls++;
-    return new Promise<typeof limits>((resolve) => {
+    return new Promise<null>((resolve) => {
       finish = resolve;
     });
   };
   let request = false;
+  let probes = 0;
   const bodies: unknown[] = [];
   const client = new StudioClient(
     "http://studio",
@@ -250,6 +246,9 @@ test("V14-3: only on request, once across lanes, without waiting to take a job",
     },
     undefined,
     read,
+    async () => {
+      probes++;
+    },
   );
   await client.claim();
   expect(calls).toBe(0);
@@ -258,11 +257,37 @@ test("V14-3: only on request, once across lanes, without waiting to take a job",
     job,
     job,
   ]);
-  finish(limits);
+  client.reportClaude(null);
+  finish(null);
+  await Promise.resolve();
   await Promise.resolve();
   await client.claim();
-  expect(bodies.at(-1)).toEqual({ limits });
+  expect(bodies.at(-1)).toEqual({
+    limits: {
+      checkedAt: expect.any(Number),
+      "claude-cli": null,
+      "codex-cli": null,
+    },
+  });
   await client.claim();
   expect(bodies.at(-1)).toEqual({});
   expect(calls).toBe(1);
+  expect(probes).toBe(0);
+});
+
+test("only the explicit planner header requests a Claude probe", async () => {
+  let probes = 0;
+  const client = new StudioClient(
+    "http://studio",
+    "test",
+    async () =>
+      new Response(null, { status: 204, headers: { "x-probe-claude": "1" } }),
+    undefined,
+    undefined,
+    async () => {
+      probes++;
+    },
+  );
+  await client.claim();
+  expect(probes).toBe(1);
 });

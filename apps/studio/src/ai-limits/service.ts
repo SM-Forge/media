@@ -1,7 +1,14 @@
-import { freshReading, LIMIT_INTERVAL, type AiLimits } from "@media/schema";
+import {
+  freshReading,
+  freshClaude,
+  PROBE_INTERVAL,
+  LIMIT_INTERVAL,
+  type AiLimits,
+} from "@media/schema";
 import { desc, gt, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { aiUsage, event } from "../db/schema.js";
+import { aiProbe, aiUsage, event } from "../db/schema.js";
+import { autopilotForAll } from "../autopilot/settings.js";
 import { agentsLimitedUntil } from "../jobs/lanes.js";
 import { videoCosts, type Production } from "./cost.js";
 import type { Budget } from "./decision.js";
@@ -34,7 +41,8 @@ async function productions(db: Db, since: Date) {
 /** One instance per Studio. Demand expires even when the worker is offline. */
 export class AiLimitService {
   private requestedAt = 0;
-  private lastCheck = 0;
+  private lastCodex = 0;
+  private probeUntil = 0;
   constructor(
     private readonly db: Db,
     private readonly hasQueue = true,
@@ -42,37 +50,76 @@ export class AiLimitService {
   wanted(now = Date.now()) {
     return (
       now - this.requestedAt < LIMIT_INTERVAL &&
-      this.lastCheck < this.requestedAt &&
-      now - this.lastCheck >= LIMIT_INTERVAL
+      this.lastCodex < this.requestedAt &&
+      now - this.lastCodex >= LIMIT_INTERVAL
     );
   }
   finished(now = Date.now()) {
-    if (now - this.lastCheck < 5 * 3600000) this.requestedAt = now;
+    if (now - this.lastCodex < 5 * 3600000) this.requestedAt = now;
   }
   async report(report: AiLimits, now = Date.now()) {
     const { checkedAt } = report;
-    if (
-      checkedAt > now ||
-      now - checkedAt >= 2 * LIMIT_INTERVAL ||
-      checkedAt <= this.lastCheck
-    )
+    if (checkedAt > now || now - checkedAt >= 2 * LIMIT_INTERVAL) return;
+    const limits: AiLimits = { checkedAt };
+    if (report["claude-cli"] !== undefined) {
+      limits["claude-cli"] = freshClaude(report["claude-cli"], checkedAt);
+      if (limits["claude-cli"]) this.probeUntil = 0;
+    }
+    const codexAt = report["codex-cli"]?.at ?? checkedAt;
+    if (report["codex-cli"] !== undefined && codexAt > this.lastCodex) {
+      limits["codex-cli"] = freshReading(report["codex-cli"], checkedAt);
+    }
+    if (limits["claude-cli"] === undefined && limits["codex-cli"] === undefined)
       return;
-    const limits = clean(report, checkedAt);
     await this.db
       .insert(aiUsage)
       .values({ at: new Date(checkedAt), limits })
       .onConflictDoNothing();
-    this.lastCheck = Math.max(this.lastCheck, checkedAt);
+    if (limits["codex-cli"] !== undefined)
+      this.lastCodex = Math.max(
+        this.lastCodex,
+        limits["codex-cli"]?.at ?? checkedAt,
+      );
     await this.db
       .delete(aiUsage)
       .where(lt(aiUsage.at, new Date(now - fortnight)));
   }
-  /** Planner and API both ask here. Return immediately with the last known
-   * figures and ask the next claim to refresh them when due. */
+
+  /** Only a planner about to start a video may spend a probe. */
+  async planningBudget(now = Date.now()): Promise<Budget> {
+    const budget = await this.budget(now);
+    if (
+      !budget.limits?.["claude-cli"] &&
+      !budget.pausedUntil &&
+      now >= this.blockedUntil
+    ) {
+      this.probeUntil = now + LIMIT_INTERVAL;
+    }
+    return budget;
+  }
+
+  private blockedUntil = 0;
+  /** Only on an idle claim. Atomic reservation survives concurrent lanes and restarts. */
+  async takeProbe(now = Date.now()) {
+    if (now >= this.probeUntil || now < this.blockedUntil) return false;
+    this.probeUntil = 0;
+    const requestedAt = new Date(now);
+    const rows = await this.db
+      .insert(aiProbe)
+      .values({ id: 1, requestedAt })
+      .onConflictDoUpdate({
+        target: aiProbe.id,
+        set: { requestedAt },
+        setWhere: sql`${aiProbe.requestedAt} <= ${new Date(now - PROBE_INTERVAL)}`,
+      })
+      .returning();
+    return rows.length > 0;
+  }
+
   async budget(now = Date.now()): Promise<Budget> {
     this.requestedAt = now;
     const since = new Date(now - fortnight);
-    const [rows, videos, pausedUntil] = await Promise.all([
+    const [rows, videos, pausedUntil, { weekShare }] = await Promise.all([
       this.db
         .select()
         .from(aiUsage)
@@ -80,22 +127,37 @@ export class AiLimitService {
         .orderBy(desc(aiUsage.at)),
       productions(this.db, since),
       this.hasQueue ? agentsLimitedUntil(this.db) : null,
+      autopilotForAll(this.db),
     ]);
     const history = rows.map((r) => r.limits);
-    const latest = history[0];
-    if (latest) this.lastCheck = Math.max(this.lastCheck, latest.checkedAt);
+    const codex = history.find((r) => r["codex-cli"] !== undefined);
+    this.lastCodex = Math.max(
+      this.lastCodex,
+      codex?.["codex-cli"]?.at ?? codex?.checkedAt ?? 0,
+    );
+    const claude = history.find((r) => r["claude-cli"] !== undefined)?.[
+      "claude-cli"
+    ];
+    const known = history.find((r) => r["claude-cli"])?.["claude-cli"];
+    if (known) {
+      for (const window of [known.fiveHours, known.week]) {
+        if (window.used === 100)
+          this.blockedUntil = Math.max(this.blockedUntil, window.reset ?? 0);
+      }
+    }
+    if (pausedUntil || now < this.blockedUntil) this.probeUntil = 0;
+    const limits = history[0]
+      ? {
+          checkedAt: history[0].checkedAt,
+          "claude-cli": freshClaude(claude, now),
+          "codex-cli": freshReading(codex?.["codex-cli"], now),
+        }
+      : null;
     return {
-      limits: latest ? clean(latest, now) : null,
+      limits,
       costs: videoCosts(history, videos),
       pausedUntil,
+      weekShare,
     };
   }
-}
-
-function clean(r: AiLimits, now: number): AiLimits {
-  return {
-    checkedAt: r.checkedAt,
-    "claude-cli": freshReading(r["claude-cli"], now),
-    "codex-cli": freshReading(r["codex-cli"], now),
-  };
 }
