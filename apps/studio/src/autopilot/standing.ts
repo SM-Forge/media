@@ -16,7 +16,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { autopilotStart, post, video } from "../db/schema.js";
+import { autopilotStart, channelPosting, post, video } from "../db/schema.js";
 import { isQuiet, standingOf, type Standing } from "../domain/one-yes.js";
 import type { Tx } from "../pipeline/steps.js";
 import { allPieces, hashOf, seenIn } from "../posting/outgoing.js";
@@ -201,6 +201,14 @@ export function under<
 /** Under the channel hours lock, before replacing the rules. A GET can have
  * shown any of these questions since the last message run. */
 export async function holdWaiting(tx: Tx, channelId: string) {
+  // Planning creates this row before a post exists. Switching on a new
+  // channel must not create posting settings of its own.
+  const [hours] = await tx
+    .select({ id: channelPosting.channelId })
+    .from(channelPosting)
+    .where(eq(channelPosting.channelId, channelId))
+    .for("update");
+  if (!hours) return;
   const rows = await tx
     .select({
       videoId: post.videoId,

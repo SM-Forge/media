@@ -222,8 +222,20 @@ export class Sending {
    * After a change of the owner: does now what follows from it, and waits a
    * moment for it. What takes longer goes on by itself.
    */
-  async settle(which: { videoId?: string; channelId?: string }): Promise<void> {
+  async settle(which: {
+    videoId?: string;
+    channelId?: string;
+    autopilotOnly?: boolean;
+  }): Promise<void> {
     const its = [
+      which.autopilotOnly
+        ? inArray(
+            post.videoId,
+            this.o.db
+              .select({ id: autopilotStart.videoId })
+              .from(autopilotStart),
+          )
+        : undefined,
       which.videoId ? eq(post.videoId, which.videoId) : undefined,
       which.channelId
         ? inArray(

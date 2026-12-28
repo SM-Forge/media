@@ -235,7 +235,6 @@ export class AutopilotService {
   ): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
-      await lockHours(tx, channelId);
       await holdWaiting(tx, channelId);
       const before = await lockAutopilot(tx, channelId);
       const after = changeAutopilot(before, change);
@@ -247,7 +246,7 @@ export class AutopilotService {
       if (after.on && !before.on) await countAnew(tx, channelId);
       await logChange(tx, channelId, before, after);
     });
-    await this.sending?.settle({ channelId });
+    await this.sending?.settle({ channelId, autopilotOnly: true });
     return this.overview();
   }
 
@@ -262,7 +261,6 @@ export class AutopilotService {
         .from(autopilotChannel)
         .orderBy(asc(autopilotChannel.channelId));
       for (const { id } of channels) {
-        await lockHours(tx, id);
         await holdWaiting(tx, id);
       }
       const before = await lockAutopilotForAll(tx);
@@ -279,7 +277,7 @@ export class AutopilotService {
         details: after,
       });
     });
-    await this.sending?.settle({});
+    await this.sending?.settle({ autopilotOnly: true });
     return this.overview();
   }
 }
