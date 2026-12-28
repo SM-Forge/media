@@ -29,3 +29,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M21 | [0021](0021-answers-from-telegram.md)                | Answers from Telegram are asked for, and checked against what was shown                             | Accepted (V13-6)        |
 | ADR-M22 | [0022](0022-numbers-of-posts.md)                     | The numbers of posts: the latest whole, one row a day for a year                                    | Accepted (V13-7)        |
 | ADR-M23 | [0023](0023-real-platforms.md)                       | The real platforms: what their documents say, what they do not, and what the Studio does until #374 | Accepted (V13-9)        |
+| ADR-M24 | [0024](0024-autopilot-settings-and-log.md)           | The Autopilot: a mode and what the owner changed, and a log of kinds                                | Accepted (V14-1)        |

@@ -843,6 +843,12 @@ export const postMessage = pgTable(
   ],
 );
 
+/** One shared cooldown, including across worker or Studio restarts. */
+export const aiProbe = pgTable("ai_probe", {
+  id: smallint("id").primaryKey(),
+  requestedAt: timestamp("requested_at",{withTimezone:true}).notNull(),
+});
+
 /** Short history for measuring the change across one video (V14-3). */
 export const aiUsage = pgTable("ai_usage", {
   at: timestamp("at", { withTimezone: true }).primaryKey(),
@@ -943,3 +949,5 @@ export const objectDeletion = pgTable("object_deletion", {
   objectKey: text("object_key").primaryKey(),
   finishAfter: timestamp("finish_after", { withTimezone: true }).notNull(),
 });
+
+export * from "./autopilot.js";

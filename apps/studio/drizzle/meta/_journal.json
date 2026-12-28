@@ -255,9 +255,16 @@
       "breakpoints": true
     },
     {
+      "idx": 37,
+      "version": "7",
+      "when": 1798442820645,
+      "tag": "0037_autopilot",
+      "breakpoints": true
+    },
+    {
       "idx": 38,
       "version": "7",
-      "when": 1798443055953,
+      "when": 1798444188206,
       "tag": "0038_ai_usage",
       "breakpoints": true
     }

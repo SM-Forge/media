@@ -1,0 +1,93 @@
+// The tables of the Autopilot (#396, ADR-M24); `schema.ts` exports them too.
+import {
+  AUTOPILOT_OFF,
+  DEFAULT_AUTOPILOT_FOR_ALL,
+  type AutopilotChanges,
+  type AutopilotMode,
+  type DecisionKind,
+} from "@media/schema";
+import { sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { channel, trendTopic, video } from "./schema.js";
+
+/** For all channels together. One row; whoever counts against the daily maximum locks it. */
+export const autopilot = pgTable(
+  "autopilot",
+  {
+    id: smallint("id").primaryKey().default(1),
+    dailyMax: smallint("daily_max")
+      .notNull()
+      .default(DEFAULT_AUTOPILOT_FOR_ALL.dailyMax),
+    weekShare: smallint("week_share")
+      .notNull()
+      .default(DEFAULT_AUTOPILOT_FOR_ALL.weekShare),
+  },
+  (t) => [
+    check("autopilot_single_row", sql`${t.id} = 1`),
+    check("autopilot_daily_max", sql`${t.dailyMax} between 1 and 3`),
+    check("autopilot_week_share", sql`${t.weekShare} between 30 and 90`),
+  ],
+);
+
+/** The Autopilot of a channel; no row: `AUTOPILOT_OFF`. */
+export const autopilotChannel = pgTable(
+  "autopilot_channel",
+  {
+    channelId: uuid("channel_id")
+      .primaryKey()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    on: boolean("switched_on").notNull().default(AUTOPILOT_OFF.on),
+    mode: text("mode")
+      .$type<AutopilotMode>()
+      .notNull()
+      .default(AUTOPILOT_OFF.mode),
+    /** Only what differs from the mode and the defaults; read with `readAutopilotChanges`. */
+    changes: jsonb("changes").$type<AutopilotChanges>().notNull().default({}),
+  },
+  (t) => [
+    check("autopilot_channel_mode", sql`${t.mode} in ('ask', 'show', 'full')`),
+  ],
+);
+
+/**
+ * What the Autopilot did or left out, and why. Rows are only added; they go
+ * with their channel. A deleted video or topic leaves its line, with its title.
+ */
+export const autopilotDecision = pgTable(
+  "autopilot_decision",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** Null: about all channels. */
+    channelId: uuid("channel_id").references(() => channel.id, {
+      onDelete: "cascade",
+    }),
+    videoId: uuid("video_id").references(() => video.id, {
+      onDelete: "set null",
+    }),
+    topicId: uuid("topic_id").references(() => trendTopic.id, {
+      onDelete: "set null",
+    }),
+    /** The posting hour it is about. */
+    hour: timestamp("hour", { withTimezone: true }),
+    /** Text: a new kind needs no migration. */
+    kind: text("kind").$type<DecisionKind>().notNull(),
+    details: jsonb("details").notNull().default({}),
+  },
+  (t) => [
+    index("autopilot_decision_channel_idx").on(t.channelId, t.id),
+    index("autopilot_decision_video_idx").on(t.videoId, t.id),
+    index("autopilot_decision_topic_idx").on(t.topicId),
+  ],
+);

@@ -54,3 +54,4 @@ export * from "./calendar.js";
 export * from "./onboarding.js";
 export * from "./uploads.js";
 export * from "./ai-limits.js";
+export * from "./autopilot/index.js";
