@@ -73,6 +73,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Doing, Remote } from "../domain/sending.js";
+import type { Card } from "../notify/telegram.js";
 
 /** Zod 4 types `.options` as a plain array; pgEnum needs a non-empty tuple. */
 const values = <T extends string>(e: { options: readonly T[] }) =>
@@ -607,6 +608,8 @@ export const postingRun = pgTable(
     /** It was asleep or off, and an hour passed meanwhile; until the owner has seen it. */
     awayFrom: timestamp("away_from", { withTimezone: true }),
     awayTo: timestamp("away_to", { withTimezone: true }),
+    /** When Telegram was last asked for answers: how long one can have waited (FR-NT-3). */
+    heardAt: timestamp("heard_at", { withTimezone: true }),
     /** Since when each platform gives no answer. */
     silent: jsonb("silent")
       .$type<Partial<Record<PostingPlatform, string>>>()
@@ -687,6 +690,56 @@ export const post = pgTable(
       "post_link_when_posted",
       sql`${t.link} IS NULL OR ${t.postedAt} IS NOT NULL`,
     ),
+  ],
+);
+
+export const POST_MESSAGE_KINDS = [
+  "yes",
+  "stop",
+  "late",
+  "unsure",
+  "failed",
+  "stuck",
+  "sign_in",
+  "online",
+] as const;
+export type PostMessageKind = (typeof POST_MESSAGE_KINDS)[number];
+
+/**
+ * What the owner was asked or told about a post or an account (FR-NT-3): what
+ * they saw, and the message in Telegram, which follows what happens. Without a
+ * foreign key, so that the message of what was deleted can still say so.
+ */
+export const postMessage = pgTable(
+  "post_message",
+  {
+    /** On its buttons too: it tells which message was answered. */
+    id: id(),
+    kind: text("kind").$type<PostMessageKind>().notNull(),
+    /** A video, a video and a platform, or an account. */
+    about: text("about").notNull(),
+    /** The hour it named; an answer counts for this hour only. */
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    platforms: jsonb("platforms").$type<Platform[]>().notNull(),
+    /** The film, cover and text the owner is asked about, by platform, as a hash. */
+    seen: jsonb("seen").$type<Partial<Record<Platform, string>>>().notNull(),
+    /** Of the video, or the name of the channel for an account. */
+    title: text("title").notNull(),
+    channelId: uuid("channel_id").notNull(),
+    /** Null: not in Telegram. */
+    messageId: bigint("message_id", { mode: "number" }),
+    /** What the message shows now. */
+    shown: jsonb("shown").$type<Card>(),
+    /** Telegram was off when it was news: not told later. */
+    muted: boolean("muted").notNull(),
+    /** Nothing more comes of it, and its buttons are gone. */
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("post_message_open_once")
+      .on(t.kind, t.about, t.at)
+      .where(sql`${t.doneAt} is null`),
   ],
 );
 

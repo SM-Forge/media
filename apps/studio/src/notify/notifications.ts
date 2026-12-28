@@ -96,31 +96,6 @@ export function postMessage(
   return `📅 Time to post: “${due.title}” on ${where}\n${studioUrl.replace(/\/+$/, "")}/calendar?video=${due.videoId}`;
 }
 
-/** FR-PO-5 to FR-PO-7: a post the Studio cannot settle alone. */
-export function postNews(
-  news: {
-    videoId: string;
-    platform: Platform;
-    title: string;
-    type: "post_asked" | "post_failed" | "post_stuck";
-    why?: "late" | "unsure" | undefined;
-    /** Where the owner can do it there. */
-    link: string | null;
-  },
-  studioUrl: string,
-): string {
-  const on = PLATFORM_LABELS[news.platform];
-  const page = `${studioUrl.replace(/\/+$/, "")}/posts/${news.videoId}/${news.platform}`;
-  const name = `“${news.title}”`;
-  if (news.type === "post_failed")
-    return `❌ ${name} is not on ${on}: the Studio has stopped trying.\n${page}`;
-  if (news.type === "post_stuck")
-    return `⚠️ The Studio could not stop or change ${name} on ${on}. Look there now.\n${news.link ?? page}`;
-  return news.why === "unsure"
-    ? `❓ Is ${name} online on ${on}? The Studio cannot tell, and sends nothing before you say so.\n${page}`
-    : `⏰ ${name} missed its hour on ${on}. Post it anyway?\n${page}`;
-}
-
 /** The `notify-test` message (V1-28b): proves the bot reaches the owner's chat. */
 export function testMessage(studioUrl: string): string {
   return `🔔 ${PRODUCT_NAME} test message: notifications reach this chat.\n${studioUrl.replace(/\/+$/, "")}/`;
@@ -129,6 +104,8 @@ export function testMessage(studioUrl: string): string {
 export interface TelegramConfig {
   botToken: string;
   chatId: string;
+  /** Whose presses count (FR-NT-3). In a chat of two it is the chat's own id; a group must name them. */
+  ownerId?: string | undefined;
 }
 
 const TELEGRAM_TIMEOUT_MS = 10_000;

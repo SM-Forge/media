@@ -4,6 +4,7 @@ import type {
   CalendarQuery,
   Platform,
   PostAction,
+  PostingSettings,
   PostPlan,
   PostState,
   PostStory,
@@ -299,9 +300,20 @@ export class CalendarService {
   async act(
     videoId: string,
     { action, platforms }: PostAction,
+    /** An answer from elsewhere (FR-NT-3): under the same locks, whether it still fits. */
+    still?: (
+      tx: Tx,
+      its: readonly Row[],
+      rules: PostingSettings,
+    ) => Promise<void>,
   ): Promise<CalendarPost[]> {
     await this.db.transaction(async (tx) => {
       const v = await this.open(tx, videoId, platforms);
+      await still?.(
+        tx,
+        v.platforms.flatMap((p) => v.planned.get(p) ?? []),
+        v.settings,
+      );
       switch (action) {
         case "next":
           await this.put(tx, v, await this.nextFree(tx, v));

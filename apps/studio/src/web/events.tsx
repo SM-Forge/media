@@ -65,6 +65,7 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   post_asked: "help",
   post_failed: "alert",
   post_stuck: "warning",
+  account_problem: "warning",
   post_reminders_changed: "bell",
   sample_added: "package",
   sample_removed: "package",
@@ -229,7 +230,11 @@ export function sentence(e: StudioEvent): string {
     case "post_asked":
       return data.why === "unsure"
         ? `Is it online on ${on}? The Studio cannot tell`
-        : `The post on ${on} missed its hour. Post it anyway?`;
+        : data.why === "yes"
+          ? `The post on ${on} needs your yes${planned}`
+          : data.why === "stop"
+            ? `The post on ${on} goes out unless you stop it${planned}`
+            : `The post on ${on} missed its hour. Post it anyway?`;
     case "post_failed":
       return `The post is not on ${on}: the Studio has stopped trying`;
     case "post_stuck":
@@ -239,8 +244,10 @@ export function sentence(e: StudioEvent): string {
       return data.on
         ? `You posted it on ${on}`
         : `You said it is not on ${on} after all`;
+    case "account_problem":
+      return `${on} needs you: the Studio cannot post there now`;
     case "post_reminders_changed":
-      return `You turned the Telegram reminders of the calendar ${data.on ? "on" : "off"}`;
+      return `You turned the Telegram messages about posts ${data.on ? "on" : "off"}`;
     case "sample_added":
       return "You added the sample workspace";
     case "sample_removed":
@@ -314,6 +321,15 @@ export function EventLink({
         to="/channels/$channelId"
         params={{ channelId: e.channelId }}
         search={{ tab: "references" }}
+      />
+    );
+  if (e.channelId && e.type === "account_problem")
+    return (
+      <Link
+        {...props}
+        to="/channels/$channelId"
+        params={{ channelId: e.channelId }}
+        search={{ tab: "accounts" }}
       />
     );
   if (e.channelId && e.type.startsWith("avatar_"))

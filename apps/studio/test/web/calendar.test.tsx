@@ -372,17 +372,17 @@ test("the Telegram reminder is switched off and on", async () => {
     system: async () => ({ ...(await api.system()), telegram: true }),
   };
   await render(connected, "/calendar");
-  await until(() => expect(button("Telegram reminder")).toBeTruthy());
-  await click(button("Telegram reminder"));
+  await until(() => expect(button("Telegram messages")).toBeTruthy());
+  await click(button("Telegram messages"));
   await until(async () =>
     expect((await api.settings()).postReminders).toBe(false),
   );
   await until(() =>
-    expect(button("Telegram reminder")!.getAttribute("aria-checked")).toBe(
+    expect(button("Telegram messages")!.getAttribute("aria-checked")).toBe(
       "false",
     ),
   );
-  await click(button("Telegram reminder"));
+  await click(button("Telegram messages"));
   await until(async () =>
     expect((await api.settings()).postReminders).toBe(true),
   );

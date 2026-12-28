@@ -26,3 +26,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M18 | [0018](0018-daily-database-backups.md)               | Daily database backups run in the Studio                                                           | Accepted (V12-90)       |
 | ADR-M19 | [0019](0019-thumbnail-step-in-two-releases.md)       | The thumbnail step ships in two releases: first read, then made                                    | Accepted (V12-99)       |
 | ADR-M20 | [0020](0020-platforms-behind-one-interface.md)       | Every platform behind one interface, tokens sealed, films by link or by the worker                 | Accepted (V13-1)        |
+| ADR-M21 | [0021](0021-answers-from-telegram.md)                | Answers from Telegram are asked for, and checked against what was shown                            | Accepted (V13-6)        |

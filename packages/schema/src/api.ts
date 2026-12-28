@@ -14,7 +14,7 @@ export const Settings = z.strictObject({
     "60d": z.number().int().positive(),
   }),
   telegramChatRef: z.string().min(1).nullable(),
-  /** A Telegram message when a post of the calendar is due (PRD FR-CA-2). */
+  /** The Telegram messages about posts (PRD FR-CA-2, FR-NT-3). */
   postReminders: z.boolean(),
   /** The model and the effort of each kind of work (PRD FR-PL-11). */
   agents: AgentChoices,

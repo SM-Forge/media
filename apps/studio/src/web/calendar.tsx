@@ -239,7 +239,7 @@ type Planning = ReturnType<typeof usePlanning>;
 /** Shows the post where it is now. */
 type OnPlanned = (videoId: string, platform: Platform, at: Date) => void;
 
-/** FR-CA-2: whether Telegram says that a post is due. The bell always does. */
+/** FR-CA-2, FR-NT-3: whether Telegram has the messages about posts. The bell always does. */
 function ReminderSwitch() {
   const api = useApi();
   const { toast } = useUi();
@@ -253,7 +253,7 @@ function ReminderSwitch() {
     onError: (error) =>
       toast({
         kind: "error",
-        text: "The reminder did not change",
+        text: "The setting did not change",
         detail: error.message,
       }),
   });
@@ -264,12 +264,12 @@ function ReminderSwitch() {
       <Icon name="bell" size={13} />
       {system.data.telegram ? (
         <>
-          Telegram reminder
+          Telegram messages
           <button
             type="button"
             role="switch"
             className="switch"
-            aria-label="Telegram reminder"
+            aria-label="Telegram messages"
             aria-checked={on}
             disabled={save.isPending}
             onClick={() => save.mutate(!on)}

@@ -40,7 +40,11 @@ function telegramConfig(
     );
   if (!/^-?\d+$/.test(chatId))
     throw new Error("TELEGRAM_CHAT_ID must be a numeric chat id");
-  return { botToken, chatId };
+  const ownerId =
+    env.TELEGRAM_USER_ID || (chatId.startsWith("-") ? undefined : chatId);
+  if (ownerId && !/^\d+$/.test(ownerId))
+    throw new Error("TELEGRAM_USER_ID must be a numeric user id");
+  return { botToken, chatId, ownerId };
 }
 
 function storageConfig(

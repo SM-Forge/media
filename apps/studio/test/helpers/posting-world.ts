@@ -13,10 +13,13 @@ import {
   event,
   post,
   postingRun,
+  postMessage,
   settings,
   step,
   video,
 } from "../../src/db/schema.js";
+import { PostMessages } from "../../src/notify/post-messages.js";
+import type { Bot, Card, Said } from "../../src/notify/telegram.js";
 import { place } from "../../src/posting/accounts.js";
 import { Sending } from "../../src/posting/sending.js";
 import { PostingService } from "../../src/posting/service.js";
@@ -50,7 +53,33 @@ export async function postingWorld() {
   const db = fresh.database.db;
   const vault = new Vault(`1:${randomBytes(32).toString("base64")}`);
   let platforms!: SimulatedPlatforms;
-  let told: string[] = [];
+  /** Telegram, as far as the owner sees it: each message as it is now. */
+  let chat: { id: number; card: Card }[] = [];
+  let notes: { text: string; alert: boolean }[] = [];
+  let online = true;
+  const reply = <T>(result: T): Promise<Said<T>> =>
+    Promise.resolve(online ? { ok: true, result } : { ok: false, status: 0 });
+  const bot: Bot = {
+    send: (card) => {
+      if (online) chat.push({ id: chat.length + 1, card });
+      return reply(chat.length);
+    },
+    edit: (id, card) => {
+      const message = chat.find((m) => m.id === id);
+      if (online && message) message.card = card;
+      return reply(null);
+    },
+    clear: (id) => {
+      const message = chat.find((m) => m.id === id);
+      if (message) message.card = { ...message.card, buttons: [] };
+      return reply(null);
+    },
+    answer: (_, text, alert) => {
+      notes.push({ text, alert });
+      return reply(null);
+    },
+    updates: () => reply([]),
+  };
   let videoId = "";
   let channelId = "";
   const words = (title: string) => ({
@@ -68,7 +97,10 @@ export async function postingWorld() {
   });
 
   /** A process of the Studio. `alive` false: nothing it writes arrives any more. */
-  const studio = (alive: (what: string) => boolean = () => true) => {
+  const studio = (
+    alive: (what: string) => boolean = () => true,
+    before?: () => Promise<unknown>,
+  ) => {
     const guarded = new Proxy(db, {
       get(target, name) {
         const value: unknown = Reflect.get(target, name, target);
@@ -87,15 +119,24 @@ export async function postingWorld() {
         downloadUrl: (id) =>
           Promise.resolve({ url: `https://files.invalid/${id}` }),
       },
-      tell: (message) => {
-        told.push(message);
-        return Promise.resolve(true);
+      ...(before && { before: async () => void (await before()) }),
+      tell: async () => {
+        await messages.run();
       },
+    });
+    const calendar = new CalendarService(guarded, sending);
+    const messages: PostMessages = new PostMessages({
+      db: guarded,
+      calendar,
+      bot,
+      manage: (platform, ref) => sending.manage(platform, ref),
       studioUrl: "http://studio.invalid",
+      log: { warn: () => {} },
     });
     return {
       sending,
-      calendar: new CalendarService(guarded, sending),
+      calendar,
+      messages,
       posting: new PostingService(guarded, sending),
     };
   };
@@ -132,8 +173,24 @@ export async function postingWorld() {
     get platforms() {
       return platforms;
     },
+    /** The text of each message, with where its links go. */
     get told() {
-      return told;
+      return chat.map(({ card }) =>
+        [
+          card.text,
+          ...card.buttons.flat().flatMap((b) => ("url" in b ? b.url : [])),
+        ].join("\n"),
+      );
+    },
+    get chat() {
+      return chat;
+    },
+    get notes() {
+      return notes;
+    },
+    bot,
+    telegram(on: boolean) {
+      online = on;
     },
     get videoId() {
       return videoId;
@@ -149,7 +206,10 @@ export async function postingWorld() {
     ) {
       vi.setSystemTime(at - 41 * MINUTE);
       platforms = simulatedPlatforms(Date.now);
-      told = [];
+      chat = [];
+      notes = [];
+      online = true;
+      await db.delete(postMessage);
       await db.delete(event);
       await db.delete(video);
       await db.delete(channel);

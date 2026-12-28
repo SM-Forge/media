@@ -543,6 +543,18 @@ owner on 2026-12-25; V12-25 to V12-28).
   of FR-NT-1 and the calendar reminders (FR-CA-2), read and unread. The
   owner can clear it at once; the activity log keeps every event.
 
+- **FR-NT-3** MUST (v1.3): ask and tell the owner about the posts in Telegram: a
+  yes is needed, it goes out unless they stop it, it missed its hour, it failed, it
+  could not be stopped, an account wants them, it is online. Buttons answer: Yes,
+  Stop, Post it anyway, Open in the Studio.
+  - Only the owner counts, in their own chat.
+  - An answer is for the post, the hour, the film, the cover and the text the message
+    was about. When one has changed, it does nothing and says so. A Stop wins over a
+    Yes that comes with it.
+  - The message then says what became of it, and keeps no button that does nothing.
+  - Telegram being off or down stops no post. One setting turns these messages and
+    the reminders off (FR-CA-2); the notification centre always has them.
+
 ### 3.11 Avatar — Release v1.1
 
 - **FR-AV-1** MUST: support one 2D vector avatar per channel, with mouth shapes
