@@ -5,8 +5,13 @@ import { join } from "node:path";
 import { execProcess, type Exec } from "@media/agents";
 import type { BrokenFilm } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { breaksOf, filmBreaks, lookAt } from "../src/checks/broken.js";
-import { SMALL } from "../src/checks/picture.js";
+import {
+  breaksOf,
+  expectedOf,
+  filmBreaks,
+  lookAt,
+} from "../src/checks/broken.js";
+import { PictureWatch, SMALL } from "../src/checks/picture.js";
 
 // V14-7 (#402, FR-RD-4, ADR-M26): really broken films, made with FFmpeg and
 // measured as the worker measures the final.
@@ -168,6 +173,117 @@ describe("what the measured film says", () => {
     expect(
       breaksOf(frames(240, 0, 9, flat), sound(), { ...expected, scenes }),
     ).toEqual([]);
+  });
+});
+
+describe("a dark scene that waits for its words", () => {
+  // The levels of real frames of the night and the paper look (2026-12-28), drawn by Remotion.
+  const { width, height } = SMALL;
+  const picture = (at: (x: number, y: number) => number) =>
+    Uint8Array.from({ length: width * height }, (_, i) =>
+      at(i % width, Math.floor(i / width)),
+    );
+  /** The source of a photo, small at the top, with its own shade. */
+  const label =
+    (under: (x: number, y: number) => number) => (x: number, y: number) => {
+      if (y < 26 || y > 31 || x < 32 || x > 75) return under(x, y);
+      return y === 26 || y === 31 ? under(x, y) - 2 : x % 4 ? 28 : 150;
+    };
+  const glow = picture((x, y) => {
+    const far = Math.hypot((x - 54) / 52, (y - 82) / 42);
+    return x === 40 && y === 97
+      ? 34
+      : Math.round(5 + 21 * Math.max(0, 1 - far));
+  });
+  const sky = (x: number, y: number) =>
+    (x * 31 + y * 17) % 211 === 0 ? 12 : 3 + (((x >> 4) + (y >> 5)) % 3);
+  const words = [
+    { text: "answered", startMs: 7_000, endMs: 7_400, highlight: false },
+  ];
+  const scene = { startMs: 4_000, endMs: 8_000 };
+  const film = (dark: Uint8Array) => {
+    const drawn = picture((x) => (x % 8 < 4 ? 5 : 200));
+    return Array.from({ length: 240 }, (_, i) =>
+      lookAt(i >= 120 && i < 210 ? dark : drawn),
+    );
+  };
+  const sound = Int16Array.from({ length: 64_000 }, () => 8_000);
+  const says = (dark: Uint8Array) =>
+    breaksOf(film(dark), sound, {
+      frames: 240,
+      scenes: [
+        { startMs: 0, endMs: 4_000 },
+        { ...scene, fromMs: 7_000 },
+      ],
+      words,
+    }).map((f) => [f.what, f.atMs]);
+
+  test.each([
+    ["only the light of the look", glow],
+    ["a night sky", picture(sky)],
+    ["a night sky with its source", picture(label(sky))],
+  ])("%s: it is not black", (_, dark) => {
+    expect(says(dark)).toEqual([]);
+  });
+  test.each([
+    ["nothing at all", picture(() => 0)],
+    ["only the ground of the look", picture(() => 5)],
+    ["only the source of a photo that is not there", picture(label(() => 5))],
+    ["the same on the paper look", picture(label(() => 22))],
+  ])("%s: it is black", (_, dark) => {
+    expect(says(dark)).toEqual([["black", 4_000]]);
+  });
+
+  test("a repair is not spent on it: almost empty is a remark, nothing at all a fault", () => {
+    const redo = (grey: Uint8Array) => {
+      const watch = new PictureWatch();
+      const rgb = Uint8Array.from(
+        { length: grey.length * 3 },
+        (_, i) => grey[Math.floor(i / 3)]!,
+      );
+      for (let i = 0; i < 60; i += 1) watch.next(rgb);
+      return watch.end().map((f) => f.redo);
+    };
+    expect(redo(picture(sky))).toEqual([undefined]);
+    expect(redo(picture(() => 5))).toEqual(["final"]);
+  });
+
+  test("its words may come late; a scene in which nothing ever comes is missing", () => {
+    const waits = (scene: string, on: string | null) =>
+      expectedOf(
+        {
+          scene,
+          startMs: 4_000,
+          endMs: 8_000,
+          props: { text: "Nobody answered.", on },
+        },
+        words,
+      ).fromMs;
+    expect(waits("silence@2", "answered")).toBe(6_960);
+    // It opens at once, is no such scene, or its word is not said there.
+    expect(waits("silence@2", null)).toBeUndefined();
+    expect(waits("photo@2", "answered")).toBeUndefined();
+    expect(waits("silence@2", "burst")).toBeUndefined();
+
+    const ground = lookAt(picture((x, y) => 200 + Math.round((x + y) / 30)));
+    const text = lookAt(picture((x) => (x % 8 < 4 ? 5 : 200)));
+    const scenes = (fromMs?: number) => [
+      { startMs: 0, endMs: 4_000 },
+      { ...scene, fromMs },
+    ];
+    const seen = (from: number) =>
+      Array.from({ length: 240 }, (_, i) =>
+        i >= 120 && i < from ? ground : text,
+      );
+    const what = (from: number, fromMs?: number) =>
+      breaksOf(seen(from), sound, {
+        frames: 240,
+        scenes: scenes(fromMs),
+        words,
+      }).map((f) => f.what);
+    expect(what(230, 7_400)).toEqual([]);
+    expect(what(230)).toEqual(["missing_scene"]);
+    expect(what(240, 6_960)).toEqual(["missing_scene"]);
   });
 });
 

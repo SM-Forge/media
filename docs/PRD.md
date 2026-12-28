@@ -215,7 +215,8 @@ for it where §6 says so; do not build for it.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
   angle, and the claims to avoid. Every number shown in a video MUST trace back
   to a source in the brief, or be worked out from one (FR-SC-6). The research of a video
-  the Autopilot began also says whether its sources agree on the main point (FR-AP-3).
+  the Autopilot began also says whether its sources agree on the main point: two different pages of the brief
+  at least (FR-AP-3).
 - **FR-RS-2** MUST (v1.2, V12-22): bring back real things a video can show:
   source pages, images, short clips and logos (owner decision, 2026-12-24).
   - Each one MUST keep its source page, its licence and who to credit. The
@@ -445,11 +446,12 @@ owner on 2026-12-25; V12-25 to V12-28).
   - **A broken film is never posted, in no mode, and no yes gets past it:** the file cannot
     be read to its end, the picture is black, there is no sound while the voice speaks, it
     stops too early, has the wrong length, or a scene is missing. This is measured, without
-    an AI. It cannot be approved; the owner has the final made again. A film of the wrong
+    an AI. It cannot be approved; the owner has the final made again,
+    or the storyboard. A scene that is dark on purpose is not black. A film of the wrong
     size, format or loudness never becomes a final. A film from before this check was not
-    measured, and can still be posted.
+    measured, and can still be posted; the Autopilot does not post one by itself.
   - **A fault** is repaired once in a video the Autopilot began, if its mode says so
-    (FR-AP-3): a word that is not heard, a picture that is empty or misses a part, a text
+    (FR-AP-3): a word that is not heard, a picture with nothing on it or a part missing, a text
     that is cut off or under the captions, an effect as loud as the voice.
   - **All else found is a remark:** the owner reads it, and it stops nothing. In a video the
     owner began, so is a fault.

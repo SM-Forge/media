@@ -177,11 +177,28 @@ export type ResearchBrief = z.infer<typeof ResearchBrief>;
  * What is missing, or not clear, counts as a reason: nobody guesses.
  */
 export const sourceDoubt = (
-  brief: Pick<ResearchBrief, "sources"> | undefined,
+  brief: Pick<ResearchBrief, "sources" | "facts"> | undefined,
 ): "contradict" | "unclear" | null => {
-  const verdict = brief?.sources?.verdict ?? "unclear";
-  return verdict === "agree" || verdict === "one_source" ? null : verdict;
+  const { verdict = "unclear", sides = [] } = brief?.sources ?? {};
+  if (verdict === "one_source") return null;
+  if (verdict !== "agree") return verdict;
+  // Only two pages the brief works with can agree.
+  const pages = new Set(brief!.facts.map((f) => pageOf(f.source)));
+  const agree = new Set(
+    sides.map((s) => pageOf(s.source)).filter((page) => pages.has(page)),
+  );
+  return agree.size >= 2 ? null : "unclear";
 };
+
+/** The page an address opens, however it is written. */
+function pageOf(source: string): string {
+  if (!URL.canParse(source) || source.startsWith("repo:")) return source;
+  const { host, pathname, search } = new URL(source);
+  const kept = new URLSearchParams(search);
+  for (const key of [...kept.keys()])
+    if (key.startsWith("utm_")) kept.delete(key);
+  return `${host.replace(/^www\./, "")}${pathname.replace(/\/+$/, "")}?${kept}`;
+}
 
 /** What the agent would show (FR-RS-2): the worker turns it into `visuals`. */
 const ideas = { visualIdeas: z.array(VisualIdea).default([]) };

@@ -35,6 +35,8 @@ export const ScriptInput = z.strictObject({
   comment: z.string().min(1).nullable(),
   /** FR-SC-4: the channel's last videos, newest first, as they stood when the job started. */
   recent: z.array(RecentScript).max(VARIETY.memory).optional(),
+  /** V14-7: a number in letters needs its source too. Set when the job starts, for a video of the Autopilot. */
+  letters: z.literal(true).optional(),
 });
 export type ScriptInput = z.infer<typeof ScriptInput>;
 
@@ -365,8 +367,8 @@ export function scriptOutputFor(input: ScriptInput) {
 
 /**
  * V14-7 (FR-AP-3): the numbers a script writes in letters that no fact and no
- * calculation has. Only asked of an agent, so an older script stays as it is,
- * and only in English, the one language whose numbers are read here.
+ * calculation has. Only asked of an agent for a video of the Autopilot (`letters`):
+ * by hand the owner reads the script. Only in English, the one language whose numbers are read here.
  */
 export function letteredIssues(
   script: ScriptOutput,
@@ -381,7 +383,7 @@ export function letteredIssues(
     given.flatMap((text) => [
       ...quantitiesIn(text),
       ...numbersIn(text).map(Number),
-      ...lettersIn(text).map((n) => n.value),
+      ...lettersIn(text, true).map((n) => n.value),
     ]),
   );
   return script.sections.flatMap(({ text }, i) =>
@@ -402,8 +404,9 @@ export function letteredIssues(
  */
 export function freshScriptFor(input: ScriptInput) {
   return scriptOutputFor(input).superRefine((script, ctx) => {
-    for (const issue of letteredIssues(script, input))
-      ctx.addIssue({ code: "custom", ...issue });
+    if (input.letters)
+      for (const issue of letteredIssues(script, input))
+        ctx.addIssue({ code: "custom", ...issue });
     if (input.comment !== null) return;
     if (script.ending === "offer")
       ctx.addIssue({

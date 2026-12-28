@@ -5,14 +5,21 @@ import {
   isBroken,
   REPAIRS_PER_VIDEO,
   sourceDoubt,
+  stepsBefore,
   type CheckedFilm,
   type FilmBreak,
   type ResearchBrief,
 } from "@media/schema";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, max } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { autopilotStart, step, video } from "../db/schema.js";
+import {
+  autopilotDecision,
+  autopilotStart,
+  event,
+  step,
+  video,
+} from "../db/schema.js";
 import type { StepRow, Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
 import { videoFailed, type PausedChannel } from "./outcomes.js";
@@ -110,6 +117,9 @@ export async function judge(
   const faults = filmFaults(film);
   const its = await begun(tx, videoId);
   if (!faults) {
+    // Made by a worker from before the update: nobody looked at it.
+    if (its && film.broken === undefined)
+      return askUnmeasured(tx, videoId, its);
     if (its) await clearCheck(tx, videoId);
     return null;
   }
@@ -118,10 +128,12 @@ export async function judge(
   const autopilot = await lockAutopilot(tx, its.channelId);
   const { check } = autopilotSettings(autopilot);
   const repaired = its.repairs >= REPAIRS_PER_VIDEO;
+  // What the owner had made again is not left out without a word.
+  const theirs = repaired && (await askedByOwner(tx, videoId));
   const state = ((): CheckState => {
     if (!autopilot.on || check === "ask") return "asked";
     if (!repaired) return "repair";
-    return check === "leave" ? "left_out" : "asked";
+    return check === "leave" && !theirs ? "left_out" : "asked";
   })();
   await save(tx, videoId, state, "final");
   const about = { channelId: its.channelId, videoId };
@@ -137,6 +149,57 @@ export async function judge(
   const { repairs } = its;
   const paused = await videoFailed(tx, { videoId, kind }, { repairs }, true);
   return { state, why, paused };
+}
+
+const UNMEASURED = "Nobody checked whether this film is broken.";
+
+/** The Autopilot sends nothing by itself that was not measured (FR-AP-3). It was not repaired, so it is no failure. */
+async function askUnmeasured(
+  tx: Tx,
+  videoId: string,
+  { channelId, title }: { channelId: string; title: string },
+): Promise<Verdict> {
+  await save(tx, videoId, "asked", "final");
+  await logDecision(tx, {
+    kind: "film_unchecked",
+    channelId,
+    videoId,
+    details: { title },
+  });
+  return { state: "asked", why: UNMEASURED };
+}
+
+/** Whether the owner had something of the video made again after its repair began. */
+async function askedByOwner(tx: Tx, videoId: string): Promise<boolean> {
+  const [repair] = await tx
+    .select({ at: max(autopilotDecision.at) })
+    .from(autopilotDecision)
+    .where(
+      and(
+        eq(autopilotDecision.videoId, videoId),
+        eq(autopilotDecision.kind, "video_repaired"),
+      ),
+    );
+  if (!repair?.at) return false;
+  const [theirs] = await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(
+      and(
+        eq(event.videoId, videoId),
+        eq(event.actor, "owner"),
+        gt(event.at, repair.at),
+        inArray(event.type, [
+          "step_regenerated",
+          "step_retried",
+          "step_edited",
+        ]),
+        // Another thumbnail or text says nothing about the film.
+        inArray(event.stepKind, [...stepsBefore("final"), "final"]),
+      ),
+    )
+    .limit(1);
+  return theirs !== undefined;
 }
 
 const DOUBTS = {
@@ -225,7 +288,7 @@ export async function atGate(db: Db | Tx, videoId: string) {
 
 /** Why a broken film stops here, for whoever wants to approve or plan it. */
 export const brokenBecause = (breaks: readonly FilmBreak[]): string =>
-  `This film is broken: ${breaks.map((b) => FILM_BREAKS[b.what]).join(" ")} It cannot be approved or posted. Make the final again.`;
+  `This film is broken: ${breaks.map((b) => FILM_BREAKS[b.what]).join(" ")} It cannot be approved or posted. Make the final again. If that does not help, make the storyboard again.`;
 
 /** The part that posts found a broken film. Only the Autopilot's videos have a line in its log. */
 export async function filmBlocked(

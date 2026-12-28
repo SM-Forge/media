@@ -4,6 +4,8 @@ import {
   commentContext,
   composeStoryboard,
   FinalInput,
+  FilmRedo,
+  filmFaults,
   type CheckedFilm,
   agentAnswer,
   commentLine,
@@ -86,7 +88,12 @@ import {
   reasonOf,
   RejectedError,
 } from "../errors.js";
-import { atGate, brokenBecause, clearCheck } from "../autopilot/checks.js";
+import {
+  atGate,
+  brokenBecause,
+  checksOf,
+  clearCheck,
+} from "../autopilot/checks.js";
 import { videoFinished } from "../autopilot/outcomes.js";
 import { byHand } from "../autopilot/stop.js";
 import type { Repaired } from "../autopilot/repairs.js";
@@ -680,13 +687,15 @@ export class PipelineService {
       if (!build || (row && !["approved", "stale"].includes(row.status)))
         continue;
       let input = built(kind, build, context);
+      let owed: Awaited<ReturnType<typeof owedTo>> = [];
       if (row) {
         transition(row.status, {
           type: row.status === "stale" ? "rerun" : "regenerate",
         });
         // FR-PL-9: an earlier step was revised, this one follows. Its last
         // answer fitted the old input, so the agent does not get it.
-        const open = await openComments(tx, row);
+        owed = await owedTo(tx, row);
+        const open = [...(await openComments(tx, row)), ...owed];
         if (open.length > 0)
           input = withComment(input, revisionComment({ comment: null, open }));
         if (kind === "publish_pack") input = sameTexts(row, input) ?? input;
@@ -700,6 +709,14 @@ export class PipelineService {
           input,
         })
         .returning();
+      // Its part of the repair: it is made anew, and keeps nothing of the one with the fault.
+      if (owed.length > 0)
+        await recordEvent(tx, {
+          type: "step_regenerated",
+          actor: "system",
+          videoId,
+          step: { kind, version: created!.version },
+        });
       await this.jobs.startStep(tx, created!.id);
       if (kind === "preview" && c!.avatar?.presence !== "always")
         await this.jobs.pictures(tx, latest.get("voice")!, created!.id);
@@ -738,7 +755,8 @@ export class PipelineService {
       !madeFromTheSame(row, usedNow(row, build, context)) ||
       (row.kind === "voice" && speaksAnother(row, context)) ||
       !(await filesLast(tx, row)) ||
-      (await askedSince(tx, row))
+      (await askedSince(tx, row)) ||
+      (await owedTo(tx, row)).length > 0
     )
       return false;
     const { to } = transition(row.status, { type: "unchanged" });
@@ -949,26 +967,15 @@ export class PipelineService {
     const { redo, found } = final.faults;
     const all = await tx.select().from(step).where(eq(step.videoId, videoId));
     const latest = new Map(latestSteps(all).map((row) => [row.kind, row]));
-    const film = FinalInput.safeParse(final.input).data;
-    const shown =
-      film && composeStoryboard(film.plan, film.script, film.voice).storyboard;
     for (const kind of redo) {
       const row = latest.get(kind);
       if (!row || (kind !== "final" && row.status !== "approved"))
         throw new ConflictError(`the ${kind} step cannot be made again now`);
       apply(row, { type: "regenerate" });
-      const its = found.filter((f) => f.redo === kind);
       const comment = readsComments(kind)
         ? revisionComment({
             comment: null,
-            open: [
-              ...(await openComments(tx, row)),
-              ...its.map(({ atMs, what }) => ({
-                atMs,
-                text: `A check of the finished film found a fault here. Correct it: ${what}`,
-                context: commentContext(shown, atMs),
-              })),
-            ],
+            open: [...(await openComments(tx, row)), ...toCorrect(final, kind)],
             previous: agentAnswer(kind, row.output),
           })
         : null;
@@ -987,7 +994,11 @@ export class PipelineService {
       if (kind !== "final") await markDownstreamStale(tx, row);
       await this.jobs.startStep(tx, id);
     }
-    return { title: v.title, steps: redo, fault: found[0]!.what };
+    // One that follows another of them gets its fault when it is its turn (`owedTo`).
+    const steps = FilmRedo.options.filter((k) =>
+      found.some((f) => f.redo === k),
+    );
+    return { title: v.title, steps, fault: found[0]!.what };
   }
 
   /** After the commit: tells the owner what only then is true. */
@@ -1315,6 +1326,42 @@ async function askedSince(tx: Tx, row: StepRow): Promise<boolean> {
     )
     .limit(1);
   return edits.length === 0;
+}
+
+/** What a check found in this film that `kind` has to correct, as its agent reads it (FR-AP-3). */
+function toCorrect(final: Pick<StepRow, "input" | "output">, kind: StepKind) {
+  const its = filmFaults(final.output as CheckedFilm)?.found.filter(
+    (f) => f.redo === kind,
+  );
+  if (!its?.length || !readsComments(kind)) return [];
+  const film = FinalInput.safeParse(final.input).data;
+  const shown =
+    film && composeStoryboard(film.plan, film.script, film.voice).storyboard;
+  return its.map(({ atMs, what }) => ({
+    atMs,
+    text: `A check of the finished film found a fault here. Correct it: ${what}`,
+    context: commentContext(shown, atMs),
+  }));
+}
+
+/**
+ * The faults a repair left to a later step, whose own turn comes when the step
+ * before it is made (ADR-M26): those of the last film, while that was made
+ * from this very version. Only while a repair is under way.
+ */
+async function owedTo(tx: Tx, row: StepRow) {
+  if (!readsComments(row.kind)) return [];
+  const check = (await checksOf(tx, [row.videoId])).get(row.videoId);
+  if (!check?.repairs) return [];
+  const [final] = await tx
+    .select()
+    .from(step)
+    .where(and(eq(step.videoId, row.videoId), eq(step.kind, "final")))
+    .orderBy(desc(step.version))
+    .limit(1);
+  return final && row.createdAt < final.createdAt
+    ? toCorrect(final, row.kind)
+    : [];
 }
 
 /** FR-PL-9: the comments the step's agent reads: every one still open. */
