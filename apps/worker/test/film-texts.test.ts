@@ -111,6 +111,7 @@ describe("what the layout says", () => {
         check: "text",
         atMs: 0,
         what: "“A sentence that is far too long for the place it was given…” is cut off.",
+        redo: "storyboard",
       },
     ]);
   });
@@ -123,6 +124,7 @@ describe("what the layout says", () => {
         check: "text",
         atMs: 1_000,
         what: "“P” is under the captions for 2.0 s.",
+        redo: "storyboard",
       },
     ]);
     // For a moment, or side by side, is fine.
@@ -152,6 +154,7 @@ describe("what the layout says", () => {
         check: "text",
         atMs: 2_167,
         what: "“squeezed” is under the captions for 0.3 s.",
+        redo: "storyboard",
       },
     ]);
   });

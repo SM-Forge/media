@@ -15,7 +15,13 @@ import { event as activity, video } from "../db/schema.js";
 
 /** What the pipeline tells the owner about (PRD FR-NT-1; TRD §9 for storage). */
 export type PipelineEvent =
-  | { type: "gate"; videoId: string; kind: StepKind }
+  | {
+      type: "gate";
+      videoId: string;
+      kind: StepKind;
+      /** What a check found: a sentence of the Studio's own. */
+      why?: string;
+    }
   | { type: "done"; videoId: string }
   | {
       type: "failed";
@@ -73,12 +79,12 @@ export function messageFor(
   if (event.type === "storage")
     return `⚠️ Storage: ${(event.bytes / GB).toFixed(1)} GB used of the 10 GB free tier.\n${base}/`;
   if (event.type === "autopilot_paused")
-    return `⏸ ${event.name}: the Autopilot paused itself. ${event.failures} videos in a row could not be finished, so it makes no more until you say so.\n${base}/`;
+    return `⏸ ${event.name}: the Autopilot paused itself. ${event.failures} videos in a row failed or still had a fault after the repair, so it makes no more until you say so.\n${base}/`;
   const link = `${base}/videos/${event.videoId}`;
   const name = `“${title}”`;
   switch (event.type) {
     case "gate":
-      return `⏸ ${waits(event.kind, both)} waiting for you: ${name}\n${link}`;
+      return `⏸ ${waits(event.kind, both)} waiting for you: ${name}${event.why ? `. ${event.why}` : ""}\n${link}`;
     case "done":
       return `✅ Video done: ${name}. The MP4 and the publish pack are ready.\n${link}`;
     case "failed":

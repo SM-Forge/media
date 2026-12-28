@@ -58,6 +58,7 @@ Stop of posting alone keeps its old rule. A search that was left out is not made
 Autopilot began ended as failed after its own new tries. Not: an AI limit, the owner's cancel
 or No, a job no worker reported on (sleep), no internet. The last one is read from the
 error's text, so an unknown wording counts as a failure: it pauses too early, never too late.
+Since V14-7 also: its film still has a fault, or a new one, after its one repair (ADR-M26).
 A video counts once. A finished one sets the count back, also during a pause, which stays; so
 does the owner, by ending the pause or by switching the channel off and on. The pause stops
 new starts of the Autopilot only: what is being made and what is planned goes on. So does the

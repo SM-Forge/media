@@ -112,6 +112,7 @@ const post = (url: string, payload: object = {}) =>
 async function claim(lane?: Lane): Promise<ClaimedJob | undefined> {
   const r = await post(
     lane ? `/api/worker/lanes/${lane}/claim` : "/api/worker/jobs/claim",
+    { worker: { runtime: "macos-gpu", measures: true } },
   );
   expect([200, 204], r.body).toContain(r.statusCode);
   return r.statusCode === 200 ? r.json().job : undefined;

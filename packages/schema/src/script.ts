@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { AgentId, Language } from "./common.js";
 import { numbersIn, ResearchBrief, ScriptOutput } from "./steps.js";
-import { numbersOfSums, sumIssues } from "./sums.js";
+import { lettersIn } from "./figures.js";
+import {
+  figuresMeant,
+  numbersOfSums,
+  quantitiesIn,
+  sumIssues,
+} from "./sums.js";
 import {
   ENDINGS,
   HOOK_KINDS,
@@ -34,6 +40,8 @@ export const ScriptInput = z.strictObject({
   comment: z.string().min(1).nullable(),
   /** FR-SC-4: the channel's last videos, newest first, as they stood when the job started. */
   recent: z.array(RecentScript).max(VARIETY.memory).optional(),
+  /** V14-7: a number in letters needs its source too, and 1.5 is no source for 15. Set when the job starts, for a video of the Autopilot. */
+  letters: z.literal(true).optional(),
 });
 export type ScriptInput = z.infer<typeof ScriptInput>;
 
@@ -362,6 +370,63 @@ export function scriptOutputFor(input: ScriptInput) {
   });
 }
 
+/** Every number `texts` name, in figures or in letters, with all it can mean. */
+const namedIn = (texts: readonly string[]): Set<number | string> =>
+  new Set(
+    texts.flatMap((text) => [
+      ...figuresMeant(text).flatMap((f) => f.means),
+      ...quantitiesIn(text),
+      ...lettersIn(text, true).map((n) => n.value),
+    ]),
+  );
+
+/**
+ * V14-7 (FR-AP-3): the numbers of a script that no fact and no calculation has,
+ * by their value: those in letters, and the figures `scriptIssues` lets pass
+ * because it takes 1.5 for 15. Only asked of an agent for a video of the
+ * Autopilot (`letters`): by hand the owner reads the script. Letters only in
+ * English, the one language whose numbers are read here.
+ */
+export function letteredIssues(
+  script: ScriptOutput,
+  input: Pick<ScriptInput, "language" | "brief">,
+): ScriptIssue[] {
+  const facts = input.brief.facts.map((f) => f.claim);
+  const sums = script.sums ?? [];
+  const given = [
+    ...facts,
+    ...sums.map((s) => `${s.number} ${s.assumes ?? ""}`),
+  ];
+  const known = namedIn(given);
+  const passed = new Set(given.flatMap(numbersIn));
+  const unknown = (path: ScriptIssue["path"], number: string) => ({
+    path,
+    message: `the number ${number} is not in any fact of the brief, nor worked out from one`,
+  });
+  const figures = (path: ScriptIssue["path"], text: string) =>
+    figuresMeant(text)
+      .filter(({ figure }) => numbersIn(figure).every((n) => passed.has(n)))
+      .filter(({ means }) => !means.some((n) => known.has(n)))
+      .map(({ figure }) => unknown(path, figure));
+  const told = new Set(sumIssues(sums, facts).map((i) => i.message));
+  return [
+    ...sumIssues(sums, facts, namedIn(facts)).filter(
+      (i) => !told.has(i.message),
+    ),
+    ...script.hooks.flatMap((h, i) => figures(["hooks", i, "text"], h.text)),
+    ...script.sections.flatMap(({ text }, i) => {
+      const path = ["sections", i, "text"];
+      const letters = input.language === "en" ? lettersIn(text) : [];
+      return [
+        ...figures(path, text),
+        ...letters
+          .filter((n) => !known.has(n.value))
+          .map(({ words }) => unknown(path, `"${words}"`)),
+      ];
+    }),
+  ];
+}
+
 /**
  * What the worker asks of the agent: `scriptOutputFor`, nothing the last
  * videos used, and no offer: only the owner knows what they can send
@@ -370,6 +435,9 @@ export function scriptOutputFor(input: ScriptInput) {
  */
 export function freshScriptFor(input: ScriptInput) {
   return scriptOutputFor(input).superRefine((script, ctx) => {
+    if (input.letters)
+      for (const issue of letteredIssues(script, input))
+        ctx.addIssue({ code: "custom", ...issue });
     if (input.comment !== null) return;
     if (script.ending === "offer")
       ctx.addIssue({

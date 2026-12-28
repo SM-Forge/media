@@ -49,6 +49,7 @@ describe("the words", () => {
         check: "words",
         atMs: 1_500,
         what: "“wrong path twice.” cannot be heard.",
+        redo: "voice",
       },
     ]);
     // A short word whisper leaves out is nothing.
@@ -155,6 +156,7 @@ describe("the picture", () => {
         check: "picture",
         atMs: 1_000,
         what: "The picture is empty for 2.0 s.",
+        redo: "final",
       },
     ]);
     expect(look([...moving(30), ...empty])).toHaveLength(1);
@@ -188,6 +190,7 @@ describe("the picture", () => {
         check: "picture",
         atMs: 200,
         what: "A part of the picture is missing for a moment.",
+        redo: "final",
       },
     ]);
   });
@@ -239,6 +242,7 @@ describe("the sound", () => {
         check: "sound",
         atMs: 0,
         what: "A sound effect is as loud as the voice, and may cover it.",
+        redo: "preview",
       },
     ]);
   });
@@ -356,7 +360,12 @@ describe("the film", () => {
       ran: ["words", "picture", "text", "sound"],
       findings: [
         { check: "picture", atMs: 0, what: "Nothing moves for 2.0 s." },
-        { check: "words", atMs: 1_000, what: "“the path.” cannot be heard." },
+        {
+          check: "words",
+          atMs: 1_000,
+          what: "“the path.” cannot be heard.",
+          redo: "voice",
+        },
       ],
     });
     expect(unable).toEqual([]);

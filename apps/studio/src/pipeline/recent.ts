@@ -10,6 +10,7 @@ import {
   chosenThumbnail,
   ThumbnailInput,
   ThumbnailOutput,
+  type ResearchInput,
   type RecentScript,
   type RecentStoryboard,
 } from "@media/schema";
@@ -26,7 +27,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { event, step, video } from "../db/schema.js";
+import { autopilotStart, event, step, video } from "../db/schema.js";
 import { drawnBefore } from "./drawings.js";
 import { soundMemory, soundsBefore } from "./sounds.js";
 import type { StepRow, Tx } from "./steps.js";
@@ -123,6 +124,18 @@ async function askedAgain(tx: Tx, row: StepRow): Promise<boolean> {
   return asked !== undefined;
 }
 
+/** Whether the Autopilot began the video of this step. */
+async function byAutopilot(
+  tx: Tx,
+  { videoId }: Pick<StepRow, "videoId">,
+): Promise<boolean> {
+  const [its] = await tx
+    .select({ id: autopilotStart.id })
+    .from(autopilotStart)
+    .where(eq(autopilotStart.videoId, videoId));
+  return its !== undefined;
+}
+
 /**
  * The input a job starts with. The memory of a script, a storyboard, a preview or a thumbnail is read
  * now and not when the job was queued: those queued together must differ as well.
@@ -137,7 +150,11 @@ export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
       const script = ScriptOutput.safeParse(output).data;
       return script ? [used(title, script)] : [];
     });
-    return { ...input, recent };
+    return {
+      ...input,
+      recent,
+      letters: (await byAutopilot(tx, row)) ? true : undefined,
+    };
   }
   if (row.kind === "storyboard") {
     const input = StoryboardInput.safeParse(row.input).data;
@@ -183,7 +200,13 @@ export async function inputAtStart(tx: Tx, row: StepRow): Promise<unknown> {
   if (row.kind === "final") {
     const input = FinalInput.safeParse(row.input).data;
     if (!input) return row.input;
-    return { ...input, redraw: await askedAgain(tx, row) };
+    return { ...input, redraw: await askedAgain(tx, row), measure: true };
+  }
+  if (row.kind === "research") {
+    // Whoever starts a video by hand judges its sources; nobody does for the Autopilot (V14-7).
+    return (await byAutopilot(tx, row))
+      ? { ...(row.input as ResearchInput), weighs: true }
+      : row.input;
   }
   return row.input;
 }

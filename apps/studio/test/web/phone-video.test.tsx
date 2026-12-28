@@ -1061,6 +1061,72 @@ test.each([true, false])(
     await click(button("Close"));
   },
 );
+describe("a broken film (V14-7, FR-AP-3)", () => {
+  const broken = {
+    ...(OUTPUTS.final as object),
+    checks: undefined,
+    broken: [{ what: "black", atMs: 12_000 }],
+  };
+  test.each([true, false])(
+    "phone %s: no yes, what is wrong, and the way out",
+    async (phone) => {
+      turn(phone);
+      at("final", { status: "waiting_owner", output: broken });
+      await render(api, `/videos/${made.id}`);
+      await until(() =>
+        expect(document.body.textContent).toContain(
+          "This film is broken, so it cannot be approved or posted.",
+        ),
+      );
+      expect(document.body.textContent).toContain(
+        "If it comes out the same, make the storyboard again",
+      );
+      expect(button("Approve")).toBeFalsy();
+      if (!phone)
+        expect(button("Watch at 0:12.0: The picture is black.")).toBeTruthy();
+      await click(button("Make the final again"));
+      await click(button("Yes, make it again"));
+      await until(() =>
+        expect(did).toEqual([
+          [stepId("final"), { action: "regenerate", comment: "" }],
+        ]),
+      );
+    },
+  );
+  test("the research shows what each source says about the main point", async () => {
+    const say = (sources: unknown) =>
+      at("research", {
+        status: "waiting_owner",
+        output: { ...(OUTPUTS.research as object), sources },
+      });
+    say({
+      point: "How often it is typed",
+      verdict: "contradict",
+      sides: [
+        { says: "30 times a day", source: "https://one.example/a" },
+        { says: "<b>90</b> times a day", source: "https://two.example/b" },
+      ],
+    });
+    await open();
+    const shown = document.body.textContent;
+    expect(shown).toContain("The sources contradict each other");
+    expect(shown).toContain("30 times a day");
+    expect(shown).toContain("<b>90</b> times a day");
+    await cleanup();
+    say(null);
+    await open();
+    expect(document.body.textContent).toContain(
+      "could not say whether its sources agree",
+    );
+    await cleanup();
+    say({ point: "How often it is typed", verdict: "agree", sides: [] });
+    await open();
+    expect(document.body.textContent).toContain(
+      "does not name two different pages",
+    );
+  });
+});
+
 test("A deleted video replaces stale detail even with a cached result", async () => {
   at("research", making);
   const page = await render(api, `/videos/${made.id}`);

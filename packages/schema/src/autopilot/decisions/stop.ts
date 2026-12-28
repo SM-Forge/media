@@ -40,7 +40,7 @@ export const stopDecisions = {
     z.strictObject({ failures: Count }),
     ({ failures }) => ({
       text: "Paused itself",
-      why: `${plural(failures, "video")} in a row could not be finished. It makes no more until you say so.`,
+      why: `${plural(failures, "video")} in a row failed, or still had a fault after the repair. It makes no more until you say so.`,
     }),
   ),
 };

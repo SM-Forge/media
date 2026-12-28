@@ -5,6 +5,8 @@ import {
   numbersIn,
   repeatIssues,
   type ResearchBrief,
+  sourceDoubt,
+  type SourceCheck,
   SCRIPT_LIMITS,
   ScriptInput,
   scriptIssues,
@@ -134,9 +136,53 @@ function Bullets({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+const VERDICTS: Record<SourceCheck["verdict"], string> = {
+  agree: "The sources agree",
+  one_source: "Only one source says it",
+  contradict: "The sources contradict each other",
+  unclear: "It is not clear whether the sources agree",
+};
+
+/** V14-7: what each source says about the point the video turns on. From web pages: shown as text only. */
+function Sources({ check }: { check: SourceCheck }) {
+  return (
+    <>
+      <h3>
+        The main point <span className="muted">{VERDICTS[check.verdict]}</span>
+      </h3>
+      <p>
+        <Claim text={check.point} />
+      </p>
+      <ol className="fact-list" aria-label="What each source says">
+        {check.sides.map((side, i) => (
+          <li key={i}>
+            <p>
+              <Claim text={side.says} />
+            </p>
+            <Source source={side.source} />
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
 export function ResearchView({ brief }: { brief: ResearchBrief }) {
   return (
     <div className="reading">
+      {brief.sources && <Sources check={brief.sources} />}
+      {brief.sources?.verdict === "agree" && sourceDoubt(brief) && (
+        <p className="muted">
+          It says they agree, but it does not name two different pages of its
+          own facts for it. Look at them before you approve it.
+        </p>
+      )}
+      {brief.sources === null && (
+        <p className="muted">
+          The research could not say whether its sources agree on the main
+          point. Look at them before you approve it.
+        </p>
+      )}
       <h3>Angle</h3>
       <p className="lead">{brief.angle}</p>
       <h3>

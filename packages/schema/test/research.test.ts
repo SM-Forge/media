@@ -35,6 +35,31 @@ const app = {
   keyScreens: ["Pipeline view"],
 };
 
+test("only a research that weighs its sources says what they say, and it must (V14-7)", () => {
+  const sources = {
+    point: "How often it is typed",
+    verdict: "contradict",
+    sides: [{ says: "30 times", source: "https://example.org/survey" }],
+  };
+  for (const [topic, made] of [
+    [{ type: "text", text: "git" }, brief],
+    [
+      { type: "app", repo: "https://example.org/app" },
+      { ...brief, app: { ...app, features: ["Exports video"] } },
+    ],
+  ] as const) {
+    const full = { ...made, visualIdeas: [] };
+    const plain = researchBriefFor(topic);
+    const weighs = researchBriefFor(topic, true);
+    expect(plain.safeParse(full).success).toBe(true);
+    expect(plain.safeParse({ ...full, sources }).success).toBe(false);
+    expect(weighs.safeParse(full).success).toBe(false);
+    expect(weighs.safeParse({ ...full, sources }).success).toBe(true);
+    expect(weighs.safeParse({ ...full, sources: null }).success).toBe(true);
+  }
+  expect(ResearchBrief.safeParse({ ...brief, sources }).success).toBe(true);
+});
+
 describe("research input", () => {
   test("carries the topic, the channel's language and agent order", () => {
     const input = {

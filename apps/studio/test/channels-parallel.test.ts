@@ -283,6 +283,7 @@ async function resultFor(kind: StepKind, job: StepClaimedJob) {
           durationMs: 42_176,
           integratedLufs: -14,
           truePeakDb: -1.4,
+          broken: [],
         },
         assetIds: [a],
       };

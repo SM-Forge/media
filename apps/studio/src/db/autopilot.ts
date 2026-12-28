@@ -83,11 +83,21 @@ export const autopilotStart = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     /** What became of it; null: it is being made, or the owner said no. */
     ended: text("ended").$type<"failed" | "done">(),
+    /** How often a check had it repaired: `REPAIRS_PER_VIDEO` at most, which the database holds to. */
+    repairs: smallint("repairs").notNull().default(0),
+    /** What its check waits for; null: nothing (`autopilot/checks.ts`). */
+    checkState: text("check_state").$type<"repair" | "asked" | "left_out">(),
+    checkStep: text("check_step").$type<"research" | "final">(),
   },
   (t) => [
     index("autopilot_start_at_idx").on(t.startedAt),
     index("autopilot_start_channel_idx").on(t.channelId),
     check("autopilot_start_ended", sql`${t.ended} in ('failed', 'done')`),
+    check("autopilot_start_repaired_once", sql`${t.repairs} between 0 and 1`),
+    check(
+      "autopilot_start_check",
+      sql`(${t.checkState} is null) = (${t.checkStep} is null) and ${t.checkState} in ('repair', 'asked', 'left_out') and ${t.checkStep} in ('research', 'final')`,
+    ),
   ],
 );
 

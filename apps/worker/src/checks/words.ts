@@ -151,7 +151,14 @@ export function wordFindings(
         : [];
     if (lost < LETTERS) return [];
     if (d.heard.length === 0)
-      return [{ check: "words", atMs, what: `${missing} cannot be heard.` }];
+      return [
+        {
+          check: "words",
+          atMs,
+          what: `${missing} cannot be heard.`,
+          redo: "voice",
+        },
+      ];
     if (d.said.length < 2 && d.heard.length < EXTRA_WORDS) return [];
     return sameSound(d.said, d.heard, language)
       ? []

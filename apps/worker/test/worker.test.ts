@@ -158,6 +158,7 @@ describe("Worker.runOnce", () => {
       keepsSounds: true,
       takesRedraw: true,
       takesCover: true,
+      measures: true,
     };
     expect(studio.claim).toHaveBeenCalledWith(undefined, info);
     expect(vi.mocked(studio.heartbeat).mock.calls.map((c) => c[1])).toEqual([

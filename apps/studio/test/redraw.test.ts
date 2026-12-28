@@ -25,7 +25,11 @@ const fixture = (path: string): unknown =>
       "utf8",
     ),
   );
-const NOW: WorkerInfo = { runtime: "linux-cpu", takesRedraw: true };
+const NOW: WorkerInfo = {
+  runtime: "linux-cpu",
+  takesRedraw: true,
+  measures: true,
+};
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
 let queue: JobQueue;
@@ -129,5 +133,7 @@ test("one the owner asked for is drawn again, after a failed try too", async () 
 });
 
 test("a worker from before gets no new field", async () => {
-  expect(await start(["made"], [2], { runtime: "linux-cpu" })).toBeUndefined();
+  expect(
+    await start(["made"], [2], { runtime: "linux-cpu", measures: true }),
+  ).toBeUndefined();
 });

@@ -3,6 +3,7 @@ import {
   obstacles,
   Posts,
   postTexts,
+  type FilmBreak,
   type PostingPlatform,
 } from "@media/schema";
 import { and, desc, eq, isNotNull, or } from "drizzle-orm";
@@ -22,6 +23,8 @@ export interface Outgoing {
   /** A text the platform would refuse. */
   bad: boolean;
   film: { id: string; bytes: number } | null;
+  /** What is wrong with the film: with anything here it does not go out (V14-7). A film from before was not measured, and does. */
+  broken: FilmBreak[];
   cover: { id: string; bytes: number; mime: string } | null;
 }
 
@@ -53,7 +56,8 @@ export async function outgoing(
     (t) => t.platform === platform,
   );
   const texts = Object.fromEntries(its.map((t) => [t.field, t.file.text]));
-  const film = (await filmOf(tx, videoId))?.row;
+  const final = await filmOf(tx, videoId);
+  const film = final?.row;
   const coverId = (await chosenImages(tx, [videoId])).get(videoId);
   const [cover] = coverId
     ? await tx
@@ -71,6 +75,7 @@ export async function outgoing(
         texts: its,
       }).length > 0,
     film: film ? { id: film.id, bytes: film.bytes } : null,
+    broken: final?.broken ?? [],
     cover: cover ?? null,
   };
 }

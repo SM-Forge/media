@@ -58,6 +58,8 @@ export function barred(
   thumbnails = false,
   /** The worker takes a pack's cover; an older one would refuse the job. */
   covers = false,
+  /** The worker says whether a film is broken; one nobody measured is not made (V14-7). */
+  measures = false,
 ): string[] {
   // A voice can start beside pictures, never the reverse. Only one job
   // may use the store, even if a second worker asks.
@@ -86,6 +88,7 @@ export function barred(
         (its === "render" && rendering) ||
         (kind === "pictures" && wait) ||
         (limited && its === "ai" && !redraw && mark !== "kept") ||
+        (kind === "final" && !measures) ||
         (kind === "drawing" && !draws) ||
         (kind === "thumbnail" && !thumbnails) ||
         ((mark === "cover" || mark === "kept") && !covers) ||

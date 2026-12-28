@@ -1,6 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   readsComments,
+  commentContext,
+  composeStoryboard,
+  FinalInput,
+  FilmRedo,
+  filmFaults,
+  type CheckedFilm,
   agentAnswer,
   commentLine,
   asLibraryConfig,
@@ -82,8 +88,16 @@ import {
   reasonOf,
   RejectedError,
 } from "../errors.js";
+import {
+  atGate,
+  brokenBecause,
+  checksOf,
+  clearCheck,
+} from "../autopilot/checks.js";
 import { videoFinished } from "../autopilot/outcomes.js";
 import { byHand } from "../autopilot/stop.js";
+import type { Repaired } from "../autopilot/repairs.js";
+import type { MayStart } from "../autopilot/start.js";
 import { planFinished } from "../posting/planning.js";
 import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
@@ -183,8 +197,11 @@ export class PipelineService {
         (action.action === "edit" && stepsBefore("preview").includes(row.kind))
       )
         await this.jobs.stopPictures(tx, row.videoId);
+      // The owner decides now. Another thumbnail or text says nothing about the film.
+      if (!COVER_STEPS.includes(row.kind)) await clearCheck(tx, row.videoId);
       switch (action.action) {
         case "approve":
+          notBroken(row);
           await tx
             .update(step)
             .set({ status: next.to })
@@ -670,13 +687,15 @@ export class PipelineService {
       if (!build || (row && !["approved", "stale"].includes(row.status)))
         continue;
       let input = built(kind, build, context);
+      let owed: Awaited<ReturnType<typeof owedTo>> = [];
       if (row) {
         transition(row.status, {
           type: row.status === "stale" ? "rerun" : "regenerate",
         });
         // FR-PL-9: an earlier step was revised, this one follows. Its last
         // answer fitted the old input, so the agent does not get it.
-        const open = await openComments(tx, row);
+        owed = await owedTo(tx, row);
+        const open = [...(await openComments(tx, row)), ...owed];
         if (open.length > 0)
           input = withComment(input, revisionComment({ comment: null, open }));
         if (kind === "publish_pack") input = sameTexts(row, input) ?? input;
@@ -690,6 +709,14 @@ export class PipelineService {
           input,
         })
         .returning();
+      // Its part of the repair: it is made anew, and keeps nothing of the one with the fault.
+      if (owed.length > 0)
+        await recordEvent(tx, {
+          type: "step_regenerated",
+          actor: "system",
+          videoId,
+          step: { kind, version: created!.version },
+        });
       await this.jobs.startStep(tx, created!.id);
       if (kind === "preview" && c!.avatar?.presence !== "always")
         await this.jobs.pictures(tx, latest.get("voice")!, created!.id);
@@ -700,7 +727,11 @@ export class PipelineService {
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
     await planFinished(tx, v);
-    await videoFinished(tx, videoId);
+    await videoFinished(
+      tx,
+      videoId,
+      approved.final?.output as CheckedFilm | undefined,
+    );
     return { started, done: true };
   }
 
@@ -724,7 +755,8 @@ export class PipelineService {
       !madeFromTheSame(row, usedNow(row, build, context)) ||
       (row.kind === "voice" && speaksAnother(row, context)) ||
       !(await filesLast(tx, row)) ||
-      (await askedSince(tx, row))
+      (await askedSince(tx, row)) ||
+      (await owedTo(tx, row)).length > 0
     )
       return false;
     const { to } = transition(row.status, { type: "unchanged" });
@@ -917,6 +949,58 @@ export class PipelineService {
     return row.kind === "thumbnail" && !another ? sameTask(row, input) : input;
   }
 
+  /**
+   * V14-7 (ADR-M26): makes the steps again that put a fault in the finished
+   * film, and nothing else: what follows from them is `advance`'s, as for a
+   * revision of the owner. Only with the permission of `startByItself`, which has
+   * locked the video and counts the repair. Null: there is nothing to repair now.
+   */
+  async repairFault(
+    may: MayStart<"repair">,
+    videoId: string,
+  ): Promise<Repaired | null> {
+    may.use();
+    const { tx } = may;
+    const [v] = await tx.select().from(video).where(eq(video.id, videoId));
+    const final = await atGate(tx, videoId);
+    if (v?.status !== "in_progress" || !final) return null;
+    const { redo, found } = final.faults;
+    const all = await tx.select().from(step).where(eq(step.videoId, videoId));
+    const latest = new Map(latestSteps(all).map((row) => [row.kind, row]));
+    for (const kind of redo) {
+      const row = latest.get(kind);
+      if (!row || (kind !== "final" && row.status !== "approved"))
+        throw new ConflictError(`the ${kind} step cannot be made again now`);
+      apply(row, { type: "regenerate" });
+      const comment = readsComments(kind)
+        ? revisionComment({
+            comment: null,
+            open: [...(await openComments(tx, row)), ...toCorrect(final, kind)],
+            previous: agentAnswer(kind, row.output),
+          })
+        : null;
+      const input = withComment(
+        await this.freshInput(tx, row, { another: true }),
+        comment,
+      );
+      const id = await newVersion(tx, row, null, input);
+      await recordEvent(tx, {
+        type: "step_regenerated",
+        actor: "system",
+        videoId,
+        step: { kind, version: row.version + 1 },
+      });
+      // The film with the fault cannot be approved while its repair is made.
+      if (kind !== "final") await markDownstreamStale(tx, row);
+      await this.jobs.startStep(tx, id);
+    }
+    // One that follows another of them gets its fault when it is its turn (`owedTo`).
+    const steps = FilmRedo.options.filter((k) =>
+      found.some((f) => f.redo === k),
+    );
+    return { title: v.title, steps, fault: found[0]!.what };
+  }
+
   /** After the commit: tells the owner what only then is true. */
   private finish({ videoId, done }: After): string {
     if (done) this.jobs.emit({ type: "done", videoId });
@@ -977,6 +1061,13 @@ export class PipelineService {
       .limit(1);
     return { row, newest: newest! };
   }
+}
+
+/** No yes gets past a broken film (FR-AP-3): it would be posted. */
+function notBroken({ kind, output }: StepRow): void {
+  const breaks = kind === "final" && (output as CheckedFilm | null)?.broken;
+  if (breaks && breaks.length > 0)
+    throw new ConflictError(brokenBecause(breaks));
 }
 
 function isLatest(row: StepRow, newest: StepRow): void {
@@ -1235,6 +1326,42 @@ async function askedSince(tx: Tx, row: StepRow): Promise<boolean> {
     )
     .limit(1);
   return edits.length === 0;
+}
+
+/** What a check found in this film that `kind` has to correct, as its agent reads it (FR-AP-3). */
+function toCorrect(final: Pick<StepRow, "input" | "output">, kind: StepKind) {
+  const its = filmFaults(final.output as CheckedFilm)?.found.filter(
+    (f) => f.redo === kind,
+  );
+  if (!its?.length || !readsComments(kind)) return [];
+  const film = FinalInput.safeParse(final.input).data;
+  const shown =
+    film && composeStoryboard(film.plan, film.script, film.voice).storyboard;
+  return its.map(({ atMs, what }) => ({
+    atMs,
+    text: `A check of the finished film found a fault here. Correct it: ${what}`,
+    context: commentContext(shown, atMs),
+  }));
+}
+
+/**
+ * The faults a repair left to a later step, whose own turn comes when the step
+ * before it is made (ADR-M26): those of the last film, while that was made
+ * from this very version. Only while a repair is under way.
+ */
+async function owedTo(tx: Tx, row: StepRow) {
+  if (!readsComments(row.kind)) return [];
+  const check = (await checksOf(tx, [row.videoId])).get(row.videoId);
+  if (!check?.repairs) return [];
+  const [final] = await tx
+    .select()
+    .from(step)
+    .where(and(eq(step.videoId, row.videoId), eq(step.kind, "final")))
+    .orderBy(desc(step.version))
+    .limit(1);
+  return final && row.createdAt < final.createdAt
+    ? toCorrect(final, row.kind)
+    : [];
 }
 
 /** FR-PL-9: the comments the step's agent reads: every one still open. */

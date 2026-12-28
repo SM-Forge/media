@@ -135,8 +135,8 @@ export async function drawnBefore(
 
 /**
  * The job as this worker can take it: an older one refuses a storyboard with
- * earlier drawings (V12-52), a preview with earlier sounds (V12-55), or a
- * final that says what to draw (V12-59). One that draws apart is told that
+ * earlier drawings (V12-52), a preview with earlier sounds (V12-55), a
+ * final that says what to draw (V12-59), a research that weighs its sources, or a script whose numbers in letters count (V14-7). One that draws apart is told that
  * this Studio takes a plan before its drawings (V12-62).
  */
 export function forWorker(
@@ -155,6 +155,10 @@ export function forWorker(
     };
   if (job.kind === "preview" && !worker?.keepsSounds)
     return { ...job, input: { ...input, before: undefined } };
+  if (job.kind === "research" && !worker?.measures)
+    return { ...job, input: { ...input, weighs: undefined } };
+  if (job.kind === "script" && !worker?.measures)
+    return { ...job, input: { ...input, letters: undefined } };
   if (job.kind === "final" && !worker?.takesRedraw)
     return { ...job, input: { ...input, redraw: undefined } };
   return job;

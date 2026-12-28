@@ -21,6 +21,7 @@ import { checkSilent, checkMp4 } from "./audio/mp4.js";
 import { runTool } from "./audio/tools.js";
 import { pictureFindings } from "./checks/picture.js";
 import { textFindings } from "./checks/texts.js";
+import { expectedOf, filmBreaks } from "./checks/broken.js";
 import { checkFilm } from "./checks/film.js";
 import { JobFailure, validInput, type JobContext } from "./handlers.js";
 import { stopwatch, type RenderTimes } from "./render-times.js";
@@ -91,7 +92,8 @@ async function renderWithRetry(
  * it with Remotion, mixes the voice with the preview's sound effects
  * (FR-SD-3), puts both in one MP4 for `+faststart` with AAC 48 kHz stereo, and
  * checks it with ffprobe and EBU R128 before uploading it. What a viewer
- * would notice goes with it (FR-RD-4), and never stops it.
+ * would notice goes with it, and whether the file is broken (FR-RD-4): the
+ * Studio decides what follows from that.
  */
 export function finalHandler(tools: FinalTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
@@ -122,6 +124,7 @@ async function makeFinal(
     zone,
     check,
     redraw,
+    measure,
   } = validInput(FinalInput.safeParse(job.input), "final");
   const { storyboard, issues } = composeStoryboard(
     plan,
@@ -287,9 +290,21 @@ async function makeFinal(
     throw new JobFailure("invalid_output", problems.join("; "));
   }
 
+  const broken = measure
+    ? await filmBreaks(exec, cwd, "final.mp4", {
+        frames: storyboardMetadata(storyboard).durationInFrames,
+        scenes: storyboard.scenes.map((s) => expectedOf(s, voice.words)),
+        words: voice.words,
+      })
+    : undefined;
+  ctx.signal.throwIfAborted();
+  // What is kept of it could be the fault: the next final draws everything.
+  if (broken?.length) await parts?.drop();
   report.check = checking();
   const viewing = stopwatch();
-  const checks = check
+  // What a viewer would notice in a broken film helps nobody.
+  const viewed = check && !broken?.length;
+  const checks = viewed
     ? await checkFilm(
         exec,
         cwd,
@@ -308,6 +323,8 @@ async function makeFinal(
         },
       )
     : undefined;
+  // An older Studio does not know which findings are faults.
+  if (!measure) for (const f of checks?.findings ?? []) delete f.redo;
   if (checks) {
     report.viewing = viewing();
     ctx.signal.throwIfAborted();
@@ -329,7 +346,12 @@ async function makeFinal(
   await ctx.studio.upload(uploadUrl, new Uint8Array(bytes), "video/mp4");
   report.upload = uploading();
   return {
-    output: { videoAssetId: assetId, ...candidate, ...(checks && { checks }) },
+    output: {
+      videoAssetId: assetId,
+      ...candidate,
+      ...(checks && { checks }),
+      ...(broken && { broken }),
+    },
     assetIds: [assetId],
   };
 }

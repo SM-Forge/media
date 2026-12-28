@@ -2,7 +2,7 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
 import { TEXTS_EVERY, type ShownText, type TextSample } from "@media/scenes";
-import { FINAL_SPEC, type FilmFinding } from "@media/schema";
+import { FINAL_SPEC, type FilmFinding, type FilmRedo } from "@media/schema";
 import { runTool } from "../audio/tools.js";
 
 // V12-47: every text on screen can be read. The film reported its texts while
@@ -105,16 +105,21 @@ export function layoutFindings(samples: readonly TextSample[]): FilmFinding[] {
   );
   return all.flatMap((showing) => {
     const { text, samples: seen } = showing;
-    const found = (at: Sampled, what: string): FilmFinding => ({
+    const found = (
+      at: Sampled,
+      what: string,
+      redo?: FilmRedo,
+    ): FilmFinding => ({
       check: "text",
       atMs: msOf(at.frame),
       what: `${quoted(text)} ${what}`,
+      ...(redo && { redo }),
     });
     const solid = seen.filter((t) => t.opacity >= SOLID);
     const clear = solid.filter(readable);
     // Seen for a moment on its way in or out only.
     if (!solid[0] || solid.length * SAMPLE_MS < SAMPLE_MS * 2) return [];
-    if (!clear[0]) return [found(solid[0], "is cut off.")];
+    if (!clear[0]) return [found(solid[0], "is cut off.", "storyboard")];
     const findings: FilmFinding[] = [];
     if (Math.max(...clear.map((t) => t.size)) < SMALL_SIZE)
       findings.push(found(clear[0], "is too small to read on a phone."));
@@ -135,6 +140,7 @@ export function layoutFindings(samples: readonly TextSample[]): FilmFinding[] {
         found(
           covered[0]!,
           `is under the captions for ${inSeconds(covered.length * SAMPLE_MS)}.`,
+          "storyboard",
         ),
       );
     return findings;

@@ -214,7 +214,9 @@ for it where §6 says so; do not build for it.
   features, benefits, target user and key screens. MUST NOT modify the app repo.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
   angle, and the claims to avoid. Every number shown in a video MUST trace back
-  to a source in the brief, or be worked out from one (FR-SC-6).
+  to a source in the brief, or be worked out from one (FR-SC-6). The research of a video
+  the Autopilot began also says whether its sources agree on the main point: two different pages of the brief
+  at least (FR-AP-3).
 - **FR-RS-2** MUST (v1.2, V12-22): bring back real things a video can show:
   source pages, images, short clips and logos (owner decision, 2026-12-24).
   - Each one MUST keep its source page, its licence and who to credit. The
@@ -440,7 +442,19 @@ owner on 2026-12-25; V12-25 to V12-28).
   of these has a plain frame of the safe zone instead.
 - **FR-RD-4** MUST: check the finished film for what a viewer would notice, and
   show the owner what was found, each with its moment (step 6 of the quality
-  pass, #134). It never fails or stops a video: the owner decides.
+  pass, #134).
+  - **A broken film is never posted, in no mode, and no yes gets past it:** the file cannot
+    be read to its end, the picture is black, there is no sound while the voice speaks, it
+    stops too early, has the wrong length, or a scene is missing. This is measured, without
+    an AI. It cannot be approved; the owner has the final made again,
+    or the storyboard. A scene that is dark on purpose is not black. A film of the wrong
+    size, format or loudness never becomes a final. A film from before this check was not
+    measured, and can still be posted; the Autopilot does not post one by itself.
+  - **A fault** is repaired once in a video the Autopilot began, if its mode says so
+    (FR-AP-3): a word that is not heard, a picture with nothing on it or a part missing, a text
+    that is cut off or under the captions, an effect as loud as the voice.
+  - **All else found is a remark:** the owner reads it, and it stops nothing. In a video the
+    owner began, so is a fault.
   - The words: every word of the script is heard, and nothing else is.
   - The picture: it is never still for long, empty, or missing a part.
   - The text: all of it is large enough, there for long enough, whole, not under
@@ -693,7 +707,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   channel's setting says otherwise.
 - **FR-PO-10** MUST: keep the story of each post, step by step, on a page of its own.
 - **FR-PO-11** MUST: say what stops a platform before its hour: no account, an
-  account that wants a new sign-in or may not post, a film that is too long there, a text
+  account that wants a new sign-in or may not post, a film that is broken or too long there, a text
   that is missing, too long, or holds a character the platform refuses. Each comes with
   the way to its fix, where there is one. The other platforms go on without it.
 
@@ -750,11 +764,18 @@ itself yet, and global auto (FR-PL-5) stays as it is.
   what is being made ends, and nothing follows it. It holds videos started by hand before it
   too; what the owner starts after it is made, but not posted. What a platform does not give
   back is named. Only the owner ends it: videos go on where they were, and a post whose hour
-  has passed asks. A video failed when a step of it did after its own new tries; an AI limit,
-  sleep, no internet and the owner's No are no failures. A finished video, or the owner
+  has passed asks. A video failed when a step of it did after its own new tries, or when its film
+  still has a fault after its one repair, whether it is left out or the owner is asked; it
+  counts once. An AI limit, sleep, no internet, sources that contradict each other, a
+  sensitive topic and the owner's No are no failures. A finished video, or the owner
   starting the channel again, sets the count back; a pause stays until the owner ends it. The
   pause stops what the Autopilot starts. The daily topic search (FR-TP-2) goes on: it is a
   setting of the channel, also of one run by hand, and makes no video.
+  A fault in a finished film is repaired at most once per video, ever: only the step that
+  caused it is made again, held by the Stop, the pause and the AI limits like anything the
+  Autopilot begins. If a fault is still there, or a new one, the mode decides: the owner is
+  asked, or in Full auto the video is left out. If the sources contradict each other on the
+  main point, or it is not clear whether they do, the video waits after its research.
 - **FR-AP-4** MUST: write down each decision with its reason in plain words: what it did or
   left out, for which channel, video, topic or hour. The log only grows, and goes with its
   channel.

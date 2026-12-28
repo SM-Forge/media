@@ -36,6 +36,8 @@ import {
   type JobContext,
   type StudioClient,
 } from "../src/index.js";
+import { expectedOf, filmBreaks } from "../src/checks/broken.js";
+import { pictureFindings } from "../src/checks/picture.js";
 import { fixture } from "./helpers.js";
 
 // V1-20 with the real tools: Remotion renders the composed Storyboard from
@@ -221,6 +223,105 @@ describe.runIf(RUN)("the final render with Remotion and FFmpeg", () => {
       true,
     );
   }, 900_000);
+
+  test("a dark scene that waits for its words is not broken, one that is not drawn is (V14-7)", async () => {
+    const line = { text: "Nobody answered", on: "answered", accent: true };
+    const big = (backdrop: string | null) => ({
+      ...{ lines: [line], style: "slam", backdrop, label: null, stamp: null },
+    });
+    // A night sky, and a picture with nothing in it.
+    const image = (source: string, name: string) => {
+      execFileSync(
+        "ffmpeg",
+        [
+          ...["-loglevel", "error", "-y", "-f", "lavfi", "-i", source],
+          ...["-frames:v", "1", name],
+        ],
+        { cwd: dir },
+      );
+      return name;
+    };
+    image(
+      "color=c=0x04050a:s=1080x1920,format=rgb24,geq=r='if(lt(random(1),0.0005),220,4)':g='if(lt(random(1),0.0005),220,5)':b=10",
+      "sky.png",
+    );
+    image("color=c=black@0.0:s=1080x1920,format=rgba", "none.png");
+    const visuals = await Promise.all(
+      ["sky", "none"].map(async (id) => ({
+        ...{ kind: "image" as const, assetId: id, width: 1080, height: 1920 },
+        ...{ shows: id, source: "https://example.org", site: "example.org" },
+        ...{ licence: "CC0", credit: "x" },
+        url: `data:image/png;base64,${(await readFile(join(dir, `${id}.png`))).toString("base64")}`,
+      })),
+    );
+    const lasts = 3_400;
+    const measured = async (
+      look: "night" | "paper",
+      shots: [scene: string, props: unknown][],
+    ) => {
+      const scenes = shots.map(([scene, props], i) => ({
+        ...{ id: `s${i}`, scene, props, side: "dark" as const },
+        ...{ startMs: i * lasts, endMs: (i + 1) * lasts },
+      }));
+      const words = scenes.flatMap(({ startMs }) =>
+        (["nobody", "answered"] as const).map((text, i) => ({
+          ...{ text, highlight: false },
+          startMs: startMs + 2_500 + i * 250,
+          endMs: startMs + 2_700 + i * 250,
+        })),
+      );
+      const took = shots.length * lasts;
+      await remotionRender({
+        inputProps: {
+          storyboard: {
+            ...{ schemaVersion: 1, channelId: "c", language: "en", fps: 30 },
+            ...{ width: 1080, height: 1920, look, scenes },
+            audio: { assetId: "a", durationMs: took },
+            captions: { style: "clean", words },
+          },
+          brandKit: DEFAULT_BRAND_KIT,
+          audioSrc: null,
+          zone: safeZoneFor(["instagram", "tiktok", "youtube_shorts"]),
+          visuals,
+        } as Parameters<typeof remotionRender>[0]["inputProps"],
+        output: join(dir, "dark.mp4"),
+      });
+      execFileSync(
+        "ffmpeg",
+        [
+          ...["-loglevel", "error", "-y", "-i", "dark.mp4"],
+          ...["-f", "lavfi", "-i", `sine=f=220:r=48000:d=${took / 1_000}`],
+          ...["-c:v", "copy", "-c:a", "aac", "dark-sound.mp4"],
+        ],
+        { cwd: dir },
+      );
+      const breaks = await filmBreaks(execProcess, dir, "dark-sound.mp4", {
+        frames: (took * 30) / 1_000,
+        scenes: scenes.map((s) => expectedOf(s, words)),
+        words,
+      });
+      const redone = (
+        await pictureFindings(execProcess, dir, "dark-sound.mp4")
+      ).filter((f) => f.redo);
+      return { breaks: breaks.map((b) => b.what), redone };
+    };
+    for (const look of ["night", "paper"] as const) {
+      expect(
+        await measured(look, [
+          ["silence@2", { text: "Nobody answered.", on: "answered" }],
+          ["big-words@1", big("sky")],
+          ["big-words@1", big(null)],
+          ["big-words@2", big("sky")],
+        ]),
+        look,
+      ).toEqual({ breaks: [], redone: [] });
+      const { breaks } = await measured(look, [
+        ["big-words@1", big(null)],
+        ["big-words@1", big("none")],
+      ]);
+      expect(breaks, look).toEqual(["black"]);
+    }
+  }, 600_000);
 
   test("a cancelled job stops the render halfway (FR-PL-10)", async () => {
     const abort = new AbortController();

@@ -328,6 +328,14 @@ test("refused: why, a fresh copy, or posted by hand", async () => {
   await render(api, `/posts/${none}/facebook`);
   await shows("Its film is not stored any more");
   expect(button("Send a fresh copy")).toBeUndefined();
+  await cleanup();
+  const broken = await planned(["youtube_shorts"], -0.5, {
+    state: "failed",
+    problem: "broken_film",
+  });
+  await render(api, `/posts/${broken}/youtube_shorts`);
+  await shows("The film is broken, so the Studio does not send it.");
+  expect(button("Send a fresh copy")).toBeUndefined();
 });
 
 test("YouTube has it early; a Stop it does not take is said on every page, with the way there", async () => {

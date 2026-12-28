@@ -53,6 +53,8 @@ export const ResearchInput = z.strictObject({
   language: Language,
   agentOrder: z.array(AgentId).min(1),
   comment: z.string().min(1).nullable(),
+  /** V14-7: it says whether its sources agree on the main point. Set when the job starts, for a video of the Autopilot. */
+  weighs: z.literal(true).optional(),
 });
 export type ResearchInput = z.infer<typeof ResearchInput>;
 
@@ -63,6 +65,23 @@ export const FactSource = z.union([
     .string()
     .regex(/^repo:[^\s/][^\s]*$/, "expected repo:<path inside the repo>"),
 ]);
+
+/**
+ * V14-7 (FR-AP-3): what the sources say about the one thing the video turns on.
+ * Written by an agent from web pages, so it is text to show and nothing more.
+ */
+export const SourceCheck = z.strictObject({
+  /** The number or claim the video turns on. */
+  point: z.string().min(1).max(500),
+  verdict: z.enum(["agree", "one_source", "contradict", "unclear"]),
+  /** Who says what about it. */
+  sides: z
+    .array(
+      z.strictObject({ says: z.string().min(1).max(500), source: FactSource }),
+    )
+    .max(6),
+});
+export type SourceCheck = z.infer<typeof SourceCheck>;
 
 /** PRD FR-TP-3: what an app promo is about, read from the app repo. */
 export const AppProfile = z.strictObject({
@@ -147,9 +166,42 @@ export const ResearchBrief = z
     app: AppProfile.optional(),
     visuals: z.array(Visual).optional(),
     leftOut: z.array(VisualLeftOut).optional(),
+    /** Null: the agent could not say. Absent: it was not asked. */
+    sources: SourceCheck.nullable().optional(),
   })
   .superRefine(checkNumbers);
 export type ResearchBrief = z.infer<typeof ResearchBrief>;
+
+/**
+ * Why the owner decides whether this brief is good enough (FR-AP-3), or null.
+ * What is missing, or not clear, counts as a reason: nobody guesses.
+ */
+export const sourceDoubt = (
+  brief: Pick<ResearchBrief, "sources" | "facts"> | undefined,
+): "contradict" | "unclear" | null => {
+  const { verdict = "unclear", sides = [] } = brief?.sources ?? {};
+  if (verdict === "one_source") return null;
+  if (verdict !== "agree") return verdict;
+  // Only two pages the brief works with can agree.
+  const pages = new Set(brief!.facts.map((f) => pageOf(f.source)));
+  const agree = new Set(
+    sides.map((s) => pageOf(s.source)).filter((page) => pages.has(page)),
+  );
+  return agree.size >= 2 ? null : "unclear";
+};
+
+/** Says where a reader came from, not which page it is. */
+const TRACKING =
+  /^(utm_.*|fbclid|gclid|msclkid|dclid|igshid|mc_cid|mc_eid|ref_src)$/i;
+
+/** The page an address opens, however it is written. */
+function pageOf(source: string): string {
+  if (!URL.canParse(source) || source.startsWith("repo:")) return source;
+  const { host, pathname, search } = new URL(source);
+  const kept = new URLSearchParams(search);
+  for (const key of [...kept.keys()]) if (TRACKING.test(key)) kept.delete(key);
+  return `${host.replace(/^www\./, "")}${pathname.replace(/\/+$/, "")}?${kept}`;
+}
 
 /** What the agent would show (FR-RS-2): the worker turns it into `visuals`. */
 const ideas = { visualIdeas: z.array(VisualIdea).default([]) };
@@ -164,11 +216,26 @@ export const AppResearchBrief = z
   .strictObject({ ...briefShape, app: AppProfile, ...ideas })
   .superRefine(checkNumbers);
 
+const weighed = { sources: SourceCheck.nullable() };
+const WeighedTopicBrief = z
+  .strictObject({ ...briefShape, ...weighed, ...ideas })
+  .superRefine(checkNumbers);
+const WeighedAppBrief = z
+  .strictObject({ ...briefShape, app: AppProfile, ...weighed, ...ideas })
+  .superRefine(checkNumbers);
+
 /** The output schema of a research run: without its ideas, a valid `ResearchBrief`. */
 export function researchBriefFor(
   topic: TopicInput,
-): typeof TopicResearchBrief | typeof AppResearchBrief {
-  return topic.type === "app" ? AppResearchBrief : TopicResearchBrief;
+  /** `ResearchInput.weighs` */
+  weighs = false,
+):
+  | typeof TopicResearchBrief
+  | typeof AppResearchBrief
+  | typeof WeighedTopicBrief
+  | typeof WeighedAppBrief {
+  if (topic.type === "app") return weighs ? WeighedAppBrief : AppResearchBrief;
+  return weighs ? WeighedTopicBrief : TopicResearchBrief;
 }
 
 /**

@@ -78,10 +78,13 @@ export function scriptInput({
   channel,
   approved,
 }: InputContext): ScriptInput {
+  // Whether the sources agree is the owner's to read, not the writer's.
+  const brief = { ...outputOf("research", approved) };
+  delete brief.sources;
   return {
     title: video.title,
     language: channel.language,
-    brief: outputOf("research", approved),
+    brief,
     styleMd: channel.styleMd,
     ctaKeyword: channel.ctaKeyword,
     agentOrder: channel.agentOrder,

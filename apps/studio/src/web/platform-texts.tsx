@@ -1,5 +1,7 @@
 import {
   latestSteps,
+  isBroken,
+  type CheckedFilm,
   obstacles,
   PLATFORM_LABELS,
   POST_LIMITS,
@@ -126,6 +128,8 @@ export function wordsOf(o: Obstacle, name: string): string {
       }[o.state];
     case "film":
       return `The film is ${lengthOf(o.seconds)} long. ${name} takes ${lengthOf(o.max)} at most, so it is left out there.`;
+    case "broken_film":
+      return "The film is broken, so it goes nowhere. Make the final again.";
     case "no_text":
       return `There is no text for ${name} yet.`;
     case "too_long":
@@ -274,7 +278,7 @@ function PlatformCard({
         )
       : obstacles(platform, {
           account,
-          durationMs: filmOf(video),
+          ...filmOf(video),
           texts,
         });
   if (platform === "tiktok" && !now) stops.push({ type: "no_text" });
@@ -311,7 +315,7 @@ function PlatformCard({
           {FIX[o.state]}
         </Link>
       );
-    if (!open || o.type === "film") return null;
+    if (!open || o.type === "film" || o.type === "broken_film") return null;
     if (o.type === "no_text")
       return (
         <div className="actions">
@@ -422,7 +426,7 @@ function State({
 }) {
   const [tone, words] = posted
     ? ["done", "Posted"]
-    : stops.some((o) => o.type === "film")
+    : stops.some((o) => o.type === "film" || o.type === "broken_film")
       ? ["failed", "Left out"]
       : stops.length > 0
         ? ["failed", "Not ready"]
@@ -432,14 +436,19 @@ function State({
   return <span className={`status status-${tone}`}>{words}</span>;
 }
 
-/** How long the approved film is; null: there is none yet. */
-function filmOf(video: VideoDetail): number | null {
+/** How long the approved film is (null: there is none yet), and whether it is broken. */
+function filmOf(video: VideoDetail) {
   const film = latestSteps(
     video.steps.filter((s) => s.kind === "final" && s.output !== null),
   )[0];
   // Not `FinalOutput`: it refuses a film as long as the one to warn about.
-  const ms = (film?.output as { durationMs?: unknown } | null)?.durationMs;
-  return typeof ms === "number" ? ms : null;
+  const output = film?.output as
+    (CheckedFilm & { durationMs?: unknown }) | null | undefined;
+  const ms = output?.durationMs;
+  return {
+    durationMs: typeof ms === "number" ? ms : null,
+    broken: isBroken(output ?? undefined),
+  };
 }
 
 export function PlatformTexts({

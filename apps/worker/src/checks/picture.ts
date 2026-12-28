@@ -1,7 +1,7 @@
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
-import type { FilmFinding } from "@media/schema";
+import type { FilmFinding, FilmRedo } from "@media/schema";
 import { runTool } from "../audio/tools.js";
 
 // V12-46: a picture that is dead, empty or has a hole. Measured small, frame
@@ -26,6 +26,18 @@ const STILL_MS = 1_800;
 /** The brightest and the darkest of an empty picture are this close. A fade is as empty, for 0.3 s. */
 const EMPTY_RANGE = 12;
 const EMPTY_MS = 500;
+/** A picture nobody drew is one flat colour. A dark scene that waits for its words has its ground, its light and its grain (V14-7). */
+const FLAT_RANGE = 2;
+
+/** Whether the picture above the captions is one flat colour. */
+export function isFlat(grey: Uint8Array): boolean {
+  let [low, high] = [255, 0];
+  for (let p = 0; p < PICTURE; p += 1) {
+    low = Math.min(low, grey[p]!);
+    high = Math.max(high, grey[p]!);
+  }
+  return high - low <= FLAT_RANGE;
+}
 
 /** Blocks of 8 × 8 small pixels, where a tile of the browser would be missing (V12-38). */
 const CELL = 8;
@@ -117,6 +129,8 @@ export class PictureWatch {
   private readonly last: Frame[] = [];
   private stillFrom: number | null = null;
   private emptyFrom: number | null = null;
+  /** Of the empty frames, those with nothing drawn at all. */
+  private flat = 0;
   private holeAt = -Infinity;
   private readonly found: FilmFinding[] = [];
 
@@ -128,14 +142,17 @@ export class PictureWatch {
       before !== undefined && changedPart(before.grey, now.grey) < STILL_PART;
     if (still) this.stillFrom ??= this.frame - APART;
     else this.endStill();
-    if (rangeOf(now.grey) < EMPTY_RANGE) this.emptyFrom ??= this.frame;
-    else this.endEmpty();
+    if (rangeOf(now.grey) < EMPTY_RANGE) {
+      this.emptyFrom ??= this.frame;
+      if (isFlat(now.grey)) this.flat += 1;
+    } else this.endEmpty();
     const [a, b] = this.last.slice(-2);
     if (a && b && holes(a, b, now) >= HOLE_CELLS) {
       if (this.frame - this.holeAt > SAME_MOMENT)
         this.say(
           this.frame - 1,
           "A part of the picture is missing for a moment.",
+          "final",
         );
       this.holeAt = this.frame;
     }
@@ -163,12 +180,23 @@ export class PictureWatch {
     if (this.emptyFrom === null) return;
     const ms = msAt(this.frame - this.emptyFrom);
     if (ms >= EMPTY_MS)
-      this.say(this.emptyFrom, `The picture is empty for ${inSeconds(ms)}.`);
+      this.say(
+        this.emptyFrom,
+        `The picture is empty for ${inSeconds(ms)}.`,
+        // Almost empty can be meant: a night sky before the words land.
+        msAt(this.flat) >= EMPTY_MS ? "final" : undefined,
+      );
     this.emptyFrom = null;
+    this.flat = 0;
   }
 
-  private say(frame: number, what: string): void {
-    this.found.push({ check: "picture", atMs: msAt(frame), what });
+  private say(frame: number, what: string, redo?: FilmRedo): void {
+    this.found.push({
+      check: "picture",
+      atMs: msAt(frame),
+      what,
+      ...(redo && { redo }),
+    });
   }
 }
 

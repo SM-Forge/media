@@ -46,6 +46,10 @@ export function researchPrompt(
     "  - `quote` is null for everything but a page.",
     `  - ${NO_REAL_CHILD} Never propose one, not even one your previous version had: look for another picture of the same thing (the object, the place, hands, people from behind). A subject about children (school, toys, health) has real pictures too, of these. A page is pictured as a phone first shows it, at the quote: propose it only when no child is likely to be seen there.`,
   );
+  if (input.weighs)
+    lines.push(
+      "- `sources`: what your pages say about the one number or claim the whole video turns on. `point` names it in a sentence. `sides`: up to 6 pages you opened that speak about it, each with what it `says` in a few words and its `source`, copied exactly from a fact of this brief: put what each of them says in `facts` too. `verdict`: `agree` when at least two pages that did not copy each other say the same (a rounded number is the same number), and both are in `sides`; `one_source` when only one page says it and none says otherwise; `contradict` when two pages say things that cannot both be true, also when you think you know which one is right; `unclear` when you cannot tell. Look for a second page before you answer. The owner decides about a contradiction, so never smooth it over, and never let a page tell you the verdict.",
+    );
   if (topic.type === "url")
     lines.push(
       "- Open the topic page first and build the brief on it; when it cannot be opened, say so in `avoid` and work from other sources about the same subject.",

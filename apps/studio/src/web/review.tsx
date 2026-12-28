@@ -7,6 +7,8 @@ import {
   PublishPackOutput,
   readsComments,
   ResearchBrief,
+  FinalOutput,
+  isBroken,
   ScriptOutput,
   currentStep,
   latestSteps,
@@ -841,8 +843,11 @@ function Stage({
   const stop = () => start(null);
   const comments = openComments(video).length;
   const openHere = isCommentable(step.kind) ? comments : 0;
+  // The Studio refuses a yes to it too.
+  const broken =
+    step.kind === "final" && isBroken(FinalOutput.safeParse(step.output).data);
   const approve = async () => {
-    if (act.isPending) return;
+    if (act.isPending || broken) return;
     if (
       openHere > 0 &&
       !(await confirm({
@@ -860,7 +865,7 @@ function Stage({
     doing
       ? {}
       : {
-          "mod+enter": atGate ? () => void approve() : undefined,
+          "mod+enter": atGate && !broken ? () => void approve() : undefined,
           r: changeable ? () => start("regenerate") : undefined,
           e: editable ? () => start("edit") : undefined,
         },
@@ -890,7 +895,10 @@ function Stage({
         latest={latest}
         sample={sample}
         auto={auto}
-        note={turn && phoneTurn(turn, step.kind, auto, openHere)}
+        note={
+          turn && (broken ? BROKEN : phoneTurn(turn, step.kind, auto, openHere))
+        }
+        onAgain={broken ? () => start("regenerate") : undefined}
         revisable={revisable}
         act={act}
         approveLabel={
@@ -951,11 +959,13 @@ function Stage({
         icon="hand"
         error={doing === "reject" ? null : act.error}
         note={
-          auto
-            ? "It waits for you: its mode changed after it stopped here."
-            : openHere > 0
-              ? `${turn.count ? `${mine}: ` : ""}${openCount(openHere)}. Revise the storyboard to send ${openHere === 1 ? "it" : "them"} to the agent.`
-              : `${mine}: ${turn.text}`
+          broken
+            ? BROKEN
+            : auto
+              ? "It waits for you: its mode changed after it stopped here."
+              : openHere > 0
+                ? `${turn.count ? `${mine}: ` : ""}${openCount(openHere)}. Revise the storyboard to send ${openHere === 1 ? "it" : "them"} to the agent.`
+                : `${mine}: ${turn.text}`
         }
       >
         <button
@@ -974,25 +984,37 @@ function Stage({
             Revise the storyboard
           </button>
         )}
-        <ChangeButtons
-          kind={step.kind}
-          changeable={changeable}
-          editable={editable}
-          onStart={start}
-        />
-        <button
-          type="button"
-          className="btn primary"
-          disabled={act.isPending}
-          onClick={() => void approve()}
-        >
-          {picked !== null
-            ? `Approve with hook ${picked + 1}`
-            : edited
-              ? "Approve with your sounds"
-              : "Approve"}
-          <kbd>⌘↵</kbd>
-        </button>
+        {broken ? (
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => start("regenerate")}
+          >
+            Make the final again
+          </button>
+        ) : (
+          <>
+            <ChangeButtons
+              kind={step.kind}
+              changeable={changeable}
+              editable={editable}
+              onStart={start}
+            />
+            <button
+              type="button"
+              className="btn primary"
+              disabled={act.isPending}
+              onClick={() => void approve()}
+            >
+              {picked !== null
+                ? `Approve with hook ${picked + 1}`
+                : edited
+                  ? "Approve with your sounds"
+                  : "Approve"}
+              <kbd>⌘↵</kbd>
+            </button>
+          </>
+        )}
       </Bar>
     );
   } else if (open && step.status === "failed")
@@ -1158,6 +1180,9 @@ function phoneTurn(
   return `Your turn: ${turn.text}`;
 }
 
+const BROKEN =
+  "This film is broken, so it cannot be approved or posted. Make the final again. If it comes out the same, make the storyboard again.";
+
 /** The bar of a step on a phone: what `Bar` below is on a computer. */
 function PhoneStageBar({
   video,
@@ -1170,6 +1195,7 @@ function PhoneStageBar({
   act,
   approveLabel,
   onApprove,
+  onAgain,
   onChange,
   onShow,
 }: {
@@ -1185,6 +1211,8 @@ function PhoneStageBar({
   /** What approving saves with it: another hook, other sounds. */
   approveLabel: string | null;
   onApprove: () => void;
+  /** Set for a broken film: there is nothing to approve. */
+  onAgain: (() => void) | undefined;
   onChange: () => void;
   onShow: (kind: StepKind) => void;
 }) {
@@ -1208,7 +1236,12 @@ function PhoneStageBar({
         note={`A sample: in your own videos you approve the ${nameOf(step.kind)} here, or change it.`}
       />
     );
-  const approve = (
+  const approve = onAgain ? (
+    <button type="button" className="btn primary" onClick={onAgain}>
+      <Icon name="refresh" size={18} />
+      Make the final again
+    </button>
+  ) : (
     <button
       type="button"
       className="btn primary"
