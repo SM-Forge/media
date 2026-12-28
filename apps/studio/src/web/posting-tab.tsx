@@ -407,7 +407,7 @@ function PostingForm({
                   onClick={() => posting.setStopped(true)}
                 >
                   <Icon name="stop" size={13} />
-                  Stop all channels
+                  Stop everything
                 </button>
               )}
             </div>

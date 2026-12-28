@@ -1,4 +1,4 @@
--- V14-8 (ADR-M29): Autopilot takes the place of the switch "Global auto". What it
+-- V14-8 (ADR-M30): Autopilot takes the place of the switch "Global auto". What it
 -- did for a video in work is written down on that video, so it runs on as it did:
 -- every step passes, but for the final of a video that was set to start at an hour
 -- and keeps it (FR-PL-12). If the switch was off, nothing here changes anything.

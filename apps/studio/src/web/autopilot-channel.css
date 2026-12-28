@@ -24,37 +24,6 @@
   gap: 8px;
   align-items: center;
 }
-/* Over .post-note, whichever file is loaded last. */
-.post-note.ap-note {
-  align-items: flex-start;
-  margin: 0;
-  padding: 16px;
-}
-.ap > .post-note.ap-note {
-  margin-bottom: 16px;
-}
-.post-note.ap-note > .icon {
-  margin-top: 3px;
-}
-.post-note.ap-note > div {
-  gap: 5px;
-}
-.post-note.ap-note b {
-  color: var(--fg);
-  font-size: 14px;
-}
-.post-note.ap-note span {
-  max-width: 78ch;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.ap-note .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .ap-modes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -329,33 +298,6 @@
   color: var(--fg);
   font-weight: 550;
 }
-.ap-bar {
-  position: relative;
-  height: 8px;
-  border-radius: 4px;
-  background: rgb(var(--ink) / 0.1);
-}
-.ap-bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 4px;
-  background: var(--blue);
-}
-.ap-bar i.add {
-  border-radius: 0 4px 4px 0;
-  background: color-mix(in srgb, var(--blue) 45%, transparent);
-}
-.ap-bar i.over {
-  background: var(--red);
-}
-.ap-bar u {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 2px;
-  background: var(--fg);
-}
-
 .ap-week {
   margin: 0;
   padding: 0;

@@ -109,7 +109,7 @@ describe("the bottom bar", () => {
     await render(api, "/inbox");
     expect([...bar()!.children].map((e) => e.lastChild!.textContent)).toEqual([
       "Inbox",
-      "Videos",
+      "Autopilot",
       "New",
       "Calendar",
       "More",
@@ -220,13 +220,13 @@ test("the tour points at the phone's menu", async () => {
   }
   expect(seen.slice(0, 6)).toEqual([
     "The Inbox",
-    "Videos",
+    "The Autopilot",
     "New video",
     "The calendar",
     "Notifications",
     "More",
   ]);
-  expect(new Set(seen).size).toBe(12);
+  expect(new Set(seen).size).toBe(13);
   expect(location()).toBe("/more");
   await click(button("Done"));
 });

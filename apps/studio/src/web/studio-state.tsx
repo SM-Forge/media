@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useApi } from "./api.js";
+import { useDay } from "./autopilot-topics.js";
 import { useWaitingForYes } from "./one-yes.js";
 import { workersState } from "./jobs.js";
 import { REFRESH_MS, useStatus } from "./live.js";
@@ -41,6 +42,7 @@ export function InboxCount() {
     refetchInterval: REFRESH_MS,
   });
   const { data: yes } = useWaitingForYes();
+  const { data: day } = useDay();
   const videos =
     data?.filter(
       (v) =>
@@ -50,6 +52,7 @@ export function InboxCount() {
   const n =
     videos +
     (yes?.length ?? 0) +
+    (day?.asks.length ?? 0) +
     (channels.data?.filter((c) => c.styleToReview).length ?? 0);
   return n > 0 ? (
     <span className="count" aria-label={`${n} need you`}>

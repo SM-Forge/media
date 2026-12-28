@@ -10,6 +10,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { AiLimitService } from "../ai-limits/service.js";
 import type { Db } from "../db/client.js";
 import { autopilotStart, post, video } from "../db/schema.js";
+import { lastWord } from "./owner-hours.js";
 import { WORK, type ChannelFacts, type Slot } from "./plan.js";
 import type { Sensitivity } from "./topics-sensitive.js";
 import { planWeek, type Draft } from "./plan-facts.js";
@@ -42,14 +43,17 @@ export async function previewWeek(
     yesWhy: yesWhy(facts, slot),
     ask: slot.ask,
     topic: slot.topic?.title ?? null,
-    options: slot.options.map(({ topicId, title, points, why, needsYes }) => ({
-      topicId,
-      title,
-      points,
-      why,
-      sensitive: !!needsYes,
-      unsure: unsure(needsYes),
-    })),
+    chosen: isChosen(facts, slot),
+    options: withTopic(slot).map(
+      ({ topicId, title, points, why, needsYes }) => ({
+        topicId,
+        title,
+        points,
+        why,
+        sensitive: !!needsYes,
+        unsure: unsure(needsYes),
+      }),
+    ),
     reason: slot.reason,
     latest: iso(slot.hour - WORK),
     empty: emptyWhy(slot),
@@ -81,6 +85,16 @@ function weekUsed(limits: AiLimits | null, agent: AgentId, now: number) {
       : freshReading(limits?.[agent], now);
   return reading?.week.used ?? null;
 }
+
+const isChosen = ({ chosen }: ChannelFacts, { hour, topic }: Slot) => {
+  const its = chosen.get(hour);
+  return (
+    its?.title === topic?.title && its?.topicId === topic?.topicId && !!its
+  );
+};
+/** What the owner chose can have fewer points than the best three. */
+const withTopic = ({ topic, options }: Slot) =>
+  topic && !options.includes(topic) ? [topic, ...options] : options;
 
 /** Whatever holds the whole channel now, this hour would get no video. */
 function emptyWhy({ topic, full, late, dead }: Slot) {
@@ -148,12 +162,14 @@ async function takenHours(
         ),
       )),
   ];
-  return at.map((h) => {
+  const last = await Promise.all(dates.map((hour) => lastWord(db, id, hour)));
+  return at.map((h, i) => {
     const its = found.find((f) => Number(f.hour) === h);
     return {
       hour: iso(h),
       title: its?.title ?? null,
       videoId: its?.videoId ?? null,
+      left: !its && last[i] === "left",
     };
   });
 }

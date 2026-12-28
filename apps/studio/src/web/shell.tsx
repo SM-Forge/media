@@ -1,3 +1,5 @@
+import { StopRow } from "./autopilot-stop.js";
+import { AutopilotEntry } from "./autopilot-topics.js";
 import { ChannelPicture } from "./channel-picture.js";
 import { PRODUCT_NAME } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
@@ -36,7 +38,6 @@ import { CommandPalette } from "./palette.js";
 import { usePhone } from "./phone.js";
 import { PhoneBar, PhoneTop } from "./phone-bars.js";
 import { useRemembered } from "./player.js";
-import { PostingRow } from "./posting.js";
 import { InboxCount, WorkerState } from "./studio-state.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal, usePageTitle } from "./ui.js";
@@ -120,6 +121,7 @@ function Sidebar({
             <Icon name={p.icon} />
             <span>{p.label}</span>
             {p.to === "/inbox" && <InboxCount />}
+            {p.to === "/autopilot" && <AutopilotEntry />}
           </Link>
         ))}
       </nav>
@@ -157,7 +159,7 @@ function Sidebar({
       <div className="sidebar-foot">
         <SetupWidget />
         <WorkerState />
-        <PostingRow />
+        <StopRow />
         <div className="foot-links">
           <button
             type="button"

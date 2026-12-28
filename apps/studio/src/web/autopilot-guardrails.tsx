@@ -11,6 +11,7 @@ import { Card, count, Stepper, useAutopilot } from "./autopilot-parts.js";
 import { Icon, type IconName } from "./icons.js";
 import { QueryState } from "./status.js";
 import { PageHead, useUi } from "./ui.js";
+import "./autopilot-channel.css";
 
 // What holds in every mode, and the two limits the owner sets for all channels
 // (PRD FR-AP-2, FR-AP-3).

@@ -26,6 +26,7 @@ import {
 } from "./live.js";
 import { explain, JobFace } from "./making.js";
 import { ChangeStart } from "./make-tonight.js";
+import { useDay, WaitsForTopic } from "./autopilot-topics.js";
 import { MakingScene } from "./making-scenes.js";
 import { NightCard } from "./night-card.js";
 import { askedByCard, isNews, looked } from "./night.js";
@@ -762,6 +763,7 @@ export function InboxPage() {
     refetchInterval: REFRESH_MS,
   });
   const yes = useWaitingForYes();
+  const day = useDay();
   /** Whose card is on the page: it stays until the owner leaves the page. */
   const [cardOf, setCardOf] = useState<string | null>(null);
   const phone = usePhone();
@@ -798,12 +800,14 @@ export function InboxPage() {
     .sort(urgent);
   const done = all.filter((v) => v.status === "done");
   const forYes = yes.data?.filter((w) => mine(w.channelId)) ?? [];
+  const asks = day.data?.asks.filter((a) => mine(a.channelId)) ?? [];
   const queued = jobs.filter((j) => j.state === "queued").length;
   const channelOf = (v: VideoSummary) =>
     channels.data.find((c) => c.id === v.channelId);
   const empty =
     videos.data.length === 0 &&
     status.data.jobs.length === 0 &&
+    !day.data?.asks.length &&
     !channels.data.some((c) => c.styleToReview);
   if (empty)
     return (
@@ -836,13 +840,14 @@ export function InboxPage() {
   const needs = (
     <>
       <WaitsForYou waiting={forYes} channels={channels.data} />
+      <WaitsForTopic asks={asks} channels={channels.data} />
       {card && <NightCard videos={ofNight} channels={channels.data} />}
       <section aria-label="Needs you">
         {first ? (
           <Next video={first} channel={channelOf(first)} />
         ) : styles[0] ? (
           <StyleNext channel={styles[0]} />
-        ) : card || forYes.length > 0 ? null : (
+        ) : card || forYes.length + asks.length > 0 ? null : (
           <Calm
             job={jobs.find((j) => j.stepId !== null)}
             channels={live.filter((c) => mine(c.id))}

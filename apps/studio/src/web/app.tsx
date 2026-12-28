@@ -19,6 +19,7 @@ import {
 } from "./autopilot-channel.js";
 import { AutopilotGuardrailsPage } from "./autopilot-guardrails.js";
 import { AutopilotWeekPage } from "./autopilot-week.js";
+import { AutopilotPage } from "./autopilot.js";
 import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
 import { CalendarPage, calendarSearch } from "./calendar.js";
@@ -128,6 +129,11 @@ const channelRoute = createRoute({
     return tab ? { tab } : {};
   },
   component: ChannelPage,
+});
+const autopilotRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/autopilot",
+  component: AutopilotPage,
 });
 const autopilotGuardrailsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -293,6 +299,7 @@ const routeTree = rootRoute.addChildren([
   channelsRoute,
   newChannelRoute,
   channelRoute,
+  autopilotRoute,
   autopilotGuardrailsRoute,
   autopilotChannelRoute.addChildren([
     autopilotSettingsRoute,

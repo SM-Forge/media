@@ -366,16 +366,19 @@ test("a pass with nothing to do reads little, whatever the history", async () =>
     const query = vi.spyOn(proto, "query");
     try {
       const times = [];
+      const counts = [];
       for (let i = 0; i < 9; i++) {
         world.now += 60000;
+        query.mockClear();
         const from = performance.now();
         await p.run();
         times.push(performance.now() - from);
+        counts.push(query.mock.calls.length);
       }
-      return {
-        queries: query.mock.calls.length / 9,
-        ms: times.sort((a, b) => a - b)[4]!,
-      };
+      // The middle one of nine: the job queue of this process asks the
+      // database too, now and then, and its questions are counted with these.
+      const middle = (all: number[]) => all.sort((a, b) => a - b)[4]!;
+      return { queries: middle(counts), ms: middle(times) };
     } finally {
       query.mockRestore();
     }

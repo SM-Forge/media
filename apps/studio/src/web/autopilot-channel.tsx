@@ -45,6 +45,7 @@ import {
   useAutopilot,
   WeekBar,
 } from "./autopilot-parts.js";
+import { StopButton } from "./autopilot-stop.js";
 import type { Tab } from "./channel-draft.js";
 import { Problems } from "./channel-form.js";
 import { ChannelGone, isGone } from "./channel-gone.js";
@@ -56,6 +57,7 @@ import { useIsSample } from "./sample.js";
 import { useSettled } from "./search.js";
 import { QueryState } from "./status.js";
 import { EmptyState, PageHead, useUi } from "./ui.js";
+import "./autopilot-channel.css";
 
 // The Autopilot of one channel (PRD FR-AP-1, FR-AP-6): its mode, every setting,
 // and what the week would be. Nothing holds until the owner saves it.
@@ -225,20 +227,28 @@ function Drafted({
   };
   const save: Shared["save"] = ({ on, byHand } = {}) => {
     const settings = { ...draft.settings, ...(byHand && { byHand }) };
-    write({ ...(on !== undefined && { on }), mode: draft.mode, settings }, () =>
-      toast(
-        on
-          ? {
-              text: `Autopilot is on for ${name}`,
-              detail: `“${modeName(draft.mode)}”. It plans the coming hours now`,
-            }
-          : {
-              text: "Saved.",
-              detail: own.on
-                ? "It counts from the next video"
-                : "Nothing starts until you switch it on",
-            },
-      ),
+    write(
+      { ...(on !== undefined && { on }), mode: draft.mode, settings },
+      () => {
+        toast(
+          on
+            ? {
+                text: `Autopilot is on for ${name}`,
+                detail: `“${modeName(draft.mode)}”. It plans the coming hours now`,
+              }
+            : {
+                text: "Saved.",
+                detail: own.on
+                  ? "It counts from the next video"
+                  : "Nothing starts until you switch it on",
+              },
+        );
+        // What it does from now on is on its daily view.
+        if (on) {
+          leaving.current = true;
+          void navigate({ to: "/autopilot" });
+        }
+      },
     );
   };
   useKeys({ "mod+s": () => dirty && save() });
@@ -322,12 +332,25 @@ function Drafted({
   );
 }
 
+const ToDailyView = () => (
+  <Link className="btn sm" to="/autopilot">
+    Open the Autopilot
+  </Link>
+);
+
 /** What the page says of itself while something holds the whole channel. */
 export function HeldNote() {
   const { own, overview } = useDraft();
   if (overview.stop.at || own.stoppedAt)
     return (
-      <Note tone="bad" icon="pause" title="It is stopped by you">
+      <Note
+        tone="bad"
+        icon="pause"
+        title="It is stopped by you"
+        actions={
+          overview.stop.at ? <StopButton className="sm" /> : <ToDailyView />
+        }
+      >
         {overview.stop.at ? "Everything is stopped" : "This channel is stopped"}
         . Nothing is searched, made or posted until you let it go on, whatever
         is set here.
@@ -339,6 +362,7 @@ export function HeldNote() {
         tone="warn"
         icon="alert"
         title={`It paused itself: ${own.failures} failures in a row`}
+        actions={<ToDailyView />}
       >
         It starts nothing new until you let it go on.
       </Note>

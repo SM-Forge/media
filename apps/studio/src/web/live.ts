@@ -26,13 +26,13 @@ export function useNotifications() {
   });
 }
 
-/** The time, again every second, for what counts up on the page. */
-export function useNow(): number {
+/** The time, again every second, for what counts up on the page; less often for hours. */
+export function useNow(every = 1_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    const timer = setInterval(() => setNow(Date.now()), every);
     return () => clearInterval(timer);
-  }, []);
+  }, [every]);
   return now;
 }
 

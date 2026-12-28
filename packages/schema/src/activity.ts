@@ -270,6 +270,7 @@ export const EventType = z.enum([
    */
   "global_auto_changed",
   "autopilot_paused",
+  "autopilot_asked",
   "storage_high",
 ]);
 export type EventType = z.infer<typeof EventType>;
@@ -298,6 +299,7 @@ export const NOTIFICATION_TYPES = [
   "post_stuck",
   "account_problem",
   "autopilot_paused",
+  "autopilot_asked",
 ] as const satisfies readonly EventType[];
 
 /**
@@ -319,7 +321,14 @@ export const EventData = z.strictObject({
    * `post_asked`: it needs a yes, it goes out unless it is stopped, it is late,
    * or nobody knows if it is online. `account_problem`: its access ends soon.
    */
-  why: z.enum(["late", "unsure", "yes", "stop", "ends"]).optional(),
+  why: z
+    .enum([
+      ...(["late", "unsure", "yes", "stop", "ends"] as const),
+      // `autopilot_asked`: a topic to pick, or the guardrail that stopped it.
+      ...(["topic", "no_topic", "sensitive", "limits"] as const),
+      ...(["week_share", "account", "asleep"] as const),
+    ])
+    .optional(),
   /** The other step that waits for the owner too, when this one reaches its gate. */
   beside: StepKind.optional(),
   /** When a post is planned, or a video starts (FR-PL-12). */

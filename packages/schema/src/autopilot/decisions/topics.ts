@@ -51,6 +51,11 @@ export const topicDecisions = {
     text: `Picked the topic “${title}”`,
     why: "You chose it.",
   })),
+  /** The owner does not want it, now or later. */
+  topic_refused: kind("you", z.strictObject({ title: Title }), ({ title }) => ({
+    text: `Left out “${title}”`,
+    why: "You don’t want this topic. The next best idea takes its place.",
+  })),
   topic_left_out: kind(
     "guard",
     z.strictObject({

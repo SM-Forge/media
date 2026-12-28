@@ -53,6 +53,8 @@ export interface TopicFacts {
   >;
   candidates: readonly Candidate[];
   used: readonly UsedTopic[];
+  /** What the owner chose for this hour: neither its points nor "leave it out" is a reason against it. */
+  wanted?: { title: string; topicId: string | null } | undefined;
 }
 
 export interface ChosenTopic extends Candidate {
@@ -166,9 +168,12 @@ export function chooseTopics(facts: TopicFacts): TopicChoice {
     if (made) return { leftOut: "made", like: made.title };
     const word = neverWord(c, never);
     if (word !== undefined) return { leftOut: "word", word };
-    if (c.points !== null && c.points < floor) return { leftOut: "points" };
+    const wanted =
+      facts.wanted?.title === c.title && facts.wanted.topicId === c.topicId;
+    if (c.points !== null && c.points < floor && !wanted)
+      return { leftOut: "points" };
     // "Leave it out" is the only other answer: there is no third (ADR-M24).
-    if (sensitive && settings.sensitive !== "ask")
+    if (sensitive && settings.sensitive !== "ask" && !wanted)
       return { leftOut: "sensitive", sensitive };
     return seenBefore(c);
   };

@@ -27,8 +27,10 @@ export interface Message {
 
 export interface Confirmation {
   title: string;
-  body: string;
+  body: ReactNode;
   confirm: string;
+  /** `Cancel`, unless another word says better what stays. */
+  cancel?: string;
   /** Red, with Cancel focused: for what cannot be undone. */
   danger?: boolean;
 }
@@ -300,6 +302,7 @@ function ConfirmDialog({
   title,
   body,
   confirm,
+  cancel = "Cancel",
   danger = false,
   answer,
 }: Confirmation & { answer: (yes: boolean) => void }) {
@@ -319,7 +322,11 @@ function ConfirmDialog({
         </span>
         <div>
           <h2 id={`${id}-t`}>{title}</h2>
-          <p id={`${id}-b`}>{body}</p>
+          {typeof body === "string" ? (
+            <p id={`${id}-b`}>{body}</p>
+          ) : (
+            <div id={`${id}-b`}>{body}</div>
+          )}
         </div>
       </div>
       <div className="modal-foot">
@@ -329,7 +336,7 @@ function ConfirmDialog({
           data-autofocus={danger || undefined}
           onClick={() => answer(false)}
         >
-          Cancel
+          {cancel}
         </button>
         <button
           type="button"

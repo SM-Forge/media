@@ -10,7 +10,7 @@ import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 import { migrationsUpTo } from "./helpers/migrations.js";
 
-// V14-8 (#403, ADR-M29): Autopilot replaces the switch "Global auto". No video
+// V14-8 (#403, ADR-M30): Autopilot replaces the switch "Global auto". No video
 // in work changes how it runs, and the owner is told once.
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
@@ -20,7 +20,7 @@ type Modes = Partial<Record<string, Mode>>;
 
 beforeEach(async () => {
   fresh = await freshDatabase();
-  old = migrationsUpTo(44);
+  old = migrationsUpTo(43);
   await runMigrations(fresh.database, old);
 }, 60_000);
 afterEach(async () => {

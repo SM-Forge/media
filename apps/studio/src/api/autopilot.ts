@@ -6,10 +6,17 @@ import {
   AutopilotPause,
   AutopilotStop,
   DecisionQuery,
+  HourLeft,
+  NoteSeen,
+  TopicGiven,
+  TopicRefused,
   OneYesAnswer,
   OneYesChange,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
+import { autopilotDay } from "../autopilot/day.js";
+import { storedBudget } from "../ai-limits/service.js";
+import { noteSeen } from "../notify/autopilot-messages.js";
 import { previewWeek } from "../autopilot/week.js";
 import type { Planner } from "../autopilot/planner.js";
 import { listDecisions } from "../autopilot/log.js";
@@ -67,6 +74,42 @@ export function registerAutopilotRoutes(
         request.params.id,
         parse(TopicPick, request.body, "invalid topic"),
       ),
+  );
+  type OfChannel = { Params: { id: string } };
+  app.put<OfChannel>(
+    "/api/channels/:id/autopilot/hour",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").leave(
+        request.params.id,
+        parse(HourLeft, request.body, "invalid hour"),
+      ),
+  );
+  app.post<OfChannel>(
+    "/api/channels/:id/autopilot/topic",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").give(
+        request.params.id,
+        parse(TopicGiven, request.body, "invalid topic"),
+      ),
+  );
+  app.post<OfChannel>(
+    "/api/channels/:id/autopilot/refuse",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").refuse(
+        request.params.id,
+        parse(TopicRefused, request.body, "invalid topic"),
+      ),
+  );
+  // The daily view (FR-AP-8): it only reads what is stored about the AIs.
+  app.get("/api/autopilot/day", async () => {
+    const now = Date.now();
+    return autopilotDay(db(), { now, budget: await storedBudget(db(), now) });
+  });
+  app.put("/api/autopilot/notes/seen", (request) =>
+    noteSeen(db(), parse(NoteSeen, request.body, "invalid note").key),
   );
   const stopped = (body: unknown) =>
     parse(AutopilotStop, body, "invalid change of the Stop").stopped;

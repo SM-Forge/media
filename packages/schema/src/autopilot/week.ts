@@ -14,7 +14,13 @@ export const TopicPick = z.strictObject({
   hour: z.iso.datetime(),
   title: z.string().min(1).max(300),
   topicId: z.uuid().nullable(),
+  /**
+   * The topic the owner saw there and wants another for. Without it only an
+   * hour that asks takes an answer, so a second press changes nothing.
+   */
+  instead: z.string().optional(),
 });
+export type TopicPick = z.infer<typeof TopicPick>;
 
 const When = z.iso.datetime();
 /**
@@ -48,7 +54,9 @@ export const WeekHour = z.strictObject({
   /** The owner chooses: the topic, or whether a sensitive one is made. */
   ask: z.boolean(),
   topic: z.string().nullable(),
-  /** At most three, the best first. */
+  /** The owner chose this topic for this hour. */
+  chosen: z.boolean(),
+  /** The best three, the best first, and what the owner chose. */
   options: z.array(
     z.strictObject({
       topicId: Id.nullable(),
@@ -79,12 +87,14 @@ export const WeekPreview = z.strictObject({
   held: z.enum(["stopped", "paused"]).nullable(),
   /** The free hours of the next seven days. */
   hours: z.array(WeekHour),
-  /** The hours that have something already; no title: they were left empty. */
+  /** The hours that are not free any more; no title: nothing is there. */
   taken: z.array(
     z.strictObject({
       hour: When,
       title: z.string().nullable(),
       videoId: Id.nullable(),
+      /** The owner left it empty, and can open it again. */
+      left: z.boolean(),
     }),
   ),
   /** What it can choose from today, the best first, and what it leaves out. */

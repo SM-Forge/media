@@ -163,7 +163,7 @@ export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
 
 /**
  * News only when the Studio did it: a post it put online, not one the owner
- * ticked; and that Autopilot took the place of a switch (ADR-M29).
+ * ticked; and that Autopilot took the place of a switch (ADR-M30).
  */
 const NEWS_OF_THE_STUDIO: EventType[] = [
   "post_published",

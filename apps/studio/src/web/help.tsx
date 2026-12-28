@@ -81,6 +81,10 @@ const WORDS: [string, string][] = [
     "A channel that finds its topics, makes its videos and posts them, as far as you let it: ask me, show me first, or full auto. Each channel starts switched off, and you see its coming week before you switch it on. What you start by hand keeps its own steps in manual or auto.",
   ],
   [
+    "Stop everything",
+    "One button for all channels, at the foot of the menu and at the top on a phone. At once nothing is searched, made or posted. Finished steps and planned hours are kept, and you say when it goes on.",
+  ],
+  [
     "Guardrails",
     "What holds for every channel on Autopilot, in every mode: a most a day, your share of the AI, one Stop, and a yes from you for a sensitive topic. A broken film is never posted.",
   ],

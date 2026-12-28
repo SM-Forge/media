@@ -9,6 +9,7 @@ import {
   expect,
   test,
 } from "vitest";
+import { Planner } from "../../src/autopilot/planner.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { account } from "../../src/db/schema.js";
 import { buildServer } from "../../src/index.js";
@@ -42,7 +43,16 @@ let n = 0;
 beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);
-  app = buildServer({ db: fresh.database.db });
+  const { db } = fresh.database;
+  // Its answers about an hour are real; it begins no video, the AIs being unknown.
+  const planner = new Planner({
+    db,
+    clock: Date.now,
+    budget: () => Promise.reject(new Error("not known")),
+    videos: { makeByItself: () => Promise.reject(new Error("no video here")) },
+    tell: () => Promise.resolve(true),
+  });
+  app = buildServer({ db, planner });
   api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
 }, 60_000);
 beforeEach(async () => {
@@ -238,14 +248,60 @@ test("the week says what it would do, and switching on is one button", async () 
       settings: { ideas: ["Why wings bend"], byHand: false },
     }),
   );
-  await until(() => expect(heading()).toBe("The next 7 days"));
-  await click(link("Change the settings"));
+  // What it does from now on is on its daily view; its settings are one click away.
+  await until(() => expect(location()).toBe("/autopilot"));
+  await until(() =>
+    expect(link(`Mode and settings: Planes ${n}`)).toBeTruthy(),
+  );
+  await click(link(`Mode and settings: Planes ${n}`));
+  expect(location()).toBe(`/autopilot/${id}`);
   await until(() => expect(text()).toContain("On, with “Show me first”."));
   await click(button("Switch it off"));
   await until(async () => expect((await stored()).on).toBe(false));
   await until(() => expect(button("Undo")).toBeTruthy());
   await click(button("Undo"));
   await until(async () => expect((await stored()).on).toBe(true));
+});
+
+const answers = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>(".ap-week button")].filter(
+    (b) => b.textContent === label,
+  );
+
+test("another topic and an empty hour: only for the plan that holds", async () => {
+  await api.changeAutopilot(id, {
+    settings: { ideas: ["Why wings bend", "Why seats recline"], byHand: true },
+  });
+  await render(api, `/autopilot/${id}/week`);
+  await until(() => expect(text()).toContain("Why wings bend"));
+  expect(answers("Leave it empty")).toEqual([]);
+  expect(text()).toContain("that you can say here once it is on");
+  await cleanup();
+
+  await api.changeAutopilot(id, { on: true });
+  await render(api, `/autopilot/${id}/week`);
+  await until(() => expect(answers("Leave it empty")).toHaveLength(2));
+  await click(answers("Pick the topic")[0]);
+  expect(inDialog("My own topic")).toBeTruthy();
+  await click(button("Make it: Why seats recline"));
+  await until(() => expect(text()).toContain("You chose it"));
+  expect(dialog()).toBeNull();
+
+  await click(answers("Leave it empty")[0]);
+  await until(() => expect(text()).toContain("You left it empty"));
+  await until(() =>
+    expect(answers("Fill it after all")[0]!.disabled).toBe(false),
+  );
+  await click(answers("Fill it after all")[0]);
+  await until(() => expect(text()).not.toContain("You left it empty"));
+
+  // A draft is not what holds: no answer is about it.
+  await click(link("Change the settings"));
+  await click(button("More: points"));
+  await click(link("See the week"));
+  await until(() => expect(text()).toContain("once your changes are saved"));
+  expect(answers("Leave it empty")).toEqual([]);
+  expect(answers("Pick the topic")).toEqual([]);
 });
 
 test("without an account, switching on explains it: post by hand", async () => {

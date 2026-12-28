@@ -248,6 +248,8 @@ describe("the log in plain words", () => {
   const examples: {
     [K in DecisionKind]: [DecisionDetails<K>, ...DecisionDetails<K>[]];
   } = {
+    hour_opened: [{}],
+    topic_refused: [{ title: "T" }],
     switched_on: [{ mode: "full" }],
     switched_off: [{}],
     mode_changed: [{ from: "ask", to: "show" }],

@@ -9,14 +9,9 @@ import {
   type Platform,
   type StepKind,
 } from "@media/schema";
-import { and, desc, eq, exists, gt } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import {
-  event as activity,
-  autopilotStart,
-  post,
-  video,
-} from "../db/schema.js";
+import { event as activity, autopilotStart, video } from "../db/schema.js";
 
 /** What the pipeline tells the owner about (PRD FR-NT-1; TRD §9 for storage). */
 export type PipelineEvent =
@@ -74,7 +69,7 @@ function waits(kind: StepKind, both: boolean): string {
  * the details).
  */
 export function messageFor(
-  event: PipelineEvent,
+  event: Exclude<PipelineEvent, { type: "autopilot_paused" }>,
   title: string,
   studioUrl: string,
   /** The one beside it waits too: the storyboard and the voice, or the preview and the thumbnail. */
@@ -83,8 +78,6 @@ export function messageFor(
   const base = studioUrl.replace(/\/+$/, "");
   if (event.type === "storage")
     return `⚠️ Storage: ${(event.bytes / GB).toFixed(1)} GB used of the 10 GB free tier.\n${base}/`;
-  if (event.type === "autopilot_paused")
-    return `⏸ ${event.name}: the Autopilot paused itself. ${event.failures} videos in a row failed or still had a fault after the repair, so it makes no more until you say so.\n${base}/`;
   const link = `${base}/videos/${event.videoId}`;
   const name = `“${title}”`;
   switch (event.type) {
@@ -169,6 +162,8 @@ export class Notifications {
     private readonly send: Sender | undefined,
     private readonly studioUrl: string,
     private readonly log: NotifyLog,
+    /** Something happened to a video of the Autopilot. */
+    private readonly autopilot?: () => void,
   ) {}
 
   get enabled(): boolean {
@@ -190,7 +185,10 @@ export class Notifications {
   }
 
   private async deliver(event: PipelineEvent, send: Sender): Promise<void> {
-    if (event.type === "done" && (await this.asksItself(event.videoId))) return;
+    // The Autopilot has messages of its own, which keep the night (FR-AP-8).
+    if (event.type === "autopilot_paused") return this.autopilot?.();
+    if ("videoId" in event && (await this.isAutopilots(event.videoId)))
+      return this.autopilot?.();
     const title = "videoId" in event ? await this.title(event.videoId) : "";
     const pair = event.type === "gate" ? await this.pair(event) : undefined;
     // One message for the two: the owner was told, and has not been back since.
@@ -208,27 +206,14 @@ export class Notifications {
       );
   }
 
-  /** A finished video of the Autopilot is told by its own message, the one with the buttons. */
-  private async asksItself(videoId: string): Promise<boolean> {
-    const db = this.db;
-    if (!db) return false;
-    const rows = await db
-      .select({ id: autopilotStart.id })
+  private async isAutopilots(videoId: string): Promise<boolean> {
+    const rows = await this.db
+      ?.select({ id: autopilotStart.id })
       .from(autopilotStart)
-      .where(
-        and(
-          eq(autopilotStart.videoId, videoId),
-          exists(
-            db
-              .select({ at: post.plannedAt })
-              .from(post)
-              .where(eq(post.videoId, videoId)),
-          ),
-        ),
-      )
+      .where(eq(autopilotStart.videoId, videoId))
       // Best effort: better one message too many than none.
       .catch(() => []);
-    return rows.length > 0;
+    return !!rows?.length;
   }
 
   /**

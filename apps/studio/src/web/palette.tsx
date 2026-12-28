@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "./api.js";
+import { useStop } from "./autopilot-stop.js";
 import { Icon, type IconName } from "./icons.js";
 import { PAGES } from "./pages.js";
 import { usePhone } from "./phone.js";
@@ -52,6 +53,7 @@ export function CommandPalette({
   const navigate = useNavigate();
   const id = useId();
   const { choice, theme } = useTheme();
+  const stop = useStop();
   const phone = usePhone();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
@@ -79,6 +81,17 @@ export function CommandPalette({
       text: "New channel",
       run: () => navigate({ to: "/channels/new" }),
     },
+    ...(stop.ready
+      ? [
+          {
+            group: "Actions",
+            icon: stop.stopped ? ("play" as const) : ("stop" as const),
+            text: stop.stopped ? "Go on" : "Stop everything",
+            detail: "Autopilot and posting, on every channel",
+            run: () => stop.ask(!stop.stopped),
+          },
+        ]
+      : []),
     {
       group: "Actions",
       icon: other === "light" ? "sun" : "moon",

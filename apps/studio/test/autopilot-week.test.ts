@@ -111,7 +111,7 @@ test("the hours that are taken, and why a video waits for a yes", async () => {
 
   const show = await week(id, { before: "yes" });
   expect(show.taken).toEqual([
-    { hour: at.toISOString(), title: "Manual", videoId },
+    { hour: at.toISOString(), title: "Manual", videoId, left: false },
   ]);
   expect(show.hours.map((h) => h.hour)).not.toContain(at.toISOString());
   const made = show.hours.filter((h) => !h.empty);
@@ -149,4 +149,55 @@ test("which hours stay empty, and why", async () => {
   });
   const one = await week(id, { maxPerWeek: 1 });
   expect(one.hours.map((h) => h.empty)).toContain("weekly_maximum");
+});
+
+test("another topic for an hour the Studio filled, and an hour left empty and filled again", async () => {
+  const id = await add("answers", "UTC", { maxPerWeek: 7 });
+  const at = async () => (await week(id)).hours.findLast((h) => !h.empty)!;
+  const slot = await at();
+  expect(slot).toMatchObject({ ask: false, chosen: false });
+  const other = slot.options.find((o) => o.title !== slot.topic)!;
+  await planner().pick(id, {
+    ...{ hour: slot.hour, ...pickOf(other), instead: slot.topic! },
+  });
+  expect(await at()).toMatchObject({
+    hour: slot.hour,
+    topic: other.title,
+    chosen: true,
+    ask: false,
+  });
+  // The owner can think again, as long as its video has not begun.
+  const back = (await at()).options.find((o) => o.title === slot.topic)!;
+  await planner().pick(id, {
+    ...{ hour: slot.hour, ...pickOf(back), instead: other.title },
+  });
+  expect((await at()).topic).toBe(slot.topic);
+  // Not without saying what it replaces, nor what is not there any more.
+  for (const wrong of [
+    pickOf(other),
+    { ...pickOf(other), instead: other.title },
+    { title: "Never seen", topicId: null, instead: slot.topic! },
+  ])
+    await expect(
+      planner().pick(id, { hour: slot.hour, ...wrong }),
+    ).rejects.toThrow("no longer available");
+
+  await planner().leave(id, { hour: slot.hour, empty: true });
+  const left = await week(id);
+  expect(left.hours.map((h) => h.hour)).not.toContain(slot.hour);
+  expect(left.taken).toContainEqual({
+    ...{ hour: slot.hour, title: null, videoId: null, left: true },
+  });
+  await planner().leave(id, { hour: slot.hour, empty: false });
+  expect((await week(id)).hours.map((h) => h.hour)).toContain(slot.hour);
+});
+const pickOf = ({
+  title,
+  topicId,
+}: {
+  title: string;
+  topicId: string | null;
+}) => ({
+  title,
+  topicId,
 });

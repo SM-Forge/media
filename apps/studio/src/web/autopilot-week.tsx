@@ -17,8 +17,16 @@ import {
   useDraft,
 } from "./autopilot-channel.js";
 import { Card, count, modeName, Note } from "./autopilot-parts.js";
+import {
+  GiveSheet,
+  leaveEmpty,
+  openAgain,
+  TopicsSheet,
+  useAnswer,
+} from "./autopilot-topics.js";
 import { Problems } from "./channel-form.js";
 import { Icon, type IconName } from "./icons.js";
+import { useNow } from "./live.js";
 import { Sheet } from "./sheet.js";
 import { PageHead } from "./ui.js";
 
@@ -49,6 +57,7 @@ type Line = [mine: boolean, icon: IconName, text: string];
 function topicLine(h: WeekHour, s: AutopilotSettings, clock: Clock): Line {
   const until = `by ${clock.moment(h.latest)}; without an answer the hour stays empty`;
   const [best] = h.options;
+  if (h.chosen) return [false, "hand", "You chose it"];
   if (h.ask && s.topic === "me") return [true, "hand", `You pick it ${until}`];
   const its = h.options.find((o) => o.title === h.topic) ?? best;
   if (h.ask)
@@ -199,9 +208,16 @@ function Plan({ week }: { week: WeekPreview }) {
     channel,
     own,
     overview,
+    dirty,
     draft: { settings: s },
   } = useDraft();
   const [ideas, setIdeas] = useState(false);
+  const [other, setOther] = useState<WeekHour>();
+  const [give, setGive] = useState<string>();
+  const now = useNow(30_000);
+  const { answer, pending } = useAnswer();
+  /** The owner's answers are about the plan that holds, not about a draft. */
+  const live = own.on && !dirty;
   const clock = clockOf(week.timeZone);
   const stays: Partial<Record<z.infer<typeof HourEmpty>, string>> = {
     too_late: "too little time is left to make a video",
@@ -242,7 +258,23 @@ function Plan({ week }: { week: WeekPreview }) {
               <div>
                 {t ? (
                   <>
-                    <b>{t.title ?? "Left empty"}</b>
+                    <b>
+                      {t.title ??
+                        (t.left ? "You left it empty" : "Its video is gone")}
+                    </b>
+                    {t.left && live && (
+                      <div className="ap-buttons">
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-label={`Fill it after all: ${clock.moment(at)}`}
+                          disabled={pending}
+                          onClick={() => answer(openAgain(channel.id, at))}
+                        >
+                          Fill it after all
+                        </button>
+                      </div>
+                    )}
                     {t.videoId && (
                       <>
                         <ol>
@@ -264,10 +296,24 @@ function Plan({ week }: { week: WeekPreview }) {
                     )}
                   </>
                 ) : h.empty ? (
-                  <b>
-                    Stays empty:{" "}
-                    {stays[h.empty] ?? "it can’t be filled in time"}
-                  </b>
+                  <>
+                    <b>
+                      Stays empty:{" "}
+                      {stays[h.empty] ?? "it can’t be filled in time"}
+                    </b>
+                    {h.empty === "no_topic" && live && (
+                      <div className="ap-buttons">
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-label={`Give it a topic: ${clock.moment(at)}`}
+                          onClick={() => setGive(at)}
+                        >
+                          Give it a topic
+                        </button>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <>
                     <b>
@@ -294,6 +340,30 @@ function Plan({ week }: { week: WeekPreview }) {
                       >
                         {h.ask ? "What else is there?" : "Why this one?"}
                       </button>
+                      {live && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn sm"
+                            aria-label={`${h.ask ? "Pick the topic" : "Another topic"}: ${clock.moment(at)}`}
+                            onClick={() => setOther(h)}
+                          >
+                            <Icon name={h.ask ? "hand" : "refresh"} size={12} />
+                            {h.ask ? "Pick the topic" : "Another topic"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn sm"
+                            aria-label={`Leave it empty: ${clock.moment(at)}`}
+                            disabled={pending}
+                            onClick={() =>
+                              answer(leaveEmpty(channel.id, at, now))
+                            }
+                          >
+                            Leave it empty
+                          </button>
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -305,7 +375,38 @@ function Plan({ week }: { week: WeekPreview }) {
       <p className="card-note hint">
         In the time of {week.timeZone.replaceAll("_", " ")}. What {channel.name}{" "}
         finds until then can change a topic.
+        {!live &&
+          ` Another topic for one hour, or an hour left empty: that you can say here once ${own.on ? "your changes are saved" : "it is on"}.`}
       </p>
+      {other && (
+        <TopicsSheet
+          title={other.ask ? "Pick the topic" : "Another topic"}
+          topics={other.options
+            .filter((o) => other.ask || o.title !== other.topic)
+            .map(({ unsure, sensitive, ...o }) => ({
+              ...o,
+              sensitive:
+                unsure ?? (sensitive ? "It is a sensitive topic." : null),
+            }))}
+          none="Nothing else is good enough now. Give it a topic of your own."
+          {...(!other.ask && other.topic && { instead: other.topic })}
+          channelId={channel.id}
+          hour={other.hour}
+          note={`For ${clock.moment(other.hour)}. ${Date.parse(other.makeAt) <= now ? "It is made at once." : `It is made from ${clock.moment(other.makeAt)} on.`}`}
+          onOwn={() => {
+            setGive(other.hour);
+            setOther(undefined);
+          }}
+          onClose={() => setOther(undefined)}
+        />
+      )}
+      {give && (
+        <GiveSheet
+          channelId={channel.id}
+          hour={give}
+          onClose={() => setGive(undefined)}
+        />
+      )}
       {ideas && (
         <Ideas week={week} clock={clock} onClose={() => setIdeas(false)} />
       )}
@@ -467,7 +568,7 @@ export function AutopilotWeekPage() {
             ) : (
               <p>
                 It starts only when you switch it on. You can stop it at any
-                moment.
+                moment, with one button on every page.
               </p>
             )}
             {!own.on && <Problems error={error} />}

@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useApi } from "./api.js";
 import { Icon, type IconName } from "./icons.js";
-import "./autopilot-channel.css";
+import "./autopilot-parts.css";
 
 // What the pages of the Autopilot share (PRD FR-AP-*).
 
@@ -141,13 +141,14 @@ export function WeekBar({
   label: string;
   used: number;
   add?: number;
-  line: number;
+  /** None: it is not the week, and has no line. */
+  line?: number;
 }) {
   const width = (n: number) => `${Math.min(100, Math.max(0, n))}%`;
   return (
     <div className="ap-bar" role="img" aria-label={label}>
       <i
-        className={used >= line ? "over" : ""}
+        className={used >= (line ?? 100) ? "over" : ""}
         style={{ width: width(used) }}
       />
       {add > 0 && (
@@ -156,7 +157,7 @@ export function WeekBar({
           style={{ left: width(used), width: width(Math.min(add, 100 - used)) }}
         />
       )}
-      <u style={{ left: width(line) }} />
+      {line !== undefined && <u style={{ left: width(line) }} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-# ADR-M29 — Autopilot replaces "Global auto"
+# ADR-M30 — Autopilot replaces "Global auto"
 
 - **Status:** Accepted (V14-8)
 - **Requirements:** FR-PL-4, FR-AP-1, FR-AP-6
@@ -18,7 +18,7 @@ channel's steps stay: they are for the videos the owner starts by hand.
 
 **No video in work changes how it runs.** The switch was read at every step, so
 taking it away would stop such a video at its next gate. If the switch is on,
-migration 0045 writes `auto` for every step on each video that still has work: in
+migration 0044 writes `auto` for every step on each video that still has work: in
 progress, or finished with a step being made again. One thing stays `manual`, as
 it did under the switch: the final of a video set to start at an hour, if its own
 mode said so. If the switch is off, nothing changes. New videos started by hand

@@ -527,6 +527,11 @@ const PAGE_STOPS = [
     "Start here each day: what waits for you, what is running and what failed.",
   ],
   [
+    "/autopilot",
+    "The Autopilot",
+    "It finds topics, makes videos and posts them, as far as you let it. Here it says what it did and why, and what waits for you.",
+  ],
+  [
     "/topics",
     "Topics",
     "Each day the Studio reads your sources and suggests topics. One click makes a video of one.",
@@ -595,7 +600,7 @@ const inBar = (to: (typeof PAGE_STOPS)[number][0]): Stop => ({
 });
 const PHONE_TOUR: readonly Stop[] = [
   inBar("/inbox"),
-  inBar("/videos"),
+  inBar("/autopilot"),
   {
     at: ".phone-bar .new",
     title: "New video",
@@ -622,6 +627,7 @@ const PHONE_TOUR: readonly Stop[] = [
     title: "Search",
     text: "Finds videos, scripts and topics, and runs any action.",
   },
+  under("/videos"),
   under("/topics"),
   under("/voices"),
   under("/avatars"),

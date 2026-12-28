@@ -148,6 +148,15 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
   /** Nothing fits, and nothing about a later hour could change that. */
   let barren: TopicChoice | null = null;
   let wants = false;
+  const keptFrom = (t: { title: string; topicId: string | null }, at: number) =>
+    [...c.chosen].some(
+      ([h, k]) =>
+        h !== at &&
+        h > now &&
+        !c.taken.has(h) &&
+        k.title === t.title &&
+        k.topicId === t.topicId,
+    );
   const slots = [];
   for (const hour of c.hours) {
     if (hour <= now || c.taken.has(hour)) continue;
@@ -164,10 +173,17 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
         wants = true;
         break;
       }
+      const wanted = c.chosen.get(hour);
       choice =
-        barren ??
-        chooseTopics({ ...c.topics, settings: s, at: hour, used: previous });
+        (!wanted && barren) ||
+        chooseTopics({
+          ...c.topics,
+          // What the owner chose for another hour is kept for it.
+          candidates: c.topics.candidates.filter((t) => !keptFrom(t, hour)),
+          ...{ settings: s, at: hour, used: previous, wanted },
+        });
       if (
+        !wanted &&
         !choice.ranked.length &&
         !choice.leftOut.some((t) => ["repeat", "alike"].includes(t.leftOut))
       )
@@ -224,10 +240,12 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       topic,
       choice,
       reason,
-      dead,
       due,
       full,
       late,
+      dead,
+      /** Until when the AIs surely have no room; 0: not known, or they have. */
+      until: limits?.until ?? 0,
       ready: due && !reason,
     });
   }
