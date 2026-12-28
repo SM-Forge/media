@@ -103,7 +103,11 @@ async function claimScan(scanId: string, tries = 40) {
 const scanRow = async (id: string) =>
   (await db().select().from(trendScan).where(eq(trendScan.id, id)))[0]!;
 
-const item = (title: string, url: string, score: number): TrendTopic => ({
+const item = (
+  title: string,
+  url: string,
+  score: number,
+): Omit<TrendTopic, "mark"> => ({
   source: SOURCES[0]!,
   title,
   url,
