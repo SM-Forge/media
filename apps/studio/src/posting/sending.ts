@@ -29,10 +29,13 @@ import {
 } from "drizzle-orm";
 import { filmBlocked } from "../autopilot/checks.js";
 import { recordEvent, settlePostNews } from "../activity/events.js";
+import { logDecision } from "../autopilot/log.js";
+import { mayGoOut, standingsOf } from "../autopilot/standing.js";
 import { holdStops } from "../autopilot/stop.js";
 import type { Db } from "../db/client.js";
 import {
   account,
+  autopilotStart,
   channel,
   channelPosting,
   post,
@@ -363,6 +366,10 @@ export class Sending {
           ),
         );
       const out = await outgoing(tx, k.videoId, k.platform, rules.aiLabel);
+      // A video of the Autopilot goes out by its own rule, not by the channel's (ADR-M27).
+      const standing = (await standingsOf(tx, k.videoId, [row], now))?.get(
+        k.platform,
+      );
       const facts = this.facts(row, out, {
         alive: v.status === "done" && !c!.archivedAt && !c!.sample,
         clear:
@@ -371,8 +378,10 @@ export class Sending {
           !out.bad &&
           out.broken.length === 0,
       });
+      if (standing) facts.approved = mayGoOut(standing);
       const all = {
         ...rules,
+        ...(standing && { before: "yes" as const }),
         stopped: s!.stopped,
         wentOnAt: Math.max(
           s!.wentOnAt?.getTime() ?? 0,
@@ -638,6 +647,8 @@ export class Sending {
         })
         .where(which);
       for (const n of settled.news) await this.record(tx, c, n);
+      if (settled.news.some((n) => n.type === "post_published"))
+        await this.logPosted(tx, c);
       await settlePostNews(tx, c.videoId);
       news = settled.news;
       return settled.change;
@@ -1020,6 +1031,30 @@ export class Sending {
         ...(type === "post_published" && { on: true }),
       },
     });
+  }
+
+  /** In the log of the Autopilot, for a video it began. */
+  private async logPosted(tx: Tx, k: Key): Promise<void> {
+    const [its] = await tx
+      .select({
+        channelId: video.channelId,
+        title: video.title,
+        yesAt: autopilotStart.yesAt,
+      })
+      .from(autopilotStart)
+      .innerJoin(video, eq(video.id, autopilotStart.videoId))
+      .where(eq(autopilotStart.videoId, k.videoId));
+    if (its)
+      await logDecision(tx, {
+        kind: "posted",
+        channelId: its.channelId,
+        videoId: k.videoId,
+        details: {
+          title: its.title,
+          platforms: [k.platform],
+          approved: its.yesAt !== null,
+        },
+      });
   }
 
   // Whether the Studio was away, and who does not answer.

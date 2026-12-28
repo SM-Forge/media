@@ -9,9 +9,14 @@ import {
   type Platform,
   type StepKind,
 } from "@media/schema";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, exists, gt } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { event as activity, video } from "../db/schema.js";
+import {
+  event as activity,
+  autopilotStart,
+  post,
+  video,
+} from "../db/schema.js";
 
 /** What the pipeline tells the owner about (PRD FR-NT-1; TRD §9 for storage). */
 export type PipelineEvent =
@@ -185,6 +190,7 @@ export class Notifications {
   }
 
   private async deliver(event: PipelineEvent, send: Sender): Promise<void> {
+    if (event.type === "done" && (await this.asksItself(event.videoId))) return;
     const title = "videoId" in event ? await this.title(event.videoId) : "";
     const pair = event.type === "gate" ? await this.pair(event) : undefined;
     // One message for the two: the owner was told, and has not been back since.
@@ -200,6 +206,29 @@ export class Notifications {
         },
         "telegram notification not sent",
       );
+  }
+
+  /** A finished video of the Autopilot is told by its own message, the one with the buttons. */
+  private async asksItself(videoId: string): Promise<boolean> {
+    const db = this.db;
+    if (!db) return false;
+    const rows = await db
+      .select({ id: autopilotStart.id })
+      .from(autopilotStart)
+      .where(
+        and(
+          eq(autopilotStart.videoId, videoId),
+          exists(
+            db
+              .select({ at: post.plannedAt })
+              .from(post)
+              .where(eq(post.videoId, videoId)),
+          ),
+        ),
+      )
+      // Best effort: better one message too many than none.
+      .catch(() => []);
+    return rows.length > 0;
   }
 
   /**

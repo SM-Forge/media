@@ -316,7 +316,11 @@ describe("one repair", () => {
     expect(second.at(-1)!.kind).not.toBe("research");
 
     expect(await status(id)).toBe("done");
-    expect(await said()).toEqual(["video_repaired", "video_made"]);
+    expect(await said()).toEqual([
+      "video_repaired",
+      "video_made",
+      "yes_needed",
+    ]);
     expect((await log())[0]!.details).toMatchObject({
       steps: [redo],
       fault: "“git undo” cannot be heard.",
@@ -582,7 +586,8 @@ describe("the sources (FR-AP-3)", () => {
       const id = await byItself("full");
       await work(says(verdict));
       expect(await status(id)).toBe("done");
-      expect(await said()).toEqual(["video_made"]);
+      // Its channel has no posting hours: it waits for the owner.
+      expect(await said()).toEqual(["video_made", "yes_needed"]);
     },
   );
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Mode, StepKind } from "../common.js";
 import { PostingSettings } from "../posting.js";
 
 // The three modes of the Autopilot (#395). A mode only presets the settings
@@ -72,3 +73,26 @@ export const AUTOPILOT_PRESETS: Readonly<
     sensitive: "leave",
   },
 };
+
+/**
+ * Which steps of a video of the Autopilot wait at their gate. The final and the
+ * publish pack never do: the one yes (`OneYes`) stands for both.
+ */
+export const autopilotModes = (
+  s: Pick<AutopilotPreset, "script" | "storyboard" | "voice" | "thumbnail">,
+): Partial<Record<StepKind, Mode>> => {
+  const gate = (waits: boolean): Mode => (waits ? "manual" : "auto");
+  return {
+    topic: "auto",
+    research: "auto",
+    script: gate(s.script),
+    storyboard: gate(s.storyboard),
+    voice: gate(s.voice),
+    preview: "auto",
+    thumbnail: gate(s.thumbnail),
+    ...ONE_YES_STEPS,
+  };
+};
+
+/** What the one yes stands for, and so no gate of its own. */
+export const ONE_YES_STEPS = { final: "auto", publish_pack: "auto" } as const;

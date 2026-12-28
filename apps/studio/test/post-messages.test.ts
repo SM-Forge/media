@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 import { markRead, notifications } from "../src/activity/events.js";
+import { OneYes } from "../src/autopilot/one-yes.js";
 import {
   account,
   channel,
@@ -638,6 +639,7 @@ describe("the messages", () => {
     await begin(["instagram"], { before: "yes" });
     const messages = new PostMessages({
       db: world.db,
+      oneYes: new OneYes(world.db),
       calendar: studio.calendar,
       bot: world.bot,
       manage: () => null,
@@ -661,6 +663,7 @@ describe("the messages", () => {
     let refuse = true;
     const messages = new PostMessages({
       db: world.db,
+      oneYes: new OneYes(world.db),
       calendar: studio.calendar,
       bot: {
         ...world.bot,
@@ -696,6 +699,7 @@ describe("the messages", () => {
     });
     const messages = new PostMessages({
       db: world.db,
+      oneYes: new OneYes(world.db),
       calendar: studio.calendar,
       manage: () => null,
       studioUrl: "http://studio.invalid",

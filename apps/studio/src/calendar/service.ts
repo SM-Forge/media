@@ -12,6 +12,16 @@ import type {
   PostUpdate,
 } from "@media/schema";
 import { brokenBecause } from "../autopilot/checks.js";
+import { forgetYes, yesToThese } from "../autopilot/one-yes.js";
+import {
+  asPost,
+  begunBy,
+  mayGoOut,
+  standingsIn,
+  standingsOf,
+  under,
+  type PostStanding,
+} from "../autopilot/standing.js";
 import { LEAD_MS, lateAfter, PLATFORM_LABELS, stillComes } from "@media/schema";
 import {
   and,
@@ -200,8 +210,13 @@ export class CalendarService {
         platforms: [...studio, ...hand],
       };
     };
+    const standings = await standingsIn(
+      this.db,
+      rows.filter((r) => !r.postedAt),
+      Date.now(),
+    );
     return {
-      posts: rows.map((row) => toPost(row, thumbnails, going)),
+      posts: rows.map((row) => toPost(row, thumbnails, going, standings)),
       ready: ready.map((v) => ({ ...withImage(v, thumbnails), ...waits(v) })),
       free: await this.free(all, Date.parse(from), Date.parse(to)),
     };
@@ -338,9 +353,10 @@ export class CalendarService {
             { state: "stopped", approvedAt: null, retryAt: null },
             "stopped",
           );
+          await this.takeYesBack(tx, v);
           break;
         default:
-          await this.decide(tx, v, action);
+          await this.decide(tx, v, action, still !== undefined);
       }
       await settlePostNews(tx, videoId);
     });
@@ -348,7 +364,14 @@ export class CalendarService {
     return this.db.transaction((tx) => postsOf(tx, videoId));
   }
 
+  /** What was stopped goes out again only after another yes or another message. */
+  private async takeYesBack(tx: Tx, v: Opened): Promise<void> {
+    const its = await begunBy(tx, v.videoId);
+    if (its) await forgetYes(tx, its, v.platforms);
+  }
+
   private async approve(tx: Tx, v: Opened): Promise<void> {
+    if (await begunBy(tx, v.videoId)) throw new ConflictError(WHOLE);
     const its = this.inState(v, "planned", "handed");
     if (
       its.some(
@@ -367,6 +390,8 @@ export class CalendarService {
     tx: Tx,
     v: Opened,
     action: "now" | "retry" | "look" | "not_there" | "taken_back",
+    /** They answer a message that showed what goes out. */
+    shown: boolean,
   ): Promise<void> {
     const its = this.inState(
       v,
@@ -416,6 +441,12 @@ export class CalendarService {
         "The Studio is talking to the platform right now. Try again in a minute.",
       );
     await this.mayGo(tx, v);
+    const begun = await begunBy(tx, v.videoId);
+    if (begun && action === "now" && !shown) {
+      const all = await standingsOf(tx, v.videoId, its, Date.now());
+      if (its.some((p) => !mayGoOut(all!.get(p.platform)!)))
+        throw new ConflictError(WHOLE);
+    }
     // One instant for all of them, which no other video has.
     const at = new Date();
     await this.set(
@@ -439,6 +470,12 @@ export class CalendarService {
       },
       action === "not_there" ? "not_there" : "approved",
     );
+    if (begun)
+      await yesToThese(
+        tx,
+        begun,
+        its.map(({ platform }) => ({ platform, plannedAt: at })),
+      );
   }
 
   /** What the owner asks for at once must be able to go out at once. */
@@ -594,6 +631,7 @@ export class CalendarService {
         { state: "stopped", approvedAt: null, retryAt: null },
         "stopped",
       );
+    await this.takeYesBack(tx, v);
     return there.map((p) => p.platform);
   }
 
@@ -750,6 +788,10 @@ export class CalendarService {
   }
 }
 
+/** One yes is for the whole of a video the Autopilot made, never for one post (ADR-M27). */
+const WHOLE =
+  "The Autopilot made this video: say yes on its own page, which shows all that goes out.";
+
 type Row = typeof post.$inferSelect;
 const on = (its: readonly { platform: Platform }[]) =>
   its.map((p) => PLATFORM_LABELS[p.platform]).join(", ");
@@ -812,7 +854,10 @@ function toPost(
   } & Pick<CalendarPost, "channelId" | "title">,
   thumbnails: ReadonlyMap<string, string>,
   going: ReadonlyMap<string, Going>,
+  standings: ReadonlyMap<string, ReadonlyMap<Platform, PostStanding>>,
 ): CalendarPost {
+  const standing = standings.get(row.videoId)?.get(row.platform);
+  const { approvedAt } = under(row, { before: "" }, standing).row;
   const { stuckAt, remote, doing, remoteAt, story, ...shown } = row;
   const left = row.postedAt
     ? null
@@ -825,7 +870,8 @@ function toPost(
     left: left && { at: left.at?.toISOString() ?? null, link: left.link },
     plannedAt: row.plannedAt.toISOString(),
     postedAt: row.postedAt?.toISOString() ?? null,
-    approvedAt: row.approvedAt?.toISOString() ?? null,
+    approvedAt: approvedAt?.toISOString() ?? null,
+    ...(standing && { autopilot: asPost(standing) }),
     obstacle:
       (isPending(row) &&
         going.get(row.videoId)?.stopped.find((s) => s.platform === row.platform)
@@ -843,5 +889,10 @@ async function postsOf(tx: Tx, videoId: string): Promise<CalendarPost[]> {
     .orderBy(asc(post.plannedAt), asc(post.platform));
   const thumbnails = await chosenImages(tx, [videoId]);
   const going = await goingOf(tx, rows.some(isPending) ? [videoId] : []);
-  return rows.map((row) => toPost(row, thumbnails, going));
+  const standings = await standingsIn(
+    tx,
+    rows.filter((r) => !r.postedAt),
+    Date.now(),
+  );
+  return rows.map((row) => toPost(row, thumbnails, going, standings));
 }

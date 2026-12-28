@@ -9,6 +9,7 @@ import {
 import {
   and,
   eq,
+  exists,
   gt,
   inArray,
   isNotNull,
@@ -18,10 +19,18 @@ import {
   or,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
+import { markNotTold, markTold, type OneYes } from "../autopilot/one-yes.js";
+import {
+  standingsIn,
+  standingsOf,
+  under,
+  type PostStanding,
+} from "../autopilot/standing.js";
 import type { CalendarService } from "../calendar/service.js";
 import type { Db } from "../db/client.js";
 import {
   account,
+  autopilotStart,
   channel,
   event,
   post,
@@ -77,6 +86,8 @@ interface Need {
   title: string;
   channelId: string;
   posts: PostRow[];
+  /** Night, about a video of the Autopilot: said in the morning. */
+  quiet: boolean;
   /** `sign_in` only. */
   state?: "sign_in" | "refused";
 }
@@ -101,6 +112,8 @@ const changed = () =>
 export interface PostMessagesOptions {
   db: Db;
   calendar: Pick<CalendarService, "act">;
+  /** The one yes for a video the Autopilot made. */
+  oneYes: Pick<OneYes, "yesTo" | "no">;
   /** Absent: only the notification centre says it. */
   bot?: Bot | undefined;
   manage: (platform: PostingPlatform, ref: string | null) => string | null;
@@ -173,18 +186,27 @@ export class PostMessages {
           reached = said.ok || said.status === 400;
           if (!reached) continue;
         }
-      } else if (its && on && (!m.muted || QUESTIONS.includes(m.kind))) {
-        if (reached) reached = await this.send(m, card);
+      } else if (
+        its &&
+        !its.quiet &&
+        on &&
+        (!m.muted || QUESTIONS.includes(m.kind))
+      ) {
+        if (reached) reached = await this.send(m, card, its);
       }
+      // Sent, and the Studio stopped before that was written down.
+      if (its && m.messageId !== null) await this.told(its);
       await this.keep(m, its, card, done);
     }
     for (const need of needs.values()) {
+      if (need.quiet) continue;
       const m = await this.open(need, !on);
       if (!m) continue;
       const { card } = this.draw(m, need, now);
       cards.set(m.id, card);
-      if (on && reached) reached = await this.send(m, card);
+      if (on && reached) reached = await this.send(m, card, need);
     }
+    await this.notTold(now, on);
     await this.o.db
       .delete(postMessage)
       .where(lt(postMessage.doneAt, new Date(now.at - KEEP_MS)));
@@ -200,14 +222,34 @@ export class PostMessages {
     return s?.on ?? DEFAULT_SETTINGS.postReminders;
   }
 
-  private async send(m: Message, card: Card): Promise<boolean> {
+  /** The message with the Stop has arrived: a video of the Autopilot may go out now. */
+  private async told({ kind, about, at, seen, posts }: Need): Promise<void> {
+    if (kind === "stop" && posts.some((p) => p.standing?.is === "will_tell"))
+      await markTold(this.o.db, about, { at, seen });
+  }
+
+  /** It could not be told in time, or there is nothing to tell it with. */
+  private async notTold({ posts }: Now, on: boolean): Promise<void> {
+    const its = posts.filter(
+      ({ row, standing: s }) =>
+        !row.postedAt &&
+        row.state !== "stopped" &&
+        ((s?.is === "waits" && s.why === "not_told") ||
+          (s?.is === "will_tell" && !on)),
+    );
+    for (const id of new Set(its.map((p) => p.row.videoId)))
+      await markNotTold(this.o.db, id);
+  }
+
+  private async send(m: Message, card: Card, its: Need): Promise<boolean> {
     const said = await this.o.bot!.send(card);
-    if (said.ok)
+    if (said.ok) {
       await this.o.db
         .update(postMessage)
         .set({ messageId: said.result, shown: card, muted: false })
         .where(eq(postMessage.id, m.id));
-    else
+      await this.told(its);
+    } else
       this.o.log.warn(
         { event: m.kind, status: said.status },
         "telegram message not sent, tried again in a minute",
@@ -327,7 +369,16 @@ export class PostMessages {
               isNull(post.postedAt),
               ne(post.state, "hand"),
               ne(post.state, "stopped"),
-              lt(post.plannedAt, new Date(at + ASK_MS)),
+              or(
+                lt(post.plannedAt, new Date(at + ASK_MS)),
+                // Nothing of it changes by itself any more: it is asked at once.
+                exists(
+                  tx
+                    .select({ id: autopilotStart.id })
+                    .from(autopilotStart)
+                    .where(eq(autopilotStart.videoId, post.videoId)),
+                ),
+              ),
             ),
             and(
               eq(post.remote, "online"),
@@ -339,12 +390,18 @@ export class PostMessages {
       const order = (r: (typeof rows)[number]) =>
         PostingPlatform.options.findIndex((p) => p === r.row.platform);
       rows.sort((a, b) => order(a) - order(b));
+      const standings = await standingsIn(
+        tx,
+        rows.map((r) => r.row),
+        at,
+      );
       const posts = rows.map((r) => ({
         ...r,
-        rules: {
-          ...settingsIn(all, r.channelId),
-          stopped: s?.stopped ?? false,
-        },
+        ...effective(
+          r.row,
+          { ...settingsIn(all, r.channelId), stopped: s?.stopped ?? false },
+          standings.get(r.row.videoId)?.get(r.row.platform),
+        ),
         manage: PostingPlatform.safeParse(r.row.platform).success
           ? this.o.manage(r.row.platform as PostingPlatform, r.row.remoteRef)
           : null,
@@ -366,13 +423,18 @@ export class PostMessages {
             title: p.title,
             channelId: p.channelId,
             posts: [],
+            quiet: kind !== "stuck" && (p.standing?.quiet ?? false),
           };
           const its = needs.get(keyOf(need)) ?? need;
           needs.set(keyOf(need), its);
           its.platforms.push(p.row.platform);
           its.posts.push(p);
-          if (kind === "yes" || kind === "late")
-            its.seen[p.row.platform] = await seenOf(tx, p.row, p.rules);
+          if (
+            kind === "yes" ||
+            kind === "late" ||
+            (kind === "stop" && p.standing)
+          )
+            its.seen[p.row.platform] = await seenNow(tx, p);
         }
       }
       const accounts = await tx
@@ -399,6 +461,7 @@ export class PostMessages {
             title: a.title,
             channelId: a.channelId,
             posts: [],
+            quiet: false,
             state: a.state,
           };
           needs.set(keyOf(need), need);
@@ -500,6 +563,12 @@ export class PostMessages {
       const open = its.filter((p) => canAnswer(answer, m, p, now.at));
       if (open.length === 0) return "This has changed since";
       try {
+        if (first!.standing && answer !== "now") {
+          if (answer === "yes")
+            await this.o.oneYes.yesTo(videoId, { at: m.at, seen: m.seen });
+          else await this.o.oneYes.no(videoId);
+          return undefined;
+        }
         const after = await this.o.calendar.act(
           videoId,
           {
@@ -544,12 +613,12 @@ export class PostMessages {
       .from(settings);
     const rules = { ...settingsNow, stopped: s?.stopped ?? false };
     if (!m || rows.length === 0) throw changed();
+    const now = this.now();
+    const standings = await standingsOf(tx, rows[0]!.videoId, rows, now);
     for (const row of rows) {
-      if (!canAnswer(answer, m, { row, rules }, this.now())) throw changed();
-      if (
-        answer !== "stop" &&
-        m.seen[row.platform] !== (await seenOf(tx, row, rules))
-      )
+      const p = effective(row, rules, standings?.get(row.platform));
+      if (!canAnswer(answer, m, p, now)) throw changed();
+      if (answer !== "stop" && m.seen[row.platform] !== (await seenNow(tx, p)))
         throw new ConflictError("The video has changed since you were asked.");
     }
   }
@@ -580,6 +649,22 @@ const buttonsOf = ({ buttons }: Card) =>
     .map((b) => `${b.text} ${"url" in b ? b.url : b.data}`)
     .join("\n");
 
+const effective = (
+  row: typeof post.$inferSelect,
+  rules: Rules,
+  standing: PostStanding | undefined,
+) => ({ ...under(row, rules, standing), standing });
+
+/** The message with the Stop: when the channel says, or when its video of the Autopilot is to be told. */
+function saysStop(p: PostRow, phase: string, now: number): boolean {
+  const s = p.standing;
+  if (!s) return phase === "stop";
+  return (
+    ["stop", "planned", "handed"].includes(phase) &&
+    (s.is === "told" || (s.is === "will_tell" && now >= s.at))
+  );
+}
+
 /** What a post needs the owner for, or has to say. */
 function needOf(p: PostRow, now: number): PostMessageKind[] {
   const { row } = p;
@@ -594,12 +679,12 @@ function needOf(p: PostRow, now: number): PostMessageKind[] {
     row.state === "sending" &&
     row.plannedAt.getTime() > now &&
     p.rules.before === "stop";
-  switch (early ? "stop" : phaseNow(p, now)) {
+  const phase = early ? "stop" : phaseNow(p, now);
+  if (saysStop(p, phase, now)) needs.push("stop");
+  switch (phase) {
     case "yes":
-      if (row.plannedAt.getTime() < now + ASK_MS) needs.push("yes");
-      break;
-    case "stop":
-      needs.push("stop");
+      if (p.standing || row.plannedAt.getTime() < now + ASK_MS)
+        needs.push("yes");
       break;
     case "failed":
       needs.push("failed");
@@ -621,7 +706,7 @@ const fits = (m: Message, need: Need): boolean =>
 function canAnswer(
   answer: Answer,
   m: Pick<Message, "at">,
-  p: { row: typeof post.$inferSelect; rules: Rules },
+  p: Pick<PostRow, "row" | "rules" | "standing">,
   now: number,
 ): boolean {
   const { row } = p;
@@ -633,12 +718,12 @@ function canAnswer(
   return need === (answer === "yes" ? "yes" : "late");
 }
 
-/** The film, the cover and the text that would go out, as one hash. */
-async function seenOf(
+/** The film, the cover and the text that would go out, as one hash. The Autopilot's has the account and the hour too. */
+async function seenNow(
   tx: Tx,
-  row: typeof post.$inferSelect,
-  rules: PostingSettings,
+  { row, rules, standing }: Pick<PostRow, "row" | "rules" | "standing">,
 ): Promise<string> {
+  if (standing) return standing.seen;
   const its = await outgoing(
     tx,
     row.videoId,

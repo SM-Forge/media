@@ -22,6 +22,8 @@ export type StepEvent =
   /** They go on without what could not be made (V12-99). */
   | { type: "title_card" }
   | { type: "regenerate" }
+  /** They want to change a finished film: it is back at its gate (#401). */
+  | { type: "reopen" }
   | { type: "reject" }
   /** The owner cancels a job that has not finished (FR-PL-10); a retry starts it again. */
   | { type: "cancel" }
@@ -124,6 +126,7 @@ export function transition(from: StepStatus, event: StepEvent): Transition {
     case "approved":
       if (event.type === "upstream_approved")
         return { to: "stale", keepable: true };
+      if (event.type === "reopen") return { to: "waiting_owner" };
       // FR-PL-6: the owner revises an approved step; its new approved
       // version makes the steps that need it stale.
       if (event.type === "edit" || event.type === "choose") return SAVED;
