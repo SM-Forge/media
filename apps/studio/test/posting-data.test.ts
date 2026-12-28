@@ -180,9 +180,15 @@ test("a channel's settings start as the schema says, and nothing is stopped", as
     .insert(channelPosting)
     .values({ channelId })
     .returning();
-  expect(row).toEqual({ channelId, ...DEFAULT_POSTING });
+  expect(row).toEqual({
+    channelId,
+    ...DEFAULT_POSTING,
+    stoppedAt: null,
+    pausedAlone: false,
+    wentOnAt: null,
+  });
   const [all] = await db().select().from(settings);
-  expect(all!.postingStopped).toBe(false);
+  expect(all).toMatchObject({ postingStopped: false, stoppedAt: null });
 });
 
 test("the reminders to post by hand leave the Studio's own posts alone", async () => {

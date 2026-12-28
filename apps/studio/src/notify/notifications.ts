@@ -25,6 +25,7 @@ export type PipelineEvent =
       cause?: FailCause;
     }
   | { type: "usage_limit"; videoId: string; kind: StepKind; retryAt: string }
+  | { type: "autopilot_paused"; name: string; failures: number }
   | { type: "storage"; bytes: number };
 
 export type PipelineListener = (event: PipelineEvent) => void;
@@ -71,6 +72,8 @@ export function messageFor(
   const base = studioUrl.replace(/\/+$/, "");
   if (event.type === "storage")
     return `⚠️ Storage: ${(event.bytes / GB).toFixed(1)} GB used of the 10 GB free tier.\n${base}/`;
+  if (event.type === "autopilot_paused")
+    return `⏸ ${event.name}: the Autopilot paused itself. ${event.failures} videos in a row could not be finished, so it makes no more until you say so.\n${base}/`;
   const link = `${base}/videos/${event.videoId}`;
   const name = `“${title}”`;
   switch (event.type) {
@@ -176,8 +179,7 @@ export class Notifications {
   }
 
   private async deliver(event: PipelineEvent, send: Sender): Promise<void> {
-    const title =
-      event.type === "storage" ? "" : await this.title(event.videoId);
+    const title = "videoId" in event ? await this.title(event.videoId) : "";
     const pair = event.type === "gate" ? await this.pair(event) : undefined;
     // One message for the two: the owner was told, and has not been back since.
     if (pair === "told") return;
@@ -188,7 +190,7 @@ export class Notifications {
       this.log.warn(
         {
           event: event.type,
-          ...(event.type === "storage" ? {} : { videoId: event.videoId }),
+          ...("videoId" in event && { videoId: event.videoId }),
         },
         "telegram notification not sent",
       );

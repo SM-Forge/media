@@ -263,6 +263,7 @@ export const EventType = z.enum([
   "sample_added",
   "sample_removed",
   "global_auto_changed",
+  "autopilot_paused",
   "storage_high",
 ]);
 export type EventType = z.infer<typeof EventType>;
@@ -274,7 +275,8 @@ export type Actor = z.infer<typeof Actor>;
  * The events of the notification centre (FR-NT-2): those of FR-NT-1, a
  * STYLE.md that waits for the owner's review or that failed (FR-CH-5), and a
  * post of the calendar that is due (FR-CA-2), or that the Studio cannot send
- * or take back alone (FR-PO-5 to FR-PO-7).
+ * or take back alone (FR-PO-5 to FR-PO-7), and a channel whose Autopilot paused
+ * itself (FR-AP-3).
  */
 export const NOTIFICATION_TYPES = [
   "gate_opened",
@@ -289,6 +291,7 @@ export const NOTIFICATION_TYPES = [
   "post_failed",
   "post_stuck",
   "account_problem",
+  "autopilot_paused",
 ] as const satisfies readonly EventType[];
 
 /**

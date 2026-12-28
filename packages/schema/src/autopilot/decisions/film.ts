@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { STEP_LABELS, StepKind } from "../../common.js";
-import { kind, Title } from "./kind.js";
+import { Count, kind, Title } from "./kind.js";
 
 // Making a video, and the checks that act (#402).
 
@@ -17,6 +17,14 @@ export const BrokenFilm = z.enum(Object.keys(BROKEN) as [keyof typeof BROKEN]);
 const OfStep = z.strictObject({ title: Title, step: StepKind });
 
 export const filmDecisions = {
+  video_started: kind(
+    "made",
+    z.strictObject({ title: Title, today: Count, dailyMax: Count }),
+    ({ title, today, dailyMax }) => ({
+      text: `Started “${title}”`,
+      why: `Nothing held it back. It is number ${today} of at most ${dailyMax} today, over all channels.`,
+    }),
+  ),
   video_made: kind(
     "made",
     z.strictObject({ title: Title, repaired: z.boolean() }),

@@ -252,7 +252,18 @@ describe("the log in plain words", () => {
     mode_changed: [{ from: "ask", to: "show" }],
     settings_changed: [{ keys: AutopilotSettings.keyof().options }],
     for_all_changed: [{ dailyMax: 1, weekShare: 50 }],
-    stopped: [{ left: 0 }, { left: 1 }, { left: 2 }],
+    stopped: [{}],
+    posts_left: [
+      { posts: [{ title, platform: "youtube_shorts" }] },
+      {
+        posts: [
+          { title, platform: "instagram" },
+          { title, platform: "facebook" },
+        ],
+      },
+    ],
+    video_failed: [{ title, step: "storyboard" }],
+    video_started: [{ title, today: 1, dailyMax: 2 }],
     resumed: [{}],
     paused: [{ failures: 3 }],
     topic_picked: [
@@ -315,7 +326,12 @@ describe("the log in plain words", () => {
     expect(why("told", examples.told[0])).toBe(
       "It goes out on Wed 6 Jan, 19:00 unless you stop it.",
     );
-    expect(why("stopped", { left: 1 })).toContain("1 post could not");
+    expect(why("posts_left", examples.posts_left[0])).toContain(
+      "on YouTube Shorts",
+    );
+    expect(why("video_started", examples.video_started[0])).toContain(
+      "number 1 of at most 2",
+    );
   });
 
   test("a line of another version does not break the log", () => {
@@ -336,6 +352,7 @@ describe("the log in plain words", () => {
 
   test("it can be narrowed to videos or guardrails", () => {
     expect(kindsShown("videos")).toEqual([
+      "video_started",
       "video_made",
       "video_repaired",
       "posted",

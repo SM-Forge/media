@@ -8,12 +8,26 @@ import {
   isNull,
   lte,
   max,
+  not,
   sql,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { lastLimit } from "../activity/runs.js";
+import {
+  ASKED_NOW,
+  byHand,
+  isHeld,
+  lockIfHeld,
+  VIDEO_BEGUN,
+} from "../autopilot/stop.js";
 import type { Db } from "../db/client.js";
-import { channel, step, video } from "../db/schema.js";
+import {
+  channel,
+  channelPosting,
+  settings,
+  step,
+  video,
+} from "../db/schema.js";
 import {
   ConflictError,
   NotFoundError,
@@ -36,6 +50,9 @@ const WAITS = and(
 );
 /** Nothing runs for an archived channel, nor for a sample. */
 const ACTIVE = and(isNull(channel.archivedAt), eq(channel.sample, false));
+
+/** Not under a Stop from after it was set (ADR-M25); its hour is then made up for when that ends. */
+const NOT_HELD = not(isHeld(VIDEO_BEGUN));
 
 /** The hour the owner chose, or why it cannot be one. */
 export function hourToStart(startAt: string, now = new Date()): Date {
@@ -71,7 +88,9 @@ export class StartService {
       .select({ id: video.id })
       .from(video)
       .innerJoin(channel, eq(channel.id, video.channelId))
-      .where(and(WAITS, ACTIVE, lte(video.startAt, now)))
+      .leftJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+      .leftJoin(settings, eq(settings.id, 1))
+      .where(and(WAITS, ACTIVE, NOT_HELD, lte(video.startAt, now)))
       .orderBy(asc(video.startAt), asc(video.createdAt));
     const found: Repair[] = [];
     for (const { id: videoId } of videos)
@@ -126,9 +145,15 @@ export class StartService {
   /** Undefined when the video does not wait any more, or its hour was moved since. */
   private start(videoId: string, actor: "owner" | "system", now: Date) {
     return this.db.transaction(async (tx) => {
+      // A Stop since `due` looked: only the owner starts it now.
+      if (actor === "system" && (await lockIfHeld(tx, videoId)))
+        return undefined;
       const started = await tx
         .update(video)
-        .set({ startedAt: now })
+        .set({
+          startedAt: now,
+          ...(actor === "owner" && { byHandAt: ASKED_NOW }),
+        })
         .where(
           and(
             eq(video.id, videoId),
@@ -137,7 +162,11 @@ export class StartService {
           ),
         )
         .returning({ id: video.id });
-      if (started.length === 0) return undefined;
+      if (started.length === 0) {
+        // It started before, and may be one that a Stop holds.
+        if (actor === "owner") await byHand(tx, videoId);
+        return undefined;
+      }
       await recordEvent(tx, { type: "video_started", actor, videoId });
       return this.pipeline.advance(tx, videoId);
     });
@@ -198,7 +227,17 @@ export async function awakeUntil(
     .select({ hour: max(video.startAt) })
     .from(video)
     .innerJoin(channel, eq(channel.id, video.channelId))
-    .where(and(WAITS, ACTIVE, gt(video.startAt, from), lte(video.startAt, to)));
+    .leftJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+    .leftJoin(settings, eq(settings.id, 1))
+    .where(
+      and(
+        WAITS,
+        ACTIVE,
+        NOT_HELD,
+        gt(video.startAt, from),
+        lte(video.startAt, to),
+      ),
+    );
   // Only the latest version of a step can be paused (state machine). A drawing
   // pauses its storyboard; the pictures made ahead never pause.
   const paused = await db
@@ -208,12 +247,15 @@ export async function awakeUntil(
     .from(video)
     .innerJoin(channel, eq(channel.id, video.channelId))
     .innerJoin(step, eq(step.videoId, video.id))
+    .leftJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+    .leftJoin(settings, eq(settings.id, 1))
     .where(
       and(
         eq(video.status, "in_progress"),
         isNotNull(video.startAt),
         isNotNull(video.startedAt),
         ACTIVE,
+        NOT_HELD,
         eq(step.status, "paused_usage_limit"),
       ),
     );

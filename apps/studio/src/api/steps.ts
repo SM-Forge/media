@@ -42,7 +42,9 @@ export function registerStepRoutes(
       const action = GateAction.safeParse(request.body);
       if (!action.success)
         throw new RejectedError("invalid gate action", action.error.issues);
-      return settled(await pipeline().gate(request.params.id, action.data));
+      return settled(
+        await pipeline().gate(request.params.id, action.data, "owner"),
+      );
     },
   );
   app.post<{ Params: { id: string } }>(
@@ -55,7 +57,7 @@ export function registerStepRoutes(
         "invalid thumbnail action",
       );
       return videos().get(
-        await pipeline().thumbnail(request.params.id, action),
+        await pipeline().thumbnail(request.params.id, action, "owner"),
       );
     },
   );
@@ -64,13 +66,16 @@ export function registerStepRoutes(
     opts,
     async (request) => {
       const action = parse(PackTextsAction, request.body, "invalid texts");
-      return settled(await pipeline().texts(request.params.id, action));
+      return settled(
+        await pipeline().texts(request.params.id, action, "owner"),
+      );
     },
   );
   app.post<{ Params: { id: string } }>(
     "/api/steps/:id/retry",
     opts,
-    async (request) => videos().get(await pipeline().retry(request.params.id)),
+    async (request) =>
+      videos().get(await pipeline().retry(request.params.id, "owner")),
   );
   app.post<{ Params: { id: string } }>(
     "/api/steps/:id/cancel",

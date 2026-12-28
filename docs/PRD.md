@@ -725,8 +725,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 ### 3.17 Autopilot — Release v1.4
 
 A channel that chooses its topics, makes its videos and posts them, as far as its mode
-allows. Built step by step in #395. So far only the settings and the log are there;
-nothing acts on them, and global auto (FR-PL-5) stays as it is.
+allows. Built step by step in #395. So far the settings, the log and the brakes are there
+(the Stop, the pause, the daily maximum); nothing starts by itself yet, and global auto
+(FR-PL-5) stays as it is.
 
 - **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
   modes: "Ask me", "Show me first" (recommended) and "Full auto". Every channel starts
@@ -734,12 +735,23 @@ nothing acts on them, and global auto (FR-PL-5) stays as it is.
   they changed, and takes that back at once. Another mode puts back what a mode presets and
   keeps the other settings.
 - **FR-AP-2** MUST: for all channels together, at most 2 new videos a day (1 to 3), and no
-  new one past 70 % of the AI's week (30 to 90 %), unless the owner starts it.
+  new one past 70 % of the AI's week (30 to 90 %), unless the owner starts it. A day is
+  the owner's: the calendar day in the time zone of the oldest channel with posting hours, so
+  a new channel does not move it. A video started by hand does not count, and the overview says how many there were.
 - **FR-AP-3** MUST: hold these in every mode, with no setting to switch one off: one Stop; a
   daily maximum; a pause after 3 failures in a row; a broken film is never posted; never the
   same video twice; a sensitive topic never without the owner's yes; every number has a
   source, and the owner decides if sources contradict on the main point; nothing is bought;
   without a connected account no new video, unless the owner posts by hand.
+  The Stop is for all channels or for one. It holds searching, making and posting at once;
+  what is being made ends, and nothing follows it. It holds videos started by hand before it
+  too; what the owner starts after it is made, but not posted. What a platform does not give
+  back is named. Only the owner ends it: videos go on where they were, and a post whose hour
+  has passed asks. A video failed when a step of it did after its own new tries; an AI limit,
+  sleep, no internet and the owner's No are no failures. A finished video, or the owner
+  starting the channel again, sets the count back; a pause stays until the owner ends it. The
+  pause stops what the Autopilot starts. The daily topic search (FR-TP-2) goes on: it is a
+  setting of the channel, also of one run by hand, and makes no video.
 - **FR-AP-4** MUST: write down each decision with its reason in plain words: what it did or
   left out, for which channel, video, topic or hour. The log only grows, and goes with its
   channel.
