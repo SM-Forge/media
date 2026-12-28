@@ -36,6 +36,9 @@ companies move buttons often.
      `pages_read_engagement`
    - to post on Facebook: `pages_manage_posts`
    - for the numbers: `instagram_manage_insights`, `read_insights`, `pages_manage_engagement`
+   - so that Meta shows a Page that belongs to a Business portfolio: `business_management`
+   - because Meta adds it by itself to `instagram_basic`: `pages_read_user_content`. Without it the
+     sign-in stops at "Invalid Scopes: pages_read_user_content". It is with the Page use case
 
    Each should say "Ready for testing".
 
@@ -107,14 +110,14 @@ the keys it was made with.
    (**Advanced**, then the link to the app) (check). Leave every box ticked. If you have several
    channels, choose the right one in Google's window.
 
-| What you see                       | What to do                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------- |
-| "No Facebook Page came back"       | You manage none, or did not choose it in the window. Try again and choose it    |
-| "Instagram is missing"             | Make the account professional, connect it to the Page, try again                |
-| "Sign-in failed"                   | Try again. If it stays: the App Secret or the address of step 7 is not the same |
-| "This sign-in is over"             | It took over 15 minutes, or the Studio restarted. Start again                   |
-| YouTube wants a sign-in every week | The app is still in "Testing": Part 2, step 4                                   |
-| "does not let the Studio post"     | Your role on the Page comes from a Business portfolio: see "Before you start"   |
+| What you see                       | What to do                                                                                                                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "No Facebook Page came back"       | You manage none, or did not choose it in the window, or it belongs to a Business portfolio and `business_management` (Part 1, step 6) or the portfolio itself was not allowed. Try again |
+| "Instagram is missing"             | Make the account professional, connect it to the Page, try again                                                                                                                         |
+| "Sign-in failed"                   | Try again. If it stays: the App Secret or the address of step 7 is not the same                                                                                                          |
+| "This sign-in is over"             | It took over 15 minutes, or the Studio restarted. Start again                                                                                                                            |
+| YouTube wants a sign-in every week | The app is still in "Testing": Part 2, step 4                                                                                                                                            |
+| "does not let the Studio post"     | Your role on the Page comes from a Business portfolio: see "Before you start"                                                                                                            |
 
 ### Signing in again later
 
