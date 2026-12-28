@@ -74,3 +74,24 @@ test("the token goes to claude only, and Codex's folder to both", async () => {
   expect(seen[1]!.env.CODEX_HOME).toBe("/c");
   expect(seen.some((r) => "OTHER" in r.env)).toBe(false);
 });
+
+test("Claude's token comes from the runner's own environment, and only claude gets it", async () => {
+  const seen: Record<string, string>[] = [];
+  const exec: Exec = async (request) => {
+    seen.push(request.env);
+    return {
+      code: 0,
+      stdout: '{"loggedIn":true}',
+      stderr: "",
+      timedOut: false,
+      durationMs: 1,
+    };
+  };
+  const own = { CLAUDE_CODE_OAUTH_TOKEN: "t" };
+  await new ClaudeCliRunner(exec, "claude", own).loggedIn("/tmp");
+  await new CodexCliRunner(exec).loggedIn("/tmp", own);
+  expect(seen.map((env) => env.CLAUDE_CODE_OAUTH_TOKEN)).toEqual([
+    "t",
+    undefined,
+  ]);
+});

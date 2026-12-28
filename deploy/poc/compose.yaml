@@ -34,6 +34,8 @@ services:
       - certs:/v/certs
       - work:/v/work
       - scenes:/v/scenes
+      - claude:/v/claude
+      - sounds-online:/v/sounds-online
 
   traefik:
     <<: *hardened
@@ -190,6 +192,29 @@ services:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
 
+  # One-shot: `claude` is in no image (its licence grants no redistribution).
+  # The worker image holds its lock; this installs it into a volume, once for
+  # each lock. No secret is given to it, and it sees no other service.
+  claude:
+    <<: *hardened
+    image: ${POC_WORKER_IMAGE:?given by poc.sh, by digest}
+    restart: "no"
+    user: "65532:65532"
+    mem_limit: 1g
+    memswap_limit: 1g
+    # An image from before POC-5 has no lock: `back` to it must still start.
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        [ ! -f /opt/claude-lock/install.sh ] ||
+        exec sh /opt/claude-lock/install.sh /opt/claude
+    volumes: [claude:/opt/claude]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [install]
+    depends_on:
+      volumes: { condition: service_completed_successfully }
+
   worker:
     <<: *hardened
     image: ${POC_WORKER_IMAGE:?given by poc.sh, by digest}
@@ -197,11 +222,20 @@ services:
     mem_limit: ${POC_WORKER_MEMORY:-4608m}
     memswap_limit: ${POC_WORKER_MEMORY:-4608m}
     shm_size: 512m
+    # The browser that photographs web pages builds its own sandbox from user
+    # namespaces: Docker's default profile and the four calls that needs
+    # (seccomp-worker.json). `poc.sh` puts the file on the VM first.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${POC_SECCOMP:?given by poc.sh}
     # Work a restart cut off is removed here; the Studio gives the job out again.
     command:
       - /bin/sh
       - -ec
-      - rm -rf /work/media-job-* /work/tmp; mkdir -p -m 700 /work/tmp; exec node dist/main.js
+      - >-
+        rm -rf /work/media-job-* /work/tmp;
+        mkdir -p -m 700 /work/tmp "$$CODEX_HOME";
+        exec node dist/main.js
     environment:
       STUDIO_URL: http://studio:8080
       WORKER_TOKEN: ${WORKER_TOKEN:?from the secret manager}
@@ -223,6 +257,11 @@ services:
       - home:/home/worker
       - work:/work
       - scenes:/work/media-parts-65532
+      - claude:/opt/claude:ro
+      # The sound library, never in an image: a folder of the VM with an empty
+      # `online/` in it. Without POC_SOUNDS, an empty volume: no effects.
+      - ${POC_SOUNDS:-sounds}:/sounds:ro
+      - sounds-online:/sounds/online
     tmpfs: ["/tmp:size=256m,mode=1777"]
     networks: [work]
     healthcheck:
@@ -239,6 +278,7 @@ services:
       retries: 8
     depends_on:
       volumes: { condition: service_completed_successfully }
+      claude: { condition: service_completed_successfully }
       studio: { condition: service_healthy }
 
 networks:
@@ -246,6 +286,8 @@ networks:
   db: { internal: true }
   front:
   work:
+  # The way out of the one-shot that installs `claude`, and nothing else on it.
+  install:
 
 volumes:
   postgres:
@@ -253,3 +295,6 @@ volumes:
   home:
   work:
   scenes:
+  claude:
+  sounds:
+  sounds-online:

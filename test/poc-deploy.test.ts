@@ -31,7 +31,14 @@ interface Service {
   network_mode?: string;
   networks?: Record<string, unknown>;
   environment?: Record<string, string | null>;
-  volumes?: { type: string; source: string }[];
+  volumes?: {
+    type: string;
+    source: string;
+    target: string;
+    read_only?: boolean;
+  }[];
+  restart?: string;
+  depends_on?: Record<string, { condition: string }>;
   mem_limit?: string;
   memswap_limit?: string;
 }
@@ -39,7 +46,7 @@ interface Service {
 describe.runIf(has("docker", ["compose", "version"]))(
   "deploy/poc/compose.yaml",
   () => {
-    const config = () =>
+    const config = (settings: Record<string, string> = {}) =>
       JSON.parse(
         execFileSync(
           "docker",
@@ -62,6 +69,8 @@ describe.runIf(has("docker", ["compose", "version"]))(
               R2_BUCKET: "made-up",
               R2_ACCESS_KEY_ID: "made-up",
               R2_SECRET_ACCESS_KEY: "made-up",
+              POC_SECCOMP: "state/seccomp.json",
+              ...settings,
             },
           },
         ).toString(),
@@ -75,7 +84,8 @@ describe.runIf(has("docker", ["compose", "version"]))(
     test("has its own project name and no storage or sandbox stand-in", () => {
       expect(config().name).toBe("media-poc");
       expect(Object.keys(config().services).sort()).toEqual([
-        ...["migrate", "postgres", "studio", "traefik", "volumes", "worker"],
+        ...["claude", "migrate", "postgres", "studio", "traefik", "volumes"],
+        "worker",
       ]);
     });
 
@@ -91,7 +101,12 @@ describe.runIf(has("docker", ["compose", "version"]))(
         expect(service.privileged, name).toBeUndefined();
         expect(service.read_only, name).toBe(true);
         expect(service.cap_drop, name).toEqual(["ALL"]);
-        expect(service.security_opt, name).toEqual(["no-new-privileges:true"]);
+        // The worker also has its seccomp profile: the browser's sandbox.
+        expect(service.security_opt, name).toEqual(
+          name === "worker"
+            ? ["no-new-privileges:true", "seccomp=state/seccomp.json"]
+            : ["no-new-privileges:true"],
+        );
         // The one-shot that hands the volumes over: chown, without a network.
         if (name === "volumes") {
           expect(service.cap_add).toEqual(["CHOWN"]);
@@ -104,6 +119,45 @@ describe.runIf(has("docker", ["compose", "version"]))(
           "docker.sock",
         );
       }
+    });
+
+    test("installs claude with a way out, no database and no secret", () => {
+      const { services: all } = config();
+      const claude = all.claude!;
+      expect(claude.image).toBe(all.worker!.image);
+      expect(claude.restart).toBe("no");
+      expect(claude.user).toBe("65532:65532");
+      expect(claude.environment ?? {}).toEqual({});
+      expect(Object.keys(claude.networks!)).toEqual(["install"]);
+      for (const [name, service] of services())
+        if (name !== "claude")
+          expect(service.networks?.install, name).toBeUndefined();
+      expect(claude.volumes!.map((v) => [v.source, v.target])).toEqual([
+        ["claude", "/opt/claude"],
+      ]);
+      expect(all.worker!.depends_on!.claude!.condition).toBe(
+        "service_completed_successfully",
+      );
+      expect(
+        all.worker!.volumes!.find((v) => v.target === "/opt/claude")!.read_only,
+      ).toBe(true);
+    });
+
+    test("mounts the sound library read-only, from a folder of the VM or empty", () => {
+      const sounds = (settings?: Record<string, string>) =>
+        config(settings).services.worker!.volumes!.filter((v) =>
+          v.target.startsWith("/sounds"),
+        );
+      expect(sounds()).toMatchObject([
+        { type: "volume", source: "sounds", read_only: true },
+        { type: "volume", source: "sounds-online", target: "/sounds/online" },
+      ]);
+      expect(sounds({ POC_SOUNDS: "/srv/sounds" })[0]).toMatchObject({
+        type: "bind",
+        source: "/srv/sounds",
+        target: "/sounds",
+        read_only: true,
+      });
     });
 
     test("publishes HTTPS only", () => {
@@ -137,6 +191,21 @@ describe.runIf(has("docker", ["compose", "version"]))(
     });
   },
 );
+
+// Docker's default profile and what the browser's own sandbox needs, no more.
+test("the seccomp profile refuses by default and adds four calls", () => {
+  const profile = JSON.parse(
+    readFileSync(`${folder}seccomp-worker.json`, "utf8"),
+  ) as {
+    defaultAction: string;
+    syscalls: { names: string[]; action: string; comment?: string }[];
+  };
+  expect(profile.defaultAction).toBe("SCMP_ACT_ERRNO");
+  expect(profile.syscalls[0]).toMatchObject({
+    names: ["chroot", "clone", "setns", "unshare"],
+    action: "SCMP_ACT_ALLOW",
+  });
+});
 
 describe("the commands of the deployment", () => {
   const scripts = ["poc.sh", "measure.sh"].map((name) => `${folder}${name}`);

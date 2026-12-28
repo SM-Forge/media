@@ -16,6 +16,11 @@ const MAC = {
   fullAuto: ". This Mac has to be awake",
   instagram: " For Instagram, the Studio’s computer has to be awake then.",
   posting: " This Mac has to be awake then;",
+  /** After "Nothing goes out until you say yes": why it is the choice for now. */
+  whyYes: " The choice until the Studio runs on a machine that is always on.",
+  /** Under the choice of what a finished video does. */
+  yesIsBest:
+    "“Waits for your yes” is best until the Studio runs on a machine that is always on.",
 };
 
 const SERVER: typeof MAC = {
@@ -27,6 +32,8 @@ const SERVER: typeof MAC = {
   fullAuto: "",
   instagram: "",
   posting: "",
+  whyYes: "",
+  yesIsBest: "",
 };
 
 export type HostWords = typeof MAC;
