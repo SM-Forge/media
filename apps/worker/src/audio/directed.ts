@@ -9,6 +9,8 @@ import {
   type SpokenLine,
 } from "@media/schema";
 import { JobFailure } from "../handlers.js";
+import { modalSay } from "./modal.js";
+import { VOICE_PROJECT } from "./kokoro.js";
 import { spokenNumbers } from "./numbers.js";
 import { runTool } from "./tools.js";
 import { whisperWords } from "./words.js";
@@ -255,6 +257,8 @@ export async function directedSpeak(
     whisperModel,
     seed,
     project = DIRECTED_PROJECT,
+    remote,
+    signal = new AbortController().signal,
   }: {
     lines: readonly SpokenLine[];
     say: (text: string) => string;
@@ -263,6 +267,8 @@ export async function directedSpeak(
     whisperModel: string;
     seed: number;
     project?: string | undefined;
+    remote?: import("../config.js").ModalVoice | undefined;
+    signal?: AbortSignal;
   },
 ): Promise<void> {
   const python = (args: string[], timeoutMs: number) =>
@@ -270,7 +276,14 @@ export async function directedSpeak(
       exec,
       "uv",
       [
-        ...["run", "--frozen", "--no-build", "--quiet", "--project", project],
+        ...[
+          "run",
+          "--frozen",
+          "--no-build",
+          "--quiet",
+          "--project",
+          remote ? VOICE_PROJECT : project,
+        ],
         ...["python", join(project, "directed_tts.py"), ...args],
       ],
       { cwd, timeoutMs, notInstalled: NOT_INSTALLED },
@@ -282,23 +295,31 @@ export async function directedSpeak(
   const heard = new Map<string, string>();
   /** Speaks some of the lines again, and rates every take so far. */
   const round = async (n: number, which: readonly number[]) => {
-    await writeFile(
-      join(cwd, "lines.json"),
-      JSON.stringify(
-        which.map((i) => ({
-          line: i,
-          text: spoken[i],
-          direction: direction(lines[i]!.mood, lines[i]!.closing),
-        })),
-      ),
-    );
-    await python(
-      [
-        ...["say", "lines.json", "takes", voice],
-        ...[n * TAKES, TAKES, seed].map(String),
-      ],
-      SAY_TIMEOUT_MS,
-    );
+    const batch = which.map((i) => ({
+      line: i,
+      text: spoken[i]!,
+      direction: direction(lines[i]!.mood, lines[i]!.closing),
+    }));
+    await writeFile(join(cwd, "lines.json"), JSON.stringify(batch));
+    if (remote) {
+      await modalSay(
+        remote,
+        cwd,
+        { lines: batch, voice, seed, first: n * TAKES, takes: TAKES },
+        signal,
+      );
+      await python(
+        ["measure", "lines.json", "takes", String(n * TAKES), String(TAKES)],
+        STEP_TIMEOUT_MS,
+      );
+    } else
+      await python(
+        [
+          ...["say", "lines.json", "takes", voice],
+          ...[n * TAKES, TAKES, seed].map(String),
+        ],
+        SAY_TIMEOUT_MS,
+      );
     const made = JSON.parse(
       await readFile(join(cwd, "takes", "takes.json"), "utf8"),
     ) as LineTake[];

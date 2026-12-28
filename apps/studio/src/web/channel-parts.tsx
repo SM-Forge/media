@@ -17,6 +17,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { Suspense, type ReactNode } from "react";
 import { useApi } from "./api.js";
+import { useLinuxVoices } from "./live.js";
 import { useAssetUrl } from "./assets.js";
 import {
   inChannelLanguage,
@@ -426,7 +427,7 @@ export function AvatarSwitch({
 export function VoiceFields({
   draft,
   set,
-  own,
+  own: original,
 }: {
   draft: Pick<ChannelDraft, "language" | "voice" | "voiceVersionId">;
   set: (voice: Pick<ChannelDraft, "voice" | "voiceVersionId">) => void;
@@ -436,7 +437,14 @@ export function VoiceFields({
   const voices = useVoices();
   const takes = useTakes().data ?? [];
   const { voice, language, voiceVersionId } = draft;
-  const saved = voices.data?.filter((v) => v.language === language) ?? [];
+  const linux = useLinuxVoices();
+  const saved =
+    voices.data?.filter(
+      (v) =>
+        v.language === language &&
+        !(linux && v.versions[0]?.config.source === "clone"),
+    ) ?? [];
+  const own = linux && original?.source === "clone" ? undefined : original;
   const isOwn = !voiceVersionId && !!own && sameVoice(voice, own, language);
   const library = draftOf(
     { source: "library", engine: "kokoro", voice: "" },
@@ -452,6 +460,9 @@ export function VoiceFields({
         error={voices.error}
         retry={voices.refetch}
       />
+      {linux && voice.source === "clone" && (
+        <p>Cloned voices speak on the Mac only. Choose a library voice.</p>
+      )}
       {(own || saved.length > 0) && (
         <div className="field">
           <span>Your voices</span>
