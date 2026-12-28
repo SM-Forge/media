@@ -285,8 +285,11 @@ test("another topic and an empty hour: only for the plan that holds", async () =
   expect(inDialog("My own topic")).toBeTruthy();
   await click(button("Make it: Why seats recline"));
   await until(() => expect(text()).toContain("You chose it"));
-  expect(dialog()).toBeNull();
+  await until(() => expect(dialog()).toBeNull());
 
+  await until(() =>
+    expect(answers("Leave it empty")[0]!.disabled).toBe(false),
+  );
   await click(answers("Leave it empty")[0]);
   await until(() => expect(text()).toContain("You left it empty"));
   await until(() =>
