@@ -43,24 +43,23 @@ Where the project stands, in a few lines. What each task did is in its PR and
 in the git history; keep it out of here.
 
 - **Now:** M0 to M2 are closed. M3 and M4 are built; one issue is open in each
-  (the first real channel #37, the presenter's look #44). In M6, chapters 1
-  and 2 (the new Studio, #124) and steps 1 to 5 of the quality pass (#134) are
-  built. So is the plan that makes videos faster (V12-48 to V12-75): a step is
-  made again only when what it uses changed, drawings are jobs of their own,
-  voice, AI and render work side by side, and several AI jobs run at once.
-- **In progress:** the exam of the quality pass (step 6 of #134): five videos,
-  measured (time and AI use), judged by the owner. Beside it, repairs and small
-  improvements: V12-76 to V12-82 and the setting for drawings (#220).
-- **Next, in the owner's order (2026-12-27):** the Studio on a phone; CTA
-  products (#125); posting to social media; promo videos for apps. The last two
-  become milestones of their own, after a talk with the owner. Each one needs
-  their go before it starts.
-- **Later:** production (M5, #46 to #50), once all of the above is done. Until
-  then the owner's Mac is the staging environment. Scenes that are kept when
-  the script changes: a task of its own, no date yet.
-- **Waiting on the owner:** the verdict on the exam's videos, one night of the
-  Studio working alone, the first real channel (#37), the presenter's look
-  (#44), the final yes on the new Studio (#124).
+  (the first real channel #37, the presenter's look #44). In M6 the new Studio
+  (#124), the quality pass (#134), the plan that makes videos faster, the
+  Studio on a phone and the thumbnail step (#351) are built. In M7, posting and
+  statistics (#364), everything up to the real platforms (#373) is built and
+  tested against simulated or fake ones. Nothing has been posted for real, and
+  without the app keys no platform is called.
+- **Next, in the owner's order (2026-12-27):** the real connection test with
+  the owner (#374, steps in [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md)); a
+  talk about production; full auto; learning from the statistics; promo videos
+  for apps. Each one needs the owner's go before it starts.
+- **Parked by the owner:** CTA products (#125), TikTok beyond posting by hand,
+  Instagram trial reels, a login for the Studio.
+- **Later:** production (M5, #46 to #50). Until then the owner's Mac is the
+  staging environment.
+- **Waiting on the owner:** the connection test (#374), one night of the Studio
+  working alone, the first real channel (#37), the presenter's look (#44), the
+  final yes on the new Studio (#124).
 
 ## Owner checkpoints (all human input is grouped here)
 
@@ -86,3 +85,4 @@ to read whenever they like. A failed gate turns it into an `owner-action`.
 | M4 v1.1            | Trends, avatar, several channels                                                                                                     | —                          |
 | M5 Production      | Deployment; only when the owner decides                                                                                              | —                          |
 | M6 v1.2            | The new Studio UI and its features (PRD v1.2, #124), CTA products (#125), the quality pass (#134); before M5 by the owner's decision | —                          |
+| M7 v1.3            | Posting to Instagram, Facebook and YouTube, and statistics (#364); before M5 by the owner's decision                                 | #374                       |
