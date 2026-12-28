@@ -24,6 +24,7 @@ import { HelpPage } from "./help.js";
 import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
 import { VideoPage } from "./review.js";
+import { OneYesPage } from "./one-yes.js";
 import { PostPage } from "./post-page.js";
 import { MorePage } from "./phone-more.js";
 import { SettingsPage } from "./settings.js";
@@ -144,6 +145,11 @@ const videoRoute = createRoute({
   },
   component: VideoPage,
 });
+const oneYesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/videos/$videoId/yes",
+  component: OneYesPage,
+});
 const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/calendar",
@@ -262,6 +268,7 @@ const routeTree = rootRoute.addChildren([
   channelRoute,
   videosRoute,
   videoRoute,
+  oneYesRoute,
   calendarRoute,
   postRoute,
   libraryRoute,

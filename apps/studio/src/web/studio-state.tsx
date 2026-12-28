@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useApi } from "./api.js";
+import { useWaitingForYes } from "./one-yes.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon } from "./icons.js";
 import { workersState } from "./jobs.js";
@@ -71,6 +72,7 @@ export function InboxCount() {
     queryFn: () => api.channels({ archived: true }),
     refetchInterval: REFRESH_MS,
   });
+  const { data: yes } = useWaitingForYes();
   const videos =
     data?.filter(
       (v) =>
@@ -78,7 +80,9 @@ export function InboxCount() {
         (v.step?.status === "waiting_owner" || v.step?.status === "failed"),
     ).length ?? 0;
   const n =
-    videos + (channels.data?.filter((c) => c.styleToReview).length ?? 0);
+    videos +
+    (yes?.length ?? 0) +
+    (channels.data?.filter((c) => c.styleToReview).length ?? 0);
   return n > 0 ? (
     <span className="count" aria-label={`${n} need you`}>
       {n}
