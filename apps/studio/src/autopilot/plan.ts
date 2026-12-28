@@ -164,10 +164,15 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
         wants = true;
         break;
       }
+      const wanted = c.chosen.get(hour);
       choice =
-        barren ??
-        chooseTopics({ ...c.topics, settings: s, at: hour, used: previous });
+        (!wanted && barren) ||
+        chooseTopics({
+          ...c.topics,
+          ...{ settings: s, at: hour, used: previous, wanted },
+        });
       if (
+        !wanted &&
         !choice.ranked.length &&
         !choice.leftOut.some((t) => ["repeat", "alike"].includes(t.leftOut))
       )
@@ -225,6 +230,9 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       due,
       full,
       late,
+      dead,
+      /** Until when the AIs surely have no room; 0: not known, or they have. */
+      until: limits?.until ?? 0,
       ready: due && !reason,
     });
   }

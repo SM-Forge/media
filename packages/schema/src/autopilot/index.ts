@@ -8,3 +8,4 @@ export { HourEmpty } from "./decisions/plan.js";
 export { TopicLeftOut } from "./decisions/topics.js";
 export { YES_WHY } from "./decisions/posts.js";
 export * from "./week.js";
+export * from "./day.js";

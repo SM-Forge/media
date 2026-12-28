@@ -13,6 +13,14 @@ import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
 import type { Notice } from "./notices.js";
 
+/** The owner set these: the log has them, and no message says so. A pause has its own when it begins. */
+const PLANNED_EMPTY: ReadonlySet<Notice["why"]> = new Set([
+  "weekly_maximum",
+  "stopped",
+  "paused",
+  "owner",
+]);
+
 /**
  * Gives every hour that is over since the last look its decision, under the
  * hours, time zone and settings as they are stored now. Whoever changes one of
@@ -72,20 +80,27 @@ export async function settleHours(
       .innerJoin(video, eq(video.id, post.videoId))
       .where(and(eq(video.channelId, channelId), between(post.plannedAt)));
     const decided = await tx
-      .select({ at: autopilotDecision.hour })
+      .select({ at: autopilotDecision.hour, kind: autopilotDecision.kind })
       .from(autopilotDecision)
       .where(
         and(
           eq(autopilotDecision.channelId, channelId),
           between(autopilotDecision.hour),
-          inArray(autopilotDecision.kind, ["hour_filled", "hour_empty"]),
+          inArray(autopilotDecision.kind, [
+            "hour_filled",
+            "hour_empty",
+            "hour_opened",
+          ]),
         ),
-      );
-    const taken = new Set(
-      [...posts, ...decided, ...starts.map((v) => ({ at: v.hour }))].map((t) =>
-        Number(t.at),
-      ),
-    );
+      )
+      .orderBy(autopilotDecision.id);
+    // The last word counts: an hour the owner left empty can be opened again.
+    const last = new Map(decided.map((d) => [Number(d.at), d.kind]));
+    const taken = new Set([
+      ...posts.map((p) => +p.at),
+      ...[...last].flatMap(([at, kind]) => (kind === "hour_opened" ? [] : at)),
+      ...starts.map((v) => Number(v.hour)),
+    ]);
     for (const at of hours) {
       if (taken.has(at)) continue;
       const hour = new Date(at);
@@ -97,7 +112,8 @@ export async function settleHours(
         hour,
         details: { why },
       });
-      notices.push({ hour: hour.toISOString(), why });
+      if (!PLANNED_EMPTY.has(why))
+        notices.push({ hour: hour.toISOString(), why });
     }
   }
   for (const { hour, videoId, noAt, ended, title } of starts) {

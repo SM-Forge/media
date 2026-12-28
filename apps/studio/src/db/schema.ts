@@ -840,6 +840,16 @@ export const POST_MESSAGE_KINDS = [
   "online",
 ] as const;
 export type PostMessageKind = (typeof POST_MESSAGE_KINDS)[number];
+/** What the Autopilot asked or told the owner (FR-AP-8). `about` begins with an id, as in the others. */
+export const AUTOPILOT_MESSAGE_KINDS = [
+  "ap_topic",
+  "ap_step",
+  "ap_note",
+  "ap_finished",
+  "ap_made",
+  "ap_day",
+] as const;
+export type AutopilotMessageKind = (typeof AUTOPILOT_MESSAGE_KINDS)[number];
 
 /**
  * What the owner was asked or told about a post or an account (FR-NT-3): what
@@ -851,7 +861,9 @@ export const postMessage = pgTable(
   {
     /** On its buttons too: it tells which message was answered. */
     id: id(),
-    kind: text("kind").$type<PostMessageKind>().notNull(),
+    kind: text("kind")
+      .$type<PostMessageKind | AutopilotMessageKind>()
+      .notNull(),
     /** A video, a video and a platform, or an account. */
     about: text("about").notNull(),
     /** The hour it named; an answer counts for this hour only. */
