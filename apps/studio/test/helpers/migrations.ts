@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client.js";
 import { MIGRATIONS_FOLDER } from "../../src/db/migrate.js";
-import { asset, channel } from "../../src/db/schema.js";
+import { asset, channel, video } from "../../src/db/schema.js";
 
 /** A copy of the migrations folder that stops at `last`. */
 export function migrationsUpTo(last: number): string {
@@ -30,6 +30,7 @@ const ADDED = {
     picture_source: "text",
   },
   asset: { kept_for_post: "boolean not null default false" },
+  video: { by_hand_at: "timestamptz" },
 } satisfies Record<string, Record<string, string>>;
 
 /** In an old database, the columns it does not have yet are there only for this insert. */
@@ -64,3 +65,7 @@ export const oldChannels = (db: Db, ...rows: (typeof channel.$inferInsert)[]) =>
 /** Files in an old database. */
 export const oldAssets = (db: Db, ...rows: (typeof asset.$inferInsert)[]) =>
   withColumns(db, "asset", () => db.insert(asset).values(rows).returning());
+
+/** Videos in an old database. */
+export const oldVideos = (db: Db, ...rows: (typeof video.$inferInsert)[]) =>
+  withColumns(db, "video", () => db.insert(video).values(rows).returning());

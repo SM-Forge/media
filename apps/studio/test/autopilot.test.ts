@@ -40,7 +40,7 @@ import { buildServer, type Db } from "../src/index.js";
 import { deleteChannel } from "./helpers/channels.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
-import { migrationsUpTo } from "./helpers/migrations.js";
+import { migrationsUpTo, oldVideos } from "./helpers/migrations.js";
 
 // V14-1 (#396, PRD FR-AP-1 to FR-AP-4): the stored settings of the Autopilot and its log.
 
@@ -129,9 +129,12 @@ describe("every channel starts switched off", () => {
       await old.database.db.execute(
         sql`insert into channel_posting (channel_id, before) values (${c!.id}, 'nothing')`,
       );
-      await old.database.db.execute(
-        sql`insert into video (channel_id, title, topic, modes) values (${c!.id}, 'One', '{"type":"text","text":"One"}', '{"script":"auto"}')`,
-      );
+      await oldVideos(old.database.db, {
+        channelId: c!.id,
+        title: "One",
+        topic: { type: "text", text: "One" },
+        modes: { script: "auto" },
+      });
       await old.database.db.execute(
         sql`update settings set global_auto = true, posting_stopped = true`,
       );
