@@ -213,6 +213,21 @@ describe("what comes next", () => {
     expect(move(at(0), ended)).toBe("start");
   });
 
+  // The Stop could not get it back, and then the owner moved it.
+  test("also of one that YouTube still has, unless it may be out there", () => {
+    const ended = { wentOnAt: NOW - MINUTE };
+    const post = { ...there, plannedAt: NOW - 6 * MINUTE };
+    expect(move({ ...post, remoteAt: NOW + 9 * MINUTE }, ended)).toBe("ask");
+    const past = { ...post, remoteAt: NOW - 6 * MINUTE };
+    expect(move(past, ended)).toBe("look");
+    expect(move({ ...past, retryAt: NOW + 1 }, ended)).toBe("none");
+    expect(move({ ...past, lookedAt: NOW - 1 }, ended)).toBe("ask");
+    // An old look says nothing, also if its hour there is not known.
+    const unknown = { ...post, remoteAt: null, lookedAt: NOW - 5 * MINUTE };
+    expect(move(unknown, ended)).toBe("look");
+    expect(move({ ...post, remoteAt: NOW + 9 * MINUTE })).toBe("publish");
+  });
+
   // Whatever the state, the hour and the past are: a Stop is a Stop.
   test("nothing goes out that is not wanted", () => {
     const remotes: (Remote | null)[] = [

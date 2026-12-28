@@ -71,6 +71,9 @@ export async function nextJob(
       ]);
       // Sent since the labels were read, so not checked; or nobody listens any more.
       if (job && (!job.groupId || signal?.aborted)) throw new GiveBack();
+      // The label only spares the queue: it is old if the job's row was in use.
+      // What decides is this look, with the Stops held until it is handed out.
+      if (job && (await isJobHeld(tx, job.id))) throw new GiveBack();
       return job;
     });
   } catch (error) {
@@ -81,8 +84,24 @@ export async function nextJob(
 
 const mark = (of: LabelMark) => sql.raw(`'/${of}'`);
 
+/** What a job `j` is about. */
+const ABOUT = sql`
+      left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid
+      left join ${video} on ${video.id} = coalesce(${step.videoId}, (j.data ->> 'picturesFor')::uuid)
+      left join ${trendScan} on ${trendScan.id} = (j.data ->> 'scanId')::uuid
+      left join ${channelPosting} on ${channelPosting.channelId} = coalesce(${video.channelId}, ${trendScan.channelId})
+      left join ${settings} on ${settings.id} = 1`;
 /** Of a video, or of a topic search: begun before a Stop that still holds. */
-const HELD_NOW = sql`(j.state <> 'active' and ${isHeld(sql`coalesce(${VIDEO_BEGUN}, ${trendScan.createdAt})`)})`;
+const HELD_JOB = isHeld(sql`coalesce(${VIDEO_BEGUN}, ${trendScan.createdAt})`);
+/** A job a worker has is not held. */
+const HELD_NOW = sql`(j.state <> 'active' and ${HELD_JOB})`;
+
+async function isJobHeld(tx: Tx, id: string): Promise<boolean> {
+  const { rows } = await tx.execute<{ held: boolean }>(sql`
+    select ${HELD_JOB} as held from pgboss.job j ${ABOUT}
+    where j.name = ${JOB_QUEUE} and j.id = ${id}`);
+  return rows[0]?.held ?? false;
+}
 
 /**
  * Writes what each job is on the job itself, as pg-boss's group: its kind, the
@@ -108,12 +127,7 @@ async function label(tx: Tx): Promise<void> {
         end,
         'gone'
       ) end as label
-      from pgboss.job j
-      left join ${step} on ${step.id} = (j.data ->> 'stepId')::uuid
-      left join ${video} on ${video.id} = coalesce(${step.videoId}, (j.data ->> 'picturesFor')::uuid)
-      left join ${trendScan} on ${trendScan.id} = (j.data ->> 'scanId')::uuid
-      left join ${channelPosting} on ${channelPosting.channelId} = coalesce(${video.channelId}, ${trendScan.channelId})
-      left join ${settings} on ${settings.id} = 1
+      from pgboss.job j ${ABOUT}
       where j.name = ${JOB_QUEUE}
         and j.state in ('created', 'retry', 'active')
         and (j.group_id is null

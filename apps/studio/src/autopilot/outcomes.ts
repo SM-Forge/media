@@ -92,12 +92,7 @@ export async function videoFinished(tx: Tx, videoId: string): Promise<void> {
   await tx
     .update(autopilotChannel)
     .set({ failures: 0 })
-    .where(
-      and(
-        eq(autopilotChannel.channelId, its.channelId),
-        isNull(autopilotChannel.pausedAt),
-      ),
-    );
+    .where(eq(autopilotChannel.channelId, its.channelId));
 }
 
 /** The owner starts the channel again: the count begins anew. The caller has locked the row. */

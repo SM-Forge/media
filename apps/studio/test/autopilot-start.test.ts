@@ -11,7 +11,14 @@ import {
   test,
 } from "vitest";
 import { videoFinished as finished } from "../src/autopilot/outcomes.js";
-import { startByItself, type AiCheck } from "../src/autopilot/start.js";
+import { INITIAL_COSTS, type Budget } from "../src/ai-limits/decision.js";
+import { roomFor } from "../src/autopilot/ai-room.js";
+import {
+  startByItself,
+  startedToday,
+  type AiCheck,
+  type MayStart,
+} from "../src/autopilot/start.js";
 import { runMigrations } from "../src/db/migrate.js";
 import {
   autopilot,
@@ -175,6 +182,76 @@ describe("the only way it begins something", () => {
     expect(await kinds()).toEqual([]);
   });
 
+  test("one permission is good for one video, and for no longer than its start", async () => {
+    const make = (may: MayStart<"video">) =>
+      videos.makeByItself(may, {
+        title: "One",
+        topic: { type: "text", text: "One" },
+      });
+    const ask = { what: "video", channelId, now: NOW, ai: room } as const;
+    await expect(
+      startByItself(db(), ask, async (may) => {
+        await make(may);
+        return make(may);
+      }),
+    ).rejects.toThrow("used up");
+    expect(await db().$count(video)).toBe(0);
+    expect(await db().$count(autopilotStart)).toBe(0);
+    let kept!: MayStart<"video">;
+    await expect(
+      startByItself(db(), ask, (may) => {
+        kept = may;
+        throw new Error("cut");
+      }),
+    ).rejects.toThrow("cut");
+    await expect(make(kept)).rejects.toThrow("used up");
+    expect(await db().$count(video)).toBe(0);
+  });
+
+  test("the AI limits of #398 decide, with the share and the AIs of now", async () => {
+    const at = NOW.getTime() - 60_000;
+    const reading = (week: number, fiveHours = 0) => ({
+      at,
+      fiveHours: { used: fiveHours, reset: at + 3_600_000 },
+      week: { used: week, reset: at + 86_400_000 },
+    });
+    const budget = (
+      claude: ReturnType<typeof reading> | null,
+      codex = claude,
+    ): Budget => ({
+      limits: { checkedAt: at, "claude-cli": claude, "codex-cli": codex },
+      costs: INITIAL_COSTS,
+      // The page's; the one that is locked counts.
+      weekShare: 90,
+      pausedUntil: null,
+    });
+    const asks = (b: Budget, now = NOW) => start(channelId, now, roomFor(b));
+    expect(await asks(budget(null))).toMatchObject({ why: "limits_unknown" });
+    expect(await asks(budget(reading(69)))).toMatchObject({
+      why: "limits",
+      until: new Date(at + 86_400_000),
+    });
+    expect(await asks(budget(reading(0, 95)))).toMatchObject({
+      why: "limits",
+      until: new Date(at + 3_600_000),
+    });
+    const dear = { fiveHours: 10, week: 80 };
+    expect(
+      await asks({
+        ...budget(reading(0)),
+        costs: { "claude-cli": dear, "codex-cli": dear },
+      }),
+    ).toMatchObject({ why: "week_share" });
+    // Asked for long before the start: too old by then.
+    expect(
+      await asks(budget(reading(0)), new Date(at + 3_000_000)),
+    ).toMatchObject({ why: "limits_unknown" });
+    await db()
+      .update(channel)
+      .set({ agentOrder: ["claude-cli"] });
+    expect((await asks(budget(reading(0), null))).started).toBe(true);
+  });
+
   test("each brake refuses, says which, and starts nothing", async () => {
     const refuses = async (why: string, ai = room, id = channelId) => {
       const before = await db().$count(video);
@@ -306,6 +383,23 @@ describe("the daily maximum", () => {
       expect(await start(paris, last)).toMatchObject({ why: "daily_maximum" });
       expect((await start(paris, next)).started).toBe(true);
     }
+  });
+
+  test("another channel, in another time zone, does not move the day", async () => {
+    await put("/api/autopilot", { dailyMax: 1 });
+    const paris = await newChannel("paris", "Europe/Paris");
+    await newChannel("utc", "UTC");
+    const [evening, night] = ["2027-01-05T23:40:00Z", "2027-01-06T00:10:00Z"];
+    expect((await start(paris, new Date(evening))).started).toBe(true);
+    const refused = { started: false, why: "daily_maximum" };
+    expect(await start(paris, new Date(night))).toMatchObject(refused);
+    await newChannel("utc-2", "UTC");
+    expect(await start(paris, new Date(night))).toMatchObject(refused);
+    expect(await startedToday(db(), new Date(night))).toEqual({
+      day: "2027-01-06",
+      timeZone: "Europe/Paris",
+      started: 1,
+    });
   });
 
   test("what the owner starts is never blocked and does not count; the page can say so", async () => {
@@ -442,6 +536,21 @@ describe("three failures in a row", () => {
     expect((await its()).failures).toBe(2);
     await db().transaction((tx) => finished(tx, id));
     expect((await its()).failures).toBe(0);
+  });
+
+  test("the owner finishes the third one: nothing in a row, and still paused", async () => {
+    n = 0;
+    await ends({ reason: "error" });
+    await ends({ reason: "error" });
+    const id = await ends({ reason: "error" });
+    const { pausedAt } = await its();
+    expect(pausedAt).not.toBeNull();
+    await db().transaction((tx) => finished(tx, id));
+    expect(await its()).toMatchObject({ failures: 0, pausedAt });
+    expect(await start(channelId, new Date("2026-01-01T12:00:00Z"))).toEqual({
+      started: false,
+      why: "paused",
+    });
   });
 
   test("switched off and on again, it counts anew", async () => {

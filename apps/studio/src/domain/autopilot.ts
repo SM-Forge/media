@@ -28,17 +28,3 @@ export const countsAsFailed = (
 /** The date on the calendar there, as `2026-12-28`. A day has 23 or 25 hours when the clocks change. */
 export const dayIn = (timeZone: string, at: Date): string =>
   new Date(wallClock(timeZone, at.getTime())).toISOString().slice(0, 10);
-
-/**
- * The time zone of the owner's day: the one in which most of the channels post;
- * if two are even, the one of the channel that is there longer.
- */
-export function ownersZone(
-  /** Of the channels with posting hours, the oldest first. */
-  zones: readonly string[],
-): string {
-  const count = (zone: string) => zones.filter((z) => z === zone).length;
-  let most = "UTC";
-  for (const zone of zones) if (count(zone) > count(most)) most = zone;
-  return most;
-}

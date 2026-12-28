@@ -8,7 +8,7 @@ import {
   channel,
   channelPosting,
 } from "../db/schema.js";
-import { dayIn, ownersZone } from "../domain/index.js";
+import { dayIn } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
 import { lockAutopilot, lockAutopilotForAll } from "./settings.js";
@@ -54,10 +54,12 @@ type Work = "video" | "topics";
 /**
  * The permission to begin one thing, in the transaction that checked it. It can
  * only come from `startByItself`: the class is not exported, and with its private
- * part nothing else has this type. Code that begins something for the Autopilot takes one, not a `Tx`.
+ * part nothing else has this type. Code that begins something for the Autopilot
+ * takes one, not a `Tx`, and calls `use` before it begins.
  */
 class Permission<W extends Work> {
   readonly #work: W;
+  #good = true;
   constructor(
     readonly tx: Tx,
     readonly channelId: string,
@@ -67,6 +69,15 @@ class Permission<W extends Work> {
   }
   get work(): W {
     return this.#work;
+  }
+  /** Good for one thing, as only one is counted, and only until `begin` is done. */
+  use(): void {
+    if (!this.#good)
+      throw new Error("this permission of the Autopilot is used up");
+    this.#good = false;
+  }
+  end(): void {
+    this.#good = false;
   }
 }
 export type MayStart<W extends Work> = Permission<W>;
@@ -129,9 +140,15 @@ export function startByItself(
     const { channelId, now = new Date() } = ask;
     const refused = await channelRefuses(tx, channelId);
     if (refused) return { started: false, ...refused };
-    const run = begin as (may: Permission<Work>) => Promise<unknown>;
-    const may = new Permission<Work>(tx, channelId, ask.what);
-    if (ask.what === "topics") return { started: true, result: await run(may) };
+    const run = async () => {
+      const may = new Permission<Work>(tx, channelId, ask.what);
+      try {
+        return await (begin as (may: Permission<Work>) => unknown)(may);
+      } finally {
+        may.end();
+      }
+    };
+    if (ask.what === "topics") return { started: true, result: await run() };
 
     const { dailyMax, weekShare } = await lockAutopilotForAll(tx);
     const { started } = await startedToday(tx, now);
@@ -139,7 +156,7 @@ export function startByItself(
     const full = await ask.ai({ tx, channelId, weekShare, now });
     if (full) return { started: false, ...full };
 
-    const made = (await run(may)) as { id: string; title: string };
+    const made = (await run()) as { id: string; title: string };
     await tx
       .insert(autopilotStart)
       .values({ channelId, videoId: made.id, startedAt: now });
@@ -179,12 +196,16 @@ async function channelRefuses(
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** The owner's day (`ownersZone`) and what the Autopilot began in it, on all channels. */
+/**
+ * The owner's day and what the Autopilot began in it, on all channels. The day
+ * is that of the oldest channel with posting hours, UTC without one: a new
+ * channel never moves it, which would open the daily maximum a second time.
+ */
 export async function startedToday(
   db: Db | Tx,
   now: Date,
 ): Promise<{ day: string; timeZone: string; started: number }> {
-  const zones = await db
+  const [oldest] = await db
     .select({ zone: channelPosting.timeZone })
     .from(channelPosting)
     .innerJoin(channel, eq(channel.id, channelPosting.channelId))
@@ -195,8 +216,9 @@ export async function startedToday(
         ne(channelPosting.hours, []),
       ),
     )
-    .orderBy(asc(channel.createdAt), asc(channel.id));
-  const timeZone = ownersZone(zones.map((z) => z.zone));
+    .orderBy(asc(channel.createdAt), asc(channel.id))
+    .limit(1);
+  const timeZone = oldest?.zone ?? "UTC";
   const day = dayIn(timeZone, now);
   // No day is longer than 25 hours; the calendar there decides about the rest.
   const near = await db

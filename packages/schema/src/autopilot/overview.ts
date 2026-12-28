@@ -38,7 +38,7 @@ export const AutopilotOverview = z.strictObject({
   /** New videos of the owner's day, over all channels. */
   today: z.strictObject({
     day: z.iso.date(),
-    /** Whose midnight it is: the one most channels post in. */
+    /** Whose midnight it is: that of the oldest channel with posting hours. */
     timeZone: z.string(),
     /** Started by the Autopilot; only these count against `forAll.dailyMax`. */
     started: z.number().int().min(0),

@@ -13,6 +13,7 @@ import {
   describe,
   expect,
   test,
+  vi,
 } from "vitest";
 import { AutopilotService } from "../src/autopilot/service.js";
 import { startByItself } from "../src/autopilot/start.js";
@@ -256,6 +257,47 @@ describe("a Stop at every stage of a video", () => {
     expect(await claim()).toMatchObject({ stepId: first.stepId });
   });
 
+  test("a job whose row was in use while the Stop marked the others", async () => {
+    await byItself();
+    const first = (await claim())!;
+    await jobs.fail(first.id, { reason: "error", detail: "once" });
+    await db().execute(
+      sql`update pgboss.job set start_after = now() where state = 'retry'`,
+    );
+    await stop();
+    // A late heartbeat has the row, and lets go just before the queue is asked.
+    let letGo = () => {};
+    const released = new Promise<void>((r) => (letGo = r));
+    let locked = () => {};
+    const inUse = new Promise<void>((r) => (locked = r));
+    const beat = db().transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from pgboss.job where id = ${first.id} for update`,
+      );
+      locked();
+      await released;
+    });
+    await inUse;
+    const fetch = queue.fetch.bind(queue);
+    const asked = vi
+      .spyOn(queue, "fetch")
+      .mockImplementationOnce(async (...args) => {
+        letGo();
+        await beat;
+        return fetch(...args);
+      });
+    try {
+      expect(await claim()).toBeUndefined();
+      expect(asked).toHaveBeenCalled();
+    } finally {
+      letGo();
+      asked.mockRestore();
+    }
+    // Nothing of it is used up: it goes on as the second try.
+    await stop(false);
+    expect(await claim()).toMatchObject({ stepId: first.stepId, attempt: 2 });
+  });
+
   test("a Stop and a claim, or a start, at the same moment: one is first", async () => {
     await put({ dailyMax: 3 });
     for (let i = 0; i < 6; i += 1) {
@@ -339,6 +381,56 @@ describe("what the owner starts by hand", () => {
     expect(await claim()).toMatchObject({ kind: "script", stepVersion: 3 });
   });
 
+  test.each(["retry", "gate"] as const)(
+    "a Stop pressed as soon as a %s is saved is the later one",
+    async (what) => {
+      await db().update(settings).set({ globalAuto: false });
+      const id = await byHand();
+      if (what === "gate") await player.work(id, "research");
+      else
+        await jobs.fail((await claim())!.id, {
+          reason: "error",
+          detail: "",
+          cause: "bad_input",
+        });
+      await stop();
+      const real = PipelineService.prototype[what] as (
+        ...args: unknown[]
+      ) => Promise<string>;
+      const spy = vi
+        .spyOn(PipelineService.prototype, what)
+        .mockImplementationOnce(async function (
+          this: PipelineService,
+          ...args: unknown[]
+        ) {
+          const done = await real.apply(this, args);
+          await stop();
+          return done;
+        });
+      const { id: stepId } = latest(await player.detail(id), "research");
+      await call(
+        "POST",
+        `/api/steps/${stepId}/${what}`,
+        what === "gate" ? { action: "regenerate", comment: "x" } : undefined,
+      );
+      spy.mockRestore();
+      expect(latest(await player.detail(id), "research").version).toBe(2);
+      expect(await claim()).toBeUndefined();
+    },
+  );
+
+  test("what the Studio does again by itself stays held", async () => {
+    const id = await byHand();
+    await jobs.fail((await claim())!.id, {
+      reason: "error",
+      detail: "",
+      cause: "bad_input",
+    });
+    await stop();
+    await pipeline.retry(latest(await player.detail(id), "research").id);
+    expect(await claim()).toBeUndefined();
+  });
+
   test("an hour that comes during the Stop starts nothing; its video starts after it", async () => {
     const hour = new Date(Date.now() + HOUR);
     const id = await byHand({ startAt: hour.toISOString() });
@@ -371,6 +463,19 @@ describe("searching", () => {
     await call("POST", `/api/channels/${channelId}/topics/scan`);
     expect(await claim()).toMatchObject({ kind: "trend_scan" });
   });
+});
+
+test("the pause stops the Autopilot, not the daily search of the channel", async () => {
+  await db()
+    .update(autopilotChannel)
+    .set({ failures: 3, pausedAt: new Date() });
+  const refused = await startByItself(
+    db(),
+    { what: "topics", channelId },
+    async () => 1,
+  );
+  expect(refused).toMatchObject({ started: false, why: "paused" });
+  expect(await trends.daily()).toEqual({ started: 1, skipped: 0 });
 });
 
 describe("one channel, and all of them", () => {

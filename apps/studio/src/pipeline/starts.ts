@@ -14,10 +14,10 @@ import {
 import { recordEvent } from "../activity/events.js";
 import { lastLimit } from "../activity/runs.js";
 import {
+  ASKED_NOW,
   byHand,
   isHeld,
   lockIfHeld,
-  THIS_MOMENT,
   VIDEO_BEGUN,
 } from "../autopilot/stop.js";
 import type { Db } from "../db/client.js";
@@ -116,8 +116,6 @@ export class StartService {
     if (await this.start(videoId, "owner", new Date())) return;
     if ((await this.statusOf(videoId)) !== "in_progress")
       throw await this.refusal(videoId);
-    // It started before, and may be one that a Stop holds.
-    await byHand(this.db, videoId);
   }
 
   async move(videoId: string, startAt: string): Promise<void> {
@@ -154,7 +152,7 @@ export class StartService {
         .update(video)
         .set({
           startedAt: now,
-          ...(actor === "owner" && { byHandAt: THIS_MOMENT }),
+          ...(actor === "owner" && { byHandAt: ASKED_NOW }),
         })
         .where(
           and(
@@ -164,7 +162,11 @@ export class StartService {
           ),
         )
         .returning({ id: video.id });
-      if (started.length === 0) return undefined;
+      if (started.length === 0) {
+        // It started before, and may be one that a Stop holds.
+        if (actor === "owner") await byHand(tx, videoId);
+        return undefined;
+      }
       await recordEvent(tx, { type: "video_started", actor, videoId });
       return this.pipeline.advance(tx, videoId);
     });

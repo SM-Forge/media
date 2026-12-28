@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { countsAsFailed, dayIn, ownersZone } from "../src/domain/index.js";
+import { countsAsFailed, dayIn } from "../src/domain/index.js";
 
 // V14-2 (#397, FR-AP-2, FR-AP-3): what a failure is, and the owner's day.
 
@@ -40,12 +40,5 @@ describe("the owner's day", () => {
     expect(day("2027-10-30T22:00:00Z")).toBe("2027-10-31");
     expect(day("2027-10-31T22:59:59Z")).toBe("2027-10-31");
     expect(day("2027-10-31T23:00:00Z")).toBe("2027-11-01");
-  });
-  test("is where most channels post; if even, where the oldest does", () => {
-    const [paris, york] = ["Europe/Paris", "America/New_York"];
-    expect(ownersZone([])).toBe("UTC");
-    expect(ownersZone([paris, york])).toBe(paris);
-    expect(ownersZone([york, paris])).toBe(york);
-    expect(ownersZone([york, paris, paris])).toBe(paris);
   });
 });

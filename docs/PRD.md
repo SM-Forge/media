@@ -736,8 +736,8 @@ allows. Built step by step in #395. So far the settings, the log and the brakes 
   keeps the other settings.
 - **FR-AP-2** MUST: for all channels together, at most 2 new videos a day (1 to 3), and no
   new one past 70 % of the AI's week (30 to 90 %), unless the owner starts it. A day is
-  the owner's: the calendar day in the time zone most channels post in. A video started by
-  hand does not count, and the overview says how many there were.
+  the owner's: the calendar day in the time zone of the oldest channel with posting hours, so
+  a new channel does not move it. A video started by hand does not count, and the overview says how many there were.
 - **FR-AP-3** MUST: hold these in every mode, with no setting to switch one off: one Stop; a
   daily maximum; a pause after 3 failures in a row; a broken film is never posted; never the
   same video twice; a sensitive topic never without the owner's yes; every number has a
@@ -749,7 +749,9 @@ allows. Built step by step in #395. So far the settings, the log and the brakes 
   back is named. Only the owner ends it: videos go on where they were, and a post whose hour
   has passed asks. A video failed when a step of it did after its own new tries; an AI limit,
   sleep, no internet and the owner's No are no failures. A finished video, or the owner
-  starting the channel again, sets the count back.
+  starting the channel again, sets the count back; a pause stays until the owner ends it. The
+  pause stops what the Autopilot starts. The daily topic search (FR-TP-2) goes on: it is a
+  setting of the channel, also of one run by hand, and makes no video.
 - **FR-AP-4** MUST: write down each decision with its reason in plain words: what it did or
   left out, for which channel, video, topic or hour. The log only grows, and goes with its
   channel.

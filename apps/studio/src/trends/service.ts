@@ -112,7 +112,9 @@ export class TrendService {
       notInSample(c);
       if (c.archivedAt)
         throw new ConflictError("the channel is archived: restore it first");
-      // The Studio's own searches rest under a Stop; the owner's never do.
+      // The daily search rests under a Stop; the owner's own never does. A pause
+      // of the Autopilot does not hold it: it is a setting of the channel, also
+      // of one run by hand, and starts no video (ADR-M25).
       if (actor !== "owner") {
         const stops = await readStops(tx, channelId);
         if (stops.all || stops.channel)

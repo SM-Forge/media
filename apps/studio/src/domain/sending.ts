@@ -93,17 +93,19 @@ export function nextMove(p: SendingPost, rules: Rules, now: number): Move {
     return waits(p, now) ? none : call("look");
 
   // An hour that passed during a Stop is never made up for by itself.
-  const late =
-    now > lateAfter(p.plannedAt, rules.lateHours) ||
-    (!rules.stopped && !rules.paused && p.plannedAt <= (rules.wentOnAt ?? 0));
+  const missed =
+    !rules.stopped && !rules.paused && p.plannedAt <= (rules.wentOnAt ?? 0);
+  const late = now > lateAfter(p.plannedAt, rules.lateHours);
   if (
-    late &&
+    (missed || (late && p.remote !== "scheduled")) &&
     p.alive &&
     !p.posted &&
-    SENDS.includes(p.state) &&
-    p.remote !== "scheduled"
-  )
+    SENDS.includes(p.state)
+  ) {
+    // The Stop did not get it back, and its hour there has come: it may be out.
+    if (mayBeOut(p, now)) return waits(p, now) ? none : call("look");
     return { type: "ask" };
+  }
   if (!wanted(p, rules)) return back(p, now);
   if (waits(p, now)) return none;
 

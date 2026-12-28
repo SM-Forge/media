@@ -4,8 +4,10 @@ import { AutopilotService } from "../src/autopilot/service.js";
 import {
   autopilotDecision,
   channelPosting,
+  post,
   settings,
 } from "../src/db/schema.js";
+import { PostingService } from "../src/posting/service.js";
 import {
   AT,
   HOUR,
@@ -109,6 +111,84 @@ describe.each(["everything", "the channel"] as const)("a Stop of %s", (of) => {
       .orderBy(autopilotDecision.id);
     expect(lines.map((l) => l.kind)).toEqual(["stopped", "posts_left"]);
     await press(pilot, false);
+  });
+});
+
+test.each([
+  ["moved to an hour that passes during the Stop", -15, 5],
+  ["left at its hour, which YouTube does not keep", 0, 5],
+])(
+  "YouTube does not give it back; %s: the owner is asked",
+  async (_, moved, after) => {
+    const { s, pilot } = await begin();
+    await run(s, -35, -30);
+    const early = w.platforms.parts.youtube_shorts.early!;
+    const back = vi.spyOn(early, "takeBack").mockRejectedValue(new Error("no"));
+    const look = vi
+      .spyOn(w.platforms.parts.youtube_shorts, "look")
+      .mockImplementation((__, { ref }) =>
+        Promise.resolve({ state: "scheduled", ref: ref! }),
+      );
+    const publish = vi.spyOn(w.platforms.parts.youtube_shorts, "publish");
+    try {
+      await pilot.stop(true);
+      if (moved)
+        await w.db
+          .update(post)
+          .set({ plannedAt: new Date(AT + moved * MINUTE) })
+          .where(eq(post.platform, "youtube_shorts"));
+      await run(s, -29, moved + after);
+      expect((await w.row("youtube_shorts"))!.remote).toBe("scheduled");
+      await pilot.stop(false);
+      await run(s, moved + after, moved + after + 3);
+      expect(publish).not.toHaveBeenCalled();
+      expect(await w.row("youtube_shorts")).toMatchObject({
+        state: "ask",
+        problem: "late",
+        postedAt: null,
+      });
+    } finally {
+      for (const spy of [back, look, publish]) spy.mockRestore();
+    }
+  },
+);
+
+describe("a film that waits for a worker", () => {
+  /** The Stop is in the database, and the Studio was cut off before it followed. */
+  const cutOff = () => new AutopilotService(w.db);
+  test.each(["everything", "the channel", "all posting"])(
+    "is not handed out under a Stop of %s that nobody has followed yet",
+    async (of) => {
+      const { s } = await begin();
+      vi.setSystemTime(AT - 35 * MINUTE);
+      await s.sending.run();
+      expect((await w.row("youtube_shorts"))!.sealedUpload).not.toBeNull();
+      const press = (stopped: boolean) =>
+        of === "everything"
+          ? cutOff().stop(stopped)
+          : of === "the channel"
+            ? cutOff().stopChannel(w.channelId, stopped)
+            : new PostingService(w.db).stop(stopped);
+      await press(true);
+      expect(await s.sending.upload()).toBeUndefined();
+      await press(false);
+      const claim = (await s.sending.upload())!;
+      expect(claim).toBeDefined();
+      // One that has it already is told to stop at its next word.
+      const says = () => s.sending.uploadNews(claim.id, { state: "sending" });
+      expect(await says()).toBe(true);
+      await press(true);
+      expect(await says()).toBe(false);
+      await press(false);
+    },
+  );
+
+  test("nor one of a post the owner has stopped", async () => {
+    const { s } = await begin();
+    vi.setSystemTime(AT - 35 * MINUTE);
+    await s.sending.run();
+    await w.db.update(post).set({ state: "stopped" });
+    expect(await s.sending.upload()).toBeUndefined();
   });
 });
 

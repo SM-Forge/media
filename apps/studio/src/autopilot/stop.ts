@@ -1,6 +1,5 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import type { Db } from "../db/client.js";
 import { channelPosting, settings, video } from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
 
@@ -71,14 +70,18 @@ export async function lockIfHeld(tx: Tx, videoId: string): Promise<boolean> {
   return row?.held ?? false;
 }
 
+/** When the owner asked for it: the beginning of this transaction, however long it waits for a lock. A Stop pressed since is later. */
+export const ASKED_NOW = sql`now()`;
+
 /**
  * The owner starts something of this video by hand, so a Stop from before no
- * longer holds it. Only for what the owner does: whatever the Studio does by
- * itself (a repair, an answer to a check) must never call it.
+ * longer holds it. In the transaction that starts it: on its own it could undo
+ * a Stop pressed in between. Only for what the owner does: whatever the Studio
+ * does by itself (a repair, an answer to a check) must never call it.
  */
-export async function byHand(db: Db | Tx, videoId: string): Promise<void> {
-  await db
+export async function byHand(tx: Tx, videoId: string): Promise<void> {
+  await tx
     .update(video)
-    .set({ byHandAt: THIS_MOMENT })
+    .set({ byHandAt: ASKED_NOW })
     .where(eq(video.id, videoId));
 }

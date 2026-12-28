@@ -83,6 +83,7 @@ import {
   RejectedError,
 } from "../errors.js";
 import { videoFinished } from "../autopilot/outcomes.js";
+import { byHand } from "../autopilot/stop.js";
 import { planFinished } from "../posting/planning.js";
 import type { Advanced, JobService, Standstill } from "../jobs/service.js";
 import { notInSample } from "../samples/guard.js";
@@ -120,6 +121,13 @@ type After = { videoId: string } & Partial<Advanced>;
 /** What the repair pass did for a video, or why it could not. */
 export type Repair = ({ videoId: string } & Advanced) | Standstill;
 
+/**
+ * Who has something made. Only the owner's own request takes a video out of a
+ * Stop from before (`byHand`, ADR-M25), in the transaction that starts it;
+ * whatever the Studio repairs by itself leaves it held. A yes is no start.
+ */
+export type By = "owner" | "studio";
+
 export const NOTHING: Advanced = { started: [], done: false };
 
 /**
@@ -152,7 +160,11 @@ export class PipelineService {
   }
 
   /** Applies a gate action to the latest version of a step; returns its video's id. */
-  async gate(stepId: string, action: GateAction): Promise<string> {
+  async gate(
+    stepId: string,
+    action: GateAction,
+    by: By = "studio",
+  ): Promise<string> {
     const after = await this.db.transaction(async (tx): Promise<After> => {
       const row = await this.current(
         tx,
@@ -235,6 +247,7 @@ export class PipelineService {
           );
           await record("step_regenerated", row.version + 1);
           await this.jobs.startStep(tx, id);
+          if (by === "owner") await byHand(tx, row.videoId);
           return done;
         }
         case "reject":
@@ -271,7 +284,11 @@ export class PipelineService {
    * Each makes a new version. A choice, and going on without one, need no job:
    * they are approved at once. Only a choice can be of an older version.
    */
-  async thumbnail(stepId: string, action: ThumbnailAction): Promise<string> {
+  async thumbnail(
+    stepId: string,
+    action: ThumbnailAction,
+    by: By = "studio",
+  ): Promise<string> {
     const after = await this.db.transaction(async (tx): Promise<After> => {
       const { row, newest } = await this.known(tx, stepId, coverOnly);
       if (row.kind !== "thumbnail")
@@ -288,7 +305,7 @@ export class PipelineService {
           // They are there already: only the choice is new.
           if (!input) return this.choose(tx, row, newest, action.option);
           apply(row, { type: "regenerate" });
-          return this.makeOther(tx, row, null, input);
+          return this.makeOther(tx, row, null, input, by);
         }
         case "others": {
           apply(row, { type: "regenerate" });
@@ -298,7 +315,7 @@ export class PipelineService {
             variantsOf === null
               ? undefined
               : agentIdeas(optionsOf(row))![variantsOf];
-          return this.makeOther(tx, row, comment, {
+          const input: ThumbnailInput = {
             ...(fresh as ThumbnailInput),
             ...(of && { task: { type: "variants", of } }),
             comment: revisionComment({
@@ -306,7 +323,8 @@ export class PipelineService {
               open: [],
               previous: agentAnswer(row.kind, row.output),
             }),
-          });
+          };
+          return this.makeOther(tx, row, comment, input, by);
         }
       }
     });
@@ -319,7 +337,11 @@ export class PipelineService {
    * online does not change. A new version each time, which stands where the one before stood:
    * at its gate, or approved. A video that is done stays done.
    */
-  async texts(stepId: string, action: PackTextsAction): Promise<string> {
+  async texts(
+    stepId: string,
+    action: PackTextsAction,
+    by: By = "studio",
+  ): Promise<string> {
     return this.db.transaction(async (tx) => {
       const { row, newest } = await this.known(tx, stepId, textsOnly);
       if (row.kind !== "publish_pack")
@@ -389,6 +411,7 @@ export class PipelineService {
       );
       await ownerDid(tx, next, "step_regenerated");
       await this.jobs.startStep(tx, id);
+      if (by === "owner") await byHand(tx, videoId);
       return videoId;
     });
   }
@@ -448,6 +471,7 @@ export class PipelineService {
     row: StepRow,
     comment: string | null,
     input: ThumbnailInput,
+    by: By,
   ): Promise<After> {
     const id = await newVersion(tx, row, comment, input);
     await ownerDid(
@@ -456,6 +480,7 @@ export class PipelineService {
       "step_regenerated",
     );
     await this.jobs.startStep(tx, id);
+    if (by === "owner") await byHand(tx, row.videoId);
     return { videoId: row.videoId };
   }
 
@@ -463,11 +488,12 @@ export class PipelineService {
    * TRD §6: the owner retries a failed step; it runs again as a new version,
    * with the settings as they are now and what the owner asked for before.
    */
-  async retry(stepId: string): Promise<string> {
+  async retry(stepId: string, by: By = "studio"): Promise<string> {
     const after = await this.db.transaction(async (tx) => {
       const row = await this.current(tx, stepId, coverOnly);
       apply(row, { type: "retry" });
       await this.startAgain(tx, row);
+      if (by === "owner") await byHand(tx, row.videoId);
       await ownerDid(tx, { ...row, version: row.version + 1 }, "step_retried");
       return row;
     });

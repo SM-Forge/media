@@ -268,7 +268,6 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     pipeline,
     videos,
     sending: deps.sending,
-    db: deps.db,
   });
   registerTrendRoutes(app, { trends: deps.trends, videos });
   registerStyleRoutes(app, { styles: deps.styles });

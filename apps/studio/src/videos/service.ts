@@ -146,17 +146,19 @@ export class VideoService {
 
   /**
    * A video the Autopilot starts now, with the permission of `startByItself`
-   * and in its transaction. A topic is taken with it: one that has a video
+   * and in its transaction. One permission is good for one video. A topic is taken with it: one that has a video
    * already is refused, and then nothing has started.
    */
   async makeByItself(
-    { tx, channelId }: MayStart<"video">,
+    may: MayStart<"video">,
     input: Pick<VideoCreate, "title" | "topic"> & {
       topicId?: string | undefined;
       /** Which steps wait for the owner; without one, as the channel says. */
       modes?: VideoRow["modes"];
     },
   ): Promise<Video> {
+    may.use();
+    const { tx, channelId } = may;
     const { topicId, modes = {} } = input;
     if (topicId) {
       const taken = await tx
