@@ -5,11 +5,12 @@ import {
   sayDecision,
 } from "@media/schema";
 import { recordEvent } from "../activity/events.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
   autopilotChannel,
+  autopilotDecision,
   channel,
   channelPosting,
   account,
@@ -65,6 +66,37 @@ export interface PickTopic {
   topicId: string | null;
   /** The topic there that this one replaces, for an hour that does not ask. */
   instead?: string;
+  /** They were told that they see the video before it goes out. */
+  seeFirst?: true | undefined;
+}
+/** As many as the list of the owner's ideas takes. */
+const MOST_IDEAS = 50;
+
+/**
+ * "You see it before it goes out" was said about this topic for this hour.
+ * Another topic for the hour does not take it over; the same one has it again
+ * when the owner comes back to it.
+ */
+async function wasPromised(
+  tx: Tx,
+  channelId: string,
+  { hour, title, topicId }: Pick<PickTopic, "hour" | "title" | "topicId">,
+): Promise<boolean> {
+  const { details } = autopilotDecision;
+  const n = await tx.$count(
+    autopilotDecision,
+    and(
+      eq(autopilotDecision.channelId, channelId),
+      eq(autopilotDecision.kind, "topic_chosen"),
+      eq(autopilotDecision.hour, new Date(hour)),
+      topicId
+        ? eq(autopilotDecision.topicId, topicId)
+        : isNull(autopilotDecision.topicId),
+      sql`lower(${details}->>'title') = lower(${title})`,
+      sql`${details}->>'seeFirst' = 'true'`,
+    ),
+  );
+  return n > 0;
 }
 
 async function hold(tx: Tx, id: string) {
@@ -160,14 +192,20 @@ export class Planner {
       const slot = slots.find((s) => s.hour === hour);
       const its = (t: Omit<PickTopic, "hour">) =>
         t.title === pick.title && t.topicId === pick.topicId;
-      const open =
-        slot?.ask ||
-        (pick.instead !== undefined && slot?.topic?.title === pick.instead);
+      const replaces = pick.instead !== undefined;
+      if (replaces && slot?.topic?.title !== pick.instead)
+        throw new ConflictError("This hour has changed since.");
+      const open = slot?.ask || replaces;
       const offered = open && slot?.options.some(its);
       // Left out by a rule the owner can overrule for once, not by one about videos there are.
-      const overruled = slot?.choice?.leftOut.some(
+      const overruled = slot?.choice?.leftOut.find(
         (t) => its(t) && ["points", "sensitive"].includes(t.leftOut),
       );
+      const seeFirst =
+        pick.seeFirst ||
+        overruled?.sensitive ||
+        slot?.options.find(its)?.needsYes ||
+        (await wasPromised(tx, id, pick));
       if (!on || !(offered || overruled))
         throw new ConflictError("This choice is no longer available.");
       await logDecision(tx, {
@@ -175,11 +213,38 @@ export class Planner {
         hour: new Date(hour),
         topicId: pick.topicId ?? undefined,
         kind: "topic_chosen",
-        details: { title: pick.title },
+        details: { title: pick.title, ...(seeFirst && { seeFirst: true }) },
       });
+      await this.madeThere(tx, { id, now, budget }, pick);
     });
     await this.run();
     return { chosen: true };
+  }
+
+  /** What the owner chose is really made for this hour, else they are told why not and nothing is kept. */
+  private async madeThere(
+    tx: Tx,
+    at: { id: string; now: number; budget: Budget },
+    { hour, title, topicId }: Omit<PickTopic, "seeFirst" | "instead">,
+  ) {
+    const { slots } = await planWeek(tx, at);
+    const slot = slots.find((s) => s.hour === Date.parse(hour));
+    if (!slot || slot.late)
+      throw new ConflictError("This hour is not free any more.");
+    const its = (t: { title: string; topicId: string | null }) =>
+      t.title === title && t.topicId === topicId;
+    if (slot.topic && its(slot.topic) && !slot.ask) {
+      if (!slot.dead) return;
+      throw new ConflictError(
+        `This hour stays empty. ${sayDecision({ kind: "hour_empty", details: { why: slot.reason } }, String).why}`,
+      );
+    }
+    const out = slot.choice?.leftOut.find(its);
+    throw new ConflictError(
+      out
+        ? sayDecision(leftOutDecision(out, 0), String).why
+        : "This topic does not fit this hour.",
+    );
   }
 
   /** The owner's own topic for an hour: the first of their ideas, and chosen for it. */
@@ -190,11 +255,15 @@ export class Planner {
       const now = this.clock();
       const at = Date.parse(hour);
       const before = await lockAutopilot(tx, id);
-      const { ideas } = autopilotSettings(before);
+      const others = autopilotSettings(before).ideas.filter(
+        (i) => i.toLowerCase() !== title.toLowerCase(),
+      );
+      if (others.length >= MOST_IDEAS)
+        throw new ConflictError(
+          `Your list has ${MOST_IDEAS} ideas, and it takes no more. Take one out in the settings of the channel first.`,
+        );
       const after = changeAutopilot(before, {
-        settings: {
-          ideas: [title, ...ideas.filter((i) => i !== title)].slice(0, 50),
-        },
+        settings: { ideas: [title, ...others] },
       });
       await tx
         .update(autopilotChannel)
@@ -203,18 +272,18 @@ export class Planner {
       await logDecision(tx, {
         ...{ channelId: id, hour: new Date(at) },
         kind: "topic_chosen",
-        details: { title },
+        details: {
+          title,
+          ...((await wasPromised(tx, id, { hour, title, topicId: null })) && {
+            seeFirst: true,
+          }),
+        },
       });
-      const { slots } = await planWeek(tx, { id, now, budget });
-      const slot = slots.find((s) => s.hour === at);
-      if (!on || !slot || slot.late)
-        throw new ConflictError("This hour is not free any more.");
-      if (slot.topic?.title === title && !slot.ask) return;
-      const out = slot.choice?.leftOut.find((t) => t.title === title);
-      throw new ConflictError(
-        out
-          ? sayDecision(leftOutDecision(out, 0), String).why
-          : "This topic does not fit this hour.",
+      if (!on) throw new ConflictError("This hour is not free any more.");
+      await this.madeThere(
+        tx,
+        { id, now, budget },
+        { hour, title, topicId: null },
       );
     });
     await this.run();

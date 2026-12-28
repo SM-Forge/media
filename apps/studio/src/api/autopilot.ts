@@ -14,7 +14,7 @@ import {
   OneYesChange,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
-import { autopilotDay } from "../autopilot/day.js";
+import { DayView } from "../autopilot/day-view.js";
 import { storedBudget } from "../ai-limits/service.js";
 import { noteSeen } from "../notify/autopilot-messages.js";
 import { previewWeek } from "../autopilot/week.js";
@@ -104,13 +104,16 @@ export function registerAutopilotRoutes(
       ),
   );
   // The daily view (FR-AP-8): it only reads what is stored about the AIs.
-  app.get("/api/autopilot/day", async () => {
+  let view: DayView | undefined;
+  const daily = () =>
+    (view ??= new DayView(db(), (now) => storedBudget(db(), now)));
+  app.get("/api/autopilot/day", () => daily().page());
+  app.get("/api/autopilot/count", () => daily().count());
+  app.put("/api/autopilot/notes/seen", async (request) => {
+    const { key } = parse(NoteSeen, request.body, "invalid note");
     const now = Date.now();
-    return autopilotDay(db(), { now, budget: await storedBudget(db(), now) });
+    return noteSeen(db(), key, { now, budget: await storedBudget(db(), now) });
   });
-  app.put("/api/autopilot/notes/seen", (request) =>
-    noteSeen(db(), parse(NoteSeen, request.body, "invalid note").key),
-  );
   const stopped = (body: unknown) =>
     parse(AutopilotStop, body, "invalid change of the Stop").stopped;
   app.put("/api/autopilot/stop", (request) =>

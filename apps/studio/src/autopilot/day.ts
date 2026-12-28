@@ -21,12 +21,14 @@ import {
   inArray,
   isNotNull,
   isNull,
+  max,
   or,
   sql,
 } from "drizzle-orm";
 import type { Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
+  account,
   autopilotChannel,
   autopilotDecision,
   autopilotStart,
@@ -57,13 +59,34 @@ const SOON = 2 * DAY;
 /** What happened to a film is news for this long, once nobody has to answer. */
 const NEWS = 2 * DAY;
 const HOUR = 3_600_000;
-const EVER = Infinity;
-/** The same matter over again so soon is the same: a reading of the AIs can come and go. */
-export const AGAIN: Record<AutopilotNoteKind, number> = {
-  ...{ paused: EVER, film: EVER, sources: EVER, no_topic: EVER },
-  ...{ sensitive: EVER, asleep: EVER },
-  ...{ limits: 5 * HOUR, week_share: 3 * DAY, account: DAY },
-};
+/** An absence is news for this long. */
+const AWAY_NEWS = DAY;
+/** Two readings can name the same reset some minutes apart. */
+const ABOUT_THEN = 15 * 60_000;
+/** An account that was good for so long, and is not again: that is news. */
+const GOOD_AGAIN = DAY;
+
+/**
+ * Whether what was told or seen before is still the same matter. Mostly its key
+ * says so: it names the hour, the video, or the sign-in that ended. The AIs'
+ * limits have one key: there it is the window that was used up, until its reset.
+ */
+export function sameMatter(
+  before: { at: Date; doneAt: Date | null },
+  kind: AutopilotNoteKind,
+  until: number | undefined,
+  now: number,
+): boolean {
+  if (until !== undefined) {
+    const reset = before.at.getTime();
+    return now < reset || until <= reset + ABOUT_THEN;
+  }
+  return (
+    kind !== "account" ||
+    before.doneAt === null ||
+    now - before.doneAt.getTime() < GOOD_AGAIN
+  );
+}
 /** For what is about all channels. */
 export const NOBODY = "00000000-0000-0000-0000-000000000000";
 
@@ -107,6 +130,8 @@ export interface AutopilotNow {
   channels: Channel[];
   /** Everything is stopped: nothing new is said about it. */
   stopped: boolean;
+  /** By key: when the window of the AIs that is used up begins anew. */
+  resets: ReadonlyMap<string, number>;
 }
 
 /** `key`: by kind and by what it is about, so that one matter is told and dismissed once. */
@@ -129,12 +154,23 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
   if (facts.stopped || facts.paused) return { asks, notes };
   // One question at a time: the hours after it depend on the answer.
   const ask = slots.find((s) => s.ask && !s.late && !s.dead);
-  if (ask)
+  if (ask) {
+    const chosen = facts.chosen.get(ask.hour);
+    const out = ask.choice!.leftOut.find(
+      (t) => t.title === chosen?.title && t.topicId === chosen.topicId,
+    );
     asks.push({
       ...{ channelId: id, hour: iso(ask.hour), until: iso(ask.hour - WORK) },
       options: ask.options.map(offered),
-      sensitive: settings.topic !== "me",
+      sensitive: settings.topic !== "me" && !!ask.options[0]!.needsYes,
+      ...(chosen && {
+        gone: {
+          title: chosen.title,
+          why: out ? refusedTopic(out, settings.floor).why : null,
+        },
+      }),
     });
+  }
   const none = slots.find((s) => s.reason === "no_topic");
   if (none && none.hour - now < SOON) {
     const day = dayWord(none.hour, zone, now);
@@ -150,7 +186,7 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
       note("no_topic", `${id}/${none.hour}`, {
         ...{ channelId: id, hour: iso(none.hour) },
         title: `Nothing good enough for ${day}`,
-        text: `${name}: ${what} So nothing is made. If the next search brings nothing better, ${when(new Date(none.hour), zone)} stays empty. You can give it a topic.`,
+        text: `${name}: ${what} So nothing is made. If the next search brings nothing better, the hour on ${when(new Date(none.hour), zone)} stays empty. You can give it a topic.`,
         topics: found
           .sort((a, b) => b.points! - a.points!)
           .slice(0, 5)
@@ -186,6 +222,7 @@ function aboutLimits(
   budget: Budget,
   zone: string,
   now: number,
+  resets: Map<string, number>,
 ): AutopilotNote[] {
   const all = channels.flatMap((c) =>
     c.facts.stopped || c.facts.paused
@@ -202,6 +239,11 @@ function aboutLimits(
     const paused = kind === "limits" ? budget.pausedUntil : null;
     const until = Math.max(paused ?? 0, ...hit.map((s) => s.until));
     if (hit.length === 0 && !(paused && paused > now)) continue;
+    // Without a reset (the share is less than one video) it holds until the owner changes it.
+    resets.set(
+      `${NOBODY}/${kind}`,
+      until > now ? until : now + (kind === "limits" ? 5 * HOUR : 7 * DAY),
+    );
     const back = until > now ? soon(new Date(until), zone, now) : null;
     const lost = hit
       .filter((s) => s.dead)
@@ -559,7 +601,16 @@ export async function autopilotNow(
       };
     }),
   };
+  const resets = new Map<string, number>();
   if (channels.length > 0) {
+    // Which sign-in ended: a new one that ends is another matter.
+    const signedIn = await db
+      .select({
+        channelId: account.channelId,
+        at: max(account.connectedAt),
+      })
+      .from(account)
+      .groupBy(account.channelId);
     const { notes, steps } = await aboutVideos(db, channels, now);
     day.notes.push(...notes);
     day.steps.push(...steps);
@@ -570,21 +621,30 @@ export async function autopilotNow(
       const { connected, settings, stopped } = c.facts;
       if (!connected && !settings.byHand && !stopped)
         day.notes.push(
-          note("account", c.id, {
-            ...{ channelId: c.id, bad: true },
-            title: `${c.name} has no account to post to`,
-            text: "No platform is connected, or its sign-in has ended. What is finished keeps. New videos are not made, so they don’t use your AI limits for nothing. Sign in again, or say that you post by hand.",
-          }),
+          note(
+            "account",
+            `${c.id}/${+(signedIn.find((a) => a.channelId === c.id)?.at ?? 0)}`,
+            {
+              ...{ channelId: c.id, bad: true },
+              title: `${c.name} has no account to post to`,
+              text: "No platform is connected, or its sign-in has ended. What is finished keeps. New videos are not made, so they don’t use your AI limits for nothing. Sign in again, or say that you post by hand.",
+            },
+          ),
         );
     }
     day.notes.push(
-      ...aboutLimits(channels, { ...budget, weekShare }, cap.zone, now),
+      ...aboutLimits(channels, { ...budget, weekShare }, cap.zone, now, resets),
     );
     day.coming.push(...(await comingHours(db, channels, now)));
     day.asks.sort((a, b) => a.hour.localeCompare(b.hour));
   }
   const [run] = await db.select().from(postingRun);
-  if (channels.length > 0 && run?.awayFrom && run.awayTo) {
+  if (
+    channels.length > 0 &&
+    run?.awayFrom &&
+    run.awayTo &&
+    now - +run.awayTo < AWAY_NEWS
+  ) {
     const [from, to] = [run.awayFrom, run.awayTo].map((t) => when(t, cap.zone));
     day.notes.push(
       note("asleep", `${NOBODY}/${+run.awayFrom}`, {
@@ -594,7 +654,7 @@ export async function autopilotNow(
     );
   }
   day.notes.sort((a, b) => Number(b.bad) - Number(a.bad));
-  return { day, channels, stopped: !!s?.at };
+  return { day, channels, stopped: !!s?.at, resets };
 }
 
 /** For the page: without what the owner has seen already. */
@@ -602,11 +662,11 @@ export async function autopilotDay(
   db: Db,
   at: { now: number; budget: Budget },
 ): Promise<AutopilotDay> {
-  const { day } = await autopilotNow(db, at);
+  const { day, resets } = await autopilotNow(db, at);
   const seen = await db
     .select({
       about: postMessage.about,
-      at: postMessage.createdAt,
+      at: postMessage.at,
       doneAt: postMessage.doneAt,
     })
     .from(postMessage)
@@ -618,7 +678,7 @@ export async function autopilotDay(
         !seen.some(
           (s) =>
             s.about === n.key &&
-            (!s.doneAt || at.now - s.at.getTime() < AGAIN[n.kind]),
+            sameMatter(s, n.kind, resets.get(n.key), at.now),
         ),
     ),
   };

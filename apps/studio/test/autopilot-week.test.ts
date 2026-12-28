@@ -4,11 +4,11 @@ import {
   WeekPreview,
   type AutopilotSettings,
 } from "@media/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { DAY } from "../src/autopilot/plan.js";
 import { previewWeek } from "../src/autopilot/week.js";
-import { autopilotChannel } from "../src/db/schema.js";
+import { autopilotChannel, autopilotMark } from "../src/db/schema.js";
 import { buildServer } from "../src/index.js";
 import { hours, plannerWorld } from "./helpers/planner-world.js";
 
@@ -173,14 +173,17 @@ test("another topic for an hour the Studio filled, and an hour left empty and fi
   });
   expect((await at()).topic).toBe(slot.topic);
   // Not without saying what it replaces, nor what is not there any more.
-  for (const wrong of [
-    pickOf(other),
-    { ...pickOf(other), instead: other.title },
-    { title: "Never seen", topicId: null, instead: slot.topic! },
-  ])
+  for (const [wrong, why] of [
+    [pickOf(other), "no longer available"],
+    [{ ...pickOf(other), instead: other.title }, "changed since"],
+    [
+      { title: "Never seen", topicId: null, instead: slot.topic! },
+      "no longer available",
+    ],
+  ] as const)
     await expect(
       planner().pick(id, { hour: slot.hour, ...wrong }),
-    ).rejects.toThrow("no longer available");
+    ).rejects.toThrow(why);
 
   await planner().leave(id, { hour: slot.hour, empty: true });
   const left = await week(id);
@@ -200,4 +203,96 @@ const pickOf = ({
 }) => ({
   title,
   topicId,
+});
+
+/** An AI found this one of the channel's ideas sensitive. */
+const deadly = (id: string, text: string) =>
+  db()
+    .update(autopilotMark)
+    .set({
+      mark: {
+        ...{ subject: text, area: "", sensitive: "death_disaster" as const },
+        ...{ asked: [], never: [], reason: "" },
+      },
+    })
+    .where(and(eq(autopilotMark.channelId, id), eq(autopilotMark.text, text)));
+const own = (title: string, instead?: string) => ({
+  ...{ title, topicId: null },
+  ...(instead !== undefined && { instead }),
+});
+
+test("another topic that would not be made is refused with the reason, and nothing is kept", async () => {
+  const id = await add("refused", "UTC", {
+    ideas: ["amber", "cactus", "dolphin"],
+    sensitive: "leave",
+  });
+  await world.connect(id);
+  await deadly(id, "dolphin");
+  const { hour, topic } = (await week(id)).hours[0]!;
+  expect(topic).toBe("amber");
+  const before = await everything();
+  const spent = world.budget();
+  spent.limits!["claude-cli"]!.week = { used: 100, reset: world.now + 6 * DAY };
+  spent.limits!["codex-cli"]!.week = { used: 100, reset: world.now + 6 * DAY };
+  await expect(
+    planner({ budget: async () => spent }).pick(id, {
+      ...{ hour, ...own("cactus", "amber") },
+    }),
+  ).rejects.toThrow("This hour stays empty.");
+  // One that was left out can be made for once, but not over a choice they did not see.
+  await expect(
+    planner().pick(id, { hour, ...own("dolphin", "cactus") }),
+  ).rejects.toThrow("changed since");
+  // A refused choice was rolled back; only the number of its line in the log is used up.
+  expect({ ...(await everything()), sequences: before.sequences }).toEqual(
+    before,
+  );
+
+  // How full the AIs are is not known: chosen, and no video begins yet.
+  await planner({
+    budget: async () => ({ ...world.budget(), limits: null }),
+  }).pick(id, { hour, ...own("dolphin", "amber") });
+  expect((await week(id)).hours[0]).toMatchObject({
+    ...{ topic: "dolphin", chosen: true, yes: true },
+  });
+});
+
+test("you see it before it goes out: said about a topic, kept for that topic", async () => {
+  const id = await add("promise", "UTC", {
+    ...{ ideas: ["amber", "cactus", "dolphin"], sensitive: "ask" },
+    ...{ before: "nothing", gentle: 0, byHand: false },
+  });
+  await world.connect(id);
+  await deadly(id, "dolphin");
+  const own1 = { before: "nothing", gentle: 0, byHand: false } as const;
+  const first = async () => (await week(id, own1)).hours[0]!;
+  const { hour } = await first();
+  // How full the AIs are is not known: no video begins meanwhile.
+  const waiting = planner({
+    budget: async () => ({ ...world.budget(), limits: null }),
+  });
+  expect(await first()).toMatchObject({ topic: "amber", yes: false });
+  const to = (title: string, instead: string, seeFirst?: true) =>
+    waiting.pick(id, { hour, ...own(title, instead), seeFirst });
+
+  await to("cactus", "amber", true);
+  const told = await first();
+  expect(told).toMatchObject({ topic: "cactus", yes: true });
+  expect(told.yesWhy).toBe("promised");
+  // What was chosen is one of the topics, once.
+  const titles = told.options.map((o) => o.title);
+  expect(new Set(titles).size).toBe(titles.length);
+
+  // Nothing was said about this one, and nothing speaks against it.
+  await to("amber", "cactus");
+  expect(await first()).toMatchObject({ topic: "amber", yes: false });
+  // This one needs a yes of its own.
+  await to("dolphin", "amber");
+  expect(await first()).toMatchObject({ yes: true, yesWhy: "sensitive" });
+  // Back to the one they were told about.
+  await to("cactus", "dolphin");
+  expect(await first()).toMatchObject({ yes: true, yesWhy: "promised" });
+  await to("amber", "cactus");
+  await waiting.give(id, { hour, title: "cactus" });
+  expect(await first()).toMatchObject({ topic: "cactus", yes: true });
 });

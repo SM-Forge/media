@@ -26,7 +26,7 @@ import {
 } from "./live.js";
 import { explain, JobFace } from "./making.js";
 import { ChangeStart } from "./make-tonight.js";
-import { useDay, WaitsForTopic } from "./autopilot-topics.js";
+import { useCount, WaitsForTopic } from "./autopilot-topics.js";
 import { MakingScene } from "./making-scenes.js";
 import { NightCard } from "./night-card.js";
 import { askedByCard, isNews, looked } from "./night.js";
@@ -763,7 +763,7 @@ export function InboxPage() {
     refetchInterval: REFRESH_MS,
   });
   const yes = useWaitingForYes();
-  const day = useDay();
+  const day = useCount();
   /** Whose card is on the page: it stays until the owner leaves the page. */
   const [cardOf, setCardOf] = useState<string | null>(null);
   const phone = usePhone();

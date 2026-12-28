@@ -5,6 +5,7 @@ import {
   type SensitiveKind,
   type StoredMark,
 } from "@media/schema";
+import { remember } from "./remember.js";
 import { saidIn } from "./topics-words.js";
 
 // Whether a topic is sensitive (#399): what the AI said about it, and then a
@@ -127,14 +128,14 @@ export interface Sensitivity {
 }
 
 /** The plain look at the words, without the AI. */
-export function sensitiveWord(text: string): Sensitivity | null {
+export const sensitiveWord = remember((text): Sensitivity | null => {
   const says = saidIn(text);
   for (const [kind, words] of WORDS) {
     const found = words.find(([w, beginning]) => says(w, beginning));
     if (found) return { kind, reason: `Its words include “${found[0]}”.` };
   }
   return null;
-}
+});
 
 /**
  * Whether a topic needs the owner's yes, and why; null only when the AI was

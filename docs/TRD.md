@@ -280,6 +280,7 @@ The owner's side of the same facts:
 | `GET /api/videos/:id/yes`, `POST /api/videos/:id/yes`             | All that one yes approves (FR-AP-5), `404` for a video the owner began; `{seen, at}` says yes to exactly that, `at` its hour, the next free one or `now`; `409` when it changed or cannot go                                            |
 | `POST /api/videos/:id/no`, `POST /api/videos/:id/change`          | The owner's No; `{what: "film"}` brings the film back to its gate and keeps the hour. Both answer like `GET …/yes`                                                                                                                      |
 | `GET /api/autopilot/day`                                          | The daily view (FR-AP-8): the topics asked about, the steps that wait, what stopped it, the next 7 days and the AI limits as last read. It writes nothing and asks no AI                                                                |
+| `GET /api/autopilot/count`                                        | For the menu and the Inbox, on every page: the topics asked about, how many steps and notes, how many videos have an hour, and whether everything or the posting is stopped. One query while nothing changes                            |
 | `PUT /api/autopilot/notes/seen`                                   | `{key}`: the owner has seen one of its notes                                                                                                                                                                                            |
 | `PUT /api/channels/:id/autopilot/hour`                            | `{hour, empty}`: leaves a posting hour empty, or opens it again                                                                                                                                                                         |
 | `POST /api/channels/:id/autopilot/{pick,topic,refuse}`            | The owner's topic for an hour: one that was offered, their own, or never this one. `409` when it changed since                                                                                                                          |
@@ -761,7 +762,10 @@ Every scene exports:
   taken, the ideas and what the week needs of the AIs) without saving or starting work. POST `/pick`
   takes `hour`, `title` and `topicId` (null for an own idea) and runs the planner. An hour
   that does not ask takes a topic only with `instead`, the title it replaces: an old button
-  in Telegram never changes a choice.
+  in Telegram never changes a choice. `instead` skips no other check: a topic that
+  would not be made is refused with the reason, and nothing is kept. "You see it before it
+  goes out" (`seeFirst`) belongs to one topic for one hour: another topic there does not
+  take it over, and the same one has it again when the owner comes back to it.
 - **Pages (V14-8, FR-AP-1, FR-AP-6, [ADR-M30](adr/0030-autopilot-replaces-global-auto.md)).**
   `web/autopilot-channel.tsx` holds one draft for `/autopilot/:id` and `/autopilot/:id/week`;
   the week is asked for that draft, and Save sends the mode and all settings.
@@ -791,7 +795,10 @@ Every scene exports:
 - **The daily view (V14-9, FR-AP-8, [ADR-M29](adr/0029-the-daily-view.md)).** `autopilot/day.ts`
   works out from the plan and the stored readings what the page shows. `notify/autopilot-messages.ts`
   compares the same with `post_message` every 5 minutes and after an answer, writes a row before
-  it sends, and sends nothing in the quiet hours. `web/autopilot-stop.tsx` is the one Stop
+  it sends, and sends nothing in the quiet hours; an advisory lock lets one process do it at a
+  time. `autopilot/day-view.ts` reads the view once for all windows: one query makes a print of
+  what it is made from, and only another print, or a minute on the page (5 for the count in the
+  menu), reads it anew. With 5 channels of 365 videos the count is 1 query and the whole 49. `web/autopilot-stop.tsx` is the one Stop
   behind every button.
 - **One yes (V14-6, FR-AP-5, [ADR-M27](adr/0027-one-yes.md)).** `planByItself`
   (`autopilot/one-yes.ts`) gives a finished video of the Autopilot its hour. `standingsOf`

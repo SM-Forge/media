@@ -198,7 +198,10 @@ export class PostingService {
     await this.db.transaction(async (tx) => {
       await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
       const [now] = await tx
-        .select({ stoppedAt: settings.stoppedAt })
+        .select({
+          stoppedAt: settings.stoppedAt,
+          postingStopped: settings.postingStopped,
+        })
         .from(settings)
         .for("update");
       // The Stop for everything stops posting too (ADR-M25): only its own end
@@ -210,6 +213,10 @@ export class PostingService {
       await tx.update(settings).set({
         postingStopped,
         ...(now!.stoppedAt && { postingStoppedAlone: true }),
+        // An hour that passed meanwhile is asked about, as after the Stop for
+        // everything; one that comes at this very moment did not pass in it.
+        ...(now!.postingStopped &&
+          !postingStopped && { wentOnAt: new Date(Date.now() - 1) }),
       });
     });
     await this.sending?.settle({});

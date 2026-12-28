@@ -7,25 +7,25 @@ import {
   type WeekPreview,
 } from "@media/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import { AiLimitService } from "../ai-limits/service.js";
+import { storedBudget } from "../ai-limits/service.js";
 import type { Db } from "../db/client.js";
 import { autopilotStart, post, video } from "../db/schema.js";
 import { lastWord } from "./owner-hours.js";
-import { WORK, type ChannelFacts, type Slot } from "./plan.js";
+import { PROMISED, WORK, type ChannelFacts, type Slot } from "./plan.js";
 import type { Sensitivity } from "./topics-sensitive.js";
 import { planWeek, type Draft } from "./plan-facts.js";
 
 /** As many ideas as anybody reads. */
 const MAX_IDEAS = 30;
 
-/** A private reader never registers demand with the worker's AiLimitService. */
+/** With what is stored of the AI limits, as the daily view: no worker is asked for a reading. */
 export async function previewWeek(
   db: Db,
   id: string,
   draft: Draft = {},
   now = Date.now(),
 ): Promise<WeekPreview> {
-  const budget = await new AiLimitService(db, false).budget(now);
+  const budget = await storedBudget(db, now);
   const { facts, slots, cap } = await planWeek(db, { id, draft, now, budget });
   const videos = slots.filter((s) => s.topic && !s.dead).length;
   const ai = facts.order.map((agent) => ({
@@ -94,7 +94,10 @@ const isChosen = ({ chosen }: ChannelFacts, { hour, topic }: Slot) => {
 };
 /** What the owner chose can have fewer points than the best three. */
 const withTopic = ({ topic, options }: Slot) =>
-  topic && !options.includes(topic) ? [topic, ...options] : options;
+  topic &&
+  !options.some((o) => o.title === topic.title && o.topicId === topic.topicId)
+    ? [topic, ...options]
+    : options;
 
 /** Whatever holds the whole channel now, this hour would get no video. */
 function emptyWhy({ topic, full, late, dead }: Slot) {
@@ -111,7 +114,8 @@ function yesWhy(
   if (!yes) return null;
   if (!c.connected && c.settings.byHand) return "by_hand";
   if (c.settings.before === "yes") return "always";
-  if (topic?.needsYes) return "sensitive";
+  if (topic?.needsYes)
+    return topic.needsYes === PROMISED ? "promised" : "sensitive";
   if (c.yeses < c.settings.gentle) return "first";
   return c.connected ? "short" : "by_hand";
 }

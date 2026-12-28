@@ -268,6 +268,32 @@ const answers = (label: string) =>
     (b) => b.textContent === label,
   );
 
+test("what is saved here shows at once in the menu, whatever page is open", async () => {
+  await connect();
+  await api.changeAutopilot(id, {
+    on: true,
+    settings: { ideas: ["Why wings bend"], topic: "me" },
+  });
+  await settingsPage();
+  const shown = () =>
+    Number(
+      document.querySelector('nav .count[aria-label$="to look at"]')
+        ?.textContent ?? 0,
+    );
+  const things = async () => {
+    const { asks, notes, steps } = await api.autopilotCount();
+    return asks.length + notes + steps;
+  };
+  const before = await things();
+  await until(() => expect(shown()).toBe(before));
+  await until(() => expect(button("Switch it off")).toBeTruthy());
+  await click(button("Switch it off"));
+  // Without waiting for the next look, 30 seconds later.
+  await until(() => expect(shown()).toBeLessThan(before));
+  expect(shown()).toBe(await things());
+  expect(location()).toBe(`/autopilot/${id}`);
+});
+
 test("another topic and an empty hour: only for the plan that holds", async () => {
   await api.changeAutopilot(id, {
     settings: { ideas: ["Why wings bend", "Why seats recline"], byHand: true },

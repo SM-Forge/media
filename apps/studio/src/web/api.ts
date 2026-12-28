@@ -3,6 +3,7 @@ import {
   OneYes,
   type OneYesAnswer,
   AutopilotOverview,
+  AutopilotCount,
   AutopilotDay,
   type AutopilotChange,
   type AutopilotForAllChange,
@@ -275,6 +276,8 @@ export interface StudioApi {
   endPause(channelId: string): Promise<AutopilotOverview>;
   /** The daily view (FR-AP-8): what waits, what comes, what stopped it. */
   autopilotDay(): Promise<AutopilotDay>;
+  /** What the menu and the Inbox say of it, on every page. */
+  autopilotCount(): Promise<AutopilotCount>;
   /** What it did, and why (FR-AP-4). */
   autopilotLog(
     query: Partial<Pick<DecisionQuery, "channelId" | "show" | "before">>,
@@ -773,6 +776,7 @@ export function createApi(
         send("PUT", { paused: false }),
       ),
     autopilotDay: () => json("/api/autopilot/day", AutopilotDay),
+    autopilotCount: () => json("/api/autopilot/count", AutopilotCount),
     autopilotLog: (query) =>
       json(
         `/api/autopilot/log?${new URLSearchParams(

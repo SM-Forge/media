@@ -811,9 +811,12 @@ owner switches it on. It replaces the switch
   palette. A channel is switched off there at once, and on where its settings are.
   In "Ask me" the owner picks one of the three best topics for an hour, in the Studio or with a
   button in Telegram, names their own, or leaves the hour empty, until 3 hours before it. An
-  answer to something that changed does nothing and says so.
+  answer to something that changed does nothing and says so, and so does one that would not be
+  carried out. A question that was closed (a stop, a pause, an hour left empty) and is open
+  again is asked again. Who was told that they see a video before it goes out always does.
   Each guardrail that stops the Autopilot says what happened, what it means and what the owner
-  can do. The owner is told once about each matter, never between 22:00 and 07:00 (a setting of
+  can do. The owner is told once about each matter (the limits: once for each window that
+  is used up), never between 22:00 and 07:00 (a setting of
   the channel). An hour left empty as planned (its maximum of the week, a Stop, a pause, the
   owner) stands only in the log.
 

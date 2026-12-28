@@ -1,4 +1,5 @@
 import { foldText, wordsOf } from "@media/schema";
+import { remember } from "./remember.js";
 
 // Whether a text says a word or a phrase, in any script: whole words, so that
 // "art" is not in "start" (#399). Capitals and accents don't count.
@@ -14,6 +15,7 @@ const ARABIC_PREFIX = /^[وف]?(?:[بلك]?(?:ال)?|لل)$/u;
 const HEBREW = /\p{Script=Hebrew}/u;
 const HEBREW_PREFIX = /^ו?[הבלמשכ]?$/u;
 
+const phraseOf = remember((phrase) => wordsOf(phrase).join(" "));
 const lineOf = (text: string) => ` ${wordsOf(text).join(" ")} `;
 
 /** Whether two neighbours belong to one word. */
@@ -43,7 +45,7 @@ export type Said = (phrase: string, beginning?: boolean) => boolean;
 export function saidIn(text: string): Said {
   const line = lineOf(text);
   return (phrase, beginning = false) => {
-    const words = wordsOf(phrase).join(" ");
+    const words = phraseOf(phrase);
     // Nothing but signs, such as an emoji.
     if (!words) {
       const sign = foldText(phrase).trim();

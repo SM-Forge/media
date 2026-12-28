@@ -84,6 +84,7 @@ function goesOut(h: WeekHour, s: AutopilotSettings, clock: Clock): Line {
   const why = {
     always: "Goes out only after your yes",
     sensitive: "Goes out only after your yes: a sensitive topic always does",
+    promised: "Goes out only after your yes, as you were told",
     first: `Your yes: one of the first ${count(s.gentle, "video")} of this channel`,
     by_hand: "You post it by hand",
     short: "Your yes: there is no time left to tell you before",

@@ -19,6 +19,8 @@ export const TopicPick = z.strictObject({
    * hour that asks takes an answer, so a second press changes nothing.
    */
   instead: z.string().optional(),
+  /** The owner was told that they see the video before it goes out. */
+  seeFirst: z.literal(true).optional(),
 });
 export type TopicPick = z.infer<typeof TopicPick>;
 
@@ -35,6 +37,8 @@ export const WeekYes = z.enum([
   /** The setting: every one does. */
   "always",
   "sensitive",
+  /** The owner chose it, and was told that they see it first. */
+  "promised",
   /** One of the first of the channel. */
   "first",
   /** There is no account, so the owner posts it. */

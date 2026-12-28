@@ -29,7 +29,9 @@ export function useAutopilot() {
     /** The answer to every change is the whole. */
     saved: (now: AutopilotOverview) => {
       cache.setQueryData(KEY, now);
-      void cache.invalidateQueries({ queryKey: ["autopilot", "week"] });
+      // The menu's count, the daily view, the week, and what waits for a yes.
+      for (const key of ["autopilot", "one-yes", "posting"])
+        void cache.invalidateQueries({ queryKey: [key] });
     },
   };
 }

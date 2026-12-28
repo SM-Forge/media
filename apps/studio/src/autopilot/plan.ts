@@ -21,6 +21,10 @@ import {
 export const DAY = 86400000;
 const HOUR = 3600000;
 export const WORK = 3 * HOUR;
+export const PROMISED = {
+  kind: "unsure" as const,
+  reason: "You were told that you see it before it goes out.",
+};
 export type Empty = z.infer<typeof HourEmpty>;
 export interface ChannelFacts {
   id: string;
@@ -36,7 +40,11 @@ export interface ChannelFacts {
   whole: boolean;
   hours: number[];
   taken: Set<number>;
-  chosen: Map<number, { title: string; topicId: string | null }>;
+  /** `seeFirst`: they were told that they see the video before it goes out. */
+  chosen: Map<
+    number,
+    { title: string; topicId: string | null; seeFirst?: true | undefined }
+  >;
   /** Those of the last two weeks, and those for hours ahead. */
   starts: { at: number; hour: number | null; kept: boolean }[];
   /** When it last began a video, ever. */
@@ -191,9 +199,14 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     }
     const options = choice ? bestThree(choice) : [];
     const pick = c.chosen.get(hour);
-    const selected = choice?.ranked.find(
+    const its = choice?.ranked.find(
       (t) => t.title === pick?.title && t.topicId === pick.topicId,
     );
+    // A promise is kept, also when a second look finds the topic harmless.
+    const selected = its && {
+      ...its,
+      needsYes: its.needsYes ?? (pick?.seeFirst ? PROMISED : null),
+    };
     const topic = selected ?? options[0];
     const ask =
       !!topic && !selected && (s.topic === "me" || !!topic.needsYes || !!pick);

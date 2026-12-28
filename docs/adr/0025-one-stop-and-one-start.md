@@ -52,7 +52,7 @@ and stays afterwards. Both Stops, for all and for the channel, have to end.
 Set hours that passed start then, and wait in that same queue. A post whose hour passed before
 the end of the Stop (`went_on_at`) is asked about, also within the channel's late hours, and
 also if YouTube did not give it back: once it is seen that it is not online. The
-Stop of posting alone keeps its old rule. A search that was left out is not made up for.
+end of a Stop of posting alone, which an older Studio could leave, asks in the same way. A search that was left out is not made up for.
 
 **Failed** has one definition, `countsAsFailed` (`domain/autopilot.ts`): a step of a video the
 Autopilot began ended as failed after its own new tries. Not: an AI limit, the owner's cancel

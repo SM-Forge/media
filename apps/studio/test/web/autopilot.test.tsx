@@ -108,6 +108,11 @@ function stub(): StudioApi {
   return {
     ...real,
     autopilotDay: async () => structuredClone(day),
+    autopilotCount: async () => ({
+      ...{ asks: structuredClone(day.asks), steps: day.steps.length },
+      ...{ notes: day.notes.length, planned: 0 },
+      stopped: { all: !!overview.stop.at, posting: !!overview.stop.at },
+    }),
     autopilot: async () => now(),
     waitingForYes: async () => waiting,
     autopilotLog: async ({ show, before }) => {
@@ -247,6 +252,50 @@ test("a topic is picked, or the hour left empty and that taken back", async () =
   // The same question stands in the Inbox, and in its count.
   await render(stub(), "/inbox");
   await until(() => expect(text()).toContain("Waits for your topic (1)"));
+});
+
+test("the owner's topic is gone: another one is asked for, and nothing is called sensitive", async () => {
+  day.asks = [
+    {
+      ...{ channelId: nb, hour: soon, until: soon, sensitive: false },
+      options: [topic("A quiet walk", 80)],
+      gone: { title: "Old books", why: "There is a video about exactly this." },
+    },
+  ];
+  await open();
+  expect(text()).toContain("Pick another topic for");
+  expect(text()).toContain(
+    "Your topic “Old books” cannot be made any more. There is a video about exactly this.",
+  );
+  expect(text()).not.toContain("does not decide alone");
+});
+
+test("it explains itself while it is still read", async () => {
+  let arrives = () => {};
+  const later = new Promise<void>((r) => (arrives = r));
+  const api = stub();
+  await render(
+    { ...api, autopilotDay: () => later.then(api.autopilotDay) },
+    "/autopilot",
+  );
+  await until(() =>
+    expect(document.querySelector(".page-head p")?.textContent).toContain(
+      "what waits for you",
+    ),
+  );
+  arrives();
+  await until(() => expect(text()).toContain("AI limits"));
+});
+
+test("a page that is no Autopilot page asks for the short answer only", async () => {
+  let whole = 0;
+  const api = stub();
+  await render(
+    { ...api, autopilotDay: () => (whole++, api.autopilotDay()) },
+    "/inbox",
+  );
+  await until(() => expect(button("Stop everything")).toBeTruthy());
+  expect(whole).toBe(0);
 });
 
 test("a sensitive topic: yes, no, or another one", async () => {
@@ -541,6 +590,97 @@ describe("the one Stop", () => {
     await does("Go on");
     await answer("Go on");
     await until(async () => expect((await real.posting()).stopped).toBe(false));
+  });
+
+  const lost = async () => {
+    throw new Error("The Studio does not answer");
+  };
+  /** Pressed in the menu of any page. */
+  const pressed = async (api: StudioApi, label: string) => {
+    await render(api, "/voices");
+    await does(label);
+    await answer(label);
+  };
+
+  test("the answer got lost: it says what is true, not that nothing changed", async () => {
+    const cut = async (on: boolean) => {
+      await real.stopAutopilot(on);
+      return lost();
+    };
+    await pressed({ ...real, stopAutopilot: cut }, "Stop everything");
+    await until(() => expect(text()).toContain("Every video keeps its hour"));
+    expect(text()).not.toContain("Nothing was changed");
+    await cleanup();
+    await pressed({ ...real, stopAutopilot: cut }, "Go on");
+    await until(() => expect(text()).toContain("It goes on"));
+    expect(await stopped()).toBe(false);
+  });
+
+  test("it was not carried out: it says that it is not stopped", async () => {
+    await pressed({ ...real, stopAutopilot: lost }, "Stop everything");
+    await until(() => expect(text()).toContain("It is not stopped"));
+    expect(text()).toContain("Press it again");
+  });
+
+  test("nothing answers any more: it is not known, and how to look", async () => {
+    let gone = false;
+    const until_ =
+      <T,>(read: () => Promise<T>) =>
+      () =>
+        gone ? lost() : read();
+    await pressed(
+      {
+        ...real,
+        autopilot: until_(real.autopilot),
+        autopilotCount: until_(real.autopilotCount),
+        stopAutopilot: async () => {
+          gone = true;
+          return lost();
+        },
+      },
+      "Stop everything",
+    );
+    await until(() =>
+      expect(text()).toContain("It is not known if everything is stopped"),
+    );
+    expect(text()).toContain("open the Autopilot in a moment");
+  });
+
+  test("“Go on” that leaves the posting stopped says so", async () => {
+    await real.stopPosting(true);
+    await pressed({ ...real, stopPosting: lost }, "Go on");
+    await until(() => expect(text()).toContain("all posting is still stopped"));
+    await real.stopPosting(false);
+  });
+
+  test("it is there and works when the first look fails: menu, phone and search", async () => {
+    const blind = { ...real, autopilot: lost, autopilotCount: lost };
+    await render(blind, "/voices");
+    await until(() => expect(button("Stop everything")).toBeTruthy());
+    await press("k", { metaKey: true });
+    await type(dialog()!.querySelector("input")!, "stop every");
+    await press("Enter");
+    await until(() =>
+      expect(dialog()?.textContent).toContain("Stop everything?"),
+    );
+    await answer("Stop everything");
+    await until(async () => expect(await stopped()).toBe(true));
+    await cleanup();
+    await real.stopAutopilot(false);
+    phone();
+    await render(blind, "/voices");
+    await until(() =>
+      expect(document.querySelector(".phone-top .stop-icon")).toBeTruthy(),
+    );
+  });
+
+  test("the question says what the switch of a channel does not hold", async () => {
+    await render(real, "/voices");
+    await does("Stop everything");
+    expect(dialog()!.textContent).toMatch(
+      /what is being made and\s+what you planned yourself go on/,
+    );
+    await answer("Keep going");
   });
 
   test("the search has it", async () => {

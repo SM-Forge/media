@@ -228,7 +228,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
     for (const d of of(decisions, id)) {
       if (d.kind === "topic_chosen")
         chosen.set(+d.hour!, {
-          title: (d.details as { title: string }).title,
+          ...(d.details as { title: string; seeFirst?: true }),
           topicId: d.topicId,
         });
       else if (d.kind === "hour_opened") decided.delete(+d.hour!);

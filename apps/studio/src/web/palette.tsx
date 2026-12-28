@@ -81,17 +81,13 @@ export function CommandPalette({
       text: "New channel",
       run: () => navigate({ to: "/channels/new" }),
     },
-    ...(stop.ready
-      ? [
-          {
-            group: "Actions",
-            icon: stop.stopped ? ("play" as const) : ("stop" as const),
-            text: stop.stopped ? "Go on" : "Stop everything",
-            detail: "Autopilot and posting, on every channel",
-            run: () => stop.ask(!stop.stopped),
-          },
-        ]
-      : []),
+    {
+      group: "Actions",
+      icon: stop.stopped ? "play" : "stop",
+      text: stop.stopped ? "Go on" : "Stop everything",
+      detail: "Autopilot and posting, on every channel",
+      run: () => stop.ask(!stop.stopped),
+    },
     {
       group: "Actions",
       icon: other === "light" ? "sun" : "moon",

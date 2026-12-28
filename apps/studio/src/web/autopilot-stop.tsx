@@ -1,9 +1,10 @@
-import type { AutopilotOverview } from "@media/schema";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApi } from "./api.js";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { useApi, type StudioApi } from "./api.js";
 import { count, useAutopilot } from "./autopilot-parts.js";
+import { useCount } from "./autopilot-topics.js";
 import { Icon, type IconName } from "./icons.js";
-import { useUi } from "./ui.js";
+import { useUi, type Message } from "./ui.js";
 import "./autopilot.css";
 
 // The one Stop (PRD FR-AP-3, FR-AP-8), the same behind every button that has it.
@@ -11,11 +12,11 @@ import "./autopilot.css";
 const Points = ({
   items,
 }: {
-  items: readonly (readonly [IconName, string])[];
+  items: readonly (readonly [IconName, ReactNode])[];
 }) => (
   <ul className="stop-points">
     {items.map(([icon, text]) => (
-      <li key={text}>
+      <li key={icon}>
         <Icon name={icon} size={14} />
         <span>{text}</span>
       </li>
@@ -23,56 +24,104 @@ const Points = ({
   </ul>
 );
 
+/** What is true after the owner pressed it; undefined: the Studio does not say. */
+interface After {
+  stopped: boolean;
+  /** Only the posting is still stopped. */
+  postingOnly: boolean;
+  /** Videos a platform has and could not give back yet. */
+  left: number;
+}
+async function after(api: StudioApi): Promise<After> {
+  const [{ stop }, { stopped }] = await Promise.all([
+    api.autopilot(),
+    api.autopilotCount(),
+  ]);
+  return {
+    stopped: stop.at !== null || stopped.posting,
+    postingOnly: stop.at === null && stopped.posting,
+    left: new Set(stop.left.map((l) => l.videoId)).size,
+  };
+}
+
+/** Only what is known: an answer can get lost after the Studio did it. */
+function say(stop: boolean, its: After | undefined, error?: Error): Message {
+  if (!its)
+    return {
+      kind: "error",
+      text: stop
+        ? "It is not known if everything is stopped"
+        : "It is not known if it goes on",
+      detail:
+        "The Studio gave no answer. Press it again, or open the Autopilot in a moment: it says at the top if everything is stopped.",
+    };
+  if (stop && its.stopped && !its.postingOnly)
+    return {
+      text: "Everything is stopped",
+      detail: its.left
+        ? `${count(its.left, "video")} could not be taken back yet`
+        : "Every video keeps its hour",
+    };
+  if (!stop && !its.stopped)
+    return {
+      text: "It goes on",
+      detail: "Each channel with the mode it had",
+    };
+  return {
+    kind: "error",
+    text: stop
+      ? its.postingOnly
+        ? "Only the posting is stopped"
+        : "It is not stopped"
+      : its.postingOnly
+        ? "Videos are made again, but all posting is still stopped"
+        : "It is still stopped",
+    detail: [error?.message, "Press it again."].filter(Boolean).join(" "),
+  };
+}
+
+/** The number comes when it is known: the question does not wait for it. */
+function NothingGoesOut() {
+  const n = useCount().data?.planned ?? 0;
+  return (
+    <>
+      Nothing goes out, also not what you planned yourself.
+      {n > 0 &&
+        ` ${count(n, "video")} ${n === 1 ? "waits and keeps its" : "wait and keep their"} hour.`}
+    </>
+  );
+}
+
 export function useStop() {
   const api = useApi();
   const cache = useQueryClient();
   const { toast, confirm } = useUi();
   const { overview } = useAutopilot();
-  const posting = useQuery({
-    queryKey: ["posting"],
-    queryFn: api.posting,
-    refetchInterval: 60_000,
-  });
-  const everything = overview.data ? overview.data.stop.at !== null : undefined;
+  const { data: counted } = useCount();
+  /** Not known, for example while the Studio does not answer: then it can be stopped all the same. */
+  const everything =
+    counted?.stopped.all ??
+    (overview.data ? overview.data.stop.at !== null : undefined);
   /** An older version of the Studio could stop the posting alone. */
-  const stopped = everything || (posting.data?.stopped ?? false);
+  const stopped = everything || (counted?.stopped.posting ?? false);
   const change = useMutation({
-    mutationFn: async (stop: boolean): Promise<AutopilotOverview> => {
-      if (stop) return api.stopAutopilot(true);
-      const now = await api.stopAutopilot(false);
-      if ((await api.posting()).stopped) await api.stopPosting(false);
-      return now;
+    mutationFn: async (stop: boolean): Promise<Message> => {
+      let failed: Error | undefined;
+      try {
+        await api.stopAutopilot(stop);
+        if (!stop && (await api.autopilotCount()).stopped.posting)
+          await api.stopPosting(false);
+      } catch (error) {
+        failed = error as Error;
+      }
+      // Asked again, whatever the answer was: only what is true now is said.
+      return say(stop, await after(api).catch(() => undefined), failed);
     },
-    onSuccess: ({ stop: { left } }, stop) => {
-      const n = new Set(left.map((l) => l.videoId)).size;
-      toast(
-        stop
-          ? {
-              text: "Everything is stopped",
-              detail: n
-                ? `${count(n, "video")} could not be taken back yet`
-                : "Every video keeps its hour",
-            }
-          : {
-              text: "It goes on",
-              detail: "Each channel with the mode it had",
-            },
-      );
-    },
-    onError: (error) =>
-      toast({
-        kind: "error",
-        text: "Nothing was changed",
-        detail: error.message,
-      }),
+    onSuccess: toast,
     // It changes what nearly every page says.
     onSettled: () => cache.invalidateQueries(),
   });
   const ask = async (stop: boolean) => {
-    const planned = (posting.data?.channels ?? []).reduce(
-      (sum, c) => sum + c.planned,
-      0,
-    );
     const yes = await confirm(
       stop
         ? {
@@ -90,15 +139,13 @@ export function useStop() {
                       "clapper",
                       "What is being made stops. Finished steps are kept.",
                     ],
-                    [
-                      "send",
-                      `Nothing goes out, also not what you planned yourself.${planned ? ` ${count(planned, "video")} ${planned === 1 ? "waits and keeps its" : "wait and keep their"} hour.` : ""}`,
-                    ],
+                    ["send", <NothingGoesOut key="posts" />],
                   ]}
                 />
                 <p>
-                  What is online stays online. To stop one channel only, use its
-                  switch.
+                  What is online stays online. The switch of a channel does
+                  less: nothing new begins there, but what is being made and
+                  what you planned yourself go on.
                 </p>
               </>
             ),
@@ -135,7 +182,6 @@ export function useStop() {
     stopped,
     /** Only the posting is, so topics and videos go on. */
     postingOnly: stopped && everything === false,
-    ready: overview.data !== undefined,
     pending: change.isPending,
     ask: (stop: boolean) => void ask(stop),
   };
@@ -143,8 +189,7 @@ export function useStop() {
 
 /** The button, wherever it stands. */
 export function StopButton({ className = "" }: { className?: string }) {
-  const { stopped, ready, pending, ask } = useStop();
-  if (!ready) return null;
+  const { stopped, pending, ask } = useStop();
   const label = stopped ? "Go on" : "Stop everything";
   return (
     <button
@@ -165,8 +210,7 @@ export function StopButton({ className = "" }: { className?: string }) {
 export function StopRow() {
   const { overview } = useAutopilot();
   const { stopped, postingOnly } = useStop();
-  if (!overview.data) return null;
-  const on = overview.data.channels.filter((c) => c.on).length;
+  const on = overview.data?.channels.filter((c) => c.on).length;
   return (
     <>
       <div className={`auto-row autopilot-row ${stopped ? "halt" : ""}`}>
@@ -178,9 +222,11 @@ export function StopRow() {
               ? "All posting is stopped"
               : stopped
                 ? "Everything is stopped"
-                : on
-                  ? `On for ${count(on, "channel")}`
-                  : "Off on every channel"}
+                : on === undefined
+                  ? "What it does is not known now"
+                  : on
+                    ? `On for ${count(on, "channel")}`
+                    : "Off on every channel"}
           </small>
         </div>
       </div>
@@ -191,8 +237,7 @@ export function StopRow() {
 
 /** On a phone, in the bar at the top of every page. */
 export function StopIcon() {
-  const { stopped, ready, pending, ask } = useStop();
-  if (!ready) return null;
+  const { stopped, pending, ask } = useStop();
   return (
     <button
       type="button"
