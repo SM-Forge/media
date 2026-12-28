@@ -270,6 +270,18 @@ test("the owner's topic is gone: another one is asked for, and nothing is called
   expect(text()).not.toContain("does not decide alone");
 });
 
+test("it explains itself while it is still read", async () => {
+  await render(
+    { ...stub(), autopilotDay: () => new Promise(() => {}) },
+    "/autopilot",
+  );
+  await until(() =>
+    expect(document.querySelector(".page-head p")?.textContent).toContain(
+      "what waits for you",
+    ),
+  );
+});
+
 test("a page that is no Autopilot page asks for the short answer only", async () => {
   let whole = 0;
   const api = stub();

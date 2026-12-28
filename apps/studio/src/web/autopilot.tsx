@@ -846,7 +846,9 @@ export function AutopilotPage() {
   if (!overview.data || !day.data || !channels.data)
     return (
       <section>
-        <PageHead title="Autopilot" />
+        <PageHead title="Autopilot">
+          What it does, what waits for you, and what comes in the next days.
+        </PageHead>
         <QueryState
           pending={!error}
           error={error}
