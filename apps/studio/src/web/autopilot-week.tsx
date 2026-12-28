@@ -13,6 +13,7 @@ import {
   Cost,
   gatesOf,
   HeldNote,
+  Moved,
   SaveBar,
   useDraft,
 } from "./autopilot-channel.js";
@@ -210,15 +211,16 @@ function Plan({ week }: { week: WeekPreview }) {
     own,
     overview,
     dirty,
+    week: planned,
     draft: { settings: s },
   } = useDraft();
   const [ideas, setIdeas] = useState(false);
   const [other, setOther] = useState<WeekHour>();
-  const [give, setGive] = useState<string>();
+  const [give, setGive] = useState<{ hour: string; instead: string | null }>();
   const now = useNow(30_000);
   const { answer, pending } = useAnswer();
   /** The owner's answers are about the plan that holds, not about a draft. */
-  const live = own.on && !dirty;
+  const live = own.on && !dirty && planned.ready;
   const clock = clockOf(week.timeZone);
   const stays: Partial<Record<z.infer<typeof HourEmpty>, string>> = {
     too_late: "too little time is left to make a video",
@@ -308,7 +310,7 @@ function Plan({ week }: { week: WeekPreview }) {
                           type="button"
                           className="btn sm"
                           aria-label={`Give it a topic: ${clock.moment(at)}`}
-                          onClick={() => setGive(at)}
+                          onClick={() => setGive({ hour: at, instead: null })}
                         >
                           Give it a topic
                         </button>
@@ -358,7 +360,7 @@ function Plan({ week }: { week: WeekPreview }) {
                             aria-label={`Leave it empty: ${clock.moment(at)}`}
                             disabled={pending}
                             onClick={() =>
-                              answer(leaveEmpty(channel.id, at, now))
+                              answer(leaveEmpty(channel.id, at, now, h.topic))
                             }
                           >
                             Leave it empty
@@ -376,7 +378,7 @@ function Plan({ week }: { week: WeekPreview }) {
       <p className="card-note hint">
         In the time of {week.timeZone.replaceAll("_", " ")}. What {channel.name}{" "}
         finds until then can change a topic.
-        {!live &&
+        {!(own.on && !dirty) &&
           ` Another topic for one hour, or an hour left empty: that you can say here once ${own.on ? "your changes are saved" : "it is on"}.`}
       </p>
       {other && (
@@ -395,7 +397,7 @@ function Plan({ week }: { week: WeekPreview }) {
           hour={other.hour}
           note={`For ${clock.moment(other.hour)}. ${Date.parse(other.makeAt) <= now ? "It is made at once." : `It is made from ${clock.moment(other.makeAt)} on.`}`}
           onOwn={() => {
-            setGive(other.hour);
+            setGive({ hour: other.hour, instead: other.topic });
             setOther(undefined);
           }}
           onClose={() => setOther(undefined)}
@@ -404,7 +406,7 @@ function Plan({ week }: { week: WeekPreview }) {
       {give && (
         <GiveSheet
           channelId={channel.id}
-          hour={give}
+          {...give}
           onClose={() => setGive(undefined)}
         />
       )}
@@ -415,7 +417,7 @@ function Plan({ week }: { week: WeekPreview }) {
   );
 }
 
-/** Kept first, so that the way back finds the settings as they are here. */
+/** Nothing is saved: a draft waits here for the way back. */
 function Hours() {
   const { leaveTo, pending } = useDraft();
   return (
@@ -431,7 +433,7 @@ function Hours() {
 }
 
 function NoAccount({ onClose }: { onClose: () => void }) {
-  const { channel, leaveTo, save, pending } = useDraft();
+  const { channel, dirty, leaveTo, edit, pending } = useDraft();
   return (
     <Sheet
       title="Where should the videos go?"
@@ -444,7 +446,7 @@ function NoAccount({ onClose }: { onClose: () => void }) {
             disabled={pending}
             onClick={() => {
               onClose();
-              save({ on: true, byHand: true });
+              edit({ byHand: true });
             }}
           >
             I post by hand
@@ -468,8 +470,10 @@ function NoAccount({ onClose }: { onClose: () => void }) {
         nothing, so that it does not use your AI limits for nothing.
       </p>
       <p>
-        Connect one first; your settings here are kept. Or say that you post by
-        hand: then it makes the videos, and you post them. That switches it on.
+        Connect one first.
+        {dirty && " Your changes wait here until you are back, not saved yet."}
+        Or say that you post by hand: then it makes the videos, and you post
+        them. You see the week with that, and then you switch it on.
       </p>
     </Sheet>
   );
@@ -488,6 +492,7 @@ export function AutopilotWeekPage() {
     error,
     wrong,
     dirty,
+    moved,
     week,
   } = useDraft();
   const [asking, setAsking] = useState(false);
@@ -573,12 +578,18 @@ export function AutopilotWeekPage() {
               </p>
             )}
             {!own.on && <Problems error={error} />}
+            {!own.on && <Moved />}
+            {!own.on && data && <Problems error={week.error} />}
+            {!own.on && week.old && (
+              <p className="muted">Looking at the week with these settings…</p>
+            )}
             <div className="ap-buttons">
               {!own.on && (
                 <button
                   type="button"
                   className="btn primary"
-                  disabled={pending || wrong}
+                  // Only the week they see, of exactly these settings.
+                  disabled={pending || wrong || !!moved || !week.ready}
                   onClick={() =>
                     nowhere ? setAsking(true) : save({ on: true })
                   }

@@ -2,6 +2,7 @@ import {
   autopilotSettings,
   changeAutopilot,
   changedFromMode,
+  seenAs,
   settingsThatDiffer,
   type AutopilotChange,
   type AutopilotForAllChange,
@@ -20,6 +21,7 @@ import {
   video,
 } from "../db/schema.js";
 import { dayIn } from "../domain/index.js";
+import { ConflictError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
 import { editable } from "../posting/connections.js";
 import { lockHours } from "../posting/planning.js";
@@ -232,13 +234,20 @@ export class AutopilotService {
 
   async change(
     channelId: string,
-    change: AutopilotChange,
+    { from, ...change }: AutopilotChange,
   ): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
       await holdWaiting(tx, channelId);
       await settleHours(tx, channelId);
       const before = await lockAutopilot(tx, channelId);
+      if (
+        from &&
+        !seenAs(from, { ...before, settings: autopilotSettings(before) })
+      )
+        throw new ConflictError(
+          "The Autopilot of this channel was changed since. Nothing was saved.",
+        );
       const after = changeAutopilot(before, change);
       await tx
         .update(autopilotChannel)
@@ -258,9 +267,10 @@ export class AutopilotService {
     return this.overview();
   }
 
-  async changeForAll(
-    change: AutopilotForAllChange,
-  ): Promise<AutopilotOverview> {
+  async changeForAll({
+    from,
+    ...change
+  }: AutopilotForAllChange): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       // Global limits currently affect starts only. Keep the same boundary
       // for all settings, acquiring channel locks in a stable order.
@@ -272,6 +282,9 @@ export class AutopilotService {
         await holdWaiting(tx, id);
       }
       const before = await lockAutopilotForAll(tx);
+      const keys = Object.keys(change) as (keyof typeof change)[];
+      if (from && keys.some((k) => from[k] !== before[k]))
+        throw new ConflictError("This limit was changed since.");
       const after = { ...before, ...change };
       if (
         after.dailyMax === before.dailyMax &&

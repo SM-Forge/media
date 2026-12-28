@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, Id, Mode, StepKind } from "../common.js";
+import { AgentId, FreeText, Id, Mode, StepKind } from "../common.js";
 import { PostingHours } from "../posting.js";
 import { HourEmpty } from "./decisions/plan.js";
 import { TopicLeftOut } from "./decisions/topics.js";
@@ -12,13 +12,13 @@ export const WeekDraft = z.strictObject({
 export type WeekDraft = z.infer<typeof WeekDraft>;
 export const TopicPick = z.strictObject({
   hour: z.iso.datetime(),
-  title: z.string().min(1).max(300),
+  title: FreeText.min(1).max(300),
   topicId: z.uuid().nullable(),
   /**
    * The topic the owner saw there and wants another for. Without it only an
    * hour that asks takes an answer, so a second press changes nothing.
    */
-  instead: z.string().optional(),
+  instead: FreeText.optional(),
   /** The owner was told that they see the video before it goes out. */
   seeFirst: z.literal(true).optional(),
 });

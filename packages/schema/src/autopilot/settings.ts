@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FreeText } from "../common.js";
 import {
   AUTOPILOT_PRESET_KEYS,
   AUTOPILOT_PRESETS,
@@ -27,7 +28,7 @@ export const AUTOPILOT_RANGES = {
 /** Short texts, trimmed, each once whatever its capitals. */
 const texts = (max: number, length: number) =>
   z
-    .array(z.string().trim().min(1).max(length))
+    .array(FreeText.trim().min(1).max(length))
     .max(max)
     .transform((all) => {
       const seen = new Map<string, string>();
@@ -131,19 +132,38 @@ export const settingsThatDiffer = (
 const pick = (from: AutopilotChanges, keys: AutopilotSettingKey[]) =>
   Object.fromEntries(keys.map((k) => [k, from[k]])) as AutopilotChanges;
 
+/** What the owner had before their eyes: whether it is on, its mode and all settings. */
+export const AutopilotSeen = z.strictObject({
+  on: z.boolean(),
+  mode: AutopilotMode,
+  settings: AutopilotSettings,
+});
+export type AutopilotSeen = z.infer<typeof AutopilotSeen>;
+export const seenAs = (
+  { on, mode, settings }: AutopilotSeen,
+  now: AutopilotSeen,
+): boolean =>
+  on === now.on &&
+  mode === now.mode &&
+  settingsThatDiffer(settings, now.settings).length === 0;
+
 /**
  * `PUT /api/channels/:id/autopilot`. A mode puts everything it presets back to
  * its own values, also when it is the mode already: that is the way back. The
- * other settings stay. `settings` counts after that.
+ * other settings stay. `settings` counts after that. With `from`, the state it was
+ * made from, it is refused (409) once another one is stored.
  */
 export const AutopilotChange = z
   .strictObject({
     on: z.boolean(),
     mode: AutopilotMode,
     settings: AutopilotSettings.partial(),
+    from: AutopilotSeen,
   })
   .partial()
-  .refine((c) => Object.keys(c).length > 0, { message: "nothing to change" });
+  .refine((c) => Object.keys(c).some((k) => k !== "from"), {
+    message: "nothing to change",
+  });
 export type AutopilotChange = z.infer<typeof AutopilotChange>;
 
 export function changeAutopilot(
@@ -203,9 +223,10 @@ export const DEFAULT_AUTOPILOT_FOR_ALL: Readonly<AutopilotForAll> = {
   weekShare: 70,
 };
 
-/** `PUT /api/autopilot`. */
-export const AutopilotForAllChange = AutopilotForAll.partial().refine(
-  (c) => Object.keys(c).length > 0,
-  { message: "nothing to change" },
-);
+/** `PUT /api/autopilot`. With `from`, refused (409) when what it changes is another since. */
+export const AutopilotForAllChange = AutopilotForAll.partial()
+  .extend({ from: AutopilotForAll.optional() })
+  .refine((c) => Object.keys(c).some((k) => k !== "from"), {
+    message: "nothing to change",
+  });
 export type AutopilotForAllChange = z.infer<typeof AutopilotForAllChange>;

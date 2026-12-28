@@ -240,7 +240,7 @@ test("the week says what it would do, and switching on is one button", async () 
   expect(dialog()!.textContent).toContain("From your own list");
   await click(inDialog("Close"));
 
-  await click(button(`Switch it on for Planes ${n}`));
+  await switchOn();
   await until(async () =>
     expect(await stored()).toMatchObject({
       on: true,
@@ -331,14 +331,16 @@ test("another topic and an empty hour: only for the plan that holds", async () =
   expect(answers("Pick the topic")).toEqual([]);
 });
 
-test("without an account, switching on explains it: post by hand", async () => {
+test("without an account, switching on explains it: post by hand, and the week with that first", async () => {
   await settingsPage();
   await week();
   await until(() => expect(text()).toContain("No account is connected"));
-  await click(button(`Switch it on for Planes ${n}`));
+  await switchOn();
   expect(dialog()!.textContent).toContain("Where should the videos go?");
-  expect((await stored()).on).toBe(false);
   await click(inDialog("I post by hand"));
+  // Said, not switched on: the week was another one until now.
+  expect((await stored()).on).toBe(false);
+  await switchOn();
   await until(async () =>
     expect(await stored()).toMatchObject({
       on: true,
@@ -347,14 +349,159 @@ test("without an account, switching on explains it: post by hand", async () => {
   );
 });
 
-test("without an account, switching on explains it: connect one, and the draft is kept", async () => {
+test("going to connect an account saves nothing, and the draft waits here", async () => {
+  await api.changeAutopilot(id, { on: true, mode: "ask" });
+  const before = await stored();
+  await settingsPage();
+  await click(mode("full"));
+  await week();
+  await until(() => expect(text()).toContain("No account is connected"));
+  await click(button("Connect an account"));
+  await until(() => expect(location()).toBe(`/channels/${id}?tab=accounts`));
+  expect(dialog()).toBeNull();
+  expect(await stored()).toEqual(before);
+  await cleanup();
+
+  await settingsPage();
+  expect(mode("full").checked).toBe(true);
+  expect(text()).toContain("Not saved yet.");
+  expect(await stored()).toEqual(before);
+  // Once: after Discard it is gone for good.
+  await click(button("Discard"));
+  await cleanup();
+  await settingsPage();
+  expect(mode("ask").checked).toBe(true);
+});
+
+test("every other way off the page asks, and saves nothing", async () => {
+  await settingsPage();
+  const before = await stored();
+  await click(mode("full"));
+  for (const label of [
+    "Change where it looks",
+    "Change the posting hours",
+    "Change which AI works first",
+    "Change it",
+    "Videos",
+  ]) {
+    await click(link(label) ?? named(label));
+    await until(() =>
+      expect(dialog()?.textContent).toContain("Leave without saving?"),
+    );
+    await click(inDialog("Cancel"));
+    expect(location()).toBe(`/autopilot/${id}`);
+  }
+  expect(await stored()).toEqual(before);
+});
+const named = (label: string) =>
+  document.querySelector<HTMLElement>(`a[aria-label="${label}"]`);
+const switchOn = async () => {
+  const its = () => button(`Switch it on for Planes ${n}`)!;
+  await until(() => expect(its().disabled).toBe(false));
+  await click(its());
+};
+
+test("a draft never replaces what another window saved since, unless the owner says so", async () => {
+  await connect();
+  await settingsPage();
+  await click(mode("full"));
+  // The other window; this one does not know it.
+  await api.changeAutopilot(id, { on: true, mode: "ask" });
+  await click(button("Save"));
+  await until(() =>
+    expect(text()).toContain("It was changed somewhere else since you began"),
+  );
+  expect(text()).toContain(
+    "Saved now: on, with “Ask me”. Yours is “Full auto”",
+  );
+  expect(await stored()).toMatchObject({ on: true, mode: "ask" });
+  expect(mode("full").checked).toBe(true);
+  expect(button("Save")).toBeUndefined();
+
+  await click(button("Keep my changes"));
+  expect(await stored()).toMatchObject({ mode: "ask" });
+  await click(button("Save"));
+  await until(async () => expect((await stored()).mode).toBe("full"));
+
+  await click(mode("ask"));
+  await api.changeAutopilot(id, { mode: "show" });
+  await click(button("Save"));
+  await until(() => expect(button("Take what is saved")).toBeTruthy());
+  await click(button("Take what is saved"));
+  expect(mode("show").checked).toBe(true);
+  expect(document.querySelector(".savebar")).toBeNull();
+});
+
+test("switching on is refused too when something else is stored since", async () => {
+  await connect();
+  await settingsPage();
+  await week();
+  await until(() =>
+    expect(button(`Switch it on for Planes ${n}`)!.disabled).toBe(false),
+  );
+  await api.changeAutopilot(id, { mode: "full" });
+  await switchOn();
+  await until(() => expect(text()).toContain("was changed since"));
+  expect(await stored()).toMatchObject({ on: false, mode: "full" });
+  // The page shows what is stored now, and its week, before it can be tried again.
+  await until(() => expect(text()).toContain(`Planes ${n}, “Full auto”.`));
+});
+
+test("switching it off beside a draft keeps the draft", async () => {
+  await connect();
+  await api.changeAutopilot(id, { on: true });
   await settingsPage();
   await click(mode("ask"));
-  await week();
-  await click(button(`Switch it on for Planes ${n}`));
-  await click(inDialog("Connect an account"));
-  await until(() => expect(location()).toBe(`/channels/${id}?tab=accounts`));
-  expect(await stored()).toMatchObject({ on: false, mode: "ask" });
+  await click(button("Switch it off"));
+  await until(async () => expect((await stored()).on).toBe(false));
+  await until(() => expect(text()).toContain("Switching it on saves it too."));
+  expect(button("Keep my changes")).toBeUndefined();
+  await click(button("Save"));
+  await until(async () =>
+    expect(await stored()).toMatchObject({ on: false, mode: "ask" }),
+  );
+});
+
+test("it can be switched on only with the week of exactly these settings", async () => {
+  await connect();
+  const open: (() => void)[] = [];
+  let broken = false;
+  const slow: StudioApi = {
+    ...api,
+    autopilotWeek: async (...its) => {
+      await new Promise<void>((go) => open.push(go));
+      if (broken) throw new Error("No week today");
+      return api.autopilotWeek(...its);
+    },
+  };
+  const its = () => button(`Switch it on for Planes ${n}`)!;
+  const answer = async () => {
+    await until(() => expect(open.length).toBeGreaterThan(0));
+    for (const go of open.splice(0)) go();
+  };
+  await render(slow, `/autopilot/${id}/week`);
+  await until(() => expect(text()).toContain("Looking at the week"));
+  expect(its().disabled).toBe(true);
+  await answer();
+  await until(() => expect(its().disabled).toBe(false));
+
+  // Other settings: the week on the page is not theirs yet.
+  await click(link("Back to the settings"));
+  await click(mode("full"));
+  await click(link("See the week"));
+  expect(its().disabled).toBe(true);
+  broken = true;
+  await answer();
+  // Tried again before it is given up.
+  for (let i = 0; i < 4 && !text().includes("No week today"); i++) {
+    await until(() =>
+      expect(open.length > 0 || text().includes("No week today")).toBe(true),
+    );
+    for (const go of open.splice(0)) go();
+  }
+  await until(() => expect(text()).toContain("No week today"));
+  expect(its().disabled).toBe(true);
+  expect((await stored()).on).toBe(false);
 });
 
 test("no switch lets a sensitive topic out without the owner's yes", async () => {
@@ -389,4 +536,27 @@ test("the limits for all channels, with a way back", async () => {
   await until(() => expect(button("Undo")).toBeTruthy());
   await click(button("Undo"));
   await until(async () => expect((await api.autopilot()).forAll).toEqual(was));
+});
+
+test("the way back of one limit leaves the other as another window set it", async () => {
+  await render(api, "/autopilot/guardrails");
+  await until(() => expect(button("More: videos a day")).toBeTruthy());
+  const was = (await api.autopilot()).forAll;
+  await click(button("Less: share of the week"));
+  await until(() => expect(button("Undo")).toBeTruthy());
+  await api.changeAutopilotForAll({ dailyMax: was.dailyMax + 1 });
+  await click(button("Undo"));
+  await until(async () =>
+    expect((await api.autopilot()).forAll).toEqual({
+      ...was,
+      dailyMax: was.dailyMax + 1,
+    }),
+  );
+  // This page still shows the old number: one step from it is not what was meant.
+  await api.changeAutopilotForAll({ weekShare: 50 });
+  await click(button("Less: share of the week"));
+  await until(() => expect(text()).toContain("The limit did not change"));
+  expect((await api.autopilot()).forAll.weekShare).toBe(50);
+  await until(() => expect(text()).toContain("50 %"));
+  await api.changeAutopilotForAll(was);
 });

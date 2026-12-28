@@ -3,6 +3,8 @@ import {
   autopilotSettings,
   changeAutopilot,
   sayDecision,
+  type HourLeft,
+  type TopicGiven,
 } from "@media/schema";
 import { recordEvent } from "../activity/events.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -99,6 +101,20 @@ async function wasPromised(
   return n > 0;
 }
 
+/** The owner answered about this topic (null: none) at that hour; another one there is not touched. */
+async function stillThere(
+  tx: Tx,
+  at: { id: string; now: number; budget: Budget },
+  hour: string,
+  instead: string | null | undefined,
+) {
+  if (instead === undefined) return;
+  const { slots } = await planWeek(tx, at);
+  const slot = slots.find((s) => s.hour === Date.parse(hour));
+  if ((slot?.topic?.title ?? null) !== instead) throw changedSince();
+}
+const changedSince = () => new ConflictError("This hour has changed since.");
+
 async function hold(tx: Tx, id: string) {
   const [c] = await tx
     .select({ id: channel.id })
@@ -188,13 +204,12 @@ export class Planner {
       const on = await hold(tx, id);
       const now = this.clock();
       const hour = Date.parse(pick.hour);
-      const { slots } = await planWeek(tx, { id, now, budget });
+      const { facts, slots } = await planWeek(tx, { id, now, budget });
       const slot = slots.find((s) => s.hour === hour);
       const its = (t: Omit<PickTopic, "hour">) =>
         t.title === pick.title && t.topicId === pick.topicId;
       const replaces = pick.instead !== undefined;
-      if (replaces && slot?.topic?.title !== pick.instead)
-        throw new ConflictError("This hour has changed since.");
+      if (replaces && slot?.topic?.title !== pick.instead) throw changedSince();
       const open = slot?.ask || replaces;
       const offered = open && slot?.options.some(its);
       // Left out by a rule the owner can overrule for once, not by one about videos there are.
@@ -208,6 +223,9 @@ export class Planner {
         (await wasPromised(tx, id, pick));
       if (!on || !(offered || overruled))
         throw new ConflictError("This choice is no longer available.");
+      // Something else was chosen for it meanwhile, which this answer did not see.
+      if (!open && slot?.topic && !its(slot.topic) && facts.chosen.has(hour))
+        throw changedSince();
       await logDecision(tx, {
         channelId: id,
         hour: new Date(hour),
@@ -248,12 +266,13 @@ export class Planner {
   }
 
   /** The owner's own topic for an hour: the first of their ideas, and chosen for it. */
-  async give(id: string, { hour, title }: { hour: string; title: string }) {
+  async give(id: string, { hour, title, instead }: TopicGiven) {
     const budget = await this.budget(this.clock());
     await this.o.db.transaction(async (tx) => {
       const on = await hold(tx, id);
       const now = this.clock();
       const at = Date.parse(hour);
+      await stillThere(tx, { id, now, budget }, hour, instead);
       const before = await lockAutopilot(tx, id);
       const others = autopilotSettings(before).ideas.filter(
         (i) => i.toLowerCase() !== title.toLowerCase(),
@@ -291,7 +310,8 @@ export class Planner {
   }
 
   /** The owner leaves an hour empty, or takes that back. */
-  async leave(id: string, { hour, empty }: { hour: string; empty: boolean }) {
+  async leave(id: string, { hour, empty, instead }: HourLeft) {
+    const budget = await this.budget(this.clock());
     await this.o.db.transaction(async (tx) => {
       const on = await hold(tx, id);
       const now = this.clock();
@@ -301,7 +321,8 @@ export class Planner {
       if (empty && last === "left") return;
       const free = facts.hours.includes(+at) && !facts.taken.has(+at);
       if (!on || +at <= now || (empty ? !free : last !== "left"))
-        throw new ConflictError("This hour has changed since.");
+        throw changedSince();
+      if (empty) await stillThere(tx, { id, now, budget }, hour, instead);
       const about = { channelId: id, hour: at };
       if (empty)
         await logDecision(tx, {

@@ -211,6 +211,7 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
         title: "A sensitive topic was left out",
         text: `The best idea for ${name} was “${out.title}”. It is about ${SENSITIVE_LABELS[out.sensitive!.kind]}. Here the Studio leaves such topics out and takes the next one: “${next.topic!.title}”. Nothing is late.`,
         topics: [refusedTopic(out, settings.floor)],
+        instead: next.topic!.title,
       }),
     );
   return { asks, notes };

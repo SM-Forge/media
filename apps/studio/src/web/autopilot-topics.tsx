@@ -121,8 +121,10 @@ export const leaveEmpty = (
   channelId: string,
   hour: string,
   now: number,
+  /** The topic that is shown there; null: none is. */
+  instead: string | null,
 ): Answer => ({
-  run: (api) => api.leaveHour(channelId, { hour, empty: true }),
+  run: (api) => api.leaveHour(channelId, { hour, empty: true, instead }),
   said: `The hour ${dayAndTime(hour, now)} stays empty`,
   undo: openAgain(channelId, hour),
 });
@@ -226,10 +228,13 @@ export function TopicsSheet({
 export function GiveSheet({
   channelId,
   hour,
+  instead,
   onClose,
 }: {
   channelId: string;
   hour: string;
+  /** The topic that is shown there; null: none is. */
+  instead: string | null;
   onClose: () => void;
 }) {
   const now = useNow(30_000);
@@ -248,7 +253,7 @@ export function GiveSheet({
     }
     answer(
       {
-        run: (api) => api.giveTopic(channelId, { hour, title: topic }),
+        run: (api) => api.giveTopic(channelId, { hour, title: topic, instead }),
         said: `“${topic}” is made for ${day}`,
       },
       { onSuccess: onClose },
@@ -429,7 +434,9 @@ export function TopicAsk({
           type="button"
           className="btn sm"
           disabled={pending}
-          onClick={() => answer(leaveEmpty(channelId, hour, now))}
+          onClick={() =>
+            answer(leaveEmpty(channelId, hour, now, options[0]!.title))
+          }
         >
           None of these
         </button>

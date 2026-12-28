@@ -2,6 +2,7 @@ import {
   AUTOPILOT_RANGES,
   FAILURES_BEFORE_PAUSE,
   type AutopilotForAll,
+  type AutopilotForAllChange,
 } from "@media/schema";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -91,28 +92,40 @@ export function AutopilotGuardrailsPage() {
     queryFn: () => api.channels(),
   });
   const change = useMutation({
-    mutationFn: (set: Partial<AutopilotForAll>) =>
-      api.changeAutopilotForAll(set),
+    mutationFn: (set: AutopilotForAllChange) => api.changeAutopilotForAll(set),
     onSuccess: saved,
-    onError: (error) =>
+    onError: (error) => {
+      // Another window may have changed it: show what holds.
+      void overview.refetch();
       toast({
         kind: "error",
         text: "The limit did not change",
         detail: error.message,
-      }),
+      });
+    },
   });
   const forAll = overview.data?.forAll;
   /** Saved at once, for all channels: so there is a way back. */
   const set = (part: Partial<AutopilotForAll>, text: string) => {
-    const was = { ...forAll! };
-    change.mutate(part, {
-      onSuccess: () =>
-        toast({
-          text,
-          detail: "It counts from now on, for all channels",
-          action: { label: "Undo", run: () => change.mutate(was) },
-        }),
-    });
+    const from = forAll!;
+    // The way back is for this limit only, not for the other one.
+    const back = Object.fromEntries(
+      (Object.keys(part) as (keyof AutopilotForAll)[]).map((k) => [k, from[k]]),
+    );
+    change.mutate(
+      { ...part, from },
+      {
+        onSuccess: (now) =>
+          toast({
+            text,
+            detail: "It counts from now on, for all channels",
+            action: {
+              label: "Undo",
+              run: () => change.mutate({ ...back, from: now.forAll }),
+            },
+          }),
+      },
+    );
   };
   const on = new Set(
     overview.data?.channels.filter((c) => c.on).map((c) => c.channelId),

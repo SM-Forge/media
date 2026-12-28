@@ -296,3 +296,67 @@ test("you see it before it goes out: said about a topic, kept for that topic", a
   await waiting.give(id, { hour, title: "cactus" });
   expect(await first()).toMatchObject({ topic: "cactus", yes: true });
 });
+
+test("an answer about one topic does not touch another that is there since", async () => {
+  const id = await add("since", "UTC", {
+    ideas: ["amber", "cactus", "dolphin"],
+    sensitive: "leave",
+  });
+  await deadly(id, "dolphin");
+  const waiting = planner({
+    budget: async () => ({ ...world.budget(), limits: null }),
+  });
+  const first = async () => (await week(id)).hours[0]!;
+  const { hour, topic } = await first();
+  expect(topic).toBe("amber");
+  await waiting.pick(id, { hour, ...own("cactus", "amber") });
+  const lines = (await world.lines()).length;
+  for (const instead of ["amber", null])
+    await expect(
+      waiting.leave(id, { hour, empty: true, instead }),
+    ).rejects.toThrow("This hour has changed since.");
+  await expect(
+    waiting.give(id, { hour, title: "Why wax melts", instead: "amber" }),
+  ).rejects.toThrow("This hour has changed since.");
+  // From a note that did not know of the choice.
+  await expect(waiting.pick(id, { hour, ...own("dolphin") })).rejects.toThrow(
+    "This hour has changed since.",
+  );
+  expect((await world.lines()).length).toBe(lines);
+  expect((await first()).topic).toBe("cactus");
+
+  await waiting.leave(id, { hour, empty: true, instead: "cactus" });
+  expect((await week(id)).hours.map((h) => h.hour)).not.toContain(hour);
+});
+
+test("a character that cannot be stored is refused with 422, by the preview and by every save", async () => {
+  const id = await add("nul");
+  const app = buildServer({ db: db(), planner: planner() });
+  const { hour } = (await week(id)).hours[0]!;
+  const of = `/api/channels/${id}/autopilot`;
+  try {
+    for (const bad of ["Why\0 so", "Why\ud800 so"]) {
+      const topic = { title: bad, topicId: null };
+      const ok = { title: "amber", topicId: null };
+      for (const [method, url, payload] of [
+        ["PUT", of, { settings: { ideas: [bad] } }],
+        ["PUT", of, { settings: { never: [bad] } }],
+        ["POST", `${of}/week`, { change: { settings: { ideas: [bad] } } }],
+        ["POST", `${of}/week`, { change: { settings: { never: [bad] } } }],
+        ["POST", `${of}/pick`, { hour, ...topic }],
+        ["POST", `${of}/pick`, { hour, ...ok, instead: bad }],
+        ["POST", `${of}/topic`, { hour, title: bad }],
+        ["POST", `${of}/topic`, { hour, title: "amber", instead: bad }],
+        ["POST", `${of}/refuse`, topic],
+        ["PUT", `${of}/hour`, { hour, empty: true, instead: bad }],
+        ["PUT", "/api/autopilot/notes/seen", { key: bad }],
+      ] as const)
+        expect([
+          url,
+          (await app.inject({ method, url, payload })).statusCode,
+        ]).toEqual([url, 422]);
+    }
+  } finally {
+    await app.close();
+  }
+});

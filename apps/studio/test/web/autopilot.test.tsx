@@ -245,7 +245,11 @@ test("a topic is picked, or the hour left empty and that taken back", async () =
   await does("None of these");
   await does("Undo");
   expect(changes().slice(-2)).toEqual([
-    ["leaveHour", sw, { hour: soon, empty: true }],
+    [
+      "leaveHour",
+      sw,
+      { hour: soon, empty: true, instead: "Why glass is clear" },
+    ],
     ["leaveHour", sw, { hour: soon, empty: false }],
   ]);
   await cleanup();
@@ -374,7 +378,7 @@ describe("each guardrail says what the owner can do", () => {
     [
       () => note("no_topic", { hour: soon }),
       "Leave it empty",
-      () => ["leaveHour", nb, { hour: soon, empty: true }],
+      () => ["leaveHour", nb, { hour: soon, empty: true, instead: null }],
     ],
     [() => note("sensitive", { hour: soon }), "Fine", seen("sensitive")],
     [
@@ -456,7 +460,7 @@ describe("each guardrail says what the owner can do", () => {
     await until(() =>
       expect(changes().at(-1)).toEqual([
         ...["giveTopic", nb],
-        { hour: soon, title: "The dark night sky" },
+        { hour: soon, title: "The dark night sky", instead: null },
       ]),
     );
     await until(() => expect(dialog()).toBeNull());

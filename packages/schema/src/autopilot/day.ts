@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGENT_IDS, Id, StepKind } from "../common.js";
+import { AGENT_IDS, FreeText, Id, StepKind } from "../common.js";
 
 // The Autopilot's daily view (#404): what waits, what comes, and what stopped it.
 
@@ -50,6 +50,8 @@ export const AutopilotNote = z.strictObject({
   text: z.string(),
   /** The topics it did not take (`no_topic`, `sensitive`). */
   topics: z.array(OfferedTopic),
+  /** What it takes in place of a topic it left out (`sensitive`): making that one replaces this. */
+  instead: z.string().optional(),
   /** What went wrong, one by one (`paused`). */
   failures: z.array(z.strictObject({ text: z.string(), why: z.string() })),
 });
@@ -136,19 +138,26 @@ export const AutopilotCount = z.strictObject({
 export type AutopilotCount = z.infer<typeof AutopilotCount>;
 
 /** `PUT /api/autopilot/notes/seen`. */
-export const NoteSeen = z.strictObject({ key: z.string().min(1).max(200) });
+export const NoteSeen = z.strictObject({ key: FreeText.min(1).max(200) });
+/** The topic the owner saw at that hour, null for none: refused when it is another since. */
+const Instead = FreeText.nullable().optional();
 /** `PUT /api/channels/:id/autopilot/hour`: left empty by the owner, or filled again. */
-export const HourLeft = z.strictObject({ hour: Hour, empty: z.boolean() });
+export const HourLeft = z.strictObject({
+  hour: Hour,
+  empty: z.boolean(),
+  instead: Instead,
+});
 export type HourLeft = z.infer<typeof HourLeft>;
 /** `POST /api/channels/:id/autopilot/topic`: the owner's own topic for an hour. */
 export const TopicGiven = z.strictObject({
   hour: Hour,
-  title: z.string().trim().min(3).max(200),
+  title: FreeText.trim().min(3).max(200),
+  instead: Instead,
 });
 export type TopicGiven = z.infer<typeof TopicGiven>;
 /** `POST /api/channels/:id/autopilot/refuse`: never this topic. */
 export const TopicRefused = z.strictObject({
-  title: z.string().min(1).max(300),
+  title: FreeText.min(1).max(300),
   topicId: Id.nullable(),
 });
 export type TopicRefused = z.infer<typeof TopicRefused>;

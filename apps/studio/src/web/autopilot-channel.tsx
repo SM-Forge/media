@@ -4,11 +4,15 @@ import {
   AUTOPILOT_RANGES,
   autopilotModes,
   AutopilotMode,
+  AutopilotSeen,
   AutopilotSettings,
+  AUTOPILOT_SETTING_NAMES,
   changedFromMode,
   QUIET_HOURS,
   STEP_KINDS,
   STEP_LABELS,
+  seenAs,
+  settingsThatDiffer,
   SUBJECT_REST_DAYS,
   type AutopilotChange,
   type AutopilotOverview,
@@ -18,6 +22,7 @@ import {
   type ChannelPosting,
   type WeekPreview,
 } from "@media/schema";
+import { z } from "zod";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
   getRouteApi,
@@ -29,13 +34,14 @@ import {
 import {
   createContext,
   useContext,
+  useEffect,
   useId,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { useApi } from "./api.js";
+import { ApiError, useApi } from "./api.js";
 import {
   Card,
   count,
@@ -68,6 +74,42 @@ interface Draft {
   mode: AutopilotMode;
   settings: AutopilotSettings;
 }
+/** A draft, and what was stored when the owner began it. */
+interface Changed {
+  draft: Draft;
+  from: AutopilotSeen;
+}
+const seen = ({ on, mode, settings }: AutopilotSeen): AutopilotSeen => ({
+  on,
+  mode,
+  settings,
+});
+
+/**
+ * A draft the owner leaves for an account or the posting hours waits in this
+ * tab. It is not saved: it is there again, as a draft, when they come back.
+ */
+const keptAt = (channelId: string) => `autopilot-draft:${channelId}`;
+const Kept = z.object({
+  draft: AutopilotSeen.pick({ mode: true, settings: true }),
+  from: AutopilotSeen,
+});
+function readKept(channelId: string): Changed | undefined {
+  try {
+    const text = sessionStorage.getItem(keptAt(channelId));
+    return text ? Kept.parse(JSON.parse(text)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function keep(channelId: string, changed: Changed): boolean {
+  try {
+    sessionStorage.setItem(keptAt(channelId), JSON.stringify(changed));
+    return true;
+  } catch {
+    return false;
+  }
+}
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -87,13 +129,26 @@ interface Shared {
   /** Counts what replaced the draft, so that a text field starts anew. */
   round: number;
   discard: () => void;
-  /** The draft, and whether it is on; resolves once it is stored. */
-  save: (change?: Pick<AutopilotChange, "on"> & { byHand?: true }) => void;
-  /** Kept, then on to another page of this channel. */
+  /** What another window or Telegram stored since the draft was begun. */
+  moved: AutopilotSeen | null;
+  /** The owner saw that, and wants their draft all the same. */
+  keepMine: () => void;
+  /** Saves the draft, and with `on` switches it on: only for what the owner sees. */
+  save: (change?: { on: true | undefined }) => void;
+  /** It was switched on or off beside the draft. */
+  switched: (on: boolean) => void;
+  /** To another page of this channel. Nothing is saved: the draft waits here. */
   leaveTo: (tab: Tab) => void;
   pending: boolean;
   error: Error | null;
-  week: { data: WeekPreview | undefined; error: Error | null; old: boolean };
+  week: {
+    data: WeekPreview | undefined;
+    error: Error | null;
+    /** It is the week of other settings than those on the page. */
+    old: boolean;
+    /** It was read without an error, for exactly what is on the page. */
+    ready: boolean;
+  };
 }
 const SharedContext = createContext<Shared | null>(null);
 export function useDraft(): Shared {
@@ -186,19 +241,45 @@ function Drafted({
   const { id, name } = channel;
   const { toast, confirm } = useUi();
   const navigate = useNavigate();
-  const { saved: store } = useAutopilot();
+  const { overview: read, saved: store } = useAutopilot();
+  const now = seen(own);
   const saved: Draft = { mode: own.mode, settings: own.settings };
-  const [changed, setChanged] = useState<Draft>();
+  const [changed, setChanged] = useState(() => readKept(id));
+  // It is on the page again, and asks before it is lost.
+  useEffect(() => sessionStorage.removeItem(keptAt(id)), [id]);
   const [round, setRound] = useState(0);
   /** The owner agreed to go, or nothing is lost. */
   const leaving = useRef(false);
-  const draft = changed ?? saved;
+  const draft = changed?.draft ?? saved;
   const dirty = !same(draft, saved);
+  /** What the owner saw when they made this: never what came in since. */
+  const from = dirty ? changed!.from : now;
+  const moved = seenAs(from, now) ? null : now;
+  const change = (to: Draft) =>
+    // Back at what it was: no draft, and nothing to be asked about later.
+    setChanged(
+      same(to, { mode: from.mode, settings: from.settings })
+        ? undefined
+        : { draft: to, from },
+    );
+  const latest = useRef(changed);
+  useEffect(() => {
+    latest.current = changed;
+  });
   const wrong = !AutopilotSettings.safeParse(draft.settings).success;
 
   const settled = useSettled(JSON.stringify(draft));
   const week = useQuery({
-    queryKey: ["autopilot", "week", id, settled],
+    // The hours are the channel's, and part of what the week shows.
+    queryKey: [
+      ...["autopilot", "week", id, settled],
+      ...[
+        posting.hours,
+        posting.timeZone,
+        posting.noticeHours,
+        posting.accounts,
+      ],
+    ],
     queryFn: () => {
       const { mode, settings } = JSON.parse(settled) as Draft;
       return api.autopilotWeek(id, { change: { on: true, mode, settings } });
@@ -215,39 +296,44 @@ function Drafted({
   const put = useMutation({
     mutationFn: (change: AutopilotChange) => api.changeAutopilot(id, change),
   });
-  const write = (change: AutopilotChange, then: () => void) => {
-    if (wrong || put.isPending) return;
-    put.mutate(change, {
-      onSuccess: (now) => {
-        store(now);
-        reset();
-        then();
-      },
-    });
-  };
-  const save: Shared["save"] = ({ on, byHand } = {}) => {
-    const settings = { ...draft.settings, ...(byHand && { byHand }) };
-    write(
-      { ...(on !== undefined && { on }), mode: draft.mode, settings },
-      () => {
-        toast(
-          on
-            ? {
-                text: `Autopilot is on for ${name}`,
-                detail: `“${modeName(draft.mode)}”. It plans the coming hours now`,
-              }
-            : {
-                text: "Saved.",
-                detail: own.on
-                  ? "It counts from the next video"
-                  : "Nothing starts until you switch it on",
-              },
-        );
-        // What it does from now on is on its daily view.
-        if (on) {
-          leaving.current = true;
-          void navigate({ to: "/autopilot" });
-        }
+  const old = week.isPlaceholderData || settled !== JSON.stringify(draft);
+  const ready = !!week.data && !week.error && !old && !wrong;
+  const save: Shared["save"] = ({ on } = { on: undefined }) => {
+    if (wrong || moved || put.isPending || (on && !ready)) return;
+    put.mutate(
+      { ...(on && { on }), ...draft, from },
+      {
+        onError: (e) => {
+          // Shows what is stored now, beside the draft.
+          if (e instanceof ApiError && e.status === 409) void read.refetch();
+        },
+        onSuccess: (all) => {
+          store(all);
+          const its = all.channels.find((c) => c.channelId === id);
+          const more = latest.current;
+          // What the owner changed while it was being saved is still a draft.
+          const later = more && !same(more.draft, draft) && its;
+          if (later) setChanged({ draft: more.draft, from: seen(its) });
+          else reset();
+          toast(
+            on
+              ? {
+                  text: `Autopilot is on for ${name}`,
+                  detail: `“${modeName(draft.mode)}”. It plans the coming hours now`,
+                }
+              : {
+                  text: "Saved.",
+                  detail: own.on
+                    ? "It counts from the next video"
+                    : "Nothing starts until you switch it on",
+                },
+          );
+          // What it does from now on is on its daily view.
+          if (on && !later) {
+            leaving.current = true;
+            void navigate({ to: "/autopilot" });
+          }
+        },
       },
     );
   };
@@ -269,16 +355,13 @@ function Drafted({
     disabled: !dirty,
   });
   const leaveTo = (tab: Tab) => {
-    const go = () => {
-      leaving.current = true;
-      void navigate({
-        to: "/channels/$channelId",
-        params: { channelId: id },
-        search: { tab },
-      });
-    };
-    if (dirty) write({ mode: draft.mode, settings: draft.settings }, go);
-    else go();
+    // Without a place to keep it, leaving asks first.
+    leaving.current = !dirty || keep(id, { draft, from });
+    void navigate({
+      to: "/channels/$channelId",
+      params: { channelId: id },
+      search: { tab },
+    });
   };
   return (
     <SharedContext
@@ -292,13 +375,13 @@ function Drafted({
         wrong,
         edit: (settings) => {
           put.reset();
-          setChanged({
+          change({
             ...draft,
             settings: { ...draft.settings, ...settings },
           });
         },
         putBack: (k) => {
-          setChanged({
+          change({
             ...draft,
             settings: { ...draft.settings, [k]: defaultOf(draft.mode, k) },
           });
@@ -306,7 +389,7 @@ function Drafted({
         },
         setMode: (mode) => {
           put.reset();
-          setChanged({
+          change({
             mode,
             settings: { ...draft.settings, ...AUTOPILOT_PRESETS[mode] },
           });
@@ -316,14 +399,22 @@ function Drafted({
           put.reset();
           reset();
         },
+        moved,
+        keepMine: () => {
+          put.reset();
+          setChanged({ draft, from: now });
+        },
         save,
+        switched: (on) =>
+          setChanged((c) => c && { ...c, from: { ...c.from, on } }),
         leaveTo,
         pending: put.isPending,
         error: put.error,
         week: {
           data: week.data,
           error: week.error,
-          old: week.isPlaceholderData || settled !== JSON.stringify(draft),
+          old,
+          ready,
         },
       }}
     >
@@ -1111,9 +1202,47 @@ export function Cost() {
   );
 }
 
+/** Somebody saved something else since the draft was begun: what, and whose counts. */
+export function Moved() {
+  const { moved, draft, discard, keepMine } = useDraft();
+  if (!moved) return null;
+  const keys = settingsThatDiffer(moved.settings, draft.settings);
+  const names = keys.map((k) => AUTOPILOT_SETTING_NAMES[k]);
+  return (
+    <Note
+      tone="warn"
+      icon="alert"
+      title="It was changed somewhere else since you began"
+      actions={
+        <>
+          <button type="button" className="btn sm" onClick={keepMine}>
+            Keep my changes
+          </button>
+          <button type="button" className="btn sm" onClick={discard}>
+            Take what is saved
+          </button>
+        </>
+      }
+    >
+      Saved now: {moved.on ? "on" : "off"}, with “{modeName(moved.mode)}”. Yours
+      is “{modeName(draft.mode)}”
+      {names.length > 0 && `, and differs in: ${names.join(", ")}`}. If you keep
+      yours, you can save it in place of that.
+    </Note>
+  );
+}
+
 export function SaveBar() {
-  const { own, dirty, wrong, pending, error, discard, save } = useDraft();
+  const { own, dirty, moved, wrong, pending, error, discard, save } =
+    useDraft();
   if (!dirty) return null;
+  if (moved)
+    return (
+      <div className="savebar" role="region" aria-label="Unsaved changes">
+        <Problems error={error} />
+        <Moved />
+      </div>
+    );
   return (
     <div className="savebar" role="region" aria-label="Unsaved changes">
       <Problems error={error} />
@@ -1143,31 +1272,44 @@ export function SaveBar() {
   );
 }
 
+interface Turn {
+  on: boolean;
+  from?: AutopilotSeen | undefined;
+}
 export function AutopilotSettingsPage() {
   const api = useApi();
   const { toast } = useUi();
-  const { saved } = useAutopilot();
-  const { channel, own, draft, week } = useDraft();
+  const { overview, saved } = useAutopilot();
+  const { channel, own, draft, week, switched } = useDraft();
   const { settings: s } = draft;
   const { id, name } = channel;
   const turn = useMutation({
-    mutationFn: (on: boolean) => api.changeAutopilot(id, { on }),
-    onSuccess: (now, on) => {
+    // Off counts whatever is stored. On again: only what it was when it went off.
+    mutationFn: ({ on, from }: Turn) =>
+      api.changeAutopilot(id, { on, ...(from && { from }) }),
+    onSuccess: (now, { on }) => {
       saved(now);
+      switched(on);
+      const its = now.channels.find((c) => c.channelId === id);
       toast({
         text: `Autopilot is ${on ? "on" : "off"} for ${name}`,
         ...(!on && {
           detail: "Finished videos are kept, but don’t go out by themselves",
-          action: { label: "Undo", run: () => turn.mutate(true) },
+          action: {
+            label: "Undo",
+            run: () => turn.mutate({ on: true, from: its && seen(its) }),
+          },
         }),
       });
     },
-    onError: (error) =>
+    onError: (error) => {
+      void overview.refetch();
       toast({
         kind: "error",
         text: "The Autopilot did not change",
         detail: error.message,
-      }),
+      });
+    },
   });
   const waits = waitsFor(s);
   const videos = week.data?.videos;
@@ -1201,7 +1343,7 @@ export function AutopilotSettingsPage() {
               type="button"
               className="btn"
               disabled={turn.isPending}
-              onClick={() => turn.mutate(false)}
+              onClick={() => turn.mutate({ on: false })}
             >
               <Icon name="pause" size={13} />
               Switch it off

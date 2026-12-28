@@ -213,7 +213,7 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
               topics.length === 0,
             )}
             {button("Leave it empty", () =>
-              answer(leaveEmpty(channelId!, hour!, now)),
+              answer(leaveEmpty(channelId!, hour!, now, null)),
             )}
           </>
         );
@@ -224,7 +224,7 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
             {topics[0] &&
               button("Make it, and show me first", () =>
                 answer({
-                  ...makeIt(channelId!, hour!, topics[0]!, now),
+                  ...makeIt(channelId!, hour!, topics[0]!, now, its.instead),
                   detail: "It waits for your yes before it goes out",
                 }),
               )}
@@ -310,7 +310,12 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
         />
       )}
       {sheet === "give" && (
-        <GiveSheet channelId={channelId!} hour={hour!} onClose={close} />
+        <GiveSheet
+          channelId={channelId!}
+          hour={hour!}
+          instead={null}
+          onClose={close}
+        />
       )}
       {sheet === "fails" && (
         <Failures its={its} onKeep={keepPaused} onGoOn={goOn} onClose={close} />

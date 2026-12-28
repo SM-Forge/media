@@ -9,7 +9,7 @@ import { kind, Nothing } from "./kind.js";
 
 // What the owner sets (#396).
 
-const NAMES: Record<Key, string> = {
+export const AUTOPILOT_SETTING_NAMES: Record<Key, string> = {
   ideas: "your own ideas",
   floor: "the points a topic needs",
   never: "what it must not touch",
@@ -58,7 +58,7 @@ export const settingsDecisions = {
     z.strictObject({ keys: z.array(AutopilotSettingKey).min(1) }),
     ({ keys }) => ({
       text: "Changed the settings",
-      why: `Changed: ${keys.map((k) => NAMES[k]).join(", ")}.`,
+      why: `Changed: ${keys.map((k) => AUTOPILOT_SETTING_NAMES[k]).join(", ")}.`,
     }),
   ),
   for_all_changed: kind("you", AutopilotForAll, ({ dailyMax, weekShare }) => ({
