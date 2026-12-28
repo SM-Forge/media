@@ -272,7 +272,10 @@ async function play(seed: number) {
       if (!page) return;
       await say(page, of([page.at, page.at, page.next ?? "now", "now"]));
     },
-    "yes at its hour": () => say(pages[0]!, pages[0]!.at),
+    "yes at its hour": async () => {
+      const [page] = pages;
+      if (page) await say(page, page.at);
+    },
     no: async () => {
       await studio.oneYes.no(id);
       refused(ON);
