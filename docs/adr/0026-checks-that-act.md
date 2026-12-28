@@ -65,5 +65,9 @@ source for the numbers it writes in letters, from thirteen on.
 - An owner of an older worker waits for its update before the next final.
 - An agent can be wrong about its sources. It is asked to say "unclear" then, and to never
   smooth a contradiction over.
-- A video left out or asked about is no failed one: it does not count for the pause.
+- A film with a fault after its one repair counts as a failed video for the pause (ADR-M25,
+  `countsAsFailed`), left out or asked about, once per video: a channel must not burn videos
+  unnoticed. If the owner approves it after all, it ends the row as any finished video does.
+  Not counted: a fault that was not repaired, as in "Ask me", a doubt about the sources, a
+  sensitive topic, the owner's No.
 - A repair that waits for the AI limits needs as much room as a whole video.

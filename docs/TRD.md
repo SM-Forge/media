@@ -748,7 +748,8 @@ Every scene exports:
   transaction that saves a result; `checksOf` reads what a video waits for. `Repairs`
   (`autopilot/repairs.ts`) runs after it and every minute, and starts the one repair through
   `startByItself`. A post with a broken film ends as `failed` with `broken_film` in
-  `Sending.claim`, before any call.
+  `Sending.claim`, before any call. A film with a fault after its repair goes through
+  `videoFailed` like a step that failed, so three in a row pause the channel.
 - **Statistics (V13-8, FR-ST-2, [ADR-M22](adr/0022-numbers-of-posts.md)).** `domain/statistics.ts`
   compares each post with the others of the same platform and account, at the greatest age
   (2, 3, 7, 14 or 28 days) that at least 10 of them share; the views at that age lie between

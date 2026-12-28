@@ -759,8 +759,10 @@ allows. Built step by step in #395. So far the settings, the log and the brakes 
   what is being made ends, and nothing follows it. It holds videos started by hand before it
   too; what the owner starts after it is made, but not posted. What a platform does not give
   back is named. Only the owner ends it: videos go on where they were, and a post whose hour
-  has passed asks. A video failed when a step of it did after its own new tries; an AI limit,
-  sleep, no internet and the owner's No are no failures. A finished video, or the owner
+  has passed asks. A video failed when a step of it did after its own new tries, or when its film
+  still has a fault after its one repair, whether it is left out or the owner is asked; it
+  counts once. An AI limit, sleep, no internet, sources that contradict each other, a
+  sensitive topic and the owner's No are no failures. A finished video, or the owner
   starting the channel again, sets the count back; a pause stays until the owner ends it. The
   pause stops what the Autopilot starts. The daily topic search (FR-TP-2) goes on: it is a
   setting of the channel, also of one run by hand, and makes no video.

@@ -480,6 +480,8 @@ export class JobService {
         kind,
         ...(verdict && { why: verdict.why }),
       });
+    if (verdict?.paused)
+      this.emit({ type: "autopilot_paused", ...verdict.paused });
     if (verdict?.state === "repair") this.repairDue?.(videoId);
     if (done) this.emit({ type: "done", videoId });
     if (problem) this.stoodStill?.({ videoId, problem });

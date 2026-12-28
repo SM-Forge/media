@@ -79,7 +79,7 @@ export function messageFor(
   if (event.type === "storage")
     return `⚠️ Storage: ${(event.bytes / GB).toFixed(1)} GB used of the 10 GB free tier.\n${base}/`;
   if (event.type === "autopilot_paused")
-    return `⏸ ${event.name}: the Autopilot paused itself. ${event.failures} videos in a row could not be finished, so it makes no more until you say so.\n${base}/`;
+    return `⏸ ${event.name}: the Autopilot paused itself. ${event.failures} videos in a row failed or still had a fault after the repair, so it makes no more until you say so.\n${base}/`;
   const link = `${base}/videos/${event.videoId}`;
   const name = `“${title}”`;
   switch (event.type) {
