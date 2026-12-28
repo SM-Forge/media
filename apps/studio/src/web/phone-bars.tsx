@@ -6,6 +6,8 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { AutopilotEntry } from "./autopilot-topics.js";
+import { StopIcon } from "./autopilot-stop.js";
 import { Icon } from "./icons.js";
 import { NotificationBell } from "./notifications.js";
 import { BAR_PAGES, useDocumentTitle } from "./pages.js";
@@ -77,6 +79,7 @@ export function PhoneTop() {
           <b>{title}</b>
         </>
       )}
+      <StopIcon />
       <NotificationBell />
     </header>
   );
@@ -85,7 +88,7 @@ export function PhoneTop() {
 export function PhoneBar({ onNewVideo }: { onNewVideo: () => void }) {
   const { pathname } = useLocation();
   const more = !BAR_PAGES.some((p) => pathname.startsWith(p.to));
-  const [inbox, videos, calendar] = BAR_PAGES.map((p) => (
+  const [inbox, autopilot, calendar] = BAR_PAGES.map((p) => (
     <Link
       key={p.to}
       to={p.to}
@@ -95,6 +98,7 @@ export function PhoneBar({ onNewVideo }: { onNewVideo: () => void }) {
       <span className="tab-icon">
         <Icon name={p.icon} size={22} />
         {p.to === "/inbox" && <InboxCount />}
+        {p.to === "/autopilot" && <AutopilotEntry />}
       </span>
       {p.label}
     </Link>
@@ -102,7 +106,7 @@ export function PhoneBar({ onNewVideo }: { onNewVideo: () => void }) {
   return (
     <nav className="phone-bar" aria-label="Main">
       {inbox}
-      {videos}
+      {autopilot}
       <button type="button" className="new" onClick={onNewVideo}>
         <span className="tab-icon">
           <Icon name="plus" size={22} />

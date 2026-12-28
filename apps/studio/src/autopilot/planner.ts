@@ -1,4 +1,10 @@
-import { autopilotModes } from "@media/schema";
+import {
+  autopilotModes,
+  autopilotSettings,
+  changeAutopilot,
+  sayDecision,
+} from "@media/schema";
+import { recordEvent } from "../activity/events.js";
 import { and, eq } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
@@ -31,6 +37,8 @@ import {
   readTopics,
   type Read,
 } from "./plan-facts.js";
+import { lastWord } from "./owner-hours.js";
+import { lockAutopilot } from "./settings.js";
 import { settleHours } from "./settle.js";
 import { startByItself } from "./start.js";
 import { leftOutDecision, pickedDecision } from "./topics-choose.js";
@@ -55,7 +63,11 @@ export interface PickTopic {
   hour: string;
   title: string;
   topicId: string | null;
+  /** They were told that they see the video before it goes out. */
+  seeFirst?: true | undefined;
 }
+/** As many as the list of the owner's ideas takes. */
+const MOST_IDEAS = 50;
 
 async function hold(tx: Tx, id: string) {
   const [c] = await tx
@@ -148,24 +160,166 @@ export class Planner {
       const hour = Date.parse(pick.hour);
       const { slots } = await planWeek(tx, { id, now, budget });
       const slot = slots.find((s) => s.hour === hour);
-      if (
-        !on ||
-        !slot?.ask ||
-        !slot.options.some(
-          (t) => t.title === pick.title && t.topicId === pick.topicId,
-        )
-      )
+      const its = (t: Omit<PickTopic, "hour">) =>
+        t.title === pick.title && t.topicId === pick.topicId;
+      const offered = slot?.ask && slot.options.some(its);
+      // Left out by a rule the owner can overrule for once, not by one about videos there are.
+      const overruled = slot?.choice?.leftOut.find(
+        (t) => its(t) && ["points", "sensitive"].includes(t.leftOut),
+      );
+      const seeFirst =
+        pick.seeFirst ||
+        overruled?.sensitive ||
+        slot?.options.find(its)?.needsYes;
+      if (!on || !(offered || overruled))
         throw new ConflictError("This choice is no longer available.");
       await logDecision(tx, {
         channelId: id,
         hour: new Date(hour),
         topicId: pick.topicId ?? undefined,
         kind: "topic_chosen",
-        details: { title: pick.title },
+        details: { title: pick.title, ...(seeFirst && { seeFirst: true }) },
       });
+      await this.madeThere(tx, { id, now, budget }, pick);
     });
     await this.run();
     return { chosen: true };
+  }
+
+  /** What the owner chose is really made for this hour, else they are told why not and nothing is kept. */
+  private async madeThere(
+    tx: Tx,
+    at: { id: string; now: number; budget: Budget },
+    { hour, title, topicId }: Omit<PickTopic, "seeFirst">,
+  ) {
+    const { slots } = await planWeek(tx, at);
+    const slot = slots.find((s) => s.hour === Date.parse(hour));
+    if (!slot || slot.late)
+      throw new ConflictError("This hour is not free any more.");
+    const its = (t: { title: string; topicId: string | null }) =>
+      t.title === title && t.topicId === topicId;
+    if (slot.topic && its(slot.topic) && !slot.ask) {
+      if (!slot.dead) return;
+      throw new ConflictError(
+        `This hour stays empty. ${sayDecision({ kind: "hour_empty", details: { why: slot.reason } }, String).why}`,
+      );
+    }
+    const out = slot.choice?.leftOut.find(its);
+    throw new ConflictError(
+      out
+        ? sayDecision(leftOutDecision(out, 0), String).why
+        : "This topic does not fit this hour.",
+    );
+  }
+
+  /** The owner's own topic for an hour: the first of their ideas, and chosen for it. */
+  async give(id: string, { hour, title }: { hour: string; title: string }) {
+    const budget = await this.budget(this.clock());
+    await this.o.db.transaction(async (tx) => {
+      const on = await hold(tx, id);
+      const now = this.clock();
+      const at = Date.parse(hour);
+      const before = await lockAutopilot(tx, id);
+      const others = autopilotSettings(before).ideas.filter(
+        (i) => i.toLowerCase() !== title.toLowerCase(),
+      );
+      if (others.length >= MOST_IDEAS)
+        throw new ConflictError(
+          `Your list has ${MOST_IDEAS} ideas, and it takes no more. Take one out in the settings of the channel first.`,
+        );
+      const after = changeAutopilot(before, {
+        settings: { ideas: [title, ...others] },
+      });
+      await tx
+        .update(autopilotChannel)
+        .set({ changes: after.changes })
+        .where(eq(autopilotChannel.channelId, id));
+      await logDecision(tx, {
+        ...{ channelId: id, hour: new Date(at) },
+        kind: "topic_chosen",
+        details: { title },
+      });
+      if (!on) throw new ConflictError("This hour is not free any more.");
+      await this.madeThere(
+        tx,
+        { id, now, budget },
+        { hour, title, topicId: null },
+      );
+    });
+    await this.run();
+    return { chosen: true };
+  }
+
+  /** The owner leaves an hour empty, or takes that back. */
+  async leave(id: string, { hour, empty }: { hour: string; empty: boolean }) {
+    await this.o.db.transaction(async (tx) => {
+      const on = await hold(tx, id);
+      const now = this.clock();
+      const at = new Date(hour);
+      const { facts } = await factsOf(tx, id, now);
+      const last = await lastWord(tx, id, at);
+      if (empty && last === "left") return;
+      const free = facts.hours.includes(+at) && !facts.taken.has(+at);
+      if (!on || +at <= now || (empty ? !free : last !== "left"))
+        throw new ConflictError("This hour has changed since.");
+      const about = { channelId: id, hour: at };
+      if (empty)
+        await logDecision(tx, {
+          ...about,
+          kind: "hour_empty",
+          details: { why: "owner" },
+        });
+      else
+        await logDecision(tx, { ...about, kind: "hour_opened", details: {} });
+    });
+    return { empty };
+  }
+
+  /** "Leave it out": this topic is not suggested again, and the next best takes its place. */
+  async refuse(
+    id: string,
+    { title, topicId }: { title: string; topicId: string | null },
+  ) {
+    await this.o.db.transaction(async (tx) => {
+      await hold(tx, id);
+      if (topicId) {
+        const [row] = await tx
+          .update(trendTopic)
+          .set({ status: "dismissed" })
+          .where(
+            and(
+              eq(trendTopic.id, topicId),
+              eq(trendTopic.channelId, id),
+              eq(trendTopic.status, "new"),
+            ),
+          )
+          .returning({ id: trendTopic.id });
+        if (!row) throw new ConflictError("This topic has changed since.");
+        await recordEvent(tx, {
+          type: "topic_dismissed",
+          actor: "owner",
+          channelId: id,
+        });
+      } else {
+        const before = await lockAutopilot(tx, id);
+        const { ideas } = autopilotSettings(before);
+        if (!ideas.includes(title))
+          throw new ConflictError("This topic has changed since.");
+        const { changes } = changeAutopilot(before, {
+          settings: { ideas: ideas.filter((i) => i !== title) },
+        });
+        await tx
+          .update(autopilotChannel)
+          .set({ changes })
+          .where(eq(autopilotChannel.channelId, id));
+      }
+      await logDecision(tx, {
+        ...{ channelId: id, topicId: topicId ?? undefined },
+        kind: "topic_refused",
+        details: { title },
+      });
+    });
+    return { refused: true };
   }
 
   /**
@@ -176,7 +330,7 @@ export class Planner {
     const now = this.clock();
     await this.attempt("pass", null, () => this.pass(now));
     await this.attempt("message", null, () =>
-      tellNotices(this.o.db, this.o.tell, now),
+      tellNotices(this.o.db, this.o.tell, this.clock()),
     );
   }
 

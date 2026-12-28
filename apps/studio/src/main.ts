@@ -12,7 +12,16 @@ import { buildServer } from "./api/server.js";
 import { PostReminders, REMINDER_CRON } from "./calendar/reminders.js";
 import { CalendarService } from "./calendar/service.js";
 import { TelegramAnswers } from "./notify/answers.js";
-import { POST_MESSAGES_CRON, PostMessages } from "./notify/post-messages.js";
+import {
+  AUTOPILOT_MESSAGES_CRON,
+  AutopilotMessages,
+} from "./notify/autopilot-messages.js";
+import { AutopilotService } from "./autopilot/service.js";
+import {
+  heardIn,
+  POST_MESSAGES_CRON,
+  PostMessages,
+} from "./notify/post-messages.js";
 import { telegramBot } from "./notify/telegram.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
@@ -25,7 +34,7 @@ import {
   telegramSender,
   testMessage,
 } from "./notify/notifications.js";
-import { AiLimitService } from "./ai-limits/service.js";
+import { AiLimitService, storedBudget } from "./ai-limits/service.js";
 import { OneYes } from "./autopilot/one-yes.js";
 import { roomFor } from "./autopilot/ai-room.js";
 import { Repairs, REPAIRS_CRON } from "./autopilot/repairs.js";
@@ -179,6 +188,7 @@ if (process.argv[2] === "storage-setup") {
     warn: (fields: Record<string, unknown>, msg: string) =>
       console.log(JSON.stringify({ level: 40, msg, ...fields })),
   };
+  let autopilotMessages: AutopilotMessages | undefined;
   const sendTelegram = config.telegram
     ? telegramSender(config.telegram)
     : undefined;
@@ -187,6 +197,7 @@ if (process.argv[2] === "storage-setup") {
     sendTelegram,
     config.publicUrl,
     log,
+    () => autopilotMessages?.soon(),
   );
   if (jobs) jobs.onEvent(notifications.handle);
   console.log(
@@ -364,13 +375,14 @@ if (process.argv[2] === "storage-setup") {
           later: (ms, run) => void setTimeout(run, ms).unref(),
         })
       : undefined;
+  // Without posting and the Autopilot, Telegram is asked for nothing.
+  const bot = config.telegram && telegramBot(config.telegram);
+  if (config.telegram && !bot && (sending || planner))
+    log.warn(
+      {},
+      "no buttons in Telegram: a group needs TELEGRAM_USER_ID, whose answers count",
+    );
   if (queue && database && sending) {
-    const bot = config.telegram && telegramBot(config.telegram);
-    if (config.telegram && !bot)
-      log.warn(
-        {},
-        "no messages about posts: a group needs TELEGRAM_USER_ID, whose answers count",
-      );
     const messages = new PostMessages({
       db: database.db,
       calendar: new CalendarService(database.db, sending),
@@ -381,19 +393,39 @@ if (process.argv[2] === "storage-setup") {
       log,
     });
     postMessages = messages;
-    if (bot) {
-      answers = new TelegramAnswers({
-        bot,
-        handle: messages.press,
-        heard: messages.heard,
-        log,
-      });
-      answers.start();
-    }
     await queue.schedule("posting", SENDING_CRON, () => sending.run());
     await queue.schedule("post-messages", POST_MESSAGES_CRON, async () => {
       await messages.run();
     });
+  }
+  if (queue && database && planner) {
+    const messages = new AutopilotMessages({
+      db: database.db,
+      budget: (now) => storedBudget(database.db, now),
+      planner,
+      service: new AutopilotService(database.db, sending),
+      bot,
+      tell: sendTelegram,
+      studioUrl: config.publicUrl,
+      log,
+    });
+    autopilotMessages = messages;
+    await queue.schedule("autopilot-messages", AUTOPILOT_MESSAGES_CRON, () =>
+      messages.run(),
+    );
+  }
+  if (database && bot && (postMessages || autopilotMessages)) {
+    answers = new TelegramAnswers({
+      bot,
+      handle: async (press, more) => {
+        if (press.data.startsWith("auto:") && autopilotMessages)
+          await autopilotMessages.press(press);
+        else await postMessages?.press(press, more);
+      },
+      heard: heardIn(database.db),
+      log,
+    });
+    answers.start();
   }
   if (queue && database && config.vault && platforms) {
     const numbers = new Numbers({
@@ -469,6 +501,7 @@ if (process.argv[2] === "storage-setup") {
         await catchUp;
         await notifications.drain();
         await postMessages?.drain();
+        await autopilotMessages?.drain();
         store?.destroy();
         await database?.close();
         process.exit(0);

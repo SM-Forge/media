@@ -1,5 +1,5 @@
 import type { Platform, PostingSettings } from "@media/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   autopilotChannel,
   autopilotDecision,
@@ -9,6 +9,32 @@ import { hoursBetween } from "../domain/posting.js";
 import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
 import { settleHours } from "./settle.js";
+
+/** What was decided last about an hour. */
+export async function lastWord(tx: Tx, channelId: string, hour: Date) {
+  const [last] = await tx
+    .select({
+      kind: autopilotDecision.kind,
+      details: autopilotDecision.details,
+    })
+    .from(autopilotDecision)
+    .where(
+      and(
+        eq(autopilotDecision.channelId, channelId),
+        eq(autopilotDecision.hour, hour),
+        inArray(autopilotDecision.kind, [
+          "hour_filled",
+          "hour_empty",
+          "hour_opened",
+        ]),
+      ),
+    )
+    .orderBy(desc(autopilotDecision.id))
+    .limit(1);
+  if (!last) return undefined;
+  const { why } = last.details as { why?: string };
+  return last.kind === "hour_empty" && why === "owner" ? "left" : last.kind;
+}
 
 /** A move or removal can erase the last post at an hour. Remember it under the
  * calendar's lock, even if the owner deletes that video a moment later. */
@@ -49,15 +75,8 @@ export async function leaveHours(
       )
     )
       continue;
-    const recorded = await tx.$count(
-      autopilotDecision,
-      and(
-        eq(autopilotDecision.channelId, channelId),
-        eq(autopilotDecision.hour, hour),
-        inArray(autopilotDecision.kind, ["hour_filled", "hour_empty"]),
-      ),
-    );
-    if (!recorded)
+    const last = await lastWord(tx, channelId, hour);
+    if (!last || last === "hour_opened")
       await logDecision(tx, {
         channelId,
         hour,

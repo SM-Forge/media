@@ -33,6 +33,11 @@ export const planDecisions = {
     text: "Left an hour empty",
     why: EMPTY[why],
   })),
+  /** The owner took back that they left it empty. */
+  hour_opened: kind("you", z.strictObject({}), () => ({
+    text: "Lets it fill an hour again",
+    why: "You had left it empty.",
+  })),
   hour_missed: kind("guard", z.strictObject({ title: Title }), ({ title }) => ({
     text: `“${title}” missed its hour`,
     why: "It was not finished in time. Its checks are never hurried, so the hour stays empty.",

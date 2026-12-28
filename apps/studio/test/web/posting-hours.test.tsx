@@ -161,6 +161,11 @@ const press = async (label: string) => {
   });
   await click(button(label));
 };
+/** In the open question. */
+const within = (label: string) =>
+  [...dialog()!.querySelectorAll("button")].find(
+    (b) => b.textContent === label,
+  );
 const next = async (n = 0) =>
   new Date(
     (await api.posting()).channels.find((c) => c.channelId === channelId)!.next[
@@ -397,27 +402,28 @@ test("every state has its words, and what stops a platform is said before the ho
 test("one Stop for everything, from any page, and on again", async () => {
   await render(api, "/calendar");
   await until(() => expect(text()).toContain("You post them yourself"));
-  // Nothing could go out: no switch, no legend, as before.
-  expect(button("Posting on every channel")).toBeUndefined();
+  // Nothing could go out: no legend. The Stop is there: it is not only for posts.
+  await until(() => expect(button("Stop everything")).toBeTruthy());
   expect(document.querySelector(".cal-legend")).toBeNull();
   await cleanup();
 
   await connect();
   const { videoId } = await planned("Git stash", 30);
   await render(api, `/calendar?video=${videoId}`);
-  await press("Posting on every channel");
+  await press("Stop everything");
   await until(() =>
-    expect(dialog()?.textContent).toContain("1 video goes on hold"),
+    expect(dialog()?.textContent).toContain("1 video waits and keeps its hour"),
   );
-  await press("Cancel");
+  await press("Keep going");
   expect((await api.posting()).stopped).toBe(false);
-  await press("Posting on every channel");
-  await press("Stop all posting");
+  await press("Stop everything");
+  await click(within("Stop everything"));
   await until(() =>
     expect(card("Git stash")?.textContent).toContain("On hold"),
   );
-  expect(text()).toContain("All posting is stopped");
-  await press("Switch posting on");
+  expect(text()).toContain("Everything is stopped");
+  await press("Go on with everything");
+  await click(within("Go on"));
   await until(() =>
     expect(card("Git stash")?.textContent).toContain("Your yes?"),
   );

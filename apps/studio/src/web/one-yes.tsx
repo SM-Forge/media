@@ -43,7 +43,7 @@ export function dayAndTime(iso: string, now: number): string {
           : `on ${shortDay(at)}`;
   return `${day} at ${timeOf(at)}`;
 }
-const names = (o: Pick<OneYes, "platforms">) =>
+export const names = (o: Pick<OneYes, "platforms">) =>
   o.platforms
     .filter((p) => p.by !== "none")
     .map((p) => PLATFORM_LABELS[p.platform])
@@ -60,12 +60,19 @@ export function useWaitingForYes() {
 }
 
 /** The owner's answers. Refused ones show what is true now. */
-function useAnswers(videoId: string) {
+export function useAnswers(videoId: string) {
   const api = useApi();
   const cache = useQueryClient();
   const { toast } = useUi();
   const again = () => {
-    for (const key of ["one-yes", "calendar", "videos", "video", "posting"])
+    for (const key of [
+      "one-yes",
+      "autopilot",
+      "calendar",
+      "videos",
+      "video",
+      "posting",
+    ])
       void cache.invalidateQueries({ queryKey: [key] });
   };
   const saved = (now: OneYes) => {
@@ -124,7 +131,7 @@ function useAnswers(videoId: string) {
 type Answers = ReturnType<typeof useAnswers>;
 
 /** The yes at its own hour; one that has none any more gets the hour the owner chooses. */
-function YesButtons({
+export function YesButtons({
   offer,
   answers,
   now,
@@ -171,8 +178,8 @@ function YesButtons({
   );
 }
 
-/** One that waits, in the Inbox. */
-function Waiting({
+/** One that waits, in the Inbox and on the Autopilot's page. */
+export function Waiting({
   its,
   channel,
 }: {

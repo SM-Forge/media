@@ -116,6 +116,8 @@ interface Which {
   draft?: { id: string; draft: Draft };
   /** Only this one. */
   only?: string;
+  /** The whole week of every one. */
+  whole?: boolean;
   /** Its stored facts cannot be read; the others go on. */
   problem?: (channelId: string, e: unknown) => void;
 }
@@ -193,7 +195,9 @@ export async function readChannels(db: Db | Tx, which: Which) {
         inArray(autopilotDecision.kind, [
           "hour_filled",
           "hour_empty",
+          "hour_opened",
           "topic_chosen",
+          "topic_asked",
           "hour_missed",
         ]),
       ),
@@ -221,19 +225,28 @@ export async function readChannels(db: Db | Tx, which: Which) {
     const posting = { ...(p ?? DEFAULT_POSTING), ...its?.posting };
     const own = of(starts, id);
     const chosen: ChannelFacts["chosen"] = new Map();
-    const taken = new Set(
-      [...of(posts, id).map((x) => x.at), ...own.map((v) => v.hour)].map(
-        Number,
-      ),
-    );
+    const promised: ChannelFacts["promised"] = [];
+    const decided = new Set<number>();
     for (const d of of(decisions, id)) {
       if (d.kind === "topic_chosen")
         chosen.set(+d.hour!, {
+          ...(d.details as { title: string; seeFirst?: true }),
+          topicId: d.topicId,
+        });
+      else if (d.kind === "topic_asked")
+        promised.push({
+          hour: +d.hour!,
           title: (d.details as { title: string }).title,
           topicId: d.topicId,
         });
-      else taken.add(+d.hour!);
+      else if (d.kind === "hour_opened") decided.delete(+d.hour!);
+      else decided.add(+d.hour!);
     }
+    const taken = new Set([
+      ...decided,
+      ...of(posts, id).map((x) => +x.at),
+      ...own.map((v) => Number(v.hour)),
+    ]);
     const all = ever.find((e) => e.channelId === id);
     const facts: ChannelFacts = {
       id,
@@ -247,10 +260,11 @@ export async function readChannels(db: Db | Tx, which: Which) {
       settings: autopilotSettings(state),
       posting,
       topics: null,
-      whole: id === wanted,
+      whole: which.whole || id === wanted,
       hours: [],
       taken,
       chosen,
+      promised,
       order: c.agentOrder,
       yeses: all?.yeses ?? 0,
       last: all?.last?.getTime() ?? 0,
@@ -345,4 +359,17 @@ export async function planWeek(
     );
   const slots = plan(all, cap).slots.filter((s) => s.channelId === id);
   return { facts: all.find((c) => c.id === id)!, slots, cap };
+}
+
+/** The next seven days of every channel that is on, in one plan: for the daily view and its messages. */
+export async function planAll(db: Db | Tx, now: number, budget: Budget) {
+  const { reads, starts } = await readChannels(db, {
+    ...{ now, whole: true },
+    // What cannot be read plans nothing; the planner tells about it.
+    problem: () => undefined,
+  });
+  const cap = await capacity(db, budget, now, starts);
+  const all: ChannelFacts[] = [];
+  for (const { facts } of reads) all.push(await readTopics(db, facts, now));
+  return { all, slots: plan(all, cap).slots, cap };
 }

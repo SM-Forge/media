@@ -218,11 +218,16 @@ for (const seed of seeds)
           if (open && rnd(4)) {
             offer = undefined;
             tally.picks++;
-            await pass().pick(its.id, {
-              hour: open.hour,
-              topicId: null,
-              title: open.options[rnd(open.options.length)]!.title,
-            });
+            // Refused only when the hour stays empty all the same.
+            await pass()
+              .pick(its.id, {
+                hour: open.hour,
+                topicId: null,
+                title: open.options[rnd(open.options.length)]!.title,
+              })
+              .catch((e: Error) => {
+                expect(e.message).toMatch(/^This hour stays empty/);
+              });
           }
         }
         const twice = rnd(14) === 0;
@@ -319,7 +324,8 @@ for (const seed of seeds)
           // The owner's own is written at once, for an hour ahead.
           if (why === "owner") continue;
           tally.empty++;
-          due++;
+          // As planned: what the owner set themselves is in the log only.
+          if (!["weekly_maximum", "stopped", "paused"].includes(why)) due++;
           const true_ = looks.get(d.channelId + "/" + Number(d.hour));
           check(
             true_ ? true_.has(why) : why === "too_late",

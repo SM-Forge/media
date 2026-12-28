@@ -7,6 +7,7 @@ import {
 import { expect, test, vi } from "vitest";
 import {
   INITIAL_COSTS,
+  stillUsedUp,
   videoFits,
   type Budget,
 } from "../src/ai-limits/decision.js";
@@ -59,6 +60,25 @@ test("V14-3: a whole video including thumbnail, channel order, weekly share and 
     reason: "from",
     from: reset,
   });
+});
+test("V14-9: for who only looks, an old reading that said “used up” holds until its reset", () => {
+  const cost = INITIAL_COSTS["claude-cli"];
+  const still = (r: ReturnType<typeof reading> | null, at: number) =>
+    stillUsedUp(r, cost, 70, at);
+  const later = now + 50 * 60_000;
+  expect(still(reading(90), later)).toMatchObject({
+    ...{ at: later, fiveHours: { used: 90, reset } },
+  });
+  // The five hours began anew, the week did not.
+  expect(still(reading(90, 69), reset)).toEqual({
+    ...{ at: reset, fiveHours: { used: 0, reset: null } },
+    week: { used: 69, reset: weekReset },
+  });
+  expect(still(reading(90), reset)).toBeNull();
+  // It had room: how much is left now, nobody knows.
+  expect(still(reading(50), later)).toBeNull();
+  expect(still(null, later)).toBeNull();
+  expect(still(reading(90), now - 1)).toBeNull();
 });
 test("unknown, expired, changed, future and old readings cannot authorise an automatic start", () => {
   for (const r of [

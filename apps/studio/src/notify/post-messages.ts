@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   ACCESS_WARN_MS,
+  autopilotSettings,
   DEFAULT_SETTINGS,
   lateAfter,
   PostingPlatform,
@@ -23,6 +24,8 @@ import {
   sql,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
+import { autopilots, stateIn } from "../autopilot/settings.js";
+import { isQuiet } from "../domain/one-yes.js";
 import { markAsked, markTold, type OneYes } from "../autopilot/one-yes.js";
 import {
   begunBy,
@@ -43,6 +46,7 @@ import {
   postMessage,
   settings,
   video,
+  POST_MESSAGE_KINDS,
   type PostMessageKind,
 } from "../db/schema.js";
 import { ConflictError, NotFoundError } from "../errors.js";
@@ -87,7 +91,13 @@ const KEEP_MS = 30 * DAY;
 /** A post that changes between the look and the lock is looked at again this often. */
 const LOOKS = 3;
 
-type Message = typeof postMessage.$inferSelect;
+type Message = Omit<typeof postMessage.$inferSelect, "kind"> & {
+  kind: PostMessageKind;
+};
+/** Of this class: the Autopilot has its own (`autopilot-messages.ts`). */
+const OURS = inArray(postMessage.kind, [...POST_MESSAGE_KINDS]);
+const messages = (rows: (typeof postMessage.$inferSelect)[]) =>
+  rows as Message[];
 /** Something the owner should know now. */
 interface Need {
   kind: PostMessageKind;
@@ -172,10 +182,12 @@ export class PostMessages {
   }
 
   private async sync(): Promise<ReadonlyMap<string, Card>> {
-    const open = await this.o.db
-      .select()
-      .from(postMessage)
-      .where(isNull(postMessage.doneAt));
+    const open = messages(
+      await this.o.db
+        .select()
+        .from(postMessage)
+        .where(and(OURS, isNull(postMessage.doneAt))),
+    );
     const now = await this.look(open);
     const on = await this.wanted();
     // Before anything is sent: an answer to a question counts from the start.
@@ -317,7 +329,8 @@ export class PostMessages {
         .insert(postMessage)
         .values({ kind, about, at, platforms, seen, title, channelId, muted })
         .onConflictDoNothing()
-        .returning();
+        .returning()
+        .then(messages);
       // The others are recorded where they happen.
       if (m && (kind === "yes" || kind === "stop"))
         await recordEvent(tx, {
@@ -469,6 +482,16 @@ export class PostMessages {
             its.seen[p.row.platform] = await seenNow(tx, p);
         }
       }
+      const switched = await autopilots(tx);
+      /** Night, on a channel of the Autopilot: said in the morning. */
+      const asleep = (channelId: string) => {
+        const state = stateIn(switched, channelId);
+        return (
+          state.on &&
+          autopilotSettings(state).quiet &&
+          isQuiet(settingsIn(all, channelId).timeZone, at)
+        );
+      };
       const accounts = await tx
         .select({
           id: account.id,
@@ -502,7 +525,7 @@ export class PostMessages {
             title: a.title,
             channelId: a.channelId,
             posts: [],
-            quiet: false,
+            quiet: asleep(a.channelId),
             ...(isBroken(state)
               ? { state }
               : {
@@ -539,10 +562,12 @@ export class PostMessages {
     const bot = this.o.bot!;
     const read = readData(press.data);
     const [m] = read
-      ? await this.o.db
-          .select()
-          .from(postMessage)
-          .where(eq(postMessage.id, read.id))
+      ? messages(
+          await this.o.db
+            .select()
+            .from(postMessage)
+            .where(and(OURS, eq(postMessage.id, read.id))),
+        )
       : [];
     if (!read || !m) {
       await bot.clear(press.messageId);
@@ -688,18 +713,21 @@ export class PostMessages {
   }
 
   /** For `TelegramAnswers`: how long an answer can have waited, over restarts. */
-  readonly heard = {
-    read: async (): Promise<number | undefined> => {
-      const [run] = await this.o.db
-        .select({ at: postingRun.heardAt })
-        .from(postingRun);
-      return run?.at?.getTime();
-    },
-    write: async (at: number): Promise<void> => {
-      await this.o.db.update(postingRun).set({ heardAt: new Date(at) });
-    },
-  };
+  get heard() {
+    return heardIn(this.o.db);
+  }
 }
+
+/** When Telegram last answered, over restarts. */
+export const heardIn = (db: Db) => ({
+  read: async (): Promise<number | undefined> => {
+    const [run] = await db.select({ at: postingRun.heardAt }).from(postingRun);
+    return run?.at?.getTime();
+  },
+  write: async (at: number): Promise<void> => {
+    await db.update(postingRun).set({ heardAt: new Date(at) });
+  },
+});
 
 /** About an account, not a post. */
 const isAccount = (kind: PostMessageKind) =>

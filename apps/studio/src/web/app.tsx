@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import { ActivityPage } from "./activity.js";
 import { ApiContext, ApiError, type StudioApi } from "./api.js";
+import { AutopilotPage } from "./autopilot.js";
 import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
 import { CalendarPage, calendarSearch } from "./calendar.js";
@@ -122,6 +123,26 @@ const channelRoute = createRoute({
     return tab ? { tab } : {};
   },
   component: ChannelPage,
+});
+const autopilotRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/autopilot",
+  component: AutopilotPage,
+});
+/** Until their pages are there (#403). */
+const autopilotGuardrailsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/autopilot/guardrails",
+  beforeLoad: () => {
+    throw redirect({ to: "/settings" });
+  },
+});
+const autopilotChannelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/autopilot/$channelId",
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/channels/$channelId", params });
+  },
 });
 const videosRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -266,6 +287,9 @@ const routeTree = rootRoute.addChildren([
   channelsRoute,
   newChannelRoute,
   channelRoute,
+  autopilotRoute,
+  autopilotGuardrailsRoute,
+  autopilotChannelRoute,
   videosRoute,
   videoRoute,
   oneYesRoute,

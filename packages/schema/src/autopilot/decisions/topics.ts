@@ -47,9 +47,22 @@ export const topicDecisions = {
     }),
   ),
   /** The owner answered "Ask me". */
-  topic_chosen: kind("you", z.strictObject({ title: Title }), ({ title }) => ({
-    text: `Picked the topic “${title}”`,
-    why: "You chose it.",
+  topic_chosen: kind(
+    "you",
+    z.strictObject({
+      title: Title,
+      /** It was asked about as sensitive: whatever changes since, it waits for a yes. */
+      seeFirst: z.literal(true).optional(),
+    }),
+    ({ title, seeFirst }) => ({
+      text: `Picked the topic “${title}”`,
+      why: `You chose it.${seeFirst ? " You see the video before it goes out." : ""}`,
+    }),
+  ),
+  /** The owner does not want it, now or later. */
+  topic_refused: kind("you", z.strictObject({ title: Title }), ({ title }) => ({
+    text: `Left out “${title}”`,
+    why: "You don’t want this topic. The next best idea takes its place.",
   })),
   topic_left_out: kind(
     "guard",

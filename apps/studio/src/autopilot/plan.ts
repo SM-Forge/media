@@ -21,6 +21,10 @@ import {
 export const DAY = 86400000;
 const HOUR = 3600000;
 export const WORK = 3 * HOUR;
+const PROMISED = {
+  kind: "unsure" as const,
+  reason: "You were told that you see it before it goes out.",
+};
 export type Empty = z.infer<typeof HourEmpty>;
 export interface ChannelFacts {
   id: string;
@@ -36,7 +40,13 @@ export interface ChannelFacts {
   whole: boolean;
   hours: number[];
   taken: Set<number>;
-  chosen: Map<number, { title: string; topicId: string | null }>;
+  /** `seeFirst`: they were told that they see the video before it goes out. */
+  chosen: Map<
+    number,
+    { title: string; topicId: string | null; seeFirst?: true | undefined }
+  >;
+  /** Asked about as sensitive: "you see it before it goes out" was said of it. */
+  promised: { hour: number; title: string; topicId: string | null }[];
   /** Those of the last two weeks, and those for hours ahead. */
   starts: { at: number; hour: number | null; kept: boolean }[];
   /** When it last began a video, ever. */
@@ -148,6 +158,15 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
   /** Nothing fits, and nothing about a later hour could change that. */
   let barren: TopicChoice | null = null;
   let wants = false;
+  const keptFrom = (t: { title: string; topicId: string | null }, at: number) =>
+    [...c.chosen].some(
+      ([h, k]) =>
+        h !== at &&
+        h > now &&
+        !c.taken.has(h) &&
+        k.title === t.title &&
+        k.topicId === t.topicId,
+    );
   const slots = [];
   for (const hour of c.hours) {
     if (hour <= now || c.taken.has(hour)) continue;
@@ -164,10 +183,17 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
         wants = true;
         break;
       }
+      const wanted = c.chosen.get(hour);
       choice =
-        barren ??
-        chooseTopics({ ...c.topics, settings: s, at: hour, used: previous });
+        (!wanted && barren) ||
+        chooseTopics({
+          ...c.topics,
+          // What the owner chose for another hour is kept for it.
+          candidates: c.topics.candidates.filter((t) => !keptFrom(t, hour)),
+          ...{ settings: s, at: hour, used: previous, wanted },
+        });
       if (
+        !wanted &&
         !choice.ranked.length &&
         !choice.leftOut.some((t) => ["repeat", "alike"].includes(t.leftOut))
       )
@@ -178,9 +204,23 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     const selected = choice?.ranked.find(
       (t) => t.title === pick?.title && t.topicId === pick.topicId,
     );
-    const topic = selected ?? options[0];
+    const best = selected ?? options[0];
     const ask =
-      !!topic && !selected && (s.topic === "me" || !!topic.needsYes || !!pick);
+      !!best && !selected && (s.topic === "me" || !!best.needsYes || !!pick);
+    // A promise is kept, answered or not, also when nothing speaks against the
+    // topic any more: then it is made, and waits for a yes.
+    const promised =
+      !!(selected && pick?.seeFirst) ||
+      c.promised.some(
+        (p) =>
+          p.hour === hour &&
+          p.title === best?.title &&
+          p.topicId === best.topicId,
+      );
+    const topic = best && {
+      ...best,
+      needsYes: best.needsYes ?? (promised ? PROMISED : null),
+    };
     const spent = started >= s.maxPerWeek;
     const limits = due ? ai.now : ai.later;
     const deadline = hour - WORK;
@@ -225,6 +265,9 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       due,
       full,
       late,
+      dead,
+      /** Until when the AIs surely have no room; 0: not known, or they have. */
+      until: limits?.until ?? 0,
       ready: due && !reason,
     });
   }

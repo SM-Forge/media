@@ -6,7 +6,13 @@ import type { IconName } from "./icons.js";
 /** Every page of the menu. A page appears here once it exists (PRD FR-UI-9). */
 export const PAGES = [
   { to: "/inbox", label: "Inbox", icon: "inbox" },
-  { to: "/videos", label: "Videos", icon: "film" },
+  { to: "/autopilot", label: "Autopilot", icon: "bolt" },
+  {
+    to: "/videos",
+    label: "Videos",
+    icon: "film",
+    note: "Every video, and the step it is at",
+  },
   { to: "/calendar", label: "Calendar", icon: "calendar" },
   {
     to: "/topics",

@@ -2,6 +2,17 @@ import {
   ChannelAccounts,
   OneYes,
   type OneYesAnswer,
+  AutopilotOverview,
+  AutopilotCount,
+  AutopilotDay,
+  type AutopilotChange,
+  type AutopilotForAllChange,
+  DecisionPage,
+  type DecisionQuery,
+  type HourLeft,
+  type TopicGiven,
+  type TopicPick,
+  type TopicRefused,
   WaitingForYes,
   ChannelNumbers,
   SignInAttempt,
@@ -82,6 +93,7 @@ import {
   type VoiceSampleCreate,
   type VoiceTakeCreate,
   type VideoVoiceChoice,
+  type NoteSeen,
 } from "@media/schema";
 import { createContext, useContext } from "react";
 
@@ -244,6 +256,42 @@ export interface StudioApi {
   planPosts(videoId: string, plan: PostPlan): Promise<CalendarPost[]>;
   /** The next free hour, the owner's yes, their stop, and that taken back (FR-PO-3 to FR-PO-5). */
   actOnPosts(videoId: string, action: PostAction): Promise<CalendarPost[]>;
+  /** The Autopilot of every channel, and what holds for all of them (FR-AP-1, FR-AP-2). */
+  autopilot(): Promise<AutopilotOverview>;
+  changeAutopilotForAll(
+    change: AutopilotForAllChange,
+  ): Promise<AutopilotOverview>;
+  changeAutopilot(
+    channelId: string,
+    change: AutopilotChange,
+  ): Promise<AutopilotOverview>;
+  /** The one Stop for everything, and going on (FR-AP-3). */
+  stopAutopilot(
+    stopped: boolean,
+    shown?: string | null,
+  ): Promise<AutopilotOverview>;
+  /** The same for one channel. */
+  stopChannel(
+    channelId: string,
+    stopped: boolean,
+    shown?: string,
+  ): Promise<AutopilotOverview>;
+  /** Ends the pause after failures. */
+  endPause(channelId: string, shown?: string): Promise<AutopilotOverview>;
+  /** The daily view (FR-AP-8): what waits, what comes, what stopped it. */
+  autopilotDay(): Promise<AutopilotDay>;
+  /** What the menu and the Inbox say of it, on every page. */
+  autopilotCount(): Promise<AutopilotCount>;
+  /** What it did, and why (FR-AP-4). */
+  autopilotLog(
+    query: Partial<Pick<DecisionQuery, "channelId" | "show" | "before">>,
+  ): Promise<DecisionPage>;
+  noteSeen(note: NoteSeen): Promise<void>;
+  /** The owner's answers about the topic of an hour. */
+  pickTopic(channelId: string, pick: TopicPick): Promise<void>;
+  giveTopic(channelId: string, topic: TopicGiven): Promise<void>;
+  leaveHour(channelId: string, hour: HourLeft): Promise<void>;
+  refuseTopic(channelId: string, topic: TopicRefused): Promise<void>;
   /** The finished videos of the Autopilot that wait for the owner (FR-AP-5). */
   waitingForYes(): Promise<WaitingForYes>;
   /** All that one yes approves; 404 for a video the owner began. */
@@ -348,6 +396,10 @@ export function createApi(
     }
     return response;
   }
+  /** For an answer the page does not read: it asks for the whole again. */
+  const done = async (path: string, init: RequestInit): Promise<void> => {
+    await call(path, init);
+  };
   async function json<T>(
     path: string,
     schema: Schema<T>,
@@ -698,6 +750,51 @@ export function createApi(
     setup: () => json("/api/setup", Setup),
     addSample: () => json("/api/sample", Setup, send("POST", {})),
     removeSample: () => json("/api/sample", Setup, send("DELETE")),
+    autopilot: () => json("/api/autopilot", AutopilotOverview),
+    changeAutopilotForAll: (change) =>
+      json("/api/autopilot", AutopilotOverview, send("PUT", change)),
+    changeAutopilot: (id, change) =>
+      json(
+        `${channelPath(id)}/autopilot`,
+        AutopilotOverview,
+        send("PUT", change),
+      ),
+    stopAutopilot: (stopped, shown) =>
+      json(
+        "/api/autopilot/stop",
+        AutopilotOverview,
+        send("PUT", { stopped, shown }),
+      ),
+    stopChannel: (id, stopped, shown) =>
+      json(
+        `${channelPath(id)}/autopilot/stop`,
+        AutopilotOverview,
+        send("PUT", { stopped, shown }),
+      ),
+    endPause: (id, shown) =>
+      json(
+        `${channelPath(id)}/autopilot/pause`,
+        AutopilotOverview,
+        send("PUT", { paused: false, shown }),
+      ),
+    autopilotDay: () => json("/api/autopilot/day", AutopilotDay),
+    autopilotCount: () => json("/api/autopilot/count", AutopilotCount),
+    autopilotLog: (query) =>
+      json(
+        `/api/autopilot/log?${new URLSearchParams(
+          Object.entries(query).map(([k, v]) => [k, String(v)]),
+        )}`,
+        DecisionPage,
+      ),
+    noteSeen: (note) => done("/api/autopilot/notes/seen", send("PUT", note)),
+    pickTopic: (id, pick) =>
+      done(`${channelPath(id)}/autopilot/pick`, send("POST", pick)),
+    giveTopic: (id, topic) =>
+      done(`${channelPath(id)}/autopilot/topic`, send("POST", topic)),
+    leaveHour: (id, hour) =>
+      done(`${channelPath(id)}/autopilot/hour`, send("PUT", hour)),
+    refuseTopic: (id, topic) =>
+      done(`${channelPath(id)}/autopilot/refuse`, send("POST", topic)),
     waitingForYes: () => json("/api/autopilot/waiting", WaitingForYes),
     oneYes: (id) => json(`${videoPath(id)}/yes`, OneYes),
     sayYes: (id, answer) =>

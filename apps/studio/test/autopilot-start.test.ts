@@ -34,7 +34,7 @@ import {
   trendTopic,
   video,
 } from "../src/db/schema.js";
-import { buildServer, messageFor, VideoService } from "../src/index.js";
+import { buildServer, VideoService } from "../src/index.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";
@@ -463,13 +463,6 @@ describe("three failures in a row", () => {
     expect(told.filter((e) => e.type === "autopilot_paused")).toEqual([
       { type: "autopilot_paused", name: "one", failures: 3 },
     ]);
-    expect(
-      messageFor(
-        { type: "autopilot_paused", name: "one", failures: 3 },
-        "",
-        "http://studio.invalid/",
-      ),
-    ).toMatch(/^⏸ one: the Autopilot paused itself\. 3 videos in a row/);
     const centre = await app.inject({
       method: "GET",
       url: "/api/notifications",

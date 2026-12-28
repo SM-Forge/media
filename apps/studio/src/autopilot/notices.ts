@@ -1,8 +1,14 @@
 import { autopilotSettings, sayDecision, type HourEmpty } from "@media/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.js";
-import { autopilotChannel, channel, channelPosting } from "../db/schema.js";
+import {
+  autopilotChannel,
+  channel,
+  channelPosting,
+  postMessage,
+} from "../db/schema.js";
+import type { Tx } from "../pipeline/steps.js";
 import { isQuiet } from "../domain/one-yes.js";
 import { stateOf } from "./settings.js";
 
@@ -64,6 +70,44 @@ export function sayNotices(all: readonly Waiting[]): string {
   ].join("\n\n");
 }
 
+/** Which message of the Autopilot said before the hour that it stays empty, and why. */
+const SAID = {
+  no_topic: "no_topic",
+  no_answer: "topic",
+  account: "account",
+  limits: "limits",
+  week_share: "week_share",
+} as const;
+async function toldBefore(tx: Tx, channelId: string, n: Notice) {
+  const said = Object.hasOwn(SAID, n.why)
+    ? SAID[n.why as keyof typeof SAID]
+    : undefined;
+  if (!said) return false;
+  const hour = new Date(n.hour);
+  const about: Record<NonNullable<typeof said>, string> = {
+    topic: `${channelId}/${+hour}`,
+    no_topic: `${channelId}/${+hour}/no_topic`,
+    account: `${channelId}/%/account`,
+    limits: "%/limits",
+    week_share: "%/week_share",
+  };
+  return (
+    (await tx.$count(
+      postMessage,
+      and(
+        eq(postMessage.kind, said === "topic" ? "ap_topic" : "ap_note"),
+        like(postMessage.about, about[said]),
+        or(isNotNull(postMessage.shown), eq(postMessage.muted, true)),
+        lt(postMessage.createdAt, hour),
+        or(
+          isNull(postMessage.doneAt),
+          gt(postMessage.doneAt, new Date(+hour - 3 * 3_600_000)),
+        ),
+      ),
+    )) > 0
+  );
+}
+
 const waiting = sql`${autopilotChannel.notices} <> '[]'::jsonb`;
 
 /**
@@ -105,8 +149,16 @@ export async function tellNotices(
         notices: a.notices,
       }))
       .filter((c) => !c.quiet || !isQuiet(c.timeZone, now));
+    const news: typeof told = [];
+    for (const c of told) {
+      const its: Notice[] = [];
+      for (const n of c.notices)
+        if (!(await toldBefore(tx, c.id, n))) its.push(n);
+      if (its.length) news.push({ ...c, notices: its });
+    }
+    if (!told.length) return;
     // Not taken: it is tried again in a minute.
-    if (!told.length || !(await tell(sayNotices(told)))) return;
+    if (news.length && !(await tell(sayNotices(news)))) return;
     for (const { id, notices } of told.sort((a, b) => (a.id < b.id ? -1 : 1)))
       await tx
         .update(autopilotChannel)

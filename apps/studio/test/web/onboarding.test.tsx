@@ -107,7 +107,7 @@ test("the tour goes over the real screens, with the keys too, and can be taken a
   await until(() => expect(location()).toBe("/inbox"));
   const seen = [title()];
   await press("ArrowRight");
-  await until(() => expect(location()).toBe("/topics"));
+  await until(() => expect(location()).toBe("/autopilot"));
   await press("ArrowLeft");
   await until(() => expect(location()).toBe("/inbox"));
   // Every stop points at something that is there.
@@ -117,7 +117,7 @@ test("the tour goes over the real screens, with the keys too, and can be taken a
     seen.push(title());
   }
   expect(document.querySelector(".tour-hole")).toBeTruthy();
-  expect(new Set(seen).size).toBe(11);
+  expect(new Set(seen).size).toBe(12);
   await until(() => expect(location()).toBe("/help"));
   await click(button("Done"));
   expect(dialog()).toBeNull();
