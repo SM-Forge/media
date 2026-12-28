@@ -55,7 +55,7 @@ import {
 // stored. Its page and its messages (`notify/autopilot-messages.ts`) say the same.
 
 /** An empty hour is said so long before: a search can still bring something, and the owner can act. */
-const SOON = 2 * DAY;
+export const SOON = 2 * DAY;
 /** What happened to a film is news for this long, once nobody has to answer. */
 const NEWS = 2 * DAY;
 const HOUR = 3_600_000;
@@ -245,6 +245,7 @@ function aboutLimits(
       `${NOBODY}/${kind}`,
       until > now ? until : now + (kind === "limits" ? 5 * HOUR : 7 * DAY),
     );
+    const from = resets.get(`${NOBODY}/${kind}`)!;
     const back = until > now ? soon(new Date(until), zone, now) : null;
     const lost = hit
       .filter((s) => s.dead)
@@ -252,8 +253,8 @@ function aboutLimits(
     const empty = lost.length
       ? ` ${lost.length === 1 ? "This hour stays" : "These hours stay"} empty: ${lost.slice(0, 5).join("; ")}.`
       : "";
-    notes.push(
-      note(
+    notes.push({
+      ...note(
         kind,
         NOBODY,
         kind === "limits"
@@ -266,7 +267,8 @@ function aboutLimits(
               text: `Claude and Codex are at the ${budget.weekShare} % of their week that you set, so the rest stays for your own work. No new video starts${back ? ` before ${back.replace(/^on /, "")}` : " until their week begins again"}.${empty}`,
             },
       ),
-    );
+      until: iso(from),
+    });
   }
   return notes;
 }

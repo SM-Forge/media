@@ -95,6 +95,7 @@ import {
   type VoiceSampleCreate,
   type VoiceTakeCreate,
   type VideoVoiceChoice,
+  type NoteSeen,
 } from "@media/schema";
 import { createContext, useContext } from "react";
 
@@ -269,11 +270,18 @@ export interface StudioApi {
   /** The coming week for settings that are not saved; it changes nothing (FR-AP-6). */
   autopilotWeek(channelId: string, draft: WeekDraft): Promise<WeekPreview>;
   /** The one Stop for everything, and going on (FR-AP-3). */
-  stopAutopilot(stopped: boolean): Promise<AutopilotOverview>;
+  stopAutopilot(
+    stopped: boolean,
+    shown?: string | null,
+  ): Promise<AutopilotOverview>;
   /** The same for one channel. */
-  stopChannel(channelId: string, stopped: boolean): Promise<AutopilotOverview>;
+  stopChannel(
+    channelId: string,
+    stopped: boolean,
+    shown?: string,
+  ): Promise<AutopilotOverview>;
   /** Ends the pause after failures. */
-  endPause(channelId: string): Promise<AutopilotOverview>;
+  endPause(channelId: string, shown?: string): Promise<AutopilotOverview>;
   /** The daily view (FR-AP-8): what waits, what comes, what stopped it. */
   autopilotDay(): Promise<AutopilotDay>;
   /** What the menu and the Inbox say of it, on every page. */
@@ -282,7 +290,7 @@ export interface StudioApi {
   autopilotLog(
     query: Partial<Pick<DecisionQuery, "channelId" | "show" | "before">>,
   ): Promise<DecisionPage>;
-  noteSeen(key: string): Promise<void>;
+  noteSeen(note: NoteSeen): Promise<void>;
   /** The owner's answers about the topic of an hour. */
   pickTopic(channelId: string, pick: TopicPick): Promise<void>;
   giveTopic(channelId: string, topic: TopicGiven): Promise<void>;
@@ -761,19 +769,23 @@ export function createApi(
         WeekPreview,
         send("POST", draft),
       ),
-    stopAutopilot: (stopped) =>
-      json("/api/autopilot/stop", AutopilotOverview, send("PUT", { stopped })),
-    stopChannel: (id, stopped) =>
+    stopAutopilot: (stopped, shown) =>
+      json(
+        "/api/autopilot/stop",
+        AutopilotOverview,
+        send("PUT", { stopped, shown }),
+      ),
+    stopChannel: (id, stopped, shown) =>
       json(
         `${channelPath(id)}/autopilot/stop`,
         AutopilotOverview,
-        send("PUT", { stopped }),
+        send("PUT", { stopped, shown }),
       ),
-    endPause: (id) =>
+    endPause: (id, shown) =>
       json(
         `${channelPath(id)}/autopilot/pause`,
         AutopilotOverview,
-        send("PUT", { paused: false }),
+        send("PUT", { paused: false, shown }),
       ),
     autopilotDay: () => json("/api/autopilot/day", AutopilotDay),
     autopilotCount: () => json("/api/autopilot/count", AutopilotCount),
@@ -784,7 +796,7 @@ export function createApi(
         )}`,
         DecisionPage,
       ),
-    noteSeen: (key) => done("/api/autopilot/notes/seen", send("PUT", { key })),
+    noteSeen: (note) => done("/api/autopilot/notes/seen", send("PUT", note)),
     pickTopic: (id, pick) =>
       done(`${channelPath(id)}/autopilot/pick`, send("POST", pick)),
     giveTopic: (id, topic) =>

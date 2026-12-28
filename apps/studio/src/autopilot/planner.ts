@@ -7,12 +7,11 @@ import {
   type TopicGiven,
 } from "@media/schema";
 import { recordEvent } from "../activity/events.js";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
   autopilotChannel,
-  autopilotDecision,
   channel,
   channelPosting,
   account,
@@ -30,6 +29,7 @@ import {
   type Capacity,
   type ChannelFacts,
   wantsTopics,
+  wasPromised,
 } from "./plan.js";
 import { tellNotices } from "./notices.js";
 import {
@@ -73,33 +73,6 @@ export interface PickTopic {
 }
 /** As many as the list of the owner's ideas takes. */
 const MOST_IDEAS = 50;
-
-/**
- * "You see it before it goes out" was said about this topic for this hour.
- * Another topic for the hour does not take it over; the same one has it again
- * when the owner comes back to it.
- */
-async function wasPromised(
-  tx: Tx,
-  channelId: string,
-  { hour, title, topicId }: Pick<PickTopic, "hour" | "title" | "topicId">,
-): Promise<boolean> {
-  const { details } = autopilotDecision;
-  const n = await tx.$count(
-    autopilotDecision,
-    and(
-      eq(autopilotDecision.channelId, channelId),
-      eq(autopilotDecision.kind, "topic_chosen"),
-      eq(autopilotDecision.hour, new Date(hour)),
-      topicId
-        ? eq(autopilotDecision.topicId, topicId)
-        : isNull(autopilotDecision.topicId),
-      sql`lower(${details}->>'title') = lower(${title})`,
-      sql`${details}->>'seeFirst' = 'true'`,
-    ),
-  );
-  return n > 0;
-}
 
 /** The owner answered about this topic (null: none) at that hour; another one there is not touched. */
 async function stillThere(
@@ -220,7 +193,7 @@ export class Planner {
         pick.seeFirst ||
         overruled?.sensitive ||
         slot?.options.find(its)?.needsYes ||
-        (await wasPromised(tx, id, pick));
+        wasPromised(facts, hour, pick);
       if (!on || !(offered || overruled))
         throw new ConflictError("This choice is no longer available.");
       // Something else was chosen for it meanwhile, which this answer did not see.
@@ -291,12 +264,7 @@ export class Planner {
       await logDecision(tx, {
         ...{ channelId: id, hour: new Date(at) },
         kind: "topic_chosen",
-        details: {
-          title,
-          ...((await wasPromised(tx, id, { hour, title, topicId: null })) && {
-            seeFirst: true,
-          }),
-        },
+        details: { title },
       });
       if (!on) throw new ConflictError("This hour is not free any more.");
       await this.madeThere(
@@ -391,7 +359,7 @@ export class Planner {
     const now = this.clock();
     await this.attempt("pass", null, () => this.pass(now));
     await this.attempt("message", null, () =>
-      tellNotices(this.o.db, this.o.tell, now),
+      tellNotices(this.o.db, this.o.tell, this.clock()),
     );
   }
 

@@ -7,6 +7,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { holdWaiting } from "../autopilot/standing.js";
 import { settleHours } from "../autopilot/settle.js";
 import type { Db } from "../db/client.js";
+import type { Tx } from "../pipeline/steps.js";
 import {
   account,
   channel,
@@ -31,6 +32,16 @@ import {
 const NEXT = 3;
 
 /** When and how the channels post, and the one Stop for all (FR-PO-3 to FR-PO-5). */
+/** The end of a Stop of posting alone, under the lock of `settings`. */
+export async function goOnPosting(tx: Tx): Promise<void> {
+  await tx
+    .update(settings)
+    // An hour that passed meanwhile is asked about, as after the Stop for
+    // everything; one that comes at this very moment did not pass in it.
+    .set({ postingStopped: false, wentOnAt: new Date(Date.now() - 1) })
+    .where(eq(settings.postingStopped, true));
+}
+
 export class PostingService {
   constructor(
     private readonly db: Db,
@@ -210,13 +221,10 @@ export class PostingService {
         throw new ConflictError(
           "Everything is stopped. Let the Autopilot go on first.",
         );
+      if (!postingStopped) return now!.postingStopped && goOnPosting(tx);
       await tx.update(settings).set({
         postingStopped,
         ...(now!.stoppedAt && { postingStoppedAlone: true }),
-        // An hour that passed meanwhile is asked about, as after the Stop for
-        // everything; one that comes at this very moment did not pass in it.
-        ...(now!.postingStopped &&
-          !postingStopped && { wentOnAt: new Date(Date.now() - 1) }),
       });
     });
     await this.sending?.settle({});

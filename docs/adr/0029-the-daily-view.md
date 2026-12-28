@@ -28,8 +28,14 @@ again for a day and then is not is news. The page's "seen" follows the same rule
 (`sameMatter`). A question about a topic is the exception: its message said that no
 answer is needed, so when the hour is open again it is asked again.
 
-A yes to a topic that was asked about as sensitive is kept with the choice
-(`seeFirst`), so the video waits for the owner whatever changes afterwards.
+"You see it before it goes out" is written down before the owner reads it: a line
+`topic_asked` for that topic and hour, by the message and by the answer to the page
+(its only write). So the video waits for the owner's yes whatever they answer, or do
+not answer, and whatever changes afterwards. A yes keeps it with the choice, too
+(`seeFirst`).
+
+Only a message that arrived, or a note the owner marked as seen, holds back another
+one. The clock is asked before each message, not once for a batch.
 
 In the quiet hours nothing is sent; what still holds at 07:00 is told then. A
 matter that is over by then is never told. If the Studio dies between sending
@@ -41,13 +47,17 @@ allowance of ADR-M28 for making a video.
 
 There is one Stop in the interface. It is that of ADR-M25, which stops posting
 too. The old switch for posting alone is gone; a Studio where only the posting
-was stopped says so, and "Go on" ends that too.
+was stopped says so, and "Go on" ends that; after a Stop for everything it is a
+second "Go on".
 
 ## Consequences
 
 - Messages about the steps of an Autopilot video come from here, not from the
   general ones of FR-NT-1, so that a video is not told twice.
 - A message can come up to 5 minutes after its reason.
+- "Go on" names the Stop, or the pause, that the owner saw, and "OK" the window of
+  the AIs. The server refuses it when there is another since. With only the posting
+  stopped (by an older Studio), both "Go on" and "Stop everything" are there.
 - The Stop says what is true after it, not what was asked: the web reads the state
   again when an answer is lost, and Telegram names what a platform could not give back.
 - A pause after failures ends with "Let it go on", which counts from zero. There

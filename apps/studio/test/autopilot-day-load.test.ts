@@ -74,7 +74,7 @@ test("five channels with a year of videos: one query while nothing changes, and 
   expect([light.queries, again.queries]).toEqual([1, 1]);
   expect(light.answer).toMatchObject({
     ...{ steps: 0, notes: 0, planned: 0 },
-    ...{ stopped: { all: false, posting: false } },
+    ...{ stopped: { all: false, at: null, posting: false } },
   });
   expect(light.answer.asks).toEqual(first.answer.asks);
   // The time passes on the page.
@@ -103,7 +103,9 @@ test("five channels with a year of videos: one query while nothing changes, and 
     .db()
     .update(settings)
     .set({ stoppedAt: new Date(world.now), postingStopped: true });
-  expect((await view.count()).stopped).toEqual({ all: true, posting: true });
+  expect((await view.count()).stopped).toEqual({
+    ...{ all: true, at: new Date(world.now).toISOString(), posting: true },
+  });
 
   // Ten windows at once read it once.
   world.now += 10 * 60_000;
@@ -126,4 +128,24 @@ test("a read that failed is tried again by the next who asks", async () => {
   await expect(view.count()).rejects.toThrow("away");
   fails = false;
   expect(await view.count()).toMatchObject({ asks: [], notes: 0 });
+});
+
+test("what is kept ends with the last moment for an answer, in the menu as on the page", async () => {
+  await world.add("a", "UTC", { topic: "me" });
+  const at = (time: string) => (world.now = Date.parse(`2027-03-09T${time}Z`));
+  const view = new DayView(
+    world.db(),
+    async () => world.budget(),
+    () => world.now,
+  );
+  const hours = async () => [
+    (await view.count()).asks[0]!.hour,
+    (await view.page()).asks[0]!.hour,
+  ];
+  at("08:59:30");
+  expect(new Set(await hours())).toEqual(new Set(["2027-03-09T12:00:00.000Z"]));
+  at("09:00:00");
+  expect(new Set(await hours())).toEqual(new Set(["2027-03-09T12:00:00.000Z"]));
+  at("09:00:01");
+  expect(new Set(await hours())).toEqual(new Set(["2027-03-10T12:00:00.000Z"]));
 });

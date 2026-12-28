@@ -24,6 +24,11 @@ const Points = ({
   </ul>
 );
 
+interface Pressed {
+  stop: boolean;
+  shown: string | null;
+}
+
 /** What is true after the owner pressed it; undefined: the Studio does not say. */
 interface After {
   stopped: boolean;
@@ -74,9 +79,16 @@ function say(stop: boolean, its: After | undefined, error?: Error): Message {
         ? "Only the posting is stopped"
         : "It is not stopped"
       : its.postingOnly
-        ? "Videos are made again, but all posting is still stopped"
+        ? "Videos are made, but all posting is still stopped"
         : "It is still stopped",
-    detail: [error?.message, "Press it again."].filter(Boolean).join(" "),
+    detail: [
+      error?.message,
+      !stop && its.postingOnly
+        ? "It was stopped on its own, too. Press “Go on” again to end that."
+        : "Press it again.",
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }
 
@@ -104,13 +116,15 @@ export function useStop() {
     (overview.data ? overview.data.stop.at !== null : undefined);
   /** An older version of the Studio could stop the posting alone. */
   const stopped = everything || (counted?.stopped.posting ?? false);
+  /** Which Stop the owner sees; null: only the posting is stopped. */
+  const at = counted ? counted.stopped.at : overview.data?.stop.at;
   const change = useMutation({
-    mutationFn: async (stop: boolean): Promise<Message> => {
+    mutationFn: async ({ stop, shown }: Pressed): Promise<Message> => {
       let failed: Error | undefined;
       try {
-        await api.stopAutopilot(stop);
-        if (!stop && (await api.autopilotCount()).stopped.posting)
-          await api.stopPosting(false);
+        await (stop
+          ? api.stopAutopilot(true)
+          : api.stopAutopilot(false, shown));
       } catch (error) {
         failed = error as Error;
       }
@@ -122,6 +136,14 @@ export function useStop() {
     onSettled: () => cache.invalidateQueries(),
   });
   const ask = async (stop: boolean) => {
+    // Another window can stop it while the question is open: this ends what is seen here.
+    const shown = at;
+    if (!stop && shown === undefined)
+      return toast({
+        kind: "error",
+        text: "It is not known yet what is stopped",
+        detail: "The Studio gave no answer. Try again in a moment.",
+      });
     const yes = await confirm(
       stop
         ? {
@@ -154,16 +176,20 @@ export function useStop() {
             danger: true,
           }
         : {
-            title: "Go on?",
+            title: shown === null ? "Go on with the posting?" : "Go on?",
             body: (
               <>
-                <p>Each channel goes on with the mode it had.</p>
+                {shown !== null && (
+                  <p>Each channel goes on with the mode it had.</p>
+                )}
                 <Points
                   items={[
-                    [
-                      "clapper",
-                      "Videos that were stopped continue where they were.",
-                    ],
+                    shown === null
+                      ? ["send", "What is planned goes out at its hour again."]
+                      : [
+                          "clapper",
+                          "Videos that were stopped continue where they were.",
+                        ],
                     [
                       "clock",
                       "A post whose hour has passed by much does not go out by itself: you are asked.",
@@ -176,7 +202,7 @@ export function useStop() {
             cancel: "Stay stopped",
           },
     );
-    if (yes) change.mutate(stop);
+    if (yes) change.mutate({ stop, shown: shown ?? null });
   };
   return {
     stopped,
@@ -187,23 +213,29 @@ export function useStop() {
   };
 }
 
+/** What can be pressed now. With only the posting stopped, the rest can still be stopped. */
+export const pressable = (its: { stopped: boolean; postingOnly: boolean }) =>
+  its.postingOnly ? [false, true] : [!its.stopped];
+export const pressLabel = (stop: boolean) =>
+  stop ? "Stop everything" : "Go on";
+
 /** The button, wherever it stands. */
 export function StopButton({ className = "" }: { className?: string }) {
-  const { stopped, pending, ask } = useStop();
-  const label = stopped ? "Go on" : "Stop everything";
-  return (
+  const its = useStop();
+  return pressable(its).map((stop) => (
     <button
+      key={String(stop)}
       type="button"
-      className={`btn ${stopped ? "primary" : "danger"} ${className}`}
+      className={`btn ${stop ? "danger" : "primary"} ${className}`}
       aria-haspopup="dialog"
-      title={label}
-      disabled={pending}
-      onClick={() => ask(!stopped)}
+      title={pressLabel(stop)}
+      disabled={its.pending}
+      onClick={() => its.ask(stop)}
     >
-      <Icon name={stopped ? "play" : "stop"} size={13} />
-      <span>{label}</span>
+      <Icon name={stop ? "stop" : "play"} size={13} />
+      <span>{pressLabel(stop)}</span>
     </button>
-  );
+  ));
 }
 
 /** At the foot of the menu, beside every page. */
@@ -237,17 +269,18 @@ export function StopRow() {
 
 /** On a phone, in the bar at the top of every page. */
 export function StopIcon() {
-  const { stopped, pending, ask } = useStop();
-  return (
+  const its = useStop();
+  return pressable(its).map((stop) => (
     <button
+      key={String(stop)}
       type="button"
-      className={`btn ghost icon-only ${stopped ? "go-icon" : "stop-icon"}`}
-      aria-label={stopped ? "Go on" : "Stop everything"}
+      className={`btn ghost icon-only ${stop ? "stop-icon" : "go-icon"}`}
+      aria-label={pressLabel(stop)}
       aria-haspopup="dialog"
-      disabled={pending}
-      onClick={() => ask(!stopped)}
+      disabled={its.pending}
+      onClick={() => its.ask(stop)}
     >
-      <Icon name={stopped ? "play" : "stop"} size={20} />
+      <Icon name={stop ? "stop" : "play"} size={20} />
     </button>
-  );
+  ));
 }

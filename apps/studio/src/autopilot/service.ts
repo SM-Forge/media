@@ -21,14 +21,14 @@ import {
   video,
 } from "../db/schema.js";
 import { dayIn } from "../domain/index.js";
-import { ConflictError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
 import { editable } from "../posting/connections.js";
 import { lockHours } from "../posting/planning.js";
 import type { Sending } from "../posting/sending.js";
-import { PostingService } from "../posting/service.js";
+import { goOnPosting, PostingService } from "../posting/service.js";
 import { settleHours } from "./settle.js";
 import { logDecision } from "./log.js";
+import { ConflictError } from "../errors.js";
 import { countAnew } from "./outcomes.js";
 import {
   autopilotForAll,
@@ -100,9 +100,17 @@ export class AutopilotService {
    * and what they keep is in the answer (`stop.left`) and in the log. Pressed
    * again it also holds what the owner started since. Only the owner ends it.
    */
-  async stop(stopped: boolean): Promise<AutopilotOverview> {
+  async stop(
+    stopped: boolean,
+    /** To go on: the Stop the owner saw (`AutopilotStop`). */
+    shown?: string | null,
+  ): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       const now = await lockStudio(tx);
+      if (!stopped) {
+        stillShown(shown, now.stoppedAt);
+        if (shown === null) return goOnPosting(tx);
+      }
       if (!stopped && !now.stoppedAt) return;
       await tx.update(studio).set(
         stopped
@@ -129,10 +137,12 @@ export class AutopilotService {
   async stopChannel(
     channelId: string,
     stopped: boolean,
+    shown?: string | null,
   ): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
       const now = await lockHours(tx, channelId);
+      if (!stopped) stillShown(shown, now.stoppedAt);
       // Whoever begins something holds this row, not the channel's (`readStops`).
       await lockStudio(tx);
       if (!stopped && !now.stoppedAt) return;
@@ -178,7 +188,7 @@ export class AutopilotService {
   }
 
   /** The owner lets a channel go on that had paused itself. */
-  async goOn(channelId: string): Promise<AutopilotOverview> {
+  async goOn(channelId: string, shown?: string): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
       await lockAutopilot(tx, channelId);
@@ -187,6 +197,10 @@ export class AutopilotService {
         .from(autopilotChannel)
         .where(eq(autopilotChannel.channelId, channelId));
       if (!row!.pausedAt) return;
+      if (shown !== undefined && shown !== iso(row!.pausedAt))
+        throw new ConflictError(
+          "It paused again since. Look at the new failures first.",
+        );
       await countAnew(tx, channelId);
       await logDecision(tx, { kind: "resumed", channelId, details: {} });
     });
@@ -301,6 +315,12 @@ export class AutopilotService {
     await this.sending?.settle({ autopilotOnly: true });
     return this.overview();
   }
+}
+
+/** "Go on" ends what the owner saw stopped, and nothing that was stopped after that. */
+function stillShown(shown: string | null | undefined, at: Date | null) {
+  if (shown !== undefined && at && shown !== iso(at))
+    throw new ConflictError("It was stopped again since.");
 }
 
 /** The row of `settings`, held: whoever begins something or posts is before this, or after. */

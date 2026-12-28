@@ -5,6 +5,7 @@ import {
   type AutopilotAsk,
   type AutopilotNote,
   type AutopilotNoteKind,
+  type NoteSeen,
   type OfferedTopic,
 } from "@media/schema";
 import {
@@ -14,8 +15,10 @@ import {
   exists,
   gt,
   inArray,
+  isNotNull,
   isNull,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
@@ -27,6 +30,7 @@ import {
   sameMatter,
   type AutopilotNow,
 } from "../autopilot/day.js";
+import { promise } from "../autopilot/promise.js";
 import type { Planner } from "../autopilot/planner.js";
 import type { AutopilotService } from "../autopilot/service.js";
 import type { Db } from "../db/client.js";
@@ -75,7 +79,10 @@ interface Need {
   channelId: string | null;
   title: string;
   card: (id: string) => Card;
-  quiet: boolean;
+  /** Asked anew before each message: sending takes time, and the night begins meanwhile. */
+  notNow: () => boolean;
+  /** What it promises, written down before it is sent. False: it is too late for that. */
+  promise?: () => Promise<boolean>;
   /** News: said once, and nothing follows it. */
   news?: boolean;
   why?: "topic" | Exclude<AutopilotNoteKind, "paused" | "film" | "sources">;
@@ -187,28 +194,36 @@ export class AutopilotMessages {
           .update(postMessage)
           .set({ at: new Date(need.at) })
           .where(eq(postMessage.id, row.id));
+      // Its words can become a promise while it stands there.
+      if ((await need.promise?.()) === false) continue;
       const card = need.card(row.id);
       if (row.shown === null) {
-        if (!row.muted && !need.quiet && reached)
+        if (!row.muted && !need.notNow() && reached)
           reached = await this.send(row.id, card);
       } else if (row.messageId !== null && !need.news && !same(row.shown, card))
         reached = await this.edit(row, card, reached);
     }
     for (const need of needs) {
-      if (need.quiet || open.some((r) => of(r) === need)) continue;
+      if (open.some((r) => of(r) === need)) continue;
       if (await this.told(need)) continue;
+      if (need.notNow() || (await need.promise?.()) === false) continue;
       const id = await this.open(need);
       if (id && reached) reached = await this.send(id, need.card(id));
     }
   }
 
-  /** Said before. A question that is open now was closed since, else its message were still open. */
+  /** The owner has it, in Telegram or on the page. One that never arrived holds nothing back. A question that is open now was closed since, else its message were still open. */
   private async told(n: Need): Promise<boolean> {
     if (n.kind === "ap_topic") return false;
     const [before] = await this.o.db
       .select()
       .from(postMessage)
-      .where(and(eq(postMessage.kind, n.kind), eq(postMessage.about, n.about)))
+      .where(
+        and(
+          ...[eq(postMessage.kind, n.kind), eq(postMessage.about, n.about)],
+          or(isNotNull(postMessage.shown), eq(postMessage.muted, true)),
+        ),
+      )
       .orderBy(desc(postMessage.createdAt))
       .limit(1);
     return !!before && !n.other?.(before);
@@ -331,11 +346,12 @@ export class AutopilotMessages {
     return plain(
       d?.kind === "hour_empty" || row.at.getTime() - 3 * HOUR <= this.now()
         ? `This hour stays empty\n${row.title}`
-        : `No answer is needed now\n${row.title}\nIf this hour needs a topic again, you are asked again.`,
+        : `No answer is needed now\n${row.title}\n${row.shown?.text.includes(PROMISE) ? "If a video is made about this topic for this hour, you still see it before it goes out." : "If this hour needs a topic again, you are asked again."}`,
     );
   }
 
   private async needs(all: AutopilotNow, now: number): Promise<Need[]> {
+    const { db } = this.o;
     const { channels, day } = all;
     const needs: Need[] = [];
     const link = (text: string, path: string) => ({
@@ -344,9 +360,9 @@ export class AutopilotMessages {
     });
     const quietIn = (id: string) => {
       const { settings, posting } = channels.find((c) => c.id === id)!.facts;
-      return settings.quiet && isQuiet(posting.timeZone, now);
+      return settings.quiet && isQuiet(posting.timeZone, this.now());
     };
-    const quiet = (id: string | null) =>
+    const quiet = (id: string | null) => () =>
       id ? quietIn(id) : channels.some((c) => quietIn(c.id));
     const nameOf = (id: string) => channels.find((c) => c.id === id)!.name;
 
@@ -357,7 +373,9 @@ export class AutopilotMessages {
       const dayName = dayWord(hour, zone, now);
       needs.push({
         ...{ kind: "ap_topic", about: `${a.channelId}/${hour}`, at: hour },
-        ...{ channelId: a.channelId, quiet: quiet(a.channelId) },
+        channelId: a.channelId,
+        notNow: () => quiet(a.channelId)() || this.now() > Date.parse(a.until),
+        ...(a.sensitive && { promise: () => promise(db, a) }),
         title: `${name}, ${when(new Date(hour), zone)}`,
         card: (id) => askCard(id, a, { name, dayName, zone }, link),
         why: "topic",
@@ -378,7 +396,7 @@ export class AutopilotMessages {
         kind: "ap_step",
         about: `${s.videoId}/${s.step}/${s.version}${s.failed ? "/failed" : ""}`,
         ...{ at: now, channelId: s.channelId, title },
-        quiet: quiet(s.channelId),
+        notNow: quiet(s.channelId),
         card: () =>
           withLinks(text, [], [link("Open it", `/videos/${s.videoId}`)]),
       });
@@ -393,7 +411,7 @@ export class AutopilotMessages {
         ...{
           channelId: n.channelId,
           title: n.title,
-          quiet: quiet(n.channelId),
+          notNow: quiet(n.channelId),
         },
         card: () => withLinks(`${n.title}\n${n.text}`, [], [pageOf(n, link)]),
         ...(!RECORDED.includes(n.kind) && {
@@ -414,7 +432,7 @@ export class AutopilotMessages {
   private async aboutFinished(
     { channels }: AutopilotNow,
     now: number,
-    quiet: (id: string) => boolean,
+    quiet: (id: string) => () => boolean,
     link: Link,
   ): Promise<Need[]> {
     if (channels.length === 0) return [];
@@ -465,7 +483,7 @@ export class AutopilotMessages {
           kind: v.asks ? "ap_finished" : "ap_made",
           about: `${v.id}/${v.asks ? "finished" : "made"}`,
           ...{ at: now, channelId: c.id, title },
-          ...{ quiet: quiet(c.id), news: !v.asks },
+          ...{ notNow: quiet(c.id), news: !v.asks },
           card: () =>
             withLinks(
               `${title}\n“${cut(v.title, 200)}”.${v.asks ? " It waits for your yes." : ""}`,
@@ -530,7 +548,7 @@ export class AutopilotMessages {
         about: `${NOBODY}/day/${dayIn(zone, new Date(now))}/${zone}`,
       },
       ...{ at: now, channelId: null, title: "Your summary" },
-      ...{ quiet: false, news: true },
+      ...{ notNow: () => false, news: true },
       card: (id) =>
         withLinks(
           text,
@@ -567,7 +585,7 @@ export class AutopilotMessages {
       return;
     }
     if (read.answer === "stop") {
-      const { says, card } = await this.stopped(m.shown?.text ?? "");
+      const { says, card } = await this.stopped(m.shown);
       await bot.edit(press.messageId, card);
       await bot.answer(press.id, says, true);
       return;
@@ -598,19 +616,37 @@ export class AutopilotMessages {
   };
 
   /** The Stop, and what it says then: what a platform keeps is named, with the way to it. */
-  private async stopped(text: string): Promise<{ says: string; card: Card }> {
+  private async stopped(
+    shown: Card | null,
+  ): Promise<{ says: string; card: Card }> {
+    const text = shown?.text ?? "";
     const done =
       "Everything is stopped. Nothing is made or posted until you say so in the Studio.";
     const studioUrl = this.o.studioUrl.replace(/\/+$/, "");
     const see = { text: "Open the Studio", url: `${studioUrl}/autopilot` };
-    let left: Left | null;
+    let left: Left | null = null;
+    let failed = false;
     try {
       ({ left } = (await this.o.service.stop(true)).stop);
-    } catch (error) {
-      // It is written down before the platforms are asked.
-      const [s] = await this.o.db.select({ at: studio.stoppedAt }).from(studio);
-      if (!s?.at) throw error;
-      left = null;
+    } catch {
+      failed = true;
+      this.o.log.warn({}, "the Stop from Telegram was not answered");
+    }
+    // It is written down before the platforms are asked, which takes a while:
+    // the owner may have let it go on in the Studio meanwhile.
+    const [s] = await this.o.db.select({ at: studio.stoppedAt }).from(studio);
+    if (!s?.at) {
+      const says = failed
+        ? "It is not stopped: something went wrong. Press it again, or stop it in the Studio."
+        : "It is not stopped now: it was stopped, and went on again in the Studio since.";
+      return {
+        says,
+        // The button stays: it can be pressed again.
+        card: {
+          buttons: shown?.buttons ?? [],
+          text: `${says}\n${text}`.trim(),
+        },
+      };
     }
     if (left?.length === 0)
       return {
@@ -785,35 +821,51 @@ function askCard(
 /** The owner has read it on the page: it is not shown there again, nor told later. */
 export async function noteSeen(
   db: Db,
-  key: string,
+  { key, until }: NoteSeen,
   at: { now: number; budget: Budget },
 ) {
   const { day, resets } = await autopilotNow(db, at);
   const its = day.notes.find((n) => n.key === key);
   if (!its) throw new NotFoundError("This note is gone already.");
+  const reset = resets.get(key);
+  const same = (before: { at: Date; doneAt: Date | null }) =>
+    sameMatter(before, its.kind, reset, at.now);
+  // The page can be older than the reset: the owner saw the note before this one.
+  if (until && !same({ at: new Date(until), doneAt: null }))
+    throw new ConflictError("This has changed since. Look at it again.");
   if (its.kind === "asleep") {
     // The posting page says the same: one "OK" is for both.
-    await db.update(postingRun).set({ awayFrom: null, awayTo: null });
+    await db
+      .update(postingRun)
+      .set({ awayFrom: null, awayTo: null })
+      .where(eq(postingRun.awayFrom, new Date(+key.split("/")[1]!)));
     return { seen: true };
   }
   await db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(postMessage)
-      .set({ muted: true })
+    const open = await tx
+      .select()
+      .from(postMessage)
       .where(
         and(
           ...[eq(postMessage.kind, "ap_note"), eq(postMessage.about, key)],
           isNull(postMessage.doneAt),
         ),
       )
-      .returning({ id: postMessage.id });
-    if (!row)
+      .for("update");
+    // One about the window before is over, and the next pass says so.
+    const row = open.find(same);
+    if (row)
+      await tx
+        .update(postMessage)
+        .set({ muted: true })
+        .where(eq(postMessage.id, row.id));
+    else
       await tx
         .insert(postMessage)
         .values({
           ...{ kind: "ap_note", about: key, title: "", muted: true },
           ...{ platforms: [], seen: {}, createdAt: new Date(at.now) },
-          at: new Date(resets.get(key) ?? at.now),
+          at: new Date(reset ?? at.now),
           channelId: its.channelId ?? NOBODY,
         })
         .onConflictDoNothing();

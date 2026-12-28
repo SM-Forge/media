@@ -50,6 +50,17 @@ export const AutopilotOverview = z.strictObject({
 export type AutopilotOverview = z.infer<typeof AutopilotOverview>;
 
 /** `PUT /api/autopilot/stop` for everything, `PUT /api/channels/:id/autopilot/stop` for one channel. */
-export const AutopilotStop = z.strictObject({ stopped: z.boolean() });
+export const AutopilotStop = z.strictObject({
+  stopped: z.boolean(),
+  /**
+   * To go on: the Stop the owner saw, by its beginning (null: only the posting
+   * was stopped). It ends that one, and is refused when there is another since.
+   */
+  shown: z.iso.datetime().nullable().optional(),
+});
 /** `PUT /api/channels/:id/autopilot/pause`: only the owner ends a pause; it begins by itself. */
-export const AutopilotPause = z.strictObject({ paused: z.literal(false) });
+export const AutopilotPause = z.strictObject({
+  paused: z.literal(false),
+  /** The pause the owner saw. */
+  shown: z.iso.datetime().optional(),
+});

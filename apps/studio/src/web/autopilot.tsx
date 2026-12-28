@@ -1,6 +1,7 @@
 import {
   STEP_LABELS,
   type AutopilotDay,
+  type AutopilotForAll,
   type AutopilotNote,
   type AutopilotNoteKind,
   type AutopilotOverview,
@@ -134,16 +135,23 @@ function Failures({
 }
 
 /** One guardrail that stopped it: what happened, what it means, what the owner can do. */
-function Guard({ its, share }: { its: AutopilotNote; share: number }) {
+function Guard({
+  its,
+  forAll,
+}: {
+  its: AutopilotNote;
+  forAll: AutopilotForAll;
+}) {
+  const share = forAll.weekShare;
   const now = useNow(30_000);
   const navigate = useNavigate();
   const { answer, pending } = useAnswer();
   const [sheet, setSheet] = useState<"found" | "give" | "fails" | null>(null);
-  const { kind, key, channelId, videoId, hour, topics } = its;
+  const { kind, key, until, channelId, videoId, hour, topics } = its;
   const close = () => setSheet(null);
   const seen = (said: string, detail?: string) =>
     answer({
-      run: (api) => api.noteSeen(key),
+      run: (api) => api.noteSeen({ key, ...(until && { until }) }),
       said,
       ...(detail && { detail }),
     });
@@ -160,7 +168,12 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
   const keepPaused = () => seen("It stays paused");
   const goOn = () =>
     answer({
-      run: (api) => api.endPause(channelId!),
+      // Its key names the pause this note is about.
+      run: (api) =>
+        api.endPause(
+          channelId!,
+          new Date(Number(key.split("/")[1])).toISOString(),
+        ),
       said: "It goes on",
       detail: "After three more failures in a row it pauses again",
     });
@@ -255,7 +268,11 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
             {more > share &&
               button(`Let it use ${more - share} points more`, () =>
                 answer({
-                  run: (api) => api.changeAutopilotForAll({ weekShare: more }),
+                  run: (api) =>
+                    api.changeAutopilotForAll({
+                      weekShare: more,
+                      from: forAll,
+                    }),
                   said: `Up to ${more} % of an AI’s week`,
                 }),
               )}
@@ -708,8 +725,8 @@ function ChannelRow({
             answer({
               run: (api) =>
                 its!.stoppedAt
-                  ? api.stopChannel(channel.id, false)
-                  : api.endPause(channel.id),
+                  ? api.stopChannel(channel.id, false, its!.stoppedAt)
+                  : api.endPause(channel.id, its!.pausedAt!),
               said: `${channel.name} goes on`,
             })
           }
@@ -916,7 +933,7 @@ export function AutopilotPage() {
           {stopped && <Stopped held={stop.held} />}
           {!stopped &&
             day.data.notes.map((n) => (
-              <Guard key={n.key} its={n} share={forAll.weekShare} />
+              <Guard key={n.key} its={n} forAll={forAll} />
             ))}
           <WaitingCard day={day.data} channels={all} />
           {next && <NextOut key={next.videoId} its={next} channels={all} />}

@@ -7,8 +7,11 @@ import {
 import { and, eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { DAY } from "../src/autopilot/plan.js";
+import { promise } from "../src/autopilot/promise.js";
+import { AutopilotService } from "../src/autopilot/service.js";
 import { previewWeek } from "../src/autopilot/week.js";
 import { autopilotChannel, autopilotMark } from "../src/db/schema.js";
+import { ConflictError } from "../src/errors.js";
 import { buildServer } from "../src/index.js";
 import { hours, plannerWorld } from "./helpers/planner-world.js";
 
@@ -358,5 +361,89 @@ test("a character that cannot be stored is refused with 422, by the preview and 
     }
   } finally {
     await app.close();
+  }
+});
+
+test("a promise by a question and one by a choice are the same, and the week shows both", async () => {
+  const id = await add("asked", "UTC", {
+    ...{ ideas: ["amber", "cactus", "dolphin"], before: "nothing" },
+    ...{ gentle: 0, byHand: false },
+  });
+  await world.connect(id);
+  const rule = { before: "nothing", gentle: 0, byHand: false } as const;
+  const first = async () => (await week(id, rule)).hours[0]!;
+  const { hour } = await first();
+  // Asked about in Telegram or on the page, and never answered.
+  const ask = {
+    ...{ channelId: id, hour, until: hour, sensitive: true },
+    options: [{ ...own("amber"), points: null, why: "", sensitive: "Unsure." }],
+  };
+  expect(await promise(db(), ask)).toBe(true);
+  expect(await first()).toMatchObject({
+    ...{ topic: "amber", yes: true, yesWhy: "promised" },
+  });
+  const waiting = planner({
+    budget: async () => ({ ...world.budget(), limits: null }),
+  });
+  await waiting.pick(id, { hour, ...own("cactus", "amber") });
+  const other = await first();
+  expect(other).toMatchObject({ topic: "cactus", yes: false, yesWhy: null });
+  // Whoever goes back to it is told before they do.
+  expect(other.options.find((o) => o.title === "amber")).toMatchObject({
+    sensitive: true,
+    unsure: "You were told that you see it before it goes out.",
+  });
+  await waiting.pick(id, { hour, ...own("amber", "cactus") });
+  expect(await first()).toMatchObject({ topic: "amber", yesWhy: "promised" });
+  // For that hour, not for the next one.
+  expect((await week(id, rule)).hours[1]!.yes).toBe(false);
+});
+
+test("stopped, gone on and saved from two windows: each ends or replaces only what it saw", async () => {
+  const id = await add("two");
+  const pilot = new AutopilotService(db());
+  const now = async () => {
+    const { on, mode, settings, stoppedAt } = (
+      await pilot.overview()
+    ).channels.find((c) => c.channelId === id)!;
+    return { from: { on, mode, settings }, stoppedAt };
+  };
+  const a = await now();
+  await pilot.stopChannel(id, true);
+  const stop = (await now()).stoppedAt!;
+  // A Stop changes no setting, so a draft from before it is not old. It ends no Stop either.
+  await pilot.change(id, { mode: "ask", from: a.from });
+  expect(await now()).toMatchObject({
+    ...{ stoppedAt: stop, from: { mode: "ask" } },
+  });
+  // The other window goes on, saves, and stops it again.
+  await pilot.stopChannel(id, false, stop);
+  await pilot.change(id, { settings: { floor: 85 }, from: (await now()).from });
+  await pilot.stopChannel(id, true);
+  const b = await now();
+  await expect(
+    pilot.change(id, { mode: "full", from: a.from }),
+  ).rejects.toThrow("was changed since");
+  await expect(pilot.stopChannel(id, false, stop)).rejects.toThrow(
+    "stopped again since",
+  );
+  expect(await now()).toEqual(b);
+
+  // All at the same moment: one after the other, and only refusals.
+  for (let i = 0; i < 5; i++) {
+    const { from, stoppedAt } = await now();
+    const all = await Promise.allSettled([
+      pilot.change(id, { mode: "full", from }),
+      pilot.stopChannel(id, false, stoppedAt ?? stop),
+      pilot.change(id, { mode: "ask", from }),
+      pilot.stopChannel(id, true),
+      pilot.goOn(id),
+      pilot.stop(true),
+    ]);
+    const refused = all.flatMap((r) =>
+      r.status === "rejected" ? [r.reason as unknown] : [],
+    );
+    for (const e of refused) expect(e).toBeInstanceOf(ConflictError);
+    expect((await now()).from.mode).not.toBe("show");
   }
 });

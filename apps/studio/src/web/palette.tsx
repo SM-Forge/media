@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "./api.js";
-import { useStop } from "./autopilot-stop.js";
+import { pressable, pressLabel, useStop } from "./autopilot-stop.js";
 import { Icon, type IconName } from "./icons.js";
 import { PAGES } from "./pages.js";
 import { usePhone } from "./phone.js";
@@ -81,13 +81,13 @@ export function CommandPalette({
       text: "New channel",
       run: () => navigate({ to: "/channels/new" }),
     },
-    {
-      group: "Actions",
-      icon: stop.stopped ? "play" : "stop",
-      text: stop.stopped ? "Go on" : "Stop everything",
+    ...pressable(stop).map((it) => ({
+      group: "Actions" as const,
+      icon: it ? ("stop" as const) : ("play" as const),
+      text: pressLabel(it),
       detail: "Autopilot and posting, on every channel",
-      run: () => stop.ask(!stop.stopped),
-    },
+      run: () => stop.ask(it),
+    })),
     {
       group: "Actions",
       icon: other === "light" ? "sun" : "moon",

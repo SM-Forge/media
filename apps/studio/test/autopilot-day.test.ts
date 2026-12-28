@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { logDecision } from "../src/autopilot/log.js";
 import { autopilotDay } from "../src/autopilot/day.js";
+import { DayView } from "../src/autopilot/day-view.js";
+import { promise } from "../src/autopilot/promise.js";
 import { AutopilotService } from "../src/autopilot/service.js";
 import {
   account,
@@ -81,8 +83,8 @@ const day = async () =>
   AutopilotDay.parse(
     await autopilotDay(db(), { now: world.now, budget: world.budget() }),
   );
-const seen = (key: string) =>
-  noteSeen(db(), key, { now: world.now, budget: world.budget() });
+const seen = (key: string, until?: string) =>
+  noteSeen(db(), { key, until }, { now: world.now, budget: world.budget() });
 const heads = () => sent.map((s) => s.card.text.split("\n")[0]);
 const datas = (card: Card) =>
   card.buttons.flat().flatMap((b) => ("data" in b ? [b] : []));
@@ -768,10 +770,16 @@ describe("the AIs' limits", () => {
     await add("nb", "UTC", { make: "now" });
     at("2027-03-08T08:00:00Z");
     await with_(usedUp(reset));
-    await noteSeen(db(), (await notesWith(usedUp(reset)))[0]!.key, {
-      ...{ now: world.now, budget: usedUp(reset) },
-    });
-    for (const time of ["09:00", "11:30", "12:55"]) {
+    const [its] = await notesWith(usedUp(reset));
+    await noteSeen(
+      db(),
+      { key: its!.key, until: its!.until },
+      {
+        ...{ now: world.now, budget: usedUp(reset) },
+      },
+    );
+    // At 13:01 the word is more than five hours old, and the window is the same.
+    for (const time of ["09:00", "11:30", "12:55", "13:01"]) {
       at(`2027-03-08T${time}:00Z`);
       await with_({ ...world.budget(), limits: null });
       // Two readings name the same reset some minutes apart.
@@ -784,6 +792,41 @@ describe("the AIs' limits", () => {
     expect(await notesWith(usedUp(reset + 5 * HOUR))).toHaveLength(1);
     await with_(usedUp(reset + 5 * HOUR));
     expect(sent).toHaveLength(2);
+  });
+
+  test("two windows within five hours of each other are two matters", async () => {
+    await add("nb", "UTC", { make: "now" });
+    at("2027-03-08T12:00:00Z");
+    await with_(usedUp(reset));
+    at("2027-03-08T13:05:00Z");
+    await with_(world.budget());
+    at("2027-03-08T14:05:00Z");
+    await with_(usedUp(reset + 5 * HOUR));
+    expect(sent).toHaveLength(2);
+  });
+
+  test("“OK” is for the window the owner saw, and for no other", async () => {
+    await add("nb", "UTC", { make: "now" });
+    at("2027-03-08T12:00:00Z");
+    await with_(usedUp(reset));
+    const [old] = await notesWith(usedUp(reset));
+    // The next one is used up, too, and no pass was made since.
+    at("2027-03-08T13:20:00Z");
+    const next = usedUp(reset + 5 * HOUR);
+    const ok = (until?: string) =>
+      noteSeen(
+        db(),
+        { key: old!.key, until },
+        { now: world.now, budget: next },
+      );
+    await expect(ok(old!.until)).rejects.toThrow("changed since");
+    expect(await notesWith(next)).toHaveLength(1);
+    await ok((await notesWith(next))[0]!.until);
+    expect(await notesWith(next)).toEqual([]);
+    await with_(next);
+    await with_(next);
+    expect(sent).toHaveLength(1);
+    expect(shown.get(1)!.text).toMatch(/^Settled/);
   });
 
   test("a window that rolls on is one matter, also five hours after the first word", async () => {
@@ -992,4 +1035,193 @@ test("posting that was stopped alone goes on: what missed its hour meanwhile is 
   expect((await db().select().from(settings))[0]!.wentOnAt).toBeNull();
   await new PostingService(db()).stop(false);
   expect((await db().select().from(settings))[0]!.wentOnAt).not.toBeNull();
+});
+
+// The second review.
+
+describe("“you see it before it goes out” holds once it was said", () => {
+  const rule = {
+    ideas: [],
+    gentle: 0,
+    before: "nothing" as const,
+    byHand: false,
+  };
+  /** The topic was asked about, and what made it sensitive is gone, unanswered. */
+  const begin = async () => {
+    const id = await add("nb", "UTC", { ...rule, never: ["books"] });
+    await world.connect(id);
+    await found(id, "Why old paper smells", 90);
+    return id;
+  };
+  const after = async (id: string) => {
+    await setOf(id, { ...rule, never: [] });
+    expect((await day()).coming.find((c) => c.hour === TUESDAY)!.is).toBe(
+      "needs_yes",
+    );
+    at("2027-03-08T21:00:00Z");
+    await planner().run();
+    expect((await world.starts())[0]).toMatchObject({ sensitive: true });
+  };
+
+  test("in Telegram, without an answer", async () => {
+    const id = await begin();
+    await messages().run();
+    await messages().run();
+    expect(sent[0]!.card.text).toContain("you see it before it goes out");
+    expect(
+      (await world.lines()).filter((d) => d.kind === "topic_asked"),
+    ).toHaveLength(1);
+    await setOf(id, { ...rule, never: [] });
+    await messages().run();
+    expect(shown.get(1)!.text).toContain("you still see it before it goes out");
+    await after(id);
+  });
+
+  test("on the page and in the Inbox", async () => {
+    const id = await begin();
+    const view = new DayView(
+      db(),
+      async () => world.budget(),
+      () => world.now,
+    );
+    expect((await view.count()).asks).toHaveLength(1);
+    await after(id);
+  });
+
+  test("not said of a video that has begun meanwhile", async () => {
+    const id = await begin();
+    const [ask] = (await day()).asks;
+    await begun(id);
+    expect(await promise(db(), ask!)).toBe(false);
+    expect(await promise(db(), { ...ask!, channelId: randomUUID() })).toBe(
+      false,
+    );
+    expect(
+      (await world.lines()).filter((d) => d.kind === "topic_asked"),
+    ).toEqual([]);
+  });
+
+  test("nothing said, nothing held", async () => {
+    const id = await begin();
+    await setOf(id, { ...rule, never: [] });
+    at("2027-03-08T21:00:00Z");
+    await planner().run();
+    expect((await world.starts())[0]).toMatchObject({ sensitive: false });
+  });
+});
+
+describe("the Stop in Telegram says what is true when it is done", () => {
+  const press_ = async (stop: (on: boolean) => Promise<unknown>) => {
+    await add("nb", "UTC", { messages: "day" });
+    at("2027-03-09T08:30:00Z");
+    await messages().run();
+    const [button] = datas(sent[0]!.card);
+    await messages({ service: { stop } }).press({
+      ...{ id: "x", data: button!.data, messageId: 1 },
+    });
+    expect(notes.at(-1)!.text.length).toBeLessThanOrEqual(200);
+    // It can be pressed again.
+    expect(datas(shown.get(1)!)).toHaveLength(1);
+    return notes.at(-1)!.text;
+  };
+  test("it went on in the Studio while the posts were taken back", async () => {
+    const real = new AutopilotService(db());
+    const says = await press_(async (on) => {
+      await real.stop(on);
+      return real.stop(false);
+    });
+    expect(says).toMatch(/^It is not stopped now/);
+  });
+  test("it could not be stopped", async () => {
+    const says = await press_(async () => {
+      throw new Error("away");
+    });
+    expect(says).toMatch(/^It is not stopped: something went wrong/);
+  });
+});
+
+test("what never arrived in Telegram holds nothing back", async () => {
+  const id = await add("nb", "UTC", { byHand: false });
+  await world.connect(id);
+  const set = (state: "connected" | "sign_in") =>
+    db().update(account).set({ state }).where(eq(account.channelId, id));
+  online = false;
+  for (const state of ["sign_in", "connected", "sign_in"] as const) {
+    await set(state);
+    await messages().run();
+    world.now += 5 * MIN;
+  }
+  expect((await day()).notes).toHaveLength(1);
+  online = true;
+  await pass(HOUR);
+  expect(heads()).toEqual(["nb has no account to post to"]);
+  // Now it did, and a flicker is no news.
+  await set("connected");
+  await messages().run();
+  await set("sign_in");
+  await pass(HOUR);
+  expect(sent).toHaveLength(1);
+});
+
+test("the night begins while messages are sent: the rest waits for the morning", async () => {
+  await add("nb", "UTC", { byHand: false });
+  await add("sw", "UTC", { byHand: false });
+  at("2027-03-08T21:59:59Z");
+  const slow: Bot = {
+    ...bot,
+    send: async (card) => {
+      const its = await bot.send(card);
+      world.now += 2000;
+      return its;
+    },
+  };
+  await messages({ bot: slow }).run();
+  expect(sent).toHaveLength(1);
+  at("2027-03-09T07:00:00Z");
+  await messages({ bot: slow }).run();
+  expect(sent).toHaveLength(2);
+});
+
+test("“Go on” for a channel or a pause ends the one the owner saw", async () => {
+  const id = await add("nb");
+  const pilot = new AutopilotService(db());
+  const its = async () =>
+    (await pilot.overview()).channels.find((c) => c.channelId === id)!;
+  await pilot.stopChannel(id, true);
+  const first = (await its()).stoppedAt!;
+  await pilot.stopChannel(id, false, first);
+  expect((await its()).stoppedAt).toBeNull();
+  await pilot.stopChannel(id, true);
+  await expect(pilot.stopChannel(id, false, first)).rejects.toThrow(
+    "stopped again since",
+  );
+  await pilot.stopChannel(id, false, (await its()).stoppedAt!);
+
+  const pause = (at: number) =>
+    db()
+      .update(autopilotChannel)
+      .set({ pausedAt: new Date(at) })
+      .where(eq(autopilotChannel.channelId, id));
+  await pause(world.now);
+  const old = (await its()).pausedAt!;
+  await pause(world.now + HOUR);
+  await expect(pilot.goOn(id, old)).rejects.toThrow("paused again since");
+  await pilot.goOn(id, (await its()).pausedAt!);
+  expect((await its()).pausedAt).toBeNull();
+});
+
+test("a question that becomes one about a sensitive topic promises, too", async () => {
+  const rule = { gentle: 0, before: "nothing" as const, byHand: false };
+  const id = await add("nb", "UTC", { ...rule, ideas: [], topic: "me" });
+  await world.connect(id);
+  const title = "Why old paper smells";
+  await found(id, title, 90);
+  await messages().run();
+  await setOf(id, { ...rule, never: ["books"] });
+  await messages().run();
+  expect(shown.get(1)!.text).toContain("you see it before it goes out");
+  await setOf(id, rule);
+  at("2027-03-08T21:00:00Z");
+  await planner().run();
+  expect((await world.starts())[0]).toMatchObject({ sensitive: true });
 });

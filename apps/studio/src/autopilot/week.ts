@@ -11,7 +11,13 @@ import { storedBudget } from "../ai-limits/service.js";
 import type { Db } from "../db/client.js";
 import { autopilotStart, post, video } from "../db/schema.js";
 import { lastWord } from "./owner-hours.js";
-import { PROMISED, WORK, type ChannelFacts, type Slot } from "./plan.js";
+import {
+  PROMISED,
+  wasPromised,
+  WORK,
+  type ChannelFacts,
+  type Slot,
+} from "./plan.js";
 import type { Sensitivity } from "./topics-sensitive.js";
 import { planWeek, type Draft } from "./plan-facts.js";
 
@@ -45,14 +51,15 @@ export async function previewWeek(
     topic: slot.topic?.title ?? null,
     chosen: isChosen(facts, slot),
     options: withTopic(slot).map(
-      ({ topicId, title, points, why, needsYes }) => ({
-        topicId,
-        title,
-        points,
-        why,
-        sensitive: !!needsYes,
-        unsure: unsure(needsYes),
-      }),
+      ({ topicId, title, points, why, needsYes }) => {
+        const told = wasPromised(facts, slot.hour, { title, topicId });
+        const its = needsYes ?? (told ? PROMISED : null);
+        return {
+          ...{ topicId, title, points, why },
+          sensitive: !!its,
+          unsure: unsure(its),
+        };
+      },
     ),
     reason: slot.reason,
     latest: iso(slot.hour - WORK),
