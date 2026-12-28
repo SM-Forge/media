@@ -218,11 +218,16 @@ for (const seed of seeds)
           if (open && rnd(4)) {
             offer = undefined;
             tally.picks++;
-            await pass().pick(its.id, {
-              hour: open.hour,
-              topicId: null,
-              title: open.options[rnd(open.options.length)]!.title,
-            });
+            // Refused only when the hour stays empty all the same.
+            await pass()
+              .pick(its.id, {
+                hour: open.hour,
+                topicId: null,
+                title: open.options[rnd(open.options.length)]!.title,
+              })
+              .catch((e: Error) => {
+                expect(e.message).toMatch(/^This hour stays empty/);
+              });
           }
         }
         const twice = rnd(14) === 0;
