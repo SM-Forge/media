@@ -1,13 +1,7 @@
 import { autopilotModes } from "@media/schema";
 import { AiLimitService } from "../ai-limits/service.js";
 import type { Db } from "../db/client.js";
-import { plan, wantsTopics } from "./plan.js";
-import {
-  capacity,
-  readChannels,
-  readTopics,
-  type Draft,
-} from "./plan-facts.js";
+import { planWeek, type Draft } from "./plan-facts.js";
 
 /** A private reader never registers demand with the worker's AiLimitService. */
 export async function previewWeek(
@@ -16,24 +10,8 @@ export async function previewWeek(
   draft: Draft = {},
   now = Date.now(),
 ) {
-  // All channels share the day and the AIs: the plan is that of the planner,
-  // with this draft in the place of what is saved.
-  const { reads, starts } = await readChannels(db, {
-    now,
-    draft: { id, draft },
-    problem: () => undefined,
-  });
   const budget = await new AiLimitService(db, false).budget(now);
-  const cap = await capacity(db, budget, now, starts);
-  const all = [];
-  for (const { facts } of reads)
-    all.push(
-      facts.id === id || wantsTopics(facts, cap)
-        ? await readTopics(db, facts, now)
-        : facts,
-    );
-  const facts = all.find((c) => c.id === id)!;
-  const slots = plan(all, cap).slots.filter((s) => s.channelId === id);
+  const { facts, slots, cap } = await planWeek(db, { id, draft, now, budget });
   const videos = slots.filter((s) => s.topic).length;
   const ai = facts.order.map((agent) => ({
     agent,

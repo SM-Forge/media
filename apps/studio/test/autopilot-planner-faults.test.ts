@@ -9,6 +9,7 @@ import { ChannelService } from "../src/channels/service.js";
 import {
   autopilot,
   autopilotChannel,
+  autopilotDecision,
   autopilotStart,
   channelPosting,
   video,
@@ -249,6 +250,49 @@ test("the preview says what the planner will: one place left for two channels", 
     expect((await starts()).map((s) => s.channelId)).toEqual([ids[0]]);
     const other = (await rows()).find((r) => r.channelId === ids[1])!;
     expect(Object.values(other.pending)).toEqual(["daily_maximum"]);
+  } finally {
+    read.mockRestore();
+  }
+});
+
+test("what the preview offers can be picked, also when another channel has the day's last place", async () => {
+  // Alpha, waiting longest, takes it; beta's answered hour of today is lost with it.
+  at("2027-03-09T06:00");
+  await add("alpha");
+  const beta = await add("beta");
+  await db().insert(autopilot).values({ id: 1, dailyMax: 1 });
+  await db()
+    .insert(autopilotStart)
+    .values({
+      channelId: beta,
+      startedAt: new Date(world.now - 9 * DAY),
+      hour: new Date(world.now - 9 * DAY),
+    });
+  await db()
+    .update(autopilotChannel)
+    .set({ mode: "ask" })
+    .where(eq(autopilotChannel.channelId, beta));
+  await db()
+    .insert(autopilotDecision)
+    .values({
+      channelId: beta,
+      hour: new Date("2027-03-09T12:00Z"),
+      kind: "topic_chosen",
+      details: { title: ideas[0]! },
+    });
+  const read = vi
+    .spyOn(AiLimitService.prototype, "budget")
+    .mockImplementation(async () => world.budget());
+  try {
+    const view = await previewWeek(db(), beta, {}, world.now);
+    expect(view.hours[0]!.reason).toBe("daily_maximum");
+    const offer = view.hours[1]!;
+    await planner().pick(beta, {
+      hour: offer.hour,
+      topicId: null,
+      title: offer.options[0]!.title,
+    });
+    expect((await lines()).map((d) => d.kind)).toContain("topic_chosen");
   } finally {
     read.mockRestore();
   }

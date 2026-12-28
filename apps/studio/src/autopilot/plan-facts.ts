@@ -23,7 +23,13 @@ import { dayIn } from "../domain/autopilot.js";
 import { hoursBetween, instantOf, wallClock } from "../domain/posting.js";
 import { NotFoundError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
-import { DAY, type ChannelFacts, type Capacity } from "./plan.js";
+import {
+  DAY,
+  plan,
+  wantsTopics,
+  type ChannelFacts,
+  type Capacity,
+} from "./plan.js";
 import { stateOf, autopilotForAll } from "./settings.js";
 import { ownerZone } from "./start.js";
 import { topicFacts } from "./topics.js";
@@ -235,8 +241,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
       paused: !!a?.pausedAt,
       connected: of(accounts, id).some(
         (x) =>
-          c.platforms.includes(x.platform) &&
-          (!x.endsAt || +x.endsAt > now),
+          c.platforms.includes(x.platform) && (!x.endsAt || +x.endsAt > now),
       ),
       settings: autopilotSettings(state),
       posting,
@@ -314,4 +319,36 @@ export async function factsOf(
     ...(draft && { draft: { id, draft } }),
   });
   return { facts: await readTopics(db, reads[0]!.facts, now) };
+}
+
+/**
+ * The week of one channel, on or off, with its draft in the place of what is
+ * saved. All channels share the day and the AIs, so the plan is that of all:
+ * the preview shows it, and an answer of the owner is held against the same.
+ */
+export async function planWeek(
+  db: Db | Tx,
+  {
+    id,
+    draft = {},
+    now,
+    budget,
+  }: { id: string; draft?: Draft; now: number; budget: Budget },
+) {
+  const { reads, starts } = await readChannels(db, {
+    now,
+    draft: { id, draft },
+    // What cannot be read plans nothing; the planner tells about it.
+    problem: () => undefined,
+  });
+  const cap = await capacity(db, budget, now, starts);
+  const all: ChannelFacts[] = [];
+  for (const { facts } of reads)
+    all.push(
+      facts.whole || wantsTopics(facts, cap)
+        ? await readTopics(db, facts, now)
+        : facts,
+    );
+  const slots = plan(all, cap).slots.filter((s) => s.channelId === id);
+  return { facts: all.find((c) => c.id === id)!, slots, cap };
 }

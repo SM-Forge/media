@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { AutopilotChanges } from "@media/schema";
 import { afterAll, beforeAll, beforeEach, vi } from "vitest";
 import { INITIAL_COSTS, type Budget } from "../../src/ai-limits/decision.js";
@@ -36,6 +37,7 @@ type Deps = ConstructorParameters<typeof Planner>[0];
 export function plannerWorld() {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>;
   let queue: JobQueue;
+  const acting = new AsyncLocalStorage<true>();
   const world = {
     now: 0,
     /** Percent of the five hours of both AIs. */
@@ -143,11 +145,17 @@ export function plannerWorld() {
       });
       return v!.id;
     },
-    /** The services of the owner's pages read the real clock: here, the test's. */
+    /**
+     * The services of the owner's pages read the real clock: here, the test's.
+     * Only what they do sees it, not the timers of the queue meanwhile.
+     */
     async owner<T>(act: () => Promise<T>): Promise<T> {
-      const clock = vi.spyOn(Date, "now").mockImplementation(() => world.now);
+      const real = Date.now;
+      const clock = vi
+        .spyOn(Date, "now")
+        .mockImplementation(() => (acting.getStore() ? world.now : real()));
       try {
-        return await act();
+        return await acting.run(true, act);
       } finally {
         clock.mockRestore();
       }

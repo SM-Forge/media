@@ -796,7 +796,7 @@ owner switches it on. Global auto (FR-PL-5) stays as it is for now.
   soon as the owner picks. In the other modes begin the night before. By default make
   at most four a week per channel and keep no reserve. A reserve prepares the next
   hours early. After sleep or a restart leave missed hours empty and tell the owner
-  once. Never hurry a check or give two videos the same hour. The owner's changes win.
+  in one message about all channels, never at night. Never hurry a check or give two videos the same hour. The owner's changes win.
 - **FR-AP-7** MUST: choose topics by the same rules every time: the owner's own ideas first,
   then what was found in the last 7 days, by points (70 or more). Nothing on the "never about"
   list, no subject again within 60 days (also said differently, in another language, or in a

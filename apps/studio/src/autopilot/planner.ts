@@ -26,6 +26,7 @@ import { tellNotices } from "./notices.js";
 import {
   capacity,
   factsOf,
+  planWeek,
   readChannels,
   readTopics,
   type Read,
@@ -68,11 +69,12 @@ async function hold(tx: Tx, id: string) {
     .from(channelPosting)
     .where(eq(channelPosting.channelId, id))
     .for("update");
-  await tx
-    .select()
+  const [a] = await tx
+    .select({ on: autopilotChannel.on })
     .from(autopilotChannel)
     .where(eq(autopilotChannel.channelId, id))
     .for("update");
+  return !!a?.on;
 }
 
 async function record(
@@ -141,14 +143,13 @@ export class Planner {
   async pick(id: string, pick: PickTopic) {
     const budget = await this.budget(this.clock());
     await this.o.db.transaction(async (tx) => {
-      await hold(tx, id);
+      const on = await hold(tx, id);
       const now = this.clock();
-      const { facts } = await factsOf(tx, id, now);
       const hour = Date.parse(pick.hour);
-      const slot = plan([facts], await capacity(tx, budget, now)).slots.find(
-        (s) => s.hour === hour,
-      );
+      const { slots } = await planWeek(tx, { id, now, budget });
+      const slot = slots.find((s) => s.hour === hour);
       if (
+        !on ||
         !slot?.ask ||
         !slot.options.some(
           (t) => t.title === pick.title && t.topicId === pick.topicId,

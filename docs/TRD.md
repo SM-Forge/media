@@ -747,9 +747,10 @@ Every scene exports:
   `apps/studio/src/autopilot/` stores them. Its locks come after
   `settings` and before the queue: the channel's `autopilot_channel` row, then the row of
   `autopilot`. `logDecision` writes in the transaction of the decision.
-- **Planning (V14-5, FR-AP-6, [ADR-M28](adr/0028-planning-the-week.md)).** At startup and
-  every minute, `Planner.run` reads facts, calls the pure `plan` and checks again inside
-  `startByItself`. Migration 0043 keeps the last pass, reasons still pending, messages
+- **Planning (V14-5, FR-AP-6, [ADR-M28](adr/0028-planning-the-week.md)).** Once the Studio
+  listens and then every minute, `Planner.run` reads the facts of all channels, calls the pure
+  `plan` and checks again inside `startByItself`. `settleHours` writes the decision of an hour
+  that is over, also before a change of the hours; `tellNotices` sends one message. Migration 0043 keeps the last pass, reasons still pending, messages
   for the morning and the need for a yes on sensitive topics. Under
   `/api/channels/:id/autopilot`, POST `/week` takes an optional `change` and `posting`
   in the body and returns `previewWeek` without saving or starting work. POST `/pick`
