@@ -1,6 +1,6 @@
 {
-  "id": "d2394255-6575-406e-b90f-f78928568299",
-  "prevId": "70fe7c38-dbe5-4128-a3b2-3378ec0837ae",
+  "id": "10052089-d298-46c5-a14b-db7b83bfc587",
+  "prevId": "f4370c05-69fb-4255-b563-3505c3c988a4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3928,6 +3928,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "sensitive": {
+          "name": "sensitive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "ended": {
           "name": "ended",
           "type": "text",
@@ -4008,13 +4015,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "sensitive": {
-          "name": "sensitive",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {

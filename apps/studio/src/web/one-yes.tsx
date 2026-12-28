@@ -95,8 +95,16 @@ function useAnswers(videoId: string) {
     onSuccess: (now) => {
       saved(now);
       toast({
-        text: "It does not go out",
-        detail: "The video stays in Videos",
+        text:
+          now.state === "posting"
+            ? "Already being sent. It may still go online."
+            : now.state === "posted"
+              ? "It is already online"
+              : "It does not go out",
+        detail:
+          now.state === "no"
+            ? "The video stays in Videos"
+            : "Check its posts in the calendar",
       });
     },
     onError,
@@ -285,7 +293,10 @@ function says(o: OneYes, now: number): [title: string, text: string] {
         "You said no, or stopped it. The video stays in Videos.",
       ];
     case "posting":
-      return ["Its hour has come", "Its posts say how far each platform is."];
+      return [
+        "Its hour has come",
+        "Already being sent. It may still go online. Check its posts in the calendar.",
+      ];
     case "failed":
       return ["A platform did not take it", "Its posts say why."];
     case "posted":

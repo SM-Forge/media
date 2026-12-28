@@ -34,6 +34,7 @@ import {
   lockAutopilotForAll,
   stateIn,
 } from "./settings.js";
+import { holdWaiting } from "./standing.js";
 import { startedToday } from "./start.js";
 import { isHeld, THIS_MOMENT, VIDEO_BEGUN } from "./stop.js";
 
@@ -234,6 +235,7 @@ export class AutopilotService {
   ): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
+      await holdWaiting(tx, channelId);
       const before = await lockAutopilot(tx, channelId);
       const after = changeAutopilot(before, change);
       await tx
@@ -250,6 +252,7 @@ export class AutopilotService {
       if (after.on && !before.on) await countAnew(tx, channelId);
       await logChange(tx, channelId, before, after);
     });
+    await this.sending?.settle({ channelId, autopilotOnly: true });
     return this.overview();
   }
 
@@ -257,6 +260,15 @@ export class AutopilotService {
     change: AutopilotForAllChange,
   ): Promise<AutopilotOverview> {
     await this.db.transaction(async (tx) => {
+      // Global limits currently affect starts only. Keep the same boundary
+      // for all settings, acquiring channel locks in a stable order.
+      const channels = await tx
+        .select({ id: autopilotChannel.channelId })
+        .from(autopilotChannel)
+        .orderBy(asc(autopilotChannel.channelId));
+      for (const { id } of channels) {
+        await holdWaiting(tx, id);
+      }
       const before = await lockAutopilotForAll(tx);
       const after = { ...before, ...change };
       if (
@@ -271,6 +283,7 @@ export class AutopilotService {
         details: after,
       });
     });
+    await this.sending?.settle({ autopilotOnly: true });
     return this.overview();
   }
 }

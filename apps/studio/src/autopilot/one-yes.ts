@@ -54,6 +54,7 @@ import {
   freeHours,
   goingOf,
   isExposed,
+  mayStillPublish,
   isUnsure,
   leftOf,
   lockHours,
@@ -570,7 +571,10 @@ export class OneYes {
   async no(videoId: string): Promise<Offer> {
     await this.db.transaction(async (tx) => {
       const { its, v, open, offer } = await this.locked(tx, videoId);
-      if (offer.state === "no") return;
+      if (offer.state === "no" && its.noAt) {
+        await save(tx, videoId, { refused: refusedOnceMore(its) });
+        return;
+      }
       if (v.status !== "done" || offer.state === "posted")
         throw new ConflictError(
           v.status === "done"
@@ -957,7 +961,7 @@ function stateOf(l: {
     return is("late");
   if (active.length === 0) return is("waits", its.waits ?? "changed");
   // Of several, the one that asks the owner most.
-  const all = [];
+  const all: Standing[] = [];
   for (const p of active)
     all.push(
       standOn(
@@ -970,7 +974,13 @@ function stateOf(l: {
       ),
     );
   const waits = all.find((s) => s.is === "waits");
-  if (waits?.is === "waits") return is("waits", waits.why);
+  if (waits?.is === "waits") {
+    if (
+      active.some((p, i) => all[i]?.is === "waits" && mayStillPublish(p, now))
+    )
+      return is("posting");
+    return is("waits", waits.why);
+  }
   const tells = all.find((s) => s.is === "will_tell");
   if (tells?.is === "will_tell")
     return {
@@ -1100,6 +1110,7 @@ export async function markAsked(
       .from(video)
       .where(eq(video.id, videoId))
       .for("update");
+    if (v) await lockHours(tx, v.channelId);
     const its = v && (await begunBy(tx, videoId));
     if (!v || !its || its.waits) return;
     const known = new Set(Object.values(its.held));

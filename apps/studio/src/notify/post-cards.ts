@@ -7,7 +7,7 @@ import {
 import type { PostStanding } from "../autopilot/standing.js";
 import type { post, PostMessageKind } from "../db/schema.js";
 import { wallClock } from "../domain/posting.js";
-import { isExposed, leftOf } from "../posting/planning.js";
+import { isExposed, leftOf, mayStillPublish } from "../posting/planning.js";
 import type { Button, Card } from "./telegram.js";
 
 // What a message about a post says (PRD FR-NT-3): the question while it is one,
@@ -227,7 +227,11 @@ export function question(
     case "stuck":
       return card(
         `The Studio could not stop or change this on ${where}`,
-        ["", "Look there now."],
+        [
+          "",
+          ...(standing ? ["It may still go online."] : []),
+          "Look there now.",
+        ],
         [],
         [
           ...(first.manage
@@ -294,6 +298,8 @@ export function fateOf(p: PostRow | undefined, at: Date, now: number): Fate {
     if (isExposed(row) || row.stuckAt) return "stopping";
     return leftOf(row) ? "left" : "stopped";
   }
+  if (p.standing?.is === "waits" && mayStillPublish(row, now))
+    return "stopping";
   if (row.plannedAt.getTime() !== at.getTime() && row.plannedAt.getTime() > now)
     return "moved";
   // Its film is being prepared, some minutes early.
@@ -339,6 +345,10 @@ export function outcome(
     const hour = p && when(p.row.plannedAt, p.rules.timeZone);
     switch (fate) {
       case "stopping":
+        if (group.some((g) => g.p?.standing && g.p.row.doing === "publish"))
+          return `Already being sent on ${where}. It may still go online.`;
+        if (group.some((g) => g.p?.standing && g.p.row.state !== "stopped"))
+          return `It may still go online on ${where}. Check there now.`;
         return `Stopped, but ${where} has not given it back yet: it may still go online there`;
       case "online":
         return group.some((g) => stoppedBefore(g.p!.row))

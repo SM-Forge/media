@@ -197,6 +197,8 @@ export interface Platforms {
 
 /** How long one call may take. After it nobody knows whether it was done. */
 export const CALL_MS = 30_000;
+/** YouTube cannot safely remove an hour within this window. */
+export const NEAR_MS = CALL_MS + 30_000;
 
 /**
  * One call with its time limit. Whatever a part throws comes out as a

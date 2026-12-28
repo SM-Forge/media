@@ -1,3 +1,4 @@
+import { NEAR_MS } from "./platform.js";
 import {
   DEFAULT_POSTING,
   LEAD_MS,
@@ -56,6 +57,18 @@ export const isExposed = (
   p: Pick<typeof post.$inferSelect, "remote" | "doing">,
 ) =>
   p.remote === "scheduled" || p.doing === "publish" || p.doing === "schedule";
+/** An early upload may go public before the platform can withdraw it. */
+export const mayStillPublish = (
+  p: Pick<
+    typeof post.$inferSelect,
+    "remote" | "remoteAt" | "doing" | "stuckAt"
+  >,
+  now: number,
+) =>
+  isExposed(p) &&
+  (p.doing === "publish" ||
+    !!p.stuckAt ||
+    (p.remoteAt !== null && p.remoteAt.getTime() < now + NEAR_MS));
 /** Only a look at the platform can say whether it is online. */
 export const isUnsure = (
   p: Pick<typeof post.$inferSelect, "problem" | "doing">,

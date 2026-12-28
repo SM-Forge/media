@@ -1,17 +1,14 @@
 import type { PostingPlatform } from "@media/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import {
-  autopilotChannel,
-  post,
-  postMessage,
-  settings,
-  video,
-} from "../src/db/schema.js";
+import { post, postMessage, settings, video } from "../src/db/schema.js";
 import { ConflictError, NotFoundError, RejectedError } from "../src/errors.js";
+import { AutopilotService } from "../src/autopilot/service.js";
 import { readData } from "../src/notify/post-cards.js";
 import {
   begin,
+  beforePublish,
+  press,
   close,
   db,
   finish,
@@ -27,7 +24,7 @@ import {
   use,
   world,
 } from "./helpers/one-yes-world.js";
-import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
+import { AT, HOUR, MINUTE, Killed } from "./helpers/posting-world.js";
 
 // The one rule of ADR-M27, held against stories in any order: nothing goes online
 // that the owner did not say yes to, or was told of, in exactly this content and
@@ -60,6 +57,11 @@ const OPENINGS: [(typeof MODES)[number], ...(string | number)[]][] = [
   ["stop", -200, "refuse", 45, "rewrite", "retry"],
   ["stop", "crash", -200, "stop both", "resume both", "free"],
   ["stop", "YouTube later", -100],
+  ["yes", "no", "look", "no", "yes at its hour"],
+  ["nothing", "ask between runs"],
+  ["nothing", -1, "No after claim"],
+  ["stop", -241, "crash before record"],
+  ["nothing", -100, "ask"],
 ];
 
 /** Always the same for the same seed. */
@@ -151,9 +153,10 @@ async function play(seed: number) {
   };
   const set = (before: (typeof MODES)[number], on: boolean, gentle: number) => {
     free = before === "nothing" && on && gentle === 0;
-    return db()
-      .update(autopilotChannel)
-      .set({ on, changes: { gentle, before } });
+    return new AutopilotService(db(), studio.sending).change(world.channelId, {
+      on,
+      settings: { gentle, before },
+    });
   };
 
   const check = async () => {
@@ -315,6 +318,52 @@ async function play(seed: number) {
     refilm: async () => {
       await refilm();
       film = await filmNow();
+    },
+    "ask between runs": async () => {
+      await set("yes", true, 0);
+      await studio.oneYes.waiting();
+      await inbox();
+      await set("nothing", true, 0);
+    },
+    "No after claim": async () => {
+      const spy = beforePublish(async () => {
+        // YouTube can already be public at this instant, before the No.
+        await check();
+        await studio.oneYes.no(id);
+        refused(ON);
+      });
+      try {
+        await until(Math.max(now, AT + MINUTE));
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    "crash before record": async () => {
+      const n = world.chat.length;
+      now += MINUTE;
+      vi.setSystemTime(now);
+      restart(() => world.chat.length === n);
+      try {
+        await studio.messages.run();
+      } catch (error) {
+        if (!(error instanceof Killed)) throw error;
+      } finally {
+        restart();
+      }
+      if (
+        !world.chat[n]?.card.buttons
+          .flat()
+          .some((b) => "data" in b && readData(b.data)?.answer === "stop")
+      )
+        return;
+      text = `Text ${(texts += 1)}`;
+      await rewrite(text);
+      await studio.messages.run();
+      await press("stop", n + 1);
+      expect(world.notes.at(-1)?.text, story()).not.toContain(
+        "Nothing was done",
+      );
+      refused(ON);
     },
     ask: () => set("yes", true, 0),
     tell: () => set("stop", true, 0),
