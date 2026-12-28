@@ -287,9 +287,7 @@ test("another topic and an empty hour: only for the plan that holds", async () =
   await until(() => expect(text()).toContain("You chose it"));
   await until(() => expect(dialog()).toBeNull());
 
-  await until(() =>
-    expect(answers("Leave it empty")[0]!.disabled).toBe(false),
-  );
+  await until(() => expect(answers("Leave it empty")[0]!.disabled).toBe(false));
   await click(answers("Leave it empty")[0]);
   await until(() => expect(text()).toContain("You left it empty"));
   await until(() =>
