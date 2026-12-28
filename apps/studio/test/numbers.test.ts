@@ -608,7 +608,8 @@ describe("how long they stay", () => {
   test("a year of daily posts on three platforms stays small and quick to read", async () => {
     await online(ALL);
     // One video for a year, read whenever something is due.
-    let runs = 0;
+    await numbers.run();
+    let runs = 1;
     for (;;) {
       const { rows } = await world.db.execute<{ next: Date | string | null }>(
         sql`select min(next_at) as next from post_numbers`,
@@ -621,6 +622,7 @@ describe("how long they stay", () => {
     }
     expect(runs).toBeLessThan(70);
     const perVideo = await world.db.$count(postNumbersDay);
+    expect(perVideo).toBeGreaterThan(130);
     expect(perVideo).toBeLessThanOrEqual(150);
 
     // The same for every day of a year, each at its age.
@@ -659,12 +661,14 @@ describe("how long they stay", () => {
     const ms = {
       channel: await time(() => numbersOfChannel(world.db, world.channelId)),
       video: await time(() => numbersOfVideo(world.db, world.videoId)),
-      month: await time(() =>
-        world.db.execute(
+      // What the views per day of the last 28 days need, on the busiest days.
+      month: await time(async () => {
+        const month = await world.db.execute(
           sql`select d.video_id, d.platform, d.at, d.views from post_numbers_day d join video v on v.id = d.video_id
-            where v.channel_id = ${world.channelId} and d.day > (select max(day) from post_numbers_day) - 59`,
-        ),
-      ),
+            where v.channel_id = ${world.channelId} and d.day between current_date - 59 and current_date`,
+        );
+        expect(month.rows.length).toBeGreaterThan(3000);
+      }),
     };
     const total = await world.db.$count(postNumbersDay);
     console.info(
