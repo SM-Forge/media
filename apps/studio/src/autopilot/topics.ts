@@ -224,10 +224,16 @@ export async function topicFacts(
   {
     hour,
     now,
+    settings: draft,
     planned = [],
-  }: { hour: Date; now: Date; planned?: readonly PlannedTopic[] },
+  }: {
+    hour: Date;
+    now: Date;
+    settings?: AutopilotSettings;
+    planned?: readonly PlannedTopic[];
+  },
 ): Promise<TopicFacts> {
-  const settings = await settingsOf(db, channelId);
+  const settings = draft ?? (await settingsOf(db, channelId));
   const marks = await marksOf(db, channelId);
   return {
     at: hour.getTime(),

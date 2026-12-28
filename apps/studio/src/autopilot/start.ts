@@ -98,6 +98,7 @@ export interface AskVideo extends Ask {
   ai: AiCheck;
   /** The posting hour it is for. */
   hour?: Date;
+  sensitive?: boolean;
   topicId?: string;
 }
 /** Work of an AI on topics: a search, or choosing among them. */
@@ -157,6 +158,12 @@ export function startByItself(
     const { channelId, now = new Date() } = ask;
     if (ask.what === "repair" && !(await repairDue(tx, ask)))
       return { started: false, why: "not_due" };
+    if (ask.what === "video" && ask.hour)
+      await tx
+        .select({ id: channelPosting.channelId })
+        .from(channelPosting)
+        .where(eq(channelPosting.channelId, channelId))
+        .for("update");
     const refused = await channelRefuses(tx, channelId);
     if (refused) return { started: false, ...refused };
     const run = async () => {
@@ -201,6 +208,7 @@ export function startByItself(
       channelId,
       videoId: made.id,
       startedAt: now,
+      sensitive: ask.sensitive ?? false,
       hour: ask.hour ?? null,
     });
     await logDecision(tx, {

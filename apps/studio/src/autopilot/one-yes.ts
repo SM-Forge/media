@@ -204,7 +204,7 @@ export async function planByItself(
   const at = lost
     ? undefined
     : (own ?? (await nextHour(tx, v.channelId, rules.posting)));
-  const { before } = rules.settings;
+  const before = its.sensitive ? "yes" : rules.settings.before;
   const why = ((): YesReason | undefined => {
     if (lost) return "missed";
     if (!at) return "no_hour";

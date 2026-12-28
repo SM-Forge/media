@@ -238,7 +238,13 @@ export class AutopilotService {
       const after = changeAutopilot(before, change);
       await tx
         .update(autopilotChannel)
-        .set(after)
+        .set({
+          ...after,
+          ...(before.on !== after.on && {
+            plannedThrough: after.on ? new Date() : null,
+            pending: {},
+          }),
+        })
         .where(eq(autopilotChannel.channelId, channelId));
       // Switched on again, the owner starts it anew after failures too.
       if (after.on && !before.on) await countAnew(tx, channelId);

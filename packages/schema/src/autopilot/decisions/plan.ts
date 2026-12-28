@@ -5,6 +5,7 @@ import { kind, Time, Title } from "./kind.js";
 // The planner and the AI limits (#398, #400). The hour is the decision's own.
 
 const EMPTY = {
+  too_late: "There was no longer time to make and check a video.",
   no_topic: "No idea was good enough.",
   no_answer: "You did not pick a topic in time.",
   daily_maximum: "The videos of that day are used up, over all channels.",

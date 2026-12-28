@@ -58,6 +58,13 @@ export const autopilotChannel = pgTable(
       .default(AUTOPILOT_OFF.mode),
     /** Only what differs from the mode and the defaults; read with `readAutopilotChanges`. */
     changes: jsonb("changes").$type<AutopilotChanges>().notNull().default({}),
+    /** Last pass, for hours lost during sleep. */
+    plannedThrough: timestamp("planned_through", { withTimezone: true }),
+    pending: jsonb("pending")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    notices: jsonb("notices").$type<string[]>().notNull().default([]),
     /** Failed videos in a row (`countsAsFailed`). */
     failures: smallint("failures").notNull().default(0),
     /** It paused itself; only the owner takes that back. */
@@ -83,6 +90,7 @@ export const autopilotStart = pgTable(
       .unique()
       .references(() => video.id, { onDelete: "set null" }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    sensitive: boolean("sensitive").notNull().default(false),
     /** What became of it; null: it is being made, or the owner said no. */
     ended: text("ended").$type<"failed" | "done">(),
     /** How often a check had it repaired: `REPAIRS_PER_VIDEO` at most, which the database holds to. */

@@ -1,3 +1,4 @@
+import type { Planner } from "../autopilot/planner.js";
 import { AiLimitService } from "../ai-limits/service.js";
 import { Connections } from "../posting/connections.js";
 import { registerAccounts } from "./accounts.js";
@@ -74,6 +75,7 @@ export interface ServerDeps {
   db?: Db | undefined;
   /** Share the demand for readings with the automatic planner. */
   aiLimits?: AiLimitService;
+  planner?: Planner | undefined;
   /** Whether Telegram messages are set up (FR-NT-1); never the token. */
   telegram?: boolean;
   /** The built web app (dist/web); unset serves the API only. */
@@ -216,7 +218,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && new PostingService(deps.db, deps.sending),
   );
   registerNumbersRoutes(app, deps.db);
-  registerAutopilotRoutes(app, deps.db, deps.sending);
+  registerAutopilotRoutes(app, deps.db, deps.sending, deps.planner);
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,

@@ -137,7 +137,7 @@ export function standOn(
   return standingOf(
     {
       on,
-      before: settings.before,
+      before: its.sensitive ? "yes" : settings.before,
       quiet: settings.quiet,
       posting,
       first,

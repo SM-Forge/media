@@ -295,6 +295,13 @@
       "when": 1798451229195,
       "tag": "0042_autopilot_yes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798456135531,
+      "tag": "0043_autopilot_planner",
+      "breakpoints": true
     }
   ]
 }

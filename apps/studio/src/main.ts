@@ -1,3 +1,5 @@
+import { Planner } from "./autopilot/planner.js";
+import { VideoService } from "./videos/service.js";
 import { Connections } from "./posting/connections.js";
 import { realPlatforms } from "./posting/real/index.js";
 import { simulatedPlatforms } from "./posting/simulated.js";
@@ -259,6 +261,22 @@ if (process.argv[2] === "storage-setup") {
           );
     });
   }
+  const planner =
+    database &&
+    pipeline &&
+    aiLimits &&
+    new Planner({
+      db: database.db,
+      videos: new VideoService(database.db, pipeline),
+      budget: (now) => aiLimits.planningBudget(now),
+      tell: sendTelegram,
+      problem: (channelId) =>
+        log.warn({ channelId }, "Autopilot could not plan this channel"),
+    });
+  if (queue && planner) {
+    await planner.run();
+    await queue.schedule("autopilot-planner", START_CRON, () => planner.run());
+  }
   if (queue && repairs)
     await queue.schedule("autopilot-repairs", REPAIRS_CRON, async () => {
       await repairs.run();
@@ -404,6 +422,7 @@ if (process.argv[2] === "storage-setup") {
     );
   }
   const app = buildServer({
+    planner,
     aiLimits,
     connections,
     sending,
