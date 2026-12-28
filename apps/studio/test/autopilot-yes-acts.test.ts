@@ -37,7 +37,8 @@ import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
 
 const STORIES = Number(process.env.STORIES ?? 24);
 const FIRST = Number(process.env.STORY ?? 1);
-const STEPS = 20;
+/** So many minutes from an hour, a post is prepared, sent, looked at and tried again. */
+const CLOSE = [-5, -4, -2, 0, 1, 2, 4, 8, 12, 25];
 const MODES = ["nothing", "stop", "yes"] as const;
 
 /** Always the same for the same seed. */
@@ -72,7 +73,7 @@ async function play(seed: number) {
   const { next, of } = dice(seed);
   const before = MODES[seed % 3]!;
   await begin({ before });
-  let now = AT - 20 * HOUR;
+  let now = AT - 11 * HOUR;
   const said: string[] = [];
   const how: string[] = [];
 
@@ -337,7 +338,20 @@ async function play(seed: number) {
   film = await filmNow();
   await run();
   await inbox();
-  for (let i = 0; i < STEPS && online.size < ON.length; i += 1) {
+  /** Time passes: the Studio runs seldom enough to be quick, and often enough for a message to come in time. */
+  const until = async (end: number) => {
+    while (now < end) {
+      const close = (await rows())
+        .filter((r) => !r.postedAt)
+        .flatMap((r) => CLOSE.map((m) => r.plannedAt.getTime() + m * MINUTE))
+        .filter((t) => t > now);
+      now = Math.min(end, now + 28 * MINUTE, ...close);
+      await run();
+    }
+    await inbox();
+  };
+  const acts = 2 + next(8);
+  for (let i = 0; i < acts; i += 1) {
     const name = of(NAMES);
     said.push(name);
     vi.setSystemTime(now);
@@ -354,16 +368,11 @@ async function play(seed: number) {
     await run();
     await inbox();
     const wait = of([1, 1, 2, 5, 30, 60, 120, 240]);
-    now += wait * MINUTE;
     said.push(`${wait}min`);
-    // Often around an hour, as every minute there counts.
-    for (let m = 0; m < 3; m += 1) {
-      await run();
-      now += MINUTE;
-      if (Math.abs(now - AT) % HOUR > 10 * MINUTE) break;
-    }
-    await inbox();
+    await until(now + wait * MINUTE);
   }
+  world.telegram(true);
+  await until(Math.max(now + HOUR, AT + 3 * HOUR));
   // Deleted: nothing of it goes out any more.
   if (online.size === 0) {
     await studio.oneYes.no(id).catch(() => undefined);

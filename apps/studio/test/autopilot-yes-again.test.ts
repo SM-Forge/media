@@ -1,5 +1,5 @@
 import type { PostingPlatform } from "@media/schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -11,7 +11,6 @@ import {
 } from "vitest";
 import {
   autopilotChannel,
-  channelPosting,
   postMessage,
   video,
 } from "../src/db/schema.js";
@@ -40,7 +39,7 @@ import {
   world,
   yes,
 } from "./helpers/one-yes-world.js";
-import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
+import { AT, HOUR } from "./helpers/posting-world.js";
 
 // The ways around the one yes that a review of #414 found: an old answer, a retry,
 // a setting switched back, a film made again, a message sent twice, two hours,

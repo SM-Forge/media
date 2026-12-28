@@ -322,7 +322,9 @@ describe("a film nobody measured", () => {
     await gate((await final(id)).id, { action: "approve" });
     await work();
     expect(await status(id)).toBe("done");
-    expect((await log()).at(-1)!.details).toMatchObject({ unchecked: true });
+    expect(
+      (await log()).find((d) => d.kind === "video_made")!.details,
+    ).toMatchObject({ unchecked: true });
   });
 
   test("by hand it goes on as before", async () => {
