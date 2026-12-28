@@ -1,0 +1,10 @@
+# The image's settings of `codex` (POC-5): the version is the pinned one, and
+# nothing is reported that the work does not need. System-wide, so that the
+# worker's `--ignore-user-config` still reads it.
+check_for_update_on_startup = false
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false

@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
 import { measured } from "./agent.js";
@@ -24,8 +26,12 @@ import { photographer } from "./visuals/page.js";
 import { PublicWeb } from "./visuals/web.js";
 import { Worker } from "./worker.js";
 
+// Only `claude` gets its token (TRD §4.1): what else this process starts, such
+// as Remotion's browser, inherits its environment, so the token leaves it here.
+const claude = new ClaudeCliRunner(execProcess, "claude", { ...process.env });
+delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
 const cli = {
-  "claude-cli": new ClaudeCliRunner(),
+  "claude-cli": claude,
   "codex-cli": new CodexCliRunner(),
 };
 const runners = measured(cli, ({ usage, ...run }) =>
@@ -56,6 +62,14 @@ if (process.argv[2] === "gpu-check") {
 
 const config = loadConfig(process.env, tmpdir());
 delete process.env.MODAL_VOICE_KEY;
+// The image holds no sounds: their folder is mounted (POC-5).
+if (config.runtime === "linux-cpu" && config.handlers === "default") {
+  const folder = process.env.SOUND_LIBRARY || join(homedir(), "media-sounds");
+  if (!existsSync(join(folder, "sounds.json")))
+    jsonLog("warn", "sound library missing: films get no sound effects", {
+      folder,
+    });
+}
 // Under launchd, start.sh keeps the checkout on `main` (V12-12, ADR-M13).
 const update =
   process.env.WORKER_SELF_UPDATE === "on"
