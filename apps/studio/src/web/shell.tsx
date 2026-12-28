@@ -38,7 +38,7 @@ import { CommandPalette } from "./palette.js";
 import { usePhone } from "./phone.js";
 import { PhoneBar, PhoneTop } from "./phone-bars.js";
 import { useRemembered } from "./player.js";
-import { GlobalAuto, InboxCount, WorkerState } from "./studio-state.js";
+import { InboxCount, WorkerState } from "./studio-state.js";
 import { setTheme, useTheme } from "./theme.js";
 import { Modal, usePageTitle } from "./ui.js";
 import { useUpdateNotice } from "./update.js";
@@ -72,6 +72,7 @@ function Sidebar({
 }) {
   const api = useApi();
   const { theme } = useTheme();
+  const { pathname } = useLocation();
   const channels = useQuery({
     queryKey: ["channels", "live"],
     queryFn: () => api.channels(),
@@ -141,6 +142,7 @@ function Sidebar({
             key={c.id}
             to="/channels/$channelId"
             params={{ channelId: c.id }}
+            className={pathname.startsWith(`/autopilot/${c.id}`) ? "here" : ""}
             {...hint(c.name)}
           >
             <span className="initial" aria-hidden="true">
@@ -157,7 +159,6 @@ function Sidebar({
       <div className="sidebar-foot">
         <SetupWidget />
         <WorkerState />
-        <GlobalAuto />
         <StopRow />
         <div className="foot-links">
           <button
@@ -202,10 +203,32 @@ function VideoChannel({ videoId }: { videoId: string }) {
   ) : null;
 }
 
+/** The week of an Autopilot leads back to its settings. */
+function AutopilotOf({ channelId }: { channelId: string }) {
+  const api = useApi();
+  const channel = useQuery({
+    queryKey: ["channel", channelId],
+    queryFn: () => api.channel(channelId),
+    enabled: false,
+  }).data;
+  return channel ? (
+    <li>
+      <Link
+        to="/autopilot/$channelId"
+        params={{ channelId }}
+        activeOptions={{ exact: true }}
+      >
+        {channel.name}
+      </Link>
+    </li>
+  ) : null;
+}
+
 /** Where the page is, from the start page down; each part above it is a link. */
 function Breadcrumbs({ title }: { title: string }) {
   const { pathname } = useLocation();
-  const { videoId }: { videoId?: string } = useParams({ strict: false });
+  const { videoId, channelId }: { videoId?: string; channelId?: string } =
+    useParams({ strict: false });
   const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
   useDocumentTitle(title);
   return (
@@ -228,6 +251,9 @@ function Breadcrumbs({ title }: { title: string }) {
           </li>
         )}
         {videoId && <VideoChannel videoId={videoId} />}
+        {channelId && pathname === `/autopilot/${channelId}/week` && (
+          <AutopilotOf channelId={channelId} />
+        )}
         {pathname.startsWith("/voices/blind-test/") && (
           <li>
             <Link to="/voices/blind-test" activeOptions={{ exact: true }}>

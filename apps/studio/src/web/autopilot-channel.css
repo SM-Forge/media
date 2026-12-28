@@ -1,0 +1,555 @@
+/* The Autopilot of a channel, its week and the guardrails (FR-AP-1 to FR-AP-3,
+   FR-AP-6). Colours, radii and parts come from styles.css. */
+.ap-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+.ap-cols > div {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+.ap .card {
+  margin: 0;
+}
+.ap .card-body > p {
+  margin: 0;
+}
+.ap-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ap-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.ap-mode {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+  cursor: pointer;
+}
+.ap-mode:hover {
+  border-color: var(--line-3);
+}
+.ap-mode.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg-1));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ap-mode:has(:focus-visible) {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.ap-mode > b {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+  font-size: 15px;
+}
+.ap-mode > b .icon {
+  color: var(--accent-text);
+}
+.ap-mode-text {
+  display: grid;
+}
+.ap-mode-text > span {
+  display: flex;
+  gap: 8px;
+  padding: 9px 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ap-mode-text > span:first-child {
+  padding: 0 0 5px;
+  color: var(--fg-2);
+  font-size: 13px;
+}
+.ap-mode-text > span + span + span {
+  border-top: 1px solid var(--line);
+}
+.ap-mode-text .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--fg-3);
+}
+.ap-mode-text .me .icon {
+  color: var(--accent-text);
+}
+.ap-mode-text em {
+  margin-top: 4px;
+  color: var(--accent-text);
+  font-weight: 500;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.ap-settings {
+  overflow: hidden;
+}
+.ap-settings details + details {
+  border-top: 1px solid var(--line);
+}
+.ap-settings summary {
+  display: grid;
+  grid-template-columns: 20px 170px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.ap-settings summary::-webkit-details-marker {
+  display: none;
+}
+.ap-settings summary:hover {
+  background: rgb(var(--ink) / 0.03);
+}
+.ap-settings summary:focus-visible {
+  outline-offset: -2px;
+}
+.ap-settings summary b {
+  font-weight: 550;
+}
+.ap-settings summary span {
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+.ap-settings summary > .icon {
+  color: var(--fg-3);
+}
+.ap-settings details[open] summary > .icon:last-child {
+  transform: rotate(90deg);
+}
+.ap-group {
+  display: grid;
+  padding: 0 16px 10px 46px;
+}
+.ap-set {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 10px 0;
+}
+.ap-set + .ap-set {
+  border-top: 1px solid var(--line);
+}
+.ap-set > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ap-set b {
+  margin-right: 8px;
+  font-weight: 500;
+}
+.ap-set small {
+  display: block;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ap-set :is(select, .input) {
+  width: 250px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--fg);
+}
+.ap-set select {
+  flex: none;
+}
+.ap-set textarea.input {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.ap-set.wide {
+  flex-wrap: wrap;
+}
+.ap-set.wide > div:first-child {
+  flex: 1 0 100%;
+}
+.ap-set.wide > :is(.ap-texts, .ap-elsewhere) {
+  flex: 1;
+  min-width: 0;
+}
+.ap-set.wide .input {
+  width: 100%;
+}
+.ap-texts .error {
+  margin: 6px 0 0;
+}
+.ap-elsewhere {
+  display: flex;
+  flex: 0 1 auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  max-width: 60%;
+}
+.ap-set.wide .ap-elsewhere {
+  max-width: none;
+}
+.ap-elsewhere .btn {
+  flex: none;
+}
+.ap-elsewhere > span,
+.ap-value {
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ap-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-text);
+  font-weight: 500;
+  font-size: 12px;
+}
+.ap-changed button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ap-step {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.ap-step output {
+  min-width: 58px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ap-step [aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ap-sum {
+  position: sticky;
+  top: 0;
+}
+.ap-sum ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-sum li {
+  display: flex;
+  gap: 10px;
+  line-height: 1.45;
+}
+.ap-sum li .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--fg-3);
+}
+.ap-cost {
+  display: grid;
+  gap: 9px;
+}
+.ap-cost > p {
+  margin: 0;
+}
+.ap-cost > p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+.ap-cost b {
+  color: var(--fg);
+  font-weight: 550;
+}
+.ap-week {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-week > li {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 16px;
+}
+.ap-week > li + li {
+  border-top: 1px solid var(--line);
+}
+.ap .ap-week + .card-note {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.ap-day {
+  display: grid;
+  align-content: start;
+}
+.ap-day b {
+  font-weight: 550;
+}
+.ap-day span {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.ap-week > li > div > b {
+  display: block;
+  font-weight: 550;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ap-week .none > div > b {
+  color: var(--fg-3);
+  font-weight: 500;
+}
+.ap-week ol {
+  display: grid;
+  gap: 3px;
+  margin: 7px 0 0;
+  padding: 0;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  list-style: none;
+}
+.ap-week ol li {
+  display: flex;
+  gap: 8px;
+  line-height: 1.45;
+}
+.ap-week ol .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--fg-3);
+}
+.ap-week ol .me,
+.ap-week ol .me .icon {
+  color: var(--accent-text);
+}
+.ap-week .ap-buttons {
+  margin-top: 10px;
+}
+
+.ap-ideas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-ideas li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+}
+.ap-ideas li + li {
+  border-top: 1px solid var(--line);
+}
+.ap-ideas li > span {
+  flex: 1;
+  min-width: 0;
+}
+.ap-ideas i {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 30px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-4);
+  font-weight: 600;
+  font-size: 12.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.ap-ideas i.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-text);
+}
+.ap-ideas b {
+  font-weight: 550;
+}
+.ap-ideas .no b {
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.ap-ideas small {
+  display: block;
+  color: var(--fg-2);
+}
+
+.ap-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-rules li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 16px;
+}
+.ap-rules li + li {
+  border-top: 1px solid var(--line);
+}
+.ap-rules li > .icon {
+  color: var(--fg-3);
+}
+.ap-rules b {
+  font-weight: 550;
+}
+.ap-rules small {
+  display: block;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Beside the menu there is no room for two columns, nor for three modes in words. */
+@media (768px <= width < 1100px) {
+  .ap-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ap-sum {
+    position: static;
+  }
+  .ap-mode {
+    padding: 12px;
+  }
+}
+@media (width < 768px) {
+  .ap-cols,
+  .ap-modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ap-modes {
+    gap: 10px;
+  }
+  .ap-sum {
+    position: static;
+  }
+  .ap-wide {
+    display: none;
+  }
+  .ap-mode-text > span:first-child {
+    font-size: 14px;
+  }
+  .ap-mode-text > span,
+  .ap-set small,
+  .ap-rules small,
+  .ap-week ol,
+  .ap-settings summary span {
+    font-size: 13px;
+  }
+  .ap-week .ap-buttons .btn {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .ap-buttons .btn,
+  .ap-note .actions .btn {
+    flex: 1 1 auto;
+  }
+  .ap-settings summary {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    min-height: 60px;
+  }
+  .ap-settings summary span {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .ap-settings summary > .icon:last-child {
+    grid-row: 1 / 3;
+    grid-column: 3;
+  }
+  .ap-group {
+    padding: 0 14px 10px;
+  }
+  .ap-set {
+    flex-wrap: wrap;
+  }
+  .ap-set > div:first-child {
+    flex: 1 0 100%;
+  }
+  .ap-set:has(> .switch) {
+    flex-wrap: nowrap;
+  }
+  .ap-set:has(> .switch) > div:first-child {
+    flex: 1;
+  }
+  .ap-set :is(select, input.input) {
+    width: 100%;
+    height: 46px;
+    font-size: 16px;
+  }
+  .ap-set textarea.input {
+    font-size: 16px;
+  }
+  .ap-elsewhere {
+    width: 100%;
+    max-width: none;
+  }
+  .ap-changed button {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -12px 0;
+  }
+  .ap-step {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .ap-rules li {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .ap-rules li > :nth-child(3) {
+    grid-column: 2;
+  }
+  .ap-rules .chip {
+    display: none;
+  }
+  .ap-week > li {
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 10px;
+    padding-inline: 14px;
+  }
+  .ap .savebar .btn {
+    flex: 1;
+  }
+  .ap .savebar > p {
+    flex: 1 0 100%;
+  }
+}

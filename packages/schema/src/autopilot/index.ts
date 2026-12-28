@@ -1,6 +1,7 @@
 export * from "./modes.js";
 export * from "./guardrails.js";
 export * from "./settings.js";
+export { AUTOPILOT_SETTING_NAMES } from "./decisions/settings.js";
 export * from "./log.js";
 export * from "./overview.js";
 export * from "./one-yes.js";

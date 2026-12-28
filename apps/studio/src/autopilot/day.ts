@@ -42,7 +42,13 @@ import {
 } from "../db/schema.js";
 import { wallClock } from "../domain/posting.js";
 import { soon, when } from "../notify/post-cards.js";
-import { DAY, WORK, type ChannelFacts, type Slot } from "./plan.js";
+import {
+  DAY,
+  WORK,
+  type ChannelFacts,
+  type Slot,
+  wasPromised,
+} from "./plan.js";
 import { planAll } from "./plan-facts.js";
 import { standingsIn } from "./standing.js";
 import {
@@ -142,6 +148,7 @@ const note = (
 ): AutopilotNote => ({
   key: `${about}/${kind}`,
   ...{ kind, channelId: null, videoId: null, hour: null },
+  ...{ decision: null },
   ...{ bad: false, topics: [], failures: [], ...its },
 });
 
@@ -151,6 +158,11 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
   const { settings } = facts;
   const asks: AutopilotAsk[] = [];
   const notes: AutopilotNote[] = [];
+  /** The hour as it is now, for the answer to it. */
+  const seen = (hour: number) => ({
+    hour: iso(hour),
+    decision: facts.decisions.get(hour) ?? null,
+  });
   if (facts.stopped || facts.paused) return { asks, notes };
   // One question at a time: the hours after it depend on the answer.
   const ask = slots.find((s) => s.ask && !s.late && !s.dead);
@@ -160,9 +172,10 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
       (t) => t.title === chosen?.title && t.topicId === chosen.topicId,
     );
     asks.push({
-      ...{ channelId: id, hour: iso(ask.hour), until: iso(ask.hour - WORK) },
+      ...{ channelId: id, ...seen(ask.hour), until: iso(ask.hour - WORK) },
       options: ask.options.map(offered),
       sensitive: settings.topic !== "me" && !!ask.options[0]!.needsYes,
+      ...(wasPromised(facts, ask.hour, ask.options[0]!) && { promised: true }),
       ...(chosen && {
         gone: {
           title: chosen.title,
@@ -184,7 +197,7 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
           : `Of ${plural(found.length, "idea")}, none passes your rules.`;
     notes.push(
       note("no_topic", `${id}/${none.hour}`, {
-        ...{ channelId: id, hour: iso(none.hour) },
+        ...{ channelId: id, ...seen(none.hour) },
         title: `Nothing good enough for ${day}`,
         text: `${name}: ${what} So nothing is made. If the next search brings nothing better, the hour on ${when(new Date(none.hour), zone)} stays empty. You can give it a topic.`,
         topics: found
@@ -207,7 +220,7 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
   if (out && next && next.hour - now < SOON)
     notes.push(
       note("sensitive", `${id}/${out.topicId ?? out.title.slice(0, 80)}`, {
-        ...{ channelId: id, hour: iso(next.hour) },
+        ...{ channelId: id, ...seen(next.hour) },
         title: "A sensitive topic was left out",
         text: `The best idea for ${name} was “${out.title}”. It is about ${SENSITIVE_LABELS[out.sensitive!.kind]}. Here the Studio leaves such topics out and takes the next one: “${next.topic!.title}”. Nothing is late.`,
         topics: [refusedTopic(out, settings.floor)],

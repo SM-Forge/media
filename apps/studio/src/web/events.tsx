@@ -261,7 +261,9 @@ export function sentence(e: StudioEvent): string {
     case "sample_removed":
       return "You removed the sample workspace";
     case "global_auto_changed":
-      return `You turned global auto ${data.on ? "on" : "off"}`;
+      return e.actor === "system"
+        ? "Autopilot has replaced the switch “Global auto”. Videos in work go on without stops, as before. New ones wait where their channel says so"
+        : `You turned global auto ${data.on ? "on" : "off"}`;
     case "autopilot_paused":
       return `The Autopilot of ${name} paused itself: 3 videos in a row failed or still had a fault after the repair`;
     case "autopilot_asked":
@@ -384,7 +386,7 @@ export function EventLink({
   if (e.type === "sample_added" || e.type === "sample_removed")
     return <Link {...props} to="/help" />;
   if (e.type === "global_auto_changed")
-    return <Link {...props} to="/settings" />;
+    return <Link {...props} to="/autopilot/guardrails" />;
   return <Link {...props} to="/activity" search={{}} />;
 }
 

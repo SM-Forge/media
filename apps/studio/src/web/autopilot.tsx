@@ -1,6 +1,7 @@
 import {
   STEP_LABELS,
   type AutopilotDay,
+  type AutopilotForAll,
   type AutopilotNote,
   type AutopilotNoteKind,
   type AutopilotOverview,
@@ -134,12 +135,20 @@ function Failures({
 }
 
 /** One guardrail that stopped it: what happened, what it means, what the owner can do. */
-function Guard({ its, share }: { its: AutopilotNote; share: number }) {
+function Guard({
+  its,
+  forAll,
+}: {
+  its: AutopilotNote;
+  forAll: AutopilotForAll;
+}) {
+  const share = forAll.weekShare;
   const now = useNow(30_000);
   const navigate = useNavigate();
   const { answer, pending } = useAnswer();
   const [sheet, setSheet] = useState<"found" | "give" | "fails" | null>(null);
   const { kind, key, until, channelId, videoId, hour, topics } = its;
+  const at = { hour: hour!, decision: its.decision };
   const close = () => setSheet(null);
   const seen = (said: string, detail?: string) =>
     answer({
@@ -218,7 +227,7 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
               topics.length === 0,
             )}
             {button("Leave it empty", () =>
-              answer(leaveEmpty(channelId!, hour!, now)),
+              answer(leaveEmpty(channelId!, at, now)),
             )}
           </>
         );
@@ -229,7 +238,12 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
             {topics[0] &&
               button("Make it, and show me first", () =>
                 answer({
-                  ...makeIt(channelId!, hour!, topics[0]!, now),
+                  ...makeIt(
+                    channelId!,
+                    at,
+                    { ...topics[0]!, seeFirst: true },
+                    now,
+                  ),
                   detail: "It waits for your yes before it goes out",
                 }),
               )}
@@ -260,7 +274,11 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
             {more > share &&
               button(`Let it use ${more - share} points more`, () =>
                 answer({
-                  run: (api) => api.changeAutopilotForAll({ weekShare: more }),
+                  run: (api) =>
+                    api.changeAutopilotForAll({
+                      weekShare: more,
+                      from: forAll,
+                    }),
                   said: `Up to ${more} % of an AI’s week`,
                 }),
               )}
@@ -309,13 +327,13 @@ function Guard({ its, share }: { its: AutopilotNote; share: number }) {
           title="What it found"
           topics={topics}
           channelId={channelId!}
-          hour={hour!}
+          at={at}
           note="Making one of these does not change your rules."
           onClose={close}
         />
       )}
       {sheet === "give" && (
-        <GiveSheet channelId={channelId!} hour={hour!} onClose={close} />
+        <GiveSheet channelId={channelId!} at={at} onClose={close} />
       )}
       {sheet === "fails" && (
         <Failures its={its} onKeep={keepPaused} onGoOn={goOn} onClose={close} />
@@ -916,7 +934,7 @@ export function AutopilotPage() {
           {stopped && <Stopped held={stop.held} />}
           {!stopped &&
             day.data.notes.map((n) => (
-              <Guard key={n.key} its={n} share={forAll.weekShare} />
+              <Guard key={n.key} its={n} forAll={forAll} />
             ))}
           <WaitingCard day={day.data} channels={all} />
           {next && <NextOut key={next.videoId} its={next} channels={all} />}

@@ -135,6 +135,12 @@ const overview = async () =>
   AutopilotOverview.parse(
     (await app.inject({ method: "GET", url: "/api/autopilot" })).json(),
   );
+/** Which Stop or pause the owner sees. */
+const seen = async () => {
+  const { stop, channels } = await overview();
+  const its = channels.find((c) => c.channelId === channelId)!;
+  return { stop: stop.at, channel: its.stoppedAt, pause: its.pausedAt };
+};
 const kinds = async () =>
   DecisionPage.parse(
     (await app.inject({ method: "GET", url: "/api/autopilot/log" })).json(),
@@ -260,12 +266,18 @@ describe("the only way it begins something", () => {
     };
     await put("/api/autopilot/stop", { stopped: true });
     await refuses("stopped");
-    await put("/api/autopilot/stop", { stopped: false });
+    await put("/api/autopilot/stop", {
+      stopped: false,
+      shown: (await seen()).stop,
+    });
     await put(own("/stop"), { stopped: true });
     await refuses("stopped");
     const other = await newChannel("other");
     expect((await start(other)).started).toBe(true);
-    await put(own("/stop"), { stopped: false });
+    await put(own("/stop"), {
+      stopped: false,
+      shown: (await seen()).channel,
+    });
     await put(own(""), { on: false });
     await refuses("off");
     await put(own(""), { on: true });
@@ -274,7 +286,10 @@ describe("the only way it begins something", () => {
       .set({ pausedAt: NOW })
       .where(eq(autopilotChannel.channelId, channelId));
     await refuses("paused");
-    await put(own("/pause"), { paused: false });
+    await put(own("/pause"), {
+      paused: false,
+      shown: (await seen()).pause,
+    });
     const until = new Date("2027-01-06T15:00:00Z");
     let share = 0;
     await refuses("limits", ({ weekShare }) => {
@@ -474,9 +489,15 @@ describe("three failures in a row", () => {
     // Another channel goes on, and the end of a Stop is no end of a pause.
     expect((await start(await newChannel("other"), later)).started).toBe(true);
     await put("/api/autopilot/stop", { stopped: true });
-    await put("/api/autopilot/stop", { stopped: false });
+    await put("/api/autopilot/stop", {
+      stopped: false,
+      shown: (await seen()).stop,
+    });
     expect((await its()).pausedAt).not.toBeNull();
-    const again = await put(own("/pause"), { paused: false });
+    const again = await put(own("/pause"), {
+      paused: false,
+      shown: (await seen()).pause,
+    });
     expect(again.channels.find((c) => c.channelId === channelId)).toMatchObject(
       { failures: 0, pausedAt: null },
     );

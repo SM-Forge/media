@@ -264,6 +264,10 @@ export const EventType = z.enum([
   "post_reminders_changed",
   "sample_added",
   "sample_removed",
+  /**
+   * Only read: lines from before V14-8, when a switch made every step pass its
+   * gate. The last one is of the Studio (`system`), as Autopilot replaced it.
+   */
   "global_auto_changed",
   "autopilot_paused",
   "autopilot_asked",

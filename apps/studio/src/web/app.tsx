@@ -13,6 +13,12 @@ import {
 import { useState } from "react";
 import { ActivityPage } from "./activity.js";
 import { ApiContext, ApiError, type StudioApi } from "./api.js";
+import {
+  AutopilotChannelPage,
+  AutopilotSettingsPage,
+} from "./autopilot-channel.js";
+import { AutopilotGuardrailsPage } from "./autopilot-guardrails.js";
+import { AutopilotWeekPage } from "./autopilot-week.js";
 import { AutopilotPage } from "./autopilot.js";
 import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
@@ -129,20 +135,26 @@ const autopilotRoute = createRoute({
   path: "/autopilot",
   component: AutopilotPage,
 });
-/** Until their pages are there (#403). */
 const autopilotGuardrailsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/autopilot/guardrails",
-  beforeLoad: () => {
-    throw redirect({ to: "/settings" });
-  },
+  component: AutopilotGuardrailsPage,
 });
+/** Holds the draft, which its two pages share. */
 const autopilotChannelRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/autopilot/$channelId",
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: "/channels/$channelId", params });
-  },
+  component: AutopilotChannelPage,
+});
+const autopilotSettingsRoute = createRoute({
+  getParentRoute: () => autopilotChannelRoute,
+  path: "/",
+  component: AutopilotSettingsPage,
+});
+const autopilotWeekRoute = createRoute({
+  getParentRoute: () => autopilotChannelRoute,
+  path: "/week",
+  component: AutopilotWeekPage,
 });
 const videosRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -289,7 +301,10 @@ const routeTree = rootRoute.addChildren([
   channelRoute,
   autopilotRoute,
   autopilotGuardrailsRoute,
-  autopilotChannelRoute,
+  autopilotChannelRoute.addChildren([
+    autopilotSettingsRoute,
+    autopilotWeekRoute,
+  ]),
   videosRoute,
   videoRoute,
   oneYesRoute,

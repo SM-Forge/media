@@ -3,43 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { useApi } from "./api.js";
 import { useCount } from "./autopilot-topics.js";
 import { useWaitingForYes } from "./one-yes.js";
-import { useGlobalAuto } from "./global-auto.js";
-import { Icon } from "./icons.js";
 import { workersState } from "./jobs.js";
 import { REFRESH_MS, useStatus } from "./live.js";
 
 // What the menu says about the whole Studio: beside the page on a computer, in
 // the bottom bar and under More on a phone.
-
-export function GlobalAuto() {
-  const { on, pending, set, settings } = useGlobalAuto();
-  const state = settings.isError
-    ? "Not available"
-    : on
-      ? "Every step passes its gate"
-      : "Each step follows its own mode";
-  return (
-    <div
-      className={on ? "auto-row on" : "auto-row"}
-      title={`Global auto: ${state}`}
-    >
-      <Icon name="bolt" />
-      <div>
-        <b>Global auto</b>
-        <small>{state}</small>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        className="switch"
-        aria-label="Global auto"
-        aria-checked={on ?? false}
-        disabled={on === undefined || pending}
-        onClick={() => set(!on)}
-      />
-    </div>
-  );
-}
 
 const WORKER_STATES = {
   busy: "The worker is working",

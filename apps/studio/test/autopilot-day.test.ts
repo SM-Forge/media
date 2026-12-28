@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { AutopilotDay, PLATFORM_LABELS } from "@media/schema";
+import { AutopilotDay, type HourLeft, PLATFORM_LABELS } from "@media/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { logDecision } from "../src/autopilot/log.js";
@@ -195,15 +195,24 @@ describe("Ask me", () => {
     const why = (await db().select().from(event)).map((e) => e.data.why);
     expect(why).toEqual(["topic"]);
 
-    // The owner took it out of their list on the page: its button is old.
-    await planner().refuse(id, { title: ideas[1]!, topicId: null });
-    expect(await press(buttons[1]!.data)).toEqual({
-      text: "This topic is not offered any more. Nothing was done.",
-      alert: true,
+    // The owner took it out of their list on the page: every button is old.
+    const { hour } = asks[0]!;
+    await planner().refuse(id, {
+      ...(await world.seen(id, hour)),
+      ...{ title: ideas[1]!, topicId: null },
     });
+    for (const [i, why] of [
+      [1, "This topic is not offered any more"],
+      [2, "This hour has changed since"],
+      [3, "This hour has changed since"],
+    ] as const)
+      expect(await press(buttons[i]!.data)).toEqual({
+        text: `${why}. Nothing was done.`,
+        alert: true,
+      });
     expect(shown.get(1)!.text).not.toContain(ideas[1]);
     expect(shown.get(1)!.text).toContain(ideas[3]);
-    expect(await press(buttons[2]!.data)).toEqual({
+    expect(await press(datas(shown.get(1)!)[1]!.data)).toEqual({
       text: `You picked “${ideas[2]}”`,
       alert: false,
     });
@@ -223,6 +232,48 @@ describe("Ask me", () => {
         (e) => e.type === "autopilot_asked" && !e.readAt,
       ),
     ).toHaveLength(1);
+  });
+
+  test("an old answer in Telegram does not end what was decided on the page since", async () => {
+    const id = await add("nb", "UTC", { ideas: [], gentle: 0 });
+    const title = "The rescue of 1939";
+    const topicId = await found(id, title, 90, "death");
+    await messages().run();
+    const [, no] = datas(sent[0]!.card);
+    expect(no!.text).toBe("Leave it out");
+    const waiting = planner({
+      budget: async () => ({ ...world.budget(), limits: null }),
+    });
+    await waiting.pick(id, {
+      ...{ hour: TUESDAY, decision: null, title, topicId, seeFirst: true },
+    });
+    const lines = await world.lines();
+    expect(await press(no!.data)).toMatchObject({ alert: true });
+    expect(await world.lines()).toEqual(lines);
+    const [topic] = await db().select().from(trendTopic);
+    expect(topic!.status).toBe("new");
+
+    // Read before the choice was there, and carried out after it.
+    const other = await add("sw", "UTC", { topic: "me" });
+    await messages().run();
+    const none = datas(sent.at(-1)!.card).at(-1)!;
+    const late = messages({
+      planner: {
+        leave: async (id: string, left: HourLeft) => {
+          await waiting.pick(other, {
+            ...(await world.seen(other, TUESDAY)),
+            ...{ title: ideas[0]!, topicId: null },
+          });
+          return waiting.leave(id, left);
+        },
+      },
+    });
+    await late.press({ id: "x", data: none.data, messageId: sent.length });
+    expect(notes.at(-1)!.text).toMatch(/^This hour has changed since/);
+    const its = (await day()).coming.find(
+      (c) => c.channelId === other && c.hour === TUESDAY,
+    );
+    expect(its).toMatchObject({ title: ideas[0] });
   });
 
   test("two presses at once choose once; a button of nobody's message is refused", async () => {
@@ -251,13 +302,16 @@ describe("Ask me", () => {
       is: "empty",
       why: "You left it empty.",
     });
-    await planner().leave(id, { hour, empty: true });
-    await planner().leave(id, { hour, empty: false });
+    await planner().leave(id, { ...(await world.seen(id, hour)), empty: true });
+    await planner().leave(id, {
+      ...(await world.seen(id, hour)),
+      empty: false,
+    });
     expect(await its()).toMatchObject({ is: "ask" });
-    await expect(planner().leave(id, { hour, empty: false })).rejects.toThrow(
-      /changed/,
-    );
-    await planner().leave(id, { hour, empty: true });
+    await expect(
+      planner().leave(id, { ...(await world.seen(id, hour)), empty: false }),
+    ).rejects.toThrow(/changed/);
+    await planner().leave(id, { ...(await world.seen(id, hour)), empty: true });
     at("2027-03-09T12:30:00Z");
     await planner().run();
     expect(
@@ -415,7 +469,8 @@ describe("a guardrail", () => {
       await pass(6 * HOUR);
       expect(heads().filter((h) => title.test(h!))).toHaveLength(1);
       // Read on the page: gone there, and in Telegram nothing new.
-      await seen(its[0]!.key);
+      const now = (await day()).notes.find((n) => n.key === its[0]!.key)!;
+      await seen(now.key, now.until);
       expect((await day()).notes.filter((n) => n.key === its[0]!.key)).toEqual(
         [],
       );
@@ -475,7 +530,11 @@ describe("a guardrail", () => {
     const [n] = (await day()).notes;
     expect(n).toMatchObject({ kind: "no_topic" });
     const hour = "2027-03-09T12:00:00.000Z";
-    await planner().pick(id, { hour, title: "A hacked hospital", topicId });
+    await planner().pick(id, {
+      ...(await world.seen(id, hour)),
+      title: "A hacked hospital",
+      topicId,
+    });
     expect((await day()).coming.find((c) => c.hour === hour)).toMatchObject({
       ...{ title: "A hacked hospital", is: "needs_yes" },
     });
@@ -493,16 +552,22 @@ describe("a guardrail", () => {
     });
     const hour = "2027-03-09T12:00:00.000Z";
     await expect(
-      planner().give(id, { hour, title: "politics today" }),
+      planner().give(id, {
+        ...(await world.seen(id, hour)),
+        title: "politics today",
+      }),
     ).rejects.toThrow("“politics” is on your");
-    await planner().give(id, { hour, title: "Why the sky is dark" });
+    await planner().give(id, {
+      ...(await world.seen(id, hour)),
+      title: "Why the sky is dark",
+    });
     const { coming } = await day();
     expect(coming.find((c) => c.hour === hour)!.title).toBe(
       "Why the sky is dark",
     );
     await expect(
       planner().give(id, {
-        hour: "2027-03-08T11:00:00.000Z",
+        ...{ hour: "2027-03-08T11:00:00.000Z", decision: null },
         title: "Too late",
       }),
     ).rejects.toThrow();
@@ -634,7 +699,8 @@ describe("a topic the owner chose that is gone", () => {
     const topicId = await found(id, "Why old books smell", 90);
     await found(id, "A quiet walk", 80, next);
     await planner().pick(id, {
-      ...{ hour: TUESDAY, title: "Why old books smell", topicId },
+      ...(await world.seen(id, TUESDAY)),
+      ...{ title: "Why old books smell", topicId },
     });
     await db()
       .update(trendTopic)
@@ -719,11 +785,24 @@ describe("a question that was closed and is open again", () => {
           .where(eq(autopilotChannel.channelId, id)),
     ],
     "it was left empty, and that is undone": [
-      (id) => planner().leave(id, { hour: TUESDAY, empty: true }),
-      (id) => planner().leave(id, { hour: TUESDAY, empty: false }),
+      async (id) =>
+        planner().leave(id, {
+          ...(await world.seen(id, TUESDAY)),
+          empty: true,
+        }),
+      async (id) =>
+        planner().leave(id, {
+          ...(await world.seen(id, TUESDAY)),
+          empty: false,
+        }),
     ],
     "the only topic is refused, and another one is found": [
-      (id) => planner().refuse(id, { title: ideas[0]!, topicId: null }),
+      async (id) =>
+        planner().refuse(id, {
+          ...(await world.seen(id, TUESDAY)),
+          title: ideas[0]!,
+          topicId: null,
+        }),
       (id) => found(id, "Something better", 95),
     ],
   };
@@ -951,7 +1030,11 @@ describe("an answer that would not be carried out is refused, with the reason", 
     const title = "The secret life of moss walls";
     const topicId = await found(id, title, 60);
     await expect(
-      planner().pick(id, { hour: TUESDAY, title, topicId }),
+      planner().pick(id, {
+        ...(await world.seen(id, TUESDAY)),
+        title,
+        topicId,
+      }),
     ).rejects.toThrow(/had a video not long ago|“The secret life of moss”/);
     expect(
       (await world.lines()).filter((d) => d.kind === "topic_chosen"),
@@ -962,12 +1045,18 @@ describe("an answer that would not be carried out is refused, with the reason", 
     const full = Array.from({ length: 50 }, (_, i) => `idea ${i}`);
     const id = await add("nb", "UTC", { ideas: full });
     await expect(
-      planner().give(id, { hour: TUESDAY, title: "One more" }),
+      planner().give(id, {
+        ...(await world.seen(id, TUESDAY)),
+        title: "One more",
+      }),
     ).rejects.toThrow("Your list has 50 ideas");
     const [row] = await db().select().from(autopilotChannel);
     expect(row!.changes).toMatchObject({ ideas: full });
     // One that is on it already only goes first.
-    await planner().give(id, { hour: TUESDAY, title: "idea 49" });
+    await planner().give(id, {
+      ...(await world.seen(id, TUESDAY)),
+      title: "idea 49",
+    });
   });
 });
 
@@ -1084,7 +1173,32 @@ describe("“you see it before it goes out” holds once it was said", () => {
       async () => world.budget(),
       () => world.now,
     );
-    expect((await view.count()).asks).toHaveLength(1);
+    // A read writes nothing, and says nothing that is not written down.
+    const [ask] = (await view.count()).asks;
+    expect(ask).toMatchObject({ sensitive: true });
+    expect(ask).not.toHaveProperty("promised");
+    expect((await view.page()).asks[0]).not.toHaveProperty("promised");
+    const asked = async () =>
+      (await world.lines()).filter((d) => d.kind === "topic_asked").length;
+    expect(await asked()).toBe(0);
+    // The pass of the next minute, and that of the one after it.
+    await view.promise();
+    await view.promise();
+    expect(await asked()).toBe(1);
+    expect((await view.count()).asks[0]).toMatchObject({ promised: true });
+    await after(id);
+  });
+
+  test("a yes on the page before it was written down writes it", async () => {
+    const id = await begin();
+    const { title, topicId } = (await day()).asks[0]!.options[0]!;
+    // Nothing speaks against it any more, so the question is gone and it is made by itself.
+    await setOf(id, { ...rule, never: [] });
+    expect((await day()).asks).toEqual([]);
+    await planner().pick(id, {
+      ...(await world.seen(id, TUESDAY)),
+      ...{ title, topicId, seeFirst: true },
+    });
     await after(id);
   });
 
@@ -1224,4 +1338,36 @@ test("a question that becomes one about a sensitive topic promises, too", async 
   at("2027-03-08T21:00:00Z");
   await planner().run();
   expect((await world.starts())[0]).toMatchObject({ sensitive: true });
+});
+
+test("the night begins while a message is written down: it waits for the morning", async () => {
+  await add("nb", "UTC", { byHand: false });
+  at("2027-03-08T21:59:59Z");
+  const late = messages();
+  const its = late as unknown as {
+    open: (need: unknown) => Promise<string | undefined>;
+  };
+  const open = its.open.bind(late);
+  its.open = async (need) => {
+    const id = await open(need);
+    at("2027-03-08T22:00:00Z");
+    return id;
+  };
+  await late.run();
+  expect(await db().$count(postMessage)).toBe(1);
+  expect(sent).toEqual([]);
+  at("2027-03-09T07:00:00Z");
+  await messages().run();
+  expect(sent).toHaveLength(1);
+});
+
+test("“OK” on a used-up AI from a page before the update marks nothing", async () => {
+  await add("nb", "UTC", { make: "now" });
+  world.used = 100;
+  const its = (await day()).notes.find((n) => n.kind === "limits")!;
+  expect(its.until).toBeTruthy();
+  await expect(seen(its.key)).rejects.toThrow("Load the page again");
+  expect((await day()).notes).toContainEqual(its);
+  await seen(its.key, its.until);
+  expect((await day()).notes).not.toContainEqual(its);
 });

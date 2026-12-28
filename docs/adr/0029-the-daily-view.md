@@ -13,7 +13,8 @@ Telegram cannot say different things.
 A matter is a kind and what it is about: an hour of a channel, a video, a week.
 Each has one row in `post_message`, written before the message is sent. That row
 is why nothing is told twice, also after a restart, and it is what a button
-stands for: its data names the row and the topic, not an hour or a title. Once
+stands for: its data names the row, the topic and the latest decision about the hour
+when the message was shown, not an hour or a title. Once
 the matter has changed or is over, the button does nothing and says so, as in
 ADR-M21. A note the owner has seen is a muted row; only one that is there now can
 be marked. An absence of the Studio is news for a day, and its "OK" is that of the
@@ -29,17 +30,24 @@ again for a day and then is not is news. The page's "seen" follows the same rule
 answer is needed, so when the hour is open again it is asked again.
 
 "You see it before it goes out" is written down before the owner reads it: a line
-`topic_asked` for that topic and hour, by the message and by the answer to the page
-(its only write). So the video waits for the owner's yes whatever they answer, or do
+`topic_asked` for that topic and hour, by the pass of every minute, and by the message
+just before it is sent. Reading the page or its count writes nothing: the page says the
+sentence only once the line is there (`promised`), at most a minute later. A yes given
+before that writes the promise itself. So the video waits for the owner's yes whatever they answer, or do
 not answer, and whatever changes afterwards. A yes keeps it with the choice, too
 (`seeFirst`).
 
 Only a message that arrived, or a note the owner marked as seen, holds back another
-one. The clock is asked before each message, not once for a batch.
+one. The clock is asked directly before each message, not once for a batch.
 
 In the quiet hours nothing is sent; what still holds at 07:00 is told then. A
 matter that is over by then is never told. If the Studio dies between sending
 and noting the answer of Telegram, the message can come again, as in ADR-M27.
+
+An hour has one identity: the number of its latest line in the log. The page and the
+buttons bring it back with every answer, Undo brings that of its own answer, and one
+place compares it. The title of the topic was no proof: the owner can choose the very
+topic the Studio had suggested, and an hour can be emptied, opened and emptied again.
 
 One question about a topic at a time for each channel, because the hours after
 it depend on the answer. The last moment is three hours before the hour, the
@@ -56,7 +64,8 @@ second "Go on".
   general ones of FR-NT-1, so that a video is not told twice.
 - A message can come up to 5 minutes after its reason.
 - "Go on" names the Stop, or the pause, that the owner saw, and "OK" the window of
-  the AIs. The server refuses it when there is another since. With only the posting
+  the AIs. The server refuses it when there is another since, and when it names none (a page
+  from before the update): "Load the page again". With only the posting
   stopped (by an older Studio), both "Go on" and "Stop everything" are there.
 - The Stop says what is true after it, not what was asked: the web reads the state
   again when an answer is lost, and Telegram names what a platform could not give back.

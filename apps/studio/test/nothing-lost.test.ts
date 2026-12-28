@@ -25,7 +25,6 @@ import {
   channel,
   event,
   libraryItem,
-  settings,
   step,
   video,
 } from "../src/db/schema.js";
@@ -41,7 +40,7 @@ import type { AssetService } from "../src/storage/assets.js";
 import { VideoService } from "../src/videos/service.js";
 import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { allAuto, channelInput } from "./helpers/fixtures.js";
 import { placedSound } from "./helpers/sounds.js";
 
 // V12-49 (TRD §6): a step and its job are saved together, so a Studio that
@@ -159,7 +158,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await studio.stop();
   await db().update(video).set({ status: "rejected" });
-  await db().update(settings).set({ globalAuto: false });
+  await allAuto(db(), false);
   await db().execute(sql`DELETE FROM pgboss.job`);
 });
 afterAll(async () => {
@@ -318,7 +317,7 @@ async function atGate() {
 
 describe("a Studio that stops loses nothing and makes nothing twice", () => {
   test("on auto, a stop at a point of every step: the video finishes, with one version of each", async () => {
-    await db().update(settings).set({ globalAuto: true });
+    await allAuto(db(), true);
     const videoId = await create();
     const seams: Seam[] = [
       // The result is saved, the next step is not in the queue…
@@ -530,7 +529,7 @@ describe("a Studio that stops loses nothing and makes nothing twice", () => {
   });
 
   test("a stop after the commit: the worker's second report is ignored, and nothing starts twice", async () => {
-    await db().update(settings).set({ globalAuto: true });
+    await allAuto(db(), true);
     const videoId = await create();
     const job = await claim();
     await complete(job);
@@ -581,7 +580,7 @@ describe("a next step that cannot be built", () => {
   }
 
   test("a worker's result is kept, and the repair pass says why the video stands still", async () => {
-    await db().update(settings).set({ globalAuto: true });
+    await allAuto(db(), true);
     const videoId = await oldStoryboard();
     const job = await claim();
     expect(await complete(job)).toEqual({
@@ -603,7 +602,7 @@ describe("a next step that cannot be built", () => {
   });
 
   test("any other error there keeps the result too, and the repair pass goes on from it", async () => {
-    await db().update(settings).set({ globalAuto: true });
+    await allAuto(db(), true);
     const videoId = await create();
     const job = await claim();
     const send = studio.queue.send;
@@ -638,7 +637,7 @@ describe("a next step that cannot be built", () => {
   });
 
   test("a next step that did not start is tried again within seconds", async () => {
-    await db().update(settings).set({ globalAuto: true });
+    await allAuto(db(), true);
     const videoId = await create();
     const other = await create();
     const said: unknown[] = [];
@@ -702,7 +701,7 @@ describe("a next step that cannot be built", () => {
   });
 
   test("a final is kept while another video adds the same new sound", async () => {
-    await db().update(settings).set({ globalAuto: true });
+    await allAuto(db(), true);
     const preview = {
       storyboardStepVersion: 1,
       voiceStepVersion: 1,

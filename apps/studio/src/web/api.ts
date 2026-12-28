@@ -9,10 +9,13 @@ import {
   type AutopilotForAllChange,
   DecisionPage,
   type DecisionQuery,
+  HourDecided,
   type HourLeft,
   type TopicGiven,
   type TopicPick,
   type TopicRefused,
+  type WeekDraft,
+  WeekPreview,
   WaitingForYes,
   ChannelNumbers,
   SignInAttempt,
@@ -265,6 +268,8 @@ export interface StudioApi {
     channelId: string,
     change: AutopilotChange,
   ): Promise<AutopilotOverview>;
+  /** The coming week for settings that are not saved; it changes nothing (FR-AP-6). */
+  autopilotWeek(channelId: string, draft: WeekDraft): Promise<WeekPreview>;
   /** The one Stop for everything, and going on (FR-AP-3). */
   stopAutopilot(
     stopped: boolean,
@@ -290,7 +295,7 @@ export interface StudioApi {
   /** The owner's answers about the topic of an hour. */
   pickTopic(channelId: string, pick: TopicPick): Promise<void>;
   giveTopic(channelId: string, topic: TopicGiven): Promise<void>;
-  leaveHour(channelId: string, hour: HourLeft): Promise<void>;
+  leaveHour(channelId: string, hour: HourLeft): Promise<HourDecided>;
   refuseTopic(channelId: string, topic: TopicRefused): Promise<void>;
   /** The finished videos of the Autopilot that wait for the owner (FR-AP-5). */
   waitingForYes(): Promise<WaitingForYes>;
@@ -324,7 +329,7 @@ export interface StudioApi {
     platform: Platform,
     update: PostUpdate,
   ): Promise<CalendarPost[]>;
-  /** Global auto (FR-PL-5), and the calendar's Telegram reminders (FR-CA-2). */
+  /** The agents (FR-PL-11), and the calendar's Telegram reminders (FR-CA-2). */
   updateSettings(update: SettingsUpdate): Promise<Settings>;
   /** Every global item, plus one channel's (FR-LIB-1). */
   library(query: LibraryQuery): Promise<LibraryItem[]>;
@@ -759,6 +764,12 @@ export function createApi(
         AutopilotOverview,
         send("PUT", change),
       ),
+    autopilotWeek: (id, draft) =>
+      json(
+        `${channelPath(id)}/autopilot/week`,
+        WeekPreview,
+        send("POST", draft),
+      ),
     stopAutopilot: (stopped, shown) =>
       json(
         "/api/autopilot/stop",
@@ -792,7 +803,7 @@ export function createApi(
     giveTopic: (id, topic) =>
       done(`${channelPath(id)}/autopilot/topic`, send("POST", topic)),
     leaveHour: (id, hour) =>
-      done(`${channelPath(id)}/autopilot/hour`, send("PUT", hour)),
+      json(`${channelPath(id)}/autopilot/hour`, HourDecided, send("PUT", hour)),
     refuseTopic: (id, topic) =>
       done(`${channelPath(id)}/autopilot/refuse`, send("POST", topic)),
     waitingForYes: () => json("/api/autopilot/waiting", WaitingForYes),

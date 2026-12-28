@@ -2,6 +2,7 @@ import { PostingChange } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { PostingService } from "../posting/service.js";
+import { ConflictError, LOAD_AGAIN } from "../errors.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
@@ -21,7 +22,11 @@ export function registerPostingRoutes(
   app.get("/api/posting", () => posting().overview());
   app.put("/api/posting", (request) => {
     const change = parse(Change, request.body, "invalid change");
-    if ("stopped" in change) return posting().stop(change.stopped);
+    if ("stopped" in change) {
+      // The end of a Stop says which one it is about: `/api/autopilot/stop`.
+      if (!change.stopped) throw new ConflictError(LOAD_AGAIN);
+      return posting().stop(true);
+    }
     return "seen" in change ? posting().back() : posting().tryNow();
   });
   app.put<{ Params: { id: string } }>(

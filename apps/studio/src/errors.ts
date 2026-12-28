@@ -27,6 +27,10 @@ export class ConflictError extends Error {
   }
 }
 
+/** For a page from before an update: it does not say what the owner saw there. */
+export const LOAD_AGAIN =
+  "This page is older than the Studio. Load the page again, then try it once more.";
+
 /** What a step or a scan records when the owner cancels it (FR-PL-10). */
 export const CANCELLED: StepFailure = {
   reason: "cancelled",

@@ -46,7 +46,6 @@ import {
   type Act,
 } from "./gate.js";
 import { Bar, Reject } from "./gate-bar.js";
-import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { AGENT_LABELS, STEP_ICONS, STEP_STATUS_LABELS } from "./labels.js";
@@ -205,7 +204,6 @@ function Review({ video }: { video: VideoDetail }) {
     queryFn: () => api.channel(video.channelId),
   });
   const sample = useIsSample(video.channelId);
-  const globalAuto = useGlobalAuto().on ?? false;
   const [playback] = useState(() => new Playback());
   const [choosingVoice, setChoosingVoice] = useState(false);
   const phone = usePhone();
@@ -246,7 +244,7 @@ function Review({ video }: { video: VideoDetail }) {
   const onScreen = step?.id ?? kind;
   const openDetails = () => setReading(onScreen);
   const mode = (k: StepKind) =>
-    k === "topic" ? null : modeOf(video, k, channel.data, globalAuto);
+    k === "topic" ? null : modeOf(video, k, channel.data);
 
   const show = (to: StepKind | undefined) =>
     void navigate({
@@ -272,14 +270,7 @@ function Review({ video }: { video: VideoDetail }) {
 
   const modeSwitch = video.status === "in_progress" &&
     !sample &&
-    kind !== "topic" && (
-      <ModeSwitch
-        key={kind}
-        video={video}
-        kind={kind}
-        globalAuto={globalAuto}
-      />
-    );
+    kind !== "topic" && <ModeSwitch key={kind} video={video} kind={kind} />;
   const foot = channel.data && (
     <RailFoot
       video={video}
@@ -659,15 +650,7 @@ const MODE_CHOICES = [
 ] as const;
 
 /** FR-PL-4: this video's own mode for the step, also before it starts. */
-function ModeSwitch({
-  video,
-  kind,
-  globalAuto,
-}: {
-  video: VideoDetail;
-  kind: StepKind;
-  globalAuto: boolean;
-}) {
+function ModeSwitch({ video, kind }: { video: VideoDetail; kind: StepKind }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const { toast } = useUi();
@@ -684,35 +667,24 @@ function ModeSwitch({
   });
   const own = change.isPending ? change.variables : (video.modes[kind] ?? null);
   return (
-    <>
-      {globalAuto && (
-        <span
-          className="chip chip-auto"
-          title="Every step passes its gate, whatever its own mode"
+    <div
+      className="segmented"
+      role="group"
+      aria-label={`Mode of the ${nameOf(kind)}`}
+    >
+      {MODE_CHOICES.map((c) => (
+        <button
+          key={c.label}
+          type="button"
+          aria-pressed={own === c.mode}
+          title={c.title}
+          disabled={change.isPending}
+          onClick={() => change.mutate(c.mode)}
         >
-          <Icon name="bolt" size={11} />
-          Global auto
-        </span>
-      )}
-      <div
-        className="segmented"
-        role="group"
-        aria-label={`Mode of the ${nameOf(kind)}`}
-      >
-        {MODE_CHOICES.map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            aria-pressed={own === c.mode}
-            title={c.title}
-            disabled={change.isPending}
-            onClick={() => change.mutate(c.mode)}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-    </>
+          {c.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

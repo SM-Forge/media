@@ -21,7 +21,7 @@ import {
 export const DAY = 86400000;
 const HOUR = 3600000;
 export const WORK = 3 * HOUR;
-const PROMISED = {
+export const PROMISED = {
   kind: "unsure" as const,
   reason: "You were told that you see it before it goes out.",
 };
@@ -40,12 +40,14 @@ export interface ChannelFacts {
   whole: boolean;
   hours: number[];
   taken: Set<number>;
-  /** `seeFirst`: they were told that they see the video before it goes out. */
-  chosen: Map<
-    number,
-    { title: string; topicId: string | null; seeFirst?: true | undefined }
-  >;
-  /** Asked about as sensitive: "you see it before it goes out" was said of it. */
+  /** By hour: the number of its latest decision (`HourDecision`). */
+  decisions: Map<number, number>;
+  chosen: Map<number, { title: string; topicId: string | null }>;
+  /**
+   * "You see it before it goes out" was said of this topic for this hour: when it
+   * was asked about (`topic_asked`), or when it was chosen (`seeFirst`). It holds
+   * for the two together, so not for another topic, and again when this one is back.
+   */
   promised: { hour: number; title: string; topicId: string | null }[];
   /** Those of the last two weeks, and those for hours ahead. */
   starts: { at: number; hour: number | null; kept: boolean }[];
@@ -54,6 +56,18 @@ export interface ChannelFacts {
   order: AgentId[];
   yeses: number;
 }
+export const wasPromised = (
+  { promised }: ChannelFacts,
+  hour: number,
+  { title, topicId }: { title: string; topicId: string | null },
+) =>
+  promised.some(
+    (p) =>
+      p.hour === hour &&
+      p.topicId === topicId &&
+      // The owner's own ideas are the same whatever their capitals.
+      p.title.toLowerCase() === title.toLowerCase(),
+  );
 export interface Capacity {
   now: number;
   budget: Budget;
@@ -209,14 +223,7 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       !!best && !selected && (s.topic === "me" || !!best.needsYes || !!pick);
     // A promise is kept, answered or not, also when nothing speaks against the
     // topic any more: then it is made, and waits for a yes.
-    const promised =
-      !!(selected && pick?.seeFirst) ||
-      c.promised.some(
-        (p) =>
-          p.hour === hour &&
-          p.title === best?.title &&
-          p.topicId === best.topicId,
-      );
+    const promised = !!best && wasPromised(c, hour, best);
     const topic = best && {
       ...best,
       needsYes: best.needsYes ?? (promised ? PROMISED : null),
@@ -224,11 +231,13 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     const spent = started >= s.maxPerWeek;
     const limits = due ? ai.now : ai.later;
     const deadline = hour - WORK;
-    /** What is in the way lasts until it is too late. */
-    const dead =
-      (spent && week(zone, deadline) === thisWeek) ||
-      (left.remaining <= 0 && dayIn(left.zone, new Date(deadline)) === today) ||
-      (limits?.until ?? 0) > deadline;
+    /** What is in the way until it is too late; null: nothing, or it passes. */
+    const dead = ((): Empty | null => {
+      if (spent && week(zone, deadline) === thisWeek) return "weekly_maximum";
+      if (left.remaining <= 0 && dayIn(left.zone, new Date(deadline)) === today)
+        return "daily_maximum";
+      return limits && limits.until > deadline ? limits.why : null;
+    })();
     const reason = ((): Empty | null => {
       if (held) return held;
       if (full) return "weekly_maximum";

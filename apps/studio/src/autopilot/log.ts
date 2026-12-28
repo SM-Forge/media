@@ -23,16 +23,20 @@ export interface NewDecision<K extends DecisionKind> {
   hour?: Date | undefined;
 }
 
-/** Writes a decision down, in the transaction that carries it out: only a `Tx` will do. */
+/** Writes a decision down, in the transaction that carries it out: only a `Tx` will do. Its number. */
 export async function logDecision<K extends DecisionKind>(
   tx: Tx,
   { kind, details, ...about }: NewDecision<K>,
-): Promise<void> {
-  await tx.insert(autopilotDecision).values({
-    ...about,
-    kind,
-    details: DECISIONS[kind].details.parse(details),
-  });
+): Promise<number> {
+  const [row] = await tx
+    .insert(autopilotDecision)
+    .values({
+      ...about,
+      kind,
+      details: DECISIONS[kind].details.parse(details),
+    })
+    .returning({ id: autopilotDecision.id });
+  return row!.id;
 }
 
 /** Without a channel there is no clock of its own, and it says so. */

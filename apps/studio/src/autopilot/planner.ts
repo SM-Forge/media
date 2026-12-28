@@ -3,6 +3,12 @@ import {
   autopilotSettings,
   changeAutopilot,
   sayDecision,
+  type HourDecided,
+  type HourLeft,
+  type HourSeen,
+  type TopicGiven,
+  type TopicPick,
+  type TopicRefused,
 } from "@media/schema";
 import { recordEvent } from "../activity/events.js";
 import { and, eq } from "drizzle-orm";
@@ -27,6 +33,7 @@ import {
   type Capacity,
   type ChannelFacts,
   wantsTopics,
+  wasPromised,
 } from "./plan.js";
 import { tellNotices } from "./notices.js";
 import {
@@ -37,7 +44,7 @@ import {
   readTopics,
   type Read,
 } from "./plan-facts.js";
-import { lastWord } from "./owner-hours.js";
+import { lastDecision, lastWord } from "./owner-hours.js";
 import { lockAutopilot } from "./settings.js";
 import { settleHours } from "./settle.js";
 import { startByItself } from "./start.js";
@@ -59,17 +66,17 @@ interface Dependencies {
   problem?: (channelId: string | null, error: unknown, what: string) => void;
   clock?: () => number;
 }
-export interface PickTopic {
-  hour: string;
-  title: string;
-  topicId: string | null;
-  /** They were told that they see the video before it goes out. */
-  seeFirst?: true | undefined;
-}
 /** As many as the list of the owner's ideas takes. */
 const MOST_IDEAS = 50;
 
-async function hold(tx: Tx, id: string) {
+const changedSince = () => new ConflictError("This hour has changed since.");
+
+/**
+ * Holds a channel for an answer of the owner about one of its hours. Every one
+ * comes through here, so none can win over a decision its page or message did
+ * not know. True: the channel is switched on.
+ */
+async function hold(tx: Tx, id: string, { hour, decision }: HourSeen) {
   const [c] = await tx
     .select({ id: channel.id })
     .from(channel)
@@ -86,6 +93,8 @@ async function hold(tx: Tx, id: string) {
     .from(autopilotChannel)
     .where(eq(autopilotChannel.channelId, id))
     .for("update");
+  if ((await lastDecision(tx, id, new Date(hour))) !== decision)
+    throw changedSince();
   return !!a?.on;
 }
 
@@ -152,17 +161,17 @@ export class Planner {
   }
 
   /** A choice is durable even if making must wait for the limits to reset. */
-  async pick(id: string, pick: PickTopic) {
+  async pick(id: string, pick: TopicPick): Promise<HourDecided> {
     const budget = await this.budget(this.clock());
-    await this.o.db.transaction(async (tx) => {
-      const on = await hold(tx, id);
+    const decision = await this.o.db.transaction(async (tx) => {
+      const on = await hold(tx, id, pick);
       const now = this.clock();
       const hour = Date.parse(pick.hour);
-      const { slots } = await planWeek(tx, { id, now, budget });
+      const { facts, slots } = await planWeek(tx, { id, now, budget });
       const slot = slots.find((s) => s.hour === hour);
-      const its = (t: Omit<PickTopic, "hour">) =>
+      const its = (t: { title: string; topicId: string | null }) =>
         t.title === pick.title && t.topicId === pick.topicId;
-      const offered = slot?.ask && slot.options.some(its);
+      const offered = slot?.options.find(its);
       // Left out by a rule the owner can overrule for once, not by one about videos there are.
       const overruled = slot?.choice?.leftOut.find(
         (t) => its(t) && ["points", "sensitive"].includes(t.leftOut),
@@ -170,10 +179,13 @@ export class Planner {
       const seeFirst =
         pick.seeFirst ||
         overruled?.sensitive ||
-        slot?.options.find(its)?.needsYes;
-      if (!on || !(offered || overruled))
+        offered?.needsYes ||
+        wasPromised(facts, hour, pick);
+      // It is made by itself, as nothing speaks against it any more: their yes still counts.
+      const same = slot?.topic && its(slot.topic);
+      if (!on || !(offered || overruled || same))
         throw new ConflictError("This choice is no longer available.");
-      await logDecision(tx, {
+      const chosen = await logDecision(tx, {
         channelId: id,
         hour: new Date(hour),
         topicId: pick.topicId ?? undefined,
@@ -181,16 +193,17 @@ export class Planner {
         details: { title: pick.title, ...(seeFirst && { seeFirst: true }) },
       });
       await this.madeThere(tx, { id, now, budget }, pick);
+      return chosen;
     });
     await this.run();
-    return { chosen: true };
+    return { decision };
   }
 
   /** What the owner chose is really made for this hour, else they are told why not and nothing is kept. */
   private async madeThere(
     tx: Tx,
     at: { id: string; now: number; budget: Budget },
-    { hour, title, topicId }: Omit<PickTopic, "seeFirst">,
+    { hour, title, topicId }: Pick<TopicPick, "hour" | "title" | "topicId">,
   ) {
     const { slots } = await planWeek(tx, at);
     const slot = slots.find((s) => s.hour === Date.parse(hour));
@@ -213,12 +226,12 @@ export class Planner {
   }
 
   /** The owner's own topic for an hour: the first of their ideas, and chosen for it. */
-  async give(id: string, { hour, title }: { hour: string; title: string }) {
+  async give(id: string, given: TopicGiven): Promise<HourDecided> {
+    const { hour, title } = given;
     const budget = await this.budget(this.clock());
-    await this.o.db.transaction(async (tx) => {
-      const on = await hold(tx, id);
+    const decision = await this.o.db.transaction(async (tx) => {
+      const on = await hold(tx, id, given);
       const now = this.clock();
-      const at = Date.parse(hour);
       const before = await lockAutopilot(tx, id);
       const others = autopilotSettings(before).ideas.filter(
         (i) => i.toLowerCase() !== title.toLowerCase(),
@@ -234,8 +247,8 @@ export class Planner {
         .update(autopilotChannel)
         .set({ changes: after.changes })
         .where(eq(autopilotChannel.channelId, id));
-      await logDecision(tx, {
-        ...{ channelId: id, hour: new Date(at) },
+      const chosen = await logDecision(tx, {
+        ...{ channelId: id, hour: new Date(hour) },
         kind: "topic_chosen",
         details: { title },
       });
@@ -245,43 +258,42 @@ export class Planner {
         { id, now, budget },
         { hour, title, topicId: null },
       );
+      return chosen;
     });
     await this.run();
-    return { chosen: true };
+    return { decision };
   }
 
   /** The owner leaves an hour empty, or takes that back. */
-  async leave(id: string, { hour, empty }: { hour: string; empty: boolean }) {
-    await this.o.db.transaction(async (tx) => {
-      const on = await hold(tx, id);
+  async leave(id: string, left: HourLeft): Promise<HourDecided> {
+    const { hour, empty } = left;
+    const decision = await this.o.db.transaction(async (tx) => {
+      const on = await hold(tx, id, left);
       const now = this.clock();
       const at = new Date(hour);
       const { facts } = await factsOf(tx, id, now);
       const last = await lastWord(tx, id, at);
-      if (empty && last === "left") return;
+      if (empty && last === "left") return left.decision!;
       const free = facts.hours.includes(+at) && !facts.taken.has(+at);
       if (!on || +at <= now || (empty ? !free : last !== "left"))
-        throw new ConflictError("This hour has changed since.");
+        throw changedSince();
       const about = { channelId: id, hour: at };
-      if (empty)
-        await logDecision(tx, {
-          ...about,
-          kind: "hour_empty",
-          details: { why: "owner" },
-        });
-      else
-        await logDecision(tx, { ...about, kind: "hour_opened", details: {} });
+      return empty
+        ? logDecision(tx, {
+            ...about,
+            kind: "hour_empty",
+            details: { why: "owner" },
+          })
+        : logDecision(tx, { ...about, kind: "hour_opened", details: {} });
     });
-    return { empty };
+    return { decision };
   }
 
   /** "Leave it out": this topic is not suggested again, and the next best takes its place. */
-  async refuse(
-    id: string,
-    { title, topicId }: { title: string; topicId: string | null },
-  ) {
-    await this.o.db.transaction(async (tx) => {
-      await hold(tx, id);
+  async refuse(id: string, refused: TopicRefused): Promise<HourDecided> {
+    const { hour, title, topicId } = refused;
+    const decision = await this.o.db.transaction(async (tx) => {
+      await hold(tx, id, refused);
       if (topicId) {
         const [row] = await tx
           .update(trendTopic)
@@ -313,13 +325,14 @@ export class Planner {
           .set({ changes })
           .where(eq(autopilotChannel.channelId, id));
       }
-      await logDecision(tx, {
+      return logDecision(tx, {
         ...{ channelId: id, topicId: topicId ?? undefined },
+        hour: new Date(hour),
         kind: "topic_refused",
         details: { title },
       });
     });
-    return { refused: true };
+    return { decision };
   }
 
   /**

@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { THUMBNAIL_STEP } from "./thumbnail-switch.js";
 
+/**
+ * Text somebody typed. Postgres stores no NUL and no half of a pair: refused
+ * here, not by the database.
+ */
+export const FreeText = z
+  .string()
+  .refine((t) => !t.includes("\0") && !/\p{Cs}/u.test(t), {
+    message: "has a character that cannot be stored",
+  });
+
 // Shared vocabulary (PRD §2 glossary, TRD §5–§7). Use these exact terms.
 
 export const LANGUAGES = ["en", "fr"] as const;

@@ -118,11 +118,16 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
-/** One row (id = 1): global settings (PRD FR-PL-5, TRD §9). */
+/** One row (id = 1): what applies to the whole Studio (TRD §9). */
 export const settings = pgTable(
   "settings",
   {
     id: smallint("id").primaryKey().default(1),
+    /**
+     * Not used since V14-8: Autopilot replaced this switch, and migration 0044
+     * left it off. The version before still reads it, so it goes in a later
+     * release (ADR-M30).
+     */
     globalAuto: boolean("global_auto").notNull().default(false),
     ttl: jsonb("ttl")
       .$type<{ "14d": number; "60d": number }>()

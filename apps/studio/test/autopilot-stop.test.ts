@@ -36,7 +36,7 @@ import { awakeUntil, StartService } from "../src/pipeline/starts.js";
 import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { freshDatabase } from "./helpers/db.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { ALL_AUTO, allAuto, channelInput } from "./helpers/fixtures.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { latest, playWorker } from "./helpers/player.js";
 import { freshStore } from "./helpers/storage.js";
@@ -100,7 +100,6 @@ beforeEach(async () => {
   for (const t of [autopilotDecision, autopilotStart, autopilot, settings])
     await db().delete(t);
   // Every step passes by itself, so that something always wants to follow.
-  await db().insert(settings).values({ globalAuto: true });
   channelId = await newChannel("one");
 });
 
@@ -110,6 +109,7 @@ async function newChannel(slug: string) {
     .values({
       ...channelInput(slug),
       name: slug,
+      defaultModes: ALL_AUTO,
       topicSources: [{ type: "hacker_news" }],
     })
     .returning();
@@ -126,7 +126,21 @@ const call = async (
   return r.json();
 };
 const stop = async (stopped = true, of = "/api/autopilot") =>
-  AutopilotOverview.parse(await call("PUT", `${of}/stop`, { stopped }));
+  AutopilotOverview.parse(
+    await call("PUT", `${of}/stop`, {
+      stopped,
+      ...(!stopped && { shown: await shownAt(of) }),
+    }),
+  );
+/** The Stop the owner sees there. */
+const shownAt = async (of: string) => {
+  const { stop, channels } = AutopilotOverview.parse(
+    await call("GET", "/api/autopilot"),
+  );
+  return of === "/api/autopilot"
+    ? stop.at
+    : channels.find((c) => c.channelId === channelId)!.stoppedAt;
+};
 const ofChannel = () => `/api/channels/${channelId}/autopilot`;
 const byHand = async (over = {}) =>
   (
@@ -345,7 +359,7 @@ describe("what the owner starts by hand", () => {
   });
 
   test("a held one goes on when the owner starts it, or has a step made again; a yes is no start", async () => {
-    await db().update(settings).set({ globalAuto: false });
+    await allAuto(db(), false);
     const id = await byHand();
     await player.work(id, "research");
     await stop();
@@ -384,7 +398,7 @@ describe("what the owner starts by hand", () => {
   test.each(["retry", "gate"] as const)(
     "a Stop pressed as soon as a %s is saved is the later one",
     async (what) => {
-      await db().update(settings).set({ globalAuto: false });
+      await allAuto(db(), false);
       const id = await byHand();
       if (what === "gate") await player.work(id, "research");
       else
@@ -552,3 +566,30 @@ test("with every channel off and no Stop, all is as before", async () => {
   const [v] = await db().select().from(video).where(eq(video.id, id));
   expect(v!.byHandAt).toBeNull();
 }, 40_000);
+
+test("“Go on” from a page before the update names no Stop: refused, and nothing goes on", async () => {
+  await stop(true);
+  await stop(true, ofChannel());
+  const pausedAt = new Date();
+  await db()
+    .update(autopilotChannel)
+    .set({ pausedAt })
+    .where(eq(autopilotChannel.channelId, channelId));
+  const before = await call("GET", "/api/autopilot");
+  for (const [url, payload] of [
+    ["/api/autopilot/stop", { stopped: false }],
+    [`${ofChannel()}/stop`, { stopped: false }],
+    [`${ofChannel()}/pause`, { paused: false }],
+    ["/api/posting", { stopped: false }],
+  ] as const) {
+    const r = await app.inject({ method: "PUT", url, payload });
+    expect([url, r.statusCode]).toEqual([url, 409]);
+    expect(r.json().error).toContain("Load the page again");
+  }
+  expect(await call("GET", "/api/autopilot")).toEqual(before);
+  expect((await call("GET", "/api/posting")).stopped).toBe(true);
+  // To stop needs no such word.
+  await stop(true);
+  await stop(false, ofChannel());
+  await stop(false);
+});

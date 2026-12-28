@@ -80,12 +80,16 @@ test("Ask me, the draft while off, and a real choice while on", async () => {
     await planner().run();
     expect(await starts()).toHaveLength(0);
     const pick = {
-      hour: slot.hour,
+      ...{ hour: slot.hour, decision: slot.decision },
       title: slot.options[1]!.title,
       topicId: null,
     };
-    const choose = () =>
-      app.inject({ method: "POST", url: url + "pick", payload: pick });
+    const choose = (payload: object = pick) =>
+      app.inject({ method: "POST", url: url + "pick", payload });
+    // A page from before the update does not say what it saw.
+    const old = await choose({ ...pick, decision: undefined });
+    expect(old.statusCode).toBe(409);
+    expect(old.body).toContain("Load the page again");
     expect((await choose()).statusCode).toBe(200);
     expect((await choose()).statusCode).toBe(409);
     expect((await db().select().from(video))[0]?.title).toBe(pick.title);
@@ -204,7 +208,7 @@ test("unknown readings, the weekly share, a sensitive topic and a missed film", 
   const slot = (await previewWeek(db(), id, {}, world.now)).hours[0]!;
   expect(slot).toMatchObject({ yes: true, ask: true, reason: "no_answer" });
   await planner().pick(id, {
-    hour: slot.hour,
+    ...{ hour: slot.hour, decision: slot.decision },
     topicId: null,
     title: slot.topic!,
   });

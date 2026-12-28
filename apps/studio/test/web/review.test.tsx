@@ -724,19 +724,6 @@ test("each step's mode is changed here, also before it starts (FR-PL-4)", async 
   await click(button("Default"));
   await until(() => expect(rail()[2]).toMatch(/Manual$/));
   expect((await api.video(id)).modes).toEqual({});
-
-  // Global auto wins over the step's own mode, and the page says so.
-  await api.updateSettings({ globalAuto: true });
-  await cleanup();
-  await render(api, `/videos/${id}?step=voice`);
-  await until(() => expect(rail()[4]).toMatch(/Auto$/));
-  expect(stage()).toContain("Global auto");
-  await click(button("Manual"));
-  await until(async () =>
-    expect((await api.video(id)).modes).toEqual({ voice: "manual" }),
-  );
-  expect(rail()[4]).toMatch(/Auto$/);
-  await api.updateSettings({ globalAuto: false });
 });
 
 test("the owner picks a hook; another pick saves a new version opening with it (FR-SC-1)", async () => {
@@ -1626,23 +1613,6 @@ test("? lists the shortcuts, N starts a video", async () => {
   await press("n");
   await until(() => expect(dialog()?.textContent).toContain("New video"));
   await press("Escape");
-});
-
-test("the Settings page switches global auto on and off (FR-PL-5)", async () => {
-  await render(api, "/settings");
-  await until(() => expect(heading()).toBe("Settings"));
-  expect(link("Settings")?.getAttribute("aria-current")).toBe("page");
-  const box = () => field<HTMLButtonElement>("globalAuto");
-  const on = () => box().getAttribute("aria-checked") === "true";
-  await until(() => expect(on()).toBe(false));
-  expect(text()).toContain("Off: each step follows its own mode");
-  await click(box());
-  await until(() => expect(on()).toBe(true));
-  expect((await api.settings()).globalAuto).toBe(true);
-  expect(text()).toContain("A gate that is already open stays open.");
-  await click(box());
-  await until(() => expect(on()).toBe(false));
-  expect((await api.settings()).globalAuto).toBe(false);
 });
 
 // V12-63: the storyboard and the voice are made, and checked, side by side.

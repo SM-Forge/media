@@ -480,7 +480,6 @@ describe("the reminder (FR-CA-2)", () => {
       call("PUT", "/api/settings", { postReminders });
     expect((await set(false)).body).toMatchObject({
       postReminders: false,
-      globalAuto: false,
     });
     const id = await finished("Git stash");
     await plan(id, ["instagram"], at(MINUTE));

@@ -238,26 +238,6 @@ describe("events (FR-UI-4)", () => {
     expect(last.next).toBeNull();
     expect((await get("/api/events?limit=0")).statusCode).toBe(422);
   });
-
-  test("turning global auto on is recorded once, with who and what", async () => {
-    const put = (on: boolean) =>
-      app.inject({
-        method: "PUT",
-        url: "/api/settings",
-        payload: { globalAuto: on },
-      });
-    for (const on of [true, true, false])
-      expect((await put(on)).statusCode).toBe(200);
-    const { events } = EventPage.parse((await get("/api/events")).json());
-    expect(
-      events
-        .filter((e) => e.type === "global_auto_changed")
-        .map((e) => [e.actor, e.data.on]),
-    ).toEqual([
-      ["owner", false],
-      ["owner", true],
-    ]);
-  });
 });
 
 describe("notifications (FR-NT-2)", () => {

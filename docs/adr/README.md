@@ -35,3 +35,4 @@ the `platform` repo. Backlog: TRD §13.
 | ADR-M27 | [0027](0027-one-yes.md)                              | One yes for a finished video, kept as what was shown                                                | Accepted (V14-6)        |
 | ADR-M28 | [0028](0028-planning-the-week.md)                    | How the Autopilot gives a video its hour                                                            | Accepted (V14-5)        |
 | ADR-M29 | [0029](0029-the-daily-view.md)                       | The Autopilot's daily view, and one message for each matter                                         | Accepted (V14-9)        |
+| ADR-M30 | [0030](0030-autopilot-replaces-global-auto.md)       | Autopilot replaces "Global auto"                                                                    | Accepted (V14-8)        |

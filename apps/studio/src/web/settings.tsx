@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Agents } from "./agent-choices.js";
 import { useApi } from "./api.js";
-import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { workerName } from "./jobs.js";
 import { moment, useStatus } from "./live.js";
@@ -159,7 +158,7 @@ export function SettingsPage() {
   const { choice, theme } = useTheme();
   const { sidebar, toggleSidebar } = useShell();
   const phone = usePhone();
-  const { settings, pending, set } = useGlobalAuto();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const system = useQuery({ queryKey: ["system"], queryFn: api.system });
   const status = useStatus();
   const s = settings.data;
@@ -217,26 +216,15 @@ export function SettingsPage() {
       />
       {s && info && (
         <>
-          <Card title="Pipeline">
+          <Card title="Autopilot and messages">
             <Row
               icon="bolt"
-              title="Global auto"
-              note={
-                s.globalAuto
-                  ? "On: each step is approved as soon as its job completes, for every channel. A gate that is already open stays open."
-                  : "Off: each step follows its own mode, then its channel's default, then manual."
-              }
+              title="Autopilot"
+              note="Each channel has its own mode. How many videos a day it may start, and how much of the AI it may use, holds for all of them."
             >
-              <button
-                type="button"
-                role="switch"
-                name="globalAuto"
-                className="switch"
-                aria-label="Global auto"
-                aria-checked={s.globalAuto}
-                disabled={pending}
-                onClick={() => set(!s.globalAuto)}
-              />
+              <Link className="btn sm" to="/autopilot/guardrails">
+                Limits for all channels
+              </Link>
             </Row>
             <Row
               icon="send"

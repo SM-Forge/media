@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "./api.js";
 import { pressable, pressLabel, useStop } from "./autopilot-stop.js";
-import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { PAGES } from "./pages.js";
 import { usePhone } from "./phone.js";
@@ -54,7 +53,6 @@ export function CommandPalette({
   const navigate = useNavigate();
   const id = useId();
   const { choice, theme } = useTheme();
-  const auto = useGlobalAuto();
   const stop = useStop();
   const phone = usePhone();
   const [query, setQuery] = useState("");
@@ -83,16 +81,6 @@ export function CommandPalette({
       text: "New channel",
       run: () => navigate({ to: "/channels/new" }),
     },
-    ...(auto.on === undefined
-      ? []
-      : [
-          {
-            group: "Actions",
-            icon: "bolt" as const,
-            text: auto.on ? "Turn global auto off" : "Turn global auto on",
-            run: () => auto.set(!auto.on),
-          },
-        ]),
     ...pressable(stop).map((it) => ({
       group: "Actions" as const,
       icon: it ? ("stop" as const) : ("play" as const),

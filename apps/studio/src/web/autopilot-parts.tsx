@@ -29,7 +29,9 @@ export function useAutopilot() {
     /** The answer to every change is the whole. */
     saved: (now: AutopilotOverview) => {
       cache.setQueryData(KEY, now);
-      void cache.invalidateQueries({ queryKey: ["autopilot", "week"] });
+      // The menu's count, the daily view, the week, and what waits for a yes.
+      for (const key of ["autopilot", "one-yes", "posting"])
+        void cache.invalidateQueries({ queryKey: [key] });
     },
   };
 }
@@ -84,6 +86,49 @@ export function Note({
         <span>{children}</span>
         {actions && <div className="actions">{actions}</div>}
       </div>
+    </div>
+  );
+}
+
+/** A number with a button on each side. At an end the button stays, so the focus does. */
+export function Stepper({
+  label,
+  value,
+  text,
+  range: [min, max],
+  step = 1,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  text: string;
+  range: readonly [number, number];
+  step?: number;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+}) {
+  const button = (name: string, icon: IconName, to: number) => {
+    const off = disabled || to < min || to > max;
+    return (
+      <button
+        type="button"
+        className="btn ghost sm icon-only"
+        aria-label={`${name}: ${label}`}
+        aria-disabled={off}
+        onClick={() => {
+          if (!off) onChange(to);
+        }}
+      >
+        <Icon name={icon} size={13} />
+      </button>
+    );
+  };
+  return (
+    <div className="ap-step" role="group" aria-label={label}>
+      {button("Less", "chevronLeft", value - step)}
+      <output>{text}</output>
+      {button("More", "chevron", value + step)}
     </div>
   );
 }

@@ -347,7 +347,7 @@ code {
   background: rgb(var(--ink) / 0.035);
   color: var(--fg);
 }
-.nav a[aria-current="page"] {
+.nav a:is([aria-current="page"], .here) {
   background: rgb(var(--ink) / 0.06);
   color: var(--fg);
 }
@@ -505,6 +505,9 @@ code {
   height: 52px;
   padding: 0 20px 0 14px;
   border-bottom: 1px solid var(--line);
+}
+.topbar .actions {
+  flex: none;
 }
 .crumbs {
   min-width: 0;
@@ -1769,11 +1772,6 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
-}
-.chip-auto {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent-text);
 }
 .gatebar {
   display: flex;

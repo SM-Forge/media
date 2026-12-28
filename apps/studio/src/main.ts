@@ -16,6 +16,7 @@ import {
   AUTOPILOT_MESSAGES_CRON,
   AutopilotMessages,
 } from "./notify/autopilot-messages.js";
+import { DayView } from "./autopilot/day-view.js";
 import { AutopilotService } from "./autopilot/service.js";
 import {
   heardIn,
@@ -473,12 +474,25 @@ if (process.argv[2] === "storage-setup") {
     logLevel: config.logLevel,
   });
   await app.listen({ port: config.port, host: config.host });
+  const asked =
+    database &&
+    new DayView(database.db, (now) => storedBudget(database.db, now));
   // Only now: nothing about the Autopilot may keep the Studio from starting.
   if (queue && planner)
     void beginPlanning(
       planner,
       () =>
-        queue.schedule("autopilot-planner", START_CRON, () => planner.run()),
+        queue.schedule("autopilot-planner", START_CRON, async () => {
+          await asked
+            ?.promise()
+            .catch((error: unknown) =>
+              log.warn(
+                { error: faultName(error) },
+                "what the owner is asked was not written down; it is tried again",
+              ),
+            );
+          await planner.run();
+        }),
       (error) =>
         log.warn(
           { error: faultName(error) },

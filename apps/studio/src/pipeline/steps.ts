@@ -6,7 +6,7 @@ import {
 } from "@media/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { channel, settings, step, video } from "../db/schema.js";
+import { channel, step, video } from "../db/schema.js";
 import {
   stepsAfter,
   thumbnailFits,
@@ -60,15 +60,11 @@ export async function lockStep(tx: Tx, stepId: string): Promise<StepRow> {
   return row;
 }
 
-/** FR-PL-4, from the settings row, the step's video and its channel. */
+/** FR-PL-4, from the step's video and its channel. */
 export async function modeFor(tx: Tx, row: StepRow) {
-  const [s] = await tx
-    .select({ globalAuto: settings.globalAuto })
-    .from(settings);
   const [c] = await tx
     .select({
       modes: video.modes,
-      startAt: video.startAt,
       status: video.status,
       defaultModes: channel.defaultModes,
     })
@@ -79,10 +75,8 @@ export async function modeFor(tx: Tx, row: StepRow) {
   // choose it. The cover it has stays until then.
   if (row.kind === "thumbnail" && c?.status === "done") return "manual";
   return effectiveMode({
-    globalAuto: s?.globalAuto ?? false,
     stepOverride: c?.modes[row.kind],
     channelDefault: c?.defaultModes[row.kind],
-    finalOfSetHour: row.kind === "final" && !!c?.startAt,
   });
 }
 

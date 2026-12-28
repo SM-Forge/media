@@ -23,9 +23,17 @@ import { listDecisions } from "../autopilot/log.js";
 import { OneYes } from "../autopilot/one-yes.js";
 import { AutopilotService } from "../autopilot/service.js";
 import type { Db } from "../db/client.js";
+import { ConflictError, LOAD_AGAIN } from "../errors.js";
 import type { Sending } from "../posting/sending.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
+
+/** An answer about an hour. A page from before the decision was sent with it cannot say what it saw. */
+const ofHour: typeof parse = (schema, body, what) => {
+  if (typeof body === "object" && body && !("decision" in body))
+    throw new ConflictError(LOAD_AGAIN);
+  return parse(schema, body, what);
+};
 
 /** The Autopilot's settings, its Stop, its pause and its log (FR-AP-1 to FR-AP-4). Every change answers with the whole. */
 export function registerAutopilotRoutes(
@@ -72,7 +80,7 @@ export function registerAutopilotRoutes(
     (request) =>
       need(planner, "the planner").pick(
         request.params.id,
-        parse(TopicPick, request.body, "invalid topic"),
+        ofHour(TopicPick, request.body, "invalid topic"),
       ),
   );
   type OfChannel = { Params: { id: string } };
@@ -82,7 +90,7 @@ export function registerAutopilotRoutes(
     (request) =>
       need(planner, "the planner").leave(
         request.params.id,
-        parse(HourLeft, request.body, "invalid hour"),
+        ofHour(HourLeft, request.body, "invalid hour"),
       ),
   );
   app.post<OfChannel>(
@@ -91,7 +99,7 @@ export function registerAutopilotRoutes(
     (request) =>
       need(planner, "the planner").give(
         request.params.id,
-        parse(TopicGiven, request.body, "invalid topic"),
+        ofHour(TopicGiven, request.body, "invalid topic"),
       ),
   );
   app.post<OfChannel>(
@@ -100,7 +108,7 @@ export function registerAutopilotRoutes(
     (request) =>
       need(planner, "the planner").refuse(
         request.params.id,
-        parse(TopicRefused, request.body, "invalid topic"),
+        ofHour(TopicRefused, request.body, "invalid topic"),
       ),
   );
   // The daily view (FR-AP-8): it only reads what is stored about the AIs.
@@ -114,8 +122,13 @@ export function registerAutopilotRoutes(
     const now = Date.now();
     return noteSeen(db(), its, { now, budget: await storedBudget(db(), now) });
   });
-  const stopped = (body: unknown) =>
-    parse(AutopilotStop, body, "invalid change of the Stop");
+  const stopped = (body: unknown) => {
+    const its = parse(AutopilotStop, body, "invalid change of the Stop");
+    // "Go on" without the Stop it is about could end a newer one.
+    if (!its.stopped && its.shown === undefined)
+      throw new ConflictError(LOAD_AGAIN);
+    return its;
+  };
   app.put("/api/autopilot/stop", (request) => {
     const its = stopped(request.body);
     return service().stop(its.stopped, its.shown);
@@ -137,6 +150,7 @@ export function registerAutopilotRoutes(
         request.body,
         "only a pause can be ended",
       );
+      if (!shown) throw new ConflictError(LOAD_AGAIN);
       return service().goOn(request.params.id, shown);
     },
   );

@@ -1,6 +1,8 @@
 import type {
   AutopilotAsk,
   ChannelSummary,
+  HourDecision,
+  HourSeen,
   OfferedTopic,
   TopicPick,
 } from "@media/schema";
@@ -47,13 +49,15 @@ export function useAnswer() {
   const { toast } = useUi();
   const its = useMutation({
     mutationFn: ({ run }: Answer) => run(api),
-    onSuccess: (_, { said, detail, undo }) => {
+    onSuccess: (did, { said, detail, undo }) => {
+      const decision = did?.decision;
       toast({
         text: said,
         ...(detail && { detail }),
-        ...(undo && {
-          action: { label: "Undo", run: () => its.mutate(undo) },
-        }),
+        ...(undo &&
+          decision && {
+            action: { label: "Undo", run: () => its.mutate(undo(decision)) },
+          }),
       });
     },
     onError: (error) =>
@@ -75,10 +79,11 @@ export function useAnswer() {
   return { answer: its.mutate, pending: its.isPending };
 }
 export interface Answer {
-  run: (api: StudioApi) => Promise<unknown>;
+  run: (api: StudioApi) => Promise<{ decision?: HourDecision } | void>;
   said: string;
   detail?: string;
-  undo?: Answer;
+  /** Takes back the decision this answer became, and no newer one. */
+  undo?: (decision: number) => Answer;
 }
 
 /** `today`, `tomorrow`, else `Friday`: hours are asked about for a week at most. */
@@ -96,32 +101,40 @@ export function dayName(iso: string, now: number): string {
 
 export const makeIt = (
   channelId: string,
-  hour: string,
+  { hour, decision }: HourSeen,
   {
     title,
     topicId,
-    seeFirst,
-  }: Pick<OfferedTopic, "title" | "topicId"> & Pick<TopicPick, "seeFirst">,
+    sensitive,
+    // Shown as sensitive: they see its video first, also if it is found harmless since.
+    seeFirst = sensitive === null ? undefined : true,
+  }: Pick<OfferedTopic, "title" | "topicId" | "sensitive"> &
+    Pick<TopicPick, "seeFirst">,
   now: number,
 ): Answer => ({
   run: (api) =>
     api.pickTopic(channelId, {
-      ...{ hour, title, topicId },
+      ...{ hour, decision, title, topicId },
       ...(seeFirst && { seeFirst }),
     }),
   said: `“${title}” is made for ${dayName(hour, now)}`,
+  ...(seeFirst && { detail: "You see the video before it goes out" }),
+});
+export const openAgain = (
+  channelId: string,
+  { hour, decision }: HourSeen,
+): Answer => ({
+  run: (api) => api.leaveHour(channelId, { hour, decision, empty: false }),
+  said: "The hour is open again",
 });
 export const leaveEmpty = (
   channelId: string,
-  hour: string,
+  { hour, decision }: HourSeen,
   now: number,
 ): Answer => ({
-  run: (api) => api.leaveHour(channelId, { hour, empty: true }),
+  run: (api) => api.leaveHour(channelId, { hour, decision, empty: true }),
   said: `The hour ${dayAndTime(hour, now)} stays empty`,
-  undo: {
-    run: (api) => api.leaveHour(channelId, { hour, empty: false }),
-    said: "The hour is open again",
-  },
+  undo: (decision) => openAgain(channelId, { hour, decision }),
 });
 
 export const Score = ({
@@ -147,15 +160,21 @@ export function TopicsSheet({
   title,
   topics,
   channelId,
-  hour,
+  at,
   note,
+  none = "Nothing was found in the last days.",
+  onOwn,
   onClose,
 }: {
   title: string;
   topics: readonly OfferedTopic[];
   channelId: string;
-  hour: string;
+  at: HourSeen;
   note?: string;
+  /** What it says without any. */
+  none?: string;
+  /** The owner has a topic of their own for this hour. */
+  onOwn?: () => void;
   onClose: () => void;
 }) {
   const now = useNow(30_000);
@@ -165,13 +184,20 @@ export function TopicsSheet({
       title={title}
       onClose={onClose}
       actions={
-        <button type="button" className="btn primary" onClick={onClose}>
-          Close
-        </button>
+        <>
+          {onOwn && (
+            <button type="button" className="btn" onClick={onOwn}>
+              My own topic
+            </button>
+          )}
+          <button type="button" className="btn primary" onClick={onClose}>
+            Close
+          </button>
+        </>
       }
     >
       {topics.length === 0 ? (
-        <p>Nothing was found in the last days.</p>
+        <p>{none}</p>
       ) : (
         <ul className="cands">
           {topics.map((t) => (
@@ -187,7 +213,7 @@ export function TopicsSheet({
                 aria-label={`Make it: ${t.title}`}
                 disabled={pending}
                 onClick={() =>
-                  answer(makeIt(channelId, hour, t, now), {
+                  answer(makeIt(channelId, at, t, now), {
                     onSettled: onClose,
                   })
                 }
@@ -206,11 +232,11 @@ export function TopicsSheet({
 /** The owner's own topic for an hour. */
 export function GiveSheet({
   channelId,
-  hour,
+  at: { hour, decision },
   onClose,
 }: {
   channelId: string;
-  hour: string;
+  at: HourSeen;
   onClose: () => void;
 }) {
   const now = useNow(30_000);
@@ -229,7 +255,8 @@ export function GiveSheet({
     }
     answer(
       {
-        run: (api) => api.giveTopic(channelId, { hour, title: topic }),
+        run: (api) =>
+          api.giveTopic(channelId, { hour, decision, title: topic }),
         said: `“${topic}” is made for ${day}`,
       },
       { onSuccess: onClose },
@@ -295,7 +322,7 @@ export function TopicAsk({
   const now = useNow(30_000);
   const [others, setOthers] = useState(false);
   const { answer, pending } = useAnswer();
-  const { channelId, hour, until, options, sensitive, gone } = its;
+  const { channelId, hour, until, options, sensitive, promised, gone } = its;
   const [first, ...rest] = options;
   const by = `Answer ${dayAndTime(until, now).replace(/ at /, " by ")}; without an answer the hour stays empty.`;
   const lost = gone && (
@@ -314,8 +341,10 @@ export function TopicAsk({
           <p>
             {first.points !== null && `${first.points} points. `}
             {first.sensitive || "It is a sensitive topic."} So the Studio does
-            not decide alone. If you say yes, you see the video before it goes
-            out. {by}
+            not decide alone.{" "}
+            {promised &&
+              "If you say yes, you see the video before it goes out. "}
+            {by}
           </p>
         </div>
         <div className="actions">
@@ -325,8 +354,8 @@ export function TopicAsk({
             disabled={pending}
             onClick={() =>
               answer(
-                // What it says above holds, whatever changes until then.
-                makeIt(channelId, hour, { ...first, seeFirst: true }, now),
+                // The yes promises it too, whatever changes until then.
+                makeIt(channelId, its, { ...first, seeFirst: true }, now),
               )
             }
           >
@@ -340,6 +369,7 @@ export function TopicAsk({
               answer({
                 run: (api) =>
                   api.refuseTopic(channelId, {
+                    ...{ hour, decision: its.decision },
                     title: first.title,
                     topicId: first.topicId,
                   }),
@@ -366,7 +396,7 @@ export function TopicAsk({
             title="What else it found"
             topics={rest}
             channelId={channelId}
-            hour={hour}
+            at={its}
             onClose={() => setOthers(false)}
           />
         )}
@@ -394,7 +424,7 @@ export function TopicAsk({
             key={t.topicId ?? t.title}
             type="button"
             disabled={pending}
-            onClick={() => answer(makeIt(channelId, hour, t, now))}
+            onClick={() => answer(makeIt(channelId, its, t, now))}
           >
             <Score points={t.points} top />
             <span>
@@ -410,7 +440,7 @@ export function TopicAsk({
           type="button"
           className="btn sm"
           disabled={pending}
-          onClick={() => answer(leaveEmpty(channelId, hour, now))}
+          onClick={() => answer(leaveEmpty(channelId, its, now))}
         >
           None of these
         </button>

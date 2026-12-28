@@ -288,7 +288,7 @@ test("what the preview offers can be picked, also when another channel has the d
     expect(view.hours[0]!.reason).toBe("daily_maximum");
     const offer = view.hours[1]!;
     await planner().pick(beta, {
-      hour: offer.hour,
+      ...{ hour: offer.hour, decision: offer.decision },
       topicId: null,
       title: offer.options[0]!.title,
     });

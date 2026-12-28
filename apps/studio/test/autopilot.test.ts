@@ -147,7 +147,8 @@ describe("every channel starts switched off", () => {
       await runMigrations(old.database);
       expect(await old.database.db.select().from(settings)).toMatchObject([
         {
-          globalAuto: true,
+          // V14-8: its switch is gone, and what it did is on the videos.
+          globalAuto: false,
           postingStopped: true,
           stoppedAt: null,
           postingStoppedAlone: false,
@@ -500,5 +501,65 @@ describe("the log of decisions", () => {
     expect(await db().select().from(autopilotChannel)).toMatchObject([
       { channelId: other, on: true },
     ]);
+  });
+});
+
+describe("a change made from what is not stored any more", () => {
+  const seen = async () => {
+    const { on, mode, settings } = await its();
+    return { on, mode, settings };
+  };
+  test("a draft, and switching on: refused, and nothing is changed or logged", async () => {
+    const from = await seen();
+    expect((await change({ on: true, mode: "ask" })).statusCode).toBe(200);
+    const before = await its();
+    const lines = (await log()).decisions.length;
+    for (const old of [
+      { mode: "full", settings: from.settings, from },
+      { on: true, from },
+      // Only the switch, or only one setting, is another.
+      { mode: "full", from: { ...(await seen()), on: false } },
+      {
+        mode: "full",
+        from: {
+          ...(await seen()),
+          settings: { ...before.settings, floor: 85 },
+        },
+      },
+    ]) {
+      const answer = await change(old);
+      expect(answer.statusCode).toBe(409);
+      expect(answer.json().error).toContain("was changed since");
+    }
+    expect(await its()).toEqual(before);
+    expect((await log()).decisions).toHaveLength(lines);
+    expect(
+      (await change({ mode: "full", from: await seen() })).statusCode,
+    ).toBe(200);
+    expect((await change({ from: await seen() })).statusCode).toBe(422);
+  });
+
+  test("two at the same moment from the same state: one holds", async () => {
+    const from = await seen();
+    const codes = await Promise.all(
+      (["full", "ask"] as const).map(
+        async (mode) => (await change({ on: true, mode, from })).statusCode,
+      ),
+    );
+    expect(codes.toSorted()).toEqual([200, 409]);
+    expect((await its()).mode).toBe(codes[0] === 200 ? "full" : "ask");
+  });
+
+  test("the limits for all channels", async () => {
+    const { forAll: from } = await overview();
+    await put("/api/autopilot", { weekShare: 50 });
+    expect(
+      (await put("/api/autopilot", { weekShare: 75, from })).statusCode,
+    ).toBe(409);
+    // The other limit is as it was seen.
+    expect(
+      (await put("/api/autopilot", { dailyMax: 3, from })).statusCode,
+    ).toBe(200);
+    expect((await overview()).forAll).toEqual({ dailyMax: 3, weekShare: 50 });
   });
 });

@@ -27,12 +27,12 @@ import { AssetService } from "../src/storage/assets.js";
 import type { ObjectStore } from "../src/storage/object-store.js";
 import { thumbnailOutput, NEW_WORKER } from "./helpers/thumbnail.js";
 import { freshDatabase } from "./helpers/db.js";
-import { channelInput } from "./helpers/fixtures.js";
+import { allAuto, channelInput } from "./helpers/fixtures.js";
 import { freshStore } from "./helpers/storage.js";
 
 // V11-03 (PRD §7, v1.1: several channels in use): two channels that differ
 // in every setting the pipeline reads make videos at the same time, in
-// global auto. The worker takes their jobs in the order the queue gives
+// auto. The worker takes their jobs in the order the queue gives
 // them, a video finished before the next one starts (V12-41); each job carries
 // its own channel's settings, and each upload lands on its own video.
 
@@ -131,11 +131,7 @@ beforeAll(async () => {
       .returning({ id: channel.id });
     ids[key] = c!.id;
   }
-  await app.inject({
-    method: "PUT",
-    url: "/api/settings",
-    payload: { globalAuto: true },
-  });
+  await allAuto(fresh.database.db, true);
 }, 60_000);
 afterAll(async () => {
   await app?.close();
@@ -449,12 +445,7 @@ describe("several channels at once (V11-03)", () => {
   });
 
   test("a video that waits at a gate does not hold back the others (V12-41)", async () => {
-    const auto = (globalAuto: boolean) =>
-      app.inject({
-        method: "PUT",
-        url: "/api/settings",
-        payload: { globalAuto },
-      });
+    const auto = (on: boolean) => allAuto(fresh.database.db, on);
     await auto(false);
     try {
       const videos = {

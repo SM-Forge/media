@@ -5,6 +5,7 @@ import {
   type AutopilotAsk,
   type AutopilotNote,
   type AutopilotNoteKind,
+  type HourDecision,
   type NoteSeen,
   type OfferedTopic,
 } from "@media/schema";
@@ -49,7 +50,7 @@ import {
 import { dayIn } from "../domain/autopilot.js";
 import { isQuiet } from "../domain/one-yes.js";
 import { wallClock } from "../domain/posting.js";
-import { ConflictError, NotFoundError } from "../errors.js";
+import { ConflictError, LOAD_AGAIN, NotFoundError } from "../errors.js";
 import type { NotifyLog, Sender } from "./notifications.js";
 import { when, withLinks } from "./post-cards.js";
 import type { Bot, Button, Card, Press } from "./telegram.js";
@@ -88,12 +89,22 @@ interface Need {
   why?: "topic" | Exclude<AutopilotNoteKind, "paused" | "film" | "sources">;
 }
 
-type Answer = "none" | "stop" | "no" | `t${string}`;
-const dataOf = (id: string, answer: Answer) => `auto:${id}:${answer}`;
+/** `t`: make this topic, `n`: never this one. */
+type Answer = "none" | "stop" | `t${string}` | `n${string}`;
+/** An answer about an hour brings its decision back: what the message showed when it was pressed, not what is stored of it now. Telegram takes 64 characters, and this is 56 at most. */
+const dataOf = (id: string, answer: Answer, decision?: HourDecision) =>
+  `auto:${id}:${answer}${decision ? `:${decision.toString(36)}` : ""}`;
 export function readAnswer(data: string) {
-  const [, id, answer] =
-    /^auto:([0-9a-f-]{36}):(none|stop|no|t[0-9a-f]{12})$/.exec(data) ?? [];
-  return id ? { id, answer: answer as Answer } : undefined;
+  const [, id, answer, decision] =
+    /^auto:([0-9a-f-]{36}):(none|stop|[tn][0-9a-f]{12})(?::([0-9a-z]{1,10}))?$/.exec(
+      data,
+    ) ?? [];
+  return id
+    ? {
+        ...{ id, answer: answer as Answer },
+        decision: decision ? parseInt(decision, 36) : null,
+      }
+    : undefined;
 }
 /** On the button: which topic. One that is not offered any more is refused by it. */
 const topicHash = (t: Pick<OfferedTopic, "topicId" | "title">) =>
@@ -208,7 +219,9 @@ export class AutopilotMessages {
       if (await this.told(need)) continue;
       if (need.notNow() || (await need.promise?.()) === false) continue;
       const id = await this.open(need);
-      if (id && reached) reached = await this.send(id, need.card(id));
+      // The night can begin while it is written down: then it waits there.
+      if (id && reached && !need.notNow())
+        reached = await this.send(id, need.card(id));
     }
   }
 
@@ -592,7 +605,7 @@ export class AutopilotMessages {
     }
     const refused = m.doneAt
       ? "This was settled already"
-      : await this.follow(m, read.answer);
+      : await this.follow(m, read.answer, read.decision);
     // Sent, and the Studio stopped before that was written down.
     if (m.messageId === null && !m.doneAt)
       await this.o.db
@@ -700,6 +713,7 @@ export class AutopilotMessages {
   private async follow(
     m: Row,
     answer: Exclude<Answer, "stop">,
+    decision: HourDecision,
   ): Promise<string | undefined> {
     const { planner, db } = this.o;
     const now = this.now();
@@ -713,26 +727,21 @@ export class AutopilotMessages {
         a.channelId === m.channelId && Date.parse(a.hour) === m.at.getTime(),
     );
     if (!ask) return "This has changed since";
+    const seen = { hour: ask.hour, decision };
     try {
       if (answer === "none")
-        await planner.leave(ask.channelId, { hour: ask.hour, empty: true });
+        await planner.leave(ask.channelId, { ...seen, empty: true });
       else {
         const wanted = ask.options.find(
-          (t) =>
-            topicHash(t) ===
-            (answer === "no" ? topicHash(ask.options[0]!) : answer.slice(1)),
+          (t) => topicHash(t) === answer.slice(1),
         );
-        if (
-          !wanted ||
-          (answer === "no" && !m.shown?.text.includes(cut(wanted.title, 200)))
-        )
-          return "This topic is not offered any more";
+        if (!wanted) return "This topic is not offered any more";
         const { title, topicId } = wanted;
-        if (answer === "no")
-          await planner.refuse(ask.channelId, { title, topicId });
+        if (answer.startsWith("n"))
+          await planner.refuse(ask.channelId, { ...seen, title, topicId });
         else
           await planner.pick(ask.channelId, {
-            ...{ hour: ask.hour, title, topicId },
+            ...{ ...seen, title, topicId },
             // What the message promised holds, whatever has changed since.
             ...(m.shown?.text.includes(PROMISE) && { seeFirst: true }),
           });
@@ -773,6 +782,7 @@ function askCard(
 ): Card {
   const until = when(new Date(a.until), at.zone);
   const [first] = a.options;
+  const data = (answer: Answer) => dataOf(id, answer, a.decision);
   const page = [link("Open in the Studio", "/autopilot")];
   const gone = a.gone
     ? [goneLine(a.gone.title) + (a.gone.why ? ` ${a.gone.why}` : "")]
@@ -786,8 +796,8 @@ function askCard(
         `${first!.sensitive ?? "It is sensitive."} So the Studio does not decide alone. If you say yes, ${PROMISE}. Without an answer by ${until} the hour stays empty.`,
       ].join("\n"),
       [
-        { text: "Yes, make it", data: dataOf(id, `t${topicHash(first!)}`) },
-        { text: "Leave it out", data: dataOf(id, "no") },
+        { text: "Yes, make it", data: data(`t${topicHash(first!)}`) },
+        { text: "Leave it out", data: data(`n${topicHash(first!)}`) },
       ],
       page,
     );
@@ -805,14 +815,14 @@ function askCard(
   const rows: Button[][] = a.options.map((t, i) => [
     {
       text: cut(`${i + 1}. ${t.title}`, 60),
-      data: dataOf(id, `t${topicHash(t)}`),
+      data: data(`t${topicHash(t)}`),
     },
   ]);
   return {
     ...card,
     buttons: [
       ...rows,
-      [{ text: "None of these", data: dataOf(id, "none") }],
+      [{ text: "None of these", data: data("none") }],
       ...card.buttons,
     ],
   };
@@ -831,6 +841,7 @@ export async function noteSeen(
   const same = (before: { at: Date; doneAt: Date | null }) =>
     sameMatter(before, its.kind, reset, at.now);
   // The page can be older than the reset: the owner saw the note before this one.
+  if (reset !== undefined && !until) throw new ConflictError(LOAD_AGAIN);
   if (until && !same({ at: new Date(until), doneAt: null }))
     throw new ConflictError("This has changed since. Look at it again.");
   if (its.kind === "asleep") {

@@ -8,12 +8,11 @@ import { eq } from "drizzle-orm";
 import type { Db } from "./db/client.js";
 import { settings } from "./db/schema.js";
 
-/** What applies to the whole studio (one row, PRD FR-PL-5). */
+/** What applies to the whole studio (one row). */
 export async function readSettings(db: Db): Promise<Settings> {
   const [row] = await db.select().from(settings).where(eq(settings.id, 1));
   return row
     ? {
-        globalAuto: row.globalAuto,
         ttlDays: row.ttl,
         telegramChatRef: row.telegramChatRef,
         postReminders: row.postReminders,

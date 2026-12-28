@@ -88,7 +88,7 @@ test("five channels with a year of videos: one query while nothing changes, and 
 
   // What the owner does, and what happens, is there at once.
   await world.planner().leave(ids[0]!, {
-    ...{ hour: light.answer.asks[0]!.hour, empty: true },
+    ...{ hour: light.answer.asks[0]!.hour, decision: null, empty: true },
   });
   expect((await view.count()).asks).not.toEqual(light.answer.asks);
   await world.db().update(autopilotChannel).set({ on: false });
