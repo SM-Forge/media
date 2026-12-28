@@ -6,24 +6,36 @@ import {
   PostingPlatform,
   type Platform,
   type PostingSettings,
+  type YesReason,
 } from "@media/schema";
 import {
   and,
   eq,
+  exists,
   gt,
   inArray,
   isNotNull,
   isNull,
   lt,
   ne,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
+import { markAsked, markTold, type OneYes } from "../autopilot/one-yes.js";
+import {
+  begunBy,
+  standingsIn,
+  standingsOf,
+  under,
+  type PostStanding,
+} from "../autopilot/standing.js";
 import type { CalendarService } from "../calendar/service.js";
 import type { Db } from "../db/client.js";
 import {
   account,
+  autopilotStart,
   channel,
   event,
   post,
@@ -38,6 +50,7 @@ import type { Tx } from "../pipeline/steps.js";
 import { outgoing } from "../posting/outgoing.js";
 import {
   isUnsure,
+  mayStillPublish,
   PLANNED_STATES,
   postingOf,
   settingsIn,
@@ -85,6 +98,8 @@ interface Need {
   title: string;
   channelId: string;
   posts: PostRow[];
+  /** Night, about a video of the Autopilot: said in the morning. */
+  quiet: boolean;
   /** `sign_in` only. */
   state?: "sign_in" | "refused";
   /** `ends` only. */
@@ -92,7 +107,7 @@ interface Need {
 }
 interface Now {
   needs: Need[];
-  posts: PostRow[];
+  posts: (PostRow & { archivedAt: Date | null; sample: boolean })[];
   accounts: Map<string, { state: string; connectedAt: Date }>;
   at: number;
 }
@@ -111,6 +126,8 @@ const changed = () =>
 export interface PostMessagesOptions {
   db: Db;
   calendar: Pick<CalendarService, "act">;
+  /** The one yes for a video the Autopilot made. */
+  oneYes: Pick<OneYes, "yesTo" | "no">;
   /** Absent: only the notification centre says it. */
   bot?: Bot | undefined;
   manage: (platform: PostingPlatform, ref: string | null) => string | null;
@@ -160,6 +177,9 @@ export class PostMessages {
       .from(postMessage)
       .where(isNull(postMessage.doneAt));
     const now = await this.look(open);
+    const on = await this.wanted();
+    // Before anything is sent: an answer to a question counts from the start.
+    await this.asked(now, on);
     const needs = new Map(now.needs.map((n) => [keyOf(n), n]));
     const drawn = open.map((m) => {
       const need = needs.get(keyOf(m));
@@ -171,7 +191,6 @@ export class PostMessages {
     });
     const cards = new Map(drawn.map(({ m, card }) => [m.id, card]));
 
-    const on = await this.wanted();
     let reached = true;
     for (const { m, its, card, done } of drawn) {
       if (m.messageId !== null) {
@@ -183,21 +202,38 @@ export class PostMessages {
           reached = said.ok || said.status === 400;
           if (!reached) continue;
         }
-      } else if (its && on && (!m.muted || QUESTIONS.includes(m.kind))) {
-        if (reached) reached = await this.send(m, card);
+      } else if (
+        its &&
+        !its.quiet &&
+        on &&
+        (!m.muted || QUESTIONS.includes(m.kind))
+      ) {
+        if (reached) reached = await this.send(m, card, its);
       }
+      // Sent, and the Studio stopped before that was written down.
+      if (its && m.messageId !== null) await this.told(its);
       await this.keep(m, its, card, done);
     }
     for (const need of needs.values()) {
+      if (need.quiet) continue;
       const m = await this.open(need, !on);
       if (!m) continue;
       const { card } = this.draw(m, need, now);
       cards.set(m.id, card);
-      if (on && reached) reached = await this.send(m, card);
+      if (on && reached) reached = await this.send(m, card, need);
     }
-    await this.o.db
-      .delete(postMessage)
-      .where(lt(postMessage.doneAt, new Date(now.at - KEEP_MS)));
+    await this.o.db.delete(postMessage).where(
+      and(
+        lt(postMessage.doneAt, new Date(now.at - KEEP_MS)),
+        // A forgotten Telegram copy can still have a Stop on it.
+        notExists(
+          this.o.db
+            .select({ one: sql`1` })
+            .from(autopilotStart)
+            .where(eq(sql`${autopilotStart.videoId}::text`, postMessage.about)),
+        ),
+      ),
+    );
     return cards;
   }
 
@@ -210,14 +246,38 @@ export class PostMessages {
     return s?.on ?? DEFAULT_SETTINGS.postReminders;
   }
 
-  private async send(m: Message, card: Card): Promise<boolean> {
+  /** The message with the Stop has arrived: a video of the Autopilot may go out now. */
+  private async told({ kind, about, at, seen, posts }: Need): Promise<void> {
+    if (kind === "stop" && posts.some((p) => p.standing?.is === "will_tell"))
+      await markTold(this.o.db, about, { at, seen });
+  }
+
+  /** What waits for a yes, in the Inbox at least, or cannot be told: no setting lets it go any more. */
+  private async asked({ posts }: Now, on: boolean): Promise<void> {
+    const its = new Map<string, Partial<Record<Platform, YesReason>>>();
+    for (const p of posts) {
+      const { row, standing: s, archivedAt, sample } = p;
+      if (!s || s.held || row.postedAt || archivedAt || sample) continue;
+      if (row.state === "stopped" || row.state === "hand") continue;
+      const why = s.is === "waits" ? s.why : undefined;
+      if (!why && (s.is !== "will_tell" || on)) continue;
+      its.set(row.videoId, {
+        ...its.get(row.videoId),
+        [row.platform]: why ?? "not_told",
+      });
+    }
+    for (const [id, asked] of its) await markAsked(this.o.db, id, asked);
+  }
+
+  private async send(m: Message, card: Card, its: Need): Promise<boolean> {
     const said = await this.o.bot!.send(card);
-    if (said.ok)
+    if (said.ok) {
       await this.o.db
         .update(postMessage)
         .set({ messageId: said.result, shown: card, muted: false })
         .where(eq(postMessage.id, m.id));
-    else
+      await this.told(its);
+    } else
       this.o.log.warn(
         { event: m.kind, status: said.status },
         "telegram message not sent, tried again in a minute",
@@ -341,7 +401,16 @@ export class PostMessages {
               isNull(post.postedAt),
               ne(post.state, "hand"),
               ne(post.state, "stopped"),
-              lt(post.plannedAt, new Date(at + ASK_MS)),
+              or(
+                lt(post.plannedAt, new Date(at + ASK_MS)),
+                // Nothing of it changes by itself any more: it is asked at once.
+                exists(
+                  tx
+                    .select({ id: autopilotStart.id })
+                    .from(autopilotStart)
+                    .where(eq(autopilotStart.videoId, post.videoId)),
+                ),
+              ),
             ),
             and(
               eq(post.remote, "online"),
@@ -353,12 +422,18 @@ export class PostMessages {
       const order = (r: (typeof rows)[number]) =>
         PostingPlatform.options.findIndex((p) => p === r.row.platform);
       rows.sort((a, b) => order(a) - order(b));
+      const standings = await standingsIn(
+        tx,
+        rows.map((r) => r.row),
+        at,
+      );
       const posts = rows.map((r) => ({
         ...r,
-        rules: {
-          ...settingsIn(all, r.channelId),
-          stopped: s?.stopped ?? false,
-        },
+        ...effective(
+          r.row,
+          { ...settingsIn(all, r.channelId), stopped: s?.stopped ?? false },
+          standings.get(r.row.videoId)?.get(r.row.platform),
+        ),
         manage: PostingPlatform.safeParse(r.row.platform).success
           ? this.o.manage(r.row.platform as PostingPlatform, r.row.remoteRef)
           : null,
@@ -380,13 +455,18 @@ export class PostMessages {
             title: p.title,
             channelId: p.channelId,
             posts: [],
+            quiet: kind !== "stuck" && (p.standing?.quiet ?? false),
           };
           const its = needs.get(keyOf(need)) ?? need;
           needs.set(keyOf(need), its);
           its.platforms.push(p.row.platform);
           its.posts.push(p);
-          if (kind === "yes" || kind === "late")
-            its.seen[p.row.platform] = await seenOf(tx, p.row, p.rules);
+          if (
+            kind === "yes" ||
+            kind === "late" ||
+            (kind === "stop" && p.standing)
+          )
+            its.seen[p.row.platform] = await seenNow(tx, p);
         }
       }
       const accounts = await tx
@@ -422,6 +502,7 @@ export class PostMessages {
             title: a.title,
             channelId: a.channelId,
             posts: [],
+            quiet: false,
             ...(isBroken(state)
               ? { state }
               : {
@@ -476,19 +557,30 @@ export class PostMessages {
       const other = readData(p.data);
       return other?.id === m.id && other.answer === "stop";
     });
-    const refused = m.doneAt
-      ? "This was settled already"
-      : read.answer !== "stop" && stops
-        ? "You pressed Stop too, and Stop counts"
-        : await this.follow(m, read.answer, waitedMs);
+    // A previous card can still be visible, including one sent before a crash
+    // left its Telegram id unknown. Only a Stop can outlive that card.
+    const oldStop =
+      read.answer === "stop" &&
+      !!m.doneAt &&
+      !isAccount(m.kind) &&
+      !!(await begunBy(this.o.db, videoOf(m)));
+    const refused =
+      m.doneAt && !oldStop
+        ? "This was settled already"
+        : read.answer !== "stop" && stops
+          ? "You pressed Stop too, and Stop counts"
+          : await this.follow(m, read.answer, waitedMs);
     // Sent, and stopped before that was written down.
     if (m.messageId === null && !m.doneAt)
       await this.o.db
         .update(postMessage)
         .set({ messageId: press.messageId })
         .where(eq(postMessage.id, m.id));
-    const card = (await this.run()).get(m.id) ??
-      (await this.shown(m.id)) ?? { text: "", buttons: [] };
+    const updated = await this.run();
+    const card = oldStop
+      ? this.draw(m, undefined, await this.look([m])).card
+      : (updated.get(m.id) ??
+        (await this.shown(m.id)) ?? { text: "", buttons: [] });
     // Sent twice because an answer got lost: this one is not followed by itself.
     if (m.doneAt || (m.messageId ?? press.messageId) !== press.messageId)
       await bot.edit(press.messageId, card);
@@ -530,8 +622,17 @@ export class PostMessages {
       )
         return "Your answer had to wait while the Studio was away. Press again if you still want it";
       const open = its.filter((p) => canAnswer(answer, m, p, now.at));
-      if (open.length === 0) return "This has changed since";
+      if (open.length === 0)
+        return answer === "stop" && first?.standing
+          ? "This was settled already"
+          : "This has changed since";
       try {
+        if (first!.standing && answer !== "now") {
+          if (answer === "yes")
+            await this.o.oneYes.yesTo(videoId, { at: m.at, seen: m.seen });
+          else await this.o.oneYes.no(videoId);
+          return undefined;
+        }
         const after = await this.o.calendar.act(
           videoId,
           {
@@ -576,12 +677,12 @@ export class PostMessages {
       .from(settings);
     const rules = { ...settingsNow, stopped: s?.stopped ?? false };
     if (!m || rows.length === 0) throw changed();
+    const now = this.now();
+    const standings = await standingsOf(tx, rows[0]!.videoId, rows, now);
     for (const row of rows) {
-      if (!canAnswer(answer, m, { row, rules }, this.now())) throw changed();
-      if (
-        answer !== "stop" &&
-        m.seen[row.platform] !== (await seenOf(tx, row, rules))
-      )
+      const p = effective(row, rules, standings?.get(row.platform));
+      if (!canAnswer(answer, m, p, now)) throw changed();
+      if (answer !== "stop" && m.seen[row.platform] !== (await seenNow(tx, p)))
         throw new ConflictError("The video has changed since you were asked.");
     }
   }
@@ -615,6 +716,22 @@ const buttonsOf = ({ buttons }: Card) =>
     .map((b) => `${b.text} ${"url" in b ? b.url : b.data}`)
     .join("\n");
 
+const effective = (
+  row: typeof post.$inferSelect,
+  rules: Rules,
+  standing: PostStanding | undefined,
+) => ({ ...under(row, rules, standing), standing });
+
+/** The message with the Stop: when the channel says, or when its video of the Autopilot is to be told. */
+function saysStop(p: PostRow, phase: string, now: number): boolean {
+  const s = p.standing;
+  if (!s) return phase === "stop";
+  return (
+    ["stop", "planned", "handed"].includes(phase) &&
+    (s.is === "told" || (s.is === "will_tell" && now >= s.at))
+  );
+}
+
 /** What a post needs the owner for, or has to say. */
 function needOf(p: PostRow, now: number): PostMessageKind[] {
   const { row } = p;
@@ -624,17 +741,18 @@ function needOf(p: PostRow, now: number): PostMessageKind[] {
       needs.push("online");
     return needs;
   }
+  if (p.standing?.is === "waits" && mayStillPublish(row, now)) return ["stuck"];
   // Being prepared, some minutes early: it can be stopped until its hour.
   const early =
     row.state === "sending" &&
     row.plannedAt.getTime() > now &&
     p.rules.before === "stop";
-  switch (early ? "stop" : phaseNow(p, now)) {
+  const phase = early ? "stop" : phaseNow(p, now);
+  if (saysStop(p, phase, now)) needs.push("stop");
+  switch (phase) {
     case "yes":
-      if (row.plannedAt.getTime() < now + ASK_MS) needs.push("yes");
-      break;
-    case "stop":
-      needs.push("stop");
+      if (p.standing || row.plannedAt.getTime() < now + ASK_MS)
+        needs.push("yes");
       break;
     case "failed":
       needs.push("failed");
@@ -656,24 +774,32 @@ const fits = (m: Message, need: Need): boolean =>
 function canAnswer(
   answer: Answer,
   m: Pick<Message, "at">,
-  p: { row: typeof post.$inferSelect; rules: Rules },
+  p: Pick<PostRow, "row" | "rules" | "standing">,
   now: number,
 ): boolean {
   const { row } = p;
-  if (row.postedAt || row.plannedAt.getTime() !== m.at.getTime()) return false;
+  if (row.postedAt) return false;
+  // A Stop is about the whole video of the Autopilot, whatever its hour is now.
+  if (
+    row.plannedAt.getTime() !== m.at.getTime() &&
+    !(answer === "stop" && p.standing)
+  )
+    return false;
   const whole = { ...p, title: "", channel: "", channelId: "", manage: null };
+  if (answer === "stop" && p.standing)
+    return row.state !== "stopped" && row.state !== "hand";
   if (answer === "stop")
     return ["planned", "handed", "sending", "ask"].includes(row.state);
   const [need] = needOf({ ...whole, row: { ...row, stuckAt: null } }, now);
   return need === (answer === "yes" ? "yes" : "late");
 }
 
-/** The film, the cover and the text that would go out, as one hash. */
-async function seenOf(
+/** The film, the cover and the text that would go out, as one hash. The Autopilot's has the account and the hour too. */
+async function seenNow(
   tx: Tx,
-  row: typeof post.$inferSelect,
-  rules: PostingSettings,
+  { row, rules, standing }: Pick<PostRow, "row" | "rules" | "standing">,
 ): Promise<string> {
+  if (standing) return standing.asked;
   const its = await outgoing(
     tx,
     row.videoId,

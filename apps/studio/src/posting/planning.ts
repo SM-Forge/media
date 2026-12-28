@@ -1,3 +1,4 @@
+import { NEAR_MS } from "./platform.js";
 import {
   DEFAULT_POSTING,
   LEAD_MS,
@@ -28,6 +29,7 @@ import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import {
   account,
+  autopilotStart,
   channel,
   channelPosting,
   post,
@@ -55,6 +57,18 @@ export const isExposed = (
   p: Pick<typeof post.$inferSelect, "remote" | "doing">,
 ) =>
   p.remote === "scheduled" || p.doing === "publish" || p.doing === "schedule";
+/** An early upload may go public before the platform can withdraw it. */
+export const mayStillPublish = (
+  p: Pick<
+    typeof post.$inferSelect,
+    "remote" | "remoteAt" | "doing" | "stuckAt"
+  >,
+  now: number,
+) =>
+  isExposed(p) &&
+  (p.doing === "publish" ||
+    !!p.stuckAt ||
+    (p.remoteAt !== null && p.remoteAt.getTime() < now + NEAR_MS));
 /** Only a look at the platform can say whether it is online. */
 export const isUnsure = (
   p: Pick<typeof post.$inferSelect, "problem" | "doing">,
@@ -171,7 +185,20 @@ export async function freeHours(
         lt(post.plannedAt, new Date(to)),
       ),
     );
-  const gone = new Set(taken.map((t) => t.at.getTime()));
+  // One that the Autopilot still makes for an hour (#401); the owner can take it by hand.
+  const kept = await db
+    .select({ at: autopilotStart.hour })
+    .from(autopilotStart)
+    .innerJoin(video, eq(video.id, autopilotStart.videoId))
+    .where(
+      and(
+        eq(video.channelId, channelId),
+        eq(video.status, "in_progress"),
+        gte(autopilotStart.hour, new Date(from)),
+        lt(autopilotStart.hour, new Date(to)),
+      ),
+    );
+  const gone = new Set([...taken, ...kept].map((t) => t.at!.getTime()));
   return hours.filter((h) => !gone.has(h)).map((h) => new Date(h));
 }
 

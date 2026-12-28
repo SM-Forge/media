@@ -24,6 +24,7 @@ import {
   testMessage,
 } from "./notify/notifications.js";
 import { AiLimitService } from "./ai-limits/service.js";
+import { OneYes } from "./autopilot/one-yes.js";
 import { roomFor } from "./autopilot/ai-room.js";
 import { Repairs, REPAIRS_CRON } from "./autopilot/repairs.js";
 import { PipelineService } from "./pipeline/service.js";
@@ -356,6 +357,7 @@ if (process.argv[2] === "storage-setup") {
     const messages = new PostMessages({
       db: database.db,
       calendar: new CalendarService(database.db, sending),
+      oneYes: new OneYes(database.db, sending),
       bot,
       manage: (platform, ref) => sending.manage(platform, ref),
       studioUrl: config.publicUrl,

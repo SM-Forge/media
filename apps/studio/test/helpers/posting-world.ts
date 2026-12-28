@@ -3,6 +3,7 @@ import { STEP_KINDS, type PostingPlatform } from "@media/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { vi } from "vitest";
 import { CalendarService } from "../../src/calendar/service.js";
+import { OneYes } from "../../src/autopilot/one-yes.js";
 import type { Db } from "../../src/db/client.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import {
@@ -134,9 +135,11 @@ export async function postingWorld(other?: OtherPlatforms) {
       },
     });
     const calendar = new CalendarService(guarded, sending);
+    const oneYes = new OneYes(guarded, sending);
     const messages: PostMessages = new PostMessages({
       db: guarded,
       calendar,
+      oneYes,
       bot,
       manage: (platform, ref) => sending.manage(platform, ref),
       studioUrl: "http://studio.invalid",
@@ -146,6 +149,7 @@ export async function postingWorld(other?: OtherPlatforms) {
       sending,
       calendar,
       messages,
+      oneYes,
       accounts: new Accounts(guarded, vault),
       connections: new Connections(
         guarded,

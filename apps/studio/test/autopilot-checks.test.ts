@@ -322,7 +322,9 @@ describe("a film nobody measured", () => {
     await gate((await final(id)).id, { action: "approve" });
     await work();
     expect(await status(id)).toBe("done");
-    expect((await log()).at(-1)!.details).toMatchObject({ unchecked: true });
+    expect(
+      (await log()).find((d) => d.kind === "video_made")!.details,
+    ).toMatchObject({ unchecked: true });
   });
 
   test("by hand it goes on as before", async () => {
@@ -370,7 +372,11 @@ describe("one repair", () => {
     expect(second.at(-1)!.kind).not.toBe("research");
 
     expect(await status(id)).toBe("done");
-    expect(await said()).toEqual(["video_repaired", "video_made"]);
+    expect(await said()).toEqual([
+      "video_repaired",
+      "video_made",
+      "yes_needed",
+    ]);
     expect((await log())[0]!.details).toMatchObject({
       steps: [redo],
       fault: "“git undo” cannot be heard.",
@@ -413,7 +419,8 @@ describe("one repair", () => {
       ).toBe(200);
       await work();
       expect(await status(id)).toBe("done");
-      expect((await log()).at(-1)!.details).toMatchObject({ accepted: true });
+      // Made, and after that it waits for the one yes like any other.
+      expect((await log()).at(-2)!.details).toMatchObject({ accepted: true });
       expect((await its(id))!.state).toBeNull();
     },
   );
@@ -833,7 +840,8 @@ describe("the sources (FR-AP-3)", () => {
       const id = await byItself("full");
       await work(says(verdict));
       expect(await status(id)).toBe("done");
-      expect(await said()).toEqual(["video_made"]);
+      // Its channel has no posting hours: it waits for the owner.
+      expect(await said()).toEqual(["video_made", "yes_needed"]);
     },
   );
 

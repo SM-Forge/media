@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PostOfAutopilot } from "./autopilot/one-yes.js";
 import { Id, Platform } from "./common.js";
 import {
   BEHIND_MS,
@@ -56,6 +57,8 @@ export const CalendarPost = z.strictObject({
       link: z.string().nullable(),
     })
     .nullable(),
+  /** Absent: the video was made by hand, and the settings of its channel say what it waits for. */
+  autopilot: PostOfAutopilot.optional(),
 });
 export type CalendarPost = z.infer<typeof CalendarPost>;
 

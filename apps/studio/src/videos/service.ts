@@ -1,6 +1,7 @@
 import {
   isCommentable,
   isStepOn,
+  ONE_YES_STEPS,
   SET_HOUR_MODES,
   STEP_KINDS,
   type CommentCreate,
@@ -159,7 +160,9 @@ export class VideoService {
   ): Promise<Video> {
     may.use();
     const { tx, channelId } = may;
-    const { topicId, modes = {} } = input;
+    const { topicId } = input;
+    // The one yes stands for these gates (ADR-M27).
+    const modes = { ...input.modes, ...ONE_YES_STEPS };
     if (topicId) {
       const taken = await tx
         .update(trendTopic)

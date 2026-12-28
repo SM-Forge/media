@@ -1,5 +1,8 @@
 import {
   ChannelAccounts,
+  OneYes,
+  type OneYesAnswer,
+  WaitingForYes,
   ChannelNumbers,
   SignInAttempt,
   type AccountAction,
@@ -241,6 +244,15 @@ export interface StudioApi {
   planPosts(videoId: string, plan: PostPlan): Promise<CalendarPost[]>;
   /** The next free hour, the owner's yes, their stop, and that taken back (FR-PO-3 to FR-PO-5). */
   actOnPosts(videoId: string, action: PostAction): Promise<CalendarPost[]>;
+  /** The finished videos of the Autopilot that wait for the owner (FR-AP-5). */
+  waitingForYes(): Promise<WaitingForYes>;
+  /** All that one yes approves; 404 for a video the owner began. */
+  oneYes(videoId: string): Promise<OneYes>;
+  /** Refused (409) when it is not what was shown any more. */
+  sayYes(videoId: string, answer: OneYesAnswer): Promise<OneYes>;
+  sayNo(videoId: string): Promise<OneYes>;
+  /** Back to its film, with its hour kept. */
+  changeFilm(videoId: string): Promise<OneYes>;
   posting(): Promise<PostingOverview>;
   /** A channel's settings together, or its pause alone. */
   changePosting(
@@ -686,6 +698,13 @@ export function createApi(
     setup: () => json("/api/setup", Setup),
     addSample: () => json("/api/sample", Setup, send("POST", {})),
     removeSample: () => json("/api/sample", Setup, send("DELETE")),
+    waitingForYes: () => json("/api/autopilot/waiting", WaitingForYes),
+    oneYes: (id) => json(`${videoPath(id)}/yes`, OneYes),
+    sayYes: (id, answer) =>
+      json(`${videoPath(id)}/yes`, OneYes, send("POST", answer)),
+    sayNo: (id) => json(`${videoPath(id)}/no`, OneYes, send("POST")),
+    changeFilm: (id) =>
+      json(`${videoPath(id)}/change`, OneYes, send("POST", { what: "film" })),
     calendar: (query) =>
       json(`/api/calendar?${new URLSearchParams({ ...query })}`, Calendar),
     planPosts: (videoId, plan) =>

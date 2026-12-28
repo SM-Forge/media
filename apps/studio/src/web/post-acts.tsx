@@ -272,16 +272,31 @@ export function PostButtons({
   );
   const postNow = (kind = "") =>
     button("Post it now", () => void now(), kind, "send");
-  if (its.length === 0) return null;
+  const [one] = its;
+  if (!one) return null;
+  // Of a video the Autopilot made: one yes, on the page that shows all of it.
+  const whole = one.autopilot && (
+    <Link
+      className="btn sm primary"
+      to="/videos/$videoId/yes"
+      params={{ videoId: one.videoId }}
+    >
+      {phase === "yes" ? "See it and say yes" : "See it and say when"}
+    </Link>
+  );
+  const mayNow =
+    !one.autopilot ||
+    (one.autopilot.before === "yes" && one.autopilot.why === null);
   return (
     <div className="actions post-acts">
       {phase === "yes" && (
         <>
-          {button(
-            `Yes, post it ${on(at)}`,
-            () => act("approve", left),
-            "primary",
-          )}
+          {whole ??
+            button(
+              `Yes, post it ${on(at)}`,
+              () => act("approve", left),
+              "primary",
+            )}
           {button("Not this one", () => act("stop", left))}
         </>
       )}
@@ -292,7 +307,7 @@ export function PostButtons({
           phase === "stop" ? "danger-solid" : "danger",
           "stop",
         )}
-      {["planned", "handed", "stop"].includes(phase) && postNow()}
+      {["planned", "handed", "stop"].includes(phase) && mayNow && postNow()}
       {phase === "stopped" && atPlatform}
       {phase === "stopped" &&
         button("Let it go out after all", () => act("resume", left), "primary")}
@@ -313,8 +328,9 @@ export function PostButtons({
           </>
         ) : (
           <>
-            {postNow("primary")}
-            {free &&
+            {whole ?? postNow("primary")}
+            {!whole &&
+              free &&
               button(
                 `Next free hour: ${shortDay(new Date(free))}, ${timeOf(new Date(free))}`,
                 () => act("next", left),

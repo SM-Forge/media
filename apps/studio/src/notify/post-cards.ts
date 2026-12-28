@@ -4,8 +4,10 @@ import {
   type Platform,
   type PostingSettings,
 } from "@media/schema";
+import type { PostStanding } from "../autopilot/standing.js";
 import type { post, PostMessageKind } from "../db/schema.js";
-import { isExposed, leftOf } from "../posting/planning.js";
+import { wallClock } from "../domain/posting.js";
+import { isExposed, leftOf, mayStillPublish } from "../posting/planning.js";
 import type { Button, Card } from "./telegram.js";
 
 // What a message about a post says (PRD FR-NT-3): the question while it is one,
@@ -21,6 +23,8 @@ export interface PostRow {
   channel: string;
   channelId: string;
   rules: Rules;
+  /** Of a video the Autopilot began: `row` and `rules` already follow it. */
+  standing?: PostStanding | undefined;
   /** Where the owner can take it back on the platform. */
   manage: string | null;
 }
@@ -54,6 +58,18 @@ export function when(at: Date, timeZone: string): string {
   );
   const its = (type: Intl.DateTimeFormatPartTypes) => parts.get(type)!;
   return `${its("weekday")} ${its("day")} ${its("month")} at ${its("hour")}:${its("minute")}`;
+}
+
+const DAY = 24 * 60 * 60_000;
+/** `tomorrow at 17:30`, `tonight at 18:00`, else `on Wed 6 Jan at 18:00`. */
+export function soon(at: Date, timeZone: string, now: number): string {
+  const day = (t: number) => Math.floor(wallClock(timeZone, t) / DAY);
+  const its = when(at, timeZone);
+  const time = its.slice(-5);
+  const days = day(at.getTime()) - day(now);
+  if (days === 1) return `tomorrow at ${time}`;
+  if (days !== 0) return `on ${its}`;
+  return `${time >= "18:00" ? "tonight" : "today"} at ${time}`;
 }
 
 export const on = (platforms: readonly Platform[]) =>
@@ -134,6 +150,31 @@ export function question(
       answers,
       links,
     );
+  const { standing, channel } = first;
+  if (standing && (kind === "yes" || kind === "stop")) {
+    const its = soon(at, first.rules.timeZone, now);
+    const watch = {
+      text: "Watch it",
+      url: `${studioUrl.replace(/\/+$/, "")}/videos/${first.row.videoId}/yes`,
+    };
+    const title = `“${cut(first.title)}”`;
+    if (kind === "stop")
+      return withLinks(
+        `${channel}, ${its}\n${title} goes out unless you stop it.\n${where}`,
+        [answer("Stop this video", "stop")],
+        [watch],
+      );
+    const changed = standing.is === "waits" && standing.why === "changed";
+    const asks =
+      at.getTime() > now
+        ? `Post it ${its}?`
+        : `Its hour was ${its}. Post it now?`;
+    return withLinks(
+      `${channel}: ${changed ? "changed since your last answer" : "finished"}\n${title}. ${asks}\n${where}`,
+      [answer("Yes, post it", "yes"), answer("Not this one", "stop")],
+      [watch],
+    );
+  }
   switch (kind) {
     case "yes":
       return card(
@@ -186,7 +227,11 @@ export function question(
     case "stuck":
       return card(
         `The Studio could not stop or change this on ${where}`,
-        ["", "Look there now."],
+        [
+          "",
+          ...(standing ? ["It may still go online."] : []),
+          "Look there now.",
+        ],
         [],
         [
           ...(first.manage
@@ -253,6 +298,8 @@ export function fateOf(p: PostRow | undefined, at: Date, now: number): Fate {
     if (isExposed(row) || row.stuckAt) return "stopping";
     return leftOf(row) ? "left" : "stopped";
   }
+  if (p.standing?.is === "waits" && mayStillPublish(row, now))
+    return "stopping";
   if (row.plannedAt.getTime() !== at.getTime() && row.plannedAt.getTime() > now)
     return "moved";
   // Its film is being prepared, some minutes early.
@@ -298,6 +345,10 @@ export function outcome(
     const hour = p && when(p.row.plannedAt, p.rules.timeZone);
     switch (fate) {
       case "stopping":
+        if (group.some((g) => g.p?.standing && g.p.row.doing === "publish"))
+          return `Already being sent on ${where}. It may still go online.`;
+        if (group.some((g) => g.p?.standing && g.p.row.state !== "stopped"))
+          return `It may still go online on ${where}. Check there now.`;
         return `Stopped, but ${where} has not given it back yet: it may still go online there`;
       case "online":
         return group.some((g) => stoppedBefore(g.p!.row))

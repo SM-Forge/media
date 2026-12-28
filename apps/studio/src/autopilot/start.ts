@@ -206,9 +206,12 @@ export function startByItself(
     if (full) return { started: false, ...full };
 
     const made = (await run()) as { id: string; title: string };
-    await tx
-      .insert(autopilotStart)
-      .values({ channelId, videoId: made.id, startedAt: now });
+    await tx.insert(autopilotStart).values({
+      channelId,
+      videoId: made.id,
+      startedAt: now,
+      hour: ask.hour ?? null,
+    });
     await logDecision(tx, {
       kind: "video_started",
       channelId,

@@ -1,0 +1,196 @@
+/* The one yes for a finished video (FR-AP-5): its page, and its card in the Inbox. */
+.needs {
+  margin-bottom: 16px;
+}
+.needs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.need {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 14px 16px;
+}
+.need + .need {
+  border-top: 1px solid var(--line);
+}
+.need > .poster {
+  grid-row: 1 / 3;
+  align-self: start;
+  width: 64px;
+}
+.need .poster-length {
+  display: none;
+}
+.need-text {
+  display: grid;
+  gap: 3px;
+}
+.need-text b {
+  font-weight: 550;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.need-text p {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.need .actions {
+  flex-wrap: wrap;
+}
+
+.yes-page {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+}
+.yes-page .page-head {
+  margin-bottom: 0;
+}
+.yes-body {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 20px;
+}
+.yes-body h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.yes-body p {
+  margin: 0 0 8px;
+  color: var(--fg-2);
+}
+.yes-film,
+.yes-body > .poster {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 10px;
+}
+.yes-film {
+  background: #000;
+  object-fit: contain;
+}
+.yes-body .facts {
+  margin-top: 14px;
+}
+.yes-body .facts dd::first-letter {
+  text-transform: uppercase;
+}
+.yes-body .yes-cannot {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--fg);
+}
+.yes-cannot .icon {
+  flex: none;
+  color: var(--orange);
+  transform: translateY(2px);
+}
+.yes-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.yes-foot > .ghost:first-child {
+  margin-right: auto;
+}
+.yes-texts,
+.yes-change {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yes-texts > li {
+  padding: 14px 16px;
+}
+.yes-texts > li + li {
+  border-top: 1px solid var(--line);
+}
+.yes-texts h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.yes-texts h3 small {
+  color: var(--fg-2);
+  font-weight: 400;
+  font-size: 12.5px;
+}
+.yes-texts dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.yes-texts dt {
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.yes-texts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.yes-obstacle {
+  margin: 0 0 8px;
+  color: var(--orange);
+}
+.yes-change {
+  display: grid;
+  gap: 14px;
+}
+.yes-change li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.yes-change .btn {
+  text-decoration: none;
+  justify-content: flex-start;
+}
+.yes-change small {
+  color: var(--fg-2);
+  font-size: 13px;
+}
+
+@media (width < 768px) {
+  .need .actions {
+    grid-column: 1 / -1;
+  }
+  .need > .poster {
+    grid-row: 1;
+  }
+  .need .actions .btn,
+  .yes-foot .btn {
+    flex: 1 1 auto;
+  }
+  .yes-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yes-film,
+  .yes-body > .poster {
+    justify-self: center;
+    width: 210px;
+  }
+  .yes-foot > .ghost:first-child {
+    order: 1;
+    margin-right: 0;
+  }
+  .yes-change li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+}

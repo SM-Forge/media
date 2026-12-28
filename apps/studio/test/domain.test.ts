@@ -405,6 +405,7 @@ describe("step state machine (TRD §6), every status × event", () => {
     { type: "choose" },
     { type: "title_card" },
     { type: "regenerate" },
+    { type: "reopen" },
     { type: "reject" },
     { type: "cancel" },
     { type: "retry" },
@@ -460,6 +461,7 @@ describe("step state machine (TRD §6), every status × event", () => {
       upstream_approved: { to: "stale" },
     },
     approved: {
+      reopen: { to: "waiting_owner" },
       upstream_approved: { to: "stale", keepable: true },
       choose: saved,
       // FR-PL-6: the owner revises an approved step.

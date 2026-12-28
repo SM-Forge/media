@@ -4,9 +4,12 @@ import {
   AutopilotPause,
   AutopilotStop,
   DecisionQuery,
+  OneYesAnswer,
+  OneYesChange,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { listDecisions } from "../autopilot/log.js";
+import { OneYes } from "../autopilot/one-yes.js";
 import { AutopilotService } from "../autopilot/service.js";
 import type { Db } from "../db/client.js";
 import type { Sending } from "../posting/sending.js";
@@ -60,6 +63,27 @@ export function registerAutopilotRoutes(
       return service().goOn(request.params.id);
     },
   );
+  // The one yes for a finished video (FR-AP-5).
+  const oneYes = () => new OneYes(db(), sending);
+  type OfVideo = { Params: { id: string } };
+  const video = { preHandler: uuidParam };
+  app.get("/api/autopilot/waiting", () => oneYes().waiting());
+  app.get<OfVideo>("/api/videos/:id/yes", video, (request) =>
+    oneYes().offer(request.params.id),
+  );
+  app.post<OfVideo>("/api/videos/:id/yes", video, (request) =>
+    oneYes().yes(
+      request.params.id,
+      parse(OneYesAnswer, request.body, "invalid yes"),
+    ),
+  );
+  app.post<OfVideo>("/api/videos/:id/no", video, (request) =>
+    oneYes().no(request.params.id),
+  );
+  app.post<OfVideo>("/api/videos/:id/change", video, (request) => {
+    parse(OneYesChange, request.body, "only the film is changed here");
+    return oneYes().change(request.params.id);
+  });
   app.get("/api/autopilot/log", (request) =>
     listDecisions(db(), parse(DecisionQuery, request.query, "invalid query")),
   );

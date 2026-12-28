@@ -115,7 +115,8 @@ export function phaseIn(
   return phaseOf(
     post,
     {
-      before: its?.before ?? "nothing",
+      // A video of the Autopilot follows its own rule (ADR-M27).
+      before: post.autopilot?.before ?? its?.before ?? "nothing",
       noticeHours: its?.noticeHours ?? 0,
       lateHours: its?.lateHours ?? 24,
       paused: its?.paused ?? false,

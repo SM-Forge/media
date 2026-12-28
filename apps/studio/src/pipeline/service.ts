@@ -94,6 +94,7 @@ import {
   checksOf,
   clearCheck,
 } from "../autopilot/checks.js";
+import { planByItself } from "../autopilot/one-yes.js";
 import { videoFinished } from "../autopilot/outcomes.js";
 import { byHand } from "../autopilot/stop.js";
 import type { Repaired } from "../autopilot/repairs.js";
@@ -726,12 +727,14 @@ export class PipelineService {
       return { started, done: false };
     await tx.update(video).set({ status: "done" }).where(eq(video.id, videoId));
     await recordEvent(tx, { type: "video_done", actor: "system", videoId });
-    await planFinished(tx, v);
+    const thenWaits = await planByItself(tx, v);
+    if (!thenWaits) await planFinished(tx, v);
     await videoFinished(
       tx,
       videoId,
       approved.final?.output as CheckedFilm | undefined,
     );
+    await thenWaits?.();
     return { started, done: true };
   }
 

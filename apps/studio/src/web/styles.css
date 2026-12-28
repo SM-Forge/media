@@ -6109,6 +6109,12 @@ input[type="range"] {
   display: grid;
   gap: 16px;
 }
+/* Beside the navigation, two columns would squeeze what waits for the owner. */
+@media (width <= 1000px) {
+  .inbox-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .next {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);

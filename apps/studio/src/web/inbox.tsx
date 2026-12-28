@@ -29,6 +29,7 @@ import { ChangeStart } from "./make-tonight.js";
 import { MakingScene } from "./making-scenes.js";
 import { NightCard } from "./night-card.js";
 import { askedByCard, isNews, looked } from "./night.js";
+import { useWaitingForYes, WaitsForYou } from "./one-yes.js";
 import { usePhone } from "./phone.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
@@ -760,11 +761,13 @@ export function InboxPage() {
     queryFn: api.lastNight,
     refetchInterval: REFRESH_MS,
   });
+  const yes = useWaitingForYes();
   /** Whose card is on the page: it stays until the owner leaves the page. */
   const [cardOf, setCardOf] = useState<string | null>(null);
   const phone = usePhone();
   const [showAll, setShowAll] = useState(false);
-  if (!videos.data || !channels.data || !status.data)
+  // Never "nothing needs you" before that is known; without an answer the rest still helps.
+  if (!videos.data || !channels.data || !status.data || yes.isPending)
     return (
       <section>
         <header className="inbox-head">
@@ -794,6 +797,7 @@ export function InboxPage() {
     .filter((v): v is AtStep => v.step !== null && needsYou(v))
     .sort(urgent);
   const done = all.filter((v) => v.status === "done");
+  const forYes = yes.data?.filter((w) => mine(w.channelId)) ?? [];
   const queued = jobs.filter((j) => j.state === "queued").length;
   const channelOf = (v: VideoSummary) =>
     channels.data.find((c) => c.id === v.channelId);
@@ -831,13 +835,14 @@ export function InboxPage() {
   const cut = phone && !showAll && rows.length > ON_A_PHONE;
   const needs = (
     <>
+      <WaitsForYou waiting={forYes} channels={channels.data} />
       {card && <NightCard videos={ofNight} channels={channels.data} />}
       <section aria-label="Needs you">
         {first ? (
           <Next video={first} channel={channelOf(first)} />
         ) : styles[0] ? (
           <StyleNext channel={styles[0]} />
-        ) : card ? null : (
+        ) : card || forYes.length > 0 ? null : (
           <Calm
             job={jobs.find((j) => j.stepId !== null)}
             channels={live.filter((c) => mine(c.id))}
@@ -880,7 +885,7 @@ export function InboxPage() {
     <section>
       <header className="inbox-head">
         <div>
-          <h1>{headline(waiting.length, styles.length)}</h1>
+          <h1>{headline(waiting.length + forYes.length, styles.length)}</h1>
           <ul className="stats">
             {(
               [

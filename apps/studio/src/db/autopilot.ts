@@ -5,6 +5,8 @@ import {
   type AutopilotChanges,
   type AutopilotMode,
   type DecisionKind,
+  type Platform,
+  type YesReason,
   type StoredMark,
 } from "@media/schema";
 import { sql } from "drizzle-orm";
@@ -88,12 +90,37 @@ export const autopilotStart = pgTable(
     /** What its check waits for; null: nothing (`autopilot/checks.ts`). */
     checkState: text("check_state").$type<"repair" | "asked" | "left_out">(),
     checkStep: text("check_step").$type<"research" | "final">(),
+    /** The posting hour it is made for. Kept from other videos until it is finished (`freeHours`). */
+    hour: timestamp("hour", { withTimezone: true }),
+    /** Why it waits for a yes. Once the owner was told so, no setting takes that back. */
+    waits: text("waits").$type<YesReason>(),
+    /** The same for single platforms: the owner was asked about them, or stopped them. */
+    held: jsonb("held")
+      .$type<Partial<Record<Platform, YesReason>>>()
+      .notNull()
+      .default({}),
+    /** How often the owner said no, stopped it or changed it: an answer to what they saw before that is none. */
+    refused: jsonb("refused")
+      .$type<Partial<Record<Platform, number>>>()
+      .notNull()
+      .default({}),
+    /** What the owner said yes to, and what the message with the Stop was about: by platform, as a hash of `seenOf`. */
+    yes: jsonb("yes").$type<Partial<Record<Platform, string>>>(),
+    yesAt: timestamp("yes_at", { withTimezone: true }),
+    told: jsonb("told").$type<Partial<Record<Platform, string>>>(),
+    toldAt: timestamp("told_at", { withTimezone: true }),
+    /** The owner said no: it does not go out unless they say yes after all. */
+    noAt: timestamp("no_at", { withTimezone: true }),
   },
   (t) => [
     index("autopilot_start_at_idx").on(t.startedAt),
     index("autopilot_start_channel_idx").on(t.channelId),
     check("autopilot_start_ended", sql`${t.ended} in ('failed', 'done')`),
     check("autopilot_start_repaired_once", sql`${t.repairs} between 0 and 1`),
+    check(
+      "autopilot_start_yes",
+      sql`(${t.yes} is null) = (${t.yesAt} is null) and (${t.told} is null) = (${t.toldAt} is null) and (${t.yesAt} is null or ${t.noAt} is null)`,
+    ),
     check(
       "autopilot_start_check",
       sql`(${t.checkState} is null) = (${t.checkStep} is null) and ${t.checkState} in ('repair', 'asked', 'left_out') and ${t.checkStep} in ('research', 'final')`,

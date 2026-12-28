@@ -4,6 +4,7 @@ import {
   type PostingOverview,
 } from "@media/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { holdWaiting } from "../autopilot/standing.js";
 import type { Db } from "../db/client.js";
 import {
   account,
@@ -167,6 +168,7 @@ export class PostingService {
     await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
       const { stoppedAt } = await lockHours(tx, channelId);
+      await holdWaiting(tx, channelId);
       // Under the Stop of the channel posting stays paused (ADR-M25); a pause
       // asked for now is kept for afterwards.
       if (stoppedAt && "paused" in set && !set.paused)
