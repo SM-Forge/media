@@ -737,9 +737,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 ### 3.17 Autopilot — Release v1.4
 
 A channel that chooses its topics, makes its videos and posts them, as far as its mode
-allows. Built step by step in #395. So far the settings, the log, the brakes (the
-Stop, the pause, the daily maximum) the choice of topics and the one yes are there; nothing starts by itself yet, and global auto
-(FR-PL-5) stays as it is.
+allows. Built step by step in #395. A channel can now begin videos by itself when the
+owner switches it on. Global auto (FR-PL-5) stays as it is for now.
 
 - **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
   modes: "Ask me", "Show me first" (recommended) and "Full auto". Every channel starts
@@ -785,6 +784,13 @@ Stop, the pause, the daily maximum) the choice of topics and the one yes are the
   sent; what would be told then is told the evening before. After a missed hour the owner
   chooses the next free hour or now. After a No the video stays and its hour stays empty; to
   change the film, its hour is kept. A video the owner began keeps its gates.
+- **FR-AP-6** MUST: show the coming week before the owner saves a setting or switches
+  the channel on. For each free posting hour show the topic choices, when making begins,
+  what needs the owner and the estimated share of the AI limits. In "Ask me" begin as
+  soon as the owner picks. In the other modes begin the night before. By default make
+  at most four a week per channel and keep no reserve. A reserve prepares the next
+  hours early. After sleep or a restart leave missed hours empty and tell the owner
+  once. Never hurry a check or give two videos the same hour. The owner's changes win.
 - **FR-AP-7** MUST: choose topics by the same rules every time: the owner's own ideas first,
   then what was found in the last 7 days, by points (70 or more). Nothing on the "never about"
   list, no subject again within 60 days (also said differently, in another language, or in a

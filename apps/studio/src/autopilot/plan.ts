@@ -136,11 +136,14 @@ function forChannel(c: ChannelFacts, cap: Capacity) {
       });
       const options = bestThree(choice);
       const pick = c.chosen.get(hour);
-      const selected = options.find(
+      const selected = choice.ranked.find(
         (t) => t.title === pick?.title && t.topicId === pick.topicId,
       );
       const topic = selected ?? options[0];
-      const ask = !selected && (s.topic === "me" || !!topic?.needsYes);
+      const ask =
+        !!topic &&
+        !selected &&
+        (s.topic === "me" || !!topic.needsYes || !!pick);
       const { makeAt, notice } = timing(c, hour, now);
       const early = makeAt > now && reserve > 0;
       const due = makeAt <= now || early;
@@ -159,7 +162,7 @@ function forChannel(c: ChannelFacts, cap: Capacity) {
       }
       const blocked =
         held ?? (started >= s.maxPerWeek ? "weekly_maximum" : null);
-      const reason = blocked ?? why ?? (hour - now < WORK ? "too_late" : null);
+      const reason = why ?? (hour - now < WORK ? "too_late" : blocked);
       const yes =
         s.before === "yes" ||
         !!topic?.needsYes ||
@@ -189,13 +192,20 @@ export type Slot = ReturnType<typeof forChannel>[number];
 export function plan(channels: ChannelFacts[], cap: Capacity) {
   const last = (c: ChannelFacts) =>
     c.starts.reduce((n, v) => Math.max(n, v.at), 0);
-  const rows = channels
+  const available = { ...cap, recent: [...cap.recent] };
+  const slots: Slot[] = [];
+  const turns: Slot[] = [];
+  const ordered = channels
     .filter((c) => c.on)
-    .sort((a, b) => last(a) - last(b) || a.id.localeCompare(b.id))
-    .map((c) => forChannel(c, cap));
-  const slots = rows.flatMap((r) => r);
-  const turns = rows
-    .map((r) => r.find((s) => s.ready))
-    .filter((s) => s !== undefined);
+    .sort((a, b) => last(a) - last(b) || a.id.localeCompare(b.id));
+  for (const c of ordered) {
+    const row = forChannel(c, available);
+    slots.push(...row);
+    const next = row.find((s) => s.ready);
+    if (!next) continue;
+    turns.push(next);
+    available.remaining--;
+    available.recent.push(cap.now);
+  }
   return { slots, turns };
 }

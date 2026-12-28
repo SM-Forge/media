@@ -158,13 +158,11 @@ export function startByItself(
     const { channelId, now = new Date() } = ask;
     if (ask.what === "repair" && !(await repairDue(tx, ask)))
       return { started: false, why: "not_due" };
-    if (ask.what === "video" && ask.hour)
-      await tx
-        .select({ id: channelPosting.channelId })
-        .from(channelPosting)
-        .where(eq(channelPosting.channelId, channelId))
-        .for("update");
-    const refused = await channelRefuses(tx, channelId);
+    const refused = await channelRefuses(
+      tx,
+      channelId,
+      ask.what === "video" && !!ask.hour,
+    );
     if (refused) return { started: false, ...refused };
     const run = async () => {
       const may = new Permission<Work>(tx, channelId, ask.what);
@@ -248,6 +246,7 @@ async function repairDue(
 async function channelRefuses(
   tx: Tx,
   channelId: string,
+  calendar: boolean,
 ): Promise<Refusal | null> {
   const [c] = await tx
     .select({ archivedAt: channel.archivedAt, sample: channel.sample })
@@ -255,6 +254,12 @@ async function channelRefuses(
     .where(eq(channel.id, channelId))
     .for("share");
   if (!c || c.archivedAt || c.sample) return { why: "no_channel" };
+  if (calendar)
+    await tx
+      .select({ id: channelPosting.channelId })
+      .from(channelPosting)
+      .where(eq(channelPosting.channelId, channelId))
+      .for("update");
   const stops = await readStops(tx, channelId);
   if (stops.all || stops.channel) return { why: "stopped" };
   const { on } = await lockAutopilot(tx, channelId);

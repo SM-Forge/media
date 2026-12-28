@@ -280,12 +280,12 @@ test(
       [york, "America/New_York"],
       [third, "UTC"],
     ]);
-    const first = Date.parse("2027-03-11T21:00Z");
+    const first = Date.parse("2027-03-12T01:00Z");
     const dates = [
-      ...Array.from({ length: 20 }, (_, i) => first + i * DAY),
+      ...Array.from({ length: 10 }, (_, i) => first + i * 2 * DAY),
       ...Array.from(
-        { length: 12 },
-        (_, i) => Date.parse("2027-10-28T21:00Z") + i * DAY,
+        { length: 6 },
+        (_, i) => Date.parse("2027-10-29T01:00Z") + i * 2 * DAY,
       ),
     ];
     const expected = new Map<string, number>();
@@ -376,3 +376,61 @@ test(
   },
   60000,
 );
+
+test("a Stop, a change of hour or an owner edit during the budget read wins", async () => {
+  const id = await add("changed");
+  const pass = (change: () => Promise<unknown>) =>
+    new Planner({
+      db: db(),
+      clock: () => now,
+      videos,
+      budget: async () => {
+        await change();
+        return budget();
+      },
+    }).run();
+  await pass(async () =>
+    db()
+      .update(settings)
+      .set({ stoppedAt: new Date(now), postingStopped: true }),
+  );
+  await db().update(settings).set({ stoppedAt: null, postingStopped: false });
+  await pass(async () => db().update(autopilotChannel).set({ mode: "ask" }));
+  await db().update(autopilotChannel).set({ mode: "show" });
+  await pass(async () => db().update(channelPosting).set({ hours: [] }));
+  expect(await starts()).toHaveLength(0);
+  expect((await previewWeek(db(), id, {}, now)).hours).toEqual([]);
+});
+
+test("unknown readings, the weekly share, a sensitive topic and a missed film", async () => {
+  const id = await add("caution", "UTC", {
+    sensitive: "ask",
+    before: "nothing",
+    gentle: 0,
+    ideas: ["Owls at dusk"],
+  });
+  const slot = (await previewWeek(db(), id, {}, now)).hours[0]!;
+  expect(slot).toMatchObject({ yes: true, ask: true, reason: "no_answer" });
+  await planner().pick(id, {
+    hour: slot.hour,
+    topicId: null,
+    title: slot.topic!,
+  });
+  expect((await starts())[0]?.sensitive).toBe(true);
+  now = Date.parse(slot.hour);
+  await Promise.all([planner().run(), planner().run()]);
+  expect((await lines()).filter((d) => d.kind === "hour_missed")).toHaveLength(
+    1,
+  );
+  expect(messages).toHaveLength(1);
+  const { facts } = await factsOf(db(), id, now, {
+    change: { settings: changes },
+  });
+  const data = budget();
+  const cap = await capacity(db(), data, now);
+  for (const agent of facts.order)
+    data.limits![agent]!.week = { used: 69, reset: now + DAY };
+  expect(plan([facts], cap).slots[0]?.reason).toBe("week_share");
+  cap.budget.limits = null;
+  expect(plan([facts], cap).slots[0]?.reason).toBe("limits_unknown");
+});

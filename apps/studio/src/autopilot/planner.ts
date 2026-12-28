@@ -1,5 +1,5 @@
 import { autopilotModes, HourEmpty } from "@media/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
@@ -8,6 +8,7 @@ import {
   channelPosting,
   account,
   video,
+  trendTopic,
 } from "../db/schema.js";
 import { isQuiet } from "../domain/one-yes.js";
 import { ConflictError, NotFoundError } from "../errors.js";
@@ -25,6 +26,13 @@ import {
 import { factsOf, capacity } from "./plan-facts.js";
 import { startByItself } from "./start.js";
 import { leftOutDecision, pickedDecision } from "./topics-choose.js";
+
+const unknown: Budget = {
+  limits: null,
+  costs: INITIAL_COSTS,
+  weekShare: 0,
+  pausedUntil: null,
+};
 
 interface Dependencies {
   db: Db;
@@ -143,12 +151,7 @@ export class Planner {
       const hour = Date.parse(pick.hour);
       const slot = plan([facts], {
         now,
-        budget: {
-          limits: null,
-          costs: INITIAL_COSTS,
-          pausedUntil: null,
-          weekShare: 0,
-        },
+        budget: unknown,
         remaining: 0,
         recent: [],
       }).slots.find((s) => s.hour === hour);
@@ -182,24 +185,51 @@ export class Planner {
         and(
           eq(autopilotChannel.on, true),
           isNull(channel.archivedAt),
+          isNull(channel.deletingAt),
           eq(channel.sample, false),
         ),
       );
     if (!ids.length) return;
     const now = this.clock();
-    const cap = await capacity(db, await this.o.budget(now), now);
+    const cap = await capacity(db, unknown, now);
     const channels: ChannelFacts[] = [];
+    let needsBudget = false;
     for (const { id } of ids) {
       try {
         const result = await this.observe(id, cap);
         if (!result) continue;
         channels.push(result.facts);
+        needsBudget ||= result.needsBudget;
         for (const message of result.messages) await this.o.tell?.(message);
       } catch (e) {
         this.problem(id, e);
       }
     }
-    for (const slot of plan(channels, cap).turns) {
+    // A probe is work too. Ask for it only when a film could otherwise begin.
+    if (!needsBudget) return;
+    cap.budget = await this.o.budget(now);
+    const { slots, turns } = plan(channels, cap);
+    // Only amend this pass. A newer pass or a switch off wins.
+    for (const slot of slots) {
+      if (
+        slot.due &&
+        slot.reason &&
+        ["limits", "week_share", "daily_maximum"].includes(slot.reason)
+      ) {
+        await db
+          .update(autopilotChannel)
+          .set({
+            pending: sql`jsonb_set(${autopilotChannel.pending}, ARRAY[${String(slot.hour)}]::text[], to_jsonb(${slot.reason}::text))`,
+          })
+          .where(
+            and(
+              eq(autopilotChannel.channelId, slot.channelId),
+              eq(autopilotChannel.plannedThrough, new Date(now + 1)),
+            ),
+          );
+      }
+    }
+    for (const slot of turns) {
       try {
         await this.start(slot, cap.budget);
       } catch (e) {
@@ -253,7 +283,11 @@ export class Planner {
           notices: quiet ? notices : [],
         })
         .where(eq(autopilotChannel.channelId, id));
-      return { facts, messages };
+      return {
+        facts,
+        messages,
+        needsBudget: slots.some((s) => s.due && s.reason === "limits_unknown"),
+      };
     });
   }
 
@@ -262,6 +296,7 @@ export class Planner {
     const { channelId, hour } = slot;
     const topic = slot.topic!;
     const now = this.clock();
+    let checked: Capacity;
     await startByItself(
       db,
       {
@@ -272,8 +307,8 @@ export class Planner {
         ...(topic.topicId && { topicId: topic.topicId }),
         sensitive: !!topic.needsYes,
         ai: async (check) => {
-          const cap = await capacity(check.tx, budget, now);
-          return roomFor(afterStarts(budget, cap.recent))(check);
+          checked = await capacity(check.tx, budget, now);
+          return roomFor(afterStarts(budget, checked.recent))(check);
         },
       },
       async (may) => {
@@ -284,7 +319,10 @@ export class Planner {
           .where(eq(account.channelId, channelId))
           .for("share");
         const { facts } = await factsOf(tx, channelId, now);
-        const fresh = plan([facts], await capacity(tx, budget, now)).turns[0];
+        // Do not use a permission that slept through a minute boundary.
+        if (this.clock() - now >= 60000)
+          throw new ConflictError("The clock moved.");
+        const fresh = plan([facts], checked).turns[0];
         if (
           !fresh ||
           fresh.hour !== hour ||
@@ -294,13 +332,21 @@ export class Planner {
         )
           throw new ConflictError("The plan changed.");
         const title = topic.title.slice(0, 120);
-        const text = (topic.angle || topic.title).slice(0, 500);
+        const text = topic.title.slice(0, 500);
+        const [source] = topic.topicId
+          ? await tx
+              .select({ url: trendTopic.url })
+              .from(trendTopic)
+              .where(eq(trendTopic.id, topic.topicId))
+          : [];
         const made = await videos.makeByItself(may, {
           title,
-          topic: {
-            type: "text",
-            text: text.length < 3 ? "About " + text : text,
-          },
+          topic: source
+            ? { type: "url", url: source.url }
+            : {
+                type: "text",
+                text: text.length < 3 ? "About " + text : text,
+              },
           topicId: topic.topicId ?? undefined,
           modes: autopilotModes(facts.settings),
         });

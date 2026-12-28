@@ -69,6 +69,7 @@ export async function factsOf(
         eq(channel.id, id),
         eq(channel.sample, false),
         isNull(channel.archivedAt),
+        isNull(channel.deletingAt),
       ),
     );
   if (!row) throw new NotFoundError("Channel not found");
@@ -76,7 +77,7 @@ export async function factsOf(
   const state = changeAutopilot(stateOf(a ?? undefined), draft?.change ?? {});
   const rules = autopilotSettings(state);
   const posting = { ...(p ?? DEFAULT_POSTING), ...draft?.posting };
-  const from = draft ? now : Math.min(a?.plannedThrough?.getTime() ?? now, now);
+  const from = draft ? now : (a?.plannedThrough?.getTime() ?? now);
   const to = instantOf(
     posting.timeZone,
     wallClock(posting.timeZone, now) + 7 * DAY,

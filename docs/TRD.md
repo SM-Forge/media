@@ -738,9 +738,16 @@ Every scene exports:
   `numbers_after`. `posting/numbers-read.ts` answers the pages from the database alone.
 - **Autopilot settings (V14-1, FR-AP-\*, [ADR-M24](adr/0024-autopilot-settings-and-log.md)).**
   The modes, defaults, ranges and rules are pure and in `packages/schema/src/autopilot/`;
-  `apps/studio/src/autopilot/` stores them. Nothing starts by itself yet. Its locks come after
+  `apps/studio/src/autopilot/` stores them. Its locks come after
   `settings` and before the queue: the channel's `autopilot_channel` row, then the row of
   `autopilot`. `logDecision` writes in the transaction of the decision.
+- **Planning (V14-5, FR-AP-6, [ADR-M28](adr/0028-planning-the-week.md)).** At startup and
+  every minute, `Planner.run` reads facts, calls the pure `plan` and checks again inside
+  `startByItself`. Migration 0043 keeps the last pass, reasons still pending, messages
+  for the morning and the need for a yes on sensitive topics. Under
+  `/api/channels/:id/autopilot`, POST `/week` takes an optional `change` and `posting`
+  in the body and returns `previewWeek` without saving or starting work. POST `/pick`
+  takes `hour`, `title` and `topicId` (null for an own idea) and runs the planner.
 - **Choosing topics (V14-4, FR-AP-7).** `autopilot/topics.ts` reads the stored facts
   (`topicFacts`), `autopilot/topics-choose.ts` ranks them (`chooseTopics`, pure: no clock, no
   database). Titles are untrusted: a list of words in several languages and a look for orders to
@@ -1904,6 +1911,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M25 | One Stop for everything, and one way for the Autopilot to start                                                                                                                                                                 | Accepted: [0025](adr/0025-one-stop-and-one-start.md) (V14-2)            |
 | ADR-M26 | Checks that act: a broken film is blocked, a fault repaired once, a doubt asked                                                                                                                                                 | Accepted: [0026](adr/0026-checks-that-act.md) (V14-7)                   |
 | ADR-M27 | One yes for a finished video, kept as what was shown                                                                                                                                                                            | Accepted: [0027](adr/0027-one-yes.md) (V14-6)                           |
+| ADR-M28 | How the Autopilot gives a video its hour                                                                                                                                                                                        | Accepted: [0028](adr/0028-planning-the-week.md) (V14-5)                 |
 
 ## 14. Testing requirements
 
