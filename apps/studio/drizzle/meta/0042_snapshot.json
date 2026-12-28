@@ -2730,6 +2730,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "mark": {
+          "name": "mark",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "topic_status",
@@ -4006,6 +4012,59 @@
           "value": "(\"autopilot_start\".\"check_state\" is null) = (\"autopilot_start\".\"check_step\" is null) and \"autopilot_start\".\"check_state\" in ('repair', 'asked', 'left_out') and \"autopilot_start\".\"check_step\" in ('research', 'final')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.autopilot_mark": {
+      "name": "autopilot_mark",
+      "schema": "",
+      "columns": {
+        "channel_id": {
+          "name": "channel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mark": {
+          "name": "mark",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "autopilot_mark_channel_id_channel_id_fk": {
+          "name": "autopilot_mark_channel_id_channel_id_fk",
+          "tableFrom": "autopilot_mark",
+          "tableTo": "channel",
+          "columnsFrom": [
+            "channel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "autopilot_mark_channel_id_text_pk": {
+          "name": "autopilot_mark_channel_id_text_pk",
+          "columns": [
+            "channel_id",
+            "text"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },

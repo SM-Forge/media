@@ -738,7 +738,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 
 A channel that chooses its topics, makes its videos and posts them, as far as its mode
 allows. Built step by step in #395. So far the settings, the log, the brakes (the
-Stop, the pause, the daily maximum) and the one yes are there; nothing starts by itself yet, and global auto
+Stop, the pause, the daily maximum) the choice of topics and the one yes are there; nothing starts by itself yet, and global auto
 (FR-PL-5) stays as it is.
 
 - **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
@@ -785,6 +785,13 @@ Stop, the pause, the daily maximum) and the one yes are there; nothing starts by
   sent; what would be told then is told the evening before. After a missed hour the owner
   chooses the next free hour or now. After a No the video stays and its hour stays empty; to
   change the film, its hour is kept. A video the owner began keeps its gates.
+- **FR-AP-7** MUST: choose topics by the same rules every time: the owner's own ideas first,
+  then what was found in the last 7 days, by points (70 or more). Nothing on the "never about"
+  list, no subject again within 60 days (also said differently, in another language, or in a
+  video made by hand), and not two of the same area in a row. Each topic left out has its reason. If
+  nothing fits, it says so and never lowers the bar. A topic is sensitive when it touches death or
+  disaster, health, money advice, law, politics or war, an accusation, or children; what is
+  unsure or unchecked counts as sensitive too, and so does an own idea.
 
 ## 4. Quality requirements
 
