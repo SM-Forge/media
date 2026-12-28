@@ -42,6 +42,7 @@ import { registerVoiceRoutes } from "./voices.js";
 import { registerVideoRoutes } from "./videos.js";
 import { registerErrorHandler } from "./errors.js";
 import { registerActivityRoutes } from "./activity.js";
+import { registerAutopilotRoutes } from "./autopilot.js";
 import { registerAuth, type AuthHook } from "./auth.js";
 import { registerWebRoutes } from "./web.js";
 import { registerWorkerRoutes } from "./worker.js";
@@ -204,6 +205,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && new PostingService(deps.db, deps.sending),
   );
   registerNumbersRoutes(app, deps.db);
+  registerAutopilotRoutes(app, deps.db);
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,

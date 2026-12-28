@@ -936,3 +936,5 @@ export const objectDeletion = pgTable("object_deletion", {
   objectKey: text("object_key").primaryKey(),
   finishAfter: timestamp("finish_after", { withTimezone: true }).notNull(),
 });
+
+export * from "./autopilot.js";
