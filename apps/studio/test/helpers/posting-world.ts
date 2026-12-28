@@ -20,7 +20,8 @@ import {
 } from "../../src/db/schema.js";
 import { PostMessages } from "../../src/notify/post-messages.js";
 import type { Bot, Card, Said } from "../../src/notify/telegram.js";
-import { place } from "../../src/posting/accounts.js";
+import { Accounts, place } from "../../src/posting/accounts.js";
+import { Connections } from "../../src/posting/connections.js";
 import { Sending } from "../../src/posting/sending.js";
 import { PostingService } from "../../src/posting/service.js";
 import {
@@ -51,7 +52,8 @@ export async function postingWorld() {
   const fresh = await freshDatabase();
   await runMigrations(fresh.database);
   const db = fresh.database.db;
-  const vault = new Vault(`1:${randomBytes(32).toString("base64")}`);
+  const newVault = () => new Vault(`1:${randomBytes(32).toString("base64")}`);
+  let vault = newVault();
   let platforms!: SimulatedPlatforms;
   /** Telegram, as far as the owner sees it: each message as it is now. */
   let chat: { id: number; card: Card }[] = [];
@@ -137,6 +139,14 @@ export async function postingWorld() {
       sending,
       calendar,
       messages,
+      accounts: new Accounts(guarded, vault),
+      connections: new Connections(
+        guarded,
+        vault,
+        platforms,
+        undefined,
+        sending,
+      ),
       posting: new PostingService(guarded, sending),
     };
   };
@@ -163,7 +173,11 @@ export async function postingWorld() {
 
   return {
     db,
-    vault,
+    get vault() {
+      return vault;
+    },
+    /** Another key, without the old one: for the next `studio`. */
+    rekey: () => void (vault = newVault()),
     drop: async () => {
       vi.useRealTimers();
       await fresh.drop();

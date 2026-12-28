@@ -150,6 +150,8 @@ export class Connections {
             set: { aiLabel },
           });
       });
+      // What a platform has already carries the old one, and may be about to go out.
+      await this.sending?.settle({ channelId: id });
     } else if (input.action === "connect") await this.connect(id, input);
     else if (input.action === "disconnect") await this.disconnect(id, input);
     else await this.check(id, input.platform);

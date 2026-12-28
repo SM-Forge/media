@@ -134,7 +134,9 @@ const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const)
   process.on(signal, () => stop.abort());
 await Promise.all([
-  worker.run(stop.signal),
+  // It also ends by itself, for an update (V12-12): then the uploads end too,
+  // or this process stays and launchd never starts the new version.
+  worker.run(stop.signal).finally(() => stop.abort()),
   new Uploads(studio, jsonLog).run(stop.signal),
 ]);
 awake.stop();

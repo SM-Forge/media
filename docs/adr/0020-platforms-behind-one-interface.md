@@ -72,5 +72,6 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
 - Without the key, or with another one, the owner signs in again. Nothing else is lost
   but an upload that was under way.
 - A real platform (#373) must show in its contract tests that `publish` twice is one
-  post, and that `look` says `gone` only when it is sure.
+  post, that `look` says `gone` only when it is sure, and that a take-back never
+  deletes what the public sees already.
 - An upload whose answer got lost can stay in YouTube Studio as a private video.
