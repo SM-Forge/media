@@ -130,6 +130,7 @@ test("every channel starts off, with Show me first chosen and recommended", asyn
 test("Full auto says that this Mac has to be awake, and that the first videos wait", async () => {
   await settingsPage();
   expect(text()).not.toContain("This Mac has to be awake at the posting hour");
+  expect(text()).toContain("until the Studio runs on a machine that is always");
   await click(mode("full"));
   expect(text()).toContain("This Mac has to be awake at the posting hour");
   expect(text()).toContain(
@@ -152,7 +153,7 @@ test("with a server as the worker, nothing says to keep a Mac awake", async () =
     await settingsPage();
     await click(mode("full"));
     await until(() => expect(text()).not.toContain("Mac"));
-    expect(text()).not.toMatch(/awake|sleeps/);
+    expect(text()).not.toMatch(/awake|sleeps|always on/);
   } finally {
     await db.delete(worker);
   }

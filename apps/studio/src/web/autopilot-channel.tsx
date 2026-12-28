@@ -857,6 +857,7 @@ function Settings() {
     edit,
     round,
   } = useDraft();
+  const words = useHostWords();
   const changed = changedFromMode(mode, s);
   const waits = waitsFor(s);
   const [first, second] = agentOrder;
@@ -1013,11 +1014,7 @@ function Settings() {
         ))}
       </Group>
       <Group icon="send" title="Before it goes out" says={BEFORE[s.before]}>
-        <Row
-          k="before"
-          title="A finished video"
-          note="“Waits for your yes” is best until the Studio runs on a machine that is always on."
-        >
+        <Row k="before" title="A finished video" note={words.yesIsBest}>
           <Pick
             k="before"
             label="A finished video"

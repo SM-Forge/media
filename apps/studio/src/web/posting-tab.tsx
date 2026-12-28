@@ -27,7 +27,7 @@ const BEFORE = [
   {
     value: "yes",
     title: "Wait for my yes",
-    text: "Nothing goes out until you say yes. The choice until the Studio runs on a machine that is always on.",
+    text: "Nothing goes out until you say yes.",
   },
   {
     value: "stop",
@@ -348,7 +348,10 @@ function PostingForm({
                       />
                       <span>
                         <b>{title}</b>
-                        <small>{text}</small>
+                        <small>
+                          {text}
+                          {value === "yes" && words.whyYes}
+                        </small>
                       </span>
                     </label>
                     {value === "stop" && s.before === "stop" && (
