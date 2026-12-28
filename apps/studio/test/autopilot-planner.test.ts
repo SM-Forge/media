@@ -1,6 +1,7 @@
+import { CalendarService } from "../src/calendar/service.js";
 import { type AutopilotChanges } from "@media/schema";
 import { eq } from "drizzle-orm";
-import { beforeAll, beforeEach, afterAll, test, expect } from "vitest";
+import { beforeAll, beforeEach, afterAll, test, expect, vi } from "vitest";
 import { INITIAL_COSTS, type Budget } from "../src/ai-limits/decision.js";
 import { plan, DAY, week } from "../src/autopilot/plan.js";
 import { factsOf, capacity } from "../src/autopilot/plan-facts.js";
@@ -233,6 +234,21 @@ test("one reading fits just one film across channels; no account or an owner pos
     });
   await planner().run();
   expect(await starts()).toHaveLength(0);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    await new CalendarService(db()).plan(manual!.id, {
+      platforms: ["instagram"],
+      plannedAt: null,
+    });
+  } finally {
+    clock.mockRestore();
+  }
+  await videos.remove(manual!.id);
+  await planner().run();
+  expect(await starts()).toHaveLength(0);
+  expect((await lines()).find((d) => d.kind === "hour_empty")?.details).toEqual(
+    { why: "owner" },
+  );
   await add("second");
   await add("third");
   used = 70;

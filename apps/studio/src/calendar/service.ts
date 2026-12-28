@@ -11,6 +11,7 @@ import type {
   PostStoryLine,
   PostUpdate,
 } from "@media/schema";
+import { leaveHours } from "../autopilot/owner-hours.js";
 import { brokenBecause } from "../autopilot/checks.js";
 import { forgetYes, yesToThese } from "../autopilot/one-yes.js";
 import {
@@ -254,6 +255,7 @@ export class CalendarService {
   ): Promise<CalendarPost[]> {
     const left = await this.db.transaction(async (tx) => {
       const v = await this.open(tx, videoId, platforms);
+      await leaveHours(tx, v, plannedAt);
       const left =
         plannedAt === null
           ? await this.takeOff(tx, v)
