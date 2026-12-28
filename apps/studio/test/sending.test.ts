@@ -571,3 +571,44 @@ test("without a run before, nothing was missed", async () => {
   await studio.sending.run();
   expect(await world.db.select().from(postingRun)).toHaveLength(1);
 });
+
+test("a move whose answer got lost needs no second copy", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").next("change", "answer_lost");
+  await studio.calendar.plan(world.videoId, {
+    platforms: ["youtube_shorts"],
+    plannedAt: new Date(AT + HOUR).toISOString(),
+  });
+  await until(65);
+  expect(part("youtube_shorts").items).toHaveLength(1);
+  expect(part("youtube_shorts").posts).toMatchObject([{ since: AT + HOUR }]);
+});
+
+test("YouTube refuses a move again and again: it does not go out at the old hour", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  for (let i = 0; i < 9; i += 1)
+    part("youtube_shorts").next("change", "refused");
+  await studio.calendar.plan(world.videoId, {
+    platforms: ["youtube_shorts"],
+    plannedAt: new Date(AT + 2 * HOUR).toISOString(),
+  });
+  await until(125);
+  expect(part("youtube_shorts").online).toBe(0);
+  expect((await world.row("youtube_shorts"))!.state).toBe("failed");
+  expect(world.told).toHaveLength(1);
+});
+
+test("stopped while YouTube cannot tell: said, then taken back or seen gone", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").next("takeBack", "answer_lost");
+  part("youtube_shorts").next("look", "unknown");
+  part("youtube_shorts").next("look", "unknown");
+  await studio.posting.stop(true);
+  await until(10);
+  expect(part("youtube_shorts").online).toBe(0);
+  expect((await world.row("youtube_shorts"))!.remote).toBeNull();
+  expect((await studio.posting.overview()).stuck).toEqual([]);
+});

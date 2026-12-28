@@ -869,14 +869,17 @@ export class Sending {
         }
         set({ ...there, doing: null });
         if (doing === "schedule") {
-          // Whether it has the new hour and the new texts is not told: again.
-          set({ remoteTexts: look.state === "ready" ? row.remoteTexts : null });
           wait(MINUTE);
-          if (row.tries >= MAX_TRIES) {
-            if (look.state === "ready")
-              h.fail(refusalOf(row.problem) ?? "refused");
-            else h.stuck();
+          const enough = row.tries >= MAX_TRIES;
+          if (look.state === "ready") {
+            if (enough) h.fail(refusalOf(row.problem) ?? "refused");
           }
+          // Whether it has the new hour and the new texts is not told: once
+          // more. After that nothing is known of it, and it is taken back.
+          else
+            set({
+              remoteTexts: enough ? null : (row.remoteTexts?.[0] ?? null),
+            });
         } else if (doing === "take_back") {
           wait(MINUTE);
           if (look.state === "scheduled") h.stuck();

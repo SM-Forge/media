@@ -1,7 +1,7 @@
 import type { PostingPlatform } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { ConflictError } from "../../src/errors.js";
-import type { SimulatedPlatform } from "../../src/posting/simulated.js";
+import type { Call, SimulatedPlatform } from "../../src/posting/simulated.js";
 import {
   AT,
   HOUR,
@@ -25,7 +25,11 @@ afterAll(async () => {
 });
 
 type Studio = ReturnType<PostingWorld["studio"]>;
-type Meddle = (s: Studio, part: SimulatedPlatform) => Promise<unknown>;
+type Meddle = (
+  s: Studio,
+  part: SimulatedPlatform,
+  call?: Call,
+) => Promise<unknown>;
 
 interface Fault {
   /** At this call, counted over the whole story, before it arrives or before it answers. */
@@ -57,10 +61,10 @@ async function play(platform: PostingPlatform, fault: Fault = {}) {
   const states = new Set<string>();
   const changes: number[] = [];
   const counted = { mostOnline: 0 };
-  part.on = async (_, when) => {
+  part.on = async (call, when) => {
     if (when === "before") calls += 1;
     if (calls - 1 === fault.call && when === fault.when)
-      await fault.do?.(studio, part);
+      await fault.do?.(studio, part, call);
   };
   for (const [i, minutes] of RUNS.entries()) {
     vi.setSystemTime(Math.max(Date.now(), AT + minutes * MINUTE));
@@ -120,7 +124,8 @@ const WHEN = ["before", "after"] as const;
 function story(platform: PostingPlatform) {
   let clean!: Played;
   /** Every point of a clean story: each call from both sides. */
-  const atCalls = function* () {
+  const atCalls = () => [...calls()];
+  const calls = function* () {
     for (let call = 0; call < clean.calls; call += 1)
       for (const when of WHEN) yield { call, when };
   };
@@ -173,6 +178,51 @@ export const itsFaults = (platform: PostingPlatform) =>
         for (const ms of [5 * MINUTE, HOUR, 6 * HOUR])
           await neverLost(await play(platform, { ...point, do: sleep(ms) }));
     });
+
+    test(
+      "each bad answer, once and again and again",
+      { timeout: 120_000 },
+      async () => {
+        for (const point of atCalls().filter((p) => p.when === "before"))
+          for (const fault of ["refused", "limit", "no_answer"] as const)
+            for (const times of [1, 2, 30])
+              await neverLost(
+                await play(platform, {
+                  ...point,
+                  do: (_, part, call) => {
+                    for (let i = 0; i < times; i += 1) part.next(call!, fault);
+                    return Promise.resolve();
+                  },
+                }),
+              );
+      },
+    );
+
+    test(
+      "it cannot tell, or has lost the video, at each call",
+      { timeout: 120_000 },
+      async () => {
+        for (const point of atCalls()) {
+          await neverLost(
+            await play(platform, {
+              ...point,
+              do: (_, part) => {
+                for (let i = 0; i < 30; i += 1) part.next("look", "unknown");
+                return Promise.resolve();
+              },
+            }),
+          );
+          const gone = await play(platform, {
+            ...point,
+            do: async (_, part) => {
+              const ref = (await world.row(platform))?.remoteRef;
+              if (ref && part.online === 0) part.lose(ref);
+            },
+          });
+          await neverLost(gone);
+        }
+      },
+    );
 
     test("two runs at once, at each call", { timeout: 120_000 }, async () => {
       for (const point of atCalls()) {
