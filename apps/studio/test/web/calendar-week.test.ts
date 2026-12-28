@@ -30,6 +30,7 @@ const post = (over: Partial<CalendarPost>): CalendarPost => ({
   obstacle: null,
   problem: null,
   stuck: false,
+  left: null,
   ...over,
 });
 

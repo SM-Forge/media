@@ -40,6 +40,8 @@ interface Fault {
   /** Before this run: between two calls. */
   run?: number;
   do?: Meddle;
+  /** Before every run. */
+  each?: Meddle;
   /** After the process has ended and is there again. */
   then?: Meddle;
   /** How long the platform prepares a film. */
@@ -84,6 +86,7 @@ async function play(platform: PostingPlatform, fault: Fault = {}) {
     run = i;
     vi.setSystemTime(Math.max(Date.now(), AT + minutes * MINUTE));
     if (i === fault.run) await fault.do?.(studio, part);
+    await fault.each?.(studio, part);
     try {
       await studio.sending.run();
       await world.work(studio.sending);
@@ -449,6 +452,161 @@ const mayRefuse = (work: Promise<unknown>) =>
       throw error;
     },
   );
+
+/**
+ * The access is lost at every point, the owner disconnects anyway, an account
+ * comes back, and the owner answers what they are asked. They always tell the
+ * truth: they look at the platform, and say what is there at that moment.
+ */
+export const itsLeft = (platform: PostingPlatform) =>
+  describe(platform, () => {
+    const { atCalls, atRuns } = story(platform);
+    const its = { platforms: [platform] };
+    type Owner = (
+      s: Studio,
+      part: SimulatedPlatform,
+      row: NonNullable<Played["row"]>,
+    ) => Promise<unknown>;
+    const soon = (s: Studio) =>
+      s.calendar.plan(world.videoId, {
+        ...its,
+        plannedAt: new Date(Date.now() + 10 * MINUTE).toISOString(),
+      });
+    /** Goes on from where the question is closed. */
+    const again: Owner = async (s, _, row) => {
+      if (row.state === "stopped" && (await mayRefuse(resume(s))))
+        await mayRefuse(soon(s));
+      const now = await world.row(platform);
+      if (now?.state === "ask" && now.problem === "late")
+        await s.calendar.act(world.videoId, { action: "now", ...its });
+    };
+    const resume = (s: Studio) =>
+      s.calendar.act(world.videoId, { action: "resume", ...its });
+    const answers: [string, Owner][] = [
+      [
+        "says whether it is there",
+        async (s, part, row) => {
+          await again(s, part, row);
+          if ((await world.row(platform))?.problem !== "unsure") return;
+          if (part.online > 0)
+            await s.calendar.update(world.videoId, platform, { posted: true });
+          else
+            await mayRefuse(
+              s.calendar.act(world.videoId, { action: "not_there", ...its }),
+            );
+        },
+      ],
+      [
+        "removes it there, and says so",
+        async (s, part, row) => {
+          if (row.problem !== "unsure") return again(s, part, row);
+          for (const ref of refs(part)) part.lose(ref);
+          await mayRefuse(
+            s.calendar.act(world.videoId, { action: "taken_back", ...its }),
+          );
+        },
+      ],
+      [
+        "tries every other way first",
+        async (s, part, row) => {
+          for (const action of ["resume", "next", "now", "retry"] as const)
+            await mayRefuse(s.calendar.act(world.videoId, { action, ...its }));
+          await mayRefuse(soon(s));
+          const now = await world.row(platform);
+          if (now?.problem === "unsure" && !now.postedAt) {
+            // Not even without it in the calendar, and planned anew.
+            await mayRefuse(
+              s.calendar.plan(world.videoId, { ...its, plannedAt: null }),
+            );
+            if (part.online > 0)
+              await s.calendar.update(world.videoId, platform, {
+                posted: true,
+              });
+          } else await again(s, part, row);
+        },
+      ],
+    ];
+    /** What the platform has, seen or not. */
+    const refs = (part: SimulatedPlatform) =>
+      part.items.map((_, i) => `simulated-post-${i + 1}`);
+    describe.each([
+      ["", false],
+      ["stopped first, ", true],
+    ])("%s", (_, stops) => {
+      test.each(
+        answers.flatMap(([name, answer]) =>
+          [1, 2].map((n) => [name, n, answer] as const),
+        ),
+      )(
+        "the owner %s; account %d comes back",
+        { timeout: 300_000 },
+        async (_, n, answer) => {
+          for (const point of [...atCalls(), ...atRuns()]) {
+            let lostIt = false;
+            let step = 0;
+            const played = await play(platform, {
+              ...point,
+              do: (_, part) => {
+                part.signOut();
+                lostIt = true;
+                return Promise.resolve();
+              },
+              each: async (s, part) => {
+                if (!lostIt) return;
+                const row = await world.row(platform);
+                if (step === 0) {
+                  if (stops && row && !row.postedAt && row.state !== "stopped")
+                    await mayRefuse(
+                      s.calendar.act(world.videoId, {
+                        action: "stop",
+                        ...its,
+                      }),
+                    );
+                  const a = (
+                    await s.connections.list(world.channelId)
+                  ).accounts.find((x) => x.platform === platform)!;
+                  const refused = await mayRefuse(
+                    s.connections.change(world.channelId, {
+                      action: "disconnect",
+                      platform,
+                      planned: a.planned,
+                      keep: false,
+                      anyway: a.left.map((l) => l.videoId),
+                    }),
+                  );
+                  if (!refused) step = 1;
+                  return;
+                }
+                if (step === 1) {
+                  step = 2;
+                  await s.accounts.connect(
+                    world.channelId,
+                    platform,
+                    part.newAccount(n),
+                  );
+                }
+                // Nothing was there: the owner plans it again.
+                if (!row) return void (await soon(s));
+                if (!row.postedAt) await answer(s, part, row);
+              },
+            });
+            await (async () => {
+              expect(step).toBe(2);
+              expect(played.mostOnline).toBeLessThanOrEqual(1);
+              // And it is not lost: what they were asked had an answer.
+              expect(played.part.online).toBe(1);
+              expect(played.row!.postedAt).not.toBeNull();
+            })().catch((e: unknown) => {
+              throw new Error(
+                `at ${JSON.stringify(point)}: ${JSON.stringify(played.row)}`,
+                { cause: e },
+              );
+            });
+          }
+        },
+      );
+    });
+  });
 
 /**
  * The process ends at each point, and before it goes on the owner does

@@ -69,6 +69,7 @@ const postOf = (
   obstacle: null,
   problem: null,
   stuck: false,
+  left: null,
 });
 
 function detail(id: string): VideoDetail {

@@ -60,6 +60,58 @@ export const isUnsure = (
   p: Pick<typeof post.$inferSelect, "problem" | "doing">,
 ) => p.doing === "publish" || p.problem === "unsure";
 
+/** The hours a platform can have of a post whose last change was not confirmed. */
+const HOURS: readonly PostStoryLine["what"][] = [
+  "planned",
+  "moved",
+  "resumed",
+  "handed",
+  "changed",
+];
+/**
+ * When the platform puts it online by itself; null: it never does. Where a
+ * change of its hour got no answer, the latest one it was ever told.
+ */
+export function hourThere(
+  p: Pick<
+    typeof post.$inferSelect,
+    "remote" | "doing" | "remoteAt" | "plannedAt" | "story"
+  >,
+): Date | null {
+  if (p.remote !== "scheduled" && p.doing !== "schedule") return null;
+  if (p.remoteAt && p.doing !== "schedule") return p.remoteAt;
+  return new Date(
+    Math.max(
+      p.plannedAt.getTime(),
+      p.remoteAt?.getTime() ?? 0,
+      ...p.story.flatMap(({ what, hour }) =>
+        hour && HOURS.includes(what) ? [Date.parse(hour)] : [],
+      ),
+    ),
+  );
+}
+
+/**
+ * It may be, or come, online, and the Studio has lost its way to it. With `at`
+ * its account was disconnected while the platform had it with that hour: the
+ * row keeps `remote_at` and nothing else of it.
+ */
+export function leftOf(
+  p: Pick<
+    typeof post.$inferSelect,
+    "remote" | "doing" | "problem" | "remoteAt" | "story"
+  >,
+): { at: Date | null; link: string | null } | null {
+  if (p.remote || p.doing || p.problem !== "unsure") return null;
+  const last = p.story.findLast((l) =>
+    ["sent", "left_there", "taken_back", "not_there"].includes(l.what),
+  );
+  return {
+    at: p.remoteAt,
+    link: (last?.what === "left_there" && last.link) || null,
+  };
+}
+
 export const storyLine = (
   what: PostStoryLine["what"],
   hour?: Date,

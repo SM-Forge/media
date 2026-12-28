@@ -1,4 +1,6 @@
 import type { TelegramConfig } from "./notify/notifications.js";
+import type { RealKeys } from "./posting/real/index.js";
+import { isLocal } from "./posting/sign-ins.js";
 import { Vault } from "./posting/vault.js";
 import type { StorageConfig } from "./storage/object-store.js";
 
@@ -24,8 +26,10 @@ export interface Config {
   trendScanCron: string | undefined;
   /** Seals the access of accounts (FR-PO-2); without it none can be connected. */
   vault: Vault | undefined;
-  /** What the Studio posts to. Undefined: nowhere, until the real ones exist (V13-9). */
-  postingPlatforms: "simulated" | undefined;
+  /** What the Studio posts to. Undefined: nowhere, and nothing is called. */
+  postingPlatforms: "simulated" | RealKeys | undefined;
+  /** This Studio as Meta and Google know it: they send the owner back here (ADR-M23). */
+  signInUrl: string;
 }
 
 function telegramConfig(
@@ -89,10 +93,58 @@ export function loadConfig(
     vault: env.POSTING_TOKEN_KEY ? new Vault(env.POSTING_TOKEN_KEY) : undefined,
     postingPlatforms: postingPlatforms(
       env.POSTING_PLATFORMS,
+      realKeys(env),
       telegram !== undefined ||
         (storage !== undefined && !onThisMachine(storage)),
     ),
+    signInUrl: signInUrl(env.POSTING_SIGN_IN_URL, port),
   };
+}
+
+/**
+ * The Studio's app at each company (V13-9). Each one switches on by itself,
+ * and half of it is a mistake that is better seen at the start.
+ */
+function realKeys(
+  env: Record<string, string | undefined>,
+): RealKeys | undefined {
+  const pair = (id: string, secret: string) => {
+    if (!env[id] && !env[secret]) return undefined;
+    if (!env[id] || !env[secret])
+      throw new Error(`${id} and ${secret} are set together or not at all`);
+    return [env[id], env[secret]] as const;
+  };
+  const meta = pair("META_APP_ID", "META_APP_SECRET");
+  const google = pair("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET");
+  if (!meta && !google) return undefined;
+  return {
+    ...(meta && {
+      meta: {
+        appId: meta[0],
+        appSecret: meta[1],
+        configId: env.META_LOGIN_CONFIG_ID || undefined,
+      },
+    }),
+    ...(google && { google: { clientId: google[0], clientSecret: google[1] } }),
+  };
+}
+
+/** Both companies take plain http only for this computer itself. */
+function signInUrl(value: string | undefined, port: number): string {
+  if (!value) return `http://localhost:${port}`;
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (
+    !url ||
+    url.origin !== value.replace(/\/$/, "") ||
+    !(
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && isLocal(url.hostname))
+    )
+  )
+    throw new Error(
+      "POSTING_SIGN_IN_URL must be https://<name> or http://localhost:<port>",
+    );
+  return url.origin;
 }
 
 /** MinIO, of Compose or of a test. Every other address holds real films. */
@@ -106,11 +158,16 @@ const onThisMachine = ({ endpoint }: StorageConfig): boolean =>
  */
 function postingPlatforms(
   value: string | undefined,
+  keys: RealKeys | undefined,
   live: boolean,
-): "simulated" | undefined {
-  if (!value) return undefined;
+): Config["postingPlatforms"] {
+  if (!value) return keys;
   if (value !== "simulated")
     throw new Error("POSTING_PLATFORMS must be simulated or not set");
+  if (keys)
+    throw new Error(
+      "POSTING_PLATFORMS=simulated is not set together with the keys of Meta or Google",
+    );
   if (live)
     throw new Error(
       "POSTING_PLATFORMS=simulated is for development: not with Telegram or real storage",

@@ -473,7 +473,9 @@ export function PlatformTexts({
   const connected = accounts.data?.available ? accounts.data : undefined;
   const stateOf = (p: Platform): Account | undefined =>
     connected &&
-    (connected.accounts.find((a) => a.platform === p)?.state ?? "off");
+    (connected.accounts.find((a) => a.platform === p)?.state ??
+      // One the Studio cannot connect is posted by hand, as without any.
+      (connected.on.some((o) => o === p) ? "off" : undefined));
   const platforms = ORDER.filter(
     (p) =>
       pack.posts[p] ||

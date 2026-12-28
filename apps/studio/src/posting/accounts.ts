@@ -112,7 +112,7 @@ export class Accounts {
     const name = PLATFORM_LABELS[platform];
     if (there)
       throw new ConflictError(
-        `“${there.title}” is with the ${name} account you have now, and only that account can take it back. Sign in with the same account, or disconnect ${name} first: that takes it back.`,
+        `“${there.title}” is with the ${name} account you have now, and only that account can take it back. Sign in with the same account, or disconnect ${name} first: that takes it back, or shows you what stays there.`,
       );
   }
 

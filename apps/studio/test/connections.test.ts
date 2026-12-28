@@ -20,6 +20,7 @@ import { AssetService } from "../src/storage/assets.js";
 import { createApi } from "../src/web/api.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
+import { connectAccounts } from "./helpers/sign-in.js";
 import { freshStore } from "./helpers/storage.js";
 
 // FR-PO-1, FR-PO-2: exercise the browser contract against Postgres and MinIO.
@@ -30,13 +31,8 @@ const platforms = simulatedPlatforms(Date.now);
 let service: Connections;
 let app: ReturnType<typeof buildServer>;
 let api: ReturnType<typeof createApi>;
-const connect = {
-  action: "connect",
-  platform: "instagram",
-  choice: 0,
-  instagramOnly: false,
-  pictures: {},
-} as const;
+const connect = (id: string, more?: Parameters<typeof connectAccounts>[2]) =>
+  connectAccounts(api, id, more);
 const disconnect = {
   action: "disconnect",
   platform: "instagram",
@@ -66,22 +62,26 @@ test("only public fields cross the API, partial sign-ins and no key", async () =
   const id = await make("partial");
   const off = new Connections(db(), undefined, platforms);
   expect((await off.list(id)).available).toBe(false);
-  await expect(off.change(id, connect)).rejects.toThrow("cannot be connected");
+  await expect(
+    off.signIn({ platform: "instagram", instagramOnly: false }),
+  ).rejects.toThrow("cannot be connected");
+  // The code is used up: a profile that cannot be read does not cost the sign-in.
   platforms.parts.facebook.next("account", "no_answer");
-  await expect(api.accountOptions("facebook", false)).rejects.toThrow(
-    "read the profile",
-  );
-  const choices = await api.accountOptions("facebook", false);
+  const bare = await api.signIn("facebook", false);
+  expect(bare.options[0]!.profiles).toContainEqual({
+    platform: "facebook",
+    name: "Simulated Facebook 1",
+    picture: null,
+  });
+  const { options: choices, url, state } = await api.signIn("facebook", false);
+  expect({ url, state }).toEqual({ url: null, state: "ready" });
   expect(choices[1]?.missing.instagram).toBe("not_linked");
   expect(
-    (await api.accountOptions("instagram", true))[0]?.missing.facebook,
+    (await api.signIn("instagram", true)).options[0]?.missing.facebook,
   ).toBe("not_allowed");
-  const first = await api.changeAccounts(id, { ...connect, choice: 1 });
+  const first = await connect(id, { choice: 1 });
   expect(first.accounts.map((a) => a.platform)).toEqual(["facebook"]);
-  const second = await api.changeAccounts(id, {
-    ...connect,
-    instagramOnly: true,
-  });
+  const second = await connect(id, { instagramOnly: true });
   expect(second.accounts.find((a) => a.platform === "facebook")?.state).toBe(
     "sign_in",
   );
@@ -89,14 +89,14 @@ test("only public fields cross the API, partial sign-ins and no key", async () =
   expect(
     /secret|sealed|externalId|simulated-access|pictureUrl/.test(answer.body),
   ).toBe(false);
-  await expect(
-    api.changeAccounts(id, { ...connect, platform: "tiktok" as "instagram" }),
-  ).rejects.toThrow("Invalid account");
+  await expect(api.signIn("tiktok" as "instagram", false)).rejects.toThrow(
+    "Invalid sign-in",
+  );
 });
 
 test("renewal is automatic, a refusal can be checked again, revoked access needs a new sign-in", async () => {
   const id = await make("renew");
-  await service.change(id, connect);
+  await connect(id);
   const due = () =>
     db()
       .update(account)
@@ -120,7 +120,7 @@ test("renewal is automatic, a refusal can be checked again, revoked access needs
   await expect(state()).rejects.toThrow("Try again");
   platforms.parts.instagram.signOut();
   expect(await state()).toBe("sign_in");
-  await service.change(id, connect);
+  await connect(id);
   expect(await state()).toBe("connected");
 });
 
@@ -132,29 +132,27 @@ test("priority, disconnect, owner override, letters and deletion including store
     facebook = await picture(),
     youtube_shorts = await picture();
   const current = async () => (await api.channel(id)).pictureAssetId;
-  await api.changeAccounts(id, {
-    ...connect,
+  await connect(id, {
     platform: "youtube_shorts",
     pictures: { youtube_shorts },
   });
   expect(await current()).toBe(youtube_shorts);
-  await api.changeAccounts(id, {
-    ...connect,
+  await connect(id, {
     choice: 1,
     pictures: { facebook },
   });
   expect(await current()).toBe(facebook);
-  const both = { ...connect, pictures: { instagram, facebook } };
-  await api.changeAccounts(id, both);
+  const both = { pictures: { instagram, facebook } };
+  await connect(id, both);
   await api.changeAccounts(id, disconnect);
   expect(await current()).toBe(instagram);
   const choose = (assetId: string | null) =>
     api.changeAccounts(id, { action: "picture", assetId });
   await choose(facebook);
-  await api.changeAccounts(id, both);
+  await connect(id, both);
   expect(await current()).toBe(facebook);
   await choose(null);
-  await api.changeAccounts(id, both);
+  await connect(id, both);
   expect(await current()).toBeUndefined();
   await expect(
     api.changeAccounts(await make("another"), {
@@ -184,7 +182,7 @@ test.each([true, false])(
   "disconnect affects only planned posts, keep by hand %s",
   async (keep) => {
     const id = await make(keep ? "keep" : "omit");
-    await service.change(id, connect);
+    await connect(id);
     const [v] = await db()
       .insert(video)
       .values({
@@ -220,7 +218,7 @@ test.each([true, false])(
 test("take back an early upload before removing access, keep it on uncertain answers", async () => {
   const id = await make("early");
   const platform = "youtube_shorts";
-  await service.change(id, { ...connect, platform });
+  await connect(id, { platform });
   const part = platforms.parts[platform];
   const who = part.newAccount();
   const plannedAt = new Date(Date.now() + 3600000);

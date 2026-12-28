@@ -1,4 +1,5 @@
 import {
+  BEHIND_MS,
   lateAfter,
   type PostingSettings,
   type PostProblem,
@@ -66,8 +67,6 @@ const MINUTE = 60_000;
 export const PREPARE_MS = 4 * MINUTE;
 /** Nearer than this, the Studio publishes at the hour itself: no hour is given that may be past on arrival. */
 export const SCHEDULE_MS = 2 * MINUTE;
-/** How long a platform may be behind its own hour before the Studio publishes. */
-const BEHIND_MS = 10 * MINUTE;
 
 const SENDS: readonly PostState[] = ["planned", "handed", "sending"];
 

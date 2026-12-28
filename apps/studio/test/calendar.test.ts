@@ -134,6 +134,7 @@ describe("the plan (FR-CA-1)", () => {
         obstacle: null,
         problem: null,
         stuck: false,
+        left: null,
       })),
     );
     expect((await calendar()).ready).toEqual([]);

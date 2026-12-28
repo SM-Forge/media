@@ -12,8 +12,8 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
 ## Decision
 
 - **One interface, one set of tests.** `PlatformPart` is all that the rest of the
-  Studio knows. Three simulated platforms pass `platform-contract.ts` now; the real
-  ones must pass it later (#373).
+  Studio knows. The simulated platforms pass `platform-contract.ts`, and so do the
+  real ones ([ADR-M23](0023-real-platforms.md)).
 - **Sending has two halves.** `start` shows nothing to the public and gives what
   finds the post again; the Studio stores that. Only then `publish` puts it online.
   So a lost answer is followed by `look`, never by sending again. When `look`
@@ -71,7 +71,7 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
   would move a video in the calendar without telling YouTube.
 - Without the key, or with another one, the owner signs in again. Nothing else is lost
   but an upload that was under way.
-- A real platform (#373) must show in its contract tests that `publish` twice is one
+- A real platform must show in its contract tests that `publish` twice is one
   post, that `look` says `gone` only when it is sure, and that a take-back never
   deletes what the public sees already.
 - An upload whose answer got lost can stay in YouTube Studio as a private video.

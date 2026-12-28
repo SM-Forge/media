@@ -12,6 +12,7 @@ import { AccountSignIn } from "./account-sign-in.js";
 import { ChannelPicture } from "./channel-picture.js";
 import { Problems } from "./channel-form.js";
 import { PlatformIcon } from "./platform-icon.js";
+import { shortDay, timeOf } from "./calendar-week.js";
 import { Modal } from "./ui.js";
 import "./accounts.css";
 
@@ -45,12 +46,62 @@ function details(p: PostingPlatform, a?: Row) {
     case "sign_in":
       return "Posts wait until you sign in again.";
     case "refused":
-      return `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`;
+      return p === "youtube_shorts"
+        ? `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`
+        : `${PLATFORM_LABELS[p]} does not let the Studio post here. Check two things, then try again: you need a role of your own on the Facebook Page (one that comes from a Business portfolio is not enough), and the account must not wait for you to confirm something.`;
     case "connected":
       return a.planned
         ? `${a.planned} planned here.`
         : "Nothing planned here now.";
   }
+}
+
+/** What the owner loses control of, before they say yes to it. */
+function Stays({
+  platform,
+  left,
+}: {
+  platform: PostingPlatform;
+  left: Row["left"];
+}) {
+  const name = PLATFORM_LABELS[platform];
+  return (
+    <div role="alert" className="account-stays">
+      <p>
+        <b>
+          The Studio tries to take {left.length === 1 ? "this video" : "these"}{" "}
+          back from {name}. If it cannot, only you can do it, on {name}:
+        </b>
+      </p>
+      <ul>
+        {left.map((l) => (
+          <li key={l.videoId}>
+            <b>{l.title}</b>:{" "}
+            {l.what === "goes_out"
+              ? `goes online by itself on ${shortDay(new Date(l.plannedAt))}, ${timeOf(new Date(l.plannedAt))}.`
+              : l.what === "unsure"
+                ? `may be online already. Its hour was ${shortDay(new Date(l.plannedAt))}, ${timeOf(new Date(l.plannedAt))}.`
+                : "is hidden there, and stays hidden."}{" "}
+            {l.link ? (
+              <a href={l.link} target="_blank" rel="noreferrer">
+                Remove it on {name}
+              </a>
+            ) : (
+              l.what === "unsure" && `Look at your profile on ${name}.`
+            )}
+          </li>
+        ))}
+      </ul>
+      {left.some((l) => l.what !== "hidden") && (
+        <p>
+          The Studio cannot see {left.length === 1 ? "it" : "them"} there after
+          that. It sends no second one before you say on the page of the post
+          that the first is not there: removed by you, or not online ten minutes
+          after its hour.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function AccountsPanel({
@@ -72,7 +123,7 @@ export function AccountsPanel({
     refetchInterval: 60000,
   });
   const [login, signIn] = useState<PostingPlatform>();
-  const [remove, ask] = useState<Row>();
+  const [removing, ask] = useState<PostingPlatform>();
   const [keep, setKeep] = useState(true);
   const saved = (value: ChannelAccounts) => {
     cache.setQueryData(queryKey, value);
@@ -111,8 +162,17 @@ export function AccountsPanel({
     ) : (
       <p role="status">Loading accounts…</p>
     );
-  const { available, accounts, aiLabel } = list.data;
+  const { available, kind, on, accounts, aiLabel } = list.data;
+  const off = PostingPlatform.options.filter((p) => !on.includes(p));
   const busy = change.isPending || locked;
+  const remove = accounts.find((a) => a.platform === removing);
+  // It cannot be taken back with an account that is lost, or that just failed to.
+  const stays =
+    remove &&
+    remove.left.length > 0 &&
+    (["sign_in", "refused"].includes(remove.state) || change.isError)
+      ? remove.left
+      : [];
   const picture = (assetId: string | null) =>
     change.mutate({ action: "picture", assetId });
   return (
@@ -122,7 +182,13 @@ export function AccountsPanel({
           ? "Accounts can’t be connected yet. The Studio needs its account key and a posting service."
           : locked
             ? "Connections are disabled for sample and archived channels."
-            : "Simulated accounts only. Instagram and Facebook share one sign-in. No videos will be posted."}
+            : kind === "simulated"
+              ? "Simulated accounts only. Instagram and Facebook share one sign-in. No videos will be posted."
+              : `Real accounts: the Studio posts to them for everybody to see. Instagram and Facebook share one sign-in.${
+                  off.length
+                    ? ` Not set up yet: ${off.map((p) => PLATFORM_LABELS[p]).join(" and ")}.`
+                    : ""
+                }`}
       </p>
       {!remove && <Problems error={change.error} />}
       <div className={compact ? "account-list compact" : "account-list"}>
@@ -158,7 +224,7 @@ export function AccountsPanel({
                       className="btn primary"
                       type="button"
                       aria-label={`${action[state]} — ${name}`}
-                      disabled={!available || busy}
+                      disabled={!available || !on.includes(p) || busy}
                       onClick={() =>
                         state === "refused"
                           ? change.mutate({ action: "check", platform: p })
@@ -177,7 +243,7 @@ export function AccountsPanel({
                       onClick={() => {
                         change.reset();
                         setKeep(true);
-                        ask(a);
+                        ask(p);
                       }}
                     >
                       Disconnect
@@ -283,6 +349,7 @@ export function AccountsPanel({
           id={id}
           platform={login}
           accounts={accounts}
+          kind={kind}
           saved={saved}
           close={() => signIn(undefined)}
         />
@@ -330,6 +397,9 @@ export function AccountsPanel({
             ) : (
               <p>No posts are planned here.</p>
             )}
+            {stays.length > 0 && (
+              <Stays platform={remove.platform} left={stays} />
+            )}
             <Problems error={change.error} />
           </div>
           <div className="modal-foot">
@@ -351,10 +421,13 @@ export function AccountsPanel({
                   platform: remove.platform,
                   planned: remove.planned,
                   keep,
+                  ...(stays.length > 0 && {
+                    anyway: stays.map((l) => l.videoId),
+                  }),
                 })
               }
             >
-              Disconnect
+              {stays.length > 0 ? "Disconnect anyway" : "Disconnect"}
             </button>
           </div>
         </Modal>

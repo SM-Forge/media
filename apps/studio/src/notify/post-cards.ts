@@ -5,7 +5,7 @@ import {
   type PostingSettings,
 } from "@media/schema";
 import type { post, PostMessageKind } from "../db/schema.js";
-import { isExposed } from "../posting/planning.js";
+import { isExposed, leftOf } from "../posting/planning.js";
 import type { Button, Card } from "./telegram.js";
 
 // What a message about a post says (PRD FR-NT-3): the question while it is one,
@@ -155,11 +155,29 @@ export function question(
         ["", `It was due ${hour}. Post it anyway?`],
         [answer("Post it anyway", "now"), answer("Stop, leave it out", "stop")],
       );
-    case "unsure":
-      return card(`Is this online on ${where}?`, [
-        "",
-        "The Studio cannot tell, and sends nothing before you say so.",
-      ]);
+    case "unsure": {
+      // True before that hour and after it: nobody looks for the owner.
+      const left = leftOf(first.row);
+      return left?.at
+        ? card(
+            `${where} has this with the hour ${when(left.at, first.rules.timeZone)}`,
+            [
+              "",
+              "It goes online there by itself, unless you remove it there: its account was disconnected. The Studio sends nothing before you say in the Studio what became of it.",
+            ],
+            [],
+            [
+              ...(left.link
+                ? [{ text: `Open on ${where}`, url: left.link }]
+                : []),
+              link,
+            ],
+          )
+        : card(`Is this online on ${where}?`, [
+            "",
+            "The Studio cannot tell, and sends nothing before you say so.",
+          ]);
+    }
     case "failed":
       return card(`This is not on ${where}`, [
         "",
@@ -217,6 +235,7 @@ const FATES = [
   "ask",
   "again",
   "moved",
+  "left",
   "stopped",
   "hand",
   "off",
@@ -230,8 +249,10 @@ export function fateOf(p: PostRow | undefined, at: Date, now: number): Fate {
   const { row } = p;
   if (row.postedAt) return "online";
   if (row.state === "hand") return "hand";
-  if (row.state === "stopped")
-    return isExposed(row) || row.stuckAt ? "stopping" : "stopped";
+  if (row.state === "stopped") {
+    if (isExposed(row) || row.stuckAt) return "stopping";
+    return leftOf(row) ? "left" : "stopped";
+  }
   if (row.plannedAt.getTime() !== at.getTime() && row.plannedAt.getTime() > now)
     return "moved";
   // Its film is being prepared, some minutes early.
@@ -300,6 +321,8 @@ export function outcome(
           : "It waits for your yes";
       case "moved":
         return `It has another hour now: ${hour}`;
+      case "left":
+        return `Stopped, but it can be or come online on ${where}: the Studio cannot see or stop it there`;
       case "stopped":
         return "Stopped: nothing goes out";
       case "hand":
@@ -316,7 +339,13 @@ export function outcome(
   const known = posts[0];
   const links = its.flatMap(({ platform, p, fate }) => {
     const url =
-      fate === "online" ? p!.row.link : fate === "stopping" ? p!.manage : null;
+      fate === "online"
+        ? p!.row.link
+        : fate === "stopping"
+          ? p!.manage
+          : fate === "left"
+            ? leftOf(p!.row)!.link
+            : null;
     return url ? [`${PLATFORM_LABELS[platform]}: ${url}`] : [];
   });
   return {

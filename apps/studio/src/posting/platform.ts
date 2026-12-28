@@ -100,8 +100,15 @@ export interface PlatformPart {
 
   start(who: Who, item: PostItem): Promise<Started>;
   look(who: Who, post: Started): Promise<PostLook>;
-  /** Online now, whatever its hour was. Asked twice, it is online once. */
-  publish(who: Who, ref: string): Promise<void>;
+  /**
+   * Online now, whatever its hour was. Asked twice, it is online once. The
+   * item is that of `start`: Facebook takes the text only here.
+   */
+  publish(
+    who: Who,
+    ref: string,
+    item: Pick<PostItem, "texts" | "aiLabel">,
+  ): Promise<void>;
 
   /**
    * Only with `can.cover: "upload"`: an address for the bytes of the cover of
@@ -151,14 +158,29 @@ export interface SignInChoice {
 /** One window of a company. Instagram and Facebook share one. */
 export interface SignIn {
   readonly platforms: readonly PostingPlatform[];
-  url(back: { state: string; redirectUri: string }): string;
+  url(back: {
+    /** Comes back with the code: only the sign-in that was begun here is taken. */
+    state: string;
+    redirectUri: string;
+    /** PKCE (RFC 7636, S256), where the company knows it. */
+    challenge: string;
+    /** Fewer permissions, for a Page the owner does not post to. */
+    instagramOnly: boolean;
+  }): string;
+  /** Works once: a code is good for one use. */
   finish(answer: {
     code: string;
     redirectUri: string;
+    verifier: string;
+    instagramOnly: boolean;
+    signal: AbortSignal;
   }): Promise<SignInChoice[]>;
 }
 
 export interface Platforms {
+  kind: "simulated" | "real";
+  /** Those that can be connected: each switches on by itself. */
+  on: readonly PostingPlatform[];
   parts: Record<PostingPlatform, PlatformPart>;
   signIns: readonly SignIn[];
   /** Only the simulated ones: takes what a worker would send to an address. */

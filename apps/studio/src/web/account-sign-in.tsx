@@ -4,12 +4,35 @@ import {
   type PostingPlatform,
   type ChannelAccounts,
 } from "@media/schema";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { PlatformIcon } from "./platform-icon.js";
 import { Modal } from "./ui.js";
+
+const isLocal = (name: string) => ["localhost", "127.0.0.1"].includes(name);
+const MAX_BYTES = 5 * 1024 * 1024;
+/**
+ * The browser copies the real picture: the Studio passes no media (TC-6). No
+ * platform promises that a page may read it; then the owner uploads one.
+ */
+async function realPicture(url: string): Promise<Blob | undefined> {
+  try {
+    const response = await fetch(url, {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    const file = await response.blob();
+    return response.ok &&
+      file.size <= MAX_BYTES &&
+      ["image/png", "image/jpeg", "image/webp"].includes(file.type)
+      ? file
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The simulator's picture lives in the browser, in place of its .invalid URL.
  * Only the browser PUTs the PNG to the presigned address (TC-6). */
@@ -56,30 +79,52 @@ export function AccountSignIn({
   platform,
   id,
   accounts,
+  kind,
   close,
   saved,
 }: {
   platform: PostingPlatform;
   id: string;
   accounts: ChannelAccounts["accounts"];
+  kind: ChannelAccounts["kind"];
   close: () => void;
   saved: (value: ChannelAccounts) => void;
 }) {
   const api = useApi();
   const meta = platform !== "youtube_shorts";
+  const company = meta ? "Facebook" : "Google";
   const [instagramOnly, setOnly] = useState(false);
-  const [choice, pick] = useState<0 | 1>(0);
-  const [step, show] = useState<"intro" | "allow" | "pick" | "cancel" | "done">(
-    "intro",
-  );
-  const options = useMutation({
-    mutationFn: () => api.accountOptions(platform, instagramOnly),
+  const [choice, pick] = useState(0);
+  const [asked, show] = useState<
+    "intro" | "allow" | "window" | "cancel" | "done"
+  >("intro");
+  const begin = useMutation({
+    mutationFn: () => api.signIn(platform, instagramOnly),
     onSuccess: () => {
       pick(0);
-      show("pick");
+      show("window");
     },
   });
-  const selected = options.data?.[choice];
+  // The owner is in the company's window, and the Studio hears of it first.
+  const now = useQuery({
+    queryKey: ["sign-in", begin.data?.id],
+    queryFn: () => api.signInNow(begin.data!.id),
+    enabled: asked === "window" && begin.data?.state === "waiting",
+    refetchInterval: (q) =>
+      q.state.error || (q.state.data && q.state.data.state !== "waiting")
+        ? false
+        : 2000,
+    gcTime: 0,
+  });
+  const attempt = now.data ?? begin.data;
+  const step =
+    asked !== "window" || !attempt || attempt.state === "waiting"
+      ? asked
+      : ({ ready: "pick", cancelled: "cancel", failed: "failed" } as const)[
+          attempt.state
+        ];
+  const selected = attempt?.options[choice];
+  const [noPicture, setNoPicture] = useState(false);
   const connect = useMutation({
     mutationFn: async () => {
       const pictures: Extract<
@@ -89,19 +134,21 @@ export function AccountSignIn({
       for (const { platform: p, name, picture } of selected!.profiles) {
         if (!picture) continue;
         const same = accounts.find((a) => a.platform === p && a.name === name);
-        pictures[p] =
+        const file = same?.pictureAssetId
+          ? undefined
+          : picture === "simulated"
+            ? await simulatedPicture(p, choice)
+            : await realPicture(picture);
+        const its =
           same?.pictureAssetId ??
-          (await api.uploadAsset(
-            "brand",
-            await simulatedPicture(p, choice),
-            id,
-          ));
+          (file && (await api.uploadAsset("brand", file, id)));
+        if (its) pictures[p] = its;
+        else setNoPicture(true);
       }
       return api.changeAccounts(id, {
         action: "connect",
-        platform,
+        signIn: attempt!.id,
         choice,
-        instagramOnly,
         pictures,
       });
     },
@@ -110,17 +157,20 @@ export function AccountSignIn({
       show("done");
     },
   });
-  const pending = connect.isPending || options.isPending;
+  const pending = connect.isPending || begin.isPending;
   const title = {
     intro: meta ? "Connect Instagram and Facebook" : "Connect YouTube Shorts",
     allow: meta ? "Facebook sign-in" : "Google sign-in",
+    window: meta ? "Facebook sign-in" : "Google sign-in",
     pick: meta && !instagramOnly ? "Which Page?" : "Which account?",
     cancel: "Nothing was connected",
+    failed: "Sign-in failed",
     done: "Connected",
   }[step];
   const back = () => {
     connect.reset();
-    options.reset();
+    begin.reset();
+    setNoPicture(false);
     show("allow");
   };
   return (
@@ -160,7 +210,11 @@ export function AccountSignIn({
         )}
         {step === "allow" && (
           <>
-            <p>Simulated sign-in. No real account is used.</p>
+            <p>
+              {kind === "simulated"
+                ? "Simulated sign-in. No real account is used."
+                : `${company} asks what the Studio may do. Leave everything ticked: without it a post or its numbers are missing.`}
+            </p>
             {meta && (
               <label>
                 <input
@@ -174,19 +228,47 @@ export function AccountSignIn({
             )}
           </>
         )}
+        {step === "window" && attempt?.url && (
+          <>
+            <p>
+              Sign in in the window of {company}, then come back here. This page
+              goes on by itself.
+            </p>
+            {attempt.backHere && !isLocal(window.location.hostname) && (
+              <p role="alert">
+                Do this on the computer the Studio runs on: {company} sends you
+                back to an address that only works there.
+              </p>
+            )}
+            <p>
+              <a
+                className="btn primary"
+                href={attempt.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open the {company} window
+              </a>
+            </p>
+            {!now.error && <p role="status">Waiting for you…</p>}
+          </>
+        )}
+        {step === "failed" && (
+          <p>{company} gave no access. Your accounts are unchanged.</p>
+        )}
         {step === "cancel" && (
           <p>You cancelled sign-in. Your accounts are unchanged.</p>
         )}
         {step === "pick" && (
           <>
-            {options.data?.map((o, i) => (
-              <label key={o.name}>
+            {attempt?.options.map((o, i) => (
+              <label key={i}>
                 <input
                   type="radio"
                   name="profile"
                   checked={choice === i}
                   disabled={pending}
-                  onChange={() => pick(i === 0 ? 0 : 1)}
+                  onChange={() => pick(i)}
                 />
                 <b>{o.name}</b>{" "}
                 {o.profiles
@@ -195,8 +277,22 @@ export function AccountSignIn({
               </label>
             ))}
             {!selected && (
-              <p>No account came back. Allow access and try again.</p>
+              <p>
+                {!attempt?.without.length && kind === "real"
+                  ? meta
+                    ? "No Facebook Page came back. You need a Page you manage, and tick it in the window."
+                    : "This Google account has no YouTube channel."
+                  : "No account came back. Allow access and try again."}
+              </p>
             )}
+            {attempt?.without.map((w, i) => (
+              <p key={i}>
+                <b>{w.name}</b> cannot be used:{" "}
+                {w.missing.instagram === "not_linked" && instagramOnly
+                  ? "no professional Instagram account is linked to it."
+                  : "something was not allowed in the window."}
+              </p>
+            ))}
             {accounts.length > 0 && (
               <p>
                 This replaces the accounts shown above for this channel. A
@@ -215,8 +311,15 @@ export function AccountSignIn({
             ))}
             {selected.missing.instagram && (
               <p>
-                Instagram is missing. Link a professional account to this Page
-                in Instagram and try again.
+                {selected.missing.instagram === "not_allowed"
+                  ? "Instagram is missing. Allow everything it asks for when you sign in again."
+                  : "Instagram is missing. Link a professional account to this Page in Instagram and try again."}
+              </p>
+            )}
+            {noPicture && (
+              <p>
+                The profile picture could not be copied. You can upload one
+                under “Channel picture”.
               </p>
             )}
             {selected.missing.facebook && (
@@ -226,7 +329,7 @@ export function AccountSignIn({
             )}
           </>
         )}
-        <Problems error={options.error ?? connect.error} />
+        <Problems error={begin.error ?? now.error ?? connect.error} />
       </div>
       <div className="modal-foot">
         <button
@@ -234,7 +337,7 @@ export function AccountSignIn({
           type="button"
           disabled={pending}
           onClick={
-            step === "allow"
+            step === "allow" || step === "window"
               ? () => show("cancel")
               : step === "pick"
                 ? back
@@ -244,6 +347,8 @@ export function AccountSignIn({
           {
             {
               intro: "Cancel",
+              window: "Cancel sign-in",
+              failed: "Close",
               allow: "Cancel sign-in",
               pick: "Back",
               cancel: "Close",
@@ -261,9 +366,9 @@ export function AccountSignIn({
             type="button"
             className="btn primary"
             disabled={pending}
-            onClick={() => options.mutate()}
+            onClick={() => begin.mutate()}
           >
-            Allow
+            {kind === "simulated" ? "Allow" : "Continue"}
           </button>
         )}
         {step === "pick" && selected && (
@@ -277,6 +382,9 @@ export function AccountSignIn({
           </button>
         )}
         {(step === "cancel" ||
+          step === "failed" ||
+          (step === "window" && now.error) ||
+          (step === "pick" && !selected) ||
           (step === "done" && Object.keys(selected!.missing).length > 0)) && (
           <button type="button" className="btn primary" onClick={back}>
             Try again

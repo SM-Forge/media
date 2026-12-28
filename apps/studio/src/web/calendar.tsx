@@ -179,7 +179,11 @@ export function usePlanning() {
           not_there: "It goes out now",
           taken_back: "Noted: it is not there any more",
           stop: "Stopped",
-          resume: `Goes out after all: ${when}`,
+          resume: posts.some(
+            (p) => platforms.includes(p.platform) && p.state === "ask",
+          )
+            ? "First say whether it is online there"
+            : `Goes out after all: ${when}`,
         }[action],
         detail:
           action === "stop"

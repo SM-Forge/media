@@ -24,6 +24,7 @@ import {
   postingWorld,
   type PostingWorld,
 } from "./helpers/posting-world.js";
+import { connectAccounts } from "./helpers/sign-in.js";
 
 // PRD FR-PO-5 to FR-PO-7, FR-PO-10: the answers of a platform one by one, and
 // what the owner is asked and told. The cuts are in sending-*-*.test.ts.
@@ -622,14 +623,17 @@ test("another account cannot take the place of the one that has a video", async 
   await begin(["youtube_shorts"]);
   await until(-20);
   const other = part("youtube_shorts").newAccount(2);
+  const { connections } = studio;
   const signIn = (choice: 0 | 1) =>
-    studio.connections.change(world.channelId, {
-      action: "connect",
-      platform: "youtube_shorts",
-      choice,
-      instagramOnly: false,
-      pictures: {},
-    });
+    connectAccounts(
+      {
+        signIn: (platform, instagramOnly) =>
+          connections.signIn({ platform, instagramOnly }),
+        changeAccounts: (id, input) => connections.change(id, input),
+      },
+      world.channelId,
+      { platform: "youtube_shorts", choice },
+    );
   await expect(signIn(1)).rejects.toThrow(
     /“First text” is with the YouTube.* account you have now.*disconnect/,
   );
@@ -946,4 +950,307 @@ test("a deletion waits for a post that is just being handed over", async () => {
   });
   expect(await removed).toContain("may still go online by itself");
   expect(await world.db.select().from(video)).toHaveLength(1);
+});
+
+test("an account that is lost can be disconnected anyway: the videos it leaves are named, and none goes out twice", async () => {
+  await begin(["youtube_shorts", "instagram"]);
+  await until(-20);
+  const yt = part("youtube_shorts");
+  yt.signOut();
+  const { connections } = studio;
+  const { channelId } = world;
+  const lost = async () =>
+    (await connections.list(channelId)).accounts.find(
+      (a) => a.platform === "youtube_shorts",
+    );
+  const leave = (anyway?: string[], keep = true) =>
+    connections.change(channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: 1,
+      keep,
+      ...(anyway && { anyway }),
+    });
+  await expect(leave()).rejects.toThrow("Could not take the video back");
+  const its = (await lost())!;
+  expect(its).toMatchObject({
+    state: "sign_in",
+    left: [
+      {
+        videoId: world.videoId,
+        title: "First text",
+        plannedAt: new Date(AT).toISOString(),
+        what: "goes_out",
+        link: expect.stringContaining("/manage/"),
+      },
+    ],
+  });
+  // Only what the owner has seen.
+  await expect(leave([])).rejects.toThrow("The plans changed");
+  expect(await lost()).toBeDefined();
+  await leave([world.videoId]);
+  expect(await lost()).toBeUndefined();
+  const row = (await world.row("youtube_shorts"))!;
+  expect(row).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    remote: null,
+    remoteRef: null,
+    stuckAt: null,
+  });
+  expect(row.story.at(-1)).toMatchObject({
+    what: "left_there",
+    hour: new Date(AT).toISOString(),
+  });
+  // Another account comes: the old video goes out by itself, and no new one.
+  await world.db.delete(account).where(eq(account.platform, "youtube_shorts"));
+  const { id: signIn } = await connections.signIn({
+    platform: "youtube_shorts",
+    instagramOnly: false,
+  });
+  await connections.change(channelId, {
+    action: "connect",
+    signIn,
+    choice: 1,
+    pictures: {},
+  });
+  await until(60);
+  expect(yt.online).toBe(1);
+  expect(yt.items).toHaveLength(1);
+  // The other platform never noticed.
+  expect(part("instagram").online).toBe(1);
+});
+
+test.each([
+  [true, "hand"],
+  [false, "stopped"],
+] as const)(
+  "what nobody can see there and stays behind: kept by hand %s",
+  async (keep, state) => {
+    await begin(["youtube_shorts"]);
+    await until(-39);
+    await world.db
+      .update(post)
+      .set({ remote: "ready", doing: null, remoteAt: null });
+    part("youtube_shorts").signOut();
+    const [its] = (await studio.connections.list(world.channelId)).accounts;
+    expect(its!.left).toMatchObject([{ what: "hidden" }]);
+    const leave = () =>
+      studio.connections.change(world.channelId, {
+        action: "disconnect",
+        platform: "youtube_shorts",
+        planned: 1,
+        keep,
+        anyway: [world.videoId],
+      });
+    // A call is on its way: what comes of it is waited for.
+    await world.db
+      .update(post)
+      .set({ busyKey: randomUUID(), busyUntil: new Date(Date.now() + MINUTE) });
+    await expect(leave()).rejects.toThrow("Try again in two minutes");
+    await world.db.update(post).set({ busyKey: null, busyUntil: null });
+    await leave();
+    const row = (await world.row("youtube_shorts"))!;
+    expect(row).toMatchObject({ state, remote: null, problem: null });
+    expect(row.story.at(-1)).not.toHaveProperty("hour");
+  },
+);
+
+test("a post that may be online, or was stopped, keeps what the owner said of it", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").signOut();
+  await act("youtube_shorts", "stop");
+  const leave = (planned: number) =>
+    studio.connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned,
+      keep: true,
+      anyway: [world.videoId],
+    });
+  await leave(0);
+  expect(await world.row("youtube_shorts")).toMatchObject({
+    state: "stopped",
+    remote: null,
+  });
+  await begin(["instagram"]);
+  await until(-1);
+  await world.db
+    .update(post)
+    .set({ doing: "publish", state: "sending", retryAt: new Date(AT * 2) });
+  part("instagram").signOut();
+  const [its] = (await studio.connections.list(world.channelId)).accounts;
+  expect(its!.left).toMatchObject([{ what: "unsure", link: null }]);
+  await studio.connections.change(world.channelId, {
+    action: "disconnect",
+    platform: "instagram",
+    planned: 1,
+    keep: false,
+    anyway: [world.videoId],
+  });
+  expect(await world.row("instagram")).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    doing: null,
+  });
+});
+
+/** Its account is lost with the video at YouTube, and it is disconnected anyway. */
+async function leftThere(
+  stops: boolean,
+  more: Partial<typeof post.$inferInsert> = {},
+) {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").signOut();
+  if (Object.keys(more).length > 0) await world.db.update(post).set(more);
+  if (stops) await act("youtube_shorts", "stop");
+  const [its] = (await studio.connections.list(world.channelId)).accounts;
+  await studio.connections.change(world.channelId, {
+    action: "disconnect",
+    platform: "youtube_shorts",
+    planned: its!.planned,
+    keep: false,
+    anyway: [world.videoId],
+  });
+  await world.connect("youtube_shorts");
+  return its!.left[0]!;
+}
+const shown = async () =>
+  (await studio.calendar.story(world.videoId, "youtube_shorts")).post;
+
+test.each([
+  ["stopped before", true],
+  ["not stopped", false],
+])(
+  "left at YouTube with its hour, %s: no other way around the question, and no answer that proves nothing",
+  async (_, stops) => {
+    await leftThere(stops);
+    const link = expect.stringContaining("/manage/") as string;
+    expect(await shown()).toMatchObject({
+      state: stops ? "stopped" : "ask",
+      problem: "unsure",
+      stuck: false,
+      left: { at: new Date(AT).toISOString(), link },
+    });
+    const story = await studio.calendar.story(world.videoId, "youtube_shorts");
+    expect(story.manage).toEqual(link);
+    expect(story.story.at(-1)).toMatchObject({ what: "left_there", link });
+    if (stops) await act("youtube_shorts", "resume");
+    expect(await shown()).toMatchObject({ state: "ask" });
+    // Before its hour, and until YouTube cannot be behind it any more.
+    for (const minutes of [-19, -1, 1, 9]) {
+      vi.setSystemTime(AT + minutes * MINUTE);
+      await expect(act("youtube_shorts", "not_there")).rejects.toThrow(
+        "may still put it online by itself",
+      );
+      for (const action of ["now", "next"] as const)
+        await expect(act("youtube_shorts", action)).rejects.toThrow();
+      const plan = (plannedAt: string | null) =>
+        studio.calendar.plan(world.videoId, {
+          platforms: ["youtube_shorts"],
+          plannedAt,
+        });
+      await expect(plan(null)).rejects.toThrow("say so first");
+      await expect(plan(new Date(AT + 2 * HOUR).toISOString())).rejects.toThrow(
+        "say so first",
+      );
+    }
+    // It never came: only now "it is not there" is an answer.
+    part("youtube_shorts").lose("simulated-post-1");
+    vi.setSystemTime(AT + 10 * MINUTE);
+    await act("youtube_shorts", "not_there");
+    await until(20);
+    expect(part("youtube_shorts").online).toBe(1);
+    expect(await shown()).toMatchObject({ left: null });
+  },
+);
+
+test("removed there by the owner: that is an answer at any time, and it goes out again only when they say so", async () => {
+  await leftThere(false);
+  part("youtube_shorts").lose("simulated-post-1");
+  await act("youtube_shorts", "taken_back");
+  expect(await shown()).toMatchObject({
+    state: "stopped",
+    problem: null,
+    left: null,
+  });
+  await until(-10);
+  expect(part("youtube_shorts").items).toHaveLength(1);
+  await act("youtube_shorts", "resume");
+  await until(5);
+  expect(part("youtube_shorts").posts).toMatchObject([{ since: AT }]);
+  // An answer to a question that nobody asks.
+  await expect(act("youtube_shorts", "taken_back")).rejects.toThrow();
+});
+
+test("its account goes a second time: the open question stays, and is not left to the owner's hand", async () => {
+  for (const keep of [true, false]) {
+    await leftThere(false);
+    await world.db
+      .update(channel)
+      .set({ platforms: ["instagram", "youtube_shorts"] });
+    const before = await world.row("youtube_shorts");
+    await studio.connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: 1,
+      keep,
+      anyway: [],
+    });
+    expect(await world.row("youtube_shorts")).toEqual(before);
+    // Nobody can post it by hand either, before it is known.
+    await expect(
+      studio.calendar.plan(world.videoId, {
+        platforms: ["youtube_shorts"],
+        plannedAt: new Date(AT + HOUR).toISOString(),
+      }),
+    ).rejects.toThrow("say so first");
+  }
+});
+
+test("said to be online, and then not after all: it is asked again, as it still has its hour there", async () => {
+  await leftThere(false);
+  const tick = (posted: boolean) =>
+    studio.calendar.update(world.videoId, "youtube_shorts", { posted });
+  await tick(true);
+  expect(await shown()).toMatchObject({ left: null });
+  await tick(false);
+  expect(await shown()).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    left: { at: new Date(AT).toISOString() },
+  });
+  await until(30);
+  expect(part("youtube_shorts").items).toHaveLength(1);
+});
+
+test("a change of its hour had no answer: the latest one it can have is the one that counts", async () => {
+  const later = new Date(AT + 3 * HOUR);
+  const its = await leftThere(false, {
+    doing: "schedule",
+    remoteAt: null,
+    story: [
+      { at: later.toISOString(), what: "moved", hour: later.toISOString() },
+      { at: later.toISOString(), what: "asked" },
+    ],
+  });
+  expect(its).toMatchObject({
+    what: "goes_out",
+    plannedAt: later.toISOString(),
+  });
+  expect(await shown()).toMatchObject({ left: { at: later.toISOString() } });
+});
+
+test("the Studio had stopped trying: it asks, as the video can still come", async () => {
+  await leftThere(false, { state: "failed", problem: "refused" });
+  expect(await shown()).toMatchObject({ state: "ask", problem: "unsure" });
+  // Its hour there has passed: it may be out.
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  vi.setSystemTime(AT + MINUTE);
+  part("youtube_shorts").signOut();
+  const [its] = (await studio.connections.list(world.channelId)).accounts;
+  expect(its!.left).toMatchObject([{ what: "unsure" }]);
 });

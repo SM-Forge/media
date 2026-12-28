@@ -1,7 +1,7 @@
 import {
   ChannelAccounts,
   ChannelNumbers,
-  SignInOptions,
+  SignInAttempt,
   type AccountAction,
   type PostingPlatform,
   StorageFreed,
@@ -104,10 +104,12 @@ export class ApiError extends Error {
 export interface StudioApi {
   channels(options?: { archived?: boolean }): Promise<ChannelSummary[]>;
   accounts(id: string): Promise<ChannelAccounts>;
-  accountOptions(
+  signIn(
     platform: PostingPlatform,
     instagramOnly: boolean,
-  ): Promise<SignInOptions>;
+  ): Promise<SignInAttempt>;
+  /** How far the sign-in in the other window is. */
+  signInNow(id: string): Promise<SignInAttempt>;
   changeAccounts(id: string, input: AccountAction): Promise<ChannelAccounts>;
   channel(id: string): Promise<Channel>;
   createChannel(input: ChannelSave): Promise<Channel>;
@@ -373,12 +375,14 @@ export function createApi(
         ChannelList,
       ),
     accounts: (id) => json(`${channelPath(id)}/accounts`, ChannelAccounts),
-    accountOptions: (platform, instagramOnly) =>
+    signIn: (platform, instagramOnly) =>
       json(
-        "/api/accounts/options",
-        SignInOptions,
+        "/api/accounts/sign-in",
+        SignInAttempt,
         send("POST", { platform, instagramOnly }),
       ),
+    signInNow: (id) =>
+      json(`/api/accounts/sign-in/${encodeURIComponent(id)}`, SignInAttempt),
     changeAccounts: (id, input) =>
       json(`${channelPath(id)}/accounts`, ChannelAccounts, send("POST", input)),
     channel: (id) => json(channelPath(id), Channel),

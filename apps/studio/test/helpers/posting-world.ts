@@ -22,6 +22,7 @@ import { PostMessages } from "../../src/notify/post-messages.js";
 import type { Bot, Card, Said } from "../../src/notify/telegram.js";
 import { Accounts, place } from "../../src/posting/accounts.js";
 import { Connections } from "../../src/posting/connections.js";
+import type { NewAccount, Platforms } from "../../src/posting/platform.js";
 import { Sending } from "../../src/posting/sending.js";
 import { PostingService } from "../../src/posting/service.js";
 import {
@@ -45,8 +46,14 @@ export const RUNS = [
 /** The process was killed: from now on it reaches nothing. */
 export class Killed extends Error {}
 
+/** Other platforms than the simulated ones, with an account at each. */
+export interface OtherPlatforms {
+  make(): Platforms;
+  account(platform: PostingPlatform): Pick<NewAccount, "externalId" | "secret">;
+}
+
 /** One Studio with simulated platforms, on a clock that only the test moves. */
-export async function postingWorld() {
+export async function postingWorld(other?: OtherPlatforms) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(AT - HOUR);
   const fresh = await freshDatabase();
@@ -219,7 +226,9 @@ export async function postingWorld() {
       at = AT,
     ) {
       vi.setSystemTime(at - 41 * MINUTE);
-      platforms = simulatedPlatforms(Date.now);
+      platforms = other
+        ? (other.make() as SimulatedPlatforms)
+        : simulatedPlatforms(Date.now);
       chat = [];
       notes = [];
       online = true;
@@ -251,7 +260,9 @@ export async function postingWorld() {
     },
     async connect(platform: PostingPlatform) {
       const id = randomUUID();
-      const its = platforms.parts[platform].newAccount();
+      const its = other
+        ? { name: "Films", ...other.account(platform) }
+        : platforms.parts[platform].newAccount();
       await db.insert(account).values({
         id,
         channelId,

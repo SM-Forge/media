@@ -90,6 +90,7 @@ const AWAY_MS = 5 * MINUTE;
 /** How long the answer to a change of the owner waits for the platforms. */
 const ANSWER_MS = 8 * SECOND;
 const COVER_TRIES = 3;
+const FILM_TRIES = 3;
 /** More steps than one post can need at one moment. */
 const STEPS = 12;
 
@@ -142,7 +143,7 @@ const SENDS = ["planned", "handed", "sending"] as const;
 const isSending = (row: Pick<Row, "state" | "postedAt">) =>
   !row.postedAt && (SENDS as readonly string[]).includes(row.state);
 /** Nothing of it is on the platform. */
-const NOTHING: Change = {
+export const NOTHING: Change = {
   remote: null,
   remoteRef: null,
   sealedUpload: null,
@@ -511,7 +512,12 @@ export class Sending {
           return { type: "looked", look: await ask((w) => part.look(w, its)) };
         }
         case "publish":
-          await ask((w) => part.publish(w, ref));
+          await ask((w) =>
+            part.publish(w, ref, {
+              texts: c.out.texts,
+              aiLabel: c.rules.aiLabel,
+            }),
+          );
           return { type: "done" };
         case "schedule":
           await ask((w) =>
@@ -712,6 +718,9 @@ export class Sending {
           retryAt: null,
         });
         say("sent");
+        // It has no way to take ours: known now, and no reason to wait.
+        if (PLATFORM_CAN[c.platform].cover === null && c.out.cover)
+          say("cover_failed");
         break;
       }
       case "cover":
@@ -1157,6 +1166,12 @@ export class Sending {
           uploadTries: tries,
           retryAt: null,
         }),
+        // Told once for each copy: the owner sees why its hour may pass.
+        ...(state === "failed" &&
+          !cover &&
+          tries === FILM_TRIES && {
+            story: [...row.story, line("not_arrived", now)],
+          }),
         ...(givenUp && {
           sealedUpload: null,
           story: [...row.story, line("cover_failed", now)],
