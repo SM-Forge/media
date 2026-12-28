@@ -29,6 +29,7 @@ export const PAGE_PERMISSIONS = [
   "instagram_manage_insights",
   "read_insights",
   "pages_manage_engagement",
+  "business_management",
 ];
 
 interface Snippet {
@@ -410,7 +411,11 @@ export class FakePlatforms {
     if (edge !== "accounts") throw meta(100);
     // One on each answer, whatever was asked for: the rest is on the next.
     const at = Number(p.get("after") ?? 0);
-    const row = this.pages[at];
+    // Version 17: a Page of a business is left out, without a word.
+    const pages = this.pages.filter(
+      (x) => !x.viaBusiness || this.granted.has("business_management"),
+    );
+    const row = pages[at];
     return {
       body: {
         data: row
@@ -429,7 +434,7 @@ export class FakePlatforms {
           : [],
         paging: {
           cursors: { before: String(at), after: String(at + 1) },
-          ...(at + 1 < this.pages.length && {
+          ...(at + 1 < pages.length && {
             next: "https://graph.facebook.com/next",
           }),
         },
