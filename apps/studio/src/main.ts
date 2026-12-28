@@ -1,5 +1,6 @@
 import { Connections } from "./posting/connections.js";
 import { simulatedPlatforms } from "./posting/simulated.js";
+import { Numbers, NUMBERS_CRON } from "./posting/numbers.js";
 import { Sending, SENDING_CRON } from "./posting/sending.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -351,6 +352,15 @@ if (process.argv[2] === "storage-setup") {
     await queue.schedule("post-messages", POST_MESSAGES_CRON, async () => {
       await messages.run();
     });
+  }
+  if (queue && database && config.vault && platforms) {
+    const numbers = new Numbers({
+      db: database.db,
+      vault: config.vault,
+      platforms,
+      log,
+    });
+    await queue.schedule("numbers", NUMBERS_CRON, () => numbers.run());
   }
   const connections =
     database &&

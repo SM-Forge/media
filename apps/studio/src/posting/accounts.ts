@@ -66,6 +66,8 @@ export class Accounts {
         endsAt: given.endsAt,
         state: "connected" as const,
         closingAt: null,
+        // Another account has its own followers: they are asked for now.
+        followersNextAt: null,
         connectedAt: now,
         checkedAt: now,
       };

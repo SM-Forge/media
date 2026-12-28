@@ -408,7 +408,7 @@ export const PostNumbers = z.strictObject({
   /** The share of viewers who still watch after 3 seconds, 0 to 1. */
   after3s: z.number().min(0).max(1).nullable(),
   /** Who still watches, at even steps over the film; above 1 where parts are watched again. */
-  watching: z.array(z.number().min(0)).nullable(),
+  watching: z.array(z.number().min(0).max(1000)).max(400).nullable(),
   /** False: the platform may still correct them. */
   final: z.boolean(),
 });

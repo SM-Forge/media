@@ -26,6 +26,7 @@ import { SpaceService } from "../storage/space.js";
 import { registerStorageRoutes } from "./storage.js";
 import type { Sending } from "../posting/sending.js";
 import { PostingService } from "../posting/service.js";
+import { registerNumbersRoutes } from "./numbers.js";
 import { registerPostingRoutes } from "./posting.js";
 import { registerSettingsRoutes } from "./settings.js";
 import { registerStepRoutes } from "./steps.js";
@@ -202,6 +203,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     app,
     deps.db && new PostingService(deps.db, deps.sending),
   );
+  registerNumbersRoutes(app, deps.db);
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,
