@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { AutopilotDay } from "@media/schema";
+import { AutopilotDay, PLATFORM_LABELS } from "@media/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { logDecision } from "../src/autopilot/log.js";
 import { autopilotDay } from "../src/autopilot/day.js";
 import { AutopilotService } from "../src/autopilot/service.js";
 import {
+  account,
   autopilotChannel,
   autopilotDecision,
   autopilotStart,
@@ -25,7 +26,8 @@ import {
   noteSeen,
 } from "../src/notify/autopilot-messages.js";
 import type { Bot, Card } from "../src/notify/telegram.js";
-import { ideas, plannerWorld } from "./helpers/planner-world.js";
+import { PostingService } from "../src/posting/service.js";
+import { changes, ideas, plannerWorld } from "./helpers/planner-world.js";
 
 // V14-9 (#404, PRD FR-AP-8, ADR-M29): the daily view, and what the owner is asked
 // and told. No message at night, and none twice. The hours are 12:00 UTC.
@@ -79,6 +81,8 @@ const day = async () =>
   AutopilotDay.parse(
     await autopilotDay(db(), { now: world.now, budget: world.budget() }),
   );
+const seen = (key: string) =>
+  noteSeen(db(), key, { now: world.now, budget: world.budget() });
 const heads = () => sent.map((s) => s.card.text.split("\n")[0]);
 const datas = (card: Card) =>
   card.buttons.flat().flatMap((b) => ("data" in b ? [b] : []));
@@ -409,7 +413,7 @@ describe("a guardrail", () => {
       await pass(6 * HOUR);
       expect(heads().filter((h) => title.test(h!))).toHaveLength(1);
       // Read on the page: gone there, and in Telegram nothing new.
-      await noteSeen(db(), its[0]!.key, world.now);
+      await seen(its[0]!.key);
       expect((await day()).notes.filter((n) => n.key === its[0]!.key)).toEqual(
         [],
       );
@@ -610,4 +614,382 @@ test("the page reads: nothing is written, whatever it shows", async () => {
   const before = await counts();
   await day();
   expect(await counts()).toEqual(before);
+});
+
+// The review of the first version (#418): each of these failed before.
+
+const TUESDAY = "2027-03-09T12:00:00.000Z";
+const setOf = (channelId: string, over: object) =>
+  db()
+    .update(autopilotChannel)
+    .set({ changes: { ...changes, ideas: [], ...over } })
+    .where(eq(autopilotChannel.channelId, channelId));
+
+describe("a topic the owner chose that is gone", () => {
+  /** Only one that is asked about can be picked. */
+  const askingFirst = async (next: "none" | "death") => {
+    const id = await add("nb", "UTC", { ideas: [], gentle: 0, topic: "me" });
+    const topicId = await found(id, "Why old books smell", 90);
+    await found(id, "A quiet walk", 80, next);
+    await planner().pick(id, {
+      ...{ hour: TUESDAY, title: "Why old books smell", topicId },
+    });
+    await db()
+      .update(trendTopic)
+      .set({ status: "dismissed" })
+      .where(eq(trendTopic.id, topicId));
+    await setOf(id, { gentle: 0 });
+    return id;
+  };
+  test("it says so, and calls a harmless one not sensitive", async () => {
+    await askingFirst("none");
+    const [ask] = (await day()).asks;
+    expect(ask).toMatchObject({
+      sensitive: false,
+      gone: { title: "Why old books smell" },
+    });
+    await messages().run();
+    const { text } = sent[0]!.card;
+    expect(text).toContain("nb: pick another topic for tomorrow");
+    expect(text).toContain(
+      "Your topic “Why old books smell” cannot be made any more.",
+    );
+    expect(text).not.toMatch(/sensitive|see it before/i);
+  });
+
+  test("a sensitive one in its place is asked about as sensitive", async () => {
+    await askingFirst("death");
+    expect((await day()).asks[0]).toMatchObject({ sensitive: true });
+    await messages().run();
+    expect(sent[0]!.card.text).toMatch(/cannot be made any more[^]*you see it/);
+  });
+});
+
+test("who was told that they see it first does, whatever changes since", async () => {
+  const id = await add("nb", "UTC", {
+    ...{ ideas: [], gentle: 0, before: "nothing", never: ["books"] },
+  });
+  // Nobody asked an AI about the owner's list yet: it is not certain.
+  await found(id, "Why old paper smells", 90);
+  await messages().run();
+  expect(sent[0]!.card.text).toContain("you see it before it goes out");
+  // The list is empty again: now nothing speaks against it.
+  await setOf(id, { gentle: 0, before: "nothing" });
+  expect((await day()).asks).toEqual([]);
+  await setOf(id, { gentle: 0, before: "nothing", never: ["books"] });
+  await messages().run();
+  await press(datas(sent.at(-1)!.card)[0]!.data, sent.length);
+  await setOf(id, { gentle: 0, before: "nothing" });
+  expect((await day()).coming.find((c) => c.hour === TUESDAY)!.is).toBe(
+    "needs_yes",
+  );
+  at("2027-03-08T21:00:00Z");
+  await planner().run();
+  expect((await world.starts())[0]).toMatchObject({
+    sensitive: true,
+  });
+});
+
+describe("a question that was closed and is open again", () => {
+  const stopChannel = (id: string, on: boolean) =>
+    new AutopilotService(db()).stopChannel(id, on);
+  const cases: Record<
+    string,
+    [
+      close: (id: string) => Promise<unknown>,
+      open: (id: string) => Promise<unknown>,
+    ]
+  > = {
+    "the channel is stopped and goes on": [
+      (id) => stopChannel(id, true),
+      (id) => stopChannel(id, false),
+    ],
+    "a pause ends": [
+      (id) =>
+        db()
+          .update(autopilotChannel)
+          .set({ pausedAt: new Date(world.now) })
+          .where(eq(autopilotChannel.channelId, id)),
+      (id) =>
+        db()
+          .update(autopilotChannel)
+          .set({ pausedAt: null })
+          .where(eq(autopilotChannel.channelId, id)),
+    ],
+    "it was left empty, and that is undone": [
+      (id) => planner().leave(id, { hour: TUESDAY, empty: true }),
+      (id) => planner().leave(id, { hour: TUESDAY, empty: false }),
+    ],
+    "the only topic is refused, and another one is found": [
+      (id) => planner().refuse(id, { title: ideas[0]!, topicId: null }),
+      (id) => found(id, "Something better", 95),
+    ],
+  };
+  test.each(Object.entries(cases))(
+    "%s: asked again",
+    async (_, [close, open]) => {
+      const id = await add("nb", "UTC", {
+        topic: "me",
+        ideas: ideas.slice(0, 1),
+      });
+      await messages().run();
+      expect(heads()).toEqual(["nb: pick the topic for tomorrow"]);
+      await close(id);
+      await messages().run();
+      expect(shown.get(1)!.buttons).toEqual([]);
+      const before = sent.length;
+      await open(id);
+      await pass(HOUR);
+      expect(heads().slice(before)).toEqual([
+        "nb: pick the topic for tomorrow",
+      ]);
+      expect(datas(sent.at(-1)!.card).length).toBeGreaterThan(1);
+    },
+  );
+});
+
+describe("the AIs' limits", () => {
+  const reset = Date.parse("2027-03-08T13:00:00Z");
+  const usedUp = (
+    until: number,
+    window: "fiveHours" | "week" = "fiveHours",
+  ) => {
+    const budget = world.budget();
+    for (const agent of ["claude-cli", "codex-cli"] as const)
+      budget.limits![agent]![window] = { used: 100, reset: until };
+    return budget;
+  };
+  const with_ = (budget: ReturnType<typeof usedUp>) =>
+    messages({ budget: async () => budget }).run();
+  const notesWith = async (budget: ReturnType<typeof usedUp>) =>
+    (await autopilotDay(db(), { now: world.now, budget })).notes;
+
+  test("one window is one message, however often the readings go away; the next one is new", async () => {
+    await add("nb", "UTC", { make: "now" });
+    at("2027-03-08T08:00:00Z");
+    await with_(usedUp(reset));
+    await noteSeen(db(), (await notesWith(usedUp(reset)))[0]!.key, {
+      ...{ now: world.now, budget: usedUp(reset) },
+    });
+    for (const time of ["09:00", "11:30", "12:55"]) {
+      at(`2027-03-08T${time}:00Z`);
+      await with_({ ...world.budget(), limits: null });
+      // Two readings name the same reset some minutes apart.
+      await with_(usedUp(reset + 2 * MIN));
+      expect(await notesWith(usedUp(reset + 2 * MIN))).toEqual([]);
+    }
+    expect(sent).toHaveLength(1);
+    // The same window as at 08:00 is over: this is another one.
+    at("2027-03-08T14:05:00Z");
+    expect(await notesWith(usedUp(reset + 5 * HOUR))).toHaveLength(1);
+    await with_(usedUp(reset + 5 * HOUR));
+    expect(sent).toHaveLength(2);
+  });
+
+  test("a window that rolls on is one matter, also five hours after the first word", async () => {
+    await add("nb", "UTC", { make: "now" });
+    at("2027-03-08T08:00:00Z");
+    for (
+      const end = world.now + 6 * HOUR;
+      world.now < end;
+      world.now += 30 * MIN
+    )
+      await with_(usedUp(world.now + HOUR));
+    await with_({ ...world.budget(), limits: null });
+    world.now += 5 * MIN;
+    await with_(usedUp(world.now + HOUR));
+    expect(sent).toHaveLength(1);
+  });
+
+  test("the weekly share is told once in a week of the AI", async () => {
+    await add("nb", "UTC", { make: "now" });
+    const end = Date.parse("2027-03-14T03:00:00Z");
+    for (const day of ["08", "10", "12", "13"]) {
+      at(`2027-03-${day}T09:30:00Z`);
+      await with_(usedUp(end, "week"));
+      await with_({ ...world.budget(), limits: null });
+    }
+    const week = () =>
+      heads().filter((h) => h === "Your weekly share of the AI is used");
+    expect(week()).toHaveLength(1);
+    at("2027-03-14T09:30:00Z");
+    await with_(usedUp(end + 7 * 24 * HOUR, "week"));
+    expect(week()).toHaveLength(2);
+  });
+});
+
+test("an account: the same sign-in is told once, a new one that ends again", async () => {
+  const id = await add("nb", "UTC", { byHand: false });
+  await world.connect(id);
+  const set = (its: Partial<typeof account.$inferInsert>) =>
+    db().update(account).set(its).where(eq(account.channelId, id));
+  await set({ state: "sign_in" });
+  await messages().run();
+  await seen((await day()).notes[0]!.key);
+  at("2027-03-10T09:30:00Z");
+  // It answers for five minutes, without a new sign-in.
+  await set({ state: "connected" });
+  await messages().run();
+  world.now += 5 * MIN;
+  await set({ state: "sign_in" });
+  await messages().run();
+  expect(sent).toHaveLength(1);
+  expect((await day()).notes.filter((n) => n.kind === "account")).toEqual([]);
+  await set({ connectedAt: new Date(world.now), state: "connected" });
+  await messages().run();
+  await set({ state: "sign_in" });
+  await messages().run();
+  expect(sent).toHaveLength(2);
+});
+
+test("the Stop in Telegram names what could not be taken back, with the way to it", async () => {
+  await add("nb", "UTC", { messages: "day" });
+  at("2027-03-09T08:30:00Z");
+  await messages().run();
+  const [stop] = datas(sent[0]!.card);
+  const left = [
+    {
+      videoId: randomUUID(),
+      title: "A film",
+      platform: "tiktok",
+      link: "https://a.invalid/x",
+    },
+    {
+      videoId: randomUUID(),
+      title: "Another",
+      platform: "youtube",
+      link: null,
+    },
+  ];
+  const service = {
+    stop: async (on: boolean) => {
+      const now = await new AutopilotService(db()).stop(on);
+      return { ...now, stop: { ...now.stop, left } } as typeof now;
+    },
+  };
+  await messages({ service }).press({
+    id: "x",
+    data: stop!.data,
+    messageId: 1,
+  });
+  expect(notes.at(-1)!.text).toContain("2 posts could not be taken back yet");
+  expect(notes.at(-1)!.text.length).toBeLessThanOrEqual(200);
+  const card = shown.get(1)!;
+  expect(card.text).toContain("“A film” on TikTok");
+  expect(card.text).toContain(`“Another” on ${PLATFORM_LABELS.youtube}`);
+  expect(JSON.stringify(card.buttons)).toContain("https://a.invalid/x");
+  // The platforms were not asked to the end: it is stopped all the same.
+  const cut = {
+    stop: async (on: boolean) => {
+      await new AutopilotService(db()).stop(on);
+      throw new Error("cut");
+    },
+  };
+  await messages({ service: cut }).press({
+    id: "x",
+    data: stop!.data,
+    messageId: 1,
+  });
+  expect(notes.at(-1)!.text).toMatch(
+    /^Everything is stopped\. It is not known/,
+  );
+});
+
+describe("an answer that would not be carried out is refused, with the reason", () => {
+  test("“Make it” for a repeat below the points", async () => {
+    const id = await add("nb", "UTC", { ideas: [], variety: true, floor: 70 });
+    await db()
+      .insert(video)
+      .values({
+        ...{ channelId: id, status: "done", title: "The secret life of moss" },
+        topic: { type: "text", text: "The secret life of moss" },
+        createdAt: new Date(world.now - 24 * HOUR),
+      });
+    const title = "The secret life of moss walls";
+    const topicId = await found(id, title, 60);
+    await expect(
+      planner().pick(id, { hour: TUESDAY, title, topicId }),
+    ).rejects.toThrow(/had a video not long ago|“The secret life of moss”/);
+    expect(
+      (await world.lines()).filter((d) => d.kind === "topic_chosen"),
+    ).toEqual([]);
+  });
+
+  test("an own topic when the list of ideas is full: none is thrown away", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => `idea ${i}`);
+    const id = await add("nb", "UTC", { ideas: full });
+    await expect(
+      planner().give(id, { hour: TUESDAY, title: "One more" }),
+    ).rejects.toThrow("Your list has 50 ideas");
+    const [row] = await db().select().from(autopilotChannel);
+    expect(row!.changes).toMatchObject({ ideas: full });
+    // One that is on it already only goes first.
+    await planner().give(id, { hour: TUESDAY, title: "idea 49" });
+  });
+});
+
+test("the morning summary comes to each time zone, once a day", async () => {
+  await add("Tokyo", "Asia/Tokyo", { messages: "day" });
+  await add("Paris", "Europe/Paris", { messages: "day" });
+  await add("Nice", "Europe/Paris", { messages: "day" });
+  at("2027-03-08T21:00:00Z");
+  await pass(24 * HOUR);
+  const summaries = sent
+    .filter((s) => s.card.text.startsWith("Good morning"))
+    .map((s) => s.card.text.split("\n")[1]);
+  expect(summaries).toEqual(["Tokyo", "Nice, Paris"]);
+});
+
+test("an absence is news for a day, and one OK closes it on both pages", async () => {
+  await add("nb");
+  const away = async (from: string, to: string) => {
+    await db().delete(postingRun);
+    await db()
+      .insert(postingRun)
+      .values({
+        ...{ id: 1, seenAt: new Date(world.now) },
+        ...{ awayFrom: new Date(from), awayTo: new Date(to) },
+      } as never);
+  };
+  await away("2027-01-02T01:00:00Z", "2027-01-02T07:00:00Z");
+  expect((await day()).notes).toEqual([]);
+  await messages().run();
+  expect(sent).toEqual([]);
+  await away("2027-03-08T01:00:00Z", "2027-03-08T07:00:00Z");
+  await seen((await day()).notes[0]!.key);
+  expect((await day()).notes).toEqual([]);
+  expect((await db().select().from(postingRun))[0]!.awayFrom).toBeNull();
+});
+
+test("only a note that is there can be marked as seen", async () => {
+  const id = await add("nb");
+  for (const key of [`${randomUUID()}/paused`, `${id}/account`, "x"])
+    await expect(seen(key)).rejects.toThrow("gone already");
+  expect(await db().$count(postMessage)).toBe(0);
+});
+
+test("two processes of the Studio at once ask once", async () => {
+  await add("nb", "UTC", { topic: "me" });
+  await add("sw", "UTC", { byHand: false });
+  // Telegram takes a moment: the other one is in the middle of it.
+  const slow: Bot = {
+    ...bot,
+    send: async (card) => {
+      await new Promise((r) => setTimeout(r, 50));
+      return bot.send(card);
+    },
+  };
+  // The row of the first is there, and not sent yet: the second would send it too.
+  const first = messages({ bot: slow }).run();
+  await new Promise((r) => setTimeout(r, 60));
+  await Promise.all([first, messages({ bot: slow }).run()]);
+  expect(sent).toHaveLength(2);
+  expect(new Set(heads()).size).toBe(2);
+});
+
+test("posting that was stopped alone goes on: what missed its hour meanwhile is asked about", async () => {
+  await new PostingService(db()).stop(true);
+  expect((await db().select().from(settings))[0]!.wentOnAt).toBeNull();
+  await new PostingService(db()).stop(false);
+  expect((await db().select().from(settings))[0]!.wentOnAt).not.toBeNull();
 });

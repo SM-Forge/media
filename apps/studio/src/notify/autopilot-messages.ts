@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  PLATFORM_LABELS,
   STEP_LABELS,
   type AutopilotAsk,
   type AutopilotNote,
@@ -21,9 +22,9 @@ import { recordEvent } from "../activity/events.js";
 import type { Budget } from "../ai-limits/decision.js";
 import {
   autopilotNow,
-  AGAIN,
   dayWord,
   NOBODY,
+  sameMatter,
   type AutopilotNow,
 } from "../autopilot/day.js";
 import type { Planner } from "../autopilot/planner.js";
@@ -35,7 +36,9 @@ import {
   autopilotStart,
   event,
   post,
+  postingRun,
   postMessage,
+  settings as studio,
   video,
   type AutopilotMessageKind,
 } from "../db/schema.js";
@@ -50,12 +53,14 @@ import type { Bot, Button, Card, Press } from "./telegram.js";
 // What the Autopilot asks and tells the owner (PRD FR-AP-8, ADR-M29), by the rule
 // of `PostMessages`: a message is open as long as what it says holds. One matter
 // is one message, whatever happens in between: its row stays, and says it was told.
+// Only a question that was closed and is open again is asked again: the old
+// message said that no answer is needed.
 
 /** Its words need no second look each minute, and the whole week is read for them. */
 export const AUTOPILOT_MESSAGES_CRON = "*/5 * * * *";
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const EVER = Infinity;
 /** These have their news in the notification centre from where they happen. */
 const RECORDED: readonly AutopilotNoteKind[] = ["paused", "film", "sources"];
 
@@ -65,7 +70,8 @@ interface Need {
   /** What it is about: with `kind`, one matter. Begins with an id. */
   about: string;
   at: number;
-  again: number;
+  /** Not the same matter as this one, told before. */
+  other?: (before: Row) => boolean;
   channelId: string | null;
   title: string;
   card: (id: string) => Card;
@@ -119,7 +125,7 @@ export class AutopilotMessages {
   run(): Promise<void> {
     this.next ??= this.last.then(() => {
       this.next = undefined;
-      const running = this.sync();
+      const running = this.alone();
       this.last = running.catch(() => undefined);
       return running;
     });
@@ -133,6 +139,16 @@ export class AutopilotMessages {
   async drain(): Promise<void> {
     await this.next?.catch(() => undefined);
     await this.last;
+  }
+
+  /** Two processes of the Studio at once: the second waits, and finds it told. */
+  private alone(): Promise<void> {
+    return this.o.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('autopilot-messages'))`,
+      );
+      await this.sync();
+    });
   }
 
   private async sync(): Promise<void> {
@@ -155,7 +171,9 @@ export class AutopilotMessages {
         ),
       );
     const of = (r: Row) =>
-      needs.find((n) => n.kind === r.kind && n.about === r.about);
+      needs.find(
+        (n) => n.kind === r.kind && n.about === r.about && !n.other?.(r),
+      );
     let reached = true;
     for (const row of open) {
       const need = of(row);
@@ -163,6 +181,12 @@ export class AutopilotMessages {
         reached = await this.end(row, reached);
         continue;
       }
+      // Until when it holds can move while it lasts.
+      if (need.other && Math.abs(need.at - row.at.getTime()) > MINUTE)
+        await db
+          .update(postMessage)
+          .set({ at: new Date(need.at) })
+          .where(eq(postMessage.id, row.id));
       const card = need.card(row.id);
       if (row.shown === null) {
         if (!row.muted && !need.quiet && reached)
@@ -172,21 +196,22 @@ export class AutopilotMessages {
     }
     for (const need of needs) {
       if (need.quiet || open.some((r) => of(r) === need)) continue;
-      if (await this.told(need, now)) continue;
+      if (await this.told(need)) continue;
       const id = await this.open(need);
       if (id && reached) reached = await this.send(id, need.card(id));
     }
   }
 
-  /** Said before, and too little time since for it to be another matter. */
-  private async told(n: Need, now: number): Promise<boolean> {
+  /** Said before. A question that is open now was closed since, else its message were still open. */
+  private async told(n: Need): Promise<boolean> {
+    if (n.kind === "ap_topic") return false;
     const [before] = await this.o.db
-      .select({ at: postMessage.createdAt })
+      .select()
       .from(postMessage)
       .where(and(eq(postMessage.kind, n.kind), eq(postMessage.about, n.about)))
       .orderBy(desc(postMessage.createdAt))
       .limit(1);
-    return !!before && now - before.at.getTime() < n.again;
+    return !!before && !n.other?.(before);
   }
 
   /** Written down before it is sent: from here on no other run says it. */
@@ -290,19 +315,23 @@ export class AutopilotMessages {
         and(
           eq(autopilotDecision.channelId, row.channelId),
           eq(autopilotDecision.hour, row.at),
-          inArray(autopilotDecision.kind, ["topic_chosen", "hour_empty"]),
+          inArray(autopilotDecision.kind, [
+            "topic_chosen",
+            "hour_empty",
+            "hour_opened",
+          ]),
         ),
       )
       .orderBy(desc(autopilotDecision.id))
       .limit(1);
-    if (d?.kind === "topic_chosen")
-      return plain(
-        `You picked “${(d.details as { title: string }).title}”\n${row.title}`,
-      );
+    const picked = d?.kind === "topic_chosen" && (d.details as Picked).title;
+    // That one was gone already when it was asked.
+    if (picked && !row.shown?.text.includes(goneLine(picked)))
+      return plain(`You picked “${picked}”\n${row.title}`);
     return plain(
-      d || row.at.getTime() - 3 * HOUR <= this.now()
+      d?.kind === "hour_empty" || row.at.getTime() - 3 * HOUR <= this.now()
         ? `This hour stays empty\n${row.title}`
-        : `No answer is needed any more\n${row.title}`,
+        : `No answer is needed now\n${row.title}\nIf this hour needs a topic again, you are asked again.`,
     );
   }
 
@@ -328,7 +357,7 @@ export class AutopilotMessages {
       const dayName = dayWord(hour, zone, now);
       needs.push({
         ...{ kind: "ap_topic", about: `${a.channelId}/${hour}`, at: hour },
-        ...{ again: EVER, channelId: a.channelId, quiet: quiet(a.channelId) },
+        ...{ channelId: a.channelId, quiet: quiet(a.channelId) },
         title: `${name}, ${when(new Date(hour), zone)}`,
         card: (id) => askCard(id, a, { name, dayName, zone }, link),
         why: "topic",
@@ -348,15 +377,19 @@ export class AutopilotMessages {
       needs.push({
         kind: "ap_step",
         about: `${s.videoId}/${s.step}/${s.version}${s.failed ? "/failed" : ""}`,
-        ...{ at: now, again: EVER, channelId: s.channelId, title },
+        ...{ at: now, channelId: s.channelId, title },
         quiet: quiet(s.channelId),
         card: () =>
           withLinks(text, [], [link("Open it", `/videos/${s.videoId}`)]),
       });
     }
-    for (const n of day.notes)
+    for (const n of day.notes) {
+      const until = all.resets.get(n.key);
       needs.push({
-        ...{ kind: "ap_note", about: n.key, at: now, again: AGAIN[n.kind] },
+        ...{ kind: "ap_note", about: n.key, at: until ?? now },
+        ...((until !== undefined || n.kind === "account") && {
+          other: (r: Row) => !sameMatter(r, n.kind, until, now),
+        }),
         ...{
           channelId: n.channelId,
           title: n.title,
@@ -367,9 +400,13 @@ export class AutopilotMessages {
           why: n.kind as NonNullable<Need["why"]>,
         }),
       });
+    }
     needs.push(...(await this.aboutFinished(all, now, quiet, link)));
-    const summary = await this.summary(all, now);
-    if (summary) needs.push(summary);
+    const zones = new Set(channels.map((c) => c.facts.posting.timeZone));
+    for (const zone of zones) {
+      const summary = await this.summary(all, zone, now);
+      if (summary) needs.push(summary);
+    }
     return needs;
   }
 
@@ -427,7 +464,7 @@ export class AutopilotMessages {
         {
           kind: v.asks ? "ap_finished" : "ap_made",
           about: `${v.id}/${v.asks ? "finished" : "made"}`,
-          ...{ at: now, again: EVER, channelId: c.id, title },
+          ...{ at: now, channelId: c.id, title },
           ...{ quiet: quiet(c.id), news: !v.asks },
           card: () =>
             withLinks(
@@ -440,21 +477,19 @@ export class AutopilotMessages {
     });
   }
 
-  /** Between 08:00 and noon, for the channels that want one: a single message for all of them. */
+  /** Between 08:00 and noon, for the channels of one time zone that want one: a single message for all of them. */
   private async summary(
     { channels, day }: AutopilotNow,
+    zone: string,
     now: number,
   ): Promise<Need | undefined> {
-    const its = channels.filter((c) => {
-      const time = wallClock(c.facts.posting.timeZone, now) % DAY;
-      return (
-        c.facts.settings.messages !== "need" &&
-        time >= 8 * HOUR &&
-        time < 12 * HOUR
-      );
-    });
-    const zone = its[0]?.facts.posting.timeZone;
-    if (!zone) return undefined;
+    const time = wallClock(zone, now) % DAY;
+    const its = channels.filter(
+      ({ facts }) =>
+        facts.posting.timeZone === zone && facts.settings.messages !== "need",
+    );
+    if (its.length === 0 || time < 8 * HOUR || time >= 12 * HOUR)
+      return undefined;
     const rows = await this.o.db
       .select({
         kind: autopilotDecision.kind,
@@ -475,7 +510,9 @@ export class AutopilotMessages {
     const count = (k: number, one: string, many = `${one}s`) =>
       `${k} ${k === 1 ? one : many}`;
     const claude = day.ai.find((a) => a.agent === "claude-cli")?.week;
-    const waits = day.asks.length + day.steps.length;
+    const waits = [...day.asks, ...day.steps].filter((w) =>
+      its.some((c) => c.id === w.channelId),
+    ).length;
     const text = [
       "Good morning. Your summary",
       its.map((c) => c.name).join(", "),
@@ -490,9 +527,9 @@ export class AutopilotMessages {
     return {
       ...{
         kind: "ap_day",
-        about: `${NOBODY}/day/${dayIn(zone, new Date(now))}`,
+        about: `${NOBODY}/day/${dayIn(zone, new Date(now))}/${zone}`,
       },
-      ...{ at: now, again: EVER, channelId: null, title: "Your summary" },
+      ...{ at: now, channelId: null, title: "Your summary" },
       ...{ quiet: false, news: true },
       card: (id) =>
         withLinks(
@@ -530,14 +567,8 @@ export class AutopilotMessages {
       return;
     }
     if (read.answer === "stop") {
-      await this.o.service.stop(true);
-      const says =
-        "Everything is stopped. Nothing is made or posted until you say so in the Studio.";
-      await bot.edit(press.messageId, {
-        ...(m.shown ?? { buttons: [] }),
-        text: `${says}\n${m.shown?.text ?? ""}`.trim(),
-        buttons: [],
-      });
+      const { says, card } = await this.stopped(m.shown?.text ?? "");
+      await bot.edit(press.messageId, card);
       await bot.answer(press.id, says, true);
       return;
     }
@@ -565,6 +596,69 @@ export class AutopilotMessages {
       refused !== undefined,
     );
   };
+
+  /** The Stop, and what it says then: what a platform keeps is named, with the way to it. */
+  private async stopped(text: string): Promise<{ says: string; card: Card }> {
+    const done =
+      "Everything is stopped. Nothing is made or posted until you say so in the Studio.";
+    const studioUrl = this.o.studioUrl.replace(/\/+$/, "");
+    const see = { text: "Open the Studio", url: `${studioUrl}/autopilot` };
+    let left: Left | null;
+    try {
+      ({ left } = (await this.o.service.stop(true)).stop);
+    } catch (error) {
+      // It is written down before the platforms are asked.
+      const [s] = await this.o.db.select({ at: studio.stoppedAt }).from(studio);
+      if (!s?.at) throw error;
+      left = null;
+    }
+    if (left?.length === 0)
+      return {
+        says: done,
+        card: { text: `${done}\n${text}`.trim(), buttons: [] },
+      };
+    const says = left
+      ? `Everything is stopped, but ${left.length === 1 ? "one post" : `${left.length} posts`} could not be taken back yet. ${left.length === 1 ? "It is" : "They are"} named in the message.`
+      : "Everything is stopped. It is not known if each platform gave back what it has. Look in the Studio.";
+    const named = (left ?? []).slice(0, 8);
+    const more = (left?.length ?? 0) - named.length;
+    const card = withLinks(
+      [
+        says,
+        ...named.map(
+          (l) => `“${cut(l.title, 100)}” on ${PLATFORM_LABELS[l.platform]}`,
+        ),
+        ...(more > 0 ? [`And ${more} more.`] : []),
+        ...(left
+          ? [
+              "The Studio goes on trying. To be sure, take it back there yourself.",
+            ]
+          : []),
+        text,
+      ]
+        .join("\n")
+        .trim(),
+      [],
+      [
+        ...named.flatMap((l) =>
+          l.link
+            ? [
+                {
+                  text: cut(`${PLATFORM_LABELS[l.platform]}: ${l.title}`, 60),
+                  url: l.link,
+                },
+              ]
+            : [],
+        ),
+        see,
+      ],
+    );
+    // One below the other: a title needs the width.
+    return {
+      says,
+      card: { ...card, buttons: card.buttons.flat().map((b) => [b]) },
+    };
+  }
 
   /** Undefined: done. Else why not. */
   private async follow(
@@ -601,7 +695,11 @@ export class AutopilotMessages {
         if (answer === "no")
           await planner.refuse(ask.channelId, { title, topicId });
         else
-          await planner.pick(ask.channelId, { hour: ask.hour, title, topicId });
+          await planner.pick(ask.channelId, {
+            ...{ hour: ask.hour, title, topicId },
+            // What the message promised holds, whatever has changed since.
+            ...(m.shown?.text.includes(PROMISE) && { seeFirst: true }),
+          });
       }
       return undefined;
     } catch (error) {
@@ -612,6 +710,8 @@ export class AutopilotMessages {
   }
 }
 
+type Left = Awaited<ReturnType<AutopilotService["stop"]>>["stop"]["left"];
+type Picked = { title: string };
 type Link = (text: string, path: string) => { text: string; url: string };
 
 const asText = ({ text, buttons }: Card) =>
@@ -624,6 +724,10 @@ const pageOf = (n: AutopilotNote, link: Link) =>
     ? link("Open the video", `/videos/${n.videoId}`)
     : link("See it", "/autopilot");
 
+const PROMISE = "you see it before it goes out";
+const goneLine = (title: string) =>
+  `Your topic “${cut(title, 200)}” cannot be made any more.`;
+
 /** The question about a topic: its three buttons, or yes and no to a sensitive one. */
 function askCard(
   id: string,
@@ -634,9 +738,17 @@ function askCard(
   const until = when(new Date(a.until), at.zone);
   const [first] = a.options;
   const page = [link("Open in the Studio", "/autopilot")];
+  const gone = a.gone
+    ? [goneLine(a.gone.title) + (a.gone.why ? ` ${a.gone.why}` : "")]
+    : [];
   if (a.sensitive)
     return withLinks(
-      `${at.name}: make a video about this?\n“${cut(first!.title, 200)}”\n${first!.sensitive ?? "It is sensitive."} So the Studio does not decide alone. If you say yes, you see it before it goes out. Without an answer by ${until} the hour stays empty.`,
+      [
+        `${at.name}: make a video about this?`,
+        ...gone,
+        `“${cut(first!.title, 200)}”`,
+        `${first!.sensitive ?? "It is sensitive."} So the Studio does not decide alone. If you say yes, ${PROMISE}. Without an answer by ${until} the hour stays empty.`,
+      ].join("\n"),
       [
         { text: "Yes, make it", data: dataOf(id, `t${topicHash(first!)}`) },
         { text: "Leave it out", data: dataOf(id, "no") },
@@ -644,7 +756,8 @@ function askCard(
       page,
     );
   const text = [
-    `${at.name}: pick the topic for ${at.dayName}`,
+    `${at.name}: pick ${a.gone ? "another" : "the"} topic for ${at.dayName}`,
+    ...gone,
     ...a.options.map(
       (t, i) =>
         `${i + 1}. ${cut(t.title, 200)}${t.points === null ? "" : ` (${t.points} points)`}${t.sensitive ? ". Sensitive" : ""}`,
@@ -670,27 +783,38 @@ function askCard(
 }
 
 /** The owner has read it on the page: it is not shown there again, nor told later. */
-export async function noteSeen(db: Db, key: string, now = Date.now()) {
-  const [about] = key.split("/");
-  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(about!))
-    throw new NotFoundError("unknown note");
-  const its = and(
-    ...[eq(postMessage.kind, "ap_note"), eq(postMessage.about, key)],
-    isNull(postMessage.doneAt),
-  );
+export async function noteSeen(
+  db: Db,
+  key: string,
+  at: { now: number; budget: Budget },
+) {
+  const { day, resets } = await autopilotNow(db, at);
+  const its = day.notes.find((n) => n.key === key);
+  if (!its) throw new NotFoundError("This note is gone already.");
+  if (its.kind === "asleep") {
+    // The posting page says the same: one "OK" is for both.
+    await db.update(postingRun).set({ awayFrom: null, awayTo: null });
+    return { seen: true };
+  }
   await db.transaction(async (tx) => {
     const [row] = await tx
       .update(postMessage)
       .set({ muted: true })
-      .where(its)
+      .where(
+        and(
+          ...[eq(postMessage.kind, "ap_note"), eq(postMessage.about, key)],
+          isNull(postMessage.doneAt),
+        ),
+      )
       .returning({ id: postMessage.id });
     if (!row)
       await tx
         .insert(postMessage)
         .values({
-          ...{ kind: "ap_note", about: key, at: new Date(now) },
-          ...{ platforms: [], seen: {}, title: "", muted: true },
-          ...{ channelId: about!, createdAt: new Date(now) },
+          ...{ kind: "ap_note", about: key, title: "", muted: true },
+          ...{ platforms: [], seen: {}, createdAt: new Date(at.now) },
+          at: new Date(resets.get(key) ?? at.now),
+          channelId: its.channelId ?? NOBODY,
         })
         .onConflictDoNothing();
   });

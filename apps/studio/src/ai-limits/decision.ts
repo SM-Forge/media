@@ -69,6 +69,24 @@ export function videoFits(
     : { reason: "over budget" };
 }
 
+/**
+ * An old reading that said "used up" still holds until that window begins anew:
+ * what is used only grows. So who looks sees no gap between two readings.
+ */
+export function stillUsedUp(
+  r: AiReading | null | undefined,
+  cost: Cost,
+  weekShare: number,
+  now: number,
+): AiReading | null {
+  if (!r || r.at > now) return null;
+  const since = (w: AiReading["week"]) =>
+    w.reset !== null && w.reset <= now ? { used: 0, reset: null } : w;
+  const its = { at: now, fiveHours: since(r.fiveHours), week: since(r.week) };
+  const until = resetNeeded(its, cost, weekShare);
+  return until > now && Number.isFinite(until) ? its : null;
+}
+
 function resetNeeded(r: AiReading, cost: Cost, weekShare: number) {
   return Math.max(
     r.week.used + cost.week > weekShare ? (r.week.reset ?? Infinity) : 0,

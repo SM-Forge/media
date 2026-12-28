@@ -94,7 +94,7 @@ export const leaveEmpty = (
   now: number,
 ): Answer => ({
   run: (api) => api.leaveHour(channelId, { hour, empty: true }),
-  said: `${dayAndTime(hour, now).replace(/^./, (c) => c.toUpperCase())} stays empty`,
+  said: `The hour ${dayAndTime(hour, now)} stays empty`,
   undo: {
     run: (api) => api.leaveHour(channelId, { hour, empty: false }),
     said: "The hour is open again",

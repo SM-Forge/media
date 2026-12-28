@@ -3,6 +3,7 @@ import {
   freshClaude,
   PROBE_INTERVAL,
   LIMIT_INTERVAL,
+  type AgentId,
   type AiLimits,
 } from "@media/schema";
 import { desc, gt, lt, sql } from "drizzle-orm";
@@ -11,7 +12,7 @@ import { aiProbe, aiUsage, event } from "../db/schema.js";
 import { autopilotForAll } from "../autopilot/settings.js";
 import { agentsLimitedUntil } from "../jobs/lanes.js";
 import { videoCosts, type Production } from "./cost.js";
-import type { Budget } from "./decision.js";
+import { stillUsedUp, type Budget } from "./decision.js";
 
 const fortnight = 14 * 86400000;
 
@@ -116,7 +117,8 @@ export class AiLimitService {
     return rows.length > 0;
   }
 
-  async budget(now = Date.now()): Promise<Budget> {
+  /** `looking`: nothing starts with it, and what was used up stays so until its reset. */
+  async budget(now = Date.now(), looking = false): Promise<Budget> {
     this.requestedAt = now;
     const since = new Date(now - fortnight);
     const [rows, videos, pausedUntil, { weekShare }] = await Promise.all([
@@ -146,16 +148,27 @@ export class AiLimitService {
       }
     }
     if (pausedUntil || now < this.blockedUntil) this.probeUntil = 0;
+    const costs = videoCosts(history, videos);
+    const lasting = (id: AgentId) =>
+      looking
+        ? stillUsedUp(
+            history.find((r) => r[id])?.[id],
+            costs[id],
+            weekShare,
+            now,
+          )
+        : null;
     const limits = history[0]
       ? {
           checkedAt: history[0].checkedAt,
-          "claude-cli": freshClaude(claude, now),
-          "codex-cli": freshReading(codex?.["codex-cli"], now),
+          "claude-cli": freshClaude(claude, now) ?? lasting("claude-cli"),
+          "codex-cli":
+            freshReading(codex?.["codex-cli"], now) ?? lasting("codex-cli"),
         }
       : null;
     return {
       limits,
-      costs: videoCosts(history, videos),
+      costs,
       pausedUntil,
       weekShare,
     };
@@ -164,7 +177,7 @@ export class AiLimitService {
 
 /** For who only looks: it asks no worker for a reading. The queue may not be there yet. */
 export async function storedBudget(db: Db, now: number): Promise<Budget> {
-  const budget = await new AiLimitService(db, false).budget(now);
+  const budget = await new AiLimitService(db, false).budget(now, true);
   const { rows } = await db.execute<{ there: boolean }>(
     sql`select to_regclass('pgboss.job') is not null as there`,
   );

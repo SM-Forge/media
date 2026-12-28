@@ -108,9 +108,11 @@ export function registerAutopilotRoutes(
     const now = Date.now();
     return autopilotDay(db(), { now, budget: await storedBudget(db(), now) });
   });
-  app.put("/api/autopilot/notes/seen", (request) =>
-    noteSeen(db(), parse(NoteSeen, request.body, "invalid note").key),
-  );
+  app.put("/api/autopilot/notes/seen", async (request) => {
+    const { key } = parse(NoteSeen, request.body, "invalid note");
+    const now = Date.now();
+    return noteSeen(db(), key, { now, budget: await storedBudget(db(), now) });
+  });
   const stopped = (body: unknown) =>
     parse(AutopilotStop, body, "invalid change of the Stop").stopped;
   app.put("/api/autopilot/stop", (request) =>

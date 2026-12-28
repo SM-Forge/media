@@ -87,7 +87,7 @@ async function toldBefore(tx: Tx, channelId: string, n: Notice) {
   const about: Record<NonNullable<typeof said>, string> = {
     topic: `${channelId}/${+hour}`,
     no_topic: `${channelId}/${+hour}/no_topic`,
-    account: `${channelId}/account`,
+    account: `${channelId}/%/account`,
     limits: "%/limits",
     week_share: "%/week_share",
   };

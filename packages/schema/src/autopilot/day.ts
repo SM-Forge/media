@@ -63,8 +63,12 @@ export const AutopilotAsk = z.strictObject({
   until: Hour,
   /** The best first, three at most. A sensitive one first: the question is about it. */
   options: z.array(OfferedTopic).min(1),
-  /** The Studio picks here, and asks only because the topic is sensitive. */
+  /** The Studio picks here, and asks only because the first topic is sensitive. */
   sensitive: z.boolean(),
+  /** What the owner chose for this hour before, and why it cannot be made any more. */
+  gone: z
+    .strictObject({ title: z.string(), why: z.string().nullable() })
+    .optional(),
 });
 export type AutopilotAsk = z.infer<typeof AutopilotAsk>;
 
