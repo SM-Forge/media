@@ -14,7 +14,7 @@ const DAY = 24 * 60 * 60_000;
 const clocks = new Map<string, Intl.DateTimeFormat>();
 
 /** What the clocks show there, written as if it were UTC. */
-function wallClock(timeZone: string, ms: number): number {
+export function wallClock(timeZone: string, ms: number): number {
   let clock = clocks.get(timeZone);
   if (!clock) {
     clock = new Intl.DateTimeFormat("en-US", {
@@ -40,7 +40,7 @@ function wallClock(timeZone: string, ms: number): number {
  * back, is its first one; an hour that is skipped is as far after the change
  * as it would have been: 02:30 becomes 03:30.
  */
-function instantOf(timeZone: string, wall: number): number {
+export function instantOf(timeZone: string, wall: number): number {
   const offset = (ms: number) => wallClock(timeZone, ms) - ms;
   const before = wall - offset(wall - DAY);
   const after = wall - offset(wall + DAY);

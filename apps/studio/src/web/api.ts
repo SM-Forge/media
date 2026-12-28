@@ -1,11 +1,13 @@
 import {
   ChannelAccounts,
+  ChannelNumbers,
   SignInOptions,
   type AccountAction,
   type PostingPlatform,
   StorageFreed,
   StorageOverview,
   VideoFiles,
+  VideoNumbers,
   Calendar,
   CalendarPost,
   PostingOverview,
@@ -249,6 +251,9 @@ export interface StudioApi {
   seenAway(): Promise<PostingOverview>;
   /** Asks the platforms that do not answer now, not in a minute. */
   tryPlatforms(): Promise<PostingOverview>;
+  /** The stored numbers of its posts (FR-ST-1); no platform is asked. */
+  videoNumbers(id: string): Promise<VideoNumbers>;
+  channelNumbers(id: string): Promise<ChannelNumbers>;
   /** One post, and all that happened to it (FR-PO-10). */
   postStory(videoId: string, platform: Platform): Promise<PostStory>;
   /** The owner posted it, or did not after all, and where it is (FR-CA-3). */
@@ -696,6 +701,10 @@ export function createApi(
       json("/api/posting", PostingOverview, send("PUT", { seen: true })),
     tryPlatforms: () =>
       json("/api/posting", PostingOverview, send("PUT", { tryNow: true })),
+    videoNumbers: (id) =>
+      json(`/api/videos/${encodeURIComponent(id)}/numbers`, VideoNumbers),
+    channelNumbers: (id) =>
+      json(`/api/channels/${encodeURIComponent(id)}/numbers`, ChannelNumbers),
     postStory: (videoId, platform) =>
       json(`${postsPath(videoId)}/${platform}`, PostStory),
     updatePost: (videoId, platform, update) =>

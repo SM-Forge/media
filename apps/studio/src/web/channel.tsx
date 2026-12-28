@@ -45,6 +45,7 @@ import { lastUsed } from "./avatar-draft.js";
 import { useAvatars } from "./avatars.js";
 import { Icon } from "./icons.js";
 import { PostingTab } from "./posting-tab.js";
+import { ChannelStatistics } from "./channel-statistics.js";
 import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
 import { REFRESH_MS } from "./live.js";
@@ -275,6 +276,8 @@ function Editor({ channel }: { channel: Channel }) {
         <AccountsPanel channel={channel} locked={sample || !!archivedAt} />
       ) : tab === "posting" ? (
         <PostingTab channel={channel} locked={sample || !!archivedAt} />
+      ) : tab === "statistics" ? (
+        <ChannelStatistics channel={channel} sample={sample} />
       ) : tab === "videos" ? (
         <ChannelVideos channelId={id} archived={archivedAt !== null} />
       ) : tab === "references" ? (
@@ -357,7 +360,10 @@ function TabBody({
   channel,
   onUpload,
 }: {
-  tab: Exclude<Tab, "videos" | "references" | "accounts" | "posting">;
+  tab: Exclude<
+    Tab,
+    "videos" | "references" | "accounts" | "posting" | "statistics"
+  >;
   part: PartProps;
   channel: Channel;
   onUpload: (busy: boolean) => void;

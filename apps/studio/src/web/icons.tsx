@@ -105,6 +105,11 @@ const PATHS = {
       <path d="M18 6 6 18M6 6l12 12" />
     </>
   ),
+  chart: (
+    <>
+      <path d="M4 4v16h16M8 15l4-5 3 3 5-7" />
+    </>
+  ),
   chevron: (
     <>
       <path d="m9 18 6-6-6-6" />
