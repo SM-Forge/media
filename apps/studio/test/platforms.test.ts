@@ -40,6 +40,7 @@ for (const platform of PostingPlatform.options)
       badFilm: () => part.next("start", "bad_film"),
       loseAnswer: (call) => part.next(call, "answer_lost"),
       overLimit: () => part.next("publish", "limit"),
+      lose: (ref) => part.lose(ref),
       online: () => part.online,
     };
   });

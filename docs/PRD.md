@@ -694,7 +694,11 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 ### 3.15 Statistics — Release v1.3
 
 - **FR-ST-1** MUST: collect the numbers of the posts and the followers of the
-  accounts. What a platform does not give is "not given", never zero.
+  accounts. What a platform does not give is "not given", never zero. A post is read
+  every 3 hours for two days, daily for four weeks, then weekly and monthly, for a year. A
+  post by hand counts once its link is known and the account is connected. When a platform
+  is away or stops giving a number, the old one stays, with its time. Reading never gets in
+  the way of posting. The numbers outlive the film, and go with the video or the channel.
 - **FR-ST-2** MUST: show them per video and per channel. Views of different
   platforms are never added up, and nothing is claimed from too few videos.
 

@@ -39,6 +39,18 @@ export type Call =
   | "find"
   | "numbers";
 
+const NOTHING_YET: PostNumbers = {
+  views: null,
+  likes: null,
+  comments: null,
+  shares: null,
+  saves: null,
+  averageWatchMs: null,
+  after3s: null,
+  watching: null,
+  final: false,
+};
+
 /** What goes wrong with a call. */
 export type Fault =
   /** It throws this, and does nothing. `no_answer`: the call never arrived. */
@@ -191,7 +203,7 @@ export class SimulatedPlatform implements PlatformPart {
     return this.answer("renew", who, () => this.access());
   }
 
-  account(who: Who) {
+  account(who: Who): ReturnType<PlatformPart["account"]> {
     return this.answer("account", who, () => ({
       name: `Simulated ${PLATFORM_LABELS[this.platform]} ${who.externalId.split("-").at(-1)}`,
       pictureUrl: `${SITE}/${this.platform}/picture.png`,
@@ -276,16 +288,19 @@ export class SimulatedPlatform implements PlatformPart {
       if (since === null) throw this.error("refused");
       const age = this.now() - since;
       const views = Math.floor((1000 * age) / (age + DAY));
-      const youtube = this.platform === "youtube_shorts";
+      const instagram = this.platform === "instagram";
+      // It can be late: on the first day it tells nothing yet.
+      if (instagram && age < DAY) return NOTHING_YET;
       return {
         views,
         likes: Math.floor(views / 25),
         comments: Math.floor(views / 250),
         shares: Math.floor(views / 100),
-        saves: this.platform === "instagram" ? Math.floor(views / 70) : null,
+        saves: instagram ? Math.floor(views / 70) : null,
         averageWatchMs: 20_000,
-        after3s: youtube ? 0.75 : null,
-        watching: youtube ? [1, 0.75, 0.6, 0.5, 0.45] : null,
+        // Instagram tells who swiped on at once, the others who still watches when.
+        after3s: instagram ? 0.55 : null,
+        watching: instagram ? null : [1, 0.75, 0.6, 0.5, 0.45],
         final: age >= 2 * DAY,
       };
     });

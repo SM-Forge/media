@@ -26,6 +26,8 @@ export interface Rig {
   loseAnswer(call: "start" | "publish"): void;
   /** The account is over the limit of the platform for its next `publish`. */
   overLimit(): void;
+  /** The owner deletes this post at the platform. */
+  lose(ref: string): void;
   /** How many posts the public sees. */
   online(): number;
 }
@@ -205,6 +207,20 @@ export function platformContract(
       );
       expect(numbers.views).not.toBeNull();
       expect(Object.values(numbers)).toContain(null);
+    });
+
+    test("a post that was deleted there: no numbers, and `look` says gone", async () => {
+      const { started, ref } = await held();
+      await rig.part.publish(rig.who, ref);
+      const look = await rig.part.look(rig.who, started);
+      if (look.state !== "online") throw new Error(look.state);
+      rig.lose(look.ref);
+      await expect(rig.part.numbers(rig.who, look.ref)).rejects.toMatchObject({
+        problem: "refused",
+      });
+      expect(
+        await rig.part.look(rig.who, { ref: look.ref, upload: null }),
+      ).toEqual({ state: "gone" });
     });
 
     const tooLong = Object.entries(can.texts).filter(([, max]) => max !== null);

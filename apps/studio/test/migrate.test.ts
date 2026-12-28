@@ -28,6 +28,7 @@ import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 
 const TABLES = [
   "account",
+  "account_followers",
   "asset",
   "avatar_version",
   "blind_test",
@@ -40,6 +41,8 @@ const TABLES = [
   "object_deletion",
   "post",
   "post_message",
+  "post_numbers",
+  "post_numbers_day",
   "posting_run",
   "settings",
   "step",

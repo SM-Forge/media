@@ -38,6 +38,7 @@ export * from "./storyboard-answer.js";
 export * from "./film-checks.js";
 export * from "./final.js";
 export * from "./publish.js";
+export * from "./numbers.js";
 export * from "./posting.js";
 export * from "./thumbnail.js";
 export * from "./style.js";

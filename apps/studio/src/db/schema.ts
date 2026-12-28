@@ -32,6 +32,8 @@ import {
   type PostingHour,
   type PostingPlatform,
   type PostingSettings,
+  type NumbersProblem,
+  type PostNumbers,
   type PostProblem,
   type PostState,
   type PostStoryLine,
@@ -59,12 +61,14 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   smallint,
   text,
   timestamp,
@@ -574,6 +578,10 @@ export const account = pgTable(
     closingAt: timestamp("closing_at", { withTimezone: true }),
     /** When the platform last said that it is good. */
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    /** When its followers are asked for again; null: now (FR-ST-1). */
+    followersNextAt: timestamp("followers_next_at", { withTimezone: true }),
+    /** Until when no numbers are asked for: the platform limits the calls. */
+    numbersAfter: timestamp("numbers_after", { withTimezone: true }),
   },
   (t) => [unique("account_channel_platform").on(t.channelId, t.platform)],
 );
@@ -690,6 +698,97 @@ export const post = pgTable(
       "post_link_when_posted",
       sql`${t.link} IS NULL OR ${t.postedAt} IS NOT NULL`,
     ),
+  ],
+);
+
+const counts = {
+  views: bigint("views", { mode: "number" }),
+  likes: bigint("likes", { mode: "number" }),
+  comments: bigint("comments", { mode: "number" }),
+  shares: bigint("shares", { mode: "number" }),
+  saves: bigint("saves", { mode: "number" }),
+  averageWatchMs: bigint("average_watch_ms", { mode: "number" }),
+  after3s: real("after_3s"),
+  final: boolean("final").notNull().default(false),
+};
+
+/**
+ * What a platform tells about a post that is out (FR-ST-1, ADR-M22): as it is
+ * now, and when it is asked again. Null: it did not give that number. Read and
+ * written only by `posting/numbers.ts`.
+ */
+export const postNumbers = pgTable(
+  "post_numbers",
+  {
+    videoId: uuid("video_id").notNull(),
+    platform: text("platform").$type<PostingPlatform>().notNull(),
+    /** What names the post: its id or its link. Another one is another post. */
+    source: text("source").notNull(),
+    /** The account it is read with: another one cannot. */
+    externalId: text("external_id").notNull(),
+    /** The platform's id of it; null: to be found by its link. */
+    ref: text("ref"),
+    /** Whoever asks moves it on first, so nobody else asks meanwhile. Null: never again. */
+    nextAt: timestamp("next_at", { withTimezone: true }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    ...counts,
+    /** Who still watches, at even steps over the film. */
+    watching: real("watching").array(),
+    /** The numbers that are from before `read_at`, and from when. */
+    older: jsonb("older")
+      .$type<Partial<Record<keyof PostNumbers, string>>>()
+      .notNull()
+      .default({}),
+    /** Why the last try gave nothing. */
+    problem: text("problem").$type<NumbersProblem>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.platform] }),
+    foreignKey({
+      name: "post_numbers_post_fk",
+      columns: [t.videoId, t.platform],
+      foreignColumns: [post.videoId, post.platform],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** The last answer of each day (UTC) on which the platform was asked. */
+export const postNumbersDay = pgTable(
+  "post_numbers_day",
+  {
+    videoId: uuid("video_id").notNull(),
+    platform: text("platform").$type<PostingPlatform>().notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    ...counts,
+  },
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.platform, t.day] }),
+    foreignKey({
+      name: "post_numbers_day_numbers_fk",
+      columns: [t.videoId, t.platform],
+      foreignColumns: [postNumbers.videoId, postNumbers.platform],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** The followers of an account, day by day (UTC). They outlive a disconnection. */
+export const accountFollowers = pgTable(
+  "account_followers",
+  {
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    platform: text("platform").$type<PostingPlatform>().notNull(),
+    /** The platform's id of the account: another account counts by itself. */
+    externalId: text("external_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    /** Null: the platform does not tell. */
+    followers: bigint("followers", { mode: "number" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.platform, t.externalId, t.day] }),
   ],
 );
 
