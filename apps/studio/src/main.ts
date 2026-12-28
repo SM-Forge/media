@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 import { recordEvent } from "./activity/events.js";
 import { buildServer } from "./api/server.js";
 import { PostReminders, REMINDER_CRON } from "./calendar/reminders.js";
+import { CalendarService } from "./calendar/service.js";
+import { TelegramAnswers } from "./notify/answers.js";
+import { POST_MESSAGES_CRON, PostMessages } from "./notify/post-messages.js";
+import { telegramBot } from "./notify/telegram.js";
 import { loadConfig } from "./config.js";
 import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
@@ -302,6 +306,9 @@ if (process.argv[2] === "storage-setup") {
     config.postingPlatforms === "simulated"
       ? simulatedPlatforms(Date.now, true)
       : undefined;
+  // FR-NT-3: only with posting. Without it Telegram is asked for nothing.
+  let postMessages: PostMessages | undefined;
+  let answers: TelegramAnswers | undefined;
   const sending =
     database && assets && config.vault && platforms
       ? new Sending({
@@ -309,14 +316,42 @@ if (process.argv[2] === "storage-setup") {
           vault: config.vault,
           platforms,
           files: assets,
-          tell: sendTelegram,
-          studioUrl: config.publicUrl,
+          tell: () => postMessages?.soon(),
+          before: async () => answers?.caughtUp(),
           log,
           later: (ms, run) => void setTimeout(run, ms).unref(),
         })
       : undefined;
-  if (queue && sending)
+  if (queue && database && sending) {
+    const bot = config.telegram && telegramBot(config.telegram);
+    if (config.telegram && !bot)
+      log.warn(
+        {},
+        "no messages about posts: a group needs TELEGRAM_USER_ID, whose answers count",
+      );
+    const messages = new PostMessages({
+      db: database.db,
+      calendar: new CalendarService(database.db, sending),
+      bot,
+      manage: (platform, ref) => sending.manage(platform, ref),
+      studioUrl: config.publicUrl,
+      log,
+    });
+    postMessages = messages;
+    if (bot) {
+      answers = new TelegramAnswers({
+        bot,
+        handle: messages.press,
+        heard: messages.heard,
+        log,
+      });
+      answers.start();
+    }
     await queue.schedule("posting", SENDING_CRON, () => sending.run());
+    await queue.schedule("post-messages", POST_MESSAGES_CRON, async () => {
+      await messages.run();
+    });
+  }
   const connections =
     database &&
     new Connections(database.db, config.vault, platforms, assets, sending);
@@ -350,6 +385,7 @@ if (process.argv[2] === "storage-setup") {
     process.on(signal, () => {
       backupStop.abort();
       void app.close().then(async () => {
+        await answers?.stop();
         await soon?.stop();
         await queue?.stop();
         // A call that is cut here is written down: the next start looks first.
@@ -359,6 +395,7 @@ if (process.argv[2] === "storage-setup") {
         ]);
         await catchUp;
         await notifications.drain();
+        await postMessages?.drain();
         store?.destroy();
         await database?.close();
         process.exit(0);

@@ -254,6 +254,7 @@ export const EventType = z.enum([
   "post_asked",
   "post_failed",
   "post_stuck",
+  "account_problem",
   "post_reminders_changed",
   "sample_added",
   "sample_removed",
@@ -283,6 +284,7 @@ export const NOTIFICATION_TYPES = [
   "post_asked",
   "post_failed",
   "post_stuck",
+  "account_problem",
 ] as const satisfies readonly EventType[];
 
 /**
@@ -300,8 +302,11 @@ export const EventData = z.strictObject({
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
   platforms: z.array(Platform).optional(),
-  /** `post_asked`: whether it is late, or nobody knows if it is online. */
-  why: z.enum(["late", "unsure"]).optional(),
+  /**
+   * `post_asked`: it needs a yes, it goes out unless it is stopped, it is late,
+   * or nobody knows if it is online.
+   */
+  why: z.enum(["late", "unsure", "yes", "stop"]).optional(),
   /** The other step that waits for the owner too, when this one reaches its gate. */
   beside: StepKind.optional(),
   /** When a post is planned, or a video starts (FR-PL-12). */

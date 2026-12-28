@@ -81,8 +81,9 @@ test("each platform by itself: YouTube early, the others at the hour, one messag
   expect(
     (await world.events()).filter((t) => t === "post_published"),
   ).toHaveLength(3);
-  // What the owner did not ask for is not a message.
-  expect(world.told).toEqual([]);
+  // One message for the three, which grew.
+  expect(world.told).toHaveLength(1);
+  expect(world.told[0]).toContain("online on Instagram, Facebook, YouTube");
 });
 
 test("one platform that fails stops no other, and is not sent a third time", async () => {
@@ -96,9 +97,10 @@ test("one platform that fails stops no other, and is not sent a third time", asy
     state: "failed",
     problem: "film_refused",
   });
-  expect(world.told).toHaveLength(1);
-  expect(world.told[0]).toContain("is not on Instagram");
-  expect(world.told[0]).toContain(`/posts/${world.videoId}/instagram`);
+  const [told, ...more] = world.told.filter((t) => t.includes("is not on"));
+  expect(more).toEqual([]);
+  expect(told).toContain("is not on Instagram");
+  expect(told).toContain(`/posts/${world.videoId}/instagram`);
   // A fresh copy, and only once.
   await act("instagram", "retry");
   await until(30);

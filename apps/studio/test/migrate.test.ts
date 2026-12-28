@@ -39,6 +39,7 @@ const TABLES = [
   "library_item",
   "object_deletion",
   "post",
+  "post_message",
   "posting_run",
   "settings",
   "step",

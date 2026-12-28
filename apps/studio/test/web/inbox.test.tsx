@@ -637,6 +637,15 @@ describe("the words", () => {
     expect(say({ type: "channel_deleted", data: { name: "Old one" } })).toBe(
       "You deleted the channel Old one",
     );
+    expect(
+      say({ type: "account_problem", data: { platforms: ["instagram"] } }),
+    ).toContain("The account on Instagram needs you");
+    const asked = (why: "yes" | "stop") =>
+      say({ type: "post_asked", data: { platforms: ["instagram"], why } });
+    expect(asked("yes")).toBe("The post on Instagram needs your yes");
+    expect(asked("stop")).toBe(
+      "The post on Instagram goes out unless you stop it",
+    );
     expect(say({ type: "scan_done", data: { topics: 1 } })).toBe(
       "The topic scan found 1 topic",
     );

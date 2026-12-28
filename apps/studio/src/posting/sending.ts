@@ -43,11 +43,7 @@ import {
   type Doing,
   type SendingPost,
 } from "../domain/sending.js";
-import {
-  postNews,
-  type NotifyLog,
-  type Sender,
-} from "../notify/notifications.js";
+import type { NotifyLog } from "../notify/notifications.js";
 import type { Tx } from "../pipeline/steps.js";
 import { place } from "./accounts.js";
 import { outgoing, type Outgoing } from "./outgoing.js";
@@ -167,8 +163,10 @@ export interface SendingOptions {
   vault: Vault;
   platforms: Platforms;
   files: FileLinks;
-  tell?: Sender | undefined;
-  studioUrl?: string;
+  /** The owner has to know something now (FR-NT-3): it is in the database. */
+  tell?: () => void | Promise<void>;
+  /** Waits, some seconds at most, for a Stop that was pressed while the Studio was away. */
+  before?: () => Promise<void>;
   log?: NotifyLog;
   now?: () => number;
   /** Runs it again when a platform needs a moment; without it, the next run does. */
@@ -190,6 +188,7 @@ export class Sending {
 
   /** One pass over every post: the job of each minute, and the first thing after a start. */
   async run(): Promise<void> {
+    await this.o.before?.();
     await this.seen();
     const keys = await this.open();
     await Promise.all(
@@ -293,6 +292,11 @@ export class Sending {
     );
   }
 
+  private async advanceAfter(k: Key): Promise<void> {
+    await this.o.before?.();
+    await this.advance(k);
+  }
+
   /** Every step this post can take now. False when its platform gave no answer. */
   async advance(k: Key): Promise<boolean> {
     let answered = true;
@@ -311,7 +315,7 @@ export class Sending {
   // 1. What is wanted, and the call that follows from it.
 
   private async claim(k: Key): Promise<Claim | "again" | "done"> {
-    const told: { title: string; news: News }[] = [];
+    let told = false;
     const result = await this.o.db.transaction(async (tx) => {
       const [v] = await tx
         .select({
@@ -367,7 +371,7 @@ export class Sending {
           .where(which);
       const tell = async (news: News) => {
         await this.record(tx, k, news);
-        told.push({ title: v.title, news });
+        told = true;
       };
       const back = row.state === "sending" ? { state: "planned" as const } : {};
 
@@ -425,7 +429,7 @@ export class Sending {
         account: { id: a.id, externalId: a.externalId, sealed: a.sealed },
       } satisfies Claim;
     });
-    for (const { title, news } of told) await this.message(k, title, news);
+    if (told) await this.o.tell?.();
     return result;
   }
 
@@ -609,11 +613,11 @@ export class Sending {
       this.o.platforms.receive(answer.upload);
       await this.coverSent(c);
     }
-    for (const n of news) await this.message(c, c.title, n);
+    if (news.length > 0) await this.o.tell?.();
     const wait = saved.retryAt && saved.retryAt.getTime() - this.now();
     if (wait && wait < MINUTE)
       this.o.later?.(Math.max(wait, SECOND), () => {
-        void this.withLimit(this.advance(c));
+        void this.withLimit(this.advanceAfter(c));
       });
   }
 
@@ -978,35 +982,6 @@ export class Sending {
     });
   }
 
-  private async message(k: Key, title: string, news: News): Promise<void> {
-    if (!this.o.tell || news.type === "post_published") return;
-    const [s] = await this.o.db
-      .select({ on: settings.postReminders })
-      .from(settings);
-    if (s && !s.on) return;
-    const [row] = await this.o.db
-      .select({ ref: post.remoteRef })
-      .from(post)
-      .where(and(eq(post.videoId, k.videoId), eq(post.platform, k.platform)));
-    const ok = await this.o.tell(
-      postNews(
-        {
-          ...k,
-          title,
-          type: news.type,
-          why: news.why,
-          link: this.manage(k.platform, row?.ref ?? null),
-        },
-        this.o.studioUrl ?? "",
-      ),
-    );
-    if (!ok)
-      this.o.log?.warn(
-        { event: news.type, videoId: k.videoId },
-        "telegram notification not sent",
-      );
-  }
-
   // Whether the Studio was away, and who does not answer.
 
   private async seen(): Promise<void> {
@@ -1190,7 +1165,7 @@ export class Sending {
       .where(and(eq(post.uploadKey, id), isNotNull(post.sealedUpload)))
       .returning({ id: post.videoId });
     if (saved && state !== "sending" && !cover)
-      await this.withLimit(this.advance(k));
+      await this.withLimit(this.advanceAfter(k));
     return saved !== undefined;
   }
 

@@ -43,7 +43,8 @@ Topic → Research → Script → Storyboard → Voice → Preview → Final →
 - Each step stops and waits for you, unless you switch it to **auto**.
 - One switch, **full auto**, runs everything up to the finished video.
 - At each stop you can approve, edit, ask for a redo with a comment, or reject.
-- **Telegram** pings you when something is waiting for you or a video is ready.
+- **Telegram** pings you when something is waiting for you or a video is ready. A post
+  can be allowed or stopped there.
 - **Preview** plays live in your browser, with its sound effects, so drafts are
   never rendered. Only the final video is rendered.
 - **Publish pack:** the MP4, a cover image, the post text and hashtags, ready

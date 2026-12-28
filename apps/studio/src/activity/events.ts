@@ -25,6 +25,7 @@ import {
   lte,
   notExists,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client.js";
@@ -160,8 +161,14 @@ export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
     );
 }
 
-const isNotification = inArray(event.type, [...NOTIFICATION_TYPES]);
-const notified = new Set<EventType>(NOTIFICATION_TYPES);
+/** A post that the Studio put online is news; one the owner ticked is not. */
+const isNotification = or(
+  inArray(event.type, [...NOTIFICATION_TYPES]),
+  and(eq(event.type, "post_published"), eq(event.actor, "system")),
+)!;
+const notified = (e: Pick<typeof event.$inferSelect, "type" | "actor">) =>
+  (NOTIFICATION_TYPES as readonly string[]).includes(e.type) ||
+  (e.type === "post_published" && e.actor === "system");
 const inCentre = and(isNotification, isNull(event.clearedAt));
 /** The latest notifications the centre lists. */
 const NOTIFICATION_LIMIT = 50;
@@ -196,7 +203,7 @@ const toEvent = ({
   stepKind: e.stepKind,
   stepVersion: e.stepVersion,
   data: e.data,
-  read: !notified.has(e.type as EventType) || e.readAt !== null,
+  read: !notified(e) || e.readAt !== null,
 });
 
 export async function listEvents(db: Db, q: EventQuery): Promise<EventPage> {
