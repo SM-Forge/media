@@ -234,14 +234,14 @@ describe("the Stop and the Stop of posting alone", () => {
     expect(await posting(s)).toEqual({ all: false, channel: false });
   });
 
-  test("a Stop of posting alone is as before: late within the limit, it still goes out", async () => {
+  test("an hour that passed while posting alone was stopped is asked about, too", async () => {
     const { s } = await begin();
     await run(s, -35, -30);
     await s.posting.stop(true);
     await run(s, -30, 10);
     await s.posting.stop(false);
     await run(s, 10, 22);
-    expect(await online()).toEqual([true, true]);
+    expect(await online()).toEqual([false, false]);
   });
 
   test("the database refuses a Stop that leaves posting on", async () => {
