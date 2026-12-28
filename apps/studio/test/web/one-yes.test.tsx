@@ -26,7 +26,7 @@ import {
 } from "../../src/db/schema.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { buildServer } from "../../src/index.js";
-import { seenOf } from "../../src/posting/outgoing.js";
+import { standingsOf } from "../../src/autopilot/standing.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { dayAndTime } from "../../src/web/one-yes.js";
 import { freshDatabase } from "../helpers/db.js";
@@ -282,10 +282,15 @@ test("Full auto: before the message, after it, and one of the first", async () =
   expect(text()).toContain("unless you stop it");
   await cleanup();
   const at = new Date(hour.getTime() + HOUR);
-  const seen = {
-    instagram: await seenOf(db(), second, "instagram", at),
-    youtube_shorts: await seenOf(db(), second, "youtube_shorts", at),
-  };
+  // As the message has it.
+  const posts = (["instagram", "youtube_shorts"] as const).map((platform) => ({
+    platform,
+    plannedAt: at,
+  }));
+  const standings = await standingsOf(db(), second, posts, Date.now());
+  const seen = Object.fromEntries(
+    [...standings!].map(([platform, { asked }]) => [platform, asked]),
+  );
   expect(await markTold(db(), second, { at, seen })).toBe(true);
   await open(second);
   await until(() => expect(text()).toContain("You were told."));
