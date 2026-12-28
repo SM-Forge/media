@@ -40,19 +40,30 @@ interface Fault {
   /** Before this run: between two calls. */
   run?: number;
   do?: Meddle;
+  /** After the process has ended and is there again. */
+  then?: Meddle;
+  /** How long the platform prepares a film. */
+  slowMs?: number;
 }
 
 /** The whole story of one post, from 40 minutes before its hour to hours after. */
 async function play(platform: PostingPlatform, fault: Fault = {}) {
   await world.begin([platform]);
   const part = world.platforms.parts[platform];
+  part.slowMs = fault.slowMs ?? 0;
   let calls = 0;
+  let deletes = 0;
   let steps = 0;
   let studio!: Studio;
+  let run = 0;
+  const writes: { step: number; run: number; what: string }[] = [];
+  /** The runs that called the platform. */
+  const busy = new Set<number>();
   /** A new process: it knows nothing but what is stored. */
   const start = () => {
     let dead = false;
-    studio = world.studio(() => {
+    studio = world.studio((what) => {
+      writes.push({ step: steps, run, what });
       if (!dead && steps++ === fault.kill) dead = true;
       return !dead;
     });
@@ -63,10 +74,14 @@ async function play(platform: PostingPlatform, fault: Fault = {}) {
   const counted = { mostOnline: 0 };
   part.on = async (call, when) => {
     if (when === "before") calls += 1;
+    busy.add(run);
+    // The Studio may never delete what the public sees.
+    if (when === "before" && call === "takeBack" && part.online) deletes += 1;
     if (calls - 1 === fault.call && when === fault.when)
       await fault.do?.(studio, part, call);
   };
   for (const [i, minutes] of RUNS.entries()) {
+    run = i;
     vi.setSystemTime(Math.max(Date.now(), AT + minutes * MINUTE));
     if (i === fault.run) await fault.do?.(studio, part);
     try {
@@ -75,6 +90,9 @@ async function play(platform: PostingPlatform, fault: Fault = {}) {
     } catch (error) {
       if (!(error instanceof Killed)) throw error;
       start();
+      await fault.then?.(studio, part);
+      // It may have come back with another key.
+      start();
     }
     counted.mostOnline = Math.max(counted.mostOnline, part.online);
     const row = await world.row(platform);
@@ -82,10 +100,19 @@ async function play(platform: PostingPlatform, fault: Fault = {}) {
     if (!states.has(state)) changes.push(i, i + 1);
     states.add(state);
   }
+  expect(deletes).toBe(0);
   return {
     part,
     calls,
     steps,
+    /** Where an end leaves something else behind: a read changes nothing, and a quiet run is the same all through. */
+    ends: writes
+      .filter(({ what, run }, i) =>
+        busy.has(run)
+          ? what !== "select"
+          : run <= Math.max(...busy) + 1 && writes[i - 1]?.run !== run,
+      )
+      .map((w) => w.step),
     row: await world.row(platform),
     changes: [...new Set(changes)].filter((i) => i < RUNS.length),
     ...counted,
@@ -121,7 +148,7 @@ const sleep = (ms: number) => () => {
 const WHEN = ["before", "after"] as const;
 
 /** The points of a clean story of this platform. */
-function story(platform: PostingPlatform) {
+function story(platform: PostingPlatform, slowMs = 0) {
   let clean!: Played;
   /** Every point of a clean story: each call from both sides. */
   const atCalls = () => [...calls()];
@@ -134,7 +161,7 @@ function story(platform: PostingPlatform) {
     for (const run of clean.changes) yield { run };
   };
   beforeAll(async () => {
-    clean = await play(platform);
+    clean = await play(platform, { slowMs });
   });
 
   return { clean: () => clean, atCalls, atRuns };
@@ -264,6 +291,14 @@ export const itsFaults = (platform: PostingPlatform) =>
     );
   });
 
+/** Online only if it was so when the owner said no, or in that same call. And then they know. */
+async function notAfter({ part, row }: Played, at: number) {
+  for (const p of part.posts) expect(p.since).toBeLessThanOrEqual(at);
+  if (part.online === 0) return expect(row?.postedAt ?? null).toBeNull();
+  expect(row!.postedAt).not.toBeNull();
+  expect(await world.events()).toContain("post_published");
+}
+
 /** The owner changes something. */
 export const itsOwner = (platform: PostingPlatform) =>
   describe(platform, () => {
@@ -304,14 +339,6 @@ export const itsOwner = (platform: PostingPlatform) =>
           );
         }
     }
-    /** Online only if it was so when the owner said no, or in that same call. And then they know. */
-    async function notAfter({ part, row }: Played, at: number) {
-      for (const p of part.posts) expect(p.since).toBeLessThanOrEqual(at);
-      if (part.online === 0) return expect(row?.postedAt ?? null).toBeNull();
-      expect(row!.postedAt).not.toBeNull();
-      expect(await world.events()).toContain("post_published");
-    }
-
     test("Stop everything", { timeout: 300_000 }, () =>
       meddled((s) => s.posting.stop(true), notAfter),
     );
@@ -411,4 +438,121 @@ export const itsOwner = (platform: PostingPlatform) =>
         (played) => outOnce(played),
       ),
     );
+  });
+
+/** Does it, unless the Studio says no. */
+const mayRefuse = (work: Promise<unknown>) =>
+  work.then(
+    () => false,
+    (error: unknown) => {
+      if (error instanceof ConflictError) return true;
+      throw error;
+    },
+  );
+
+/**
+ * The process ends at each point, and before it goes on the owner does
+ * something: what was cut off meets another plan than the one it was for.
+ */
+export const itsCrashes = (platform: PostingPlatform, slowMs: number) =>
+  describe(`${platform}, a film takes ${slowMs / MINUTE} minutes`, () => {
+    const { clean } = story(platform, slowMs);
+    const another = (s: Studio, part: SimulatedPlatform, n = 2) =>
+      s.accounts.connect(world.channelId, platform, part.newAccount(n));
+    const stop = (s: Studio) =>
+      s.calendar.act(world.videoId, { action: "stop", platforms: [platform] });
+    const stopped = async (played: Played, at: number) => {
+      await notAfter(played, at);
+      // Nothing hangs: it can leave the calendar, and its account can go.
+      expect(played.row).toMatchObject({ doing: null });
+      expect([null, "online"]).toContain(played.row!.remote);
+    };
+    const acts: [
+      string,
+      Meddle,
+      (played: Played, at: number, refused: boolean) => void | Promise<void>,
+    ][] = [
+      ["this one is stopped", stop, stopped],
+      [
+        "it moves two hours on",
+        (s) =>
+          s.calendar.plan(world.videoId, {
+            platforms: [platform],
+            plannedAt: new Date(AT + 2 * HOUR).toISOString(),
+          }),
+        (played, at, refused) => {
+          outOnce(played);
+          const { since } = played.part.posts[0]!;
+          expect(refused || since <= at || since >= AT + 2 * HOUR).toBe(true);
+        },
+      ],
+      [
+        "the owner posted it themselves",
+        (s) => s.calendar.update(world.videoId, platform, { posted: true }),
+        ({ part, row }, at) => {
+          for (const p of part.posts) expect(p.since).toBeLessThanOrEqual(at);
+          expect(row!.postedAt).not.toBeNull();
+          expect(row!.doing).toBeNull();
+        },
+      ],
+      [
+        "another account signs in",
+        (s, part) => another(s, part),
+        (played) => outOnce(played),
+      ],
+      [
+        "another account signs in, and then it is stopped",
+        async (s, part) => {
+          await mayRefuse(another(s, part));
+          await stop(s);
+        },
+        stopped,
+      ],
+      [
+        "the AI label goes off",
+        (s) =>
+          s.connections.change(world.channelId, {
+            action: "ai_label",
+            on: false,
+          }),
+        (played, at) => {
+          outOnce(played);
+          const [out] = played.part.posts;
+          expect(out!.aiLabel).toBe(out!.since <= at);
+        },
+      ],
+      [
+        "there is another key, and the owner signs in again",
+        async (_, part) => {
+          world.rekey();
+          await another(world.studio(), part, 1);
+        },
+        (played) => outOnce(played),
+      ],
+    ];
+    test("a clean story", () => {
+      outOnce(clean());
+      expect(clean().ends.length).toBeGreaterThanOrEqual(20);
+    });
+    test.each(acts)("%s", { timeout: 300_000 }, async (_, act, check) => {
+      for (const kill of clean().ends) {
+        let at = 0;
+        let refused = false;
+        const played = await play(platform, {
+          kill,
+          slowMs,
+          then: async (s, part) => {
+            at = Date.now();
+            refused = await mayRefuse(act(s, part));
+          },
+        });
+        expect(played.mostOnline).toBeLessThanOrEqual(1);
+        await (async () => check(played, at, refused))().catch((e: unknown) => {
+          throw new Error(
+            `ended before step ${kill}, ${(at - AT) / MINUTE} minutes from the hour: ${(e as Error).message}`,
+            { cause: e },
+          );
+        });
+      }
+    });
   });

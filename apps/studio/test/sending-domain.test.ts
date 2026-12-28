@@ -82,6 +82,16 @@ describe("what comes next", () => {
       { early: false, remote: "ready", ...at(0), sameTexts: false },
       "forget",
     ],
+    [
+      "nor one with another label",
+      { early: false, remote: "ready", ...at(0), sameLabel: false },
+      "forget",
+    ],
+    [
+      "nor one with another label on YouTube",
+      { remote: "ready", sameLabel: false },
+      "take_back",
+    ],
     ["nor on YouTube", { remote: "ready", sameTexts: false }, "take_back"],
     ["what YouTube has stays", there, "none"],
     ["its cover follows", { ...there, coverDue: true }, "cover"],
@@ -138,6 +148,26 @@ describe("what comes next", () => {
       "stopped, with an hour there",
       { ...there, state: "stopped" },
       "take_back",
+    ],
+    [
+      "stopped after its hour there: look first",
+      { ...there, ...at(-HOUR), state: "stopped" },
+      "look",
+    ],
+    [
+      "and first again, some time later",
+      { ...there, ...at(-HOUR), state: "stopped", lookedAt: NOW - 2 * MINUTE },
+      "look",
+    ],
+    [
+      "seen that it is hidden, it comes back",
+      { ...there, ...at(-HOUR), state: "stopped", lookedAt: NOW },
+      "take_back",
+    ],
+    [
+      "the owner posted it, at an hour that is not known",
+      { ...there, remoteAt: null, posted: true },
+      "look",
     ],
     ["stopped, prepared", { state: "stopped", remote: "ready" }, "take_back"],
     ["stopped, on its way there", { state: "stopped", remote: "film" }, "look"],
@@ -223,6 +253,9 @@ describe("what comes next", () => {
                 n += 1;
                 if (m.type === "call")
                   expect(["look", "take_back"]).toContain(m.call);
+                // It may be online: nothing there is deleted unseen.
+                if (remote === "scheduled" && ms <= 0)
+                  expect(m).not.toEqual({ type: "call", call: "take_back" });
               }
     expect(n).toBe(2 * 5 * 6 * 5 * 2 * 10);
   });

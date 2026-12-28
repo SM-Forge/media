@@ -181,24 +181,34 @@ export class ChannelDeletion {
    */
   private async takeBack(id: string, again: boolean): Promise<void> {
     const there = () =>
-      this.db
-        .select({
-          title: video.title,
-          platform: post.platform,
-          ref: post.remoteRef,
-          stuckAt: post.stuckAt,
-        })
-        .from(post)
-        .innerJoin(video, eq(video.id, post.videoId))
-        .where(
-          and(
-            eq(video.channelId, id),
-            or(
-              eq(post.remote, "scheduled"),
-              inArray(post.doing, ["publish", "schedule"]),
+      this.db.transaction(async (tx) => {
+        // A post claimed before the mark is written down first, and one
+        // claimed after it sees the mark.
+        await tx
+          .select({ id: video.id })
+          .from(video)
+          .where(eq(video.channelId, id))
+          .orderBy(asc(video.id))
+          .for("update");
+        return tx
+          .select({
+            title: video.title,
+            platform: post.platform,
+            ref: post.remoteRef,
+            stuckAt: post.stuckAt,
+          })
+          .from(post)
+          .innerJoin(video, eq(video.id, post.videoId))
+          .where(
+            and(
+              eq(video.channelId, id),
+              or(
+                eq(post.remote, "scheduled"),
+                inArray(post.doing, ["publish", "schedule"]),
+              ),
             ),
-          ),
-        );
+          );
+      });
     if ((await there()).length === 0) return;
     await this.sending?.settle({ channelId: id });
     const left = (await there()).filter((p) => !again || !p.stuckAt);

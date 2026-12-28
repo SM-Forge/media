@@ -371,7 +371,12 @@ export class Sending {
       };
       const back = row.state === "sending" ? { state: "planned" as const } : {};
 
-      if (move.type === "none") return "done" as const;
+      if (move.type === "none") {
+        // Cut off, and not to be made again: it left nothing that can go online.
+        if (row.doing === "start" || row.doing === "cover")
+          await save({ doing: null, ...back });
+        return "done" as const;
+      }
       if (move.type === "forget") {
         await save({ ...NOTHING, ...back });
         return "again" as const;
@@ -494,14 +499,11 @@ export class Sending {
             started: await ask((w) => part.start(w, item!)),
           };
         case "look": {
-          if (!c.row.remoteRef && !c.row.sealedUpload)
+          const upload = c.row.remoteRef ? null : this.address(c, c.row);
+          // Nobody can name it any more, and without an hour it stays hidden.
+          if (!c.row.remoteRef && !upload)
             return { type: "looked", look: { state: "gone" } };
-          const its: Started = c.row.remoteRef
-            ? { ref: c.row.remoteRef, upload: null }
-            : {
-                ref: null,
-                upload: this.o.vault.open(c.row.sealedUpload!, uploadPlace(c)),
-              };
+          const its = { ref: c.row.remoteRef, upload } as Started;
           return { type: "looked", look: await ask((w) => part.look(w, its)) };
         }
         case "publish":
@@ -537,6 +539,16 @@ export class Sending {
       if (error instanceof Error && error.name === "SealError")
         return { type: "problem", problem: "sign_in", retryAt: null };
       return { type: "not_called" };
+    }
+  }
+
+  /** Where the bytes go; undefined: there is none, or the key is another one now. */
+  private address(k: Key, row: Pick<Row, "sealedUpload">): string | undefined {
+    if (!row.sealedUpload) return undefined;
+    try {
+      return this.o.vault.open(row.sealedUpload, uploadPlace(k));
+    } catch {
+      return undefined;
     }
   }
 
@@ -626,12 +638,12 @@ export class Sending {
       say("stuck");
       its.news.push({ type: "post_stuck" });
     };
-    const unsure = () => {
-      if (!isSending(row)) return stuck();
+    const ask = () => {
       set({ state: "ask", problem: "unsure", approvedAt: null });
       say("asked");
       its.news.push({ type: "post_asked", why: "unsure" });
     };
+    const unsure = () => (isSending(row) ? ask() : stuck());
     const fail = (problem: PostProblem) => {
       if (!isSending(row)) return;
       set({ state: "failed", problem });
@@ -662,6 +674,16 @@ export class Sending {
     const failedOnce = () => {
       set({ tries: row.tries + 1 });
       if (owed && row.tries + 1 >= MAX_TRIES) stuck();
+    };
+    /** No clear answer until the limit: the owner looks. The Studio does, too. */
+    const overdue = () => {
+      if (
+        row.problem === "unsure" ||
+        now <= lateAfter(row.plannedAt.getTime(), c.rules.lateHours)
+      )
+        return;
+      unsure();
+      set({ doing: row.doing ?? "publish" });
     };
     const undone = () => {
       // A look that was not made leaves what it looks for unknown.
@@ -729,10 +751,12 @@ export class Sending {
           wait,
           state,
           stuck,
+          ask,
           unsure,
           fail,
           refused,
           failedOnce,
+          overdue,
           exposed,
           owed,
         });
@@ -753,14 +777,7 @@ export class Sending {
           // Who does not answer now is asked again; after the limit, the owner is.
           wait(MINUTE);
           if (owed) failedOnce();
-          else if (
-            exposed &&
-            row.problem !== "unsure" &&
-            now > lateAfter(row.plannedAt.getTime(), c.rules.lateHours)
-          ) {
-            unsure();
-            set({ doing: row.doing ?? "publish" });
-          }
+          else if (exposed) overdue();
         } else if (known) {
           // It said why not, so nothing was done.
           undone();
@@ -836,12 +853,15 @@ export class Sending {
         if (!c.wanted && !h.exposed) {
           set(NOTHING);
           state("planned");
-        } else
-          wait(
-            now - (row.calledAt?.getTime() ?? 0) < 5 * MINUTE
-              ? 10 * SECOND
-              : MINUTE,
-          );
+          return;
+        }
+        {
+          const long = now - (row.calledAt?.getTime() ?? 0) >= 5 * MINUTE;
+          wait(long ? MINUTE : 10 * SECOND);
+          if (h.owed) {
+            if (long) h.failedOnce();
+          } else if (h.exposed) h.overdue();
+        }
         return;
       case "ready":
       case "scheduled": {
@@ -879,11 +899,17 @@ export class Sending {
           else
             set({
               remoteTexts: enough ? null : (row.remoteTexts?.[0] ?? null),
+              // The old or the new one: before a change it is looked at.
+              remoteAt: null,
             });
         } else if (doing === "take_back") {
           wait(MINUTE);
           if (look.state === "scheduled") h.stuck();
-        } else if (look.state === "scheduled" && row.plannedAt.getTime() <= now)
+        } else if (
+          look.state === "scheduled" &&
+          c.wanted &&
+          row.plannedAt.getTime() <= now
+        )
           wait(20 * SECOND);
         return;
       }
@@ -891,13 +917,24 @@ export class Sending {
         h.refused(look.problem);
         return;
       case "gone":
-        if (doing === "take_back" || (!c.wanted && !again)) {
+        if (
+          doing === "take_back" ||
+          // Before its hour nobody can have seen it.
+          (!again &&
+            (!c.wanted || !isSending(row)) &&
+            !(
+              row.remote === "scheduled" &&
+              (row.remoteAt?.getTime() ?? 0) <= now
+            ))
+        ) {
           this.takenBack(row, set, say, state);
           return;
         }
         if (!isSending(row)) {
-          // The owner stopped it, or is asked already: it is not there.
-          this.takenBack(row, set, say, state);
+          // Stopped, but it may have been online: another copy only on their word.
+          set({ ...NOTHING, retryAt: null, tries: 0 });
+          if (row.postedAt || row.problem === "unsure") return;
+          h.ask();
           return;
         }
         if (h.exposed) {
@@ -1055,7 +1092,7 @@ export class Sending {
     if (this.o.platforms.receive) return undefined;
     const now = new Date(this.now());
     const id = randomUUID();
-    const found = await this.o.db.transaction(async (tx) => {
+    const next = async (tx: Tx) => {
       const [row] = await tx
         .select()
         .from(post)
@@ -1070,6 +1107,25 @@ export class Sending {
         .for("update", { skipLocked: true });
       if (!row) return undefined;
       const k = row as Row & Key;
+      const which = and(
+        eq(post.videoId, k.videoId),
+        eq(post.platform, k.platform),
+      );
+      const to = this.address(k, row);
+      if (!to) {
+        // The key is another one: a new address, and no other upload waits for it.
+        await tx
+          .update(post)
+          .set({
+            sealedUpload: null,
+            uploadKey: null,
+            uploadUntil: null,
+            retryAt: null,
+            ...(row.remoteRef && { coverAssetId: null }),
+          })
+          .where(which);
+        return "again" as const;
+      }
       const out = await outgoing(tx, k.videoId, k.platform, true);
       const file = row.remoteRef
         ? out.cover
@@ -1080,14 +1136,12 @@ export class Sending {
           uploadKey: id,
           uploadUntil: new Date(now.getTime() + UPLOAD_LEASE_MS),
         })
-        .where(and(eq(post.videoId, k.videoId), eq(post.platform, k.platform)));
-      return (
-        file && {
-          file,
-          to: this.o.vault.open(row.sealedUpload!, uploadPlace(k)),
-        }
-      );
-    });
+        .where(which);
+      return file && { file, to };
+    };
+    let found: Awaited<ReturnType<typeof next>>;
+    do found = await this.o.db.transaction(next);
+    while (found === "again");
     if (!found) return undefined;
     const { file, to } = found;
     return {
@@ -1170,10 +1224,13 @@ interface Hands {
   wait: (ms: number) => void;
   state: (to: Row["state"]) => void;
   stuck: () => void;
+  /** Whether it is online, whatever its state is. */
+  ask: () => void;
   unsure: () => void;
   fail: (problem: PostProblem) => void;
   refused: (problem: PlatformProblem) => void;
   failedOnce: () => void;
+  overdue: () => void;
   exposed: boolean;
   owed: boolean;
 }

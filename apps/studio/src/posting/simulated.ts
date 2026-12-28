@@ -51,6 +51,8 @@ export type Fault =
   | "unknown";
 
 interface Held {
+  /** The account it is in. No other one finds, changes or deletes it. */
+  owner: string;
   ref: string;
   upload: string | null;
   item: PostItem;
@@ -94,7 +96,7 @@ export class SimulatedPlatform implements PlatformPart {
       this.can.cover === "upload"
         ? (who, ref) =>
             this.answer("cover", who, () => {
-              const h = this.byRef(ref);
+              const h = this.byRef(who, ref);
               const upload = `${SITE}/${this.platform}/cover/${ref}`;
               h.cover = { upload, there: false };
               return upload;
@@ -106,7 +108,7 @@ export class SimulatedPlatform implements PlatformPart {
           change: (who, ref, to) =>
             this.answer("change", who, () => {
               this.check(to.texts);
-              const h = this.byRef(ref);
+              const h = this.byRef(who, ref);
               if (this.onlineSince(h) !== null) throw this.error("refused");
               if (to.publishAt.getTime() <= this.now())
                 throw this.error("refused");
@@ -114,7 +116,9 @@ export class SimulatedPlatform implements PlatformPart {
             }),
           takeBack: (who, ref) =>
             this.answer("takeBack", who, () => {
-              const at = this.held.findIndex((h) => h.ref === ref);
+              const at = this.held.findIndex(
+                (h) => h.owner === who.externalId && h.ref === ref,
+              );
               if (at < 0) return;
               if (this.onlineSince(this.held[at]!) !== null)
                 throw this.error("refused");
@@ -154,10 +158,17 @@ export class SimulatedPlatform implements PlatformPart {
     return this.held.filter((h) => h.cover?.there).length;
   }
   /** What the public sees, in order: the texts of each post, and since when. */
-  get posts(): { texts: PostItem["texts"]; since: number; ref: string }[] {
+  get posts(): (Pick<PostItem, "texts" | "aiLabel"> & {
+    since: number;
+    ref: string;
+    owner: string;
+  })[] {
     return this.held.flatMap((h) => {
       const since = this.onlineSince(h);
-      return since === null ? [] : [{ texts: h.item.texts, since, ref: h.ref }];
+      const { ref, owner, item } = h;
+      return since === null
+        ? []
+        : [{ texts: item.texts, aiLabel: item.aiLabel, since, ref, owner }];
     });
   }
   /** Somebody deleted it there. */
@@ -192,7 +203,7 @@ export class SimulatedPlatform implements PlatformPart {
     const bad = this.takeFault("start", "bad_film");
     return this.answer("start", who, () => {
       this.check(item.texts);
-      this.withinLimit();
+      this.withinLimit(who);
       const n = this.items.push(item);
       const upload =
         this.can.film === "upload"
@@ -200,6 +211,7 @@ export class SimulatedPlatform implements PlatformPart {
           : null;
       const ref = `${CODE}-post-${n}`;
       this.held.push({
+        owner: who.externalId,
         ref,
         upload,
         item,
@@ -216,8 +228,10 @@ export class SimulatedPlatform implements PlatformPart {
     const blind = this.takeFault("look", "unknown");
     return this.answer("look", who, (): PostLook => {
       if (blind) return { state: "unknown" };
-      const h = this.held.find((x) =>
-        post.ref === null ? x.upload === post.upload : x.ref === post.ref,
+      const h = this.held.find(
+        (x) =>
+          x.owner === who.externalId &&
+          (post.ref === null ? x.upload === post.upload : x.ref === post.ref),
       );
       if (!h) return { state: "gone" };
       const { ref } = h;
@@ -232,11 +246,11 @@ export class SimulatedPlatform implements PlatformPart {
 
   publish(who: Who, ref: string): Promise<void> {
     return this.answer("publish", who, () => {
-      const h = this.byRef(ref);
+      const h = this.byRef(who, ref);
       if (this.onlineSince(h) !== null) return;
       if (h.bad || h.readyAt === null || h.readyAt > this.now())
         throw this.error("refused");
-      this.withinLimit();
+      this.withinLimit(who);
       h.publishedAt = this.now();
     });
   }
@@ -247,7 +261,10 @@ export class SimulatedPlatform implements PlatformPart {
       who,
       () =>
         this.held.find(
-          (h) => this.onlineSince(h) !== null && this.linkOf(h.ref) === link,
+          (h) =>
+            h.owner === who.externalId &&
+            this.onlineSince(h) !== null &&
+            this.linkOf(h.ref) === link,
         )?.ref ?? null,
     );
   }
@@ -255,7 +272,7 @@ export class SimulatedPlatform implements PlatformPart {
   /** Invented, and always the same for a post of the same age. */
   numbers(who: Who, ref: string): Promise<PostNumbers> {
     return this.answer("numbers", who, () => {
-      const since = this.onlineSince(this.byRef(ref));
+      const since = this.onlineSince(this.byRef(who, ref));
       if (since === null) throw this.error("refused");
       const age = this.now() - since;
       const views = Math.floor((1000 * age) / (age + DAY));
@@ -317,8 +334,10 @@ export class SimulatedPlatform implements PlatformPart {
     );
   }
 
-  private byRef(ref: string): Held {
-    const h = this.held.find((x) => x.ref === ref);
+  private byRef(who: Who, ref: string): Held {
+    const h = this.held.find(
+      (x) => x.owner === who.externalId && x.ref === ref,
+    );
     if (!h) throw this.error("refused");
     return h;
   }
@@ -334,8 +353,9 @@ export class SimulatedPlatform implements PlatformPart {
     return at <= this.now() ? at : null;
   }
 
-  private withinLimit(): void {
+  private withinLimit(who: Who): void {
     const today = this.held
+      .filter((h) => h.owner === who.externalId)
       .map((h) => this.onlineSince(h))
       .filter((at) => at !== null && at > this.now() - DAY) as number[];
     if (today.length >= this.can.postsPerDay)
