@@ -165,6 +165,16 @@ export function plannerWorld() {
         clock.mockRestore();
       }
     },
+    /** An hour as the owner sees it now, for an answer about it. */
+    async seen(channelId: string, hour: string) {
+      const its = (await world.lines()).filter(
+        (d) =>
+          d.channelId === channelId &&
+          d.hour?.getTime() === Date.parse(hour) &&
+          d.kind !== "topic_asked",
+      );
+      return { hour, decision: its.at(-1)?.id ?? null };
+    },
     starts: () =>
       world.db().select().from(autopilotStart).orderBy(autopilotStart.id),
     lines: () =>

@@ -42,6 +42,7 @@ export async function previewWeek(
   }));
   const hours = slots.map((slot) => ({
     hour: iso(slot.hour),
+    decision: facts.decisions.get(slot.hour) ?? null,
     makeAt: iso(slot.makeAt),
     tellAt:
       facts.settings.before === "stop" && !slot.yes ? iso(slot.notice) : null,
@@ -149,7 +150,7 @@ function ideasOf(slots: Slot[]): WeekPreview["ideas"] {
 /** The hours of the week that are not free: a post, a video being made, or left empty. */
 async function takenHours(
   db: Db,
-  { id, hours, taken }: ChannelFacts,
+  { id, hours, taken, decisions }: ChannelFacts,
   now: number,
 ): Promise<WeekPreview["taken"]> {
   const at = hours.filter((h) => h > now && taken.has(h));
@@ -178,6 +179,7 @@ async function takenHours(
     const its = found.find((f) => Number(f.hour) === h);
     return {
       hour: iso(h),
+      decision: decisions.get(h) ?? null,
       title: its?.title ?? null,
       videoId: its?.videoId ?? null,
       left: !its && last[i] === "left",

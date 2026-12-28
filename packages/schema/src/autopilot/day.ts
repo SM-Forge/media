@@ -4,6 +4,13 @@ import { AGENT_IDS, FreeText, Id, StepKind } from "../common.js";
 // The Autopilot's daily view (#404): what waits, what comes, and what stopped it.
 
 const Hour = z.iso.datetime();
+/**
+ * The latest decision about an hour, by its number in the log; null: there is
+ * none. Every view of an hour has it, and every answer brings it back: once
+ * another one was made, the answer is refused (409).
+ */
+export const HourDecision = z.number().int().positive().nullable();
+export type HourDecision = z.infer<typeof HourDecision>;
 
 /** A guardrail that stops the Autopilot, or a part of it. */
 export const AUTOPILOT_NOTES = [
@@ -44,6 +51,7 @@ export const AutopilotNote = z.strictObject({
   videoId: Id.nullable(),
   /** The posting hour it is about. */
   hour: Hour.nullable(),
+  decision: HourDecision,
   /** Of the AIs' limits: when the window that is used up begins anew. */
   until: Hour.optional(),
   bad: z.boolean(),
@@ -52,8 +60,6 @@ export const AutopilotNote = z.strictObject({
   text: z.string(),
   /** The topics it did not take (`no_topic`, `sensitive`). */
   topics: z.array(OfferedTopic),
-  /** What it takes in place of a topic it left out (`sensitive`): making that one replaces this. */
-  instead: z.string().optional(),
   /** What went wrong, one by one (`paused`). */
   failures: z.array(z.strictObject({ text: z.string(), why: z.string() })),
 });
@@ -63,6 +69,7 @@ export type AutopilotNote = z.infer<typeof AutopilotNote>;
 export const AutopilotAsk = z.strictObject({
   channelId: Id,
   hour: Hour,
+  decision: HourDecision,
   /** Without an answer until then the hour stays empty. */
   until: Hour,
   /** The best first, three at most. A sensitive one first: the question is about it. */
@@ -153,24 +160,24 @@ export const NoteSeen = z.strictObject({
   until: Hour.optional(),
 });
 export type NoteSeen = z.infer<typeof NoteSeen>;
-/** The topic the owner saw at that hour, null for none: refused when it is another since. */
-const Instead = FreeText.nullable().optional();
-/** `PUT /api/channels/:id/autopilot/hour`: left empty by the owner, or filled again. */
-export const HourLeft = z.strictObject({
-  hour: Hour,
-  empty: z.boolean(),
-  instead: Instead,
+/** The hour an answer is about, as the owner saw it. */
+export const HourSeen = z.strictObject({ hour: Hour, decision: HourDecision });
+export type HourSeen = z.infer<typeof HourSeen>;
+/** The answer to each: the decision it became. */
+export const HourDecided = z.strictObject({
+  decision: HourDecision.unwrap(),
 });
+export type HourDecided = z.infer<typeof HourDecided>;
+/** `PUT /api/channels/:id/autopilot/hour`: left empty by the owner, or filled again. */
+export const HourLeft = HourSeen.extend({ empty: z.boolean() });
 export type HourLeft = z.infer<typeof HourLeft>;
 /** `POST /api/channels/:id/autopilot/topic`: the owner's own topic for an hour. */
-export const TopicGiven = z.strictObject({
-  hour: Hour,
+export const TopicGiven = HourSeen.extend({
   title: FreeText.trim().min(3).max(200),
-  instead: Instead,
 });
 export type TopicGiven = z.infer<typeof TopicGiven>;
 /** `POST /api/channels/:id/autopilot/refuse`: never this topic. */
-export const TopicRefused = z.strictObject({
+export const TopicRefused = HourSeen.extend({
   title: FreeText.min(1).max(300),
   topicId: Id.nullable(),
 });

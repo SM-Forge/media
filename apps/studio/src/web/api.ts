@@ -9,6 +9,7 @@ import {
   type AutopilotForAllChange,
   DecisionPage,
   type DecisionQuery,
+  HourDecided,
   type HourLeft,
   type TopicGiven,
   type TopicPick,
@@ -294,7 +295,7 @@ export interface StudioApi {
   /** The owner's answers about the topic of an hour. */
   pickTopic(channelId: string, pick: TopicPick): Promise<void>;
   giveTopic(channelId: string, topic: TopicGiven): Promise<void>;
-  leaveHour(channelId: string, hour: HourLeft): Promise<void>;
+  leaveHour(channelId: string, hour: HourLeft): Promise<HourDecided>;
   refuseTopic(channelId: string, topic: TopicRefused): Promise<void>;
   /** The finished videos of the Autopilot that wait for the owner (FR-AP-5). */
   waitingForYes(): Promise<WaitingForYes>;
@@ -802,7 +803,7 @@ export function createApi(
     giveTopic: (id, topic) =>
       done(`${channelPath(id)}/autopilot/topic`, send("POST", topic)),
     leaveHour: (id, hour) =>
-      done(`${channelPath(id)}/autopilot/hour`, send("PUT", hour)),
+      json(`${channelPath(id)}/autopilot/hour`, HourDecided, send("PUT", hour)),
     refuseTopic: (id, topic) =>
       done(`${channelPath(id)}/autopilot/refuse`, send("POST", topic)),
     waitingForYes: () => json("/api/autopilot/waiting", WaitingForYes),

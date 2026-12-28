@@ -1,4 +1,4 @@
-import type { Platform, PostingSettings } from "@media/schema";
+import type { DecisionKind, Platform, PostingSettings } from "@media/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   autopilotChannel,
@@ -10,6 +10,27 @@ import type { Db } from "../db/client.js";
 import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
 import { settleHours } from "./settle.js";
+
+/**
+ * Which rows of the log decide about their hour: all but the promise, which the
+ * Studio writes beside a question. A new kind counts by itself.
+ */
+export const decides = (kind: DecisionKind) => kind !== "topic_asked";
+
+/** The number of the latest decision about an hour (`HourDecision`). */
+export async function lastDecision(tx: Tx, channelId: string, hour: Date) {
+  const rows = await tx
+    .select({ id: autopilotDecision.id, kind: autopilotDecision.kind })
+    .from(autopilotDecision)
+    .where(
+      and(
+        eq(autopilotDecision.channelId, channelId),
+        eq(autopilotDecision.hour, hour),
+      ),
+    )
+    .orderBy(desc(autopilotDecision.id));
+  return rows.find((d) => decides(d.kind))?.id ?? null;
+}
 
 /** What was decided last about an hour. */
 export async function lastWord(tx: Db | Tx, channelId: string, hour: Date) {

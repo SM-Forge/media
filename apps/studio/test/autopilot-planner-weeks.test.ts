@@ -221,7 +221,7 @@ for (const seed of seeds)
             // Refused only when the hour stays empty all the same.
             await pass()
               .pick(its.id, {
-                hour: open.hour,
+                ...{ hour: open.hour, decision: open.decision },
                 topicId: null,
                 title: open.options[rnd(open.options.length)]!.title,
               })

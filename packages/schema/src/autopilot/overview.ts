@@ -46,6 +46,11 @@ export const AutopilotOverview = z.strictObject({
     byHand: z.number().int().min(0),
   }),
   channels: z.array(ChannelAutopilot),
+  /**
+   * Of a change of settings: the decision it wrote down, for its Undo; null: it
+   * changed nothing. The rest is read after it, and can be newer.
+   */
+  decision: z.number().int().positive().nullable().optional(),
 });
 export type AutopilotOverview = z.infer<typeof AutopilotOverview>;
 

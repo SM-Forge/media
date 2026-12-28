@@ -34,6 +34,11 @@ the settings. The week is planned for that draft by the planner itself
 settings together, so what is stored is what the week showed. Switching on is a
 button on that week and saves the draft too.
 
+**Undo takes back one decision.** The answer to a change of the mode, the settings
+or the limits has the number of the line it wrote in the log (`decision`), from the same
+transaction. Undo sends it (`undoes`), and is refused once a newer line changed the
+same. Comparing values would miss a setting that was changed and changed back.
+
 ## Consequences
 
 - The column `settings.global_auto` stays one more release, always `false`, so

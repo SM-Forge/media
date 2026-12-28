@@ -5,15 +5,18 @@ import {
   seenAs,
   settingsThatDiffer,
   type AutopilotChange,
+  type AutopilotForAll,
   type AutopilotForAllChange,
   type AutopilotOverview,
   type AutopilotState,
+  type DecisionKind,
 } from "@media/schema";
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   autopilot,
   autopilotChannel,
+  autopilotDecision,
   autopilotStart,
   channel,
   channelPosting,
@@ -248,9 +251,9 @@ export class AutopilotService {
 
   async change(
     channelId: string,
-    { from, ...change }: AutopilotChange,
+    { from, undoes, ...change }: AutopilotChange,
   ): Promise<AutopilotOverview> {
-    await this.db.transaction(async (tx) => {
+    const decision = await this.db.transaction(async (tx) => {
       await editable(tx, channelId);
       await holdWaiting(tx, channelId);
       await settleHours(tx, channelId);
@@ -259,9 +262,9 @@ export class AutopilotService {
         from &&
         !seenAs(from, { ...before, settings: autopilotSettings(before) })
       )
-        throw new ConflictError(
-          "The Autopilot of this channel was changed since. Nothing was saved.",
-        );
+        throw new ConflictError(CHANNEL_CHANGED);
+      if (undoes && (await newer(tx, undoes, channelId, OF_CHANNEL)).length)
+        throw new ConflictError(CHANNEL_CHANGED);
       const after = changeAutopilot(before, change);
       await tx
         .update(autopilotChannel)
@@ -275,17 +278,18 @@ export class AutopilotService {
         .where(eq(autopilotChannel.channelId, channelId));
       // Switched on again, the owner starts it anew after failures too.
       if (after.on && !before.on) await countAnew(tx, channelId);
-      await logChange(tx, channelId, before, after);
+      return logChange(tx, channelId, before, after);
     });
     await this.sending?.settle({ channelId, autopilotOnly: true });
-    return this.overview();
+    return { ...(await this.overview()), decision };
   }
 
   async changeForAll({
     from,
+    undoes,
     ...change
   }: AutopilotForAllChange): Promise<AutopilotOverview> {
-    await this.db.transaction(async (tx) => {
+    const decision = await this.db.transaction(async (tx) => {
       // Global limits currently affect starts only. Keep the same boundary
       // for all settings, acquiring channel locks in a stable order.
       const channels = await tx
@@ -298,24 +302,63 @@ export class AutopilotService {
       const before = await lockAutopilotForAll(tx);
       const keys = Object.keys(change) as (keyof typeof change)[];
       if (from && keys.some((k) => from[k] !== before[k]))
-        throw new ConflictError("This limit was changed since.");
+        throw new ConflictError(LIMIT_CHANGED);
+      if (undoes) {
+        // Its own row and those since: each has both limits, and the other one may have changed.
+        const [its, ...since] = (
+          await newer(tx, undoes - 1, null, ["for_all_changed"])
+        ).map((d) => d.details as AutopilotForAll);
+        if (since.some((d) => keys.some((k) => d[k] !== its![k])))
+          throw new ConflictError(LIMIT_CHANGED);
+      }
       const after = { ...before, ...change };
       if (
         after.dailyMax === before.dailyMax &&
         after.weekShare === before.weekShare
       )
-        return;
+        return null;
       await tx.update(autopilot).set(after);
-      await logDecision(tx, {
+      return logDecision(tx, {
         kind: "for_all_changed",
         channelId: null,
         details: after,
       });
     });
     await this.sending?.settle({ autopilotOnly: true });
-    return this.overview();
+    return { ...(await this.overview()), decision };
   }
 }
+
+const CHANNEL_CHANGED =
+  "The Autopilot of this channel was changed since. Nothing was saved.";
+const LIMIT_CHANGED = "This limit was changed since.";
+/** What `logChange` writes: each is a decision an Undo from before it must not touch. */
+const OF_CHANNEL: DecisionKind[] = [
+  "mode_changed",
+  "settings_changed",
+  "switched_on",
+  "switched_off",
+];
+/** The decisions of these kinds after that one. Equal values would not tell that something was decided between. */
+const newer = (
+  tx: Tx,
+  than: number,
+  channelId: string | null,
+  kinds: DecisionKind[],
+) =>
+  tx
+    .select()
+    .from(autopilotDecision)
+    .where(
+      and(
+        gt(autopilotDecision.id, than),
+        channelId
+          ? eq(autopilotDecision.channelId, channelId)
+          : isNull(autopilotDecision.channelId),
+        inArray(autopilotDecision.kind, kinds),
+      ),
+    )
+    .orderBy(autopilotDecision.id);
 
 /** "Go on" ends what the owner saw stopped, and nothing that was stopped after that. */
 function stillShown(shown: string | null | undefined, at: Date | null) {
@@ -337,13 +380,14 @@ const logStop = (tx: Tx, stopped: boolean, channelId: string | null) =>
     details: {},
   });
 
-/** One line for each thing the owner did; none for a change that changes nothing. */
+/** One line for each thing the owner did; none for a change that changes nothing. The number of the last. */
 async function logChange(
   tx: Tx,
   channelId: string,
   before: AutopilotState,
   after: AutopilotState,
-): Promise<void> {
+): Promise<number | null> {
+  let last: number | null = null;
   // What a new mode presets is said by the mode, not setting by setting.
   const from =
     after.mode === before.mode
@@ -354,23 +398,28 @@ async function logChange(
     autopilotSettings(after),
   );
   if (after.mode !== before.mode)
-    await logDecision(tx, {
+    last = await logDecision(tx, {
       kind: "mode_changed",
       channelId,
       details: { from: before.mode, to: after.mode },
     });
   if (keys.length > 0)
-    await logDecision(tx, {
+    last = await logDecision(tx, {
       kind: "settings_changed",
       channelId,
       details: { keys },
     });
   if (after.on && !before.on)
-    await logDecision(tx, {
+    last = await logDecision(tx, {
       kind: "switched_on",
       channelId,
       details: { mode: after.mode },
     });
   if (before.on && !after.on)
-    await logDecision(tx, { kind: "switched_off", channelId, details: {} });
+    last = await logDecision(tx, {
+      kind: "switched_off",
+      channelId,
+      details: {},
+    });
+  return last;
 }

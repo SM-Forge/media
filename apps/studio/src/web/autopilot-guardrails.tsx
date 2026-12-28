@@ -115,14 +115,16 @@ export function AutopilotGuardrailsPage() {
     change.mutate(
       { ...part, from },
       {
-        onSuccess: (now) =>
+        onSuccess: ({ decision }) =>
           toast({
             text,
             detail: "It counts from now on, for all channels",
-            action: {
-              label: "Undo",
-              run: () => change.mutate({ ...back, from: now.forAll }),
-            },
+            ...(decision && {
+              action: {
+                label: "Undo",
+                run: () => change.mutate({ ...back, undoes: decision }),
+              },
+            }),
           }),
       },
     );

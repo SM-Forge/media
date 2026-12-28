@@ -30,6 +30,7 @@ import {
   type ChannelFacts,
   type Capacity,
 } from "./plan.js";
+import { decides } from "./owner-hours.js";
 import { stateOf, autopilotForAll } from "./settings.js";
 import { ownerZone } from "./start.js";
 import { topicFacts } from "./topics.js";
@@ -181,6 +182,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
     );
   const decisions = await db
     .select({
+      id: autopilotDecision.id,
       channelId: autopilotDecision.channelId,
       hour: autopilotDecision.hour,
       kind: autopilotDecision.kind,
@@ -192,14 +194,6 @@ export async function readChannels(db: Db | Tx, which: Which) {
       and(
         inArray(autopilotDecision.channelId, ids),
         gte(autopilotDecision.hour, new Date(now)),
-        inArray(autopilotDecision.kind, [
-          "hour_filled",
-          "hour_empty",
-          "hour_opened",
-          "topic_chosen",
-          "topic_asked",
-          "hour_missed",
-        ]),
       ),
     )
     .orderBy(autopilotDecision.id);
@@ -227,7 +221,9 @@ export async function readChannels(db: Db | Tx, which: Which) {
     const chosen: ChannelFacts["chosen"] = new Map();
     const promised: ChannelFacts["promised"] = [];
     const decided = new Set<number>();
+    const latest: ChannelFacts["decisions"] = new Map();
     for (const d of of(decisions, id)) {
+      if (decides(d.kind)) latest.set(+d.hour!, d.id);
       if (d.kind === "topic_chosen" || d.kind === "topic_asked") {
         const { title, seeFirst } = d.details as {
           title: string;
@@ -238,7 +234,8 @@ export async function readChannels(db: Db | Tx, which: Which) {
         if (d.kind === "topic_asked" || seeFirst)
           promised.push({ hour: +d.hour!, ...its });
       } else if (d.kind === "hour_opened") decided.delete(+d.hour!);
-      else decided.add(+d.hour!);
+      else if (["hour_filled", "hour_empty", "hour_missed"].includes(d.kind))
+        decided.add(+d.hour!);
     }
     const taken = new Set([
       ...decided,
@@ -261,6 +258,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
       whole: which.whole || id === wanted,
       hours: [],
       taken,
+      decisions: latest,
       chosen,
       promised,
       order: c.agentOrder,

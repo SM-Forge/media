@@ -1274,7 +1274,8 @@ export function SaveBar() {
 
 interface Turn {
   on: boolean;
-  from?: AutopilotSeen | undefined;
+  /** The decision to switch it off that this takes back. */
+  undoes?: number;
 }
 export function AutopilotSettingsPage() {
   const api = useApi();
@@ -1284,21 +1285,22 @@ export function AutopilotSettingsPage() {
   const { settings: s } = draft;
   const { id, name } = channel;
   const turn = useMutation({
-    // Off counts whatever is stored. On again: only what it was when it went off.
-    mutationFn: ({ on, from }: Turn) =>
-      api.changeAutopilot(id, { on, ...(from && { from }) }),
+    // Off counts whatever is stored. On again: only if nothing was decided since.
+    mutationFn: (change: Turn) => api.changeAutopilot(id, change),
     onSuccess: (now, { on }) => {
       saved(now);
       switched(on);
-      const its = now.channels.find((c) => c.channelId === id);
+      const { decision } = now;
       toast({
         text: `Autopilot is ${on ? "on" : "off"} for ${name}`,
         ...(!on && {
           detail: "Finished videos are kept, but don’t go out by themselves",
-          action: {
-            label: "Undo",
-            run: () => turn.mutate({ on: true, from: its && seen(its) }),
-          },
+          ...(decision && {
+            action: {
+              label: "Undo",
+              run: () => turn.mutate({ on: true, undoes: decision }),
+            },
+          }),
         }),
       });
     },

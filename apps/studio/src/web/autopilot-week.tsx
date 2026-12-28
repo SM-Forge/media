@@ -1,6 +1,7 @@
 import {
   type AutopilotSettings,
   type HourEmpty,
+  type HourSeen,
   type TopicLeftOut,
   type WeekHour,
   type WeekPreview,
@@ -216,7 +217,7 @@ function Plan({ week }: { week: WeekPreview }) {
   } = useDraft();
   const [ideas, setIdeas] = useState(false);
   const [other, setOther] = useState<WeekHour>();
-  const [give, setGive] = useState<{ hour: string; instead: string | null }>();
+  const [give, setGive] = useState<HourSeen>();
   const now = useNow(30_000);
   const { answer, pending } = useAnswer();
   /** The owner's answers are about the plan that holds, not about a draft. */
@@ -272,7 +273,7 @@ function Plan({ week }: { week: WeekPreview }) {
                           className="btn sm"
                           aria-label={`Fill it after all: ${clock.moment(at)}`}
                           disabled={pending}
-                          onClick={() => answer(openAgain(channel.id, at))}
+                          onClick={() => answer(openAgain(channel.id, t))}
                         >
                           Fill it after all
                         </button>
@@ -310,7 +311,7 @@ function Plan({ week }: { week: WeekPreview }) {
                           type="button"
                           className="btn sm"
                           aria-label={`Give it a topic: ${clock.moment(at)}`}
-                          onClick={() => setGive({ hour: at, instead: null })}
+                          onClick={() => setGive(h)}
                         >
                           Give it a topic
                         </button>
@@ -360,7 +361,7 @@ function Plan({ week }: { week: WeekPreview }) {
                             aria-label={`Leave it empty: ${clock.moment(at)}`}
                             disabled={pending}
                             onClick={() =>
-                              answer(leaveEmpty(channel.id, at, now, h.topic))
+                              answer(leaveEmpty(channel.id, h, now))
                             }
                           >
                             Leave it empty
@@ -392,12 +393,11 @@ function Plan({ week }: { week: WeekPreview }) {
                 unsure ?? (sensitive ? "It is a sensitive topic." : null),
             }))}
           none="Nothing else is good enough now. Give it a topic of your own."
-          {...(!other.ask && other.topic && { instead: other.topic })}
           channelId={channel.id}
-          hour={other.hour}
+          at={other}
           note={`For ${clock.moment(other.hour)}. ${Date.parse(other.makeAt) <= now ? "It is made at once." : `It is made from ${clock.moment(other.makeAt)} on.`}`}
           onOwn={() => {
-            setGive({ hour: other.hour, instead: other.topic });
+            setGive(other);
             setOther(undefined);
           }}
           onClose={() => setOther(undefined)}
@@ -406,7 +406,7 @@ function Plan({ week }: { week: WeekPreview }) {
       {give && (
         <GiveSheet
           channelId={channel.id}
-          {...give}
+          at={give}
           onClose={() => setGive(undefined)}
         />
       )}

@@ -148,6 +148,7 @@ function Guard({
   const { answer, pending } = useAnswer();
   const [sheet, setSheet] = useState<"found" | "give" | "fails" | null>(null);
   const { kind, key, until, channelId, videoId, hour, topics } = its;
+  const at = { hour: hour!, decision: its.decision };
   const close = () => setSheet(null);
   const seen = (said: string, detail?: string) =>
     answer({
@@ -226,7 +227,7 @@ function Guard({
               topics.length === 0,
             )}
             {button("Leave it empty", () =>
-              answer(leaveEmpty(channelId!, hour!, now, null)),
+              answer(leaveEmpty(channelId!, at, now)),
             )}
           </>
         );
@@ -239,10 +240,9 @@ function Guard({
                 answer({
                   ...makeIt(
                     channelId!,
-                    hour!,
+                    at,
                     { ...topics[0]!, seeFirst: true },
                     now,
-                    its.instead,
                   ),
                   detail: "It waits for your yes before it goes out",
                 }),
@@ -327,18 +327,13 @@ function Guard({
           title="What it found"
           topics={topics}
           channelId={channelId!}
-          hour={hour!}
+          at={at}
           note="Making one of these does not change your rules."
           onClose={close}
         />
       )}
       {sheet === "give" && (
-        <GiveSheet
-          channelId={channelId!}
-          hour={hour!}
-          instead={null}
-          onClose={close}
-        />
+        <GiveSheet channelId={channelId!} at={at} onClose={close} />
       )}
       {sheet === "fails" && (
         <Failures its={its} onKeep={keepPaused} onGoOn={goOn} onClose={close} />

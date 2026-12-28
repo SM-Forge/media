@@ -77,6 +77,7 @@ const note = (
   ...{
     key: `${nb}/${Date.parse(soon)}/${kind}`,
     kind,
+    decision: 5,
     channelId: nb,
     videoId: null,
   },
@@ -138,7 +139,7 @@ function stub(): StudioApi {
     },
     pickTopic: say("pickTopic", undefined),
     giveTopic: say("giveTopic", undefined),
-    leaveHour: say("leaveHour", undefined),
+    leaveHour: say("leaveHour", { decision: 12 }),
     refuseTopic: say("refuseTopic", undefined),
     endPause: say("endPause", now),
     stopChannel: say("stopChannel", now),
@@ -235,7 +236,13 @@ test("a quiet day: nothing waits, the channels, the week and the limits", async 
 test("a topic is picked, or the hour left empty and that taken back", async () => {
   day.asks = [
     {
-      ...{ channelId: sw, hour: soon, until: soon, sensitive: false },
+      ...{
+        channelId: sw,
+        hour: soon,
+        decision: 7,
+        until: soon,
+        sensitive: false,
+      },
       options: [topic("Why glass is clear", 82), topic("Own idea", null)],
     },
   ];
@@ -248,17 +255,13 @@ test("a topic is picked, or the hour left empty and that taken back", async () =
   await click(document.querySelectorAll(".picks button")[1]);
   expect(changes().at(-1)).toEqual([
     ...["pickTopic", sw],
-    { hour: soon, title: "Own idea", topicId: null },
+    { hour: soon, decision: 7, title: "Own idea", topicId: null },
   ]);
   await does("None of these");
   await does("Undo");
   expect(changes().slice(-2)).toEqual([
-    [
-      "leaveHour",
-      sw,
-      { hour: soon, empty: true, instead: "Why glass is clear" },
-    ],
-    ["leaveHour", sw, { hour: soon, empty: false }],
+    ["leaveHour", sw, { hour: soon, decision: 7, empty: true }],
+    ["leaveHour", sw, { hour: soon, decision: 12, empty: false }],
   ]);
   await cleanup();
   // The same question stands in the Inbox, and in its count.
@@ -269,7 +272,13 @@ test("a topic is picked, or the hour left empty and that taken back", async () =
 test("the owner's topic is gone: another one is asked for, and nothing is called sensitive", async () => {
   day.asks = [
     {
-      ...{ channelId: nb, hour: soon, until: soon, sensitive: false },
+      ...{
+        channelId: nb,
+        hour: soon,
+        decision: 7,
+        until: soon,
+        sensitive: false,
+      },
       options: [topic("A quiet walk", 80)],
       gone: { title: "Old books", why: "There is a video about exactly this." },
     },
@@ -313,7 +322,13 @@ test("a page that is no Autopilot page asks for the short answer only", async ()
 test("a sensitive topic: yes, no, or another one", async () => {
   day.asks = [
     {
-      ...{ channelId: nb, hour: soon, until: soon, sensitive: true },
+      ...{
+        channelId: nb,
+        hour: soon,
+        decision: 7,
+        until: soon,
+        sensitive: true,
+      },
       options: [
         topic("The rescue of 1939", 87, { sensitive: "People died." }),
         topic("Why old books smell", 83),
@@ -326,7 +341,11 @@ test("a sensitive topic: yes, no, or another one", async () => {
   expect(text()).not.toContain("you see the video before it goes out");
   await does("Leave it out");
   expect(changes()).toEqual([
-    ["refuseTopic", nb, { title: "The rescue of 1939", topicId }],
+    [
+      "refuseTopic",
+      nb,
+      { hour: soon, decision: 7, title: "The rescue of 1939", topicId },
+    ],
   ]);
   await does("What else is there?");
   await does("Make it: Why old books smell");
@@ -397,7 +416,7 @@ describe("each guardrail says what the owner can do", () => {
     [
       () => note("no_topic", { hour: soon }),
       "Leave it empty",
-      () => ["leaveHour", nb, { hour: soon, empty: true, instead: null }],
+      () => ["leaveHour", nb, { hour: soon, decision: 5, empty: true }],
     ],
     [() => note("sensitive", { hour: soon }), "Fine", seen("sensitive")],
     [
@@ -405,7 +424,7 @@ describe("each guardrail says what the owner can do", () => {
       "Make it, and show me first",
       () => [
         ...["pickTopic", nb],
-        { hour: soon, title: "A leak", topicId, seeFirst: true },
+        { hour: soon, decision: 5, title: "A leak", topicId, seeFirst: true },
       ],
     ],
     [() => note("limits"), "Fine, wait", seen("limits")],
@@ -485,7 +504,7 @@ describe("each guardrail says what the owner can do", () => {
     await until(() =>
       expect(changes().at(-1)).toEqual([
         ...["giveTopic", nb],
-        { hour: soon, title: "The dark night sky", instead: null },
+        { hour: soon, decision: 5, title: "The dark night sky" },
       ]),
     );
     await until(() => expect(dialog()).toBeNull());
@@ -495,7 +514,13 @@ describe("each guardrail says what the owner can do", () => {
 test("a refused answer says so, and nothing is lost", async () => {
   day.asks = [
     {
-      ...{ channelId: nb, hour: soon, until: soon, sensitive: false },
+      ...{
+        channelId: nb,
+        hour: soon,
+        decision: 7,
+        until: soon,
+        sensitive: false,
+      },
       options: [topic("Why glass is clear", 82)],
     },
   ];

@@ -147,6 +147,11 @@ export const seenAs = (
   mode === now.mode &&
   settingsThatDiffer(settings, now.settings).length === 0;
 
+/** An Undo names the decision it takes back: it is refused (409) after a newer one. */
+const Undoes = z.number().int().positive();
+const changesSomething = (c: object) =>
+  Object.keys(c).some((k) => k !== "from" && k !== "undoes");
+
 /**
  * `PUT /api/channels/:id/autopilot`. A mode puts everything it presets back to
  * its own values, also when it is the mode already: that is the way back. The
@@ -159,9 +164,10 @@ export const AutopilotChange = z
     mode: AutopilotMode,
     settings: AutopilotSettings.partial(),
     from: AutopilotSeen,
+    undoes: Undoes,
   })
   .partial()
-  .refine((c) => Object.keys(c).some((k) => k !== "from"), {
+  .refine(changesSomething, {
     message: "nothing to change",
   });
 export type AutopilotChange = z.infer<typeof AutopilotChange>;
@@ -225,8 +231,8 @@ export const DEFAULT_AUTOPILOT_FOR_ALL: Readonly<AutopilotForAll> = {
 
 /** `PUT /api/autopilot`. With `from`, refused (409) when what it changes is another since. */
 export const AutopilotForAllChange = AutopilotForAll.partial()
-  .extend({ from: AutopilotForAll.optional() })
-  .refine((c) => Object.keys(c).some((k) => k !== "from"), {
+  .extend({ from: AutopilotForAll.optional(), undoes: Undoes.optional() })
+  .refine(changesSomething, {
     message: "nothing to change",
   });
 export type AutopilotForAllChange = z.infer<typeof AutopilotForAllChange>;

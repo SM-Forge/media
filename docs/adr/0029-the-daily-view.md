@@ -13,7 +13,8 @@ Telegram cannot say different things.
 A matter is a kind and what it is about: an hour of a channel, a video, a week.
 Each has one row in `post_message`, written before the message is sent. That row
 is why nothing is told twice, also after a restart, and it is what a button
-stands for: its data names the row and the topic, not an hour or a title. Once
+stands for: its data names the row, the topic and the latest decision about the hour
+when the message was shown, not an hour or a title. Once
 the matter has changed or is over, the button does nothing and says so, as in
 ADR-M21. A note the owner has seen is a muted row; only one that is there now can
 be marked. An absence of the Studio is news for a day, and its "OK" is that of the
@@ -42,6 +43,11 @@ one. The clock is asked directly before each message, not once for a batch.
 In the quiet hours nothing is sent; what still holds at 07:00 is told then. A
 matter that is over by then is never told. If the Studio dies between sending
 and noting the answer of Telegram, the message can come again, as in ADR-M27.
+
+An hour has one identity: the number of its latest line in the log. The page and the
+buttons bring it back with every answer, Undo brings that of its own answer, and one
+place compares it. The title of the topic was no proof: the owner can choose the very
+topic the Studio had suggested, and an hour can be emptied, opened and emptied again.
 
 One question about a topic at a time for each channel, because the hours after
 it depend on the answer. The last moment is three hours before the hour, the

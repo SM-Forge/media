@@ -3,6 +3,7 @@ import { AgentId, FreeText, Id, Mode, StepKind } from "../common.js";
 import { PostingHours } from "../posting.js";
 import { HourEmpty } from "./decisions/plan.js";
 import { TopicLeftOut } from "./decisions/topics.js";
+import { HourDecision, HourSeen } from "./day.js";
 import { AutopilotChange } from "./settings.js";
 
 export const WeekDraft = z.strictObject({
@@ -10,15 +11,9 @@ export const WeekDraft = z.strictObject({
   posting: PostingHours.optional(),
 });
 export type WeekDraft = z.infer<typeof WeekDraft>;
-export const TopicPick = z.strictObject({
-  hour: z.iso.datetime(),
+export const TopicPick = HourSeen.extend({
   title: FreeText.min(1).max(300),
   topicId: z.uuid().nullable(),
-  /**
-   * The topic the owner saw there and wants another for. Without it only an
-   * hour that asks takes an answer, so a second press changes nothing.
-   */
-  instead: FreeText.optional(),
   /** The owner was told that they see the video before it goes out. */
   seeFirst: z.literal(true).optional(),
 });
@@ -49,6 +44,7 @@ export const WeekYes = z.enum([
 
 export const WeekHour = z.strictObject({
   hour: When,
+  decision: HourDecision,
   /** When making it begins. */
   makeAt: When,
   /** When the owner is told; null: it waits for a yes, or nobody is asked. */
@@ -95,6 +91,7 @@ export const WeekPreview = z.strictObject({
   taken: z.array(
     z.strictObject({
       hour: When,
+      decision: HourDecision,
       title: z.string().nullable(),
       videoId: Id.nullable(),
       /** The owner left it empty, and can open it again. */

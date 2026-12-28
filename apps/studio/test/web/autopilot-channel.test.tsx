@@ -538,6 +538,50 @@ test("the limits for all channels, with a way back", async () => {
   await until(async () => expect((await api.autopilot()).forAll).toEqual(was));
 });
 
+test("Undo takes back what this window did, not what another one saved before the answer came", async () => {
+  // Another window is quicker than the answer to this one.
+  let then = async (): Promise<unknown> => undefined;
+  const slow = async <T,>(answer: Promise<T>) => {
+    const its = await answer;
+    await then();
+    then = async () => undefined;
+    return its;
+  };
+  await api.changeAutopilot(id, { on: true, mode: "ask" });
+  await render(
+    {
+      ...api,
+      changeAutopilot: (...a) => slow(api.changeAutopilot(...a)),
+    },
+    `/autopilot/${id}`,
+  );
+  await until(() => expect(button("Switch it off")).toBeTruthy());
+  then = () => api.changeAutopilot(id, { mode: "full" });
+  await click(button("Switch it off"));
+  await until(() => expect(button("Undo")).toBeTruthy());
+  await click(button("Undo"));
+  await until(() => expect(text()).toContain("The Autopilot did not change"));
+  expect(await stored()).toMatchObject({ on: false, mode: "full" });
+  await cleanup();
+
+  const was = (await api.autopilot()).forAll;
+  await render(
+    {
+      ...api,
+      changeAutopilotForAll: (c) => slow(api.changeAutopilotForAll(c)),
+    },
+    "/autopilot/guardrails",
+  );
+  await until(() => expect(button("Less: share of the week")).toBeTruthy());
+  then = () => api.changeAutopilotForAll({ weekShare: 40 });
+  await click(button("Less: share of the week"));
+  await until(() => expect(button("Undo")).toBeTruthy());
+  await click(button("Undo"));
+  await until(() => expect(text()).toContain("The limit did not change"));
+  expect((await api.autopilot()).forAll.weekShare).toBe(40);
+  await api.changeAutopilotForAll(was);
+});
+
 test("the way back of one limit leaves the other as another window set it", async () => {
   await render(api, "/autopilot/guardrails");
   await until(() => expect(button("More: videos a day")).toBeTruthy());

@@ -40,6 +40,8 @@ export interface ChannelFacts {
   whole: boolean;
   hours: number[];
   taken: Set<number>;
+  /** By hour: the number of its latest decision (`HourDecision`). */
+  decisions: Map<number, number>;
   chosen: Map<number, { title: string; topicId: string | null }>;
   /**
    * "You see it before it goes out" was said of this topic for this hour: when it
