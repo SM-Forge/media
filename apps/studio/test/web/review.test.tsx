@@ -99,6 +99,11 @@ let app: FastifyInstance;
 let api: StudioApi;
 let channelId: string;
 
+// The page loads the player when it first shows one: that reads every scene, for seconds on a
+// busy machine. Loaded here, the wait for the player's time is a wait for the page only.
+beforeAll(async () => {
+  await import("../../src/web/preview.js");
+}, 60_000);
 beforeAll(async () => {
   fresh = await freshDatabase();
   await runMigrations(fresh.database);

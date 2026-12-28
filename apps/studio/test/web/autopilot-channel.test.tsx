@@ -438,6 +438,8 @@ test("a draft never replaces what another window saved since, unless the owner s
   expect(await stored()).toMatchObject({ mode: "ask" });
   await click(button("Save"));
   await until(async () => expect((await stored()).mode).toBe("full"));
+  // Stored is not yet answered: the page is done when its bar is gone.
+  await until(() => expect(document.querySelector(".savebar")).toBeNull());
 
   await click(mode("ask"));
   await api.changeAutopilot(id, { mode: "show" });

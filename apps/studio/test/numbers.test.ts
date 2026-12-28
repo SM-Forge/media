@@ -653,10 +653,15 @@ describe("how long they stay", () => {
       sql`select pg_total_relation_size('post_numbers') + pg_total_relation_size('post_numbers_day') as bytes`,
     );
     const mb = Number(rows[0]!.bytes) / 1024 / 1024;
+    // The quickest of three: what else the machine does can slow one of them, a slow query all.
     const time = async (work: () => Promise<unknown>) => {
-      const from = performance.now();
-      await work();
-      return Math.round(performance.now() - from);
+      const all = [];
+      for (let i = 0; i < 3; i += 1) {
+        const from = performance.now();
+        await work();
+        all.push(performance.now() - from);
+      }
+      return Math.round(Math.min(...all));
     };
     const ms = {
       channel: await time(() => numbersOfChannel(world.db, world.channelId)),

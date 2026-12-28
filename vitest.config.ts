@@ -1,10 +1,16 @@
 import { defineConfig } from "vitest/config";
+import { ByTime } from "./vitest.shards.js";
+
+// One part of the tests (CI, `--shard`) covers only a part of the code: the
+// thresholds are checked where the parts come together (`--merge-reports`).
+const part = process.argv.some((a) => a.startsWith("--shard"));
 
 // One run covers every workspace (TRD §3); each workspace also runs alone
 // with its own vitest.config.ts. Coverage is collected here, at the root, so
 // CI and SonarCloud read a single coverage/ folder.
 export default defineConfig({
   test: {
+    sequence: { sequencer: ByTime },
     projects: [
       "packages/*",
       "apps/*",
@@ -33,22 +39,24 @@ export default defineConfig({
       include: ["apps/*/src/**", "packages/*/src/**"],
       exclude: ["**/main.{ts,tsx}", "**/*.d.ts"],
       reporter: ["text", "json-summary", "lcov"],
-      thresholds: {
-        // TRD TS-1: the Studio's pure domain logic is fully covered, branches included.
-        "apps/studio/src/domain/**": {
-          statements: 100,
-          branches: 100,
-          functions: 100,
-          lines: 100,
-        },
-        // What each step needs: the domain's table, which the pages read too.
-        "packages/schema/src/step-order.ts": {
-          statements: 100,
-          branches: 100,
-          functions: 100,
-          lines: 100,
-        },
-      },
+      thresholds: part
+        ? undefined
+        : {
+            // TRD TS-1: the Studio's pure domain logic is fully covered, branches included.
+            "apps/studio/src/domain/**": {
+              statements: 100,
+              branches: 100,
+              functions: 100,
+              lines: 100,
+            },
+            // What each step needs: the domain's table, which the pages read too.
+            "packages/schema/src/step-order.ts": {
+              statements: 100,
+              branches: 100,
+              functions: 100,
+              lines: 100,
+            },
+          },
     },
   },
 });
