@@ -161,3 +161,15 @@ export class AiLimitService {
     };
   }
 }
+
+/** For who only looks: it asks no worker for a reading. The queue may not be there yet. */
+export async function storedBudget(db: Db, now: number): Promise<Budget> {
+  const budget = await new AiLimitService(db, false).budget(now);
+  const { rows } = await db.execute<{ there: boolean }>(
+    sql`select to_regclass('pgboss.job') is not null as there`,
+  );
+  return {
+    ...budget,
+    pausedUntil: rows[0]!.there ? await agentsLimitedUntil(db) : null,
+  };
+}

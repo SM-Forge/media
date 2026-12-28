@@ -76,7 +76,7 @@ export const on = (platforms: readonly Platform[]) =>
   platforms.map((p) => PLATFORM_LABELS[p]).join(", ");
 
 /** A button where Telegram takes the address, else a line: it refuses `localhost`. */
-function withLinks(
+export function withLinks(
   text: string,
   answers: Button[],
   links: { text: string; url: string }[],

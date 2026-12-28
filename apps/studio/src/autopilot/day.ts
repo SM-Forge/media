@@ -56,6 +56,14 @@ import {
 const SOON = 2 * DAY;
 /** What happened to a film is news for this long, once nobody has to answer. */
 const NEWS = 2 * DAY;
+const HOUR = 3_600_000;
+const EVER = Infinity;
+/** The same matter over again so soon is the same: a reading of the AIs can come and go. */
+export const AGAIN: Record<AutopilotNoteKind, number> = {
+  ...{ paused: EVER, film: EVER, sources: EVER, no_topic: EVER },
+  ...{ sensitive: EVER, asleep: EVER },
+  ...{ limits: 5 * HOUR, week_share: 3 * DAY, account: DAY },
+};
 /** For what is about all channels. */
 export const NOBODY = "00000000-0000-0000-0000-000000000000";
 
@@ -160,7 +168,7 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
         next.topic!.points !== null &&
         (t.points ?? 0) > next.topic!.points,
     );
-  if (out && next.hour - now < SOON)
+  if (out && next && next.hour - now < SOON)
     notes.push(
       note("sensitive", `${id}/${out.topicId ?? out.title.slice(0, 80)}`, {
         ...{ channelId: id, hour: iso(next.hour) },
@@ -596,17 +604,22 @@ export async function autopilotDay(
 ): Promise<AutopilotDay> {
   const { day } = await autopilotNow(db, at);
   const seen = await db
-    .select({ about: postMessage.about })
+    .select({
+      about: postMessage.about,
+      at: postMessage.createdAt,
+      doneAt: postMessage.doneAt,
+    })
     .from(postMessage)
-    .where(
-      and(
-        eq(postMessage.kind, "ap_note"),
-        eq(postMessage.muted, true),
-        isNull(postMessage.doneAt),
-      ),
-    );
+    .where(and(eq(postMessage.kind, "ap_note"), eq(postMessage.muted, true)));
   return {
     ...day,
-    notes: day.notes.filter((n) => !seen.some((s) => s.about === n.key)),
+    notes: day.notes.filter(
+      (n) =>
+        !seen.some(
+          (s) =>
+            s.about === n.key &&
+            (!s.doneAt || at.now - s.at.getTime() < AGAIN[n.kind]),
+        ),
+    ),
   };
 }

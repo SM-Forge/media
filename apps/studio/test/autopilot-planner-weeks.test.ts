@@ -319,7 +319,8 @@ for (const seed of seeds)
           // The owner's own is written at once, for an hour ahead.
           if (why === "owner") continue;
           tally.empty++;
-          due++;
+          // As planned: what the owner set themselves is in the log only.
+          if (!["weekly_maximum", "stopped", "paused"].includes(why)) due++;
           const true_ = looks.get(d.channelId + "/" + Number(d.hour));
           check(
             true_ ? true_.has(why) : why === "too_late",
