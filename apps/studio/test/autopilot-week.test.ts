@@ -17,11 +17,16 @@ import { hours, plannerWorld } from "./helpers/planner-world.js";
 const world = plannerWorld();
 const { db, pool, planner, add } = world;
 
-/** Every row of every table, the queue's too, and where each sequence stands. */
+/**
+ * Every row of every table, the queue's too, and where each sequence stands.
+ * Only `pgboss.version` is left out: the queue's own timers write there when
+ * they last ran, whatever anybody asks for.
+ */
 async function everything() {
   const { rows: tables } = await pool().query<{ name: string }>(
     `select format('%I.%I', schemaname, tablename) as name from pg_tables
-     where schemaname not in ('pg_catalog', 'information_schema') order by 1`,
+     where schemaname not in ('pg_catalog', 'information_schema')
+       and (schemaname, tablename) <> ('pgboss', 'version') order by 1`,
   );
   const all: Record<string, unknown> = {};
   for (const { name } of tables)
