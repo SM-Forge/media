@@ -25,9 +25,25 @@ yes, and it asks again. A yes that comes with another hash than the one of now c
 nothing (409). It is written under the locks of the calendar, with every platform and the
 approvals of the final and the pack, in one transaction.
 
+**Yes and message are kept per platform.** Two platforms at two hours have two messages; each
+counts for its own, and so does a yes said in one of them. The page's yes is for all it shows.
+
+**An answer is about what the owner saw, their last refusal included.** Each No, stop, change
+and removal from the calendar raises a count per platform (`autopilot_start.refused`), which is
+part of what the page and the buttons send back. So a yes from a page opened before a No is
+refused (409). A repeated yes changes nothing. A Stop and a No always count.
+
+**Nothing else writes a yes.** Only `OneYes.yes`, `OneYes.yesTo` and "Post it now" pressed on
+a message that shows what goes out. "Try again", "It is not there" and "Post it now" in the
+calendar move the yes or the message, if it still fits, to the new hour (`carry`). If it does
+not fit, the post is planned again and waits, or "Post it now" is refused.
+
 **It waits for a yes, in this order:** it changed since the yes; it was once told to wait; the
 Autopilot of its channel is off; the channel asks always; it is one of the first; the message
-did not arrive in time. Once the owner was told that a video waits, no setting takes that back.
+did not arrive in time. Once the owner was asked, no setting takes that back: each run of the
+messages, every minute, writes down which posts wait (`autopilot_start.held`) before it sends
+anything, also at night and without Telegram, since the Inbox asks too. A post the owner
+stopped or took off the calendar waits for a yes as well, and so does a film made again.
 
 **One of the first** is a video while fewer than `gentle` _other_ videos the Autopilot made for
 the channel have the owner's yes, in any mode. One that was only made, or got a No, does not
@@ -40,6 +56,12 @@ that is not finished by then cannot be told and waits for a yes. With 4 hours th
 post before 11:00. No Telegram, or its messages switched off: it waits from the start. Other
 messages about these videos wait for the morning too, except "it could not be stopped".
 
+**A message can come twice.** If the Studio stops between Telegram taking the message and
+writing that down, the next run sends it again: Telegram has no way to ask what arrived, and
+one message too many is better than none. Until it is written down nothing goes out, and the
+time for the Stop counts from the second one. If that is too late, the video waits for a yes.
+The Stop works from both, also after another message took their place.
+
 **Late** stays as it was (FR-PO-7): within the limit a yes sends it at once. After that, or when
 the film was finished after its hour, the owner chooses the next free hour or "now". Nothing
 takes another hour by itself.
@@ -48,12 +70,16 @@ takes another hour by itself.
 still ahead; an hour that passed during it is asked about.
 
 **No** stops every post and keeps the video. Its hour stays empty for the Autopilot
-(`leftEmpty`); the owner can use it, or let the video go out after all.
+(`leftEmpty`), also once the video is deleted, as its row in `autopilot_start` stays; the owner
+can use it, or let the video go out after all. If its platforms had several hours, only the
+first stays empty after a delete. A stop in the calendar is no No to the hour: with the video
+deleted, it is free again.
 
 **Change something.** Texts and cover change at their step while the video stays finished. For
 the film the approved final goes back to its gate (`reopen`), the posts are taken away and the
-hour is kept in `autopilot_start.hour`, which `freeHours` respects. Not while a platform has
-the film: a No takes it back first.
+hour is kept in `autopilot_start.hour`, which `freeHours` respects. Finished again, it waits
+for a yes, whatever the channel's setting. Not while a platform has the film: a No takes it
+back first.
 
 ## Alternatives
 

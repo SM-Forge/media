@@ -757,7 +757,8 @@ Every scene exports:
   (`autopilot/one-yes.ts`) gives a finished video of the Autopilot its hour. `standingsOf`
   (`autopilot/standing.ts`) says whether its posts may go out; `Sending.claim`, the calendar
   and the messages ask it each time. The answers are `OneYes`, under the locks of the calendar.
-  `markTold` counts a message only after Telegram took it.
+  `markTold` counts a message only after Telegram took it; `markAsked` makes a question bind.
+  `test/autopilot-yes-acts.test.ts` plays stories in any order against the one rule.
 - **Statistics (V13-8, FR-ST-2, [ADR-M22](adr/0022-numbers-of-posts.md)).** `domain/statistics.ts`
   compares each post with the others of the same platform and account, at the greatest age
   (2, 3, 7, 14 or 28 days) that at least 10 of them share; the views at that age lie between

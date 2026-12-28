@@ -777,7 +777,8 @@ Stop, the pause, the daily maximum) and the one yes are there; nothing starts by
 - **FR-AP-5** MUST: one yes for a finished video. It approves the film, the cover, the texts
   of each platform and the posting at its hour together, on one page, in the Inbox or in
   Telegram. It counts only for exactly what was shown: if anything changed, nothing is
-  approved and it asks again. A broken film gets no yes, nor does anything during a Stop.
+  approved and it asks again. Nor does an answer from before a No count, and trying a refused
+  post again is no yes. Once asked, a video waits, whatever is set later. A broken film gets no yes, nor does anything during a Stop.
   "Ask me" and "Show me first" wait for this yes. In Full auto the owner is told some hours
   before (4 by default) and can stop it; it goes out only if that message arrived, else it
   waits for a yes. The first videos of a channel (3 by default, 0 to 10) always wait: until

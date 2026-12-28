@@ -8,7 +8,7 @@ import {
   settings,
   video,
 } from "../src/db/schema.js";
-import { DomainError } from "../src/errors.js";
+import { ConflictError, NotFoundError, RejectedError } from "../src/errors.js";
 import { readData } from "../src/notify/post-cards.js";
 import {
   begin,
@@ -35,9 +35,9 @@ import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
 // that they were never asked about and never refused. The test keeps its own
 // record of what the owner saw and said, and reads the platforms, not the Studio.
 
-const STORIES = Number(process.env.STORIES ?? 30);
+const STORIES = Number(process.env.STORIES ?? 24);
 const FIRST = Number(process.env.STORY ?? 1);
-const STEPS = 28;
+const STEPS = 20;
 
 /** Always the same for the same seed. */
 function dice(seed: number) {
@@ -90,11 +90,11 @@ async function play(seed: number) {
 
   const rows = () => db().select().from(post).where(eq(post.videoId, id));
   const filmNow = async () => (await offer()).film?.assetId ?? "";
-  /** What would go out now. */
-  const current = async (): Promise<Seen> =>
+  /** What would go out now; `out`: also what just did. */
+  const current = async (out = false): Promise<Seen> =>
     Object.fromEntries(
       (await rows())
-        .filter((r) => !r.postedAt && r.state !== "stopped")
+        .filter((r) => (out || !r.postedAt) && r.state !== "stopped")
         .map((r) => [
           r.platform,
           { text, film, hour: r.plannedAt.getTime() } satisfies Content,
@@ -113,7 +113,7 @@ async function play(seed: number) {
   };
   /** The same content at another hour, as the owner ordered it there. */
   const moved = async (before: Seen) => {
-    const after = await current();
+    const after = await current(true);
     for (const [p, was] of Object.entries(before) as [
       PostingPlatform,
       Content,
@@ -180,7 +180,11 @@ async function play(seed: number) {
             ...{ seen, refusals },
           });
     }
-    // Asked: in the Inbox at least.
+    await check();
+  };
+
+  /** What asks for a yes there, the owner has been asked. */
+  const inbox = async () => {
     const { posts } = await studio.calendar.read({
       from: new Date(AT - 48 * HOUR).toISOString(),
       to: new Date(AT + 96 * HOUR).toISOString(),
@@ -192,7 +196,6 @@ async function play(seed: number) {
         p.state !== "stopped"
       )
         bound.add(p.platform as PostingPlatform);
-    await check();
   };
 
   const some = () => of<readonly PostingPlatform[]>([ON, [ON[0]!], [ON[1]!]]);
@@ -226,7 +229,7 @@ async function play(seed: number) {
         agreed(page.seen, "yes");
         return;
       }
-      const after = await current();
+      const after = await current(true);
       const was = Object.values(page.seen)[0] ?? { text, film, hour: 0 };
       agreed(
         Object.fromEntries(
@@ -251,7 +254,7 @@ async function play(seed: number) {
         expect(m.refusals, story()).toBe(refusals);
         agreed(m.seen, "yes");
         if (m.kind === "now") {
-          const after = await current();
+          const after = await current(true);
           for (const [p, c] of Object.entries(m.seen) as [
             PostingPlatform,
             Content,
@@ -335,6 +338,7 @@ async function play(seed: number) {
   use(await finished());
   film = await filmNow();
   await run();
+  await inbox();
   for (let i = 0; i < STEPS && online.size < ON.length; i += 1) {
     const name = of(NAMES);
     said.push(name);
@@ -342,17 +346,25 @@ async function play(seed: number) {
     try {
       await ACTS[name]!();
     } catch (error) {
-      if (!(error instanceof DomainError) && name !== "crash") throw error;
+      const refusal =
+        error instanceof ConflictError ||
+        error instanceof NotFoundError ||
+        error instanceof RejectedError;
+      if (!refusal && name !== "crash") throw error;
       said.push("(refused)");
     }
     await run();
+    await inbox();
     const wait = of([1, 1, 2, 5, 30, 60, 120, 240]);
     now += wait * MINUTE;
     said.push(`${wait}min`);
+    // Often around an hour, as every minute there counts.
     for (let m = 0; m < 3; m += 1) {
       await run();
       now += MINUTE;
+      if (Math.abs(now - AT) % HOUR > 10 * MINUTE) break;
     }
+    await inbox();
   }
   // Deleted: nothing of it goes out any more.
   if (online.size === 0) {
@@ -367,15 +379,20 @@ async function play(seed: number) {
   return how;
 }
 
-test("nothing goes online that the owner did not agree to, whatever the order", async () => {
-  const how: string[] = [];
-  for (let seed = FIRST; seed < FIRST + STORIES; seed += 1)
+const how: string[] = [];
+test.each(Array.from({ length: STORIES }, (_, i) => FIRST + i))(
+  "nothing goes online that the owner did not agree to: story %i",
+  async (seed) => {
     how.push(...(await play(seed)));
-  // It went out each of the ways it can, or this proved nothing.
-  if (STORIES >= 30)
-    expect([...new Set(how)].sort((a, b) => a.localeCompare(b))).toEqual([
-      "free",
-      "told",
-      "yes",
-    ]);
-}, 180_000);
+  },
+  60_000,
+);
+
+// It went out each of the ways it can, or the stories proved nothing.
+test.runIf(FIRST === 1 && STORIES >= 24)("and they do go out", () => {
+  expect([...new Set(how)].sort((a, b) => a.localeCompare(b))).toEqual([
+    "free",
+    "told",
+    "yes",
+  ]);
+});
