@@ -431,3 +431,27 @@ test("a take can be stopped, and says when it failed; a wrong address says so", 
   await render(api, "/voices/00000000-0000-4000-8000-000000000000");
   await until(() => expect(text()).toContain("This voice does not exist"));
 });
+
+test("ADR-M31: a Linux worker offers Aiden in the Lab but cannot take a clone", async () => {
+  const status = async () => ({
+    ...(await api.status()),
+    workers: [
+      {
+        id: "voice",
+        runtime: "linux-cpu",
+        commit: null,
+        state: "idle" as const,
+        lastSeenAt: new Date().toISOString(),
+      },
+    ],
+  });
+  await render({ ...api, status }, "/voices/new?from=clone");
+  await until(() =>
+    expect(text()).toContain("Cloned voices speak on the Mac only."),
+  );
+  expect(text()).not.toContain("New from my voice");
+  expect(button("Make a take")?.hasAttribute("disabled")).toBe(true);
+  await click(button("Choose an AI voice"));
+  await until(() => expect(button("Play Aiden")).toBeTruthy());
+  expect(button("My voice")).toBeFalsy();
+});

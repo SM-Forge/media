@@ -13,6 +13,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApi } from "./api.js";
+import { useLinuxVoices } from "./live.js";
 import { Problems } from "./channel-form.js";
 import { VoiceFields } from "./channel-parts.js";
 import { Icon } from "./icons.js";
@@ -214,6 +215,7 @@ export function VoiceChoice({
   const [pick, setPick] = useState(video.voice);
   const step = takeOf(video);
   const voice = pick?.config ?? channel.voice;
+  const linux = useLinuxVoices();
   const spoken = spokenBy(step);
   const same = spoken !== undefined && sameSpeaker(spoken, voice, language);
   const next = nextOf(step, same);
@@ -256,11 +258,16 @@ export function VoiceChoice({
           <button
             type="button"
             data-autofocus
+            disabled={linux && channel.voice.source === "clone"}
             aria-pressed={pick === null}
             onClick={() => setPick(null)}
           >
             <b>The channel&apos;s voice</b>
-            <small>{nameOf(channel.voice, language)}</small>
+            <small>
+              {linux && channel.voice.source === "clone"
+                ? "Cloned voices speak on the Mac only."
+                : nameOf(channel.voice, language)}
+            </small>
           </button>
         </div>
         <VoiceFields
@@ -288,7 +295,7 @@ export function VoiceChoice({
         <button
           type="button"
           className="btn primary"
-          disabled={use.isPending}
+          disabled={use.isPending || (linux && voice.source === "clone")}
           onClick={() => use.mutate()}
         >
           {BUTTONS[next]}

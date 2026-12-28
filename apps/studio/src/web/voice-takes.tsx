@@ -276,10 +276,16 @@ function Take({
           (job ? <JobLine job={job} /> : <small>Waiting for the worker</small>)}
         {take.status === "failed" && (
           <small className="error">
-            It did not work
-            {take.failure &&
-              `: ${whyFailed(take.failure.reason, take.failure.cause)}`}
-            .
+            {take.failure?.detail.startsWith("Aiden on Modal ") ? (
+              take.failure.detail
+            ) : (
+              <>
+                It did not work
+                {take.failure &&
+                  `: ${whyFailed(take.failure.reason, take.failure.cause)}`}
+                .
+              </>
+            )}
           </small>
         )}
       </div>
