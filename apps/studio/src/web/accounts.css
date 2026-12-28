@@ -135,3 +135,22 @@
   margin-right: 4px;
   vertical-align: middle;
 }
+.account-stays {
+  padding: 12px 14px;
+  border: 1px solid var(--red);
+  border-radius: var(--r-2);
+}
+.account-stays p {
+  margin: 0;
+}
+.account-stays ul {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  padding-left: 18px;
+  line-height: 1.55;
+}
+.account-stays li,
+.account-dialog a.btn {
+  overflow-wrap: anywhere;
+}

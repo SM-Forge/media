@@ -17,6 +17,13 @@ services:
       <<: *r2
       WORKER_TOKEN: ${WORKER_TOKEN:?run through infisical run}
       POSTING_TOKEN_KEY: ${POSTING_TOKEN_KEY:-}
+      # The apps at Meta and Google. Without them no real account can be connected.
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      META_LOGIN_CONFIG_ID: ${META_LOGIN_CONFIG_ID:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      POSTING_SIGN_IN_URL: ${POSTING_SIGN_IN_URL:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       # The address in Telegram's links; without the setting, this computer.

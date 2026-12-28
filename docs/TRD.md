@@ -654,8 +654,15 @@ Every scene exports:
   `posting/platform.ts` is the one interface to a platform, and
   `test/helpers/platform-contract.ts` the tests every platform passes. What a
   platform can do is data in `packages/schema/src/posting.ts`, for the pages too.
-  Today only simulated ones exist, with `POSTING_PLATFORMS=simulated`; the Studio
-  does not start with them next to Telegram or real storage.
+  The simulated ones come with `POSTING_PLATFORMS=simulated`; the Studio does not
+  start with them next to Telegram or real storage, or next to the keys of a real one.
+- **Real platforms (V13-9, FR-PO-1, FR-PO-8, [ADR-M23](adr/0023-real-platforms.md)).**
+  `posting/real/` has one file for each, on `fetch` alone. Meta (Instagram, Facebook) and
+  Google (YouTube) each switch on with their own two keys. Every fact is from the official
+  documents of 2026-12-28; what those leave open is a list in the ADR. The tests
+  answer from a local server: no test calls a platform. `posting/sign-ins.ts` keeps a sign-in
+  in memory for 15 minutes; `GET /api/accounts/back` is where the companies send the owner,
+  and is never logged. For the owner: [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md).
 - **Yes and Stop in Telegram (V13-6, FR-NT-3, [ADR-M21](adr/0021-answers-from-telegram.md)).**
   `notify/post-messages.ts` compares the posts with `post_message` every minute and after
   news: a message is open as long as what it says holds. `notify/answers.ts` asks Telegram
@@ -691,19 +698,19 @@ Every scene exports:
   15 minutes. `not_there` publishes the same upload again, never a second one while the first
   is there. Restoring a backup stops all posting: it does not know what went out since.
 - **Numbers (V13-7, FR-ST-1, [ADR-M22](adr/0022-numbers-of-posts.md)).** `posting/numbers.ts`
-  runs every 10 minutes where the Studio has platforms, so not on the live one yet. For each
+  runs every 10 minutes where the Studio has platforms, so on the live one once a key is set. For each
   platform, one call at a time: a short transaction moves `next_at` on by a lease of 5
   minutes, the platform is asked with no lock and 30 seconds of time, and the answer is
   stored only if `next_at` is still that lease. `nextReading` (`domain/numbers.ts`) counts
   from the post, so a sleep costs one reading. At most 10 in a run and platform. A platform
   is left alone within 10 minutes of a post there, while one is sent or waits, and until
   `numbers_after`. `posting/numbers-read.ts` answers the pages from the database alone.
-- **Channel pictures (FR-PO-1, TC-6).** The browser supplies the simulated
-  profile image in place of its unreachable simulator URL and uploads it directly
+- **Channel pictures (FR-PO-1, TC-6).** The browser copies the profile picture from the
+  platform's public address, or draws the simulated one, and uploads it directly
   to a presigned PUT, just like an owner upload. The Studio verifies the size and
   keeps channel-owned brand assets separate from the logo. Storage counts the
-  copies and channel deletion removes them. A real adapter needs a browser-readable
-  image or a worker copy before enabling real sign-in.
+  copies and channel deletion removes them. A picture the browser may not read is left
+  out: the owner uploads one.
 - **Secrets of accounts (FR-PO-2).** AES-256-GCM with a random nonce for each value,
   the version of the key, and the row's id as additional data, so a value copied
   to another row does not open. The key is `POSTING_TOKEN_KEY`
@@ -1731,12 +1738,12 @@ database `true`, memory `256Mi / 384Mi`.
 
 **Platform changes needed at the production stage:**
 
-| ID   | Change                                                                                                                                                                                                                                                                       | Who                 |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                                                                                                                      | owner               |
-| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, for a group also `TELEGRAM_USER_ID` (whose answers count), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `POSTING_TOKEN_KEY`. Never shown to agents | owner               |
-| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                                                                                                                          | agent (platform PR) |
-| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                                                                                                                          | owner               |
+| ID   | Change                                                                                                                                                                                                                                                                                                                                                     | Who                 |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| PC-1 | R2 buckets `media-staging` and `media-prod`, with lifecycle rules, CORS and a scoped token (`media-dev` is created now)                                                                                                                                                                                                                                    | owner               |
+| PC-2 | Infisical `media` staging/prod, `/media-studio/`: `WORKER_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, for a group also `TELEGRAM_USER_ID` (whose answers count), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `POSTING_TOKEN_KEY`, `META_APP_ID`, `META_APP_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Never shown to agents | owner               |
+| PC-3 | Platform ADR: "an SM-Forge workload running outside the platform (homelab K3s, other org), pull-only, shared image"                                                                                                                                                                                                                                        | agent (platform PR) |
+| PC-4 | Netbird policy and DNS distribution for the homelab VM peer (§10.3). Do not weaken any other policy                                                                                                                                                                                                                                                        | owner               |
 
 ## 11. Non-functional requirements
 
