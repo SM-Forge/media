@@ -142,7 +142,7 @@ const SENDS = ["planned", "handed", "sending"] as const;
 const isSending = (row: Pick<Row, "state" | "postedAt">) =>
   !row.postedAt && (SENDS as readonly string[]).includes(row.state);
 /** Nothing of it is on the platform. */
-const NOTHING: Change = {
+export const NOTHING: Change = {
   remote: null,
   remoteRef: null,
   sealedUpload: null,
@@ -511,7 +511,12 @@ export class Sending {
           return { type: "looked", look: await ask((w) => part.look(w, its)) };
         }
         case "publish":
-          await ask((w) => part.publish(w, ref));
+          await ask((w) =>
+            part.publish(w, ref, {
+              texts: c.out.texts,
+              aiLabel: c.rules.aiLabel,
+            }),
+          );
           return { type: "done" };
         case "schedule":
           await ask((w) =>
@@ -712,6 +717,9 @@ export class Sending {
           retryAt: null,
         });
         say("sent");
+        // It has no way to take ours: known now, and no reason to wait.
+        if (PLATFORM_CAN[c.platform].cover === null && c.out.cover)
+          say("cover_failed");
         break;
       }
       case "cover":

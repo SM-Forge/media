@@ -24,6 +24,7 @@ import {
   postingWorld,
   type PostingWorld,
 } from "./helpers/posting-world.js";
+import { connectAccounts } from "./helpers/sign-in.js";
 
 // PRD FR-PO-5 to FR-PO-7, FR-PO-10: the answers of a platform one by one, and
 // what the owner is asked and told. The cuts are in sending-*-*.test.ts.
@@ -622,14 +623,17 @@ test("another account cannot take the place of the one that has a video", async 
   await begin(["youtube_shorts"]);
   await until(-20);
   const other = part("youtube_shorts").newAccount(2);
+  const { connections } = studio;
   const signIn = (choice: 0 | 1) =>
-    studio.connections.change(world.channelId, {
-      action: "connect",
-      platform: "youtube_shorts",
-      choice,
-      instagramOnly: false,
-      pictures: {},
-    });
+    connectAccounts(
+      {
+        signIn: (platform, instagramOnly) =>
+          connections.signIn({ platform, instagramOnly }),
+        changeAccounts: (id, input) => connections.change(id, input),
+      },
+      world.channelId,
+      { platform: "youtube_shorts", choice },
+    );
   await expect(signIn(1)).rejects.toThrow(
     /“First text” is with the YouTube.* account you have now.*disconnect/,
   );

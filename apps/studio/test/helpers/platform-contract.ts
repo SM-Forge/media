@@ -35,8 +35,8 @@ export interface Rig {
 const HOUR = 3_600_000;
 
 /**
- * What every platform must do, the simulated ones now and the real ones with
- * V13-9 (ADR-M20): the sender relies on nothing else.
+ * What every platform must do, the simulated ones and the real ones
+ * (ADR-M20): the sender relies on nothing else.
  */
 export function platformContract(
   platform: PostingPlatform,
@@ -85,7 +85,7 @@ export function platformContract(
       expect(started.upload !== null).toBe(can.film === "upload");
       expect(state).toBe("ready");
       expect(rig.online()).toBe(0);
-      await rig.part.publish(rig.who, ref);
+      await rig.part.publish(rig.who, ref, item());
       const look = await rig.part.look(rig.who, started);
       if (look.state !== "online") throw new Error(look.state);
       expect(look.link).toMatch(/^https:\/\//);
@@ -95,15 +95,17 @@ export function platformContract(
 
     test("published twice, it is online once", async () => {
       const { ref } = await held();
-      await rig.part.publish(rig.who, ref);
-      await rig.part.publish(rig.who, ref);
+      await rig.part.publish(rig.who, ref, item());
+      await rig.part.publish(rig.who, ref, item());
       expect(rig.online()).toBe(1);
     });
 
     test("a lost answer to `publish` is found by looking", async () => {
       const { started, ref } = await held();
       rig.loseAnswer("publish");
-      await expect(rig.part.publish(rig.who, ref)).rejects.toMatchObject({
+      await expect(
+        rig.part.publish(rig.who, ref, item()),
+      ).rejects.toMatchObject({
         problem: "no_answer",
       });
       expect(await rig.part.look(rig.who, started)).toMatchObject({
@@ -132,7 +134,9 @@ export function platformContract(
     test("over its limit it says when to try again", async () => {
       const { started, ref } = await held();
       rig.overLimit();
-      const error = await rig.part.publish(rig.who, ref).catch((e) => e);
+      const error = await rig.part
+        .publish(rig.who, ref, item())
+        .catch((e) => e);
       expect(error).toMatchObject({ problem: "limit" });
       expect(error.retryAt.getTime()).toBeGreaterThan(rig.now());
       expect(await rig.part.look(rig.who, started)).toMatchObject({
@@ -146,7 +150,7 @@ export function platformContract(
         () => rig.part.account(rig.signedOut),
         () => rig.part.start(rig.signedOut, item()),
         () => rig.part.look(rig.signedOut, { ref: "1", upload: null }),
-        () => rig.part.publish(rig.signedOut, "1"),
+        () => rig.part.publish(rig.signedOut, "1", item()),
         () => rig.part.find(rig.signedOut, "https://example.org"),
         () => rig.part.numbers(rig.signedOut, "1"),
       ];
@@ -182,7 +186,7 @@ export function platformContract(
       const { started, ref } = await held();
       const { other } = rig;
       expect(await rig.part.look(other, started)).toEqual({ state: "gone" });
-      await expect(rig.part.publish(other, ref)).rejects.toMatchObject({
+      await expect(rig.part.publish(other, ref, item())).rejects.toMatchObject({
         problem: "refused",
       });
       await rig.part.early?.takeBack(other, ref).catch(() => undefined);
@@ -190,7 +194,7 @@ export function platformContract(
       expect(await rig.part.look(rig.who, started)).toMatchObject({
         state: "ready",
       });
-      await rig.part.publish(rig.who, ref);
+      await rig.part.publish(rig.who, ref, item());
       const look = await rig.part.look(rig.who, started);
       if (look.state !== "online") throw new Error(look.state);
       expect(await rig.part.find(other, look.link)).toBeNull();
@@ -198,7 +202,7 @@ export function platformContract(
 
     test("gives numbers, with null for what it does not tell", async () => {
       const { started, ref } = await held();
-      await rig.part.publish(rig.who, ref);
+      await rig.part.publish(rig.who, ref, item());
       rig.wait(72 * HOUR);
       const look = await rig.part.look(rig.who, started);
       if (look.state !== "online") throw new Error(look.state);
@@ -211,7 +215,7 @@ export function platformContract(
 
     test("a post that was deleted there: no numbers, and `look` says gone", async () => {
       const { started, ref } = await held();
-      await rig.part.publish(rig.who, ref);
+      await rig.part.publish(rig.who, ref, item());
       const look = await rig.part.look(rig.who, started);
       if (look.state !== "online") throw new Error(look.state);
       rig.lose(look.ref);
@@ -319,7 +323,7 @@ export function platformContract(
 
       test("it can go online at once, and not again at its hour", async () => {
         const { ref } = await planned();
-        await rig.part.publish(rig.who, ref);
+        await rig.part.publish(rig.who, ref, item());
         expect(rig.online()).toBe(1);
         rig.wait(5 * HOUR);
         expect(rig.online()).toBe(1);

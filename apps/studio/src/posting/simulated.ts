@@ -2,7 +2,7 @@ import {
   PLATFORM_CAN,
   PLATFORM_LABELS,
   type PlatformProblem,
-  type PostingPlatform,
+  PostingPlatform,
   type PostNumbers,
 } from "@media/schema";
 import {
@@ -453,6 +453,8 @@ export function simulatedPlatforms(
     youtube_shorts: new SimulatedPlatform("youtube_shorts", now),
   };
   return {
+    kind: "simulated",
+    on: PostingPlatform.options,
     parts,
     signIns: [
       new SimulatedSignIn([parts.instagram, parts.facebook]),

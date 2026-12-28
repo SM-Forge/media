@@ -10,6 +10,7 @@ describe("loadConfig", () => {
       databaseUrl: undefined,
       logLevel: "info",
       publicUrl: "http://localhost:8080",
+      signInUrl: "http://localhost:8080",
       trendScanCron: "30 5 * * *",
     });
   });
@@ -33,6 +34,7 @@ describe("loadConfig", () => {
       storage: undefined,
       webDir: "/srv/web",
       publicUrl: "http://localhost:3000",
+      signInUrl: "http://localhost:3000",
       trendScanCron: "0 6 * * 1-5",
     });
   });
@@ -117,6 +119,48 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ POSTING_PLATFORMS: "real" })).toThrow(
       /must be simulated/,
     );
+  });
+  test("each company switches on with its own keys, never with half of them or beside the simulator (#373)", () => {
+    const meta = { META_APP_ID: "1", META_APP_SECRET: "made-up" };
+    const google = {
+      GOOGLE_CLIENT_ID: "made-up",
+      GOOGLE_CLIENT_SECRET: "made-up",
+    };
+    // As compose.r2.yaml passes what is not set.
+    expect(
+      loadConfig({ META_APP_ID: "", META_APP_SECRET: "", GOOGLE_CLIENT_ID: "" })
+        .postingPlatforms,
+    ).toBeUndefined();
+    expect(loadConfig(meta).postingPlatforms).toEqual({
+      meta: { appId: "1", appSecret: "made-up" },
+    });
+    expect(
+      loadConfig({ ...meta, ...google, META_LOGIN_CONFIG_ID: "7" })
+        .postingPlatforms,
+    ).toEqual({
+      meta: { appId: "1", appSecret: "made-up", configId: "7" },
+      google: { clientId: "made-up", clientSecret: "made-up" },
+    });
+    expect(() => loadConfig({ META_APP_ID: "1" })).toThrow(/set together/);
+    expect(() => loadConfig({ GOOGLE_CLIENT_SECRET: "x" })).toThrow(
+      /set together/,
+    );
+    expect(() =>
+      loadConfig({ ...google, POSTING_PLATFORMS: "simulated" }),
+    ).toThrow(/not set together with the keys/);
+  });
+  test("the way back from a sign-in is this computer, or an https address", () => {
+    const at = (POSTING_SIGN_IN_URL: string) =>
+      loadConfig({ POSTING_SIGN_IN_URL }).signInUrl;
+    expect(at("https://studio.example/")).toBe("https://studio.example");
+    expect(at("http://localhost:9090")).toBe("http://localhost:9090");
+    for (const bad of [
+      "http://studio.example",
+      "studio",
+      "https://studio.example/path",
+      "ftp://localhost",
+    ])
+      expect(() => at(bad)).toThrow(/POSTING_SIGN_IN_URL/);
   });
   test("rejects a bad port", () => {
     expect(() => loadConfig({ PORT: "eighty" })).toThrow(/PORT/);

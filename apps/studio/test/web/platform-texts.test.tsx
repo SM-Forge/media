@@ -92,6 +92,7 @@ const account = (
   connectedAt: "2026-12-27T10:00:00.000Z",
   pictureAssetId: null,
   planned: 0,
+  left: [],
 });
 
 beforeAll(async () => {
@@ -116,6 +117,8 @@ beforeEach(async () => {
   video.steps = [topic!, film(80_000), pack(1, {})];
   accounts = {
     available: true,
+    kind: "real",
+    on: ["instagram", "facebook", "youtube_shorts"],
     aiLabel: true,
     accounts: [
       account("instagram"),
@@ -293,7 +296,13 @@ describe("what stops a platform is said before the hour, with the way to its fix
   });
 
   test("where no account can be connected the owner posts by hand, and misses none", async () => {
-    accounts = { available: false, aiLabel: true, accounts: [] };
+    accounts = {
+      available: false,
+      kind: null,
+      on: [],
+      aiLabel: true,
+      accounts: [],
+    };
     await render(api, `/videos/${video.id}?step=publish_pack`);
     await until(() => expect(card("Instagram")).toBeTruthy());
     expect(card("Instagram").textContent).toContain("You post it");

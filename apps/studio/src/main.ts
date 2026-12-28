@@ -1,4 +1,5 @@
 import { Connections } from "./posting/connections.js";
+import { realPlatforms } from "./posting/real/index.js";
 import { simulatedPlatforms } from "./posting/simulated.js";
 import { Numbers, NUMBERS_CRON } from "./posting/numbers.js";
 import { Sending, SENDING_CRON } from "./posting/sending.js";
@@ -189,6 +190,11 @@ if (process.argv[2] === "storage-setup") {
       enabled: notifications.enabled,
     }),
   );
+  // Without one of them nothing is sent, and no company is called (FR-PO-8).
+  const platforms =
+    config.postingPlatforms === "simulated"
+      ? simulatedPlatforms(Date.now, true)
+      : config.postingPlatforms && realPlatforms(config.postingPlatforms);
   // FR-PO-2: the Studio works without the key; only accounts do not.
   console.log(
     JSON.stringify({
@@ -196,7 +202,7 @@ if (process.argv[2] === "storage-setup") {
       msg: config.vault
         ? "accounts can be connected"
         : "accounts cannot be connected: POSTING_TOKEN_KEY is not set",
-      platforms: config.postingPlatforms ?? "none",
+      platforms: platforms ? [platforms.kind, ...platforms.on] : ["none"],
     }),
   );
   const pipeline =
@@ -301,12 +307,6 @@ if (process.argv[2] === "storage-setup") {
     );
   // `npm run build` puts the Vite output in dist/web, next to this file.
   const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
-  // Nothing is sent without a platform, and none is there on the live Studio
-  // before the real ones exist (V13-9).
-  const platforms =
-    config.postingPlatforms === "simulated"
-      ? simulatedPlatforms(Date.now, true)
-      : undefined;
   // FR-NT-3: only with posting. Without it Telegram is asked for nothing.
   let postMessages: PostMessages | undefined;
   let answers: TelegramAnswers | undefined;
@@ -364,8 +364,15 @@ if (process.argv[2] === "storage-setup") {
   }
   const connections =
     database &&
-    new Connections(database.db, config.vault, platforms, assets, sending);
-  if (queue && connections && config.vault && config.postingPlatforms) {
+    new Connections(
+      database.db,
+      config.vault,
+      platforms,
+      assets,
+      sending,
+      config.signInUrl,
+    );
+  if (queue && connections && config.vault && platforms) {
     await connections.renewDue();
     await queue.schedule("account-check", "15 * * * *", () =>
       connections.renewDue(),

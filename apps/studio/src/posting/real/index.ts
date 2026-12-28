@@ -1,0 +1,82 @@
+import { PLATFORM_CAN, type PostingPlatform } from "@media/schema";
+import {
+  PlatformError,
+  type PlatformPart,
+  type Platforms,
+  type SignIn,
+} from "../platform.js";
+import { Facebook } from "./facebook.js";
+import type { Fetch } from "./http.js";
+import { Instagram } from "./instagram.js";
+import { Meta, MetaSignIn, type MetaKeys } from "./meta.js";
+import { google, type GoogleKeys } from "./youtube.js";
+
+// The real platforms (V13-9, ADR-M23). Each company switches on with its own
+// keys; one without them is never called.
+
+export interface RealKeys {
+  meta?: MetaKeys | undefined;
+  google?: GoogleKeys | undefined;
+}
+
+/**
+ * A platform whose keys are gone. An account of it can still be there, with
+ * videos: "no answer" decides nothing about them, and they wait for the keys.
+ */
+function off(platform: PostingPlatform): PlatformPart {
+  const no = () => Promise.reject(new PlatformError(platform, "no_answer"));
+  const can = PLATFORM_CAN[platform];
+  return {
+    platform,
+    can,
+    renew: no,
+    account: no,
+    start: no,
+    look: no,
+    publish: no,
+    cover: can.cover === "upload" ? no : null,
+    early: can.early
+      ? {
+          manage: () => "https://studio.youtube.com/",
+          change: no,
+          takeBack: no,
+        }
+      : null,
+    find: no,
+    numbers: no,
+  };
+}
+
+/** Undefined without any key: then no account can be connected, and nothing is called. */
+export function realPlatforms(
+  keys: RealKeys,
+  {
+    fetchImpl = fetch,
+    now = Date.now,
+  }: { fetchImpl?: Fetch; now?: () => number } = {},
+): Platforms | undefined {
+  if (!keys.meta && !keys.google) return undefined;
+  const parts: Platforms["parts"] = {
+    instagram: off("instagram"),
+    facebook: off("facebook"),
+    youtube_shorts: off("youtube_shorts"),
+  };
+  const signIns: SignIn[] = [];
+  if (keys.meta) {
+    const meta = new Meta(keys.meta, fetchImpl, now);
+    parts.instagram = new Instagram(meta);
+    parts.facebook = new Facebook(meta);
+    signIns.push(new MetaSignIn(meta));
+  }
+  if (keys.google) {
+    const { part, signIn } = google(keys.google, fetchImpl, now);
+    parts.youtube_shorts = part;
+    signIns.push(signIn);
+  }
+  return {
+    kind: "real",
+    on: signIns.flatMap((s) => s.platforms),
+    parts,
+    signIns,
+  };
+}

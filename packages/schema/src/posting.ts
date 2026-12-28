@@ -17,8 +17,11 @@ export interface PlatformCan {
   early: boolean;
   /** `link`: it fetches the film itself. `upload`: the worker sends the bytes (TC-6). */
   film: "link" | "upload";
-  /** How it takes our cover: a link, or the bytes once it has the video (the worker sends them). */
-  cover: "link" | "upload";
+  /**
+   * How it takes our cover: a link, or the bytes once it has the video (the
+   * worker sends them). Null: not in a way the Studio has, so it chooses one.
+   */
+  cover: "link" | "upload" | null;
   maxSeconds: number;
   /** In any 24 hours, for one account. */
   postsPerDay: number;
@@ -30,10 +33,11 @@ export interface PlatformCan {
 }
 
 /**
- * From the official documents, 2026-12-27 (#365), except the longest films of
- * Instagram and YouTube: #373 checks those. #374 tests all on real accounts.
- * Facebook's 90 seconds: "Reels Publishing API", developers.facebook.com
- * /docs/video-api/guides/reels-publishing. The texts: see `POST_LIMITS`.
+ * From the official documents, read on 2026-12-28; the pages are in ADR-M23.
+ * #374 tests all on real accounts. The texts: see `POST_LIMITS`.
+ * Facebook takes a cover only as bytes together with the access of the Page
+ * ("Video Thumbnails"): the Studio sends no bytes and the worker has no access.
+ * Instagram's pages say 100 and 50 posts a day: the smaller one is kept.
  */
 export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   instagram: {
@@ -49,7 +53,7 @@ export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   facebook: {
     early: false,
     film: "link",
-    cover: "link",
+    cover: null,
     maxSeconds: 90,
     postsPerDay: 30,
     texts: POST_LIMITS.facebook,
@@ -142,6 +146,8 @@ export const POST_STORY_STEPS = [
   "cover_sent",
   /** It goes out with a picture the platform chose. */
   "cover_failed",
+  /** Its account was disconnected with the video still there; `hour`: when it goes online there. */
+  "left_there",
 ] as const;
 
 /** Why a post waits for the owner, or why the Studio stopped trying. */
@@ -414,9 +420,13 @@ export const PostNumbers = z.strictObject({
 });
 export type PostNumbers = z.infer<typeof PostNumbers>;
 
-/** Public projection only. Neither sign-in answers nor platform URLs belong here. */
+/** Public projection only. Neither sign-in answers nor access belong here. */
 export const ChannelAccounts = z.object({
   available: z.boolean(),
+  /** Always shown: a simulated one posts nowhere. Null: there is none. */
+  kind: z.enum(["simulated", "real"]).nullable(),
+  /** Those that can be connected: Meta and Google are set up one by one. */
+  on: z.array(PostingPlatform),
   /** The channel's setting: its posts say that they are made with AI (FR-PO-9). */
   aiLabel: z.boolean(),
   accounts: z.array(
@@ -429,6 +439,18 @@ export const ChannelAccounts = z.object({
       connectedAt: z.iso.datetime(),
       pictureAssetId: z.uuid().nullable(),
       planned: z.number(),
+      /** The videos the platform still has, and only this account can take back. */
+      left: z.array(
+        z.object({
+          videoId: z.uuid(),
+          title: z.string(),
+          plannedAt: z.iso.datetime(),
+          /** `goes_out`: at its hour, by itself. `unsure`: it may be online. */
+          what: z.enum(["goes_out", "unsure", "hidden"]),
+          /** Where the owner can remove it by hand. */
+          link: z.string().nullable(),
+        }),
+      ),
     }),
   ),
 });
@@ -437,9 +459,9 @@ export type ChannelAccounts = z.infer<typeof ChannelAccounts>;
 export const AccountAction = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("connect"),
-    platform: PostingPlatform,
-    choice: z.union([z.literal(0), z.literal(1)]),
-    instagramOnly: z.boolean(),
+    /** A sign-in that came back; it is good for one connection. */
+    signIn: z.uuid(),
+    choice: z.int().nonnegative(),
     pictures: z.partialRecord(PostingPlatform, z.uuid()),
   }),
   z.strictObject({ action: z.literal("check"), platform: PostingPlatform }),
@@ -448,6 +470,8 @@ export const AccountAction = z.discriminatedUnion("action", [
     platform: PostingPlatform,
     keep: z.boolean(),
     planned: z.int().nonnegative(),
+    /** The owner has seen that these stay at the platform, and disconnects anyway. */
+    anyway: z.array(z.uuid()).optional(),
   }),
   z.strictObject({
     action: z.literal("picture"),
@@ -461,6 +485,12 @@ export const SignInRequest = z.strictObject({
   platform: PostingPlatform,
   instagramOnly: z.boolean(),
 });
+export type SignInRequest = z.infer<typeof SignInRequest>;
+const Missing = z.partialRecord(
+  PostingPlatform,
+  z.enum(["not_linked", "not_allowed"]),
+);
+/** What a sign-in brought back: the Pages or channels to choose from. */
 export const SignInOptions = z.array(
   z.object({
     name: z.string(),
@@ -468,13 +498,28 @@ export const SignInOptions = z.array(
       z.object({
         platform: PostingPlatform,
         name: z.string(),
-        picture: z.boolean(),
+        /**
+         * The profile picture, for the browser to copy: the platform's public
+         * address, or `simulated` for one it draws itself. Null: none.
+         */
+        picture: z.union([z.literal("simulated"), z.url()]).nullable(),
       }),
     ),
-    missing: z.partialRecord(
-      PostingPlatform,
-      z.enum(["not_linked", "not_allowed"]),
-    ),
+    missing: Missing,
   }),
 );
 export type SignInOptions = z.infer<typeof SignInOptions>;
+
+/** One sign-in, from the button to the choice. Neither a code nor an access is in it. */
+export const SignInAttempt = z.object({
+  id: z.uuid(),
+  state: z.enum(["waiting", "cancelled", "failed", "ready"]),
+  /** The window of the company. Null: there is none to open. */
+  url: z.url().nullable(),
+  /** The way back leads to the computer the Studio runs on, and works only there. */
+  backHere: z.boolean(),
+  options: SignInOptions,
+  /** The Pages or channels that came back with no account to use, and why. */
+  without: z.array(z.object({ name: z.string(), missing: Missing })),
+});
+export type SignInAttempt = z.infer<typeof SignInAttempt>;

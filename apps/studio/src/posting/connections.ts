@@ -3,8 +3,10 @@ import {
   PostingPlatform,
   type AccountAction,
   type ChannelAccounts,
+  type SignInRequest,
 } from "@media/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { settlePostNews } from "../activity/events.js";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
 import {
@@ -20,9 +22,10 @@ import { notInSample } from "../samples/guard.js";
 import type { AssetService } from "../storage/assets.js";
 import { Accounts } from "./accounts.js";
 import type { Tx } from "../pipeline/steps.js";
-import { isUnsure, lockHours } from "./planning.js";
-import type { Sending } from "./sending.js";
+import { isExposed, isUnsure, lockHours, storyLine } from "./planning.js";
+import { NOTHING, type Sending } from "./sending.js";
 import { PlatformError, timed, type Platforms } from "./platform.js";
+import { BACK_PATH, SignIns, type Taken } from "./sign-ins.js";
 import { SealError, type Vault } from "./vault.js";
 
 const WEEK = 7 * 86400000;
@@ -55,8 +58,18 @@ export async function editable(db: Db, id: string) {
   return c;
 }
 
-/** FR-PO-1. Only the simulator can complete a sign-in here. #373 owns redirects. */
+type Connect = Extract<AccountAction, { action: "connect" }>;
+
+/** Of a post its platform still has, or may have. */
+const isThere = or(
+  inArray(post.remote, ["film", "ready", "scheduled"]),
+  isNotNull(post.doing),
+);
+
+/** The accounts of a channel, for the pages (FR-PO-1). */
 export class Connections {
+  private readonly signIns: SignIns | undefined;
+
   constructor(
     private readonly db: Db,
     private readonly vault?: Vault,
@@ -64,7 +77,11 @@ export class Connections {
     private readonly assets?: AssetService,
     /** Takes back what a platform has before its account goes. */
     private readonly sending?: Sending,
-  ) {}
+    /** The Studio's own address, as the companies know it. */
+    address = "http://localhost:8080",
+  ) {
+    this.signIns = platforms && new SignIns(platforms, address + BACK_PATH);
+  }
 
   async list(id: string): Promise<ChannelAccounts> {
     const rows = await this.db
@@ -83,12 +100,15 @@ export class Connections {
       .select({ platform: post.platform })
       .from(post)
       .where(pending(this.db, id));
+    const left = await this.left(this.db, id);
     const [posting] = await this.db
       .select({ aiLabel: channelPosting.aiLabel })
       .from(channelPosting)
       .where(eq(channelPosting.channelId, id));
     return {
       available: !!this.vault && !!this.platforms,
+      kind: this.platforms?.kind ?? null,
+      on: [...(this.platforms?.on ?? [])],
       aiLabel: posting?.aiLabel ?? DEFAULT_POSTING.aiLabel,
       accounts: rows.map((a) => ({
         ...a,
@@ -97,8 +117,44 @@ export class Connections {
         connectedAt: a.connectedAt.toISOString(),
         checkedAt: a.checkedAt.toISOString(),
         planned: posts.filter((p) => p.platform === a.platform).length,
+        left: left
+          .filter((l) => l.platform === a.platform)
+          .map(({ videoId, title, plannedAt, remoteAt, ref, ...row }) => ({
+            videoId,
+            title,
+            // The hour it has there: the owner may have moved it since.
+            plannedAt: (remoteAt ?? plannedAt).toISOString(),
+            what: whatIsLeft(row),
+            link: this.sending?.manage(a.platform, ref) ?? null,
+          })),
       })),
     };
+  }
+
+  /** What the platforms of a channel still have of its videos, or may have. */
+  private left(db: Db | Tx, id: string) {
+    return db
+      .select({
+        videoId: post.videoId,
+        platform: post.platform,
+        title: video.title,
+        plannedAt: post.plannedAt,
+        remote: post.remote,
+        doing: post.doing,
+        problem: post.problem,
+        ref: post.remoteRef,
+        remoteAt: post.remoteAt,
+      })
+      .from(post)
+      .innerJoin(video, eq(video.id, post.videoId))
+      .where(
+        and(
+          eq(video.channelId, id),
+          inArray(post.platform, [...PostingPlatform.options]),
+          isThere,
+        ),
+      )
+      .orderBy(asc(post.plannedAt), asc(post.videoId));
   }
 
   private async verify(id: string, ids: string[]) {
@@ -158,68 +214,38 @@ export class Connections {
     return this.list(id);
   }
 
-  private async simulated(platform: PostingPlatform, instagramOnly: boolean) {
-    const platforms = need(this.platforms, "simulated sign-in");
-    if (!this.vault)
+  private need(): SignIns {
+    if (!this.vault || !this.signIns)
       throw new ConflictError("Accounts cannot be connected yet.");
-    const signIn = platforms.signIns.find((s) =>
-      s.platforms.includes(platform),
-    )!;
-    // Simulator answers are repeatable. A real authorization code is single-use.
-    const choices = await signIn
-      .finish({ code: "simulated", redirectUri: "" })
-      .catch(() => {
-        throw new ConflictError("Sign-in failed. Try again.");
-      });
-    if (instagramOnly && platform !== "youtube_shorts") {
-      for (const choice of choices) {
-        delete choice.accounts.facebook;
-        choice.missing.facebook = "not_allowed";
-      }
+    return this.signIns;
+  }
+
+  async signIn({ platform, instagramOnly }: SignInRequest) {
+    return this.need().begin(platform, instagramOnly);
+  }
+  signInNow(id: string) {
+    return this.need().get(id);
+  }
+  async cameBack(answer: Parameters<SignIns["cameBack"]>[0]) {
+    return (await this.signIns?.cameBack(answer)) ?? false;
+  }
+
+  /** The sign-in is used up, unless the connection does not come about. */
+  private async connect(id: string, input: Connect) {
+    const taken = this.need().take(input.signIn);
+    try {
+      await this.connectOne(id, input, taken);
+    } catch (error) {
+      taken.giveBack();
+      throw error;
     }
-    return {
-      signIn,
-      choices: choices.filter((c) => Object.keys(c.accounts).length),
-    };
   }
 
-  async options(platform: PostingPlatform, instagramOnly: boolean) {
-    const { choices } = await this.simulated(platform, instagramOnly);
-    // Expose only which simulator portraits to copy, never the source links.
-    return Promise.all(
-      choices.map(async (c) => ({
-        name: c.name,
-        profiles: await Promise.all(
-          order
-            .filter((p) => c.accounts[p])
-            .map(async (p) => {
-              const profile = await timed(p, c.accounts[p]!, (who) =>
-                this.platforms!.parts[p].account(who),
-              ).catch(() => {
-                throw new ConflictError(
-                  "Could not read the profile. Try again.",
-                );
-              });
-              return {
-                platform: p,
-                name: profile.name,
-                picture: profile.pictureUrl !== null,
-              };
-            }),
-        ),
-        missing: c.missing,
-      })),
-    );
-  }
-
-  private async connect(
+  private async connectOne(
     id: string,
-    input: Extract<AccountAction, { action: "connect" }>,
+    input: Connect,
+    { choices, signIn }: Taken,
   ) {
-    const { choices, signIn } = await this.simulated(
-      input.platform,
-      input.instagramOnly,
-    );
     const choice = choices[input.choice];
     if (!choice)
       throw new ConflictError("No account came back. Try signing in again.");
@@ -354,6 +380,11 @@ export class Connections {
     }
   }
 
+  /**
+   * First everything comes back from the platform. What does not, because the
+   * account is lost, stays there only when the owner has seen the list and says
+   * so: each of those keeps a line that tells it.
+   */
   private async disconnect(
     id: string,
     input: Extract<AccountAction, { action: "disconnect" }>,
@@ -382,29 +413,16 @@ export class Connections {
         .for("update");
       if (rows.length !== input.planned || rows.length !== videos.length)
         throw new ConflictError("The plans changed. Check them again.");
-      if (rows.some((r) => isUnsure(r) || r.state === "sending"))
+      if (
+        !input.anyway &&
+        rows.some((r) => isUnsure(r) || r.state === "sending")
+      )
         throw new ConflictError("Check whether the video is online first.");
       return { a, rows };
     };
-    /** With one that is stopped and not given back yet: only this account can do that. */
-    const there = (db: Db | Tx) =>
-      db.$count(
-        post,
-        and(
-          eq(post.platform, p),
-          inArray(
-            post.videoId,
-            db
-              .select({ id: video.id })
-              .from(video)
-              .where(eq(video.channelId, id)),
-          ),
-          or(
-            inArray(post.remote, ["film", "ready", "scheduled"]),
-            isNotNull(post.doing),
-          ),
-        ),
-      );
+    /** With those that are stopped and not given back yet: only this account can do that. */
+    const there = async (db: Db | Tx) =>
+      (await this.left(db, id)).filter((l) => l.platform === p);
     // First nothing more goes there, and what is there comes back: with the
     // calls to the platform outside of any transaction.
     await this.db.transaction(async (tx) => {
@@ -415,13 +433,21 @@ export class Connections {
         .where(eq(account.id, a.id));
     });
     try {
-      if ((await there(this.db)) > 0)
+      if ((await there(this.db)).length > 0)
         await this.sending?.settle({ channelId: id });
       await this.db.transaction(async (tx) => {
         const { a, rows } = await planned(tx);
-        if ((await there(tx)) > 0)
-          throw new ConflictError("Could not take the video back. Try again.");
-        for (const r of rows)
+        const left = await there(tx);
+        if (left.length > 0) {
+          if (!input.anyway)
+            throw new ConflictError(
+              "Could not take the video back. Try again.",
+            );
+          await this.leave(tx, p, left, input);
+        }
+        const gone = new Set(left.map((l) => l.videoId));
+        const back = rows.filter((r) => !gone.has(r.videoId));
+        for (const r of back)
           if (input.keep)
             await tx
               .update(post)
@@ -438,13 +464,13 @@ export class Connections {
                 ],
               })
               .where(and(eq(post.videoId, r.videoId), eq(post.platform, p)));
-        if (!input.keep && rows.length)
+        if (!input.keep && back.length)
           await tx.delete(post).where(
             and(
               eq(post.platform, p),
               inArray(
                 post.videoId,
-                rows.map((r) => r.videoId),
+                back.map((r) => r.videoId),
               ),
             ),
           );
@@ -455,4 +481,61 @@ export class Connections {
       throw error;
     }
   }
+
+  /** Nobody can take these back any more. Each keeps that, and is never sent again by itself. */
+  private async leave(
+    tx: Tx,
+    p: PostingPlatform,
+    left: Awaited<ReturnType<Connections["left"]>>,
+    input: Extract<AccountAction, { action: "disconnect" }>,
+  ): Promise<void> {
+    if (left.some((l) => !input.anyway!.includes(l.videoId)))
+      throw new ConflictError("The plans changed. Check them again.");
+    for (const l of left) {
+      const its = and(eq(post.videoId, l.videoId), eq(post.platform, p));
+      const [row] = await tx.select().from(post).where(its).for("update");
+      if (row!.busyUntil && row!.busyUntil.getTime() > Date.now())
+        throw new ConflictError(
+          "The Studio is talking to the platform right now. Try again in two minutes.",
+        );
+      const what = whatIsLeft(row!);
+      const open =
+        row!.postedAt === null &&
+        !["stopped", "failed", "hand"].includes(row!.state);
+      await tx
+        .update(post)
+        .set({
+          ...NOTHING,
+          retryAt: null,
+          approvedAt: null,
+          ...(open &&
+            (what === "hidden"
+              ? {
+                  state: input.keep ? ("hand" as const) : ("stopped" as const),
+                  problem: null,
+                }
+              : // It is, or will be, online without the Studio: only the owner
+                // can say so, and no other one goes out before that.
+                { state: "ask" as const, problem: "unsure" as const })),
+          story: [
+            ...row!.story,
+            storyLine(
+              "left_there",
+              what === "goes_out"
+                ? (row!.remoteAt ?? row!.plannedAt)
+                : undefined,
+            ),
+          ],
+        })
+        .where(its);
+      await settlePostNews(tx, l.videoId);
+    }
+  }
+}
+
+function whatIsLeft(
+  p: Pick<typeof post.$inferSelect, "remote" | "doing" | "problem">,
+): ChannelAccounts["accounts"][number]["left"][number]["what"] {
+  if (p.remote === "scheduled" || p.doing === "schedule") return "goes_out";
+  return isExposed(p) || isUnsure(p) ? "unsure" : "hidden";
 }

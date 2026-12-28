@@ -13,6 +13,7 @@ import { createApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { PHONE } from "../../src/web/phone.js";
 import { freshDatabase } from "../helpers/db.js";
+import { connectAccounts } from "../helpers/sign-in.js";
 import { freshStore } from "../helpers/storage.js";
 import {
   button,
@@ -175,13 +176,7 @@ test("account problems have a way back and the disconnection explains the calend
     ctaKeyword: "DAWN",
   });
   for (const platform of ["youtube_shorts", "facebook"] as const)
-    await api.changeAccounts(id, {
-      action: "connect",
-      platform,
-      choice: 0,
-      instagramOnly: false,
-      pictures: {},
-    });
+    await connectAccounts(api, id, { platform });
   await db()
     .update(account)
     .set({ state: "refused" })

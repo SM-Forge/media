@@ -72,6 +72,9 @@ function told({ what, hour, problem }: Line, name: string): string {
     stuck: `${name} did not take the change. You were told`,
     not_there: "You said that it is not there: post it",
     cover_sent: "The cover is there too",
+    left_there: at
+      ? `Its account was disconnected with the video still there: ${name} publishes it ${then}, unless you remove it there`
+      : `Its account was disconnected with the video still there`,
     cover_failed: `${name} did not take the cover and shows a picture of its own`,
   }[what];
 }
@@ -82,6 +85,7 @@ const BAD: readonly Line["what"][] = [
   "gave_up",
   "no_answer",
   "stuck",
+  "left_there",
 ];
 
 function Story({
