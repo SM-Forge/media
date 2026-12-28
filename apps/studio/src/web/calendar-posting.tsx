@@ -283,6 +283,19 @@ export function OutgoingPanel({
             </button>
           </div>
         ))}
+      {phase === "posted" && (
+        <div className="actions">
+          <Link
+            className="btn sm"
+            to="/videos/$videoId"
+            params={{ videoId: o.videoId }}
+            search={{ view: "statistics" }}
+          >
+            <Icon name="chart" size={13} />
+            See its statistics
+          </Link>
+        </div>
+      )}
       <section>
         <h3>On each platform</h3>
         <ul className="post-platforms">

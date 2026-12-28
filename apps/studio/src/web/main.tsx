@@ -8,6 +8,7 @@ import "./styles.css";
 import "./storage.css";
 import "./delete-channel.css";
 import "./thumbnail.css";
+import "./statistics.css";
 import "./phone/index.css";
 
 startTheme();

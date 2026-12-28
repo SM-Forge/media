@@ -65,7 +65,7 @@ async function everyPage(): Promise<string[]> {
     read<{ id: string; versions: { config: { source: string } }[] }>(
       "/api/voices",
     ),
-    read<{ id: string }>("/api/videos"),
+    read<{ id: string; status: string }>("/api/videos"),
     read<{ id: string }>("/api/blind-tests"),
   ]);
   const kinds = ["library", "clone"].flatMap(
@@ -86,6 +86,10 @@ async function everyPage(): Promise<string[]> {
       " ",
     ),
     ...videos.slice(0, 1).map((v) => `/videos/${v.id}`),
+    ...videos
+      .filter((v) => v.status === "done")
+      .slice(0, 1)
+      .map((v) => `/videos/${v.id}?view=statistics`),
     ...(posts.posts ?? [])
       .slice(0, 1)
       .map((p) => `/posts/${first!.id}/${p.platform}`),
@@ -97,7 +101,7 @@ async function everyPage(): Promise<string[]> {
     "/channels",
     "/channels/new",
     ...(channel
-      ? "basics brand avatar voice references style pipeline sources accounts posting videos"
+      ? "basics brand avatar voice references style pipeline sources accounts posting statistics videos"
           .split(" ")
           .map((tab) => `/channels/${channel.id}?tab=${tab}`)
       : []),

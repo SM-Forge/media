@@ -351,6 +351,17 @@ export function PostPage() {
                 />
               )}
               <div className="actions">
+                {post.postedAt && platform !== "tiktok" && (
+                  <Link
+                    className="btn sm"
+                    to="/videos/$videoId"
+                    params={{ videoId }}
+                    search={{ view: "statistics" }}
+                  >
+                    <Icon name="chart" size={13} />
+                    See its statistics
+                  </Link>
+                )}
                 {post.link && (
                   <a
                     className="btn sm"

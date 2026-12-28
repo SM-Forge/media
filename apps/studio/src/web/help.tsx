@@ -101,6 +101,10 @@ const WORDS: [string, string][] = [
     "An earlier step changed. This one is made again on its own if it uses what changed; if not, it is kept.",
   ],
   [
+    "The usual",
+    "In the statistics: the video in the middle, when you line up all videos of a channel by their views at the same age. Each platform has its own, as each counts views in its own way.",
+  ],
+  [
     "STYLE.md",
     "The rules a channel's videos follow, in plain words. It can be drafted from videos you like.",
   ],
