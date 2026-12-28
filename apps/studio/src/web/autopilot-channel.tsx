@@ -34,6 +34,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { useApi } from "./api.js";
 import {
   Card,
@@ -496,6 +497,10 @@ export const waitsFor = (s: AutopilotSettings): string[] => [
 const defaultOf = <K extends AutopilotSettingKey>(mode: AutopilotMode, k: K) =>
   ({ ...AUTOPILOT_DEFAULTS, ...AUTOPILOT_PRESETS[mode] })[k];
 
+/** For a button that is gone once it is pressed: the focus goes on beside it. */
+const focusFirst = (within: Element | null, what: string) =>
+  within?.querySelector<HTMLElement>(what)?.focus();
+
 /** One setting: what it does, whether the owner changed it, and the way back. */
 function Row({
   k,
@@ -526,7 +531,11 @@ function Row({
             <button
               type="button"
               aria-label={`Put back: ${title}`}
-              onClick={() => putBack(k)}
+              onClick={(e) => {
+                const row = e.currentTarget.closest(".ap-set");
+                flushSync(() => putBack(k));
+                focusFirst(row, "select, input, textarea, button");
+              }}
             >
               Put back
             </button>
@@ -739,9 +748,14 @@ function Settings() {
           <button
             type="button"
             className="btn ghost sm"
-            onClick={() => edit(AUTOPILOT_PRESETS[mode])}
+            onClick={(e) => {
+              const card = e.currentTarget.closest(".ap-settings");
+              flushSync(() => edit(AUTOPILOT_PRESETS[mode]));
+              focusFirst(card, "summary");
+            }}
           >
-            Undo my {count(changed.length, "change")} to the mode
+            Undo my {count(changed.length, "change")}
+            <span className="ap-wide"> to the mode</span>
           </button>
         )
       }
@@ -792,11 +806,7 @@ function Settings() {
           note="Words with a comma between them."
           wide
         >
-          <Texts
-            key={round}
-            k="never"
-            label="Never about"
-          />
+          <Texts key={round} k="never" label="Never about" />
         </Row>
         <Row
           k="variety"

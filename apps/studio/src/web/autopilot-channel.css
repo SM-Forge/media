@@ -24,24 +24,26 @@
   gap: 8px;
   align-items: center;
 }
-.ap-note {
+/* Over .post-note, whichever file is loaded last. */
+.post-note.ap-note {
   align-items: flex-start;
   margin: 0;
   padding: 16px;
 }
-.ap > .ap-note {
+.ap > .post-note.ap-note {
   margin-bottom: 16px;
 }
-.ap-note > .icon {
+.post-note.ap-note > .icon {
   margin-top: 3px;
 }
-.ap-note > div {
+.post-note.ap-note > div {
   gap: 5px;
 }
-.ap-note b {
-  font-size: 15px;
+.post-note.ap-note b {
+  color: var(--fg);
+  font-size: 14px;
 }
-.ap-note span {
+.post-note.ap-note span {
   max-width: 78ch;
   font-size: 13px;
   line-height: 1.5;
@@ -187,6 +189,7 @@
   min-width: 0;
 }
 .ap-set b {
+  margin-right: 8px;
   font-weight: 500;
 }
 .ap-set small {
@@ -253,7 +256,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: 8px;
   padding: 0 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -368,7 +370,8 @@
 .ap-week > li + li {
   border-top: 1px solid var(--line);
 }
-.ap-week + .card-note {
+.ap .ap-week + .card-note {
+  margin: 0;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
 }
@@ -517,6 +520,9 @@
   }
   .ap-sum {
     position: static;
+  }
+  .ap-wide {
+    display: none;
   }
   .ap-mode-text > span:first-child {
     font-size: 14px;

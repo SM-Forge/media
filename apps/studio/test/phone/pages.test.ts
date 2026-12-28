@@ -170,6 +170,7 @@ there(
     expect(said).toMatch(/✓ \/posts\/[0-9a-f-]+\/\w+ 360/);
     expect(said).toMatch(/✓ \/videos\/[0-9a-f-]+\?view=statistics 360/);
     expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=statistics 360/);
+    expect(said).toMatch(/✓ \/autopilot\/[0-9a-f-]+\/week 360/);
     expect(code, said).toBe(0);
   },
 );

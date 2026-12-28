@@ -45,7 +45,6 @@ for it where §6 says so; do not build for it.
 | Step         | One stage of the pipeline for one video (§3.3)                                             |
 | Gate         | The point after a step where the step waits for the owner (manual mode)                    |
 | Mode         | `manual` (stop at the gate) or `auto` (pass the gate automatically)                        |
-| Global auto  | An owner setting that forces `auto` on every step                                          |
 | Publish pack | The final deliverable: MP4, cover image, per-platform post text, hashtags                  |
 | Studio       | The web UI and API service, running in the cluster                                         |
 | Worker       | The process on the owner's Mac that runs the AI CLIs, voice generation and rendering       |
@@ -142,11 +141,10 @@ for it where §6 says so; do not build for it.
   is made again waits for the owner's choice, on auto too.
 
 - **FR-PL-4** MUST: resolve a step's effective mode as follows:
-  `globalAuto ? auto : (step override ?? channel default ?? manual)`.
-  One exception: the final of a video set to start at an hour (FR-PL-12), while
-  its own mode is manual, waits in global auto too.
-- **FR-PL-5** MUST: in global auto, run every step through `publish_pack` with
-  no gate, but for the exception of FR-PL-4.
+  `step override ?? channel default ?? manual`. The Autopilot writes the modes of
+  its videos on them when it starts them (FR-AP-1).
+- **FR-PL-5** Replaced by the Autopilot (FR-AP-1, V14-8). A video that ran by itself under
+  "Global auto" goes on like that to its end, and the owner is told once.
 - **FR-PL-6** MUST: when a step gets a new approved version, redo only the later
   steps that use something that changed. The rest keeps its version, an edit by
   hand included. In auto mode they are redone on their own. A step that was never
@@ -636,7 +634,7 @@ closely, except where this file says otherwise.
   under 768 px wide. The computer layout does not change.
   - A bar at the bottom, in the owner's order: Inbox with its count, Videos,
     New in the middle as the main button, Calendar, More. More opens the other
-    pages, the theme, global auto, the worker's state and help. The bar is
+    pages, the theme, the worker's state and help. The bar is
     hidden while a video is open; a back button leads to where one came from.
   - On a video, Approve is always in reach. Everything else one can do with the
     step is behind "Change...".
@@ -743,7 +741,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 
 A channel that chooses its topics, makes its videos and posts them, as far as its mode
 allows. Built step by step in #395. A channel can now begin videos by itself when the
-owner switches it on. Global auto (FR-PL-5) stays as it is for now.
+owner switches it on. It replaces the switch
+"Global auto", which let every step of every video go on alone (V14-8).
 
 - **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
   modes: "Ask me", "Show me first" (recommended) and "Full auto". Every channel starts

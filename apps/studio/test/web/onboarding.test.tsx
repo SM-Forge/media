@@ -117,7 +117,7 @@ test("the tour goes over the real screens, with the keys too, and can be taken a
     seen.push(title());
   }
   expect(document.querySelector(".tour-hole")).toBeTruthy();
-  expect(new Set(seen).size).toBe(11);
+  expect(new Set(seen).size).toBe(10);
   await until(() => expect(location()).toBe("/help"));
   await click(button("Done"));
   expect(dialog()).toBeNull();

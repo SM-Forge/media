@@ -1,0 +1,309 @@
+// @vitest-environment jsdom
+import { AUTOPILOT_PRESETS } from "@media/schema";
+import type { FastifyInstance } from "fastify";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+} from "vitest";
+import { runMigrations } from "../../src/db/migrate.js";
+import { account } from "../../src/db/schema.js";
+import { buildServer } from "../../src/index.js";
+import { createApi, type StudioApi } from "../../src/web/api.js";
+import { NEW_CHANNEL } from "../../src/web/channel-form.js";
+import { freshDatabase } from "../helpers/db.js";
+import {
+  button,
+  cleanup,
+  click,
+  dialog,
+  field,
+  heading,
+  link,
+  location,
+  render,
+  text,
+  type,
+  until,
+} from "./harness.js";
+
+// V14-8 (#403): the mode, the settings, the week before switching on, and the
+// limits for all channels.
+
+let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+let app: FastifyInstance;
+let api: StudioApi;
+let id: string;
+let n = 0;
+
+beforeAll(async () => {
+  fresh = await freshDatabase();
+  await runMigrations(fresh.database);
+  app = buildServer({ db: fresh.database.db });
+  api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
+}, 60_000);
+beforeEach(async () => {
+  n += 1;
+  const made = await api.createChannel({
+    ...NEW_CHANNEL,
+    slug: `planes-${n}`,
+    name: `Planes ${n}`,
+    ctaKeyword: "WINGS",
+  });
+  id = made.id;
+  await api.changePosting(id, {
+    hours: [{ time: "18:00", days: [1, 2, 3, 4, 5, 6, 7] }],
+    timeZone: "UTC",
+    before: "yes",
+    noticeHours: 4,
+    lateHours: 3,
+  });
+});
+afterEach(cleanup);
+afterAll(async () => {
+  await app?.close();
+  await fresh?.drop();
+});
+
+const connect = () =>
+  fresh.database.db.insert(account).values({
+    channelId: id,
+    platform: "instagram",
+    externalId: id,
+    name: "planes",
+    sealed: "sealed",
+    connectedAt: new Date(),
+    checkedAt: new Date(),
+  });
+const stored = async () =>
+  (await api.autopilot()).channels.find((c) => c.channelId === id)!;
+const mode = (value: string) =>
+  document.querySelector<HTMLInputElement>(
+    `input[type="radio"][value="${value}"]`,
+  )!;
+const settingsPage = async () => {
+  await render(api, `/autopilot/${id}`);
+  await until(() => expect(mode("show")).toBeTruthy());
+};
+const inDialog = (label: string) =>
+  [...(dialog()?.querySelectorAll("button") ?? [])].find(
+    (b) => b.textContent === label,
+  );
+const week = async () => {
+  await click(link("See the week"));
+  await until(() => expect(text()).toContain("Its plan"));
+};
+
+test("every channel starts off, with Show me first chosen and recommended", async () => {
+  await settingsPage();
+  expect(heading()).toBe(`Autopilot for Planes ${n}`);
+  expect(text()).toContain("Off. Choose how much it may do alone.");
+  expect(mode("show").checked).toBe(true);
+  expect(mode("full").checked).toBe(false);
+  expect(mode("show").closest("label")!.textContent).toContain(
+    "Recommended to begin with",
+  );
+  expect(document.querySelectorAll("label em")).toHaveLength(1);
+  expect(button("Switch it off")).toBeUndefined();
+  // One group of radio buttons with a name, each named and described.
+  expect(mode("ask").closest("fieldset")!.textContent).toContain("Mode");
+  for (const m of ["ask", "show", "full"])
+    for (const by of ["aria-labelledby", "aria-describedby"])
+      expect(
+        document.getElementById(mode(m).getAttribute(by)!)!.textContent,
+      ).not.toBe("");
+});
+
+test("Full auto says that this Mac has to be awake, and that the first videos wait", async () => {
+  await settingsPage();
+  expect(text()).not.toContain("This Mac has to be awake at the posting hour");
+  await click(mode("full"));
+  expect(text()).toContain("This Mac has to be awake at the posting hour");
+  expect(text()).toContain(
+    "The first 3 videos of this channel still wait for your yes.",
+  );
+  await click(button("Wait for my yes"));
+  expect(field<HTMLSelectElement>("before").value).toBe("yes");
+  expect(text()).not.toContain("This Mac has to be awake at the posting hour");
+  // Only looked at: nothing is stored.
+  expect(await stored()).toMatchObject({ on: false, mode: "show" });
+});
+
+test("a changed setting is marked, and one click puts it back", async () => {
+  await settingsPage();
+  await click(button("The storyboard waits for me"));
+  await click(button("The voice waits for me"));
+  await click(button("More: points"));
+  expect(button("Put back: The storyboard")).toBeTruthy();
+  expect(button("Put back: Good enough from")).toBeTruthy();
+  expect(text()).toContain("Undo my 2 changes to the mode");
+
+  await click(button("Put back: The storyboard"));
+  expect(button("Put back: The storyboard")).toBeUndefined();
+  // The button is gone; the focus goes on with the setting.
+  expect(document.activeElement).toBe(button("The storyboard waits for me"));
+  await click(button("Undo my 1 change to the mode"));
+  expect(button("Put back: The voice")).toBeUndefined();
+  // Not of the mode, so that button leaves it.
+  expect(text()).toContain("75 points or more");
+  await click(button("Put back: Good enough from"));
+  expect(text()).toContain("70 points or more");
+  expect(document.querySelector(".savebar")).toBeNull();
+});
+
+test("nothing holds before it is saved, and Discard forgets it", async () => {
+  await settingsPage();
+  await click(mode("ask"));
+  await type(field("never"), "politics, weather,");
+  expect(field("never").value).toBe("politics, weather,");
+  await type(field<HTMLTextAreaElement>("ideas"), "Why, oh why\nWings");
+  await click(button("Discard"));
+  expect(mode("show").checked).toBe(true);
+  expect(field<HTMLTextAreaElement>("ideas").value).toBe("");
+  expect((await stored()).settings.ideas).toEqual([]);
+
+  await click(mode("ask"));
+  await type(field("never"), "politics, weather,");
+  await type(field<HTMLTextAreaElement>("ideas"), "Why, oh why\nWings");
+  await click(button("Save"));
+  await until(async () =>
+    expect(await stored()).toMatchObject({
+      on: false,
+      mode: "ask",
+      settings: {
+        ...AUTOPILOT_PRESETS.ask,
+        never: ["politics", "weather"],
+        ideas: ["Why, oh why", "Wings"],
+      },
+    }),
+  );
+  await until(() => expect(document.querySelector(".savebar")).toBeNull());
+});
+
+test("a list with an entry that is too long cannot be saved", async () => {
+  await settingsPage();
+  await type(field("never"), "x".repeat(61));
+  expect(field("never").getAttribute("aria-invalid")).toBe("true");
+  expect(text()).toContain("each of at most 60 characters");
+  expect(button("Save")!.disabled).toBe(true);
+});
+
+test("leaving with a draft asks; the week keeps it", async () => {
+  await settingsPage();
+  await click(mode("ask"));
+  await week();
+  expect(dialog()).toBeNull();
+  expect(text()).toContain("“Ask me”");
+  await click(link("Back to the settings"));
+  expect(mode("ask").checked).toBe(true);
+  await click(link("Videos"));
+  await until(() =>
+    expect(dialog()?.textContent).toContain("Leave without saving?"),
+  );
+  await click(inDialog("Cancel"));
+  expect(location()).toBe(`/autopilot/${id}`);
+  await click(link("Videos"));
+  await until(() => expect(inDialog("Leave")).toBeTruthy());
+  await click(inDialog("Leave"));
+  await until(() => expect(location()).toBe("/videos"));
+});
+
+test("the week says what it would do, and switching on is one button", async () => {
+  await connect();
+  await settingsPage();
+  await type(field<HTMLTextAreaElement>("ideas"), "Why wings bend");
+  await week();
+  expect(heading()).toBe("What it will do this week");
+  await until(() => expect(text()).toContain("Why wings bend"));
+  expect(text()).toContain("It was not checked yet.");
+  expect(text()).toContain("Goes out only after your yes");
+  expect(text()).toContain("Stays empty:");
+  expect(text()).toMatch(/1 new video\s*about/);
+  expect(text()).toContain("How full Claude’s week is now is not known yet");
+  expect(await stored()).toMatchObject({ on: false, settings: { ideas: [] } });
+
+  await click(button("Why this one? Why wings bend"));
+  expect(dialog()!.textContent).toContain(`The ideas of Planes ${n}`);
+  expect(dialog()!.textContent).toContain("From your own list");
+  await click(inDialog("Close"));
+
+  await click(button(`Switch it on for Planes ${n}`));
+  await until(async () =>
+    expect(await stored()).toMatchObject({
+      on: true,
+      mode: "show",
+      settings: { ideas: ["Why wings bend"], byHand: false },
+    }),
+  );
+  await until(() => expect(heading()).toBe("The next 7 days"));
+  await click(link("Change the settings"));
+  await until(() => expect(text()).toContain("On, with “Show me first”."));
+  await click(button("Switch it off"));
+  await until(async () => expect((await stored()).on).toBe(false));
+  await until(() => expect(button("Undo")).toBeTruthy());
+  await click(button("Undo"));
+  await until(async () => expect((await stored()).on).toBe(true));
+});
+
+test("without an account, switching on explains it: post by hand", async () => {
+  await settingsPage();
+  await week();
+  await until(() => expect(text()).toContain("No account is connected"));
+  await click(button(`Switch it on for Planes ${n}`));
+  expect(dialog()!.textContent).toContain("Where should the videos go?");
+  expect((await stored()).on).toBe(false);
+  await click(inDialog("I post by hand"));
+  await until(async () =>
+    expect(await stored()).toMatchObject({
+      on: true,
+      settings: { byHand: true },
+    }),
+  );
+});
+
+test("without an account, switching on explains it: connect one, and the draft is kept", async () => {
+  await settingsPage();
+  await click(mode("ask"));
+  await week();
+  await click(button(`Switch it on for Planes ${n}`));
+  await click(inDialog("Connect an account"));
+  await until(() => expect(location()).toBe(`/channels/${id}?tab=accounts`));
+  expect(await stored()).toMatchObject({ on: false, mode: "ask" });
+});
+
+test("no switch lets a sensitive topic out without the owner's yes", async () => {
+  await settingsPage();
+  expect(
+    [...field<HTMLSelectElement>("sensitive").options].map(
+      (o) => o.textContent,
+    ),
+  ).toEqual(["Ask me", "Leave it out"]);
+  expect(text()).toContain("that cannot be switched off");
+});
+
+test("a stopped channel, an archived one, the sample and one that is gone", async () => {
+  await api.setArchived(id, true);
+  await render(api, `/autopilot/${id}`);
+  await until(() => expect(text()).toContain("This channel is archived."));
+  await cleanup();
+  await render(api, "/autopilot/00000000-0000-4000-8000-000000000000");
+  await until(() => expect(heading()).toBe("Autopilot"));
+  await until(() => expect(text()).toMatch(/gone|not here|deleted/i));
+});
+
+test("the limits for all channels, with a way back", async () => {
+  await render(api, "/autopilot/guardrails");
+  await until(() => expect(button("More: videos a day")).toBeTruthy());
+  expect(text()).toContain("A sensitive topic never goes out without your yes");
+  const was = (await api.autopilot()).forAll;
+  await click(button("Less: share of the week"));
+  await until(async () =>
+    expect((await api.autopilot()).forAll.weekShare).toBe(was.weekShare - 5),
+  );
+  await until(() => expect(button("Undo")).toBeTruthy());
+  await click(button("Undo"));
+  await until(async () => expect((await api.autopilot()).forAll).toEqual(was));
+});

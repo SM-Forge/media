@@ -104,6 +104,11 @@ async function everyPage(): Promise<string[]> {
       ? "basics brand avatar voice references style pipeline sources accounts posting statistics videos"
           .split(" ")
           .map((tab) => `/channels/${channel.id}?tab=${tab}`)
+          .concat(
+            `/autopilot/${channel.id}`,
+            `/autopilot/${channel.id}/week`,
+            "/autopilot/guardrails",
+          )
       : []),
   ];
 }

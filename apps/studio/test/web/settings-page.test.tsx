@@ -46,7 +46,7 @@ const card = (name: string) =>
 test("a studio with nothing connected says so", async () => {
   await render(api, "/settings");
   await until(() => expect(card("Storage")).toContain("No object storage"));
-  expect(card("Pipeline")).toContain("Messages are off");
+  expect(card("Autopilot and messages")).toContain("Messages are off");
   expect(card("Storage")).toContain("There is no database backup.");
   await until(() =>
     expect(card("Worker")).toContain("No worker has connected yet."),
@@ -97,7 +97,7 @@ test("shows the storage per class, warns when it fills up, and the worker", asyn
   expect(card("Storage")).toContain("Almost full.");
   expect(card("Storage")).toContain("Last successful backup");
   expect(card("Storage")).toContain("Final videos, voice samples");
-  expect(card("Pipeline")).toContain("Connected");
+  expect(card("Autopilot and messages")).toContain("Connected");
   expect(card("Worker")).toContain("version 0123456");
   expect(card("Worker")).toContain("Ready");
   expect(card("Worker")).not.toContain("Not connected");

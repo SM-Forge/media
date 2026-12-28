@@ -226,7 +226,7 @@ test("the tour points at the phone's menu", async () => {
     "Notifications",
     "More",
   ]);
-  expect(new Set(seen).size).toBe(13);
+  expect(new Set(seen).size).toBe(12);
   expect(location()).toBe("/more");
   await click(button("Done"));
 });

@@ -50,9 +50,15 @@ function topicLine(h: WeekHour, s: AutopilotSettings, clock: Clock): Line {
   const until = `by ${clock.moment(h.latest)}; without an answer the hour stays empty`;
   const [best] = h.options;
   if (h.ask && s.topic === "me") return [true, "hand", `You pick it ${until}`];
-  if (h.ask)
-    return [true, "hand", `A sensitive topic: it asks you first, ${until}`];
   const its = h.options.find((o) => o.title === h.topic) ?? best;
+  if (h.ask)
+    return [
+      true,
+      "hand",
+      its?.unsure
+        ? `${its.unsure} If that stays so, it asks you first, ${until}`
+        : `A sensitive topic: it asks you first, ${until}`,
+    ];
   if (its?.points == null) return [false, "radar", "From your own list"];
   return [false, "radar", `${its.points} points. ${its.why}`];
 }
@@ -170,7 +176,9 @@ function Ideas({
                 <b>{t.title}</b>
                 <small>
                   {t.leftOut
-                    ? LEFT_OUT[t.leftOut]
+                    ? t.leftOut === "sensitive" && t.unsure
+                      ? `${t.unsure} Left out until then.`
+                      : LEFT_OUT[t.leftOut]
                     : `${at ? `For ${clock.weekday(at.hour)}.` : "Kept for later."} ${t.points === null ? "From your own list." : t.why}`}
                 </small>
               </span>
@@ -197,9 +205,11 @@ function Plan({ week }: { week: WeekPreview }) {
   const clock = clockOf(week.timeZone);
   const stays: Partial<Record<z.infer<typeof HourEmpty>, string>> = {
     too_late: "too little time is left to make a video",
-    no_topic: week.ideas.length
-      ? "no other idea is good enough yet"
-      : "it has found no ideas yet",
+    no_topic: week.ideas.some((t) => t.leftOut === "sensitive" && t.unsure)
+      ? "the ideas have to be checked first, which the daily search does"
+      : week.ideas.length
+        ? "no other idea is good enough yet"
+        : "it has found no ideas yet",
     daily_maximum: `at most ${count(overview.forAll.dailyMax, "new video")} a day on all channels`,
     weekly_maximum: `at most ${s.maxPerWeek} a week`,
     week_share: `the AI’s week is used up to your line at ${week.weekShare} %`,

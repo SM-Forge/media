@@ -11,6 +11,7 @@ import { AiLimitService } from "../ai-limits/service.js";
 import type { Db } from "../db/client.js";
 import { autopilotStart, post, video } from "../db/schema.js";
 import { WORK, type ChannelFacts, type Slot } from "./plan.js";
+import type { Sensitivity } from "./topics-sensitive.js";
 import { planWeek, type Draft } from "./plan-facts.js";
 
 /** As many ideas as anybody reads. */
@@ -47,6 +48,7 @@ export async function previewWeek(
       points,
       why,
       sensitive: !!needsYes,
+      unsure: unsure(needsYes),
     })),
     reason: slot.reason,
     latest: iso(slot.hour - WORK),
@@ -66,6 +68,9 @@ export async function previewWeek(
     modes: autopilotModes(facts.settings),
   };
 }
+
+const unsure = (s: Sensitivity | null | undefined) =>
+  s?.kind === "unsure" ? s.reason : null;
 
 const iso = (at: number) => new Date(at).toISOString();
 
@@ -103,15 +108,16 @@ function ideasOf(slots: Slot[]): WeekPreview["ideas"] {
   if (!choice) return [];
   const { ranked, leftOut } = choice;
   return [
-    ...ranked.map((t) => ({ ...t, leftOut: null })),
+    ...ranked.map((t) => ({ ...t, leftOut: null, sensitive: t.needsYes })),
     ...leftOut.toSorted((a, b) => (b.points ?? 0) - (a.points ?? 0)),
   ]
     .slice(0, MAX_IDEAS)
-    .map(({ title, points, why, leftOut: left }) => ({
+    .map(({ title, points, why, leftOut: left, sensitive }) => ({
       title,
       points,
       why,
       leftOut: left,
+      unsure: unsure(sensitive),
     }));
 }
 

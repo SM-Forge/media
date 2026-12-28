@@ -17,6 +17,11 @@ export const TopicPick = z.strictObject({
 });
 
 const When = z.iso.datetime();
+/**
+ * Why nobody can say yet that it is harmless, in a sentence: until it was
+ * checked, it is handled like a sensitive one.
+ */
+const Unsure = z.string().nullable();
 const Percent = z.number().min(0);
 
 /** Why a finished video waits for the owner's yes. */
@@ -52,6 +57,7 @@ export const WeekHour = z.strictObject({
       points: z.number().nullable(),
       why: z.string(),
       sensitive: z.boolean(),
+      unsure: Unsure,
     }),
   ),
   /** What is in the way now. */
@@ -88,6 +94,7 @@ export const WeekPreview = z.strictObject({
       points: z.number().nullable(),
       why: z.string(),
       leftOut: TopicLeftOut.nullable(),
+      unsure: Unsure,
     }),
   ),
   /** New videos of the week. */
