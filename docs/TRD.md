@@ -127,6 +127,14 @@ export interface AgentRunner {
   the subscriptions include are offered (2026-12-26: Claude's Fable needs paid
   credits). The recommended choices are not compared on real videos yet
   (#134: the next ones made are the comparison).
+- Before a video (V14-3), `GET /api/ai-limits` reads the last percentages,
+  read and reset times (Unix milliseconds), estimated costs and queue pause.
+  A claim response can ask the native worker for an update with
+  `x-read-ai-limits: 1`. Its runners use Claude's `/usage` and Codex's
+  `account/rateLimits/read` at most once in three minutes, without inference.
+  The next claim carries optional `limits`. The Studio keeps two weeks of
+  readings in `ai_usage` to measure videos. A reset or six minutes without
+  a reading makes the figure unknown. The check is for automatic starts only.
 - Usage-limit detection uses the CLI's own error output. When Claude stops at a
   limit, the last rejected `rate_limit_event` supplies the reset in epoch seconds.
   Without a usable event, the adapter reads the error text. Claude may give a

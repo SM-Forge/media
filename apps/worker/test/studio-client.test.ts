@@ -222,3 +222,47 @@ describe("StudioClient", () => {
     ).rejects.toThrow();
   });
 });
+
+test("V14-3: only on request, once across lanes, without waiting to take a job", async () => {
+  const limits = {
+    checkedAt: Date.now(),
+    "claude-cli": null,
+    "codex-cli": null,
+  };
+  let finish!: (value: typeof limits) => void;
+  let calls = 0;
+  const read = () => {
+    calls++;
+    return new Promise<typeof limits>((resolve) => {
+      finish = resolve;
+    });
+  };
+  let request = false;
+  const bodies: unknown[] = [];
+  const client = new StudioClient(
+    "http://studio",
+    "test",
+    async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ job }), {
+        headers: request ? { "x-read-ai-limits": "1" } : {},
+      });
+    },
+    undefined,
+    read,
+  );
+  await client.claim();
+  expect(calls).toBe(0);
+  request = true;
+  expect(await Promise.all([client.claim(), client.claim()])).toEqual([
+    job,
+    job,
+  ]);
+  finish(limits);
+  await Promise.resolve();
+  await client.claim();
+  expect(bodies.at(-1)).toEqual({ limits });
+  await client.claim();
+  expect(bodies.at(-1)).toEqual({});
+  expect(calls).toBe(1);
+});

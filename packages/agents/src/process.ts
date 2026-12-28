@@ -11,6 +11,12 @@ export interface ProcessRequest {
   /** Aborted: the command and everything it started are killed. */
   signal?: AbortSignal | undefined;
   /** Told every line of stdout as it comes. */
+  /** A local RPC can ask for more input, then finish without waiting for EOF. */
+  rpc?: (
+    line: string,
+    send: (text: string) => void,
+    finish: () => void,
+  ) => void;
   onLine?: ((line: string) => void) | undefined;
 }
 
@@ -98,7 +104,17 @@ export const execProcess: Exec = (request) =>
       });
     });
     child.stdin.on("error", () => {}); // a CLI may exit before reading its prompt
-    child.stdin.end(request.stdin);
+    if (request.rpc) {
+      const send = (text: string) => child.stdin.write(text);
+      createInterface({ input: child.stdout }).on("line", (line) => {
+        try {
+          request.rpc?.(line, send, kill);
+        } catch {
+          kill();
+        }
+      });
+      send(request.stdin);
+    } else child.stdin.end(request.stdin);
   });
 
 /**

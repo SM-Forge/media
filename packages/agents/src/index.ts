@@ -37,3 +37,4 @@ export const DEFAULT_AGENT_ORDER: readonly AgentId[] = [
   "claude-cli",
   "codex-cli",
 ];
+export { readAiLimits } from "./limits.js";

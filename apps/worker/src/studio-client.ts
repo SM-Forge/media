@@ -1,4 +1,7 @@
 import {
+  AI_LIMITS_HEADER,
+  LIMIT_INTERVAL,
+  type AiLimits,
   AssetCreateResponse,
   AssetUrlResponse,
   AWAKE_UNTIL_HEADER,
@@ -36,6 +39,8 @@ type Fetch = typeof fetch;
 
 /** The worker side of the Worker ↔ Studio API (TRD §4.2). */
 export class StudioClient {
+  private pending: AiLimits | undefined;
+  private nextRead = 0;
   private reportsAttempt = false;
 
   constructor(
@@ -45,7 +50,25 @@ export class StudioClient {
     /** Told with every answer to a claim until when to keep the Mac awake; null: no need, or an older Studio. */
     private readonly awakeUntil: (instant: string | null) => void = () =>
       undefined,
+    private readonly readLimits?: () => Promise<AiLimits>,
   ) {}
+
+  /** One clock for all lanes. Never wait for a CLI to accept a job. */
+  private requestLimits(): void {
+    if (!this.readLimits || Date.now() < this.nextRead) return;
+    this.nextRead = Date.now() + LIMIT_INTERVAL;
+    void this.readLimits()
+      .then((limits) => {
+        this.pending = limits;
+      })
+      .catch(() => {
+        this.pending = {
+          checkedAt: Date.now(),
+          "claude-cli": null,
+          "codex-cli": null,
+        };
+      });
+  }
 
   private async post(
     path: string,
@@ -83,13 +106,16 @@ export class StudioClient {
     worker?: WorkerInfo,
     lane?: Lane,
   ): Promise<ClaimedJob | undefined> {
+    const limits = this.pending;
     const response = await this.post(
       lane ? `/api/worker/lanes/${lane}/claim` : "/api/worker/jobs/claim",
-      { worker },
+      { worker, limits },
       signal,
     );
     if (lane && response.status === 404) throw new NoLanesError();
     const body = await this.ok(response, "claim");
+    if (this.pending === limits) this.pending = undefined;
+    if (response.headers.get(AI_LIMITS_HEADER) === "1") this.requestLimits();
     this.awakeUntil(response.headers.get(AWAKE_UNTIL_HEADER));
     if (!body) return undefined;
     const { job, reportsAttempt } = ClaimResponse.parse(body);

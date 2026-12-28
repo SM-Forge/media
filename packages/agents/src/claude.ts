@@ -1,3 +1,4 @@
+import { claudeLimits } from "./limits.js";
 import { dirname } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
@@ -119,6 +120,24 @@ export class ClaudeCliRunner implements AgentRunner {
     private readonly command = "claude",
   ) {}
 
+  private environment(source = process.env) {
+    return cliEnv(source, ["CLAUDE_CODE_OAUTH_TOKEN"]);
+  }
+
+  readLimits(
+    cwd: string,
+    source = process.env,
+    read?: (path: string) => Promise<string>,
+  ) {
+    return claudeLimits(
+      this.exec,
+      this.command,
+      cwd,
+      this.environment(source),
+      read,
+    );
+  }
+
   async run<T>(task: AgentTask<T>): Promise<AgentResult<T>> {
     let r;
     try {
@@ -135,7 +154,7 @@ export class ClaudeCliRunner implements AgentRunner {
         },
         // Claude's own login when it cannot read the Keychain (the launchd
         // worker, V1-26b); Codex never gets it.
-        env: cliEnv(process.env, ["CLAUDE_CODE_OAUTH_TOKEN"]),
+        env: this.environment(),
       });
     } catch (error) {
       return {

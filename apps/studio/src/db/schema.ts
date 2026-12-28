@@ -14,6 +14,7 @@ import {
   TtlClass,
   VideoStatus,
   DEFAULT_POSTING,
+  type AiLimits,
   type AccountState,
   type Actor,
   type AgentId,
@@ -935,4 +936,10 @@ export const event = pgTable(
 export const objectDeletion = pgTable("object_deletion", {
   objectKey: text("object_key").primaryKey(),
   finishAfter: timestamp("finish_after", { withTimezone: true }).notNull(),
+});
+
+/** Short history for measuring the change across one video (V14-3). */
+export const aiUsage = pgTable("ai_usage", {
+  at: timestamp("at", { withTimezone: true }).primaryKey(),
+  limits: jsonb("limits").$type<AiLimits>().notNull(),
 });

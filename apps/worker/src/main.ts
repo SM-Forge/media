@@ -1,5 +1,10 @@
 import { homedir, tmpdir } from "node:os";
-import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
+import {
+  ClaudeCliRunner,
+  CodexCliRunner,
+  execProcess,
+  readAiLimits,
+} from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
 import { measured } from "./agent.js";
 import { Awake, caffeinate } from "./awake.js";
@@ -23,12 +28,12 @@ import { photographer } from "./visuals/page.js";
 import { PublicWeb } from "./visuals/web.js";
 import { Worker } from "./worker.js";
 
-const runners = measured(
-  {
-    "claude-cli": new ClaudeCliRunner(),
-    "codex-cli": new CodexCliRunner(),
-  },
-  ({ usage, ...run }) => jsonLog("info", "agent run", { ...run, ...usage }),
+const cli = {
+  "claude-cli": new ClaudeCliRunner(),
+  "codex-cli": new CodexCliRunner(),
+};
+const runners = measured(cli, ({ usage, ...run }) =>
+  jsonLog("info", "agent run", { ...run, ...usage }),
 );
 
 // `style`: STYLE.md from local reference videos (FR-CH-3), then exit.
@@ -68,6 +73,9 @@ const studio = new StudioClient(
   config.workerToken,
   fetch,
   awake.until,
+  config.runtime === "macos-gpu" && config.handlers === "default"
+    ? () => readAiLimits(tmpdir(), cli)
+    : undefined,
 );
 const worker = new Worker(
   { ...config, commit: update?.commit },
