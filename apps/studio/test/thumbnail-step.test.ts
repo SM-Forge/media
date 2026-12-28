@@ -981,7 +981,7 @@ describe("a finished video that is not posted yet", () => {
     }
     await db()
       .update(calendarPost)
-      .set({ postedAt: null, state: "handed" })
+      .set({ postedAt: null, state: "sending" })
       .where(eq(calendarPost.videoId, id));
     expect((await post(url, choose)).body).toContain("on its way to Instagram");
     await db().delete(calendarPost).where(eq(calendarPost.videoId, id));
@@ -1134,7 +1134,8 @@ describe("a finished video that is not posted yet", () => {
       expect(await say({ facebook: { text: "No word of it" } })).toContain(
         "must name the CTA keyword GIT",
       );
-      await out(id, { state: "handed" });
+      // What YouTube has early follows a new text; one being posted cannot.
+      await out(id, { state: "sending" });
       expect(await say({ instagram: { caption: "Other. GIT" } })).toContain(
         "on its way to Instagram",
       );

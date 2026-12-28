@@ -175,16 +175,19 @@ export const itsFaults = (platform: PostingPlatform) =>
     });
 
     test("two runs at once, at each call", { timeout: 120_000 }, async () => {
-      for (const point of atCalls())
-        outOnce(
-          await play(platform, {
-            ...point,
-            do: async () => {
-              const other = world.studio();
-              await Promise.all([other.sending.run(), other.sending.run()]);
-            },
-          }),
-        );
+      for (const point of atCalls()) {
+        const both = await play(platform, {
+          ...point,
+          do: async () => {
+            const other = world.studio();
+            await Promise.all([other.sending.run(), other.sending.run()]);
+          },
+        });
+        outOnce(both);
+        // Not even a hidden copy, or a call, too many.
+        expect(both.part.items).toHaveLength(1);
+        expect(both.part.calls).toEqual(played().part.calls);
+      }
     });
 
     test(
@@ -196,10 +199,14 @@ export const itsFaults = (platform: PostingPlatform) =>
             await play(platform, {
               ...point,
               do: async () => {
-                vi.setSystemTime(Date.now() + 3 * MINUTE);
-                await world.studio().sending.run();
-                vi.setSystemTime(Date.now() + 3 * MINUTE);
-                await world.studio().sending.run();
+                // The other one gets as far as it can, with a copy of its own.
+                for (let i = 0; i < 3; i += 1) {
+                  vi.setSystemTime(Date.now() + 3 * MINUTE);
+                  const other = world.studio();
+                  await other.sending.run();
+                  await world.work(other.sending);
+                  await other.sending.run();
+                }
               },
             }),
           );
