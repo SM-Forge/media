@@ -29,6 +29,7 @@ import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 const TABLES = [
   "account",
   "account_followers",
+  "ai_usage",
   "asset",
   "avatar_version",
   "blind_test",

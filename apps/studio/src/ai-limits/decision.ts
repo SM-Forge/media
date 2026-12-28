@@ -3,6 +3,7 @@ import {
   freshReading,
   type AgentId,
   type AiLimits,
+  type AiReading,
 } from "@media/schema";
 
 export interface Cost {
@@ -48,13 +49,7 @@ export function videoFits(
     if (!r) return { reason: "not known" };
     const cost = costs[id];
     if (cost.week > weekShare || cost.fiveHours > 100) continue;
-    const wait = Math.max(
-      pausedUntil ?? 0,
-      r.week.used + cost.week > weekShare ? (r.week.reset ?? Infinity) : 0,
-      r.fiveHours.used + cost.fiveHours > 100
-        ? (r.fiveHours.reset ?? Infinity)
-        : 0,
-    );
+    const wait = Math.max(pausedUntil ?? 0, resetNeeded(r, cost, weekShare));
     if (wait <= now) fits.push(id);
     else from = Math.min(from, wait);
   }
@@ -66,4 +61,13 @@ export function videoFits(
   return Number.isFinite(from)
     ? { reason: "from", from }
     : { reason: "over budget" };
+}
+
+function resetNeeded(r: AiReading, cost: Cost, weekShare: number) {
+  return Math.max(
+    r.week.used + cost.week > weekShare ? (r.week.reset ?? Infinity) : 0,
+    r.fiveHours.used + cost.fiveHours > 100
+      ? (r.fiveHours.reset ?? Infinity)
+      : 0,
+  );
 }

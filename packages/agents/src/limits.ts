@@ -1,8 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { freshReading, type AiLimits, type AiReading } from "@media/schema";
+import {
+  freshReading,
+  type AgentId,
+  type AiLimits,
+  type AiReading,
+} from "@media/schema";
 import { z } from "zod";
-import { type Exec } from "./process.js";
+import type { Exec } from "./process.js";
 
 const claudeWindow = z
   .object({
@@ -130,7 +135,7 @@ export async function codexLimits(
 export async function readAiLimits(
   cwd: string,
   runners: Record<
-    keyof Omit<AiLimits, "checkedAt">,
+    AgentId,
     { readLimits(cwd: string): Promise<AiReading | null> }
   >,
 ): Promise<AiLimits> {
