@@ -722,6 +722,28 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 - **FR-BK-2** MUST: restore a backup with one documented command into an empty
   database. Refuse a target that already has tables.
 
+### 3.17 Autopilot — Release v1.4
+
+A channel that chooses its topics, makes its videos and posts them, as far as its mode
+allows. Built step by step in #395. So far only the settings and the log are there;
+nothing acts on them, and global auto (FR-PL-5) stays as it is.
+
+- **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
+  modes: "Ask me", "Show me first" (recommended) and "Full auto". Every channel starts
+  switched off. A mode only presets nine settings; the owner can change each one, sees which
+  they changed, and takes that back at once. Another mode puts back what a mode presets and
+  keeps the other settings.
+- **FR-AP-2** MUST: for all channels together, at most 2 new videos a day (1 to 3), and no
+  new one past 70 % of the AI's week (30 to 90 %), unless the owner starts it.
+- **FR-AP-3** MUST: hold these in every mode, with no setting to switch one off: one Stop; a
+  daily maximum; a pause after 3 failures in a row; a broken film is never posted; never the
+  same video twice; a sensitive topic never without the owner's yes; every number has a
+  source, and the owner decides if sources contradict on the main point; nothing is bought;
+  without a connected account no new video, unless the owner posts by hand.
+- **FR-AP-4** MUST: write down each decision with its reason in plain words: what it did or
+  left out, for which channel, video, topic or hour. The log only grows, and goes with its
+  channel.
+
 ## 4. Quality requirements
 
 - **QR-1** The owner approval rate for finals SHOULD reach "post as-is" for
@@ -774,6 +796,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 | v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                                |
 | v1.2    | FR-CH-4 to FR-CH-6, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
 | v1.3    | `FR-PO-*`, `FR-ST-*` (#364)                                                                                                                                                                                                                                                                                                              |
+| v1.4    | `FR-AP-*` (#395)                                                                                                                                                                                                                                                                                                                         |
 | v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                  |
 
 ## 8. Success metrics

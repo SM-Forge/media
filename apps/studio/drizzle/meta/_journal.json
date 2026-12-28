@@ -253,6 +253,13 @@
       "when": 1798420544566,
       "tag": "0036_post_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798442820645,
+      "tag": "0037_autopilot",
+      "breakpoints": true
     }
   ]
 }
