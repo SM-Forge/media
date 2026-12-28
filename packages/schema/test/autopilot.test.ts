@@ -311,7 +311,10 @@ describe("the log in plain words", () => {
     approved: [{ title }],
     declined: [{ title }],
     changing: [{ title }],
-    yes_needed: YES_REASONS.map((why) => ({ title, why })),
+    yes_needed: [
+      { title, why: "mode" },
+      ...YES_REASONS.map((why) => ({ title, why })),
+    ],
     told: [{ title, goesOut: at }],
     not_told: [{ title }],
     posted: [
