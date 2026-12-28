@@ -23,6 +23,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Notice } from "../autopilot/notices.js";
 import { channel, trendTopic, video } from "./schema.js";
 
 /** For all channels together. One row; whoever counts against the daily maximum locks it. */
@@ -58,6 +59,15 @@ export const autopilotChannel = pgTable(
       .default(AUTOPILOT_OFF.mode),
     /** Only what differs from the mode and the defaults; read with `readAutopilotChanges`. */
     changes: jsonb("changes").$type<AutopilotChanges>().notNull().default({}),
+    /** Every hour before this has its decision (`settleHours`). */
+    plannedThrough: timestamp("planned_through", { withTimezone: true }),
+    /** What the last look saw in the way of an hour to come. */
+    pending: jsonb("pending")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    /** Hours the owner is still to be told about; taken off once they are. */
+    notices: jsonb("notices").$type<Notice[]>().notNull().default([]),
     /** Failed videos in a row (`countsAsFailed`). */
     failures: smallint("failures").notNull().default(0),
     /** It paused itself; only the owner takes that back. */
@@ -83,6 +93,7 @@ export const autopilotStart = pgTable(
       .unique()
       .references(() => video.id, { onDelete: "set null" }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    sensitive: boolean("sensitive").notNull().default(false),
     /** What became of it; null: it is being made, or the owner said no. */
     ended: text("ended").$type<"failed" | "done">(),
     /** How often a check had it repaired: `REPAIRS_PER_VIDEO` at most, which the database holds to. */
@@ -157,6 +168,7 @@ export const autopilotDecision = pgTable(
     index("autopilot_decision_channel_idx").on(t.channelId, t.id),
     index("autopilot_decision_video_idx").on(t.videoId, t.id),
     index("autopilot_decision_topic_idx").on(t.topicId),
+    index("autopilot_decision_hour_idx").on(t.channelId, t.hour),
   ],
 );
 

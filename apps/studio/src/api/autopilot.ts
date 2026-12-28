@@ -1,4 +1,6 @@
 import {
+  WeekDraft,
+  TopicPick,
   AutopilotChange,
   AutopilotForAllChange,
   AutopilotPause,
@@ -8,6 +10,8 @@ import {
   OneYesChange,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
+import { previewWeek } from "../autopilot/week.js";
+import type { Planner } from "../autopilot/planner.js";
 import { listDecisions } from "../autopilot/log.js";
 import { OneYes } from "../autopilot/one-yes.js";
 import { AutopilotService } from "../autopilot/service.js";
@@ -22,6 +26,7 @@ export function registerAutopilotRoutes(
   database: Db | undefined,
   /** What a platform has already is given back at a Stop. */
   sending?: Sending,
+  planner?: Planner,
 ): void {
   const db = () => need(database, "the database");
   const service = () => new AutopilotService(db(), sending);
@@ -42,6 +47,25 @@ export function registerAutopilotRoutes(
       service().change(
         request.params.id,
         parse(AutopilotChange, request.body, "invalid Autopilot settings"),
+      ),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/api/channels/:id/autopilot/week",
+    { preHandler: uuidParam },
+    (request) =>
+      previewWeek(
+        db(),
+        request.params.id,
+        parse(WeekDraft, request.body, "invalid week"),
+      ),
+  );
+  app.post<{ Params: { id: string } }>(
+    "/api/channels/:id/autopilot/pick",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").pick(
+        request.params.id,
+        parse(TopicPick, request.body, "invalid topic"),
       ),
   );
   const stopped = (body: unknown) =>

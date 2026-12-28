@@ -104,6 +104,7 @@ export interface AskVideo extends Ask {
   ai: AiCheck;
   /** The posting hour it is for. */
   hour?: Date;
+  sensitive?: boolean;
   topicId?: string;
 }
 /** Work of an AI on topics: a search, or choosing among them. */
@@ -163,7 +164,11 @@ export function startByItself(
     const { channelId, now = new Date() } = ask;
     if (ask.what === "repair" && !(await repairDue(tx, ask)))
       return { started: false, why: "not_due" };
-    const refused = await channelRefuses(tx, channelId);
+    const refused = await channelRefuses(
+      tx,
+      channelId,
+      ask.what === "video" && !!ask.hour,
+    );
     if (refused) return { started: false, ...refused };
     const run = async () => {
       const may = new Permission<Work>(tx, channelId, ask.what);
@@ -210,6 +215,7 @@ export function startByItself(
       channelId,
       videoId: made.id,
       startedAt: now,
+      sensitive: ask.sensitive ?? false,
       hour: ask.hour ?? null,
     });
     await logDecision(tx, {
@@ -249,6 +255,7 @@ async function repairDue(
 async function channelRefuses(
   tx: Tx,
   channelId: string,
+  calendar: boolean,
 ): Promise<Refusal | null> {
   const [c] = await tx
     .select({ archivedAt: channel.archivedAt, sample: channel.sample })
@@ -256,6 +263,12 @@ async function channelRefuses(
     .where(eq(channel.id, channelId))
     .for("share");
   if (!c || c.archivedAt || c.sample) return { why: "no_channel" };
+  if (calendar)
+    await tx
+      .select({ id: channelPosting.channelId })
+      .from(channelPosting)
+      .where(eq(channelPosting.channelId, channelId))
+      .for("update");
   const stops = await readStops(tx, channelId);
   if (stops.all || stops.channel) return { why: "stopped" };
   const { on } = await lockAutopilot(tx, channelId);
@@ -269,15 +282,8 @@ async function channelRefuses(
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/**
- * The owner's day and what the Autopilot began in it, on all channels. The day
- * is that of the oldest channel with posting hours, UTC without one: a new
- * channel never moves it, which would open the daily maximum a second time.
- */
-export async function startedToday(
-  db: Db | Tx,
-  now: Date,
-): Promise<{ day: string; timeZone: string; started: number }> {
+/** The clock of the owner's day: that of the oldest channel with posting hours. */
+export async function ownerZone(db: Db | Tx): Promise<string> {
   const [oldest] = await db
     .select({ zone: channelPosting.timeZone })
     .from(channelPosting)
@@ -291,7 +297,19 @@ export async function startedToday(
     )
     .orderBy(asc(channel.createdAt), asc(channel.id))
     .limit(1);
-  const timeZone = oldest?.zone ?? "UTC";
+  return oldest?.zone ?? "UTC";
+}
+
+/**
+ * The owner's day and what the Autopilot began in it, on all channels. The day
+ * is that of the oldest channel with posting hours, UTC without one: a new
+ * channel never moves it, which would open the daily maximum a second time.
+ */
+export async function startedToday(
+  db: Db | Tx,
+  now: Date,
+): Promise<{ day: string; timeZone: string; started: number }> {
+  const timeZone = await ownerZone(db);
   const day = dayIn(timeZone, now);
   // No day is longer than 25 hours; the calendar there decides about the rest.
   const near = await db

@@ -30,12 +30,14 @@ import { recordEvent, settlePostNews } from "../activity/events.js";
 import type { Db } from "../db/client.js";
 import {
   autopilotStart,
+  autopilotDecision,
   channel,
   post,
   settings,
   step,
   video,
 } from "../db/schema.js";
+import { hoursBetween } from "../domain/posting.js";
 import { transition } from "../domain/index.js";
 import type { Standing } from "../domain/one-yes.js";
 import { ConflictError, NotFoundError } from "../errors.js";
@@ -214,6 +216,16 @@ export async function planByItself(
   const lost =
     own !== null &&
     (own.getTime() <= Date.now() ||
+      // Only a planner reservation follows the schedule. An explicit hour can be outside it.
+      (!hoursBetween(rules.posting, +own, +own + 1).length &&
+        (await tx.$count(
+          autopilotDecision,
+          and(
+            eq(autopilotDecision.kind, "hour_filled"),
+            eq(autopilotDecision.videoId, v.id),
+            eq(autopilotDecision.hour, own),
+          ),
+        )) > 0) ||
       (await whoHas(tx, {
         videoId: v.id,
         channelId: v.channelId,
@@ -222,7 +234,7 @@ export async function planByItself(
   const at = lost
     ? undefined
     : (own ?? (await nextHour(tx, v.channelId, rules.posting)));
-  const { before } = rules.settings;
+  const before = its.sensitive ? "yes" : rules.settings.before;
   const why = ((): YesReason | undefined => {
     if (lost) return "missed";
     if (!at) return "no_hour";

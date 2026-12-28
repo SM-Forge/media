@@ -10,7 +10,7 @@ import {
   type VideoCreate,
   type VideoDetail,
 } from "@media/schema";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { MayStart } from "../autopilot/start.js";
 import { recordEvent } from "../activity/events.js";
 import type { Db } from "../db/client.js";
@@ -171,7 +171,7 @@ export class VideoService {
           and(
             eq(trendTopic.id, topicId),
             eq(trendTopic.channelId, channelId),
-            ne(trendTopic.status, "used"),
+            eq(trendTopic.status, "new"),
           ),
         )
         .returning({ id: trendTopic.id });

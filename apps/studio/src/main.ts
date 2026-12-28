@@ -1,3 +1,5 @@
+import { beginPlanning, faultName, Planner } from "./autopilot/planner.js";
+import { VideoService } from "./videos/service.js";
 import { Connections } from "./posting/connections.js";
 import { realPlatforms } from "./posting/real/index.js";
 import { simulatedPlatforms } from "./posting/simulated.js";
@@ -259,6 +261,21 @@ if (process.argv[2] === "storage-setup") {
           );
     });
   }
+  const planner =
+    database &&
+    pipeline &&
+    aiLimits &&
+    new Planner({
+      db: database.db,
+      videos: new VideoService(database.db, pipeline),
+      budget: (now) => aiLimits.planningBudget(now),
+      tell: sendTelegram,
+      problem: (channelId, error, what) =>
+        log.warn(
+          { channelId, what, error: faultName(error) },
+          "the Autopilot could not plan; it tries again every minute",
+        ),
+    });
   if (queue && repairs)
     await queue.schedule("autopilot-repairs", REPAIRS_CRON, async () => {
       await repairs.run();
@@ -404,6 +421,7 @@ if (process.argv[2] === "storage-setup") {
     );
   }
   const app = buildServer({
+    planner,
     aiLimits,
     connections,
     sending,
@@ -423,6 +441,18 @@ if (process.argv[2] === "storage-setup") {
     logLevel: config.logLevel,
   });
   await app.listen({ port: config.port, host: config.host });
+  // Only now: nothing about the Autopilot may keep the Studio from starting.
+  if (queue && planner)
+    void beginPlanning(
+      planner,
+      () =>
+        queue.schedule("autopilot-planner", START_CRON, () => planner.run()),
+      (error) =>
+        log.warn(
+          { error: faultName(error) },
+          "the Autopilot's planner is not scheduled yet; it is tried again",
+        ),
+    );
   const catchUp = backup?.run(backupStop.signal);
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {

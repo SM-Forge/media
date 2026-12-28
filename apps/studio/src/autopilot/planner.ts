@@ -1,0 +1,349 @@
+import { autopilotModes } from "@media/schema";
+import { and, eq } from "drizzle-orm";
+import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
+import type { Db } from "../db/client.js";
+import {
+  autopilotChannel,
+  channel,
+  channelPosting,
+  account,
+  trendTopic,
+} from "../db/schema.js";
+import { ConflictError, NotFoundError } from "../errors.js";
+import type { Tx } from "../pipeline/steps.js";
+import type { VideoService } from "../videos/service.js";
+import { roomFor } from "./ai-room.js";
+import { logDecision } from "./log.js";
+import {
+  afterStarts,
+  plan,
+  type Slot,
+  type Capacity,
+  type ChannelFacts,
+  wantsTopics,
+} from "./plan.js";
+import { tellNotices } from "./notices.js";
+import {
+  capacity,
+  factsOf,
+  planWeek,
+  readChannels,
+  readTopics,
+  type Read,
+} from "./plan-facts.js";
+import { settleHours } from "./settle.js";
+import { startByItself } from "./start.js";
+import { leftOutDecision, pickedDecision } from "./topics-choose.js";
+
+const UNKNOWN: Budget = {
+  limits: null,
+  costs: INITIAL_COSTS,
+  weekShare: 0,
+  pausedUntil: null,
+};
+
+interface Dependencies {
+  db: Db;
+  videos: Pick<VideoService, "makeByItself">;
+  budget: (now: number) => Promise<Budget>;
+  tell?: ((message: string) => Promise<boolean>) | undefined;
+  /** A lasting fault once, not at every pass. Null: not about one channel. */
+  problem?: (channelId: string | null, error: unknown, what: string) => void;
+  clock?: () => number;
+}
+export interface PickTopic {
+  hour: string;
+  title: string;
+  topicId: string | null;
+}
+
+async function hold(tx: Tx, id: string) {
+  const [c] = await tx
+    .select({ id: channel.id })
+    .from(channel)
+    .where(eq(channel.id, id))
+    .for("share");
+  if (!c) throw new NotFoundError("Channel not found");
+  await tx
+    .select()
+    .from(channelPosting)
+    .where(eq(channelPosting.channelId, id))
+    .for("update");
+  const [a] = await tx
+    .select({ on: autopilotChannel.on })
+    .from(autopilotChannel)
+    .where(eq(autopilotChannel.channelId, id))
+    .for("update");
+  return !!a?.on;
+}
+
+async function record(
+  tx: Tx,
+  slot: Slot,
+  c: ChannelFacts,
+  videoId: string,
+  now: number,
+) {
+  const t = slot.topic!;
+  const about = { channelId: c.id, hour: new Date(slot.hour) };
+  for (const skipped of slot.choice!.leftOut)
+    await logDecision(tx, {
+      ...about,
+      ...leftOutDecision(skipped, c.settings.floor),
+    });
+  const picked = pickedDecision(t, slot.choice!);
+  if (!c.chosen.has(slot.hour) && picked.kind === "topic_picked")
+    await logDecision(tx, { ...about, ...picked });
+  await logDecision(tx, {
+    ...about,
+    videoId,
+    topicId: t.topicId ?? undefined,
+    kind: "hour_filled",
+    details: { title: t.title, makeAt: new Date(now).toISOString() },
+  });
+}
+
+/** For the log: never a text of the database, which can quote a topic or a setting. */
+export function faultName(e: unknown): string {
+  const cause = e instanceof Error && e.cause ? e.cause : e;
+  if (!(cause instanceof Error)) return "unknown";
+  const { code } = cause as { code?: unknown };
+  return typeof code === "string" ? `${cause.name} ${code}` : cause.name;
+}
+
+/**
+ * Once the Studio answers: nothing here may keep it from starting. The first
+ * look at once, then `schedule`, which is tried again until it holds.
+ */
+export async function beginPlanning(
+  planner: Pick<Planner, "run">,
+  schedule: () => Promise<void>,
+  problem: (error: unknown) => void,
+  waitMs = 60_000,
+): Promise<void> {
+  for (let first = true; ; first = false) {
+    try {
+      await planner.run();
+      await schedule();
+      return;
+    } catch (e) {
+      if (first) problem(e);
+      await new Promise((r) => setTimeout(r, waitMs).unref());
+    }
+  }
+}
+
+export class Planner {
+  private readonly clock: () => number;
+  constructor(private readonly o: Dependencies) {
+    this.clock = o.clock ?? Date.now;
+  }
+
+  /** A choice is durable even if making must wait for the limits to reset. */
+  async pick(id: string, pick: PickTopic) {
+    const budget = await this.budget(this.clock());
+    await this.o.db.transaction(async (tx) => {
+      const on = await hold(tx, id);
+      const now = this.clock();
+      const hour = Date.parse(pick.hour);
+      const { slots } = await planWeek(tx, { id, now, budget });
+      const slot = slots.find((s) => s.hour === hour);
+      if (
+        !on ||
+        !slot?.ask ||
+        !slot.options.some(
+          (t) => t.title === pick.title && t.topicId === pick.topicId,
+        )
+      )
+        throw new ConflictError("This choice is no longer available.");
+      await logDecision(tx, {
+        channelId: id,
+        hour: new Date(hour),
+        topicId: pick.topicId ?? undefined,
+        kind: "topic_chosen",
+        details: { title: pick.title },
+      });
+    });
+    await this.run();
+    return { chosen: true };
+  }
+
+  /**
+   * One look at every channel. It never fails: what goes wrong is told to
+   * `problem` once, for as long as it lasts, and the next pass tries again.
+   */
+  async run(): Promise<void> {
+    const now = this.clock();
+    await this.attempt("pass", null, () => this.pass(now));
+    await this.attempt("message", null, () =>
+      tellNotices(this.o.db, this.o.tell, now),
+    );
+  }
+
+  /** What failed at its last try. */
+  private readonly failing = new Set<string>();
+  private failed(what: string, channelId: string | null, e: unknown) {
+    const key = `${what}/${channelId}`;
+    if (this.failing.has(key)) return;
+    this.failing.add(key);
+    this.o.problem?.(channelId, e, what);
+  }
+  private async attempt<T>(
+    what: string,
+    channelId: string | null,
+    act: () => Promise<T>,
+  ): Promise<T | undefined> {
+    try {
+      const done = await act();
+      this.failing.delete(`${what}/${channelId}`);
+      return done;
+    } catch (e) {
+      // The owner was quicker, or the channel is gone: no fault.
+      if (!(e instanceof NotFoundError || e instanceof ConflictError))
+        this.failed(what, channelId, e);
+      return undefined;
+    }
+  }
+
+  /** Unread, the limits are not known: then nothing starts, and the log says why. */
+  private budget = async (now: number): Promise<Budget> =>
+    (await this.attempt("limits", null, () => this.o.budget(now))) ?? UNKNOWN;
+
+  private async pass(now: number) {
+    const { db } = this.o;
+    const { reads, starts } = await readChannels(db, {
+      now,
+      problem: (id, e) => this.failed("read", id, e),
+    });
+    const looked: { read: Read; facts: ChannelFacts; through: Date }[] = [];
+    if (reads.length === 0) return;
+    const cap = await capacity(db, UNKNOWN, now, starts);
+    for (const read of reads) {
+      const { id } = read.facts;
+      this.failing.delete(`read/${id}`);
+      await this.attempt("channel", id, async () => {
+        if (read.over) await db.transaction((tx) => settleHours(tx, id, now));
+        const facts = wantsTopics(read.facts, cap)
+          ? await readTopics(db, read.facts, now)
+          : read.facts;
+        looked.push({
+          read,
+          facts,
+          through: read.over ? new Date(now + 1) : read.plannedThrough!,
+        });
+      });
+    }
+    const all = looked.map((l) => l.facts);
+    let { slots, turns } = plan(all, cap);
+    // A reading of the limits is work too: only when a film could begin with it.
+    if (slots.some((s) => s.due && s.reason === "limits_unknown")) {
+      cap.budget = {
+        ...(await this.budget(now)),
+        weekShare: cap.budget.weekShare,
+      };
+      ({ slots, turns } = plan(all, cap));
+    }
+    for (const { read, through } of looked)
+      await this.attempt("reasons", read.facts.id, () =>
+        this.remember(read, through, slots),
+      );
+    for (const slot of turns)
+      await this.attempt("start", slot.channelId, () =>
+        this.start(slot, cap.budget),
+      );
+  }
+
+  /** Keeps what is in the way of the hours that are due, for the day one is over. */
+  private async remember({ facts, pending }: Read, through: Date, all: Slot[]) {
+    const { id } = facts;
+    const next = Object.fromEntries(
+      all
+        .filter((s) => s.channelId === id && s.due && s.reason)
+        .map((s) => [
+          s.hour,
+          // Three hours before, it is decided: what comes later was not the cause.
+          (s.late && pending[s.hour]) || s.reason!,
+        ]),
+    );
+    const same = (a: Record<string, string>, b: Record<string, string>) =>
+      Object.keys(a).length === Object.keys(b).length &&
+      Object.entries(a).every(([k, v]) => b[k] === v);
+    if (same(next, pending)) return;
+    await this.o.db
+      .update(autopilotChannel)
+      .set({ pending: next })
+      .where(
+        and(
+          eq(autopilotChannel.channelId, id),
+          eq(autopilotChannel.on, true),
+          // A newer look, or a change by the owner, wins.
+          eq(autopilotChannel.plannedThrough, through),
+        ),
+      );
+  }
+
+  private async start(slot: Slot, budget: Budget) {
+    const { db, videos } = this.o;
+    const { channelId, hour } = slot;
+    const topic = slot.topic!;
+    const now = this.clock();
+    let checked: Capacity;
+    await startByItself(
+      db,
+      {
+        what: "video",
+        channelId,
+        hour: new Date(hour),
+        now: new Date(now),
+        ...(topic.topicId && { topicId: topic.topicId }),
+        sensitive: !!topic.needsYes,
+        ai: async (check) => {
+          checked = await capacity(check.tx, budget, now);
+          return roomFor(afterStarts(budget, checked.recent))(check);
+        },
+      },
+      async (may) => {
+        const { tx } = may;
+        await tx
+          .select({ id: account.channelId })
+          .from(account)
+          .where(eq(account.channelId, channelId))
+          .for("share");
+        const { facts } = await factsOf(tx, channelId, now);
+        // Do not use a permission that slept through a minute boundary.
+        if (this.clock() - now >= 60000)
+          throw new ConflictError("The clock moved.");
+        const fresh = plan([facts], checked).turns[0];
+        if (
+          !fresh ||
+          fresh.hour !== hour ||
+          fresh.topic?.topicId !== topic.topicId ||
+          fresh.topic.title !== topic.title ||
+          !!fresh.topic.needsYes !== !!topic.needsYes
+        )
+          throw new ConflictError("The plan changed.");
+        const title = topic.title.slice(0, 120);
+        const text = topic.title.slice(0, 500);
+        const [source] = topic.topicId
+          ? await tx
+              .select({ url: trendTopic.url })
+              .from(trendTopic)
+              .where(eq(trendTopic.id, topic.topicId))
+          : [];
+        const made = await videos.makeByItself(may, {
+          title,
+          topic: source
+            ? { type: "url", url: source.url }
+            : {
+                type: "text",
+                text: text.length < 3 ? "About " + text : text,
+              },
+          topicId: topic.topicId ?? undefined,
+          modes: autopilotModes(facts.settings),
+        });
+        await record(tx, fresh, facts, made.id, now);
+        return made;
+      },
+    );
+  }
+}

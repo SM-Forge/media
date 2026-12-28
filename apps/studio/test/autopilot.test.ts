@@ -231,6 +231,9 @@ describe("changing the settings", () => {
       on: true,
       mode: "full",
       changes: { floor: 80 },
+      plannedThrough: expect.any(Date),
+      pending: {},
+      notices: [],
       failures: 0,
       pausedAt: null,
     });

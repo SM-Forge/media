@@ -17,10 +17,12 @@ import {
 } from "@media/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
+import { settleHours } from "../autopilot/settle.js";
 import type { Tx } from "../pipeline/steps.js";
 import type { Db } from "../db/client.js";
 import {
   asset,
+  autopilotChannel,
   channel,
   libraryItem,
   voice,
@@ -170,11 +172,31 @@ export class ChannelService {
   }
 
   async setArchived(id: string, archived: boolean): Promise<Channel> {
-    await this.row(id);
+    const before = await this.row(id);
     return this.db.transaction(async (tx) => {
+      const now = this.now();
+      if (archived) {
+        await tx
+          .select({ id: channel.id })
+          .from(channel)
+          .where(eq(channel.id, id))
+          .for("no key update");
+        await settleHours(tx, id, now.getTime());
+      }
+      // The Autopilot plans nothing meanwhile, so those hours are none it missed.
+      else if (before.archivedAt)
+        await tx
+          .update(autopilotChannel)
+          .set({ plannedThrough: now, pending: {} })
+          .where(
+            and(
+              eq(autopilotChannel.channelId, id),
+              eq(autopilotChannel.on, true),
+            ),
+          );
       const [row] = await tx
         .update(channel)
-        .set({ archivedAt: archived ? this.now() : null })
+        .set({ archivedAt: archived ? now : null })
         // Checked in the update: a deletion that begins now stays begun.
         .where(and(eq(channel.id, id), isNull(channel.deletingAt)))
         .returning();
