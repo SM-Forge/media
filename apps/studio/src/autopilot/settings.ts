@@ -15,7 +15,7 @@ import type { Tx } from "../pipeline/steps.js";
 // channel's `channel_posting` row, posts, `settings`, then the channel's
 // `autopilot_channel` row, then the one row of `autopilot`, then the queue.
 
-const stateOf = (
+export const stateOf = (
   row: typeof autopilotChannel.$inferSelect | undefined,
 ): AutopilotState =>
   row

@@ -16,6 +16,7 @@ import { direct, type Report } from "../jobs/report.js";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
+import { storeMarks, toMark } from "../autopilot/topics.js";
 import type { Db } from "../db/client.js";
 import { channel, trendScan, trendTopic, video } from "../db/schema.js";
 import {
@@ -136,6 +137,7 @@ export class TrendService {
         pastTitles: await this.pastTitles(tx, channelId),
         agentOrder: c.agentOrder,
         date: this.today(),
+        check: await toMark(tx, channelId, this.now()),
       });
       const [scan] = await tx
         .insert(trendScan)
@@ -243,6 +245,9 @@ export class TrendService {
       return report<ScanResult>(tx, async () => {
         const run = await endRun(tx, { scanId });
         if (!row || row.status !== "running") return { status: "ignored" };
+        const { check } = row.input;
+        if (check)
+          await storeMarks(tx, row.channelId, check, output.data.marks ?? []);
         const seen = new Set(await this.seenKeys(tx, row.channelId));
         const topics = freshTopics(output.data.topics, seen);
         if (topics.length > 0)
@@ -260,6 +265,7 @@ export class TrendService {
               why: t.why,
               angle: t.angle,
               keys: t.keys,
+              mark: t.mark && check ? { ...t.mark, asked: check.never } : null,
             })),
           );
         await tx

@@ -42,6 +42,7 @@ export * from "./numbers.js";
 export * from "./posting.js";
 export * from "./thumbnail.js";
 export * from "./style.js";
+export * from "./topic-mark.js";
 export * from "./trends.js";
 export * from "./avatar.js";
 export * from "./terminal.js";

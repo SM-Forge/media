@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SENSITIVE_LABELS, SensitiveKind } from "../../topic-mark.js";
 import { Count, kind, plural, Title } from "./kind.js";
 
 // Choosing topics (#399).
@@ -12,12 +13,20 @@ const LEFT_OUT = {
   /** The same kind of subject as the video before. */
   alike: "It is too much like the video before it.",
   repeat: "This subject had a video not long ago.",
+  /** Of two ideas about one subject only the better one stays. */
+  double: "A better idea is about the same subject.",
+  made: "There is a video about exactly this.",
   sensitive: "It is a sensitive topic.",
   sources: "Its sources contradict each other on the main point.",
 } as const;
 export const TopicLeftOut = z.enum(
   Object.keys(LEFT_OUT) as [keyof typeof LEFT_OUT],
 );
+
+const sensitive = (kind?: SensitiveKind) =>
+  kind && kind !== "unsure"
+    ? `It is a sensitive topic: ${SENSITIVE_LABELS[kind]}.`
+    : LEFT_OUT.sensitive;
 
 export const topicDecisions = {
   topic_picked: kind(
@@ -52,15 +61,20 @@ export const topicDecisions = {
       floor: Points.optional(),
       /** The word of the owner's list. */
       word: z.string().optional(),
+      /** The video or the better idea with the same subject. */
+      like: Title.optional(),
+      sensitive: SensitiveKind.optional(),
     }),
-    ({ title, why, points, floor, word }) => ({
+    ({ title, why, points, floor, word, like, sensitive: kind }) => ({
       text: `Left out “${title}”`,
       why:
         why === "points" && points !== undefined && floor !== undefined
           ? `It has ${points} points; you ask for ${floor}.`
           : why === "word" && word
             ? `“${word}” is on your “never about” list.`
-            : LEFT_OUT[why],
+            : why === "sensitive"
+              ? sensitive(kind)
+              : `${LEFT_OUT[why]}${like ? ` “${like}”` : ""}`,
     }),
   ),
   /** Sensitive, or its sources contradict: the owner decides. */
@@ -69,10 +83,11 @@ export const topicDecisions = {
     z.strictObject({
       title: Title,
       why: TopicLeftOut.extract(["sensitive", "sources"]),
+      sensitive: SensitiveKind.optional(),
     }),
-    ({ title, why }) => ({
+    ({ title, why, sensitive: kind }) => ({
       text: `Did not decide alone about “${title}”`,
-      why: `${LEFT_OUT[why]} It waits for your answer.`,
+      why: `${why === "sensitive" ? sensitive(kind) : LEFT_OUT[why]} It waits for your answer.`,
     }),
   ),
 };

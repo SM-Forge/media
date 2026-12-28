@@ -40,6 +40,7 @@ import {
   type ReferenceMeasures,
   type SampleQuality,
   type StepFailure,
+  type StoredMark,
   type StepKind as StepKindT,
   type StyleGuide,
   type StyleJobInput,
@@ -431,6 +432,8 @@ export const trendTopic = pgTable(
     angle: text("angle").notNull(),
     /** `topicKeys` of the item: later scans of the channel skip it. */
     keys: text("keys").array().notNull(),
+    /** Sensitive or not, and its subject (#399); null: not checked. Read with `readMark`. */
+    mark: jsonb("mark").$type<StoredMark>(),
     status: topicStatusEnum("status").notNull().default("new"),
     videoId: uuid("video_id").references(() => video.id, {
       onDelete: "set null",

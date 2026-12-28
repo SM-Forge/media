@@ -33,6 +33,7 @@ const TABLES = [
   "autopilot",
   "autopilot_channel",
   "autopilot_decision",
+  "autopilot_mark",
   "avatar_version",
   "blind_test",
   "channel",
@@ -279,7 +280,12 @@ describe("V11-01d migration 0005: subreddits dropped (#103)", () => {
       angle: "angle",
       keys: [`u:example.org/${rank}`],
     });
-    await db.insert(trendTopic).values([topic(1, hn), topic(2, reddit)]);
+    // Raw: a later migration added columns that are not there yet.
+    for (const t of [topic(1, hn), topic(2, reddit)])
+      await db.execute(
+        sql`insert into trend_topic (scan_id, channel_id, rank, title, url, source, signal, score, why, angle, keys)
+          values (${t.scanId}, ${t.channelId}, ${t.rank}, ${t.title}, ${t.url}, ${JSON.stringify(t.source)}, ${t.signal}, ${t.score}, ${t.why}, ${t.angle}, array[${t.keys[0]}])`,
+      );
 
     await runMigrations(fresh.database);
 

@@ -725,8 +725,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 ### 3.17 Autopilot — Release v1.4
 
 A channel that chooses its topics, makes its videos and posts them, as far as its mode
-allows. Built step by step in #395. So far only the settings and the log are there;
-nothing acts on them, and global auto (FR-PL-5) stays as it is.
+allows. Built step by step in #395. So far there are the settings, the log and the
+choice of topics; nothing acts on them, and global auto (FR-PL-5) stays as it is.
 
 - **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
   modes: "Ask me", "Show me first" (recommended) and "Full auto". Every channel starts
@@ -743,6 +743,13 @@ nothing acts on them, and global auto (FR-PL-5) stays as it is.
 - **FR-AP-4** MUST: write down each decision with its reason in plain words: what it did or
   left out, for which channel, video, topic or hour. The log only grows, and goes with its
   channel.
+- **FR-AP-7** MUST: choose topics by the same rules every time: the owner's own ideas first,
+  then what was found in the last 7 days, by points (70 or more). Nothing on the "never about"
+  list, no subject again within 60 days (also said differently, in another language, or in a
+  video made by hand), and not two of the same area in a row. Each topic left out has its reason. If
+  nothing fits, it says so and never lowers the bar. A topic is sensitive when it touches death or
+  disaster, health, money advice, law, politics or war, an accusation, or children; what is
+  unsure or unchecked counts as sensitive too, and so does an own idea.
 
 ## 4. Quality requirements
 
