@@ -115,21 +115,29 @@ function comparable(rows: readonly Row[], platform: PostingPlatform): Row[] {
 }
 
 /** The readings of a channel that `which` asks for, by post, oldest first. */
-async function readingsOf(db: Db, channelId: string, which: SQL) {
+async function readingsOf(
+  db: Db,
+  channelId: string,
+  which: SQL,
+  /** One more table, for each post. */
+  beside: SQL = sql`(select 1) nothing`,
+) {
   const rows = await db
     .select({
       videoId: postNumbersDay.videoId,
       platform: postNumbersDay.platform,
-      at: postNumbersDay.at,
+      // As a number: making thousands of dates costs more than the query.
+      at: sql<number>`(extract(epoch from ${postNumbersDay.at}) * 1000)::float8`,
       views: postNumbersDay.views,
     })
-    .from(postNumbersDay)
-    .innerJoin(video, eq(video.id, postNumbersDay.videoId))
+    .from(post)
+    .innerJoin(video, eq(video.id, post.videoId))
+    .crossJoin(beside)
     .innerJoin(
-      post,
+      postNumbersDay,
       and(
-        eq(post.videoId, postNumbersDay.videoId),
-        eq(post.platform, sql`${postNumbersDay.platform}`),
+        eq(postNumbersDay.videoId, post.videoId),
+        eq(postNumbersDay.platform, sql`${post.platform}`),
       ),
     )
     .where(
@@ -147,7 +155,7 @@ async function readingsOf(db: Db, channelId: string, which: SQL) {
     const key = `${videoId} ${platform}`;
     const its = found.get(key) ?? [];
     if (its.length === 0) found.set(key, its);
-    its.push({ at: at.getTime(), views: views! });
+    its.push({ at, views: views! });
   }
   return (row: Row) => ({
     postedAt: row.postedAt!.getTime(),
@@ -266,15 +274,22 @@ export async function numbersOfChannel(
     .from(channelPosting)
     .where(eq(channelPosting.channelId, channelId));
   const { days, edges } = lastDays(posting.timeZone, Date.now(), VIEW_DAYS);
-  // From the last reading before the first of these days on.
+  // From the last reading before the first of these days on: looked up once for each post.
+  const start = new Date(edges[0]!).toISOString();
   const recent = await readingsOf(
     db,
     channelId,
-    sql`${postNumbersDay.at} >= coalesce((
-      select max(b.at) from post_numbers_day b
-      where b.video_id = ${postNumbersDay.videoId} and b.platform = ${postNumbersDay.platform}
-        and b.views is not null and b.at <= ${new Date(edges[0]!).toISOString()}
-    ), '-infinity')`,
+    sql`${postNumbersDay.day} >= since.day`,
+    // By the key, from its end: no other reading of the post is looked at.
+    sql`lateral (
+      select coalesce((
+        select b.day from post_numbers_day b
+        where b.video_id = ${post.videoId} and b.platform = ${post.platform}
+          and b.day <= ${start.slice(0, 10)}::date and b.at <= ${start}::timestamptz
+          and b.views is not null
+        order by b.day desc limit 1
+      ), '-infinity'::date) as day
+    ) since`,
   );
   const views: ChannelNumbers["views"] = {};
   for (const platform of PostingPlatform.options) {
