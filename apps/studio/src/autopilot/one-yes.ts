@@ -20,6 +20,7 @@ import {
   lt,
   ne,
   notExists,
+  notInArray,
   or,
   sql,
   exists,
@@ -394,7 +395,14 @@ export class OneYes {
       const rows = await tx
         .select()
         .from(post)
-        .where(and(eq(post.videoId, videoId), isNull(post.postedAt)));
+        .where(
+          and(
+            eq(post.videoId, videoId),
+            isNull(post.postedAt),
+            // Left out in the calendar: it was not shown, so this is no yes to it.
+            ne(post.state, "stopped"),
+          ),
+        );
       const yes: Begun["yes"] = {};
       for (const { platform, plannedAt } of rows)
         yes[platform] = await seenOf(tx, videoId, platform, plannedAt);
@@ -410,7 +418,7 @@ export class OneYes {
           and(
             eq(post.videoId, videoId),
             isNull(post.postedAt),
-            ne(post.state, "hand"),
+            notInArray(post.state, ["hand", "stopped"]),
           ),
         );
       await this.approveSteps(tx, videoId);

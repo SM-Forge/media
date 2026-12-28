@@ -363,7 +363,8 @@ describe("one repair", () => {
       ).toBe(200);
       await work();
       expect(await status(id)).toBe("done");
-      expect((await log()).at(-1)!.details).toMatchObject({ accepted: true });
+      // Made, and after that it waits for the one yes like any other.
+      expect((await log()).at(-2)!.details).toMatchObject({ accepted: true });
       expect((await its(id))!.state).toBeNull();
     },
   );

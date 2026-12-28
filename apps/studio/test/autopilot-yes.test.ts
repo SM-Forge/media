@@ -413,6 +413,15 @@ describe("one yes", () => {
     await yes();
     expect((await row("youtube_shorts"))!.state).toBe("stopped");
     expect((await offer()).state).toBe("approved");
+    // Let go after all, it is not covered by a yes that did not show it.
+    await studio.calendar.act(id, {
+      action: "resume",
+      platforms: ["youtube_shorts"],
+    });
+    expect(await offer()).toMatchObject({ state: "waits", why: "changed" });
+    await run(...AROUND);
+    expect((await row("youtube_shorts"))!.postedAt).toBeNull();
+    expect(await isOut()).toBe(true);
   });
 
   test("finished after its own hour: it waits, and takes the next one only by the owner's choice", async () => {
