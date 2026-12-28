@@ -682,7 +682,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   owner asks. Changed hours leave planned videos where they are.
 - **FR-PO-4** MUST: before a video goes out, wait for the owner's yes (the
   default), or tell them some hours before and post unless they stop it, or
-  just post.
+  just post. A video the Autopilot made follows FR-AP-5 instead.
 - **FR-PO-5** MUST: stop one post, pause a channel, or stop everything, at once.
   A stopped video gives its hour back; a pause keeps every hour. A platform gets a
   video before its hour only if it can be moved and taken back
@@ -737,8 +737,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 ### 3.17 Autopilot — Release v1.4
 
 A channel that chooses its topics, makes its videos and posts them, as far as its mode
-allows. Built step by step in #395. So far the settings, the log and the brakes are there
-(the Stop, the pause, the daily maximum); nothing starts by itself yet, and global auto
+allows. Built step by step in #395. So far the settings, the log, the brakes (the
+Stop, the pause, the daily maximum) and the one yes are there; nothing starts by itself yet, and global auto
 (FR-PL-5) stays as it is.
 
 - **FR-AP-1** MUST: let the owner switch the Autopilot on for each channel, in one of three
@@ -772,6 +772,17 @@ allows. Built step by step in #395. So far the settings, the log and the brakes 
 - **FR-AP-4** MUST: write down each decision with its reason in plain words: what it did or
   left out, for which channel, video, topic or hour. The log only grows, and goes with its
   channel.
+- **FR-AP-5** MUST: one yes for a finished video. It approves the film, the cover, the texts
+  of each platform and the posting at its hour together, on one page, in the Inbox or in
+  Telegram. It counts only for exactly what was shown: if anything changed, nothing is
+  approved and it asks again. A broken film gets no yes, nor does anything during a Stop.
+  "Ask me" and "Show me first" wait for this yes. In Full auto the owner is told some hours
+  before (4 by default) and can stop it; it goes out only if that message arrived, else it
+  waits for a yes. The first videos of a channel (3 by default, 0 to 10) always wait: until
+  that many others the Autopilot made have the owner's yes. Between 22:00 and 07:00 nothing is
+  sent; what would be told then is told the evening before. After a missed hour the owner
+  chooses the next free hour or now. After a No the video stays and its hour stays empty; to
+  change the film, its hour is kept. A video the owner began keeps its gates.
 
 ## 4. Quality requirements
 
