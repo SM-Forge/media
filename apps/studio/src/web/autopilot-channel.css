@@ -476,6 +476,10 @@
   .ap-settings summary span {
     font-size: 13px;
   }
+  .ap-week .ap-buttons .btn {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
   .ap-buttons .btn,
   .ap-note .actions .btn {
     flex: 1 1 auto;
