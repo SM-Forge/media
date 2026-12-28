@@ -1095,3 +1095,162 @@ test("a post that may be online, or was stopped, keeps what the owner said of it
     doing: null,
   });
 });
+
+/** Its account is lost with the video at YouTube, and it is disconnected anyway. */
+async function leftThere(
+  stops: boolean,
+  more: Partial<typeof post.$inferInsert> = {},
+) {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").signOut();
+  if (Object.keys(more).length > 0) await world.db.update(post).set(more);
+  if (stops) await act("youtube_shorts", "stop");
+  const [its] = (await studio.connections.list(world.channelId)).accounts;
+  await studio.connections.change(world.channelId, {
+    action: "disconnect",
+    platform: "youtube_shorts",
+    planned: its!.planned,
+    keep: false,
+    anyway: [world.videoId],
+  });
+  await world.connect("youtube_shorts");
+  return its!.left[0]!;
+}
+const shown = async () =>
+  (await studio.calendar.story(world.videoId, "youtube_shorts")).post;
+
+test.each([
+  ["stopped before", true],
+  ["not stopped", false],
+])(
+  "left at YouTube with its hour, %s: no other way around the question, and no answer that proves nothing",
+  async (_, stops) => {
+    await leftThere(stops);
+    const link = expect.stringContaining("/manage/") as string;
+    expect(await shown()).toMatchObject({
+      state: stops ? "stopped" : "ask",
+      problem: "unsure",
+      stuck: false,
+      left: { at: new Date(AT).toISOString(), link },
+    });
+    const story = await studio.calendar.story(world.videoId, "youtube_shorts");
+    expect(story.manage).toEqual(link);
+    expect(story.story.at(-1)).toMatchObject({ what: "left_there", link });
+    if (stops) await act("youtube_shorts", "resume");
+    expect(await shown()).toMatchObject({ state: "ask" });
+    // Before its hour, and until YouTube cannot be behind it any more.
+    for (const minutes of [-19, -1, 1, 9]) {
+      vi.setSystemTime(AT + minutes * MINUTE);
+      await expect(act("youtube_shorts", "not_there")).rejects.toThrow(
+        "may still put it online by itself",
+      );
+      for (const action of ["now", "next"] as const)
+        await expect(act("youtube_shorts", action)).rejects.toThrow();
+      const plan = (plannedAt: string | null) =>
+        studio.calendar.plan(world.videoId, {
+          platforms: ["youtube_shorts"],
+          plannedAt,
+        });
+      await expect(plan(null)).rejects.toThrow("say so first");
+      await expect(plan(new Date(AT + 2 * HOUR).toISOString())).rejects.toThrow(
+        "say so first",
+      );
+    }
+    // It never came: only now "it is not there" is an answer.
+    part("youtube_shorts").lose("simulated-post-1");
+    vi.setSystemTime(AT + 10 * MINUTE);
+    await act("youtube_shorts", "not_there");
+    await until(20);
+    expect(part("youtube_shorts").online).toBe(1);
+    expect(await shown()).toMatchObject({ left: null });
+  },
+);
+
+test("removed there by the owner: that is an answer at any time, and it goes out again only when they say so", async () => {
+  await leftThere(false);
+  part("youtube_shorts").lose("simulated-post-1");
+  await act("youtube_shorts", "taken_back");
+  expect(await shown()).toMatchObject({
+    state: "stopped",
+    problem: null,
+    left: null,
+  });
+  await until(-10);
+  expect(part("youtube_shorts").items).toHaveLength(1);
+  await act("youtube_shorts", "resume");
+  await until(5);
+  expect(part("youtube_shorts").posts).toMatchObject([{ since: AT }]);
+  // An answer to a question that nobody asks.
+  await expect(act("youtube_shorts", "taken_back")).rejects.toThrow();
+});
+
+test("its account goes a second time: the open question stays, and is not left to the owner's hand", async () => {
+  for (const keep of [true, false]) {
+    await leftThere(false);
+    await world.db
+      .update(channel)
+      .set({ platforms: ["instagram", "youtube_shorts"] });
+    const before = await world.row("youtube_shorts");
+    await studio.connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: 1,
+      keep,
+      anyway: [],
+    });
+    expect(await world.row("youtube_shorts")).toEqual(before);
+    // Nobody can post it by hand either, before it is known.
+    await expect(
+      studio.calendar.plan(world.videoId, {
+        platforms: ["youtube_shorts"],
+        plannedAt: new Date(AT + HOUR).toISOString(),
+      }),
+    ).rejects.toThrow("say so first");
+  }
+});
+
+test("said to be online, and then not after all: it is asked again, as it still has its hour there", async () => {
+  await leftThere(false);
+  const tick = (posted: boolean) =>
+    studio.calendar.update(world.videoId, "youtube_shorts", { posted });
+  await tick(true);
+  expect(await shown()).toMatchObject({ left: null });
+  await tick(false);
+  expect(await shown()).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    left: { at: new Date(AT).toISOString() },
+  });
+  await until(30);
+  expect(part("youtube_shorts").items).toHaveLength(1);
+});
+
+test("a change of its hour had no answer: the latest one it can have is the one that counts", async () => {
+  const later = new Date(AT + 3 * HOUR);
+  const its = await leftThere(false, {
+    doing: "schedule",
+    remoteAt: null,
+    story: [
+      { at: later.toISOString(), what: "moved", hour: later.toISOString() },
+      { at: later.toISOString(), what: "asked" },
+    ],
+  });
+  expect(its).toMatchObject({
+    what: "goes_out",
+    plannedAt: later.toISOString(),
+  });
+  expect(await shown()).toMatchObject({ left: { at: later.toISOString() } });
+});
+
+test("the Studio had stopped trying: it asks, as the video can still come", async () => {
+  await leftThere(false, { state: "failed", problem: "refused" });
+  expect(await shown()).toMatchObject({ state: "ask", problem: "unsure" });
+  // Its hour there has passed: it may be out.
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  vi.setSystemTime(AT + MINUTE);
+  part("youtube_shorts").signOut();
+  const [its] = (await studio.connections.list(world.channelId)).accounts;
+  expect(its!.left).toMatchObject([{ what: "unsure" }]);
+});

@@ -1,6 +1,11 @@
 import { PLATFORM_CAN } from "@media/schema";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import type { PlatformPart, PostItem, Who } from "../src/posting/platform.js";
+import {
+  CALL_MS,
+  type PlatformPart,
+  type PostItem,
+  type Who,
+} from "../src/posting/platform.js";
 import { Facebook } from "../src/posting/real/facebook.js";
 import { realPlatforms } from "../src/posting/real/index.js";
 import { Meta } from "../src/posting/real/meta.js";
@@ -162,6 +167,14 @@ describe("Instagram", () => {
     expect(await ig.look(IG, { ref: id, upload: null })).toEqual({
       state: "unknown",
     });
+  });
+
+  test("a role that came through Business Manager is refused as the account's, not the film's", async () => {
+    const { ig, world } = lab();
+    world.pages[0]!.viaBusiness = true;
+    expect(await problemOf(ig.start(IG, item))).toBe("account_refused");
+    world.granted.add("ads_read");
+    expect(await problemOf(ig.start(IG, item))).toBe("none");
   });
 
   test("an error of the container has its reason", async () => {
@@ -326,6 +339,36 @@ describe("Facebook", () => {
     expect(await fb.look(FB, started)).toMatchObject({ state: "online" });
     status({ status: "not_started" }, { video_status: "expired" });
     expect(await fb.look(FB, started)).toEqual({ state: "gone" });
+  });
+
+  test("`publish_status`: an error is a refusal, and two answers at once are none", async () => {
+    const { fb, world } = lab();
+    const started = await fb.start(FB, item);
+    const reel = world.reels[0]!;
+    reel.failed = true;
+    expect(await fb.look(FB, started)).toEqual({
+      state: "refused",
+      problem: "refused",
+    });
+    expect(await problemOf(fb.publish(FB, started.ref!, item))).toBe("refused");
+    for (const status of ["in_progress", "not_started", "error"]) {
+      const both = () =>
+        world.next(new RegExp(`/${reel.id}\\?`), {
+          body: {
+            status: {
+              video_status: "ready",
+              uploading_phase: { status: "completed" },
+              processing_phase: { status: "completed" },
+              publishing_phase: { status, publish_status: "published" },
+            },
+          },
+        });
+      both();
+      expect(await fb.look(FB, started)).toEqual({ state: "waiting" });
+      both();
+      await fb.publish(FB, started.ref!, item);
+    }
+    expect(world.made(/video_reels/)).toHaveLength(1);
   });
 
   test("a reel that cannot be read is only gone when the whole list says so", async () => {
@@ -555,7 +598,7 @@ describe("YouTube", () => {
 
   test("no hour that is past or a moment away: YouTube would publish at once", async () => {
     const { yt, ref, world } = await sent();
-    for (const ms of [-HOUR, 0, 5000])
+    for (const ms of [-HOUR, 0, 5000, 59_000])
       expect(
         await problemOf(
           yt.early!.change(YT, ref, {
@@ -596,7 +639,7 @@ describe("YouTube", () => {
     ]);
     // Its hour comes while it is taken back: it stays.
     const late = await plan();
-    late.world.wait(HOUR - 5000);
+    late.world.wait(HOUR - 59_000);
     expect(await problemOf(late.yt.early!.takeBack(YT, late.ref))).toBe(
       "refused",
     );
@@ -640,6 +683,62 @@ describe("YouTube", () => {
     between.world.next(/^GET .*youtube\/v3\/videos/, { body: { items: [] } });
     await between.yt.early!.takeBack(YT, between.ref);
     expect(between.world.made(/^DELETE/)).toEqual([]);
+  });
+
+  test("however slow each request is, what was ever public is not deleted, nor hidden", async () => {
+    // From the hour that has just passed to one that is far enough, with a
+    // whole call spent before any one of its requests, or after it.
+    for (const left of [-1, 1, 11, 29, 31, 45, 59, 61, 75, 120])
+      for (const request of [0, 1, 2, 3])
+        for (const after of [false, true])
+          for (const change of [false, true]) {
+            const l = await sent();
+            const { world, yt, ref } = l;
+            const at = world.now + HOUR;
+            const texts = item.texts;
+            await yt.early!.change(YT, ref, { publishAt: new Date(at), texts });
+            world.now = at - left * 1000;
+            let n = 0;
+            const { handle } = world;
+            world.handle = function (call) {
+              const slow = n === request;
+              n += 1;
+              if (slow && !after) this.now += CALL_MS;
+              const reply = handle.call(this, call);
+              if (slow && after) this.now += CALL_MS;
+              return reply;
+            };
+            const work = change
+              ? yt.early!.change(YT, ref, {
+                  publishAt: new Date(at + HOUR),
+                  texts,
+                })
+              : yt.early!.takeBack(YT, ref);
+            const problem = await problemOf(work);
+            const its = `${left} s, request ${request}, ${after ? "after" : "before"}, ${change ? "change" : "take back"}`;
+            expect(world.deletedPublic, its).toBe(0);
+            expect(world.hidden, its).toBe(0);
+            if (left > 100) expect(problem, its).toBe("none");
+          }
+  });
+
+  test("one that has just arrived may be in no list yet: it waits, and is not sent again", async () => {
+    const l = lab();
+    l.world.listedAfterMs = 5 * 60_000;
+    const started = await l.yt.start(YT, item);
+    await upload(l, started.upload!);
+    expect(await l.yt.look(YT, started)).toEqual({ state: "waiting" });
+    l.world.wait(4 * 60_000);
+    expect(await l.yt.look(YT, started)).toEqual({ state: "waiting" });
+    l.world.wait(60_000);
+    expect(await l.yt.look(YT, started)).toMatchObject({ state: "ready" });
+    // It was there once: now it is deleted. One that never comes is, in the end.
+    l.world.tubes = [];
+    expect(await l.yt.look(YT, started)).toEqual({ state: "gone" });
+    const yt = l.make().parts.youtube_shorts;
+    expect(await yt.look(YT, started)).toEqual({ state: "waiting" });
+    l.world.wait(10 * 60_000);
+    expect(await yt.look(YT, started)).toEqual({ state: "gone" });
   });
 
   test("an access of an hour is kept, and renewed once when it ended", async () => {
@@ -784,6 +883,71 @@ describe("what is switched on", () => {
       );
     }
     expect(world.calls).toEqual([]);
+  });
+
+  test("Meta's sign-in has its secrets in two addresses, as documented: none gets into an error", async () => {
+    const { world, signIns } = lab();
+    const meta = signIns.find((s) => s.platforms.includes("facebook"))!;
+    const { inspect } = await import("node:util");
+    const redirectUri = "http://localhost:8080/api/accounts/back";
+    const url = meta.url({
+      state: "s",
+      redirectUri,
+      challenge: "c",
+      instagramOnly: false,
+    });
+    const secrets = [APP.appSecret, "person-", "code-", "client_secret"];
+    const finish = async (part: typeof meta) => {
+      const code = world.allow(url).searchParams.get("code")!;
+      return part
+        .finish({
+          code,
+          redirectUri,
+          verifier: "v",
+          instagramOnly: false,
+          signal: AbortSignal.timeout(5000),
+        })
+        .then(
+          () => expect.unreachable("it was to fail"),
+          (error: unknown) =>
+            inspect(error, { depth: 9, showHidden: true }) +
+            String((error as Error).stack),
+        );
+    };
+    const said: string[] = [];
+    for (const which of [/code=/, /fb_exchange_token/])
+      for (const fault of [
+        "lose" as const,
+        { status: 500, body: `client_secret=${APP.appSecret}` },
+        fail({ error: { code: 1, message: APP.appSecret } }),
+        { body: { access_token: 5, quoted: "person-short" } },
+      ]) {
+        world.next(which, fault);
+        said.push(await finish(meta));
+      }
+    // And where the network itself names the address.
+    const broken = realPlatforms(
+      { meta: APP },
+      {
+        fetchImpl: (to) => {
+          const address = to instanceof Request ? to.url : to.toString();
+          throw new TypeError(`fetch failed: ${address}`, { cause: address });
+        },
+      },
+    )!;
+    said.push(await finish(broken.signIns[0]! as typeof meta));
+    expect(said).toHaveLength(9);
+    for (const s of secrets) expect(said.join()).not.toContain(s);
+    // These two and no other call carry the key of the app in the address.
+    expect(
+      world.calls
+        .filter((c) => c.query.has("client_secret"))
+        .map((c) => c.path),
+    ).toEqual(
+      world.calls
+        .filter((c) => c.path.endsWith("/access_token"))
+        .map((c) => c.path),
+    );
   });
 
   test("no secret in an address or an error, whatever a platform answers", async () => {

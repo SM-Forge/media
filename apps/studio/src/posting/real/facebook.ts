@@ -65,8 +65,15 @@ const ReelPage = z.object({
 /** The page has both words for the same. */
 const done = (status: string | undefined) =>
   status === "completed" || status === "complete";
-const failed = (phase: { status?: string | undefined; error?: unknown } = {}) =>
+const failed = (
+  phase: {
+    status?: string | undefined;
+    publish_status?: string | undefined;
+    error?: unknown;
+  } = {},
+) =>
   phase.status === "error" ||
+  phase.publish_status === "error" ||
   (phase.error !== undefined && phase.error !== null);
 
 /** The Page is part of what is stored: another one never had this video. */
@@ -187,6 +194,9 @@ export class Facebook implements PlatformPart {
       return { state: "online", ref: its, link: linkOf(video) };
     // Nothing here gives it an hour: somebody else did.
     if (out?.publish_status === "scheduled") return { state: "unknown" };
+    // "published" next to anything but the end of the phase: no page says what
+    // that means. It is asked again, and nothing else is sent.
+    if (out?.publish_status === "published") return { state: "waiting" };
     // "The video is expired and must be uploaded again."
     if (status.video_status === "expired") return { state: "gone" };
     if (failed(out)) return { state: "refused", problem: "refused" };
@@ -226,7 +236,11 @@ export class Facebook implements PlatformPart {
     }
     const status = await this.status(who, video);
     if (isPublished(status)) return;
-    if (status.publishing_phase?.status === "in_progress") return;
+    const { publishing_phase: out } = status;
+    // On its way, or it says two things at once.
+    if (out?.status === "in_progress" || out?.publish_status === "published")
+      return;
+    if (failed(out)) throw new PlatformError(this.platform, "refused");
     const { success } = await this.meta.graph(
       this.platform,
       who,
@@ -349,8 +363,9 @@ export class Facebook implements PlatformPart {
 }
 
 const isPublished = ({ publishing_phase: p }: Status): boolean =>
-  p?.publish_status === "published" ||
-  (done(p?.status) && p?.publish_status === undefined);
+  p?.publish_status === "published"
+    ? p.status === undefined || done(p.status)
+    : done(p?.status) && p?.publish_status === undefined;
 
 const linkOf = (video: string) => `https://www.facebook.com/reel/${video}`;
 

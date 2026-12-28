@@ -1,5 +1,6 @@
 import {
   PLATFORM_LABELS,
+  stillComes,
   type Calendar,
   type CalendarPost,
   type ChannelPosting,
@@ -52,12 +53,21 @@ const WORDS: Record<PostPhase, [tone: string, text: string]> = {
   stopped: ["pending", "Stopped"],
 };
 const UNSURE = ["waiting_owner", "Online already?"] as const;
+/** Stopped or not: it was left there with its hour. */
+const COMES = ["waiting_owner", "Still goes online"] as const;
 /** One post, in a word or two. */
 export const wordsFor = (
   post: CalendarPost,
   phase: PostPhase,
-): readonly [tone: string, text: string] =>
-  phase === "ask" && post.problem === "unsure" ? UNSURE : WORDS[phase];
+  now: number,
+): readonly [tone: string, text: string] => {
+  if (
+    ["ask", "stopped"].includes(phase) &&
+    stillComes(post.left?.at ?? null, now)
+  )
+    return COMES;
+  return phase === "ask" && post.problem === "unsure" ? UNSURE : WORDS[phase];
+};
 /** What needs the owner first comes first. */
 const ORDER = Object.keys({
   failed: 0,
@@ -89,7 +99,7 @@ export function phaseOfOuting(
     posts.every((p) => p.postedAt !== null || p.obstacle !== null);
   const [tone, text] = blocked
     ? ["failed", "Not ready"]
-    : wordsFor(asked(posts, phase)[0] ?? posts[0]!, phase);
+    : wordsFor(asked(posts, phase)[0] ?? posts[0]!, phase, now);
   return { phase, blocked, tone, text };
 }
 
@@ -229,6 +239,7 @@ export function OutgoingPanel({
     phase,
     { lateHours: its?.lateHours ?? 0, stopped: posting.stopped },
     channel?.name ?? "",
+    now,
   );
   const left = toMove(o);
   const { pending } = actions;
@@ -248,6 +259,7 @@ export function OutgoingPanel({
         channelId={o.channelId}
         posting={posting}
         actions={actions}
+        now={now}
       />
       {o.posts.map((p) => (
         <StuckNote
@@ -305,7 +317,7 @@ export function OutgoingPanel({
             const stop = p.postedAt === null ? p.obstacle : null;
             const [tone, words] = stop
               ? ["failed", "Not ready"]
-              : wordsFor(p, its);
+              : wordsFor(p, its, now);
             return (
               <li key={p.platform}>
                 <PlatformIcon platform={p.platform} decorative size={15} />

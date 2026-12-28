@@ -67,9 +67,12 @@ async function work(sending: ReturnType<typeof world.studio>["sending"]) {
   }
 }
 /** The Studio from 40 minutes before the hour until 20 after it. */
-async function story() {
+async function story(more: number[] = []) {
   const { sending } = world.studio();
-  for (const at of [-40, -39, -5, -4, -3, -2, -1, 0, 1, 2, 3, 5, 8, 12, 20]) {
+  for (const at of [
+    ...[-40, -39, -5, -4, -3, -2, -1, 0, 1, 2, 3, 5, 8, 12, 20],
+    ...more,
+  ]) {
     vi.setSystemTime(AT + at * MINUTE);
     await sending.run();
     await work(sending);
@@ -136,3 +139,102 @@ test("an access that ended: nothing goes out, and the account asks for a new sig
     .where(eq(account.channelId, world.channelId));
   expect(rows.map((a) => a.state)).toEqual(["sign_in", "sign_in", "sign_in"]);
 });
+
+test("a role from Business Manager: Instagram's account says so, and its post waits for that", async () => {
+  await world.begin(["instagram"]);
+  platforms.pages[0]!.viaBusiness = true;
+  await story();
+  expect(online.instagram()).toBe(0);
+  const [its] = await world.db
+    .select()
+    .from(account)
+    .where(eq(account.channelId, world.channelId));
+  expect(its!.state).toBe("refused");
+  expect((await world.row("instagram"))!.state).toBe("planned");
+});
+
+test("Facebook accepts a reel and then says that it could not publish it: once more, and then the owner is told", async () => {
+  await world.begin(["facebook"]);
+  const { handle } = platforms;
+  platforms.handle = function (call) {
+    const reply = handle.call(this, call);
+    for (const reel of this.reels)
+      if (reel.publishedAt !== null) {
+        reel.publishedAt = null;
+        reel.failed = true;
+      }
+    return reply;
+  };
+  await story();
+  expect(platforms.reels).toHaveLength(2);
+  expect(await world.row("facebook")).toMatchObject({
+    state: "failed",
+    problem: "refused",
+  });
+});
+
+test("the lists of YouTube are behind: one upload all the same", async () => {
+  await world.begin(["youtube_shorts"]);
+  platforms.listedAfterMs = 4 * MINUTE;
+  await story();
+  expect(platforms.tubes).toHaveLength(1);
+  expect(online.youtube_shorts()).toBe(1);
+});
+
+test("should YouTube want an access with the bytes: nothing goes out, no access leaves the Studio, and the owner is asked", async () => {
+  await world.begin(["youtube_shorts"]);
+  platforms.bytesNeedAccess = true;
+  await story([45, 90, 150, 182, 200]);
+  expect(platforms.tubes).toEqual([]);
+  // The Studio's own question has one, the bytes of the worker never do.
+  const bytes = platforms.calls.filter((c) => c.bytes === 1000);
+  expect(bytes.length).toBeGreaterThan(3);
+  expect(bytes.every((c) => c.headers.authorization === undefined)).toBe(true);
+  const row = (await world.row("youtube_shorts"))!;
+  expect(row).toMatchObject({ state: "ask", problem: "late" });
+  expect(row.story.filter((l) => l.what === "not_arrived")).toHaveLength(1);
+});
+
+test.each([true, false])(
+  "YouTube has the hour and the access is lost (stopped first: %s): disconnected anyway, signed in again, and never two",
+  async (stops) => {
+    await world.begin(["youtube_shorts"]);
+    const { sending, calendar, connections } = world.studio();
+    const its = { platforms: ["youtube_shorts" as const] };
+    const act = (action: "stop" | "resume" | "not_there") =>
+      calendar.act(world.videoId, { action, ...its });
+    for (const at of [-40, -39, -38, -37]) {
+      vi.setSystemTime(AT + at * MINUTE);
+      await sending.run();
+      await work(sending);
+      await sending.drain();
+    }
+    expect((await world.row("youtube_shorts"))!.remote).toBe("scheduled");
+    const { refreshTokens } = platforms;
+    const kept = new Map(refreshTokens);
+    refreshTokens.clear();
+    platforms.endAccessTokens();
+    if (stops) await act("stop");
+    await connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: stops ? 0 : 1,
+      keep: true,
+      anyway: [world.videoId],
+    });
+    for (const [secret, whose] of kept) refreshTokens.set(secret, whose);
+    await world.connect("youtube_shorts");
+    if (stops) await act("resume");
+    await expect(act("not_there")).rejects.toThrow("may still put it online");
+    const story = await calendar.story(world.videoId, "youtube_shorts");
+    expect(story.manage).toMatch(/^https:\/\/studio\.youtube\.com\/video\//);
+    for (let at = -30; at <= 40; at += 2) {
+      vi.setSystemTime(AT + at * MINUTE);
+      await sending.run();
+      await work(sending);
+      await sending.drain();
+    }
+    expect(online.youtube_shorts()).toBe(1);
+    expect(platforms.tubes).toHaveLength(1);
+  },
+);

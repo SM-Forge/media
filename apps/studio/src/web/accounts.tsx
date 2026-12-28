@@ -46,7 +46,9 @@ function details(p: PostingPlatform, a?: Row) {
     case "sign_in":
       return "Posts wait until you sign in again.";
     case "refused":
-      return `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`;
+      return p === "youtube_shorts"
+        ? `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`
+        : `${PLATFORM_LABELS[p]} does not let the Studio post here. Check two things, then try again: you need a role of your own on the Facebook Page (one that comes from a Business portfolio is not enough), and the account must not wait for you to confirm something.`;
     case "connected":
       return a.planned
         ? `${a.planned} planned here.`
@@ -92,8 +94,10 @@ function Stays({
       </ul>
       {left.some((l) => l.what !== "hidden") && (
         <p>
-          The Studio then asks you whether it is online, before it posts that
-          video again.
+          The Studio cannot see {left.length === 1 ? "it" : "them"} there after
+          that. It sends no second one before you say on the page of the post
+          that the first is not there: removed by you, or not online ten minutes
+          after its hour.
         </p>
       )}
     </div>

@@ -245,6 +245,71 @@ test("online already? Look again, it is not there, it is online with its link", 
   expect((await row(id)).postedAt).not.toBeNull();
 });
 
+/** Left at YouTube with this hour, when its account was disconnected. */
+const leftWith = (hours: number, state: "ask" | "stopped") =>
+  planned(["youtube_shorts"], hours, {
+    state,
+    problem: "unsure",
+    remoteAt: new Date(Date.now() + hours * HOUR),
+    story: [
+      {
+        at: new Date().toISOString(),
+        what: "left_there",
+        link: "https://studio.youtube.com/video/x/edit",
+      },
+    ],
+  });
+
+test("left at YouTube, before its hour: it goes online by itself, and only a removal there is an answer", async () => {
+  const id = await leftWith(2, "stopped");
+  const page = `/posts/${id}/youtube_shorts`;
+  await render(api, page);
+  await shows("Stopped, but YouTube Shorts still publishes it");
+  expect(text()).toContain("unless you remove it there");
+  expect(text()).not.toContain("It does not go out");
+  expect(document.querySelector(".post-page .status")!.textContent).toBe(
+    "Still goes online",
+  );
+  expect(
+    [...document.querySelectorAll<HTMLAnchorElement>(".post-acts a")].map(
+      (a) => a.href,
+    ),
+  ).toEqual(["https://studio.youtube.com/video/x/edit"]);
+  await press("Let it go out after all");
+  // The toast and the page: a question first, and no hour.
+  await shows("First say whether it is online there");
+  await shows("YouTube Shorts puts it online by itself");
+  expect(button("It is not there: post it")).toBeUndefined();
+  expect(button("Look again")).toBeUndefined();
+  expect(button("Move")).toBeUndefined();
+  await press("I removed it there");
+  await until(() =>
+    expect(dialog()?.textContent).toContain("You removed it from YouTube"),
+  );
+  await press("It is gone there");
+  await until(async () =>
+    expect(await row(id, "youtube_shorts")).toMatchObject({
+      state: "stopped",
+      problem: null,
+      remoteAt: null,
+    }),
+  );
+  await shows("It does not go out");
+});
+
+test("left at YouTube, its hour has passed: is it online? Both answers are there", async () => {
+  const id = await leftWith(-1, "ask");
+  await render(api, `/calendar?video=${id}`);
+  await shows("Is it online on YouTube Shorts?");
+  expect(text()).toContain("so the Studio cannot see it");
+  expect(button("I removed it there")).toBeTruthy();
+  await press("It is not there: post it");
+  await until(() => expect(dialog()?.textContent).toContain("there twice"));
+  await press("Cancel");
+  await press("Leave it out");
+  await shows("It may be online on YouTube Shorts");
+});
+
 test("refused: why, a fresh copy, or posted by hand", async () => {
   const id = await planned(["instagram"], -0.5, {
     state: "failed",

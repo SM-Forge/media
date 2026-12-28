@@ -57,6 +57,7 @@ function told({ what, hour, problem }: Line, name: string): string {
     resumed: "You let it go out after all",
     not_online: `Looked on ${name}: it is not online`,
     sent: `Sent to ${name}. Nobody can see it yet`,
+    not_arrived: `The film does not get to ${name}. The Studio goes on trying`,
     handed: `${name} has it and publishes it ${then}`,
     changed: `${name} has the change: ${then}`,
     taken_back: `${name} gave it back`,
@@ -83,6 +84,7 @@ const BAD: readonly Line["what"][] = [
   "missed",
   "refused",
   "gave_up",
+  "not_arrived",
   "no_answer",
   "stuck",
   "left_there",
@@ -260,7 +262,7 @@ export function PostPage() {
   const channel = channels.data?.find((c) => c.id === post.channelId);
   const its = posting.of(post.channelId);
   const phase = phaseIn(post, posting, now);
-  const [tone, words] = wordsFor(post, phase);
+  const [tone, words] = wordsFor(post, phase, now);
   const [title, text] =
     post.state === "hand"
       ? post.postedAt
@@ -271,6 +273,7 @@ export function PostPage() {
           phase,
           { lateHours: its?.lateHours ?? 0, stopped: posting.stopped },
           channel?.name ?? "",
+          now,
         );
   const actions: PostActions = {
     pending: plan.isPending || act.isPending || update.isPending,
@@ -348,6 +351,7 @@ export function PostPage() {
                   channelId={post.channelId}
                   posting={posting}
                   actions={actions}
+                  now={now}
                 />
               )}
               <div className="actions">

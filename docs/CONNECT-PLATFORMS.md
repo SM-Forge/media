@@ -12,7 +12,10 @@ companies move buttons often.
 ## Before you start
 
 1. **Instagram** is a professional account (business or creator).
-2. It is connected to a **Facebook Page** that you manage.
+2. It is connected to a **Facebook Page** on which **you yourself** have a role with full control.
+   A role that you only have through a **Business portfolio** (Business Manager) is not enough:
+   Meta then wants ads permissions too, which the Studio does not ask for. Look in the Page's own
+   settings, under the people with access to it (check): your name must be there. If it is not, add it.
 3. Your **YouTube channel** exists, and you know which Google account owns it.
 4. Use a test channel in the Studio first, with a video you do not mind being public.
 5. Sit at the computer the Studio runs on, at `http://localhost:8080`. The sign-in comes back
@@ -24,7 +27,9 @@ companies move buttons often.
 2. **App details**: a name (not "Instagram" or "Facebook" in it) and your contact address. **Next**.
 3. **Use cases**: choose the one for managing messaging and content on Instagram and the one for
    managing a Page (check). **Next**.
-4. **Business**: "I don't want to connect a business portfolio yet." **Next**.
+4. **Business**: "I don't want to connect a business portfolio yet." **Next**. Also when your Page
+   belongs to a portfolio: the app does not need to. If Meta insists, choose the portfolio that owns the
+   Page. It need not be verified for your own accounts.
 5. **Requirements**: read, **Next**. **Overview**: **Go to dashboard**.
 6. In the left menu, **Use cases**. Open each one, and press **Add** next to each of these:
    - to post on Instagram: `instagram_basic`, `instagram_content_publish`, `pages_show_list`,
@@ -41,7 +46,8 @@ companies move buttons often.
    http://localhost:8080/api/accounts/back
    ```
 
-   In Development mode Meta may say that `localhost` is allowed already. That is fine.
+   In Development mode Meta may say that `localhost` is allowed already. That is fine. Once the app is
+   Live, `http://localhost` is not allowed any more: see "Signing in again later".
 
 8. Leave the app in **Development mode** for now.
 9. If the dashboard only offers **Facebook Login for Business**, make a **configuration** there:
@@ -77,9 +83,19 @@ Project `media`, environment `dev`, folder `/media-studio`:
 | `GOOGLE_CLIENT_SECRET` | The Client secret                                               |
 
 You can do one company first: the Studio switches on only what has both its values. With only one
-of the two, it does not start, and the log names the missing one. Then restart the Studio as usual.
+of the two, it does not start, and the log names the missing one.
 
-**Before the restart, press "Stop all posting" on the calendar.** So nothing goes out before you say so.
+**First press "Stop all posting" on the calendar.** So nothing goes out before you say so.
+
+Then start the Studio again with the command that reads Infisical, in the folder of this repository:
+
+```sh
+infisical run --env=dev --path=/media-studio -- \
+  docker compose -f compose.yaml -f compose.r2.yaml up -d --wait
+```
+
+`docker restart`, `docker compose restart` or the button in Docker is **not** enough: the container keeps
+the keys it was made with.
 
 ## Part 4: Sign in
 
@@ -98,6 +114,21 @@ of the two, it does not start, and the log names the missing one. Then restart t
 | "Sign-in failed"                   | Try again. If it stays: the App Secret or the address of step 7 is not the same |
 | "This sign-in is over"             | It took over 15 minutes, or the Studio restarted. Start again                   |
 | YouTube wants a sign-in every week | The app is still in "Testing": Part 2, step 4                                   |
+| "does not let the Studio post"     | Your role on the Page comes from a Business portfolio: see "Before you start"   |
+
+### Signing in again later
+
+Meta lets a **Live** app send you back only to an https address, and the Studio is at
+`http://localhost`. The access to a Page has no end date, so this is rare: a new password, or a new
+account. When it is needed:
+
+1. Press "Stop all posting": what is posted in Development mode is seen by nobody but you.
+2. In the App Dashboard, at the top, switch the app back to **Development** mode.
+3. Sign in from the Studio, as above.
+4. Switch the app to **Live** again, then lift "Stop all posting".
+
+The other way is an https address for the Studio, in `POSTING_SIGN_IN_URL` and in Part 1, step 7.
+Google allows `localhost` for a Desktop app at any time.
 
 ## Part 5: The test, in this order
 
@@ -107,12 +138,15 @@ of open questions is in [ADR-M23](adr/0023-real-platforms.md).
 1. **Accounts**: are the names right? Did the pictures come?
 2. Set the test channel to "wait for my yes". Plan one short video (under 90 seconds). Lift "Stop all posting".
 3. **YouTube**: the video must be in YouTube Studio as private, with its hour. Move it, change its
-   title, then stop it: it must be gone there. Plan it again and let it go out.
+   title, then stop it: it must be gone there. Plan it again and let it go out. If the page of the post says
+   that the film does not get to YouTube, look in the worker's log for "upload failed": `HTTP 401` or
+   `HTTP 403` means that YouTube wants an access with the bytes. Note it in #374 and stop there.
 4. **Instagram** and **Facebook**: say yes, and wait for the hour. Look at the post, its text, its
    cover (Facebook chooses its own), the "made with AI" label and the link in the Studio.
-5. Look from a phone that is **not** signed in to your account: can others see it? While the Meta app is
-   in Development mode, they may not. Then publish the Meta app (check), look again, and check in
-   the Studio that the account is still connected.
+5. Look from a phone that is **not** signed in to your account. While the Meta app is in Development
+   mode, nobody without a role on the app sees the posts. Then switch the app to **Live** at the top of the
+   App Dashboard: now all of them become visible, **the test posts too**, so delete those you do not
+   want first. Look again, and check in the Studio that the account is still connected.
 6. Delete one of the test posts on the platform. The Studio must not send it again.
 7. The next day, compare the numbers in the Studio with those in each app, above all the average
    watch time.
@@ -120,8 +154,10 @@ of open questions is in [ADR-M23](adr/0023-real-platforms.md).
 ## If something goes wrong
 
 - **Stop at once:** "Stop all posting" on the calendar.
-- **Take the Studio off the platforms:** remove the keys from Infisical and restart. Videos that YouTube has
+- **Take the Studio off the platforms:** remove the keys from Infisical and start it again as in Part 3. Videos that YouTube has
   with an hour still go out: stop them first, or remove them in YouTube Studio.
 - **An account is lost while a video is there:** Accounts, **Disconnect**. The Studio names each video,
-  its hour and where to remove it, and then lets you **Disconnect anyway**.
-- **A secret was seen by somebody:** make a new one on the same page, put it in Infisical, restart.
+  its hour and where to remove it, and then lets you **Disconnect anyway**. It sends no second one
+  before you answer on the page of the post: **I removed it there**, or, ten minutes after its hour at the
+  earliest, **It is not there**.
+- **A secret was seen by somebody:** make a new one on the same page, put it in Infisical, start the Studio again as in Part 3.

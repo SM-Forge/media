@@ -20,13 +20,23 @@ where the documents are silent (`test/helpers/fake-platforms.ts`).
 - **The access of a Page is stored, not that of the person.** It has no end date and
   reaches one Page. For YouTube it is the refresh token; the access of an hour stays in
   memory.
-- **Every call to Meta is signed** (`appsecret_proof`), and no access is in an address.
+- **Every call to the Graph API is signed** (`appsecret_proof`), with the access in a
+  header. **Two requests of Meta's sign-in are the exception:** the exchange of the code
+  and the one for a long-lived access are documented as a GET with the app secret and the
+  code, or the short access, in the address ("Manually Build a Login Flow", "Long-Lived
+  Access Tokens"). No page allows a body or a header there. So the Studio does as
+  documented, and no address of a request is ever part of an error, a log or an event:
+  tests cut off and refuse both requests and search all three. Google takes all of it in
+  the body.
 - **Sign-in.** `state` is random and good once, for 15 minutes; Google gets PKCE as well,
   which Meta does not document for this flow. The code is exchanged once, by the Studio,
   and what came of it waits in memory for the owner's choice. The route the companies
   send back to is not logged and moves on to an address without the code. The way back
-  is `http://localhost:<port>/api/accounts/back`: the Studio opens no port.
+  is `http://localhost:<port>/api/accounts/back`: the Studio opens no port. Google allows
+  that for a Desktop app ("OAuth 2.0 for Mobile & Desktop Apps"), Meta only while the app
+  is in Development mode (developer blog, 2018-06-08).
   `POSTING_SIGN_IN_URL` is there for the day an https address is needed.
+  `state` is not bound to one browser: accepted, as the Studio has no login and no public port.
 - **Never twice.**
 
   | Platform  | What says for sure that it is out                             | Asked before every `publish` | Same call again                                                               |
@@ -40,10 +50,27 @@ where the documents are silent (`test/helpers/fake-platforms.ts`).
   without it. What cannot be read is `unknown`, and the owner is asked.
 
 - **A take-back on YouTube is a delete, so it is done in steps:** remove the hour, look
-  again, and delete only a video that is private and has no hour. Nothing can make that
-  one public in between.
+  again, and delete only a video that is private and has no hour, before that hour has
+  come. It starts, as a change of the hour does, only with 60 seconds left: a call may
+  last 30.
 - **YouTube is always told `private`.** Left out, the default is public, and since
   2026-11-02 that holds for apps that were not audited, too.
+- **A video that has just arrived may be missing from YouTube's lists.** For 10 minutes
+  that is "wait", not "gone": else it would be sent a second time.
+- **Facebook's `publish_status`.** `error` is a refusal. `published` next to a phase that
+  is not finished is explained on no page: the Studio waits, and after the channel's
+  limit it asks the owner.
+- **The bytes go without an access.** The examples of "Resumable Uploads" send an
+  `Authorization` with them, and no page says whether the address alone is enough. Google
+  documents no access for one upload only: any that the worker could be given can upload,
+  change or delete other videos. So the worker gets the address and nothing else (TC-3).
+  Should YouTube refuse that, nothing goes out: the worker tries on, the story of the post
+  says after three times that the film does not arrive, and after the channel's limit the
+  owner decides.
+- **A role on the Page from Business Manager** also needs `ads_management` or `ads_read`
+  ("Content Publishing"). The Studio does not ask for them: they reach the owner's ads.
+  The guide asks for a role of one's own on the Page, and the account says so when Meta
+  refuses.
 - **No cover for Facebook.** It takes one only as bytes together with the access of the
   Page. The Studio sends no bytes (TC-6) and the worker gets no access (TC-3). Facebook
   chooses a picture, and the story of the post says so.
@@ -51,7 +78,9 @@ where the documents are silent (`test/helpers/fake-platforms.ts`).
   that number or that reading; only posting itself needs its permissions.
 - **Disconnect anyway.** With a lost account nobody can take its videos back. The owner
   sees each one, its hour and the place to remove it, and can then disconnect. A
-  video that may go or be online is asked about before anything is sent again.
+  video that may go or be online is asked about before anything is sent again, whether it
+  was stopped or not. The post keeps the hour it has there: until ten minutes after it
+  "it is not there" is refused, as it proves nothing. "I removed it there" always counts.
 - **Each company switches on with its own two keys.** Without them the Studio is as
   before. Half a pair, or keys next to the simulator, and it does not start.
 
@@ -59,27 +88,27 @@ where the documents are silent (`test/helpers/fake-platforms.ts`).
 
 Until #374 the Studio does what the last column says.
 
-| Open                                                                                                              | Until then                                                                             |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Meta: may a published ("Live") app still send back to `http://localhost`? Documented only for Development mode    | Sign in while in Development mode, then publish. Else `POSTING_SIGN_IN_URL` with https |
-| Meta: does an access from Development mode last after publishing the app, and are test posts then visible to all? | Assumed; posts made before may be seen by people with a role only                      |
-| Meta: publishing an app without App Review, for one's own accounts. Pages differ                                  | Standard Access is documented as enough for one's own accounts                         |
-| Instagram: which access publishes (a table says the Page's, the reference the person's)                           | The Page's                                                                             |
-| Instagram: 50 or 100 posts a day (two pages)                                                                      | 50                                                                                     |
-| Instagram: a second `media_publish` of one container                                                              | Never made while its status is `PUBLISHED`                                             |
-| Instagram: no way from a container to its post                                                                    | Found by account, time and words; else the link goes to the profile                    |
-| Instagram: units of the average watch time and the skip rate                                                      | Thousandths of a second; above 1 a percentage, up to 1 a share                         |
-| Facebook: a second `finish`; how long an accepted reel can look unposted                                          | An accepted one is waited for, for an hour, while the Studio runs                      |
-| Facebook: moving or taking back a planned video, and its cover while planned                                      | It is sent at its hour, never planned there                                            |
-| Facebook: the longest text                                                                                        | No limit; a refusal says "the text" or "no reason given"                               |
-| Facebook: is the list of reels readable (the guide says yes, the reference no)                                    | If not, a video that cannot be read is `unknown`                                       |
-| Facebook: the form of the link, the names in the actions and the scale of the curve                               | `/reel/<id>`; `comment*` and `share*`; above 10 a percentage                           |
-| Facebook: does it fetch from an R2 link? It asks for robots.txt to allow `facebookexternalhit`                    | A refusal is "the film"                                                                |
-| YouTube: the bytes without an `Authorization` header. The examples carry one, and the worker has none             | Sent without; the address itself is the secret                                         |
-| YouTube: thumbnails through a resumable session; how long a session lives                                         | Tried; a cover that fails stops nothing, a session that ended starts anew              |
-| YouTube: taking back a planned video without deleting it                                                          | Its hour can be removed, but a private copy would stay: it is deleted                  |
-| All: may a page in the browser read the profile picture?                                                          | If not, the account has no picture, and the owner can upload one                       |
-| Meta: the pages on rate limits and on error handling were not online                                              | `Retry-After`, else an hour                                                            |
+| Open                                                                                    | Until then                                                                |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Meta: does an access from Development mode last after the app is Live?                  | Assumed; the test in #374 checks it                                       |
+| Meta: publishing an app without App Review, for one's own accounts. Pages differ        | Standard Access is documented as enough for one's own accounts            |
+| Instagram: which access publishes (a table says the Page's, the reference the person's) | The Page's                                                                |
+| Instagram: 50 or 100 posts a day (two pages)                                            | 50                                                                        |
+| Instagram: a second `media_publish` of one container                                    | Never made while its status is `PUBLISHED`                                |
+| Instagram: no way from a container to its post                                          | Found by account, time and words; else the link goes to the profile       |
+| Instagram: units of the average watch time and the skip rate                            | Thousandths of a second; above 1 a percentage, up to 1 a share            |
+| Facebook: a second `finish`; how long an accepted reel can look unposted                | An accepted one is waited for, for an hour, while the Studio runs         |
+| Facebook: moving or taking back a planned video, and its cover while planned            | It is sent at its hour, never planned there                               |
+| Facebook: the longest text                                                              | No limit; a refusal says "the text" or "no reason given"                  |
+| Facebook: is the list of reels readable (the guide says yes, the reference no)          | If not, a video that cannot be read is `unknown`                          |
+| Facebook: the form of the link, the names in the actions and the scale of the curve     | `/reel/<id>`; `comment*` and `share*`; above 10 a percentage              |
+| Facebook: whether an R2 link meets its rule for the host (see Limits)                   | A refusal is "the film"                                                   |
+| YouTube: are bytes without an `Authorization` taken?                                    | Sent without, see above                                                   |
+| YouTube: how long a new video can be missing from its lists                             | 10 minutes                                                                |
+| YouTube: thumbnails through a resumable session; how long a session lives               | Tried; a cover that fails stops nothing, a session that ended starts anew |
+| YouTube: taking back a planned video without deleting it                                | Its hour can be removed, but a private copy would stay: it is deleted     |
+| All: may a page in the browser read the profile picture?                                | If not, the account has no picture, and the owner can upload one          |
+| Meta: the pages on rate limits and on error handling were not online                    | `Retry-After`, else an hour                                               |
 
 ## Limits
 
@@ -88,6 +117,15 @@ Until #374 the Studio does what the last column says.
 - Film: Instagram 3 s to 15 min and 300 MB; Facebook 3 to 90 s; Shorts up to 3 min.
 - The link to a film lives 15 minutes. Instagram asks to look for 5 minutes at most, and
   Facebook's fetch gets 5.
+- Facebook refuses a film whose host does not let `facebookexternalhit/1.1` in by its
+  `robots.txt` ("Reels Publishing API").
+- Meta's Development mode: `http://localhost` works, and what is posted is seen only by
+  people with a role on the app. Those posts become visible to all once the app is Live
+  ("App Modes").
+- YouTube: since 2026-11-02 uploads from projects without an audit are no longer forced
+  to stay private ("Revision History").
+- Google: a sign-in that is not used for 6 months ends ("Using OAuth 2.0 to Access Google
+  APIs"); the daily check of the account uses it.
 - Google: with the app in "Testing" the sign-in ends after 7 days. "In production" without
   verification, a warning is shown at the sign-in, and 100 new people can sign in.
 
@@ -118,6 +156,9 @@ apps"), `support.google.com/youtube/answer/15424877`.
 
 - A post can still be doubled only where a company does twice what it was asked once,
   after an answer that got lost and a status that is still "not published" two minutes
-  later (Instagram, Facebook), or when the owner says "it is not there" and it is.
+  later (Instagram, Facebook), or when the owner says "it is not there" or "I removed it"
+  and it is there.
+- A public YouTube video could be deleted only if the request that removes its hour
+  arrived there more than 30 seconds after its own time limit.
 - An upload whose answer got lost can stay in YouTube Studio as a private video.
 - A restart forgets a sign-in that is under way: the owner starts it again.

@@ -22,7 +22,13 @@ import { notInSample } from "../samples/guard.js";
 import type { AssetService } from "../storage/assets.js";
 import { Accounts } from "./accounts.js";
 import type { Tx } from "../pipeline/steps.js";
-import { isExposed, isUnsure, lockHours, storyLine } from "./planning.js";
+import {
+  hourThere,
+  isExposed,
+  isUnsure,
+  lockHours,
+  storyLine,
+} from "./planning.js";
 import { NOTHING, type Sending } from "./sending.js";
 import { PlatformError, timed, type Platforms } from "./platform.js";
 import { BACK_PATH, SignIns, type Taken } from "./sign-ins.js";
@@ -119,13 +125,13 @@ export class Connections {
         planned: posts.filter((p) => p.platform === a.platform).length,
         left: left
           .filter((l) => l.platform === a.platform)
-          .map(({ videoId, title, plannedAt, remoteAt, ref, ...row }) => ({
-            videoId,
-            title,
+          .map((l) => ({
+            videoId: l.videoId,
+            title: l.title,
             // The hour it has there: the owner may have moved it since.
-            plannedAt: (remoteAt ?? plannedAt).toISOString(),
-            what: whatIsLeft(row),
-            link: this.sending?.manage(a.platform, ref) ?? null,
+            plannedAt: (hourThere(l) ?? l.plannedAt).toISOString(),
+            what: whatIsLeft(l),
+            link: this.sending?.manage(a.platform, l.ref) ?? null,
           })),
       })),
     };
@@ -144,6 +150,7 @@ export class Connections {
         problem: post.problem,
         ref: post.remoteRef,
         remoteAt: post.remoteAt,
+        story: post.story,
       })
       .from(post)
       .innerJoin(video, eq(video.id, post.videoId))
@@ -446,7 +453,8 @@ export class Connections {
           await this.leave(tx, p, left, input);
         }
         const gone = new Set(left.map((l) => l.videoId));
-        const back = rows.filter((r) => !gone.has(r.videoId));
+        // One that an earlier account left there keeps its question.
+        const back = rows.filter((r) => !gone.has(r.videoId) && !isUnsure(r));
         for (const r of back)
           if (input.keep)
             await tx
@@ -499,32 +507,40 @@ export class Connections {
           "The Studio is talking to the platform right now. Try again in two minutes.",
         );
       const what = whatIsLeft(row!);
-      const open =
-        row!.postedAt === null &&
-        !["stopped", "failed", "hand"].includes(row!.state);
+      const at = hourThere(row!);
+      const open = row!.postedAt === null && row!.state !== "hand";
+      const over = ["stopped", "failed"].includes(row!.state);
+      const link = this.sending?.manage(p, row!.remoteRef);
       await tx
         .update(post)
         .set({
           ...NOTHING,
+          // Until this has passed, "it is not there" proves nothing.
+          remoteAt: at,
           retryAt: null,
           approvedAt: null,
           ...(open &&
-            (what === "hidden"
-              ? {
-                  state: input.keep ? ("hand" as const) : ("stopped" as const),
-                  problem: null,
-                }
-              : // It is, or will be, online without the Studio: only the owner
-                // can say so, and no other one goes out before that.
-                { state: "ask" as const, problem: "unsure" as const })),
+            what === "hidden" &&
+            !over && {
+              state: input.keep ? ("hand" as const) : ("stopped" as const),
+              problem: null,
+            }),
+          // It is, or will be, online without the Studio: only the owner can
+          // say so, and no other one goes out before that. A Stop stays one.
+          ...(open &&
+            what !== "hidden" && {
+              state:
+                row!.state === "stopped"
+                  ? ("stopped" as const)
+                  : ("ask" as const),
+              problem: "unsure" as const,
+            }),
           story: [
             ...row!.story,
-            storyLine(
-              "left_there",
-              what === "goes_out"
-                ? (row!.remoteAt ?? row!.plannedAt)
-                : undefined,
-            ),
+            {
+              ...storyLine("left_there", what === "goes_out" ? at! : undefined),
+              ...(link && { link }),
+            },
           ],
         })
         .where(its);
@@ -534,8 +550,10 @@ export class Connections {
 }
 
 function whatIsLeft(
-  p: Pick<typeof post.$inferSelect, "remote" | "doing" | "problem">,
+  p: Parameters<typeof hourThere>[0] &
+    Pick<typeof post.$inferSelect, "problem">,
 ): ChannelAccounts["accounts"][number]["left"][number]["what"] {
-  if (p.remote === "scheduled" || p.doing === "schedule") return "goes_out";
+  const at = hourThere(p);
+  if (at && at.getTime() > Date.now()) return "goes_out";
   return isExposed(p) || isUnsure(p) ? "unsure" : "hidden";
 }

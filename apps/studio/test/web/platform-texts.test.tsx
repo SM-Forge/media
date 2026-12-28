@@ -150,6 +150,7 @@ beforeEach(async () => {
         obstacle: null,
         problem: null,
         stuck: false,
+        left: null,
       })),
     }),
     // As the Studio does: a saved text is a new version of the pack.

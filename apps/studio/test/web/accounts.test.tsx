@@ -374,6 +374,26 @@ test("a real sign-in happens in the company's window, and the page goes on by it
   ]);
 });
 
+test("Meta refuses the account: a role of one's own on the Page is what it can take", async () => {
+  const { id } = await api.createChannel({
+    ...NEW_CHANNEL,
+    name: "Harbour two",
+    slug: "harbour-two",
+    ctaKeyword: "PORT",
+  });
+  await connectAccounts(api, id, { platform: "instagram" });
+  await db()
+    .update(account)
+    .set({ state: "refused" })
+    .where(eq(account.channelId, id));
+  await render(api, `/channels/${id}?tab=accounts`);
+  await until(() =>
+    expect(text()).toContain("Instagram does not let the Studio post here"),
+  );
+  expect(text()).toContain("a role of your own on the Facebook Page");
+  expect(text()).toContain("from a Business portfolio is not enough");
+});
+
 test("a lost account: what stays there is named with its hour and its place, before the owner says anyway (FR-UI-12)", async () => {
   const { id } = await api.createChannel({
     ...NEW_CHANNEL,
@@ -438,6 +458,9 @@ test("a lost account: what stays there is named with its hour and its place, bef
   expect(
     document.querySelector<HTMLAnchorElement>(".account-stays a")!.href,
   ).toBe("https://studio.youtube.com/video/x/edit");
+  // What comes after it, as the Studio does it.
+  expect(list()).toContain("sends no second one before you say");
+  expect(list()).toContain("ten minutes after its hour");
   await hit("Disconnect anyway");
   await until(() => expect(sent).toHaveLength(2));
   expect(sent[1]).toEqual({

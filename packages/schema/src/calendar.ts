@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Id, Platform } from "./common.js";
 import {
+  BEHIND_MS,
   Obstacle,
   PLATFORM_PROBLEMS,
   POST_PROBLEMS,
@@ -42,8 +43,23 @@ export const CalendarPost = z.strictObject({
   problem: z.enum(POST_PROBLEMS).nullable(),
   /** The platform has it, or may have it, although it should not go out. */
   stuck: z.boolean(),
+  /**
+   * It may be online, and the Studio has no way to look: only the owner can
+   * say. `at`: it was left there with this hour, at which it goes online by
+   * itself. `link`: where the owner can remove it.
+   */
+  left: z
+    .strictObject({
+      at: z.iso.datetime().nullable(),
+      link: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type CalendarPost = z.infer<typeof CalendarPost>;
+
+/** Left at the platform, and it can still go online there by itself. */
+export const stillComes = (at: string | Date | null, now: number): boolean =>
+  at !== null && new Date(at).getTime() + BEHIND_MS > now;
 
 /** `GET /api/calendar`: the posts from `from` until just before `to`. */
 export const CalendarQuery = z.strictObject({
@@ -135,6 +151,7 @@ export const PostStory = z.strictObject({
       what: z.enum(POST_STORY_STEPS),
       hour: z.iso.datetime().optional(),
       problem: z.enum(PLATFORM_PROBLEMS).optional(),
+      link: z.string().optional(),
     }),
   ),
   aiLabel: z.boolean(),

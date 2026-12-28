@@ -1,5 +1,6 @@
 import {
   PLATFORM_LABELS,
+  stillComes,
   type CalendarPost,
   type Platform,
   type PostAction,
@@ -34,6 +35,15 @@ export function asked(posts: readonly CalendarPost[], phase: PostPhase) {
 const isUnsure = (posts: readonly CalendarPost[]) =>
   posts.some((p) => p.problem === "unsure");
 
+/** Left there with an hour: it goes online by itself, and nothing the Studio does stops it. */
+const coming = (posts: readonly CalendarPost[], now: number) =>
+  posts.filter((p) => stillComes(p.left?.at ?? null, now));
+/** Left there with an hour, passed or not: the owner can remove it there. */
+const wasLeft = (posts: readonly CalendarPost[]) =>
+  posts.filter((p) => p.left?.at);
+const itsHour = (p: CalendarPost) =>
+  `${names([p])} has it with the hour ${on(new Date(p.left!.at!))}, and publishes it by itself unless you remove it there. Its account was disconnected, so the Studio cannot.`;
+
 /** Why a platform does not have it. */
 const refusal = (problem: PostProblem | null, name: string): string =>
   ({
@@ -47,6 +57,7 @@ export function says(
   phase: PostPhase,
   { lateHours, stopped }: { lateHours: number; stopped: boolean },
   channel: string,
+  now: number,
 ): [title: string, text: string] {
   const its = asked(posts, phase);
   const online = posts.filter(isOut);
@@ -82,16 +93,26 @@ export function says(
         "Late, and it still goes out",
         `It goes out by itself in a moment. Until ${timeOf(new Date(at.getTime() + lateHours * 3_600_000))} the Studio does not need to ask you.`,
       ];
-    case "ask":
+    case "ask": {
+      const comes = coming(its, now);
+      const open = its.filter((p) => !comes.includes(p));
+      if (comes.length > 0)
+        return [
+          open.length > 0
+            ? `Is it online on ${names(open)}?`
+            : `${names(comes)} puts it online by itself`,
+          `${comes.map(itsHour).join(" ")} Nothing is sent again before you say so.${also}`,
+        ];
       return isUnsure(its)
         ? [
             `Is it online on ${names(its)}?`,
-            `The Studio got no clear answer. Look there: nothing is sent again before you say so.${also}`,
+            `${wasLeft(its).length > 0 ? "Its account was disconnected with the video still there, so the Studio cannot see it." : "The Studio got no clear answer."} Look there: nothing is sent again before you say so.${also}`,
           ]
         : [
             "Too late to go out without asking",
             `${names(its)} missed ${on(at)}.${also}`,
           ];
+    }
     case "failed":
       return [
         `Not on ${names(its)}`,
@@ -104,13 +125,31 @@ export function says(
           ? "All posting is stopped. Nothing goes out until you switch it on again."
           : `Posting is paused for ${channel}.`,
       ];
-    case "stopped":
+    case "stopped": {
+      const comes = coming(its, now);
+      const open = its.filter((p) => p.left && !comes.includes(p));
+      if (comes.length + open.length > 0)
+        return [
+          comes.length > 0
+            ? `Stopped, but ${names(comes)} still publishes it`
+            : "Stopped",
+          [
+            ...comes.map(itsHour),
+            ...(open.length > 0
+              ? [
+                  `It may be online on ${names(open)}, where the Studio cannot see it: look there.`,
+                ]
+              : []),
+            "The Studio sends nothing more.",
+          ].join(" "),
+        ];
       return [
         "Stopped",
         its.some((p) => p.stuck)
           ? "The Studio sends nothing more, but it could still go out:"
           : "It does not go out. Its hour is free again.",
       ];
+    }
     default:
       return ["Online", `Its hour was ${on(at)}. The Studio checked it.`];
   }
@@ -133,6 +172,7 @@ export function PostButtons({
   channelId,
   posting,
   actions,
+  now: time,
 }: {
   at: Date;
   posts: readonly CalendarPost[];
@@ -140,10 +180,14 @@ export function PostButtons({
   channelId: string;
   posting: Posting;
   actions: PostActions;
+  now: number;
 }) {
   const { confirm } = useUi();
   const { act } = actions;
   const its = asked(posts, phase);
+  const comes = coming(its, time);
+  // Only of these "it is not there" can be the last word.
+  const settled = its.filter((p) => !comes.includes(p));
   const left = its.map((p) => p.platform);
   const [free] = posting.of(channelId)?.next ?? [];
   const button = (
@@ -179,14 +223,51 @@ export function PostButtons({
   const notThere = async () => {
     if (
       await confirm({
-        title: `It is not on ${names(its)}?`,
+        title: `It is not on ${names(settled)}?`,
         body: `Look at the account itself, not only at a link. If it is there after all, it would be there twice.`,
         confirm: "It is not there: post it",
         danger: true,
       })
     )
-      act("not_there", left);
+      act(
+        "not_there",
+        settled.map((p) => p.platform),
+      );
   };
+  const removed = async () => {
+    const those = wasLeft(its);
+    if (
+      await confirm({
+        title: `You removed it from ${names(those)}?`,
+        body: "Say so only once it is gone there. Else it could be there twice when you let it go out again.",
+        confirm: "It is gone there",
+        danger: true,
+      })
+    )
+      act(
+        "taken_back",
+        those.map((p) => p.platform),
+      );
+  };
+  const atPlatform = wasLeft(its).length > 0 && (
+    <>
+      {wasLeft(its).map(
+        (p) =>
+          p.left?.link && (
+            <a
+              key={p.platform}
+              className="btn sm"
+              href={p.left.link}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open it on {names([p])}
+            </a>
+          ),
+      )}
+      {button("I removed it there", () => void removed())}
+    </>
+  );
   const postNow = (kind = "") =>
     button("Post it now", () => void now(), kind, "send");
   if (its.length === 0) return null;
@@ -210,18 +291,22 @@ export function PostButtons({
           "stop",
         )}
       {["planned", "handed", "stop"].includes(phase) && postNow()}
+      {phase === "stopped" && atPlatform}
       {phase === "stopped" &&
         button("Let it go out after all", () => act("resume", left), "primary")}
       {phase === "ask" &&
         (isUnsure(its) ? (
           <>
-            {button(
-              "Look again",
-              () => act("look", left),
-              "primary",
-              "refresh",
-            )}
-            {button("It is not there: post it", () => void notThere())}
+            {its.some((p) => !p.left?.at) &&
+              button(
+                "Look again",
+                () => act("look", left),
+                "primary",
+                "refresh",
+              )}
+            {atPlatform}
+            {settled.length > 0 &&
+              button("It is not there: post it", () => void notThere())}
             {button("Leave it out", () => act("stop", left))}
           </>
         ) : (

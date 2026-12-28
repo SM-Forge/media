@@ -69,6 +69,8 @@ interface PageRow {
   name: string;
   tasks: string[];
   instagram: { id: string; username: string } | null;
+  /** The role on it was given through Business Manager. */
+  viaBusiness?: boolean;
 }
 interface Container {
   id: string;
@@ -95,6 +97,8 @@ interface Reel {
   publishedAt: number | null;
   description: string;
   ai: boolean;
+  /** It was accepted, and could not be published. */
+  failed?: boolean;
 }
 interface Tube {
   id: string;
@@ -103,6 +107,8 @@ interface Tube {
   status: Status;
   bytes: number;
   arrivedAt: number;
+  /** Since when it was public, for the first time. It stays when it is hidden again. */
+  publishedAt: number | null;
   bad: boolean;
   cover: number;
 }
@@ -192,8 +198,14 @@ export class FakePlatforms {
     }
   >();
   tubes: Tube[] = [];
-  /** Public videos that a delete took away. It must stay 0. */
+  /** Videos that a delete took away and that were ever public. It must stay 0. */
   deletedPublic = 0;
+  /** Videos that were public and that a change hid. It must stay 0, too. */
+  hidden = 0;
+  /** How long the lists do not have a video that has just arrived. */
+  listedAfterMs = 0;
+  /** Bytes only with an `Authorization`, as in the examples of "Resumable Uploads". */
+  bytesNeedAccess = false;
 
   // What a test tells it.
 
@@ -216,10 +228,13 @@ export class FakePlatforms {
       publishAt &&
       Date.parse(publishAt) <= this.now
     ) {
+      v.publishedAt ??= Date.parse(publishAt);
       v.status.privacyStatus = "public";
       delete v.status.publishAt;
     }
-    return v.status.privacyStatus === "public";
+    const isOut = v.status.privacyStatus === "public";
+    if (isOut) v.publishedAt ??= this.now;
+    return isOut;
   }
   get publicTubes(): Tube[] {
     return this.tubes.filter((v) => this.isPublic(v));
@@ -319,6 +334,14 @@ export class FakePlatforms {
     if (!page) throw meta(100, 33);
     const need = (...names: string[]) => {
       if (names.some((n) => !this.granted.has(n))) throw meta(10);
+      // "If the app user was granted a role via the Business Manager on the
+      // Page …, your app will also need one of: ads_management, ads_read."
+      if (
+        names.includes("instagram_content_publish") &&
+        page.viaBusiness &&
+        !["ads_management", "ads_read"].some((n) => this.granted.has(n))
+      )
+        throw meta(10);
     };
     const fields = (all: object): Reply => {
       const want = (p.get("fields") ?? "id").split(/,(?![^{]*\})/);
@@ -672,7 +695,9 @@ export class FakePlatforms {
             : phase("complete"),
       publishing_phase:
         reel.publishedAt === null
-          ? phase("not_started")
+          ? reel.failed
+            ? phase("completed", { publish_status: "error" })
+            : phase("not_started")
           : phase("completed", {
               publish_status: "published",
               publish_time: iso(reel.publishedAt),
@@ -808,6 +833,7 @@ export class FakePlatforms {
       };
     }
     const s = this.sessions.get(session);
+    if (this.bytesNeedAccess) this.signedIn(c);
     if (!s) return { status: 404, body: "Not Found" };
     if (c.bytes > 0) s.there += c.bytes;
     if (s.there < s.bytes)
@@ -835,6 +861,7 @@ export class FakePlatforms {
         },
         bytes: s.there,
         arrivedAt: this.now,
+        publishedAt: null,
         bad: this.takeBad(),
         cover: 0,
       });
@@ -855,7 +882,8 @@ export class FakePlatforms {
       snippet: {
         ...v.snippet,
         channelId: v.channel,
-        publishedAt: iso(v.arrivedAt),
+        // "If a video has never been published, … the creation or upload time."
+        publishedAt: iso(v.publishedAt ?? v.arrivedAt),
       },
       status: {
         ...status,
@@ -905,7 +933,10 @@ export class FakePlatforms {
     const id = c.method === "PUT" ? c.json?.id : c.query.get("id");
     const v = this.tubes.find((x) => x.id === id);
     if (c.method === "GET") {
-      const seen = v && (v.channel === channel || this.isPublic(v));
+      const seen =
+        v &&
+        this.now - v.arrivedAt >= this.listedAfterMs &&
+        (v.channel === channel || this.isPublic(v));
       if (seen && v.channel !== channel && parts.includes("processingDetails"))
         throw google(403, "forbidden");
       return {
@@ -921,7 +952,7 @@ export class FakePlatforms {
     if (v.channel !== channel) throw google(403, "forbidden");
     const isOut = this.isPublic(v);
     if (c.method === "DELETE") {
-      if (isOut) this.deletedPublic += 1;
+      if (v.publishedAt !== null) this.deletedPublic += 1;
       this.tubes = this.tubes.filter((x) => x !== v);
       return { status: 204 };
     }
@@ -945,6 +976,7 @@ export class FakePlatforms {
         ...status,
         privacyStatus: privacy,
       };
+      if (isOut && privacy !== "public") this.hidden += 1;
       this.isPublic(v);
     }
     return { body: this.resource(v, parts) };

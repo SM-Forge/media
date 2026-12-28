@@ -123,6 +123,8 @@ export const POST_STORY_STEPS = [
   /** The Studio looked, and it was not online. */
   "not_online",
   "sent",
+  /** The worker could not deliver the film, several times. It goes on. */
+  "not_arrived",
   "handed",
   "taken_back",
   "online",
@@ -169,6 +171,8 @@ export interface PostStoryLine {
   /** The hour it was planned for or moved to. */
   hour?: string;
   problem?: PlatformProblem;
+  /** `left_there`: where the owner can remove it. */
+  link?: string;
 }
 
 /**
@@ -287,6 +291,8 @@ export const DEFAULT_POSTING: PostingSettings = {
 
 /** A free hour this near is not taken: the owner could not say no in time. */
 export const LEAD_MS = 20 * 60_000;
+/** How long a platform may be behind its own hour: only after this does "not online" mean that it does not come. */
+export const BEHIND_MS = 10 * 60_000;
 /** How far ahead a finished video looks for a free hour. */
 export const PLAN_DAYS = 28;
 

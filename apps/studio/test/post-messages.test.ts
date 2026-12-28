@@ -428,6 +428,55 @@ describe("a missed hour", () => {
   });
 });
 
+describe("left at YouTube when its account was disconnected", () => {
+  const leave = async () => {
+    await begin(["youtube_shorts"], { before: "stop", noticeHours: 1 });
+    await until(-20);
+    expect(offers()).toEqual(["stop"]);
+    part("youtube_shorts").signOut();
+  };
+  const disconnect = () =>
+    studio.connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: 1,
+      keep: false,
+      anyway: [world.videoId],
+    });
+  test("the question says that it goes online by itself, when, and where to remove it", async () => {
+    await leave();
+    await disconnect();
+    await minute();
+    expect(head()).toBe(
+      "YouTube Shorts has this with the hour Wed 6 Jan at 18:00",
+    );
+    expect(world.told.at(-1)).toContain("unless you remove it there");
+    expect(world.told.at(-1)).toMatch(/simulated\.invalid\/.*\/manage\//);
+    expect(offers()).toEqual([]);
+    await until(30);
+    // Its hour has passed, and the words are still true.
+    expect(head()).toContain("has this with the hour");
+    await studio.calendar.update(world.videoId, "youtube_shorts", {
+      posted: true,
+    });
+    await minute();
+    expect(head()).toBe("This is online on YouTube Shorts");
+  });
+  test("stopped: no message says that nothing goes out", async () => {
+    await leave();
+    await disconnect();
+    await minute();
+    await studio.calendar.act(world.videoId, {
+      action: "stop",
+      platforms: ["youtube_shorts"],
+    });
+    await minute();
+    expect(world.told.join()).not.toContain("nothing goes out");
+    expect(head()).toContain("it can be or come online on YouTube Shorts");
+    expect(world.told.at(-1)).toContain("/manage/");
+  });
+});
+
 describe("the messages", () => {
   test("a failure has its own, and it can come again", async () => {
     await begin(["instagram", "facebook"]);

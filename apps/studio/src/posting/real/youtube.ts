@@ -6,6 +6,7 @@ import {
 } from "@media/schema";
 import { z } from "zod";
 import {
+  CALL_MS,
   PlatformError,
   type Access,
   type PlatformPart,
@@ -48,8 +49,10 @@ const NUMBERS = [`${SCOPE}yt-analytics.readonly`, `${SCOPE}youtube.readonly`];
 const SECOND = 1000;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** An hour this near may come while a request is on its way. */
-const NEAR_MS = 10 * SECOND;
+/** An hour this near may come while a call is on its way: longer than any call may last. */
+const NEAR_MS = CALL_MS + 30 * SECOND;
+/** A video that just arrived may not be in the lists yet. No page says how long that takes. */
+const LISTED_MS = 10 * 60 * SECOND;
 /** The reports are days behind; no page says how many. */
 const SETTLED_MS = 3 * DAY;
 
@@ -303,6 +306,9 @@ export class YouTube implements PlatformPart {
   readonly platform = "youtube_shorts" as const;
   readonly can = PLATFORM_CAN.youtube_shorts;
 
+  /** The videos that arrived and were in no list yet, and since when; one that was in a list is over when it is not. */
+  private readonly unlisted = new Map<string, number>();
+
   constructor(private readonly client: Client) {}
 
   /**
@@ -358,7 +364,11 @@ export class YouTube implements PlatformPart {
     }
     // One that is not in the answer does not exist, or is not this channel's.
     const v = id === null ? undefined : await this.video(who, id);
-    if (!v) return { state: "gone" };
+    if (!v)
+      return post.upload !== null && id !== null && this.justArrived(id)
+        ? { state: "waiting" }
+        : { state: "gone" };
+    this.unlisted.set(v.id, -Infinity);
     const { uploadStatus, privacyStatus, publishAt } = v.status;
     if (uploadStatus === "deleted") return { state: "gone" };
     if (uploadStatus === "failed" || uploadStatus === "rejected")
@@ -394,6 +404,14 @@ export class YouTube implements PlatformPart {
     }
   }
 
+  /** Else a list that is behind would cost a second upload. */
+  private justArrived(id: string): boolean {
+    const now = this.client.now();
+    const since = this.unlisted.get(id) ?? now;
+    this.unlisted.set(id, since);
+    return now - since < LISTED_MS;
+  }
+
   async publish(who: Who, ref: string): Promise<void> {
     const v = await this.own(who, ref);
     if (v.status.privacyStatus !== "private") return;
@@ -419,7 +437,8 @@ export class YouTube implements PlatformPart {
       if (publishAt.getTime() < this.client.now() + NEAR_MS)
         throw new PlatformError(this.platform, "refused");
       const v = await this.own(who, ref);
-      if (v.status.privacyStatus !== "private")
+      // Nor one whose old hour comes meanwhile: it would be hidden again.
+      if (v.status.privacyStatus !== "private" || this.isNear(v))
         throw new PlatformError(this.platform, "refused");
       await this.update(
         who,
@@ -431,20 +450,24 @@ export class YouTube implements PlatformPart {
     /**
      * Deleting is the only way back ("videos.delete"), and it takes a public
      * video as well. So its hour is removed first, and only one that is seen
-     * private and without an hour is deleted: nothing can publish that.
+     * private and without an hour is deleted: nothing can publish that. And
+     * only before that hour: after it, it may have been public for a moment.
      */
     takeBack: async (who: Who, ref: string): Promise<void> => {
       let v = await this.video(who, ref);
       if (!v) return;
       const { publishAt } = v.status;
       if (v.status.privacyStatus === "private" && publishAt) {
-        if (Date.parse(publishAt) < this.client.now() + NEAR_MS)
-          throw new PlatformError(this.platform, "refused");
+        if (this.isNear(v)) throw new PlatformError(this.platform, "refused");
         await this.update(who, v, { privacyStatus: "private" });
         v = await this.video(who, ref);
         if (!v) return;
       }
-      if (v.status.privacyStatus !== "private" || v.status.publishAt)
+      if (
+        v.status.privacyStatus !== "private" ||
+        v.status.publishAt ||
+        (publishAt && Date.parse(publishAt) <= this.client.now())
+      )
         throw new PlatformError(this.platform, "refused");
       const answer = await this.client.ask(who, {
         method: "DELETE",
@@ -454,6 +477,13 @@ export class YouTube implements PlatformPart {
         throw refusalOf(answer, this.client.now());
     },
   };
+
+  private isNear({ status: { publishAt } }: Video): boolean {
+    return (
+      publishAt !== undefined &&
+      Date.parse(publishAt) < this.client.now() + NEAR_MS
+    );
+  }
 
   async find(who: Who, link: string): Promise<string | null> {
     const id = idIn(link);

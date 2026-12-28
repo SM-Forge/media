@@ -658,6 +658,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   It survives disconnection. The owner can choose a picture or letters independently
   of the video logo. An account that is lost while a platform still has a video can be
   disconnected anyway, after each video is named with its hour and where to remove it.
+  No second one is sent before the owner says that it was removed there, or, after its
+  hour, that it is not there.
 - **FR-PO-2** MUST: encrypt the access to an account before it is stored, with a
   key that is not in the database. Without the key the Studio works and says that
   accounts cannot be connected.

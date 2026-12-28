@@ -90,6 +90,7 @@ const AWAY_MS = 5 * MINUTE;
 /** How long the answer to a change of the owner waits for the platforms. */
 const ANSWER_MS = 8 * SECOND;
 const COVER_TRIES = 3;
+const FILM_TRIES = 3;
 /** More steps than one post can need at one moment. */
 const STEPS = 12;
 
@@ -1165,6 +1166,12 @@ export class Sending {
           uploadTries: tries,
           retryAt: null,
         }),
+        // Told once for each copy: the owner sees why its hour may pass.
+        ...(state === "failed" &&
+          !cover &&
+          tries === FILM_TRIES && {
+            story: [...row.story, line("not_arrived", now)],
+          }),
         ...(givenUp && {
           sealedUpload: null,
           story: [...row.story, line("cover_failed", now)],

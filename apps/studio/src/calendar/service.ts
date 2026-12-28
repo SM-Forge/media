@@ -11,7 +11,7 @@ import type {
   PostStoryLine,
   PostUpdate,
 } from "@media/schema";
-import { LEAD_MS, lateAfter, PLATFORM_LABELS } from "@media/schema";
+import { LEAD_MS, lateAfter, PLATFORM_LABELS, stillComes } from "@media/schema";
 import {
   and,
   asc,
@@ -40,6 +40,7 @@ import {
   lockHours,
   isExposed,
   isUnsure,
+  leftOf,
   postingOf,
   putAt,
   settingsIn,
@@ -68,6 +69,8 @@ const postColumns = {
   stuckAt: post.stuckAt,
   remote: post.remote,
   doing: post.doing,
+  remoteAt: post.remoteAt,
+  story: post.story,
 };
 
 /** The longest time whose free hours are looked for: a page shows three weeks at most. */
@@ -291,7 +294,9 @@ export class CalendarService {
         manage:
           platform === "tiktok"
             ? null
-            : (this.sending?.manage(platform, row.ref) ?? null),
+            : (this.sending?.manage(platform, row.ref) ??
+              its.left?.link ??
+              null),
       };
     });
   }
@@ -380,13 +385,28 @@ export class CalendarService {
       return;
     }
     if (action === "taken_back") {
-      if (its.some((p) => p.state !== "stopped" || !isExposed(p)))
+      if (
+        its.some((p) => !(p.state === "stopped" && isExposed(p)) && !leftOf(p))
+      )
         throw changed();
-      await this.set(tx, v, its, GIVEN_BACK, "taken_back");
+      // Whether it goes out again is another question: "Let it go out after all".
+      await this.set(
+        tx,
+        v,
+        its,
+        { ...GIVEN_BACK, state: "stopped" },
+        "taken_back",
+      );
       return;
     }
-    if (action === "not_there" && its.some((p) => p.problem !== "unsure"))
-      throw changed();
+    if (action === "not_there") {
+      if (its.some((p) => p.problem !== "unsure")) throw changed();
+      const coming = its.filter(comes);
+      if (coming.length > 0)
+        throw new ConflictError(
+          `${on(coming)} may still put it online by itself. Remove it there and say so, or answer ten minutes after its hour there.`,
+        );
+    }
     if (action === "retry" && its.some((p) => p.state !== "failed"))
       throw changed();
     if (action !== "not_there") this.known(its);
@@ -410,7 +430,10 @@ export class CalendarService {
         tries: 0,
         // The owner has looked: the same video is published, which no platform
         // does twice, or a new one is sent where nothing of it is left.
-        ...(action === "not_there" && { doing: null }),
+        ...(action === "not_there" && {
+          doing: null,
+          remoteAt: sql`case when ${post.remote} is not null then ${post.remoteAt} end`,
+        }),
         state: sql`case when ${post.remote} = 'scheduled' then 'handed' else 'planned' end`,
       },
       action === "not_there" ? "not_there" : "approved",
@@ -442,6 +465,11 @@ export class CalendarService {
 
   /** Not while it is open whether a post is online already: that is asked first. */
   private known(its: readonly Row[]): void {
+    const coming = its.filter(comes);
+    if (coming.length > 0)
+      throw new ConflictError(
+        `${on(coming)} puts it online by itself, and the Studio cannot stop that. Remove it there and say so first.`,
+      );
     const unsure = its.filter(isUnsure);
     if (unsure.length > 0)
       throw new ConflictError(
@@ -635,6 +663,8 @@ export class CalendarService {
     if (v.archived)
       throw new ConflictError("the channel is archived: restore it first");
     const { studio, hand } = await this.canGo(tx, v);
+    // Nor does the owner post one by hand that may be there already.
+    this.known(hand.flatMap((p) => planned.get(p) ?? []));
     // Its files may go under the same lock (V12-94). A post already in the
     // calendar can still move: the owner may have the file.
     const film = planned.size === 0 && (await filmOf(tx, videoId));
@@ -721,6 +751,9 @@ type Row = typeof post.$inferSelect;
 const on = (its: readonly { platform: Platform }[]) =>
   its.map((p) => PLATFORM_LABELS[p.platform]).join(", ");
 
+/** Left at the platform with an hour that has not surely passed. */
+const comes = (p: Row) => stillComes(leftOf(p)?.at ?? null, Date.now());
+
 /** The owner says that nothing of it is on the platform. */
 const GIVEN_BACK = {
   remote: null,
@@ -747,12 +780,14 @@ function tickOf(p: Row, out: boolean): Partial<Row> {
       retryAt: null,
     };
   const sent = p.remote === "online" || isUnsure(p);
+  // Its account went with an hour there: the Studio has nothing to look at.
+  const left = p.remote === null && p.remoteAt !== null;
   return {
     state: "ask",
-    problem: sent ? "unsure" : "late",
+    problem: sent || left ? "unsure" : "late",
     approvedAt: null,
     story: [...p.story, storyLine("asked")],
-    ...(sent && { remote: "ready", doing: "publish", calledAt: null }),
+    ...(sent && !left && { remote: "ready", doing: "publish", calledAt: null }),
   };
 }
 
@@ -775,12 +810,16 @@ function toPost(
   thumbnails: ReadonlyMap<string, string>,
   going: ReadonlyMap<string, Going>,
 ): CalendarPost {
-  const { stuckAt, remote, doing, ...shown } = row;
+  const { stuckAt, remote, doing, remoteAt, story, ...shown } = row;
+  const left = row.postedAt
+    ? null
+    : leftOf({ remote, doing, problem: row.problem, remoteAt, story });
   return {
     ...withImage(shown, thumbnails),
     stuck:
       stuckAt !== null ||
       (row.state === "stopped" && isExposed({ remote, doing })),
+    left: left && { at: left.at?.toISOString() ?? null, link: left.link },
     plannedAt: row.plannedAt.toISOString(),
     postedAt: row.postedAt?.toISOString() ?? null,
     approvedAt: row.approvedAt?.toISOString() ?? null,

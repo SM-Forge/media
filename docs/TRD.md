@@ -696,7 +696,9 @@ Every scene exports:
   lost stays private for good; the hour is given in a second call, after everything is
   checked again. A post that got no clear answer is asked about, and looked for every
   15 minutes. `not_there` publishes the same upload again, never a second one while the first
-  is there. Restoring a backup stops all posting: it does not know what went out since.
+  is there. A post whose account was disconnected while the platform had it keeps only
+  `remote_at`, with `remote` null and `problem` `unsure`: until 10 minutes after that hour
+  only `taken_back` closes the question. Restoring a backup stops all posting: it does not know what went out since.
 - **Numbers (V13-7, FR-ST-1, [ADR-M22](adr/0022-numbers-of-posts.md)).** `posting/numbers.ts`
   runs every 10 minutes where the Studio has platforms, so on the live one once a key is set. For each
   platform, one call at a time: a short transaction moves `next_at` on by a lease of 5

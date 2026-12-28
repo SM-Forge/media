@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { buildServer } from "../src/api/server.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { account, channel } from "../src/db/schema.js";
+import { account, channel, event } from "../src/db/schema.js";
 import { place } from "../src/posting/accounts.js";
 import { Connections } from "../src/posting/connections.js";
 import { realPlatforms } from "../src/posting/real/index.js";
@@ -336,7 +336,17 @@ test("no code, state, access or key in a log or an answer", async () => {
     const google = await api.signIn("youtube_shorts", false);
     const other = world.allow(google.url!);
     await back(other);
+    // Meta's two requests with secrets in the address: cut off, and refused.
+    for (const which of [/code=/, /fb_exchange_token/])
+      for (const fault of ["lose" as const, { status: 400, body: "code=" }]) {
+        const { url } = await api.signIn("facebook", false);
+        world.next(which, fault);
+        await back(world.allow(url!));
+      }
+    expect(world.made(/oauth\/access_token/).length).toBeGreaterThan(5);
+    const events = JSON.stringify(await db().select().from(event));
     const answers = JSON.stringify([
+      events,
       await api.signInNow(begun.id),
       await api.signInNow(google.id),
       await connect(begun.id),
