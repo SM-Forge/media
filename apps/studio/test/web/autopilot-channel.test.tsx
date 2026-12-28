@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { Planner } from "../../src/autopilot/planner.js";
 import { runMigrations } from "../../src/db/migrate.js";
-import { account } from "../../src/db/schema.js";
+import { account, worker } from "../../src/db/schema.js";
 import { buildServer } from "../../src/index.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
@@ -140,6 +140,22 @@ test("Full auto says that this Mac has to be awake, and that the first videos wa
   expect(text()).not.toContain("This Mac has to be awake at the posting hour");
   // Only looked at: nothing is stored.
   expect(await stored()).toMatchObject({ on: false, mode: "show" });
+});
+
+test("with a server as the worker, nothing says to keep a Mac awake", async () => {
+  // POC-7: a server does not sleep.
+  const { db } = fresh.database;
+  await db
+    .insert(worker)
+    .values({ id: "linux-cpu", runtime: "linux-cpu", lastSeenAt: new Date() });
+  try {
+    await settingsPage();
+    await click(mode("full"));
+    await until(() => expect(text()).not.toContain("Mac"));
+    expect(text()).not.toMatch(/awake|sleeps/);
+  } finally {
+    await db.delete(worker);
+  }
 });
 
 test("a changed setting is marked, and one click puts it back", async () => {
@@ -422,6 +438,8 @@ test("a draft never replaces what another window saved since, unless the owner s
   expect(await stored()).toMatchObject({ mode: "ask" });
   await click(button("Save"));
   await until(async () => expect((await stored()).mode).toBe("full"));
+  // Stored is not yet answered: the page is done when its bar is gone.
+  await until(() => expect(document.querySelector(".savebar")).toBeNull());
 
   await click(mode("ask"));
   await api.changeAutopilot(id, { mode: "show" });

@@ -17,6 +17,7 @@ import {
   type Lane,
   type UploadNews,
   type WorkerInfo,
+  type WorkerLogins,
 } from "@media/schema";
 
 export class StudioError extends Error {
@@ -54,6 +55,8 @@ export class StudioClient {
       undefined,
     private readonly readCodex?: () => Promise<AiReading | null>,
     private readonly probeClaude?: () => Promise<void>,
+    /** Which AIs it has the login of, said with every claim. */
+    private readonly logins?: () => WorkerLogins,
   ) {}
 
   /** Reports are sparse. A pending observation from one CLI survives the other. */
@@ -125,7 +128,11 @@ export class StudioClient {
     const limits = this.pending;
     const response = await this.post(
       lane ? `/api/worker/lanes/${lane}/claim` : "/api/worker/jobs/claim",
-      { worker, limits },
+      {
+        worker:
+          worker && this.logins ? { ...worker, logins: this.logins() } : worker,
+        limits,
+      },
       signal,
     );
     if (lane && response.status === 404) throw new NoLanesError();

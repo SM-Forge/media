@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
@@ -5,6 +6,7 @@ import {
   type EventType,
   type StepKind,
   type StudioEvent,
+  hostWords,
 } from "@media/schema";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -95,7 +97,7 @@ export function actorOf(e: StudioEvent): string {
 }
 
 /** What happened, in one plain sentence. */
-export function sentence(e: StudioEvent): string {
+export function sentence(e: StudioEvent, words = hostWords()): string {
   const { data } = e;
   const step = e.stepKind ? inSentence(e.stepKind) : "topic scan";
   const who = actorOf(e);
@@ -275,7 +277,7 @@ export function sentence(e: StudioEvent): string {
           limits: "The AI is used up: the Autopilot waits",
           week_share: "Your weekly share of the AI is used",
           account: `${name} has no account to post to`,
-          asleep: "The Studio was asleep or off, and a post missed its hour",
+          asleep: `The Studio was ${words.gone}, and a post missed its hour`,
         }[
           data.why as
             | "topic"
@@ -401,6 +403,7 @@ export function EventList({
   unread?: boolean;
   onOpen?: (event: StudioEvent) => void;
 }) {
+  const words = useHostWords();
   const now = new Date();
   const days = new Map<string, StudioEvent[]>();
   for (const e of events) {
@@ -433,7 +436,7 @@ export function EventList({
                           size={13}
                         />
                       ))}
-                      {sentence(e)}
+                      {sentence(e, words)}
                       {(e.stepVersion ?? 1) > 1 && (
                         <span className="muted"> (v{e.stepVersion})</span>
                       )}

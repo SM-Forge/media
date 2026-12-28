@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import {
   phaseOf,
   PLATFORM_LABELS,
@@ -127,6 +128,7 @@ function Note({
 
 /** What the owner must know on every page about posting (FR-PO-5, FR-PO-7). */
 export function PostingNotes({ posting }: { posting: Posting }) {
+  const words = useHostWords();
   const { overview, stopped, pending, note, setStopped } = posting;
   const { stuck = [], silent = null, away = null } = overview.data ?? {};
   const button = (label: string, run: () => void) => (
@@ -201,7 +203,7 @@ export function PostingNotes({ posting }: { posting: Posting }) {
         <Note
           icon="moon"
           kind="warn"
-          title={`The Studio was asleep or off from ${clock(away.from)} to ${clock(away.to)}`}
+          title={`The Studio was ${words.gone} from ${clock(away.from)} to ${clock(away.to)}`}
           action={button("OK", () => note("seenAway"))}
         >
           <span>

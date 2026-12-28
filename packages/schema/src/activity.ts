@@ -100,8 +100,29 @@ export const WorkerInfo = z.object({
   takesCover: z.literal(true).optional().catch(undefined),
   /** It measures whether a film is broken, and takes `weighs` in a research's input (V14-7). */
   measures: z.literal(true).optional().catch(undefined),
+  /**
+   * Whether it has the login of each AI, asked of the AI's own program (POC-7).
+   * One it cannot tell is left out, like all of them by a worker from before.
+   */
+  logins: z
+    .object({
+      "claude-cli": z.boolean().optional(),
+      "codex-cli": z.boolean().optional(),
+    })
+    .optional()
+    .catch(undefined),
 });
 export type WorkerInfo = z.infer<typeof WorkerInfo>;
+export type WorkerLogins = NonNullable<WorkerInfo["logins"]>;
+
+/**
+ * Whether this worker reads that AI's limits: because it says it has the login.
+ * One that does not say is taken as before: the Mac has it, a container does not.
+ */
+export const hasLogin = (
+  info: WorkerInfo | undefined,
+  agent: keyof WorkerLogins,
+): boolean => info?.logins?.[agent] ?? info?.runtime === "macos-gpu";
 
 /*
  * The worker and the Studio are updated one after the other. So a claim or a
@@ -163,6 +184,8 @@ export type ActiveJob = z.infer<typeof ActiveJob>;
 export const StudioStatus = z.strictObject({
   workers: z.array(WorkerStatus),
   jobs: z.array(ActiveJob),
+  /** The worker last heard from is a server, which never sleeps (POC-7). */
+  server: z.literal(true).optional(),
 });
 export type StudioStatus = z.infer<typeof StudioStatus>;
 

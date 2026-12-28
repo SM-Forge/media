@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
+import { loginStatus } from "./login.js";
 import { codexActivity } from "./activity.js";
 import {
   clip,
@@ -83,6 +84,17 @@ export class CodexCliRunner implements AgentRunner {
     private readonly exec: Exec = execProcess,
     private readonly command = "codex",
   ) {}
+
+  /** As Claude's: `codex login status` ends with 0 when there is a login. */
+  async loggedIn(cwd: string, source = process.env) {
+    const r = await loginStatus(this.exec, this.command, ["login", "status"], {
+      cwd,
+      env: cliEnv(source),
+    });
+    if (!r || typeof r === "boolean") return r;
+    if (r.code === 0) return true;
+    return /not logged in/i.test(r.stdout + r.stderr) ? false : undefined;
+  }
 
   readLimits(cwd: string, source = process.env) {
     return codexLimits(this.exec, this.command, cwd, cliEnv(source));

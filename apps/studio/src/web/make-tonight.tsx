@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import type { Video, VideoDetail } from "@media/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
@@ -68,12 +69,17 @@ function HourField({ time, setTime, at }: ReturnType<typeof useHour>) {
   );
 }
 
-const Reminder = () => (
-  <p className="start-mac">
-    <Icon name="bolt" size={13} />
-    Leave the Mac plugged in and open.
-  </p>
-);
+function Reminder() {
+  const { plugIn } = useHostWords();
+  return (
+    plugIn && (
+      <p className="start-mac">
+        <Icon name="bolt" size={13} />
+        {plugIn}
+      </p>
+    )
+  );
+}
 
 /** "Start now" or "Make tonight", and what then happens. */
 export function StartFields({ choice }: { choice: StartChoice }) {

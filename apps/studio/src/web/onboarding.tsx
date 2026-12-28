@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import { PRODUCT_NAME, type Setup } from "@media/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
@@ -189,6 +190,7 @@ export function Checklist({
   setup: Setup;
   onGo?: () => void;
 }) {
+  const words = useHostWords();
   return (
     <ul className="setup-list">
       {CHECKLIST.map(([key, to, title, detail]) => (
@@ -204,7 +206,11 @@ export function Checklist({
           ) : (
             <Link to={to} onClick={onGo}>
               <b>{title}</b>
-              <small>{detail}</small>
+              <small>
+                {key === "worker"
+                  ? detail.replace("your Mac", words.yours)
+                  : detail}
+              </small>
             </Link>
           )}
         </li>
