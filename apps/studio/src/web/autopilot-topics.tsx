@@ -100,8 +100,11 @@ export const makeIt = (
   {
     title,
     topicId,
-    seeFirst,
-  }: Pick<OfferedTopic, "title" | "topicId"> & Pick<TopicPick, "seeFirst">,
+    sensitive,
+    // Shown as sensitive: they see its video first, also if it is found harmless since.
+    seeFirst = sensitive === null ? undefined : true,
+  }: Pick<OfferedTopic, "title" | "topicId" | "sensitive"> &
+    Pick<TopicPick, "seeFirst">,
   now: number,
   instead?: string,
 ): Answer => ({
@@ -112,6 +115,7 @@ export const makeIt = (
       ...(seeFirst && { seeFirst }),
     }),
   said: `“${title}” is made for ${dayName(hour, now)}`,
+  ...(seeFirst && { detail: "You see the video before it goes out" }),
 });
 export const openAgain = (channelId: string, hour: string): Answer => ({
   run: (api) => api.leaveHour(channelId, { hour, empty: false }),
@@ -319,7 +323,7 @@ export function TopicAsk({
   const now = useNow(30_000);
   const [others, setOthers] = useState(false);
   const { answer, pending } = useAnswer();
-  const { channelId, hour, until, options, sensitive, gone } = its;
+  const { channelId, hour, until, options, sensitive, promised, gone } = its;
   const [first, ...rest] = options;
   const by = `Answer ${dayAndTime(until, now).replace(/ at /, " by ")}; without an answer the hour stays empty.`;
   const lost = gone && (
@@ -338,8 +342,10 @@ export function TopicAsk({
           <p>
             {first.points !== null && `${first.points} points. `}
             {first.sensitive || "It is a sensitive topic."} So the Studio does
-            not decide alone. If you say yes, you see the video before it goes
-            out. {by}
+            not decide alone.{" "}
+            {promised &&
+              "If you say yes, you see the video before it goes out. "}
+            {by}
           </p>
         </div>
         <div className="actions">
@@ -349,7 +355,7 @@ export function TopicAsk({
             disabled={pending}
             onClick={() =>
               answer(
-                // What it says above holds, whatever changes until then.
+                // The yes promises it too, whatever changes until then.
                 makeIt(channelId, hour, { ...first, seeFirst: true }, now),
               )
             }

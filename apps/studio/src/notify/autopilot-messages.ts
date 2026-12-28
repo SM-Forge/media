@@ -49,7 +49,7 @@ import {
 import { dayIn } from "../domain/autopilot.js";
 import { isQuiet } from "../domain/one-yes.js";
 import { wallClock } from "../domain/posting.js";
-import { ConflictError, NotFoundError } from "../errors.js";
+import { ConflictError, LOAD_AGAIN, NotFoundError } from "../errors.js";
 import type { NotifyLog, Sender } from "./notifications.js";
 import { when, withLinks } from "./post-cards.js";
 import type { Bot, Button, Card, Press } from "./telegram.js";
@@ -208,7 +208,9 @@ export class AutopilotMessages {
       if (await this.told(need)) continue;
       if (need.notNow() || (await need.promise?.()) === false) continue;
       const id = await this.open(need);
-      if (id && reached) reached = await this.send(id, need.card(id));
+      // The night can begin while it is written down: then it waits there.
+      if (id && reached && !need.notNow())
+        reached = await this.send(id, need.card(id));
     }
   }
 
@@ -831,6 +833,7 @@ export async function noteSeen(
   const same = (before: { at: Date; doneAt: Date | null }) =>
     sameMatter(before, its.kind, reset, at.now);
   // The page can be older than the reset: the owner saw the note before this one.
+  if (reset !== undefined && !until) throw new ConflictError(LOAD_AGAIN);
   if (until && !same({ at: new Date(until), doneAt: null }))
     throw new ConflictError("This has changed since. Look at it again.");
   if (its.kind === "asleep") {

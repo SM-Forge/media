@@ -447,3 +447,33 @@ test("stopped, gone on and saved from two windows: each ends or replaces only wh
     expect((await now()).from.mode).not.toBe("show");
   }
 });
+
+test("no GET of the Autopilot writes anything, also with a sensitive question open", async () => {
+  const id = await add("reads", "UTC", { sensitive: "ask", ideas: ["amber"] });
+  await world.connect(id);
+  await deadly(id, "amber");
+  const app = buildServer({ db: db(), planner: planner() });
+  const get = async (url: string) => {
+    const r = await app.inject({ method: "GET", url });
+    expect([url, r.statusCode]).toEqual([url, 200]);
+    return r.json();
+  };
+  try {
+    await app.ready();
+    const before = await everything();
+    for (const url of ["/api/autopilot/day", "/api/autopilot/count"])
+      expect((await get(url)).asks).toEqual([
+        expect.objectContaining({ channelId: id, sensitive: true }),
+      ]);
+    for (const url of [
+      "/api/autopilot",
+      "/api/autopilot/waiting",
+      "/api/autopilot/log",
+      "/api/posting",
+    ])
+      await get(url);
+    expect(await everything()).toEqual(before);
+  } finally {
+    await app.close();
+  }
+});

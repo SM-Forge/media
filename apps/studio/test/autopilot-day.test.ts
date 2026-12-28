@@ -415,7 +415,8 @@ describe("a guardrail", () => {
       await pass(6 * HOUR);
       expect(heads().filter((h) => title.test(h!))).toHaveLength(1);
       // Read on the page: gone there, and in Telegram nothing new.
-      await seen(its[0]!.key);
+      const now = (await day()).notes.find((n) => n.key === its[0]!.key)!;
+      await seen(now.key, now.until);
       expect((await day()).notes.filter((n) => n.key === its[0]!.key)).toEqual(
         [],
       );
@@ -1084,7 +1085,31 @@ describe("“you see it before it goes out” holds once it was said", () => {
       async () => world.budget(),
       () => world.now,
     );
-    expect((await view.count()).asks).toHaveLength(1);
+    // A read writes nothing, and says nothing that is not written down.
+    const [ask] = (await view.count()).asks;
+    expect(ask).toMatchObject({ sensitive: true });
+    expect(ask).not.toHaveProperty("promised");
+    expect((await view.page()).asks[0]).not.toHaveProperty("promised");
+    const asked = async () =>
+      (await world.lines()).filter((d) => d.kind === "topic_asked").length;
+    expect(await asked()).toBe(0);
+    // The pass of the next minute, and that of the one after it.
+    await view.promise();
+    await view.promise();
+    expect(await asked()).toBe(1);
+    expect((await view.count()).asks[0]).toMatchObject({ promised: true });
+    await after(id);
+  });
+
+  test("a yes on the page before it was written down writes it", async () => {
+    const id = await begin();
+    const { title, topicId } = (await day()).asks[0]!.options[0]!;
+    // Nothing speaks against it any more, so the question is gone and it is made by itself.
+    await setOf(id, { ...rule, never: [] });
+    expect((await day()).asks).toEqual([]);
+    const yes = { hour: TUESDAY, title, topicId };
+    await expect(planner().pick(id, yes)).rejects.toThrow("no longer");
+    await planner().pick(id, { ...yes, seeFirst: true });
     await after(id);
   });
 
@@ -1224,4 +1249,36 @@ test("a question that becomes one about a sensitive topic promises, too", async 
   at("2027-03-08T21:00:00Z");
   await planner().run();
   expect((await world.starts())[0]).toMatchObject({ sensitive: true });
+});
+
+test("the night begins while a message is written down: it waits for the morning", async () => {
+  await add("nb", "UTC", { byHand: false });
+  at("2027-03-08T21:59:59Z");
+  const late = messages();
+  const its = late as unknown as {
+    open: (need: unknown) => Promise<string | undefined>;
+  };
+  const open = its.open.bind(late);
+  its.open = async (need) => {
+    const id = await open(need);
+    at("2027-03-08T22:00:00Z");
+    return id;
+  };
+  await late.run();
+  expect(await db().$count(postMessage)).toBe(1);
+  expect(sent).toEqual([]);
+  at("2027-03-09T07:00:00Z");
+  await messages().run();
+  expect(sent).toHaveLength(1);
+});
+
+test("“OK” on a used-up AI from a page before the update marks nothing", async () => {
+  await add("nb", "UTC", { make: "now" });
+  world.used = 100;
+  const its = (await day()).notes.find((n) => n.kind === "limits")!;
+  expect(its.until).toBeTruthy();
+  await expect(seen(its.key)).rejects.toThrow("Load the page again");
+  expect((await day()).notes).toContainEqual(its);
+  await seen(its.key, its.until);
+  expect((await day()).notes).not.toContainEqual(its);
 });

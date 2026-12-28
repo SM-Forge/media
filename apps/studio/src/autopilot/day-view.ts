@@ -1,4 +1,4 @@
-import type { AutopilotAsk, AutopilotCount, AutopilotDay } from "@media/schema";
+import type { AutopilotCount, AutopilotDay } from "@media/schema";
 import { inArray, sql } from "drizzle-orm";
 import type { Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
@@ -79,6 +79,17 @@ export class DayView {
     };
   }
 
+  /**
+   * For the pass of every minute: "you see it before it goes out" is written down
+   * for each question about a sensitive topic. The reads only read, and the page
+   * says it once it is there (ADR-M29).
+   */
+  async promise(): Promise<void> {
+    const { day } = await this.read(COUNT_MS);
+    for (const a of day.asks)
+      if (a.sensitive && !a.promised) await promise(this.db, a);
+  }
+
   private async read(maxAge: number) {
     const now = this.now();
     const { print, at, posting, planned } = await this.look();
@@ -102,10 +113,7 @@ export class DayView {
       day: this.budget(now).then(async (budget) => {
         const day = await autopilotDay(this.db, { now, budget });
         its.ends = endOf(day, now);
-        const asks: AutopilotAsk[] = [];
-        for (const a of day.asks)
-          if (!a.sensitive || (await promise(this.db, a))) asks.push(a);
-        return { ...day, asks };
+        return day;
       }),
     };
     this.known = its;

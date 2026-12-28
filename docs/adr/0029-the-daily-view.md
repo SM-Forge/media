@@ -29,13 +29,15 @@ again for a day and then is not is news. The page's "seen" follows the same rule
 answer is needed, so when the hour is open again it is asked again.
 
 "You see it before it goes out" is written down before the owner reads it: a line
-`topic_asked` for that topic and hour, by the message and by the answer to the page
-(its only write). So the video waits for the owner's yes whatever they answer, or do
+`topic_asked` for that topic and hour, by the pass of every minute, and by the message
+just before it is sent. Reading the page or its count writes nothing: the page says the
+sentence only once the line is there (`promised`), at most a minute later. A yes given
+before that writes the promise itself. So the video waits for the owner's yes whatever they answer, or do
 not answer, and whatever changes afterwards. A yes keeps it with the choice, too
 (`seeFirst`).
 
 Only a message that arrived, or a note the owner marked as seen, holds back another
-one. The clock is asked before each message, not once for a batch.
+one. The clock is asked directly before each message, not once for a batch.
 
 In the quiet hours nothing is sent; what still holds at 07:00 is told then. A
 matter that is over by then is never told. If the Studio dies between sending
@@ -56,7 +58,8 @@ second "Go on".
   general ones of FR-NT-1, so that a video is not told twice.
 - A message can come up to 5 minutes after its reason.
 - "Go on" names the Stop, or the pause, that the owner saw, and "OK" the window of
-  the AIs. The server refuses it when there is another since. With only the posting
+  the AIs. The server refuses it when there is another since, and when it names none (a page
+  from before the update): "Load the page again". With only the posting
   stopped (by an older Studio), both "Go on" and "Stop everything" are there.
 - The Stop says what is true after it, not what was asked: the web reads the state
   again when an answer is lost, and Telegram names what a platform could not give back.

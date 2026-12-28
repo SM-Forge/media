@@ -42,7 +42,13 @@ import {
 } from "../db/schema.js";
 import { wallClock } from "../domain/posting.js";
 import { soon, when } from "../notify/post-cards.js";
-import { DAY, WORK, type ChannelFacts, type Slot } from "./plan.js";
+import {
+  DAY,
+  WORK,
+  type ChannelFacts,
+  type Slot,
+  wasPromised,
+} from "./plan.js";
 import { planAll } from "./plan-facts.js";
 import { standingsIn } from "./standing.js";
 import {
@@ -163,6 +169,7 @@ function aboutTopics({ id, name, facts, slots }: Channel, now: number) {
       ...{ channelId: id, hour: iso(ask.hour), until: iso(ask.hour - WORK) },
       options: ask.options.map(offered),
       sensitive: settings.topic !== "me" && !!ask.options[0]!.needsYes,
+      ...(wasPromised(facts, ask.hour, ask.options[0]!) && { promised: true }),
       ...(chosen && {
         gone: {
           title: chosen.title,

@@ -194,7 +194,10 @@ export class Planner {
         overruled?.sensitive ||
         slot?.options.find(its)?.needsYes ||
         wasPromised(facts, hour, pick);
-      if (!on || !(offered || overruled))
+      // The question is over, as nothing speaks against the topic any more, and it is
+      // made by itself. Their yes to it still counts: they see it first.
+      const same = pick.seeFirst && slot?.topic && its(slot.topic);
+      if (!on || !(offered || overruled || same))
         throw new ConflictError("This choice is no longer available.");
       // Something else was chosen for it meanwhile, which this answer did not see.
       if (!open && slot?.topic && !its(slot.topic) && facts.chosen.has(hour))

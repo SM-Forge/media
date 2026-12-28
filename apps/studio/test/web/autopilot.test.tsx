@@ -322,6 +322,8 @@ test("a sensitive topic: yes, no, or another one", async () => {
   ];
   await open();
   expect(text()).toContain("87 points. People died. So the Studio does not");
+  // Said only once it is written down; the yes promises it all the same.
+  expect(text()).not.toContain("you see the video before it goes out");
   await does("Leave it out");
   expect(changes()).toEqual([
     ["refuseTopic", nb, { title: "The rescue of 1939", topicId }],
@@ -335,6 +337,12 @@ test("a sensitive topic: yes, no, or another one", async () => {
       .slice(1)
       .map((c) => (c[2] as { title: string }).title),
   ).toEqual(["Why old books smell", "The rescue of 1939"]);
+  expect(changes().at(-1)![2]).toMatchObject({ seeFirst: true });
+  expect(changes().at(-2)![2]).not.toHaveProperty("seeFirst");
+  await cleanup();
+  day.asks[0]!.promised = true;
+  await open();
+  expect(text()).toContain("you see the video before it goes out");
 });
 
 test("a step that waits and one that failed lead to the video", async () => {
@@ -395,7 +403,10 @@ describe("each guardrail says what the owner can do", () => {
     [
       () => note("sensitive", { hour: soon, topics: [topic("A leak", 95)] }),
       "Make it, and show me first",
-      () => ["pickTopic", nb, { hour: soon, title: "A leak", topicId }],
+      () => [
+        ...["pickTopic", nb],
+        { hour: soon, title: "A leak", topicId, seeFirst: true },
+      ],
     ],
     [() => note("limits"), "Fine, wait", seen("limits")],
     [() => note("week_share"), "Leave it so", seen("week_share")],
@@ -560,6 +571,9 @@ describe("the one Stop", () => {
       ),
     );
   const stopped = async () => (await real.autopilot()).stop.at !== null;
+  /** In another window, which sees the Stop there is. */
+  const goOn = async () =>
+    real.stopAutopilot(false, (await real.autopilot()).stop.at);
 
   test("one on a computer's every page, with the question first; the posting follows", async () => {
     await render(real, "/voices");
@@ -617,8 +631,8 @@ describe("the one Stop", () => {
     await does("Stop everything");
     await answer("Stop everything");
     await until(async () => expect(await stopped()).toBe(true));
-    await real.stopAutopilot(false);
-    await real.stopPosting(false);
+    await goOn();
+    await real.stopAutopilot(false, null);
     await cleanup();
     phone();
     await real.stopPosting(true);
@@ -627,7 +641,7 @@ describe("the one Stop", () => {
       expect(document.querySelector(".phone-top .go-icon")).toBeTruthy(),
     );
     expect(document.querySelector(".phone-top .stop-icon")).toBeTruthy();
-    await real.stopPosting(false);
+    await real.stopAutopilot(false, null);
   });
 
   test("an old “Go on?” does not end a Stop that came after it", async () => {
@@ -643,19 +657,19 @@ describe("the one Stop", () => {
     expect(await stopped()).toBe(true);
     expect((await real.posting()).stopped).toBe(true);
     await cleanup();
-    await real.stopAutopilot(false);
-    await real.stopPosting(false);
+    await goOn();
+    await real.stopAutopilot(false, null);
     // The same with a Stop that ended and came again.
     await real.stopAutopilot(true);
     await render(real, "/voices");
     await until(() => expect(text()).toContain("Everything is stopped"));
     await does("Go on");
-    await real.stopAutopilot(false);
+    await goOn();
     await real.stopAutopilot(true);
     await answer("Go on");
     await until(() => expect(text()).toContain("It was stopped again since"));
     expect(await stopped()).toBe(true);
-    await real.stopAutopilot(false);
+    await goOn();
   });
 
   const lost = async () => {
@@ -670,7 +684,7 @@ describe("the one Stop", () => {
 
   test("the answer got lost: it says what is true, not that nothing changed", async () => {
     const cut = async (on: boolean) => {
-      await real.stopAutopilot(on);
+      await (on ? real.stopAutopilot(true) : goOn());
       return lost();
     };
     await pressed({ ...real, stopAutopilot: cut }, "Stop everything");
@@ -718,7 +732,7 @@ describe("the one Stop", () => {
     await pressed(real, "Go on");
     await until(() => expect(text()).toContain("all posting is still stopped"));
     expect(text()).toContain("Press “Go on” again");
-    await real.stopPosting(false);
+    await real.stopAutopilot(false, null);
   });
 
   test("it is there and works when the first look fails: menu, phone and search", async () => {
@@ -734,7 +748,7 @@ describe("the one Stop", () => {
     await answer("Stop everything");
     await until(async () => expect(await stopped()).toBe(true));
     await cleanup();
-    await real.stopAutopilot(false);
+    await goOn();
     phone();
     await render(blind, "/voices");
     await until(() =>

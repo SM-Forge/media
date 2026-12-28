@@ -23,6 +23,7 @@ import { listDecisions } from "../autopilot/log.js";
 import { OneYes } from "../autopilot/one-yes.js";
 import { AutopilotService } from "../autopilot/service.js";
 import type { Db } from "../db/client.js";
+import { ConflictError, LOAD_AGAIN } from "../errors.js";
 import type { Sending } from "../posting/sending.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
@@ -114,8 +115,13 @@ export function registerAutopilotRoutes(
     const now = Date.now();
     return noteSeen(db(), its, { now, budget: await storedBudget(db(), now) });
   });
-  const stopped = (body: unknown) =>
-    parse(AutopilotStop, body, "invalid change of the Stop");
+  const stopped = (body: unknown) => {
+    const its = parse(AutopilotStop, body, "invalid change of the Stop");
+    // "Go on" without the Stop it is about could end a newer one.
+    if (!its.stopped && its.shown === undefined)
+      throw new ConflictError(LOAD_AGAIN);
+    return its;
+  };
   app.put("/api/autopilot/stop", (request) => {
     const its = stopped(request.body);
     return service().stop(its.stopped, its.shown);
@@ -137,6 +143,7 @@ export function registerAutopilotRoutes(
         request.body,
         "only a pause can be ended",
       );
+      if (!shown) throw new ConflictError(LOAD_AGAIN);
       return service().goOn(request.params.id, shown);
     },
   );

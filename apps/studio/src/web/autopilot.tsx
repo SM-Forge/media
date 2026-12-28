@@ -237,7 +237,13 @@ function Guard({
             {topics[0] &&
               button("Make it, and show me first", () =>
                 answer({
-                  ...makeIt(channelId!, hour!, topics[0]!, now, its.instead),
+                  ...makeIt(
+                    channelId!,
+                    hour!,
+                    { ...topics[0]!, seeFirst: true },
+                    now,
+                    its.instead,
+                  ),
                   detail: "It waits for your yes before it goes out",
                 }),
               )}

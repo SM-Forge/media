@@ -126,7 +126,21 @@ const call = async (
   return r.json();
 };
 const stop = async (stopped = true, of = "/api/autopilot") =>
-  AutopilotOverview.parse(await call("PUT", `${of}/stop`, { stopped }));
+  AutopilotOverview.parse(
+    await call("PUT", `${of}/stop`, {
+      stopped,
+      ...(!stopped && { shown: await shownAt(of) }),
+    }),
+  );
+/** The Stop the owner sees there. */
+const shownAt = async (of: string) => {
+  const { stop, channels } = AutopilotOverview.parse(
+    await call("GET", "/api/autopilot"),
+  );
+  return of === "/api/autopilot"
+    ? stop.at
+    : channels.find((c) => c.channelId === channelId)!.stoppedAt;
+};
 const ofChannel = () => `/api/channels/${channelId}/autopilot`;
 const byHand = async (over = {}) =>
   (
@@ -552,3 +566,30 @@ test("with every channel off and no Stop, all is as before", async () => {
   const [v] = await db().select().from(video).where(eq(video.id, id));
   expect(v!.byHandAt).toBeNull();
 }, 40_000);
+
+test("“Go on” from a page before the update names no Stop: refused, and nothing goes on", async () => {
+  await stop(true);
+  await stop(true, ofChannel());
+  const pausedAt = new Date();
+  await db()
+    .update(autopilotChannel)
+    .set({ pausedAt })
+    .where(eq(autopilotChannel.channelId, channelId));
+  const before = await call("GET", "/api/autopilot");
+  for (const [url, payload] of [
+    ["/api/autopilot/stop", { stopped: false }],
+    [`${ofChannel()}/stop`, { stopped: false }],
+    [`${ofChannel()}/pause`, { paused: false }],
+    ["/api/posting", { stopped: false }],
+  ] as const) {
+    const r = await app.inject({ method: "PUT", url, payload });
+    expect([url, r.statusCode]).toEqual([url, 409]);
+    expect(r.json().error).toContain("Load the page again");
+  }
+  expect(await call("GET", "/api/autopilot")).toEqual(before);
+  expect((await call("GET", "/api/posting")).stopped).toBe(true);
+  // To stop needs no such word.
+  await stop(true);
+  await stop(false, ofChannel());
+  await stop(false);
+});

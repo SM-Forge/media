@@ -553,9 +553,14 @@ describe("the owner", () => {
     expect(await brief(one)).toEqual(before);
     // A finished video still gets its hour.
     expect(await brief(await finished("Three"))).toHaveLength(2);
-    expect(
-      (await http("PUT", "/api/posting", { stopped: false })).body.stopped,
-    ).toBe(false);
+    // Its end names the Stop the owner saw, and this route cannot.
+    const old = await http("PUT", "/api/posting", { stopped: false });
+    expect([old.status, old.body.error]).toEqual([
+      409,
+      expect.stringContaining("Load the page again"),
+    ]);
+    expect((await http("GET", "/api/posting")).body.stopped).toBe(true);
+    await http("PUT", "/api/autopilot/stop", { stopped: false, shown: null });
     expect((await http("GET", "/api/posting")).body.stopped).toBe(false);
   });
 

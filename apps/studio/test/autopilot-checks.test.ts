@@ -686,8 +686,22 @@ describe("a repair is held like anything the Autopilot begins (ADR-M25)", () => 
     expect(await its(id)).toMatchObject({ state: "repair", repairs: 0 });
     expect(await work()).toEqual([]);
   };
-  const stop = (stopped: boolean, of = "/api/autopilot") =>
-    app.inject({ method: "PUT", url: `${of}/stop`, payload: { stopped } });
+  const stop = async (stopped: boolean, of = "/api/autopilot") => {
+    const now = (
+      await app.inject({ method: "GET", url: "/api/autopilot" })
+    ).json();
+    const shown =
+      of === "/api/autopilot"
+        ? now.stop.at
+        : now.channels.find((c: { channelId: string }) =>
+            of.includes(c.channelId),
+          ).stoppedAt;
+    return app.inject({
+      method: "PUT",
+      url: `${of}/stop`,
+      payload: { stopped, ...(!stopped && { shown }) },
+    });
+  };
 
   test("by a Stop of everything or of the channel, the pause and the AI limits; it goes on after them", async () => {
     const id = await ready();

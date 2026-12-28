@@ -69,6 +69,11 @@ export const AutopilotAsk = z.strictObject({
   options: z.array(OfferedTopic).min(1),
   /** The Studio picks here, and asks only because the first topic is sensitive. */
   sensitive: z.boolean(),
+  /**
+   * It is written down that they see a video about the first topic before it
+   * goes out. Until then nobody says so.
+   */
+  promised: z.literal(true).optional(),
   /** What the owner chose for this hour before, and why it cannot be made any more. */
   gone: z
     .strictObject({ title: z.string(), why: z.string().nullable() })
@@ -103,7 +108,7 @@ export const ComingHour = z.strictObject({
 export type ComingHour = z.infer<typeof ComingHour>;
 
 const Percent = z.number().min(0).max(100);
-/** `GET /api/autopilot/day`. It asks no AI, and writes only what it promises. */
+/** `GET /api/autopilot/day`. It writes nothing, and asks no AI. */
 export const AutopilotDay = z.strictObject({
   asks: z.array(AutopilotAsk),
   steps: z.array(AutopilotStep),
