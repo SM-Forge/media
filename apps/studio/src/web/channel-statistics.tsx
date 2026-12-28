@@ -145,7 +145,7 @@ function Away({ its, channelId }: { its: ChannelNumbers; channelId: string }) {
     const last = its.posts
       .filter((p) => p.platform === platform && p.readAt)
       .map((p) => p.readAt!)
-      .sort()
+      .sort((a, b) => a.localeCompare(b))
       .at(-1);
     const name = nameOf(platform);
     return (
@@ -368,7 +368,9 @@ export function ranked(posts: ChannelNumbers["posts"]): Ranked[] {
             {
               videoId: its[0]!.videoId,
               title: its[0]!.title,
-              postedAt: its.map((p) => p.postedAt).sort()[0]!,
+              postedAt: its
+                .map((p) => p.postedAt)
+                .sort((a, b) => a.localeCompare(b))[0]!,
               times: k,
               days: [
                 ...new Set(
