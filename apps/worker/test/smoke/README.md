@@ -3,7 +3,7 @@
 No AI, no network, no Studio: each program answers with its version, the voice,
 whisper.cpp and the sound model load, a sound is found and cut, and both
 browsers start. Run it from the repository root with the settings of
-production:
+production (the image holds this folder as `smoke/`):
 
 ```sh
 docker run --rm --init --network none \

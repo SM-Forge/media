@@ -6,7 +6,7 @@
 # sync (V11-02b); the codex CLI and the sound library's model (POC-5). Two
 # things are never in the image: the sounds, whose folder is mounted read-only
 # at /sounds, and `claude`, which the server installs into a volume at
-# /opt/claude from the lock the image holds (see smoke/README.md).
+# /opt/claude from the lock the image holds (see test/smoke/README.md).
 # Multi-arch bases pinned by digest (Renovate bumps them).
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 WORKDIR /app
@@ -137,7 +137,8 @@ COPY --from=build /app/apps/worker/dist apps/worker/dist
 COPY apps/worker/directed/directed_tts.py apps/worker/directed/
 COPY apps/worker/voice/pyproject.toml apps/worker/voice/uv.lock apps/worker/voice/kokoro_tts.py apps/worker/voice/lexicon.py apps/worker/voice/lexicon.json apps/worker/voice/
 COPY apps/worker/sounds/pyproject.toml apps/worker/sounds/uv.lock apps/worker/sounds/library.py apps/worker/sounds/sounds.py apps/worker/sounds/online.py apps/worker/sounds/movement.json apps/worker/sounds/
-COPY apps/worker/smoke apps/worker/smoke
+# A test (Sonar reads test/ as tests); in the image it stands beside dist/.
+COPY apps/worker/test/smoke apps/worker/smoke
 WORKDIR /app/apps/worker
 USER 65532:65532
 CMD ["node", "dist/main.js"]

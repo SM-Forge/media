@@ -1,6 +1,8 @@
 // The smoke test of the worker image (POC-5): no AI, no network, no Studio.
-// Run it in the image with the settings of production (see README.md). Each
-// check prints one line; the first that fails ends it with a non-zero status.
+// Run it in the image with the settings of production (see README.md): there
+// it stands in smoke/, beside dist/, so `../dist` is not a path of this
+// checkout. Each check prints one line; the first that fails ends it with a
+// non-zero status.
 /* global process, console, URL, AbortSignal */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
