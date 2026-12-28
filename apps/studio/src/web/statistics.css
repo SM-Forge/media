@@ -1,0 +1,465 @@
+/* The statistics of a video and of a channel (PRD FR-ST-2). Each platform has
+   its colour and its strokes, so a line is known without the colour too. */
+:root {
+  --on-instagram: #338ced;
+  --on-facebook: #e76624;
+  --on-youtube: #00a888;
+}
+[data-theme="light"] {
+  --on-instagram: #257de0;
+  --on-facebook: #dd5a1a;
+  --on-youtube: #009474;
+}
+.on-instagram {
+  --on: var(--on-instagram);
+}
+.on-facebook {
+  --on: var(--on-facebook);
+}
+.on-youtube_shorts {
+  --on: var(--on-youtube);
+}
+.statistics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+.statistics > .hint {
+  margin: -6px 0 0;
+}
+.statistics .post-note {
+  margin: 0;
+}
+.statistics .post-note .btn {
+  flex: none;
+}
+.statistics .card {
+  overflow: visible;
+}
+.statistics .state {
+  margin: 4vh auto;
+}
+.statistics h3 {
+  margin: 4px 0 0;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.statistics h3.calm {
+  margin: 0;
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 600;
+}
+.verdict h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.verdict p {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--fg-2);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.tile {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+.tile > b {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.tile > .none {
+  color: var(--fg-3);
+}
+.tile small {
+  line-height: 1.4;
+}
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+}
+.key > i,
+.scene-loss i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--on);
+}
+.stat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.stat-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.nope {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+
+/* ── A chart ── */
+.chart {
+  min-width: 0;
+}
+.chart-plot {
+  position: relative;
+  border-radius: var(--r-2);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.chart svg {
+  display: block;
+  max-width: 100%;
+}
+.chart text {
+  fill: var(--fg-3);
+  font-size: 12px;
+}
+.chart .grid {
+  stroke: var(--line-2);
+}
+.chart .grid.base {
+  stroke: var(--line-3);
+}
+.chart .band {
+  fill: rgb(var(--ink) / 0.06);
+}
+.chart .cross {
+  stroke: var(--fg-3);
+}
+.line {
+  fill: none;
+  stroke: var(--on);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.line.on-facebook {
+  stroke-dasharray: 8 5;
+}
+.line.on-youtube_shorts {
+  stroke-dasharray: 1 4.5;
+  stroke-width: 2.5;
+}
+.dot {
+  fill: var(--on);
+  stroke: var(--bg-1);
+  stroke-width: 2;
+}
+.stroke {
+  flex: none;
+}
+.chart-tip {
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg-pop);
+  box-shadow: var(--shadow-pop);
+  color: var(--fg-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tip p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.chart-tip b {
+  color: var(--fg);
+}
+.as-table summary {
+  color: var(--fg-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.table-scroll {
+  max-height: 280px;
+  margin-top: 10px;
+  overflow: auto;
+}
+.numbers-table {
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.numbers-table :is(td, th) {
+  padding: 8px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.numbers-table :is(td, thead th:not(:first-child)) {
+  text-align: right;
+}
+.numbers-table :is(td, th):first-child {
+  padding-left: 0;
+}
+.numbers-table tbody th {
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.numbers-table td small {
+  display: block;
+}
+
+/* ── Where viewers leave ── */
+.curve-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  align-items: start;
+  gap: 22px;
+}
+.strip {
+  display: flex;
+  gap: 2px;
+  height: 58px;
+  cursor: pointer;
+}
+.strip canvas {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--bg-4);
+  object-fit: cover;
+  opacity: 0.5;
+}
+.strip .on {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--fg);
+}
+.scene-box {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 14px;
+}
+/* Without its picture the words have all the room. */
+.scene-box > div:only-child {
+  grid-column: 1 / -1;
+}
+.scene-box video {
+  width: 104px;
+  aspect-ratio: 9 / 16;
+  border-radius: 8px;
+  background: #000;
+}
+.scene-box > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+.scene-box p {
+  margin: 4px 0 0;
+}
+.scene-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.scene-said {
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.scene-loss {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.scene-loss li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.big-number {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.big-number b {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.big-number span {
+  color: var(--fg-2);
+}
+.meter {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--on-instagram) 22%, var(--bg-1));
+}
+.meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--on-instagram);
+}
+.meter u {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: var(--fg);
+}
+.stat-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stat-list li {
+  display: flex;
+  gap: 10px;
+}
+.stat-list .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--fg-3);
+}
+.stat-list b {
+  display: block;
+  font-weight: 550;
+}
+
+/* ── A channel ── */
+.stat-trends {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  color: var(--fg-2);
+  list-style: none;
+}
+.stat-trends b {
+  color: var(--fg);
+  font-weight: 550;
+}
+.against,
+.hour-bars {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.against a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 40px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  text-decoration: none;
+}
+.against a:hover b {
+  text-decoration: underline;
+}
+.against a > span:first-child {
+  display: grid;
+}
+.against a b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.against-bar {
+  position: relative;
+  height: 14px;
+  background: linear-gradient(var(--fg-3), var(--fg-3)) 50% / 1px 100% no-repeat;
+}
+.against-bar i {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+}
+.against-bar .up {
+  left: 50%;
+  border-radius: 0 4px 4px 0;
+  background: var(--on-instagram);
+}
+.against-bar .down {
+  right: 50%;
+  border-radius: 4px 0 0 4px;
+  background: var(--fg-3);
+}
+.against-times {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.hour-bars {
+  gap: 12px;
+}
+.hour-bars li {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+}
+.hour-bars li > span:first-child {
+  display: grid;
+}
+.hour-bars .nope {
+  grid-column: 2 / -1;
+}
+.hour-bar {
+  height: 14px;
+}
+.hour-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--on-instagram);
+}
+.hour-bars b {
+  text-align: right;
+}
+
+/* In the steps of a video, apart from them */
+.step.after-steps {
+  margin: 0 8px 10px;
+  text-decoration: none;
+}
+.pack-or-numbers a {
+  text-decoration: none;
+}
+@media (max-width: 1100px) {
+  .curve-cols,
+  .stat-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

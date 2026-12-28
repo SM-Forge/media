@@ -218,9 +218,7 @@ export function LineChart({
           <div
             className="chart-tip"
             aria-hidden="true"
-            style={
-              right ? { right: width - x(at) + 12 } : { left: x(at) + 12 }
-            }
+            style={right ? { right: width - x(at) + 12 } : { left: x(at) + 12 }}
           >
             <b>{title(at)}</b>
             {lines.map((l) => (

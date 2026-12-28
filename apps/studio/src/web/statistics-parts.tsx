@@ -197,13 +197,13 @@ export function ProblemNote({
   problem,
   readAt,
   channelId,
-  post,
+  videoId,
 }: {
   platform: PostingPlatform;
   problem: NumbersProblem;
   readAt: string | null;
   channelId: string;
-  post: { videoId: string; postedAt: string };
+  videoId: string;
 }) {
   const name = nameOf(platform);
   const [text, where] = FIXES[problem] ?? [];
@@ -216,11 +216,8 @@ export function ProblemNote({
           <Link
             className="btn sm"
             to="/calendar"
-            search={{
-              week: post.postedAt.slice(0, 10),
-              video: post.videoId,
-              platform,
-            }}
+            // The calendar goes to the week of that post itself.
+            search={{ video: videoId, platform }}
           >
             {text}
           </Link>
