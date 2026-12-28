@@ -4,7 +4,7 @@ import { useState } from "react";
 import { shortDay, timeOf } from "./calendar-week.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
-import { StoppedNote, usePosting, videos, type Posting } from "./posting.js";
+import { PostingNotes, usePosting, videos, type Posting } from "./posting.js";
 import { QueryState } from "./status.js";
 import { useUi } from "./ui.js";
 
@@ -151,7 +151,7 @@ function PostingForm({
         save();
       }}
     >
-      <StoppedNote posting={posting} />
+      <PostingNotes posting={posting} />
       {own.paused && (
         <div className="post-note warn" role="status">
           <Icon name="pause" size={15} />
@@ -166,12 +166,12 @@ function PostingForm({
         <div>
           <b>
             {own.accounts.length
-              ? "The Studio does not send videos yet"
+              ? "The Studio posts by itself"
               : "No account is connected yet"}
           </b>
           <span>
             {own.accounts.length
-              ? "It plans them, and what you set here is kept for the day it does."
+              ? "At each hour it sends the video, then looks whether it is online. This Mac has to be awake then; YouTube gets its videos early."
               : "You can set the hours now. Until there is one, no video is planned by itself: you plan and post them."}
           </span>
         </div>

@@ -16,6 +16,14 @@ import {
 } from "react";
 import { dayOf, shortDay, timeOf, type Outing } from "./calendar-week.js";
 import { Icon } from "./icons.js";
+import {
+  asked,
+  PostButtons,
+  PostedMyself,
+  says,
+  StuckNote,
+  type PostActions,
+} from "./post-acts.js";
 import { PlatformIcon } from "./platform-icon.js";
 import { wordsOf } from "./platform-texts.js";
 import { phaseIn, type Posting } from "./posting.js";
@@ -43,6 +51,13 @@ const WORDS: Record<PostPhase, [tone: string, text: string]> = {
   planned: ["pending", "Planned"],
   stopped: ["pending", "Stopped"],
 };
+const UNSURE = ["waiting_owner", "Online already?"] as const;
+/** One post, in a word or two. */
+export const wordsFor = (
+  post: CalendarPost,
+  phase: PostPhase,
+): readonly [tone: string, text: string] =>
+  phase === "ask" && post.problem === "unsure" ? UNSURE : WORDS[phase];
 /** What needs the owner first comes first. */
 const ORDER = Object.keys({
   failed: 0,
@@ -72,76 +87,20 @@ export function phaseOfOuting(
   const blocked =
     COMING.includes(phase) &&
     posts.every((p) => p.postedAt !== null || p.obstacle !== null);
-  const [tone, text] = blocked ? ["failed", "Not ready"] : WORDS[phase];
-  return { phase, blocked, tone: tone!, text: text! };
+  const [tone, text] = blocked
+    ? ["failed", "Not ready"]
+    : wordsFor(asked(posts, phase)[0] ?? posts[0]!, phase);
+  return { phase, blocked, tone, text };
 }
 
-const movable = (p: CalendarPost) =>
-  !p.postedAt && !["handed", "sending"].includes(p.state);
+/** Those that are not out: they can still be stopped, moved or taken off. */
 export const toMove = (o: Outing) =>
-  o.posts.filter(movable).map((p) => p.platform);
+  o.posts.filter((p) => !p.postedAt).map((p) => p.platform);
 
 const names = (platforms: readonly Platform[]) =>
   platforms.map((p) => PLATFORM_LABELS[p]).join(", ");
 const moment = (at: Date) => `${shortDay(at)}, ${timeOf(at)}`;
 const on = (at: Date) => `${shortDay(at)} at ${timeOf(at)}`;
-
-function says(
-  o: Outing,
-  phase: PostPhase,
-  posting: Posting,
-  channel: string,
-): [title: string, text: string] {
-  const late = posting.of(o.channelId)?.lateHours ?? 0;
-  const missed = names(
-    o.posts.filter((p) => !p.postedAt).map((p) => p.platform),
-  );
-  switch (phase) {
-    case "yes":
-      return [
-        "Waits for your yes",
-        `Nothing goes out before you say so. Its hour is ${on(o.at)}.`,
-      ];
-    case "stop":
-      return [
-        `Goes out at ${timeOf(o.at)} unless you stop it`,
-        "If you do nothing, it goes out.",
-      ];
-    case "planned":
-    case "handed":
-      return [
-        `Goes out ${on(o.at)}`,
-        phase === "handed"
-          ? "The platform has it already and publishes it at its hour."
-          : "You can stop it any time before its hour.",
-      ];
-    case "sending":
-      return ["Posting now", "The Studio then checks that it is online."];
-    case "late":
-      return [
-        "Late, and it still goes out",
-        `Until ${timeOf(new Date(o.at.getTime() + late * 3_600_000))} the Studio does not need to ask you.`,
-      ];
-    case "ask":
-      return [
-        "Too late to go out without asking",
-        `${missed} missed ${on(o.at)}. Give it another hour, or leave it out.`,
-      ];
-    case "failed":
-      return [`Not on ${missed}`, "The Studio has stopped trying."];
-    case "held":
-      return [
-        "On hold",
-        posting.stopped
-          ? "All posting is stopped. Nothing goes out until you switch it on again."
-          : `Posting is paused for ${channel}.`,
-      ];
-    case "stopped":
-      return ["Stopped", "It does not go out. Its hour is free again."];
-    default:
-      return ["Online", `Its hour was ${on(o.at)}.`];
-  }
-}
 
 /** Another hour: one of the next free ones, or a day and a time. */
 export function MoveForm({
@@ -240,19 +199,6 @@ export function MoveForm({
   );
 }
 
-export interface PostActions {
-  pending: boolean;
-  move: (platforms: Platform[], to: Date) => void;
-  takeOff: (platforms: Platform[]) => void;
-  /** At the hour of this post. */
-  add: (platform: Platform) => void;
-  act: (
-    action: "next" | "approve" | "stop" | "resume",
-    platforms: Platform[],
-  ) => void;
-  tick: (platform: Platform, posted: boolean) => void;
-}
-
 /** The chosen post, when the Studio posts it. */
 export function OutgoingPanel({
   outing: o,
@@ -270,26 +216,24 @@ export function OutgoingPanel({
   /** Platforms with an account that this video has no post for. */
   missing: readonly Platform[];
   now: number;
-  actions: PostActions;
+  actions: PostActions & {
+    /** At the hour of this post. */
+    add: (platform: Platform) => void;
+  };
 }) {
   const [moving, setMoving] = useState(false);
   const { phase } = phaseOfOuting(o, posting, now);
-  const [title, text] = says(o, phase, posting, channel?.name ?? "");
   const its: ChannelPosting | undefined = posting.of(o.channelId);
-  const left = toMove(o);
-  const [free] = its?.next ?? [];
-  const { pending, act } = actions;
-  const main = (label: string, run: () => void, kind = "", icon?: "stop") => (
-    <button
-      type="button"
-      className={`btn sm ${kind}`}
-      disabled={pending || posting.pending}
-      onClick={run}
-    >
-      {icon && <Icon name={icon} size={13} />}
-      {label}
-    </button>
+  const [title, text] = says(
+    o,
+    phase,
+    { lateHours: its?.lateHours ?? 0, stopped: posting.stopped },
+    channel?.name ?? "",
   );
+  const left = toMove(o);
+  const { pending } = actions;
+  // First it must be known whether it is online.
+  const open = o.posts.some((p) => !p.postedAt && p.problem === "unsure");
   return (
     <>
       {head}
@@ -297,57 +241,25 @@ export function OutgoingPanel({
         <b>{title}</b>
         <p>{text}</p>
       </div>
-      {left.length > 0 && (
-        <div className="actions post-acts">
-          {phase === "yes" && (
-            <>
-              {main(
-                `Yes, post it ${on(o.at)}`,
-                () => act("approve", left),
-                "primary",
-              )}
-              {main("Not this one", () => act("stop", left))}
-            </>
-          )}
-          {["planned", "stop", "late"].includes(phase) &&
-            main(
-              "Stop it",
-              () => act("stop", left),
-              phase === "stop" ? "danger-solid" : "danger",
-              "stop",
-            )}
-          {phase === "stopped" &&
-            main(
-              "Let it go out after all",
-              () => act("resume", left),
-              "primary",
-            )}
-          {phase === "ask" && (
-            <>
-              {free &&
-                main(
-                  `Next free hour: ${moment(new Date(free))}`,
-                  () => act("next", left),
-                  "primary",
-                )}
-              {main("Leave it out", () => actions.takeOff(left))}
-            </>
-          )}
-          {phase === "held" &&
-            (posting.stopped
-              ? main(
-                  "Switch posting on",
-                  () => posting.setStopped(false),
-                  "primary",
-                )
-              : main(
-                  "Go on posting",
-                  () => posting.pause(o.channelId, false),
-                  "primary",
-                ))}
-        </div>
-      )}
+      <PostButtons
+        at={o.at}
+        posts={o.posts}
+        phase={phase}
+        channelId={o.channelId}
+        posting={posting}
+        actions={actions}
+      />
+      {o.posts.map((p) => (
+        <StuckNote
+          key={p.platform}
+          post={p}
+          link={posting.manage(p)}
+          actions={actions}
+        />
+      ))}
       {left.length > 0 &&
+        !open &&
+        phase !== "sending" &&
         (moving ? (
           <MoveForm
             at={o.at}
@@ -378,11 +290,21 @@ export function OutgoingPanel({
             const name = PLATFORM_LABELS[p.platform];
             const its = phaseIn(p, posting, now);
             const stop = p.postedAt === null ? p.obstacle : null;
-            const [tone, words] = stop ? ["failed", "Not ready"] : WORDS[its];
+            const [tone, words] = stop
+              ? ["failed", "Not ready"]
+              : wordsFor(p, its);
             return (
               <li key={p.platform}>
                 <PlatformIcon platform={p.platform} decorative size={15} />
-                <b>{name}</b>
+                <b>
+                  <Link
+                    to="/posts/$videoId/$platform"
+                    params={{ videoId: o.videoId, platform: p.platform }}
+                    aria-label={`What happened on ${name}`}
+                  >
+                    {name}
+                  </Link>
+                </b>
                 <span className={`status status-${tone}`}>{words}</span>
                 {p.link && (
                   <a
@@ -396,15 +318,11 @@ export function OutgoingPanel({
                   </a>
                 )}
                 {["ask", "failed"].includes(its) && (
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    aria-label={`I posted it myself on ${name}`}
-                    disabled={pending}
-                    onClick={() => actions.tick(p.platform, true)}
-                  >
-                    I posted it myself
-                  </button>
+                  <PostedMyself
+                    platform={p.platform}
+                    unsure={p.problem === "unsure"}
+                    actions={actions}
+                  />
                 )}
                 {stop && (
                   <p>
@@ -450,10 +368,7 @@ export function OutgoingPanel({
           ))}
         </div>
       )}
-      <p className="hint">
-        The Studio plans and does not send yet. Until then, post it yourself.
-      </p>
-      {left.length > 0 && phase !== "ask" && (
+      {left.length > 0 && !["ask", "sending"].includes(phase) && (
         <button
           type="button"
           className="btn ghost sm cal-remove"

@@ -24,6 +24,7 @@ import { registerLibraryRoutes } from "./library.js";
 import { registerSearchRoutes } from "./search.js";
 import { SpaceService } from "../storage/space.js";
 import { registerStorageRoutes } from "./storage.js";
+import type { Sending } from "../posting/sending.js";
 import { PostingService } from "../posting/service.js";
 import { registerPostingRoutes } from "./posting.js";
 import { registerSettingsRoutes } from "./settings.js";
@@ -45,6 +46,8 @@ import { registerWebRoutes } from "./web.js";
 import { registerWorkerRoutes } from "./worker.js";
 
 export interface ServerDeps {
+  /** The part that posts (FR-PO-5 to FR-PO-7); absent while no platform is connected. */
+  sending?: Sending | undefined;
   connections?: Connections | undefined;
   /** Readiness probe for the database; absent when the Studio runs without one. */
   ping?: () => Promise<void>;
@@ -184,6 +187,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerWorkerRoutes(app, {
     jobs: deps.jobs,
     assets: deps.assets,
+    sending: deps.sending,
     awakeUntil: async () => deps.db && awakeUntil(deps.db),
     claimWaitMs: deps.claimWaitMs,
     claimPollMs: deps.claimPollMs,
@@ -192,9 +196,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerCatalogRoutes(app, { db: deps.db });
   registerSearchRoutes(app, { db: deps.db });
   registerCalendarRoutes(app, {
-    calendar: deps.db && new CalendarService(deps.db),
+    calendar: deps.db && new CalendarService(deps.db, deps.sending),
   });
-  registerPostingRoutes(app, deps.db && new PostingService(deps.db));
+  registerPostingRoutes(
+    app,
+    deps.db && new PostingService(deps.db, deps.sending),
+  );
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,
@@ -222,7 +229,8 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   const starts =
     deps.db && pipeline ? new StartService(deps.db, pipeline) : undefined;
   const deletion =
-    deps.db && new ChannelDeletion(deps.db, deps.jobs, videos, deps.assets);
+    deps.db &&
+    new ChannelDeletion(deps.db, deps.jobs, videos, deps.assets, deps.sending);
   registerOnboardingRoutes(app, {
     onboarding:
       deps.db &&
@@ -236,11 +244,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   );
   registerChannelRoutes(app, {
     channels,
+    sending: deps.sending,
     deletion,
     avatars: deps.db && new AvatarService(deps.db),
   });
   registerVideoRoutes(app, { videos, starts });
-  registerStepRoutes(app, { pipeline, videos });
+  registerStepRoutes(app, { pipeline, videos, sending: deps.sending });
   registerTrendRoutes(app, { trends: deps.trends, videos });
   registerStyleRoutes(app, { styles: deps.styles });
   registerVoiceRoutes(app, {

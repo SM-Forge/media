@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { Id, Platform } from "./common.js";
-import { Obstacle, POST_STATES, PostingPlatform } from "./posting.js";
+import {
+  Obstacle,
+  PLATFORM_PROBLEMS,
+  POST_PROBLEMS,
+  POST_STATES,
+  POST_STORY_STEPS,
+  PostingPlatform,
+} from "./posting.js";
 
 // The calendar (PRD FR-CA-1 to FR-CA-3, FR-PO-3 to FR-PO-5): the videos the
 // owner posts by hand, and those that wait for the Studio to post them.
@@ -31,6 +38,10 @@ export const CalendarPost = z.strictObject({
   approvedAt: z.iso.datetime().nullable(),
   /** What stops a post of the Studio now, known before its hour (FR-PO-11). */
   obstacle: Obstacle.nullable(),
+  /** Why it waits for the owner, or why the Studio stopped trying. */
+  problem: z.enum(POST_PROBLEMS).nullable(),
+  /** The platform has it, or may have it, although it should not go out. */
+  stuck: z.boolean(),
 });
 export type CalendarPost = z.infer<typeof CalendarPost>;
 
@@ -95,10 +106,42 @@ export type PostPlan = z.infer<typeof PostPlan>;
  * owner's yes, their stop, and that taken back.
  */
 export const PostAction = z.strictObject({
-  action: z.enum(["next", "approve", "stop", "resume"]),
+  action: z.enum([
+    "next",
+    "approve",
+    "stop",
+    "resume",
+    /** Post it now, whatever its hour is. */
+    "now",
+    /** After a refusal: once more, from the start. */
+    "retry",
+    /** Look again whether it is online. */
+    "look",
+    /** The owner looked: it is not there, so it may be sent. */
+    "not_there",
+    /** The owner took it back on the platform. */
+    "taken_back",
+  ]),
   platforms: z.array(Platform).min(1),
 });
 export type PostAction = z.infer<typeof PostAction>;
+
+/** `GET /api/videos/:id/posts/:platform`: one post, and all that happened to it. */
+export const PostStory = z.strictObject({
+  post: CalendarPost,
+  story: z.array(
+    z.strictObject({
+      at: z.iso.datetime(),
+      what: z.enum(POST_STORY_STEPS),
+      hour: z.iso.datetime().optional(),
+      problem: z.enum(PLATFORM_PROBLEMS).optional(),
+    }),
+  ),
+  aiLabel: z.boolean(),
+  /** Where the owner can change or take back what the platform has. */
+  manage: z.string().nullable(),
+});
+export type PostStory = z.infer<typeof PostStory>;
 
 /** What the owner says about one post. A link belongs to a post that is out. */
 export const PostUpdate = z

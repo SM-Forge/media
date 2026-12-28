@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarPost,
   PostingOverview,
+  PostStory,
   AvatarHistory,
   AvatarHistoryList,
   Channel,
@@ -244,6 +245,12 @@ export interface StudioApi {
   ): Promise<PostingOverview>;
   /** The one Stop for everything. */
   stopPosting(stopped: boolean): Promise<PostingOverview>;
+  /** The owner has read that the Studio was away. */
+  seenAway(): Promise<PostingOverview>;
+  /** Asks the platforms that do not answer now, not in a minute. */
+  tryPlatforms(): Promise<PostingOverview>;
+  /** One post, and all that happened to it (FR-PO-10). */
+  postStory(videoId: string, platform: Platform): Promise<PostStory>;
   /** The owner posted it, or did not after all, and where it is (FR-CA-3). */
   updatePost(
     videoId: string,
@@ -685,6 +692,12 @@ export function createApi(
       ),
     stopPosting: (stopped) =>
       json("/api/posting", PostingOverview, send("PUT", { stopped })),
+    seenAway: () =>
+      json("/api/posting", PostingOverview, send("PUT", { seen: true })),
+    tryPlatforms: () =>
+      json("/api/posting", PostingOverview, send("PUT", { tryNow: true })),
+    postStory: (videoId, platform) =>
+      json(`${postsPath(videoId)}/${platform}`, PostStory),
     updatePost: (videoId, platform, update) =>
       json(
         `${postsPath(videoId)}/${platform}`,

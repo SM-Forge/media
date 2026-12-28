@@ -17,6 +17,7 @@ import {
 import { selfUpdate } from "./self-update.js";
 import { parseStyleArgs, runStyleCommand } from "./style/command.js";
 import { StudioClient } from "./studio-client.js";
+import { Uploads } from "./uploads.js";
 import { withChrome } from "./visuals/browser.js";
 import { photographer } from "./visuals/page.js";
 import { PublicWeb } from "./visuals/web.js";
@@ -132,5 +133,10 @@ if (config.runtime === "macos-gpu" && config.handlers !== "noop")
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const)
   process.on(signal, () => stop.abort());
-await worker.run(stop.signal);
+await Promise.all([
+  // It also ends by itself, for an update (V12-12): then the uploads end too,
+  // or this process stays and launchd never starts the new version.
+  worker.run(stop.signal).finally(() => stop.abort()),
+  new Uploads(studio, jsonLog).run(stop.signal),
+]);
 awake.stop();

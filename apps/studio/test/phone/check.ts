@@ -73,11 +73,22 @@ async function everyPage(): Promise<string[]> {
       voices.find((v) => v.versions[0]?.config.source === kind)?.id ?? [],
   );
   const [channel] = channels;
+  const [first] = videos;
+  const posts = first
+    ? await fetch(
+        `${options.api}/api/calendar?from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:00Z&videoId=${first.id}`,
+      ).then(
+        async (r) => (await r.json()) as { posts?: { platform: string }[] },
+      )
+    : {};
   return [
     ..."/inbox /videos /calendar /more /topics /activity /settings /settings/storage /help".split(
       " ",
     ),
     ...videos.slice(0, 1).map((v) => `/videos/${v.id}`),
+    ...(posts.posts ?? [])
+      .slice(0, 1)
+      .map((p) => `/posts/${first!.id}/${p.platform}`),
     ..."/voices/new /voices/new?from=clone /voices/blind-test".split(" "),
     ...blindTests.slice(0, 2).map((t) => `/voices/blind-test/${t.id}`),
     ...kinds.map((id) => `/voices/${id}`),

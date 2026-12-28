@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
-import type { PostingPlatform } from "@media/schema";
-import { and, eq } from "drizzle-orm";
+import { PLATFORM_LABELS, type PostingPlatform } from "@media/schema";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
-import { account, channel } from "../db/schema.js";
+import type { Tx } from "../pipeline/steps.js";
+import { account, channel, post, video } from "../db/schema.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
 import type { Access, NewAccount, Who } from "./platform.js";
+import { lockHours } from "./planning.js";
 import type { Vault } from "./vault.js";
 
-const place = (accountId: string) => `account/${accountId}`;
+export const place = (accountId: string) => `account/${accountId}`;
 
 /**
  * The accounts of the channels (FR-PO-1, FR-PO-2). The only code that seals
@@ -50,11 +52,13 @@ export class Accounts {
         throw new ConflictError("the channel is archived: restore it first");
       notInSample(c);
       const [before] = await tx
-        .select({ id: account.id })
+        .select({ id: account.id, externalId: account.externalId })
         .from(account)
         .where(
           and(eq(account.channelId, channelId), eq(account.platform, platform)),
         );
+      if (before && before.externalId !== given.externalId)
+        await this.leavesNothing(tx, channelId, platform);
       // The same row for a new sign-in: what hangs on it stays.
       const id = before?.id ?? randomUUID();
       const now = new Date();
@@ -65,6 +69,7 @@ export class Accounts {
         sealed: vault.seal(given.secret, place(id)),
         endsAt: given.endsAt,
         state: "connected" as const,
+        closingAt: null,
         connectedAt: now,
         checkedAt: now,
       };
@@ -76,26 +81,70 @@ export class Accounts {
     });
   }
 
+  /**
+   * Another account takes the place of this one, and only this one can take
+   * back or find what it has: it would go online with nobody who can stop it.
+   */
+  private async leavesNothing(
+    tx: Tx,
+    channelId: string,
+    platform: PostingPlatform,
+  ): Promise<void> {
+    // No video is handed over meanwhile.
+    await lockHours(tx, channelId);
+    const [there] = await tx
+      .select({ title: video.title })
+      .from(post)
+      .innerJoin(video, eq(video.id, post.videoId))
+      .where(
+        and(
+          eq(video.channelId, channelId),
+          eq(post.platform, platform),
+          or(
+            inArray(post.remote, ["film", "ready", "scheduled"]),
+            isNotNull(post.doing),
+          ),
+        ),
+      )
+      .limit(1);
+    const name = PLATFORM_LABELS[platform];
+    if (there)
+      throw new ConflictError(
+        `“${there.title}” is with the ${name} account you have now, and only that account can take it back. Sign in with the same account, or disconnect ${name} first: that takes it back.`,
+      );
+  }
+
   /** In whose name to call the platform. Only for the call: never stored, logged or answered. */
   async who(id: string): Promise<Who> {
-    const vault = this.key();
+    this.key();
     const [a] = await this.db.select().from(account).where(eq(account.id, id));
     if (!a) throw new NotFoundError(`unknown account ${id}`);
+    return this.open(a);
+  }
+
+  open(
+    a: Pick<typeof account.$inferSelect, "id" | "externalId" | "sealed">,
+  ): Who {
     return {
       externalId: a.externalId,
-      secret: vault.open(a.sealed, place(id)),
+      secret: this.key().open(a.sealed, place(a.id)),
+    };
+  }
+
+  /** What to store of a new access. */
+  sealed(id: string, access: Access) {
+    return {
+      sealed: this.key().seal(access.secret, place(id)),
+      endsAt: access.endsAt,
+      state: "connected" as const,
+      checkedAt: new Date(),
     };
   }
 
   async renewed(id: string, access: Access): Promise<void> {
     await this.db
       .update(account)
-      .set({
-        sealed: this.key().seal(access.secret, place(id)),
-        endsAt: access.endsAt,
-        state: "connected",
-        checkedAt: new Date(),
-      })
+      .set(this.sealed(id, access))
       .where(eq(account.id, id));
   }
 

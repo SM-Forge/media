@@ -4,7 +4,7 @@ import {
   type AccountAction,
   type ChannelAccounts,
 } from "@media/schema";
-import { and, eq, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
 import {
@@ -19,8 +19,10 @@ import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
 import type { AssetService } from "../storage/assets.js";
 import { Accounts } from "./accounts.js";
-import { lockHours } from "./planning.js";
-import { PlatformError, type Platforms } from "./platform.js";
+import type { Tx } from "../pipeline/steps.js";
+import { isUnsure, lockHours } from "./planning.js";
+import type { Sending } from "./sending.js";
+import { PlatformError, timed, type Platforms } from "./platform.js";
 import { SealError, type Vault } from "./vault.js";
 
 const WEEK = 7 * 86400000;
@@ -60,6 +62,8 @@ export class Connections {
     private readonly vault?: Vault,
     private readonly platforms?: Platforms,
     private readonly assets?: AssetService,
+    /** Takes back what a platform has before its account goes. */
+    private readonly sending?: Sending,
   ) {}
 
   async list(id: string): Promise<ChannelAccounts> {
@@ -146,6 +150,8 @@ export class Connections {
             set: { aiLabel },
           });
       });
+      // What a platform has already carries the old one, and may be about to go out.
+      await this.sending?.settle({ channelId: id });
     } else if (input.action === "connect") await this.connect(id, input);
     else if (input.action === "disconnect") await this.disconnect(id, input);
     else await this.check(id, input.platform);
@@ -187,8 +193,8 @@ export class Connections {
           order
             .filter((p) => c.accounts[p])
             .map(async (p) => {
-              const profile = await this.platforms!.parts[p].account(
-                c.accounts[p]!,
+              const profile = await timed(p, c.accounts[p]!, (who) =>
+                this.platforms!.parts[p].account(who),
               ).catch(() => {
                 throw new ConflictError(
                   "Could not read the profile. Try again.",
@@ -257,46 +263,68 @@ export class Connections {
     });
   }
 
-  /** Serialize with reconnect so a slow renewal cannot overwrite a new access. */
+  /**
+   * The platform is asked with nothing locked. What it says counts only for the
+   * access it was asked with: a reconnect meanwhile is newer.
+   */
   private async check(id: string, p: PostingPlatform) {
     const part = need(this.platforms, "platforms").parts[p];
-    await this.db.transaction(async (tx) => {
+    const a = await this.db.transaction(async (tx) => {
       await editable(tx, id);
-      const [a] = await tx
-        .select({ id: account.id, endsAt: account.endsAt })
+      const [row] = await tx
+        .select()
         .from(account)
         .where(and(eq(account.channelId, id), eq(account.platform, p)));
-      if (!a) throw new NotFoundError("Account not connected.");
-      const access = new Accounts(tx, this.vault);
-      try {
-        const who = await access.who(a.id);
-        if (ending(a.endsAt)) await access.renewed(a.id, await part.renew(who));
-        const profile = await part.account(await access.who(a.id));
-        await tx
-          .update(account)
-          .set({
-            name: profile.name,
-            state: "connected",
-            checkedAt: new Date(),
-          })
-          .where(eq(account.id, a.id));
-      } catch (error) {
-        const problem =
-          error instanceof PlatformError ? error.problem : undefined;
-        if (
-          !(error instanceof SealError) &&
-          problem !== "sign_in" &&
-          problem !== "account_refused"
-        )
-          throw new ConflictError(
-            "The account could not be checked. Try again later.",
-          );
-        await tx
-          .update(account)
-          .set({ state: problem === "account_refused" ? "refused" : "sign_in" })
-          .where(eq(account.id, a.id));
-      }
+      if (!row) throw new NotFoundError("Account not connected.");
+      return row;
     });
+    const access = new Accounts(this.db, this.vault);
+    const same = and(eq(account.id, a.id), eq(account.sealed, a.sealed));
+    try {
+      let who = access.open(a);
+      let renewed: Partial<typeof account.$inferInsert> = {};
+      if (ending(a.endsAt)) {
+        const next = await timed(p, who, (w) => part.renew(w));
+        who = { ...who, secret: next.secret };
+        renewed = access.sealed(a.id, next);
+        // At once: the old access may end with the new one.
+        const kept = await this.db
+          .update(account)
+          .set(renewed)
+          .where(same)
+          .returning({ id: account.id });
+        if (kept.length === 0) return;
+      }
+      const profile = await timed(p, who, (w) => part.account(w));
+      await this.db
+        .update(account)
+        .set({
+          name: profile.name,
+          state: "connected",
+          checkedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(account.id, a.id),
+            eq(account.sealed, renewed.sealed ?? a.sealed),
+          ),
+        );
+    } catch (error) {
+      const problem =
+        error instanceof PlatformError ? error.problem : undefined;
+      if (
+        !(error instanceof SealError) &&
+        problem !== "sign_in" &&
+        problem !== "account_refused"
+      )
+        throw new ConflictError(
+          "The account could not be checked. Try again later.",
+        );
+      await this.db
+        .update(account)
+        .set({ state: problem === "account_refused" ? "refused" : "sign_in" })
+        .where(same);
+    }
   }
 
   async renewDue() {
@@ -330,70 +358,101 @@ export class Connections {
     id: string,
     input: Extract<AccountAction, { action: "disconnect" }>,
   ) {
-    await this.db.transaction(async (tx) => {
+    const p = input.platform;
+    const its = and(eq(account.channelId, id), eq(account.platform, p));
+    const planned = async (tx: Tx) => {
       await editable(tx, id);
+      const [a] = await tx.select().from(account).where(its);
+      if (!a) throw new NotFoundError("Account not connected.");
+      const videos = await tx
+        .select({ id: video.id })
+        .from(video)
+        .innerJoin(post, eq(post.videoId, video.id))
+        .where(
+          and(eq(video.channelId, id), pending(tx, id), eq(post.platform, p)),
+        )
+        .orderBy(asc(video.id))
+        .for("update", { of: video });
       // No video takes an hour with this account meanwhile.
       await lockHours(tx, id);
-      const p = input.platform;
-      const where = and(pending(tx, id), eq(post.platform, p));
       const rows = await tx
-        .select({
-          state: post.state,
-          ref: post.remoteRef,
-          videoId: post.videoId,
-          story: post.story,
-        })
+        .select()
         .from(post)
-        .where(where)
+        .where(and(pending(tx, id), eq(post.platform, p)))
         .for("update");
-      if (rows.length !== input.planned)
+      if (rows.length !== input.planned || rows.length !== videos.length)
         throw new ConflictError("The plans changed. Check them again.");
-      const [a] = await tx
-        .select({ id: account.id })
-        .from(account)
-        .where(and(eq(account.channelId, id), eq(account.platform, p)));
-      if (!a) throw new NotFoundError("Account not connected.");
-      if (rows.some((r) => r.state === "sending" || r.state === "ask"))
+      if (rows.some((r) => isUnsure(r) || r.state === "sending"))
         throw new ConflictError("Check whether the video is online first.");
-      for (const r of rows) {
-        if (r.state === "handed") {
-          const early = this.platforms?.parts[p].early;
-          if (!early || !r.ref)
-            throw new ConflictError("Take the video back first.");
-          const who = await new Accounts(tx, this.vault).who(a.id);
-          await early.takeBack(who, r.ref).catch(() => {
-            throw new ConflictError(
-              "Could not take the video back. Try again.",
-            );
-          });
-        }
-        if (input.keep)
-          await tx
-            .update(post)
-            .set({
-              state: "hand",
-              remoteRef: null,
-              sealedUpload: null,
-              retryAt: null,
-              approvedAt: null,
-              story: [
-                ...r.story,
-                { at: new Date().toISOString(), what: "left_to_owner" },
-              ],
-            })
-            .where(and(eq(post.videoId, r.videoId), eq(post.platform, p)));
-      }
-      if (!input.keep && rows.length)
-        await tx.delete(post).where(
-          and(
-            where,
-            inArray(
-              post.videoId,
-              rows.map((r) => r.videoId),
-            ),
+      return { a, rows };
+    };
+    /** With one that is stopped and not given back yet: only this account can do that. */
+    const there = (db: Db | Tx) =>
+      db.$count(
+        post,
+        and(
+          eq(post.platform, p),
+          inArray(
+            post.videoId,
+            db
+              .select({ id: video.id })
+              .from(video)
+              .where(eq(video.channelId, id)),
           ),
-        );
-      await tx.delete(account).where(eq(account.id, a.id));
+          or(
+            inArray(post.remote, ["film", "ready", "scheduled"]),
+            isNotNull(post.doing),
+          ),
+        ),
+      );
+    // First nothing more goes there, and what is there comes back: with the
+    // calls to the platform outside of any transaction.
+    await this.db.transaction(async (tx) => {
+      const { a } = await planned(tx);
+      await tx
+        .update(account)
+        .set({ closingAt: new Date() })
+        .where(eq(account.id, a.id));
     });
+    try {
+      if ((await there(this.db)) > 0)
+        await this.sending?.settle({ channelId: id });
+      await this.db.transaction(async (tx) => {
+        const { a, rows } = await planned(tx);
+        if ((await there(tx)) > 0)
+          throw new ConflictError("Could not take the video back. Try again.");
+        for (const r of rows)
+          if (input.keep)
+            await tx
+              .update(post)
+              .set({
+                state: "hand",
+                remoteRef: null,
+                sealedUpload: null,
+                retryAt: null,
+                approvedAt: null,
+                problem: null,
+                story: [
+                  ...r.story,
+                  { at: new Date().toISOString(), what: "left_to_owner" },
+                ],
+              })
+              .where(and(eq(post.videoId, r.videoId), eq(post.platform, p)));
+        if (!input.keep && rows.length)
+          await tx.delete(post).where(
+            and(
+              eq(post.platform, p),
+              inArray(
+                post.videoId,
+                rows.map((r) => r.videoId),
+              ),
+            ),
+          );
+        await tx.delete(account).where(eq(account.id, a.id));
+      });
+    } catch (error) {
+      await this.db.update(account).set({ closingAt: null }).where(its);
+      throw error;
+    }
   }
 }

@@ -132,6 +132,8 @@ describe("the plan (FR-CA-1)", () => {
         state: "hand",
         approvedAt: null,
         obstacle: null,
+        problem: null,
+        stuck: false,
       })),
     );
     expect((await calendar()).ready).toEqual([]);

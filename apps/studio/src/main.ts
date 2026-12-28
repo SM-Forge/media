@@ -1,5 +1,6 @@
 import { Connections } from "./posting/connections.js";
 import { simulatedPlatforms } from "./posting/simulated.js";
+import { Sending, SENDING_CRON } from "./posting/sending.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { recordEvent } from "./activity/events.js";
@@ -229,6 +230,8 @@ if (process.argv[2] === "storage-setup") {
   }
   if (queue && assets) {
     await queue.schedule("asset-sweep", SWEEP_CRON, async () => {
+      // First: a film that is still to be posted does not go with the others.
+      await assets.keepPlanned();
       const deleted = await assets.sweep();
       await voices?.sweep();
       const capacity = await assets.capacity();
@@ -293,16 +296,30 @@ if (process.argv[2] === "storage-setup") {
     );
   // `npm run build` puts the Vite output in dist/web, next to this file.
   const builtWeb = fileURLToPath(new URL("./web", import.meta.url));
+  // Nothing is sent without a platform, and none is there on the live Studio
+  // before the real ones exist (V13-9).
+  const platforms =
+    config.postingPlatforms === "simulated"
+      ? simulatedPlatforms(Date.now, true)
+      : undefined;
+  const sending =
+    database && assets && config.vault && platforms
+      ? new Sending({
+          db: database.db,
+          vault: config.vault,
+          platforms,
+          files: assets,
+          tell: sendTelegram,
+          studioUrl: config.publicUrl,
+          log,
+          later: (ms, run) => void setTimeout(run, ms).unref(),
+        })
+      : undefined;
+  if (queue && sending)
+    await queue.schedule("posting", SENDING_CRON, () => sending.run());
   const connections =
     database &&
-    new Connections(
-      database.db,
-      config.vault,
-      config.postingPlatforms === "simulated"
-        ? simulatedPlatforms(Date.now)
-        : undefined,
-      assets,
-    );
+    new Connections(database.db, config.vault, platforms, assets, sending);
   if (queue && connections && config.vault && config.postingPlatforms) {
     await connections.renewDue();
     await queue.schedule("account-check", "15 * * * *", () =>
@@ -311,6 +328,7 @@ if (process.argv[2] === "storage-setup") {
   }
   const app = buildServer({
     connections,
+    sending,
     webDir:
       config.webDir ??
       (existsSync(`${builtWeb}/index.html`) ? builtWeb : undefined),
@@ -334,6 +352,11 @@ if (process.argv[2] === "storage-setup") {
       void app.close().then(async () => {
         await soon?.stop();
         await queue?.stop();
+        // A call that is cut here is written down: the next start looks first.
+        await Promise.race([
+          sending?.drain(),
+          new Promise((resolve) => setTimeout(resolve, 3_000)),
+        ]);
         await catchUp;
         await notifications.drain();
         store?.destroy();

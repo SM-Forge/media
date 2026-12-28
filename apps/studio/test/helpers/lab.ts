@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { ClaimedJob, VoiceTestInput } from "@media/schema";
 import { expect } from "vitest";
+import type { Db } from "../../src/db/client.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { buildServer } from "../../src/index.js";
 import { JobQueue } from "../../src/jobs/queue.js";
@@ -16,7 +17,9 @@ import { freshStore } from "./storage.js";
 const TOKEN = "lab-token";
 
 /** A real Studio with its Voice Lab, on its own database, queue and store. */
-export async function startLab() {
+export async function startLab(
+  more: (db: Db) => Partial<Parameters<typeof buildServer>[0]> = () => ({}),
+) {
   const fresh = await freshDatabase();
   await runMigrations(fresh.database);
   const store = await freshStore();
@@ -39,6 +42,7 @@ export async function startLab() {
     workerToken: TOKEN,
     claimWaitMs: 1_000,
     claimPollMs: 50,
+    ...more(db),
   });
   const api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
 

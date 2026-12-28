@@ -84,6 +84,15 @@ const CHECK_EMPTY = `
   END $$;
 `;
 
+const STOP_POSTING = `
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'settings' AND column_name = 'posting_stopped') THEN
+      INSERT INTO public.settings (id, posting_stopped) VALUES (1, true)
+        ON CONFLICT (id) DO UPDATE SET posting_stopped = true;
+    END IF;
+  END $$;
+`;
+
 export async function restoreDatabase(file: string | undefined): Promise<void> {
   const {
     PGHOST,
@@ -136,6 +145,10 @@ export async function restoreDatabase(file: string | undefined): Promise<void> {
           CHECK_EMPTY,
           "--file",
           sql,
+          // The backup does not know what went out after it (FR-PO-6): nothing
+          // goes out before the owner has looked and switches posting on again.
+          "--command",
+          STOP_POSTING,
         ],
         { env, maxBuffer: 64 * 1024 },
       );

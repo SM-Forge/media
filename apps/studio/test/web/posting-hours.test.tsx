@@ -373,9 +373,9 @@ test("every state has its words, and what stops a platform is said before the ho
     [week, "planned", "Planned", "You can stop it any time"],
     [-1, "planned", "Late", "Late, and it still goes out"],
     [-4, "planned", "Late: decide", "Next free hour:"],
-    [-5, "failed", "Failed", "The Studio has stopped trying"],
+    [-5, "failed", "Failed", "Instagram refused it, twice"],
     [0, "sending", "Posting", "Posting now"],
-    [week, "handed", "Handed over", "The platform has it already"],
+    [week, "handed", "Handed over", "Instagram has it already"],
     [week, "stopped", "Stopped", "Its hour is free again"],
   ] as const) {
     await lab.db.delete(video);
@@ -383,9 +383,7 @@ test("every state has its words, and what stops a platform is said before the ho
     await render(api, `/calendar?video=${videoId}`);
     await until(() => expect(side()?.textContent, status).toContain(says));
     expect(card("Git stash")!.textContent).toContain(status);
-    expect(button("Move") === undefined, status).toBe(
-      ["sending", "handed"].includes(state),
-    );
+    expect(button("Move") === undefined, status).toBe(state === "sending");
     await cleanup();
   }
   const long = await planned("Long", week, "planned", "x".repeat(2300));

@@ -10,6 +10,7 @@ import {
 import type { FastifyInstance } from "fastify";
 import { RejectedError } from "../errors.js";
 import type { PipelineService } from "../pipeline/service.js";
+import type { Sending } from "../posting/sending.js";
 import type { VideoService } from "../videos/service.js";
 import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
@@ -20,6 +21,8 @@ export function registerStepRoutes(
   deps: {
     pipeline: PipelineService | undefined;
     videos: VideoService | undefined;
+    /** What a platform has already follows a new text, and a video that is rejected. */
+    sending?: Sending | undefined;
   },
 ): void {
   const pipeline = (): PipelineService =>
@@ -27,6 +30,10 @@ export function registerStepRoutes(
   const videos = (): VideoService =>
     need(deps.videos, "the database and the job queue");
   const opts = { preHandler: uuidParam };
+  const settled = async (videoId: string) => {
+    await deps.sending?.settle({ videoId });
+    return videos().get(videoId);
+  };
 
   app.post<{ Params: { id: string } }>(
     "/api/steps/:id/gate",
@@ -35,9 +42,7 @@ export function registerStepRoutes(
       const action = GateAction.safeParse(request.body);
       if (!action.success)
         throw new RejectedError("invalid gate action", action.error.issues);
-      return videos().get(
-        await pipeline().gate(request.params.id, action.data),
-      );
+      return settled(await pipeline().gate(request.params.id, action.data));
     },
   );
   app.post<{ Params: { id: string } }>(
@@ -59,7 +64,7 @@ export function registerStepRoutes(
     opts,
     async (request) => {
       const action = parse(PackTextsAction, request.body, "invalid texts");
-      return videos().get(await pipeline().texts(request.params.id, action));
+      return settled(await pipeline().texts(request.params.id, action));
     },
   );
   app.post<{ Params: { id: string } }>(

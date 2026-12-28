@@ -17,8 +17,8 @@ export interface PlatformCan {
   early: boolean;
   /** `link`: it fetches the film itself. `upload`: the worker sends the bytes (TC-6). */
   film: "link" | "upload";
-  /** It takes a picture of ours as the cover. */
-  cover: boolean;
+  /** How it takes our cover: a link, or the bytes once it has the video (the worker sends them). */
+  cover: "link" | "upload";
   maxSeconds: number;
   /** In any 24 hours, for one account. */
   postsPerDay: number;
@@ -39,7 +39,7 @@ export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   instagram: {
     early: false,
     film: "link",
-    cover: true,
+    cover: "link",
     maxSeconds: 15 * 60,
     postsPerDay: 50,
     texts: POST_LIMITS.instagram,
@@ -49,7 +49,7 @@ export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   facebook: {
     early: false,
     film: "link",
-    cover: true,
+    cover: "link",
     maxSeconds: 90,
     postsPerDay: 30,
     texts: POST_LIMITS.facebook,
@@ -59,8 +59,7 @@ export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
   youtube_shorts: {
     early: true,
     film: "upload",
-    // It wants the picture's bytes too, once the video is there: see ADR-M20.
-    cover: false,
+    cover: "upload",
     maxSeconds: 3 * 60,
     postsPerDay: 100,
     texts: POST_LIMITS.youtube_shorts,
@@ -132,7 +131,30 @@ export const POST_STORY_STEPS = [
   "posted_by_hand",
   /** It became one the owner posts, as its account is gone. */
   "left_to_owner",
+  /** A call got no answer: the Studio looks before anything else. */
+  "no_answer",
+  /** The platform has the new hour or the new text. */
+  "changed",
+  /** It could not be stopped or changed there; the owner was told. */
+  "stuck",
+  /** The owner says that it is not there. */
+  "not_there",
+  "cover_sent",
+  /** It goes out with a picture the platform chose. */
+  "cover_failed",
 ] as const;
+
+/** Why a post waits for the owner, or why the Studio stopped trying. */
+export const POST_PROBLEMS = [
+  ...PLATFORM_PROBLEMS,
+  /** Its hour passed, by more than the channel's limit. */
+  "late",
+  /** Nobody can tell whether it is online. */
+  "unsure",
+  /** The film is not stored any more. */
+  "no_film",
+] as const;
+export type PostProblem = (typeof POST_PROBLEMS)[number];
 
 /** One line of the story of a post. No free text (NFR-5). */
 export interface PostStoryLine {
@@ -263,6 +285,12 @@ export const LEAD_MS = 20 * 60_000;
 export const PLAN_DAYS = 28;
 
 const HOUR_MS = 60 * 60_000;
+/** Nothing goes out to the second: with a limit of no hours, this is still on time. */
+const ON_TIME_MS = 10 * 60_000;
+
+/** Until when a post goes out without asking the owner again. */
+export const lateAfter = (plannedAt: number, lateHours: number): number =>
+  plannedAt + Math.max(lateHours * HOUR_MS, ON_TIME_MS);
 
 /** `PUT /api/channels/:id/posting`: the settings together, or the pause alone, which needs no saving. */
 export const PostingHours = PostingSettings.pick({
@@ -295,6 +323,25 @@ export const PostingOverview = z.object({
   /** The one Stop for everything. */
   stopped: z.boolean(),
   channels: z.array(ChannelPosting),
+  /** What should not go out, and a platform has not given back yet. */
+  stuck: z.array(
+    z.object({
+      videoId: z.uuid(),
+      title: z.string(),
+      platform: PostingPlatform,
+      /** Where the owner can take it back. */
+      link: z.string().nullable(),
+    }),
+  ),
+  /** The platforms that do not answer, and since when. */
+  silent: z
+    .object({
+      since: z.iso.datetime(),
+      platforms: z.array(PostingPlatform),
+    })
+    .nullable(),
+  /** The Studio was asleep or off, and an hour passed meanwhile. */
+  away: z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).nullable(),
 });
 export type PostingOverview = z.infer<typeof PostingOverview>;
 
@@ -338,7 +385,7 @@ export function phaseOf(
   if (post.postedAt) return "posted";
   if (post.state === "hand") return at <= now ? "due" : "hand";
   if (post.state !== "planned" && post.state !== "handed") return post.state;
-  if (now > at + posting.lateHours * HOUR_MS && post.state === "planned")
+  if (now > lateAfter(at, posting.lateHours) && post.state === "planned")
     return "ask";
   if (posting.stopped || posting.paused) return "held";
   if (posting.before === "yes" && !post.approvedAt) return "yes";

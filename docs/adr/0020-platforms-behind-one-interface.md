@@ -1,6 +1,6 @@
 # ADR-M20 — Every platform behind one interface
 
-- **Status:** Accepted (V13-1)
+- **Status:** Accepted (V13-1), sending added with V13-5
 - **Requirements:** FR-PO-1, FR-PO-2, FR-PO-5, FR-PO-6, FR-PO-8, TC-4, TC-6, NFR-5
 
 ## Context
@@ -23,9 +23,20 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
   video, so it is sent at its hour, like Instagram. `can.early` therefore stands for
   all three: hand over early, move, take back.
 - **Films.** Instagram and Facebook fetch the film from a presigned link. YouTube
-  wants the bytes: `start` returns an upload address, and a worker job sends the
-  film there (#369). The worker gets that address and no token. The address is a
+  wants the bytes: `start` returns an upload address, and the worker sends the
+  film there. The worker gets that address and no token. The address is a
   secret too, and is stored sealed.
+- **Uploads are no jobs of the queue.** The worker asks for them at an endpoint of
+  their own. They do not wait behind a render, and a version from before never meets a
+  kind of job it does not know.
+- **A cover follows its video.** Where `can.cover` is `upload` (YouTube), `cover` gives an
+  address for the bytes once the video is there. A post never waits for its cover, and a
+  cover that fails stops nothing.
+- **YouTube gets no hour with the film.** It is private first; `change` gives it the hour
+  when it is there and everything was checked again. A video whose id got lost can then
+  never go public by itself.
+- **`publish` is asked twice for the same video, never for a second one.** The contract
+  asks of every platform that this gives one post.
 - **Problems are a fixed list,** never a platform's own words, which could hold a
   token or a link.
 - **Access is sealed in the row it belongs to:** AES-256-GCM from Node, a random
@@ -60,6 +71,7 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
   would move a video in the calendar without telling YouTube.
 - Without the key, or with another one, the owner signs in again. Nothing else is lost
   but an upload that was under way.
-- YouTube takes a thumbnail only as bytes, and only after the video is there. The
-  interface has no way for that yet, so `can.cover` is false for YouTube until #369
-  or #373 decides it.
+- A real platform (#373) must show in its contract tests that `publish` twice is one
+  post, that `look` says `gone` only when it is sure, and that a take-back never
+  deletes what the public sees already.
+- An upload whose answer got lost can stay in YouTube Studio as a private video.

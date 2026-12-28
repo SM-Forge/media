@@ -5,16 +5,20 @@ import {
   HeartbeatRequest,
   Id,
   Lane,
+  UploadNews,
 } from "@media/schema";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { JobService } from "../jobs/service.js";
 import type { AssetService } from "../storage/assets.js";
-import { need } from "./errors.js";
+import type { Sending } from "../posting/sending.js";
+import { need, parse } from "./errors.js";
 
 export interface WorkerRouteOptions {
   jobs: JobService | undefined;
   assets: AssetService | undefined;
+  /** Films and covers a platform wants as bytes (ADR-M20); absent: none ever waits. */
+  sending?: Sending | undefined;
   /** Until when a worker keeps its Mac awake with no job to do (FR-PL-12). */
   awakeUntil?: (() => Promise<Date | undefined>) | undefined;
   /** TRD §4.2: claim long-polls for up to 30 s. */
@@ -111,6 +115,17 @@ export function registerWorkerRoutes(
       throw new RejectedError("a worker asset needs its jobId");
     const owner = await jobs().owner(body.data.jobId);
     return assets().create(body.data, owner);
+  });
+
+  app.post("/api/worker/uploads/claim", async (_request, reply) => {
+    const upload = await options.sending?.upload();
+    return upload ? reply.send(upload) : reply.code(204).send();
+  });
+  app.post<Params>("/api/worker/uploads/:id", opts, async (request, reply) => {
+    const news = parse(UploadNews, request.body, "invalid upload news");
+    return (await options.sending?.uploadNews(request.params.id, news))
+      ? { status: "ok" }
+      : reply.code(409).send({ error: "nobody wants this upload any more" });
   });
 
   app.get<Params>("/api/worker/assets/:id/url", opts, async (request) =>

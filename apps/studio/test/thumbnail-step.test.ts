@@ -47,7 +47,11 @@ import { SpaceService } from "../src/storage/space.js";
 import { VideoService } from "../src/videos/service.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
-import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
+import {
+  migrationsUpTo,
+  oldAssets,
+  oldChannels,
+} from "./helpers/migrations.js";
 import { forgetJobs } from "./helpers/jobs.js";
 import { thumbnailIdea, thumbnailOutput } from "./helpers/thumbnail.js";
 
@@ -164,20 +168,18 @@ type FileKind = "thumbnail" | "thumbnail_jpeg" | "publish_pack" | "voice_take";
 async function file(videoId: string, kind: FileKind = "voice_take") {
   const id = randomUUID();
   const ttlClass = kind === "thumbnail_jpeg" ? "keep" : "60d";
-  await db()
-    .insert(asset)
-    .values({
-      id,
-      kind,
-      ttlClass,
-      videoId,
-      objectKey: `${ttlClass === "keep" ? "keep" : "ttl-60d"}/c/${id}`,
-      bytes: 10,
-      sha256: "a".repeat(64),
-      mime: "image/png",
-      verifiedAt: new Date(),
-      expiresAt: ttlClass === "keep" ? null : new Date(Date.now() + 60 * 864e5),
-    });
+  await oldAssets(db(), {
+    id,
+    kind,
+    ttlClass,
+    videoId,
+    objectKey: `${ttlClass === "keep" ? "keep" : "ttl-60d"}/c/${id}`,
+    bytes: 10,
+    sha256: "a".repeat(64),
+    mime: "image/png",
+    verifiedAt: new Date(),
+    expiresAt: ttlClass === "keep" ? null : new Date(Date.now() + 60 * 864e5),
+  });
   return id;
 }
 
@@ -979,7 +981,7 @@ describe("a finished video that is not posted yet", () => {
     }
     await db()
       .update(calendarPost)
-      .set({ postedAt: null, state: "handed" })
+      .set({ postedAt: null, state: "sending" })
       .where(eq(calendarPost.videoId, id));
     expect((await post(url, choose)).body).toContain("on its way to Instagram");
     await db().delete(calendarPost).where(eq(calendarPost.videoId, id));
@@ -1132,7 +1134,8 @@ describe("a finished video that is not posted yet", () => {
       expect(await say({ facebook: { text: "No word of it" } })).toContain(
         "must name the CTA keyword GIT",
       );
-      await out(id, { state: "handed" });
+      // What YouTube has early follows a new text; one being posted cannot.
+      await out(id, { state: "sending" });
       expect(await say({ instagram: { caption: "Other. GIT" } })).toContain(
         "on its way to Instagram",
       );

@@ -251,6 +251,9 @@ export const EventType = z.enum([
   "post_removed",
   "post_due",
   "post_published",
+  "post_asked",
+  "post_failed",
+  "post_stuck",
   "post_reminders_changed",
   "sample_added",
   "sample_removed",
@@ -265,7 +268,8 @@ export type Actor = z.infer<typeof Actor>;
 /**
  * The events of the notification centre (FR-NT-2): those of FR-NT-1, a
  * STYLE.md that waits for the owner's review or that failed (FR-CH-5), and a
- * post of the calendar that is due (FR-CA-2).
+ * post of the calendar that is due (FR-CA-2), or that the Studio cannot send
+ * or take back alone (FR-PO-5 to FR-PO-7).
  */
 export const NOTIFICATION_TYPES = [
   "gate_opened",
@@ -276,6 +280,9 @@ export const NOTIFICATION_TYPES = [
   "style_ready",
   "style_failed",
   "post_due",
+  "post_asked",
+  "post_failed",
+  "post_stuck",
 ] as const satisfies readonly EventType[];
 
 /**
@@ -293,6 +300,8 @@ export const EventData = z.strictObject({
   topics: z.number().int().min(0).optional(),
   bytes: z.number().int().min(0).optional(),
   platforms: z.array(Platform).optional(),
+  /** `post_asked`: whether it is late, or nobody knows if it is online. */
+  why: z.enum(["late", "unsure"]).optional(),
   /** The other step that waits for the owner too, when this one reaches its gate. */
   beside: StepKind.optional(),
   /** When a post is planned, or a video starts (FR-PL-12). */

@@ -77,7 +77,7 @@ export class SpaceService {
     const channelId = sql<
       string | null
     >`coalesce(${video.channelId}, ${asset.channelId})`;
-    const kept = sql<boolean>`bool_or(${asset.kind} = 'final' and ${asset.ttlClass} = 'keep')`;
+    const kept = sql<boolean>`bool_or(${asset.kind} = 'final' and ${asset.ttlClass} = 'keep' and not ${asset.keptForPost})`;
     const rows = await this.db
       .select({
         videoId: asset.videoId,
@@ -192,7 +192,7 @@ export class SpaceService {
       film: film?.row
         ? {
             bytes: film.row.bytes,
-            kept: film.row.ttlClass === "keep",
+            kept: film.row.ttlClass === "keep" && !film.row.keptForPost,
             expiresAt: iso(film.row.expiresAt),
           }
         : null,
@@ -264,7 +264,11 @@ export class SpaceService {
       }
       const files = await exclusiveFiles(tx, locked);
       // Read from what was deleted: a film may have been kept a moment ago.
-      if (files.some((f) => f.kind === "final" && f.ttlClass === "keep"))
+      if (
+        files.some(
+          (f) => f.kind === "final" && f.ttlClass === "keep" && !f.keptForPost,
+        )
+      )
         throw new ConflictError(
           "You keep the film of one of these videos. Let it go first.",
         );
@@ -300,6 +304,12 @@ export class SpaceService {
     const film = await filmOf(this.db, videoId);
     if (!film?.row)
       throw new ConflictError("This film is not stored any more.");
+    // From now on it is the owner's choice, not the Studio's (FR-PO-7).
+    if (film.row.keptForPost)
+      await this.db
+        .update(asset)
+        .set({ keptForPost: false })
+        .where(eq(asset.id, film.id));
     await this.assets.reclass(film.id, keep ? "keep" : "60d", (tx) =>
       recordEvent(tx, {
         type: "video_film_kept",

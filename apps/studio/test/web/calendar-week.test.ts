@@ -28,6 +28,8 @@ const post = (over: Partial<CalendarPost>): CalendarPost => ({
   state: "hand",
   approvedAt: null,
   obstacle: null,
+  problem: null,
+  stuck: false,
   ...over,
 });
 

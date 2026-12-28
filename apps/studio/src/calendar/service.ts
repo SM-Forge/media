@@ -6,10 +6,11 @@ import type {
   PostAction,
   PostPlan,
   PostState,
+  PostStory,
   PostStoryLine,
   PostUpdate,
 } from "@media/schema";
-import { LEAD_MS, PLATFORM_LABELS } from "@media/schema";
+import { LEAD_MS, lateAfter, PLATFORM_LABELS } from "@media/schema";
 import {
   and,
   asc,
@@ -28,20 +29,23 @@ import {
 } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { asset, channel, event, post, video } from "../db/schema.js";
+import { asset, channel, event, post, settings, video } from "../db/schema.js";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { Going } from "../domain/posting.js";
 import {
   freeHours,
   goingOf,
   lockHours,
-  ON_ITS_WAY,
+  isExposed,
+  isUnsure,
   postingOf,
   putAt,
   settingsIn,
   storyLine,
   whoHas,
 } from "../posting/planning.js";
+import type { Sending } from "../posting/sending.js";
 import { filmOf } from "../storage/space.js";
 import type { Tx } from "../pipeline/steps.js";
 import { chosenImages } from "../pipeline/thumbnail.js";
@@ -59,6 +63,10 @@ const postColumns = {
   link: post.link,
   state: post.state,
   approvedAt: post.approvedAt,
+  problem: post.problem,
+  stuckAt: post.stuckAt,
+  remote: post.remote,
+  doing: post.doing,
 };
 
 /** The longest time whose free hours are looked for: a page shows three weeks at most. */
@@ -70,7 +78,11 @@ const FREE_MS = 35 * 24 * 60 * 60_000;
  * that is out does not move until the owner says it is not out after all.
  */
 export class CalendarService {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /** Absent while no platform is connected: then nothing is sent, and nothing is there to take back. */
+    private readonly sending?: Sending,
+  ) {}
 
   async read({ from, to, videoId }: CalendarQuery): Promise<Calendar> {
     const shown = this.db
@@ -220,12 +232,66 @@ export class CalendarService {
     videoId: string,
     { platforms, plannedAt }: PostPlan,
   ): Promise<CalendarPost[]> {
-    return this.db.transaction(async (tx) => {
+    const left = await this.db.transaction(async (tx) => {
       const v = await this.open(tx, videoId, platforms);
-      if (plannedAt === null) await this.takeOff(tx, v);
-      else await this.put(tx, v, new Date(plannedAt));
+      const left =
+        plannedAt === null
+          ? await this.takeOff(tx, v)
+          : await this.put(tx, v, new Date(plannedAt));
       await settlePostNews(tx, videoId);
-      return postsOf(tx, videoId);
+      return left ?? [];
+    });
+    await this.sending?.settle({ videoId });
+    if (left.length > 0) await this.afterGivenBack(videoId, left);
+    return this.db.transaction((tx) => postsOf(tx, videoId));
+  }
+
+  /** Off the calendar, once no platform has it any more: with its row, nobody could take it back. */
+  private async afterGivenBack(
+    videoId: string,
+    platforms: Platform[],
+  ): Promise<void> {
+    const stays = await this.db.transaction(async (tx) => {
+      const v = await this.open(tx, videoId, platforms);
+      // Only what is still stopped: the owner can have changed their mind meanwhile.
+      const its = platforms
+        .map((p) => v.planned.get(p))
+        .filter((p) => p?.state === "stopped")
+        .map((p) => p!);
+      await this.remove(
+        tx,
+        v,
+        its.filter((p) => !p.remote && !p.doing),
+      );
+      return its.filter((p) => p.remote || p.doing);
+    });
+    if (stays.length > 0)
+      throw new ConflictError(
+        `It is stopped, but ${on(stays)} has not given it back yet. The Studio goes on trying: take it off the calendar after that.`,
+      );
+  }
+
+  /** One post with all that happened to it (FR-PO-10). */
+  async story(videoId: string, platform: Platform): Promise<PostStory> {
+    return this.db.transaction(async (tx) => {
+      const its = (await postsOf(tx, videoId)).find(
+        (p) => p.platform === platform,
+      );
+      const [row] = await tx
+        .select({ story: post.story, ref: post.remoteRef })
+        .from(post)
+        .where(and(eq(post.videoId, videoId), eq(post.platform, platform)));
+      if (!its || !row)
+        throw new NotFoundError("This post is not on the calendar any more.");
+      return {
+        post: its,
+        story: row.story,
+        aiLabel: settingsIn(await postingOf(tx), its.channelId).aiLabel,
+        manage:
+          platform === "tiktok"
+            ? null
+            : (this.sending?.manage(platform, row.ref) ?? null),
+      };
     });
   }
 
@@ -234,36 +300,141 @@ export class CalendarService {
     videoId: string,
     { action, platforms }: PostAction,
   ): Promise<CalendarPost[]> {
-    return this.db.transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const v = await this.open(tx, videoId, platforms);
-      if (action === "next") await this.put(tx, v, await this.nextFree(tx, v));
-      else if (action === "resume") await this.resume(tx, v);
-      else {
-        const its = this.inState(v, "planned");
-        if (
-          action === "approve" &&
-          its.some(
-            (p) =>
-              Date.now() >
-              p.plannedAt.getTime() + v.settings.lateHours * 60 * 60_000,
-          )
-        )
-          throw new ConflictError(
-            "Its hour has passed: give it another one first.",
+      switch (action) {
+        case "next":
+          await this.put(tx, v, await this.nextFree(tx, v));
+          break;
+        case "resume":
+          await this.resume(tx, v);
+          break;
+        case "approve":
+          await this.approve(tx, v);
+          break;
+        case "stop":
+          await this.set(
+            tx,
+            v,
+            this.inState(v, "planned", "handed", "sending", "ask"),
+            { state: "stopped", approvedAt: null, retryAt: null },
+            "stopped",
           );
-        await this.set(
-          tx,
-          v,
-          its,
-          action === "approve"
-            ? { approvedAt: new Date() }
-            : { state: "stopped", approvedAt: null },
-          action === "approve" ? "approved" : "stopped",
-        );
+          break;
+        default:
+          await this.decide(tx, v, action);
       }
       await settlePostNews(tx, videoId);
-      return postsOf(tx, videoId);
     });
+    await this.sending?.settle({ videoId });
+    return this.db.transaction((tx) => postsOf(tx, videoId));
+  }
+
+  private async approve(tx: Tx, v: Opened): Promise<void> {
+    const its = this.inState(v, "planned", "handed");
+    if (
+      its.some(
+        (p) =>
+          Date.now() > lateAfter(p.plannedAt.getTime(), v.settings.lateHours),
+      )
+    )
+      throw new ConflictError(
+        "Its hour has passed: give it another one first.",
+      );
+    await this.set(tx, v, its, { approvedAt: new Date() }, "approved");
+  }
+
+  /** What the owner decides when the Studio cannot, and "Post it now" (FR-PO-6, FR-PO-7). */
+  private async decide(
+    tx: Tx,
+    v: Opened,
+    action: "now" | "retry" | "look" | "not_there" | "taken_back",
+  ): Promise<void> {
+    const its = this.inState(
+      v,
+      "planned",
+      "handed",
+      "ask",
+      "failed",
+      "stopped",
+    );
+    const changed = () =>
+      new ConflictError("This post has changed. Look at it again.");
+    if (action === "look") {
+      await this.set(tx, v, its, {
+        retryAt: null,
+        doing: sql`case when ${post.problem} = 'unsure' and ${post.remoteRef} is not null then 'publish' else ${post.doing} end`,
+      });
+      return;
+    }
+    if (action === "taken_back") {
+      if (its.some((p) => p.state !== "stopped" || !isExposed(p)))
+        throw changed();
+      await this.set(tx, v, its, GIVEN_BACK, "taken_back");
+      return;
+    }
+    if (action === "not_there" && its.some((p) => p.problem !== "unsure"))
+      throw changed();
+    if (action === "retry" && its.some((p) => p.state !== "failed"))
+      throw changed();
+    if (action !== "not_there") this.known(its);
+    if (its.some((p) => p.busyUntil && p.busyUntil.getTime() > Date.now()))
+      throw new ConflictError(
+        "The Studio is talking to the platform right now. Try again in a minute.",
+      );
+    await this.mayGo(tx, v);
+    // One instant for all of them, which no other video has.
+    const at = new Date();
+    await this.set(
+      tx,
+      v,
+      its,
+      {
+        plannedAt: at,
+        approvedAt: at,
+        channelId: v.channelId,
+        problem: null,
+        retryAt: null,
+        tries: 0,
+        // The owner has looked: the same video is published, which no platform
+        // does twice, or a new one is sent where nothing of it is left.
+        ...(action === "not_there" && { doing: null }),
+        state: sql`case when ${post.remote} = 'scheduled' then 'handed' else 'planned' end`,
+      },
+      action === "not_there" ? "not_there" : "approved",
+    );
+  }
+
+  /** What the owner asks for at once must be able to go out at once. */
+  private async mayGo(tx: Tx, v: Opened): Promise<void> {
+    if (!this.sending)
+      throw new ConflictError("No platform is connected to this Studio yet.");
+    if (v.archived)
+      throw new ConflictError("the channel is archived: restore it first");
+    const [s] = await tx
+      .select({ stopped: settings.postingStopped })
+      .from(settings);
+    if (s?.stopped)
+      throw new ConflictError("All posting is stopped. Switch it on first.");
+    if (v.settings.paused)
+      throw new ConflictError(
+        "Posting is paused for this channel. Switch it on first.",
+      );
+    const { stopped } = (await goingOf(tx, [v.videoId])).get(v.videoId)!;
+    const cannot = stopped.filter((s) => v.platforms.includes(s.platform));
+    if (cannot.length > 0)
+      throw new ConflictError(
+        `${on(cannot)} cannot take this video yet. The calendar says why.`,
+      );
+  }
+
+  /** Not while it is open whether a post is online already: that is asked first. */
+  private known(its: readonly Row[]): void {
+    const unsure = its.filter(isUnsure);
+    if (unsure.length > 0)
+      throw new ConflictError(
+        `Look first whether it is online on ${on(unsure)}.`,
+      );
   }
 
   /** Locks the video, then its channel's hours, and says what is planned. */
@@ -293,12 +464,6 @@ export class CalendarService {
         .join(", ");
     const out = which((p) => p.postedAt !== null);
     if (out) throw new ConflictError(`the video is already posted on ${out}`);
-    // #369: taking it back from a platform, or giving it another hour there.
-    const going = which((p) => ON_ITS_WAY.includes(p.state));
-    if (going)
-      throw new ConflictError(
-        `This video is already on its way to ${going}, so it cannot change there now.`,
-      );
     return {
       ...v,
       videoId,
@@ -309,9 +474,9 @@ export class CalendarService {
     };
   }
 
-  private inState(v: Opened, state: PostState) {
+  private inState(v: Opened, ...states: PostState[]) {
     const its = v.platforms.map((p) => v.planned.get(p));
-    if (its.some((p) => p?.state !== state))
+    if (its.some((p) => !p || !states.includes(p.state)))
       throw new ConflictError("This post has changed. Look at it again.");
     return its.map((p) => p!);
   }
@@ -320,14 +485,16 @@ export class CalendarService {
     tx: Tx,
     v: Opened,
     posts: readonly { platform: Platform }[],
-    change: Partial<typeof post.$inferInsert>,
-    what: PostStoryLine["what"],
+    change: PgUpdateSetSource<typeof post>,
+    what?: PostStoryLine["what"],
   ): Promise<void> {
     await tx
       .update(post)
       .set({
         ...change,
-        story: sql`${post.story} || ${JSON.stringify([storyLine(what)])}::jsonb`,
+        ...(what && {
+          story: sql`${post.story} || ${JSON.stringify([storyLine(what)])}::jsonb`,
+        }),
       })
       .where(
         and(
@@ -353,15 +520,48 @@ export class CalendarService {
 
   /** Its own hour again, or the next free one when that is gone. */
   private async resume(tx: Tx, v: Opened): Promise<void> {
-    const at = this.inState(v, "stopped")[0]!.plannedAt;
+    const its = this.inState(v, "stopped");
+    // Left out with the question open: it is asked again before anything goes.
+    const open = its.filter((p) => p.problem === "unsure");
+    if (open.length > 0) {
+      await this.set(tx, v, open, { state: "ask" }, "asked");
+      return;
+    }
+    const at = its[0]!.plannedAt;
     const gone =
       at.getTime() <= Date.now() ||
       (await whoHas(tx, { ...v, at })) !== undefined;
     await this.put(tx, v, gone ? await this.nextFree(tx, v) : at, "resumed");
   }
 
-  private async takeOff(tx: Tx, v: Opened): Promise<void> {
-    const gone = v.platforms.filter((p) => v.planned.has(p));
+  /** Answers with those a platform must give back first: they are stopped. */
+  private async takeOff(tx: Tx, v: Opened): Promise<Platform[]> {
+    const its = v.platforms.flatMap((p) => v.planned.get(p) ?? []);
+    const there = its.filter((p) => p.remote || p.doing);
+    // Stopped first, whatever is open about it: only what left no trace waits for an answer.
+    this.known(its.filter((p) => !there.includes(p)));
+    await this.remove(
+      tx,
+      v,
+      its.filter((p) => !there.includes(p)),
+    );
+    if (there.length > 0)
+      await this.set(
+        tx,
+        v,
+        there,
+        { state: "stopped", approvedAt: null, retryAt: null },
+        "stopped",
+      );
+    return there.map((p) => p.platform);
+  }
+
+  private async remove(
+    tx: Tx,
+    v: Opened,
+    its: readonly { platform: Platform }[],
+  ): Promise<void> {
+    const gone = its.map((p) => p.platform);
     if (gone.length === 0) return;
     await tx
       .delete(post)
@@ -438,15 +638,11 @@ export class CalendarService {
         throw new ConflictError(
           `“${other}” has this hour already. Choose another one.`,
         );
-      const unsure = studio.filter((p) => planned.get(p)?.remoteRef);
-      if (unsure.length > 0)
-        throw new ConflictError(
-          `Look first whether it is online on ${unsure.map((p) => PLATFORM_LABELS[p]).join(", ")}.`,
-        );
+      this.known(studio.flatMap((p) => planned.get(p) ?? []));
     }
     const isNew = (p: Platform) =>
       planned.get(p)?.plannedAt.getTime() !== at.getTime() ||
-      !["hand", "planned"].includes(planned.get(p)!.state);
+      !["hand", "planned", "handed", "sending"].includes(planned.get(p)!.state);
     const changed = platforms.filter(isNew);
     if (changed.length === 0) return;
     await putAt(tx, {
@@ -470,7 +666,7 @@ export class CalendarService {
     platform: CalendarPost["platform"],
     { posted, link }: PostUpdate,
   ): Promise<CalendarPost[]> {
-    return this.db.transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       // The video first, as in `plan`: the event below needs it too.
       await tx
         .select({ id: video.id })
@@ -492,11 +688,7 @@ export class CalendarService {
         .set({
           postedAt: out ? (p.postedAt ?? new Date()) : null,
           link: !out ? null : link === undefined ? p.link : link,
-          ...(out &&
-            !isOut &&
-            p.state !== "hand" && {
-              story: [...p.story, storyLine("posted_by_hand")],
-            }),
+          ...(p.state !== "hand" && out !== isOut && tickOf(p, out)),
         })
         .where(which);
       if (out !== isOut)
@@ -507,9 +699,49 @@ export class CalendarService {
           data: { platforms: [platform], on: out },
         });
       await settlePostNews(tx, videoId);
-      return postsOf(tx, videoId);
     });
+    await this.sending?.settle({ videoId });
+    return this.db.transaction((tx) => postsOf(tx, videoId));
   }
+}
+
+type Row = typeof post.$inferSelect;
+const on = (its: readonly { platform: Platform }[]) =>
+  its.map((p) => PLATFORM_LABELS[p.platform]).join(", ");
+
+/** The owner says that nothing of it is on the platform. */
+const GIVEN_BACK = {
+  remote: null,
+  remoteRef: null,
+  remoteAt: null,
+  remoteTexts: null,
+  sealedUpload: null,
+  doing: null,
+  stuckAt: null,
+  problem: null,
+  retryAt: null,
+} satisfies Partial<Row>;
+
+/**
+ * The owner ticks a post of the Studio, or takes the tick off. Ticked, whatever
+ * a platform still has of it is taken back. Not out after all: nothing goes out
+ * again by itself before the owner says so.
+ */
+function tickOf(p: Row, out: boolean): Partial<Row> {
+  if (out)
+    return {
+      story: [...p.story, storyLine("posted_by_hand")],
+      problem: null,
+      retryAt: null,
+    };
+  const sent = p.remote === "online" || isUnsure(p);
+  return {
+    state: "ask",
+    problem: sent ? "unsure" : "late",
+    approvedAt: null,
+    story: [...p.story, storyLine("asked")],
+    ...(sent && { remote: "ready", doing: "publish", calledAt: null }),
+  };
 }
 
 type Opened = Awaited<ReturnType<CalendarService["open"]>>;
@@ -526,17 +758,17 @@ const withImage = <T extends { videoId: string }>(
 
 function toPost(
   row: {
-    [K in keyof typeof postColumns]: K extends "plannedAt"
-      ? Date
-      : K extends "postedAt" | "approvedAt"
-        ? Date | null
-        : CalendarPost[K];
-  },
+    [K in Exclude<keyof typeof postColumns, "channelId" | "title">]: Row[K];
+  } & Pick<CalendarPost, "channelId" | "title">,
   thumbnails: ReadonlyMap<string, string>,
   going: ReadonlyMap<string, Going>,
 ): CalendarPost {
+  const { stuckAt, remote, doing, ...shown } = row;
   return {
-    ...withImage(row, thumbnails),
+    ...withImage(shown, thumbnails),
+    stuck:
+      stuckAt !== null ||
+      (row.state === "stopped" && isExposed({ remote, doing })),
     plannedAt: row.plannedAt.toISOString(),
     postedAt: row.postedAt?.toISOString() ?? null,
     approvedAt: row.approvedAt?.toISOString() ?? null,

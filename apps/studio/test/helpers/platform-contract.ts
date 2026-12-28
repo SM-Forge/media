@@ -11,6 +11,8 @@ import type {
 export interface Rig {
   part: PlatformPart;
   who: Who;
+  /** Another account, with good access. */
+  other: Who;
   /** Access that is not good any more. */
   signedOut: Who;
   now(): number;
@@ -44,7 +46,7 @@ export function platformContract(
   );
   const item = (more: Partial<PostItem> = {}): PostItem => ({
     film: { url: "https://films.example/1.mp4", bytes: 1000 },
-    coverUrl: can.cover ? "https://films.example/1.jpg" : null,
+    coverUrl: can.cover === "link" ? "https://films.example/1.jpg" : null,
     texts,
     aiLabel: true,
     publishAt: null,
@@ -73,6 +75,7 @@ export function platformContract(
       expect(rig.part.platform).toBe(platform);
       expect(rig.part.can).toEqual(can);
       expect(rig.part.early !== null).toBe(can.early);
+      expect(rig.part.cover !== null).toBe(can.cover === "upload");
     });
 
     test("shows nothing before `publish`, then one post with its link", async () => {
@@ -173,6 +176,24 @@ export function platformContract(
       ).toBeNull();
     });
 
+    test("no other account finds it, publishes it or takes it back", async () => {
+      const { started, ref } = await held();
+      const { other } = rig;
+      expect(await rig.part.look(other, started)).toEqual({ state: "gone" });
+      await expect(rig.part.publish(other, ref)).rejects.toMatchObject({
+        problem: "refused",
+      });
+      await rig.part.early?.takeBack(other, ref).catch(() => undefined);
+      expect(rig.online()).toBe(0);
+      expect(await rig.part.look(rig.who, started)).toMatchObject({
+        state: "ready",
+      });
+      await rig.part.publish(rig.who, ref);
+      const look = await rig.part.look(rig.who, started);
+      if (look.state !== "online") throw new Error(look.state);
+      expect(await rig.part.find(other, look.link)).toBeNull();
+    });
+
     test("gives numbers, with null for what it does not tell", async () => {
       const { started, ref } = await held();
       await rig.part.publish(rig.who, ref);
@@ -194,6 +215,17 @@ export function platformContract(
           await expect(
             start({ texts: { ...texts, [field]: "a".repeat(max! + 1) } }),
           ).rejects.toMatchObject({ problem: "text_refused" });
+      },
+    );
+
+    test.runIf(can.cover === "upload")(
+      "gives an address for the cover of a video it has",
+      async () => {
+        const { ref } = await held();
+        const file = { bytes: 10, mime: "image/jpeg" };
+        expect(await rig.part.cover!(rig.who, ref, file)).toMatch(
+          /^https:\/\//,
+        );
       },
     );
 
@@ -225,6 +257,26 @@ export function platformContract(
         expect(rig.online()).toBe(1);
       });
 
+      // How the Studio does it: a video that got lost on the way has no hour.
+      test("one without an hour gets it later, and stays hidden until then", async () => {
+        const { started, ref, state } = await held();
+        expect(state).toBe("ready");
+        rig.wait(48 * HOUR);
+        expect(rig.online()).toBe(0);
+        const publishAt = new Date(rig.now() + HOUR);
+        await early().change(rig.who, ref, { publishAt, texts });
+        await early().change(rig.who, ref, { publishAt, texts });
+        expect(await rig.part.look(rig.who, started)).toMatchObject({
+          state: "scheduled",
+        });
+        rig.wait(HOUR);
+        expect(rig.online()).toBe(1);
+      });
+
+      test("the owner has a place to do it by hand", () => {
+        expect(early().manage("1")).toMatch(/^https:\/\//);
+      });
+
       test("taken back, it never goes online", async () => {
         const { started, ref } = await planned();
         await early().takeBack(rig.who, ref);
@@ -234,6 +286,19 @@ export function platformContract(
         });
         rig.wait(48 * HOUR);
         expect(rig.online()).toBe(0);
+      });
+
+      // The Studio looks first; the hour can still come on the way.
+      test("what the public sees is not deleted by a take-back", async () => {
+        const { started, ref } = await planned();
+        rig.wait(4 * HOUR);
+        await expect(early().takeBack(rig.who, ref)).rejects.toMatchObject({
+          problem: "refused",
+        });
+        expect(await rig.part.look(rig.who, started)).toMatchObject({
+          state: "online",
+        });
+        expect(rig.online()).toBe(1);
       });
 
       test("it can go online at once, and not again at its hour", async () => {

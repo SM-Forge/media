@@ -94,7 +94,7 @@ export function sameTexts(
   return { ...made, comment: null, cover: next.cover, kept, write };
 }
 
-/** A finished video's thumbnail can change until the video is out (V12-99). */
+/** A finished video's thumbnail can change until the video is out (V12-99): what YouTube has already gets the new one. */
 export async function notPosted(tx: Tx, videoId: string): Promise<void> {
   const posts = await tx.select().from(post).where(eq(post.videoId, videoId));
   const on = (which: typeof posts) =>
@@ -104,10 +104,10 @@ export async function notPosted(tx: Tx, videoId: string): Promise<void> {
     throw new ConflictError(
       `This video is already posted on ${on(out)}, so its thumbnail cannot change any more.`,
     );
-  const going = posts.filter((p) => ["sending", "handed"].includes(p.state));
+  const going = posts.filter((p) => p.state === "sending");
   if (going.length > 0)
     throw new ConflictError(
-      `This video is already on its way to ${on(going)}, so its thumbnail cannot change any more.`,
+      `This video is already on its way to ${on(going)}, so its thumbnail cannot change now.`,
     );
 }
 

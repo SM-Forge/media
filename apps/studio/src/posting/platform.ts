@@ -37,17 +37,24 @@ export interface NewAccount extends Access {
 }
 
 /** In whose name a call is made. */
-export type Who = Pick<NewAccount, "externalId" | "secret">;
+export type Who = Pick<NewAccount, "externalId" | "secret"> & {
+  /** Ends the call at its time limit (`timed`): every request of a part takes it. */
+  signal?: AbortSignal;
+};
 
 export interface PostItem {
-  /** A link that expires. A platform that wants the bytes only gets the size. */
-  film: { url: string; bytes: number };
+  /** A link that expires; null for a platform that wants the bytes: it gets the size. */
+  film: { url: string | null; bytes: number };
   /** A link that expires; null: the platform takes a picture of the film. */
   coverUrl: string | null;
   /** The keys are those of `can.texts`. */
   texts: Readonly<Record<string, string>>;
   aiLabel: boolean;
-  /** Only with `can.early`: it publishes the video itself at this hour. */
+  /**
+   * Only with `can.early`: it publishes the video itself at this hour. The
+   * Studio gives none here: `early.change` does, once the film is there. So a
+   * film that arrives after a Stop never goes online.
+   */
   publishAt: Date | null;
 }
 
@@ -96,8 +103,23 @@ export interface PlatformPart {
   /** Online now, whatever its hour was. Asked twice, it is online once. */
   publish(who: Who, ref: string): Promise<void>;
 
+  /**
+   * Only with `can.cover: "upload"`: an address for the bytes of the cover of
+   * a video it has. A secret, as that of `start`.
+   */
+  readonly cover:
+    | ((
+        who: Who,
+        ref: string,
+        file: { bytes: number; mime: string },
+      ) => Promise<string>)
+    | null;
+
   /** What can be done with a video it has before the hour; null without `can.early`. */
   readonly early: {
+    /** Where the owner does it by hand, when the Studio cannot. */
+    manage(ref: string): string;
+    /** Gives a video without an hour one, too. Asked twice, it is no error. */
     change(
       who: Who,
       ref: string,
@@ -139,4 +161,40 @@ export interface SignIn {
 export interface Platforms {
   parts: Record<PostingPlatform, PlatformPart>;
   signIns: readonly SignIn[];
+  /** Only the simulated ones: takes what a worker would send to an address. */
+  receive?(upload: string): void;
+}
+
+/** How long one call may take. After it nobody knows whether it was done. */
+export const CALL_MS = 30_000;
+
+/**
+ * One call with its time limit. Whatever a part throws comes out as a
+ * `PlatformError`: what it did not expect says nothing about what was done.
+ */
+export async function timed<T>(
+  platform: PostingPlatform,
+  who: Who,
+  work: (who: Who) => Promise<T>,
+  ms = CALL_MS,
+): Promise<T> {
+  const limit = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work({ ...who, signal: limit.signal }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new PlatformError(platform, "no_answer"));
+          limit.abort();
+        }, ms);
+      }),
+    ]);
+  } catch (error) {
+    throw error instanceof PlatformError
+      ? error
+      : new PlatformError(platform, "no_answer");
+  } finally {
+    clearTimeout(timer);
+  }
 }

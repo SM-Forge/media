@@ -29,6 +29,7 @@ export async function exclusiveFiles(tx: Tx, ids: string[]) {
     createdAt: asset.createdAt,
     kind: asset.kind,
     ttlClass: asset.ttlClass,
+    keptForPost: asset.keptForPost,
     bytes: asset.bytes,
     verifiedAt: asset.verifiedAt,
   });

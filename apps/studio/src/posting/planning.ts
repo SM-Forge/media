@@ -49,8 +49,16 @@ const DAY = 24 * 60 * 60_000;
 
 /** The states of a post the Studio still sends, or is sending. */
 export const PLANNED_STATES: PostState[] = ["planned", "handed", "sending"];
-/** The platform has it, or may: nothing but #369 may touch it. */
-export const ON_ITS_WAY: PostState[] = ["handed", "sending"];
+
+/** The platform may have it and may show it: it is not known, or not taken back yet. */
+export const isExposed = (
+  p: Pick<typeof post.$inferSelect, "remote" | "doing">,
+) =>
+  p.remote === "scheduled" || p.doing === "publish" || p.doing === "schedule";
+/** Only a look at the platform can say whether it is online. */
+export const isUnsure = (
+  p: Pick<typeof post.$inferSelect, "problem" | "doing">,
+) => p.doing === "publish" || p.problem === "unsure";
 
 export const storyLine = (
   what: PostStoryLine["what"],
@@ -257,7 +265,13 @@ export async function putAt(
           set: {
             ...when,
             ...how,
+            // What a platform publishes by itself is there until it has the new hour.
+            ...(how.state === "planned" && {
+              state: sql`case when ${post.remote} = 'scheduled' then 'handed' else 'planned' end`,
+            }),
             retryAt: null,
+            problem: null,
+            tries: 0,
             story: sql`${post.story} || ${line}::jsonb`,
           },
         });

@@ -157,6 +157,7 @@ there(
       ...["--sizes", "360,430", "--themes", "dark", "--only", "sideways"],
     );
     expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=references 360/);
+    expect(said).toMatch(/✓ \/posts\/[0-9a-f-]+\/\w+ 360/);
     expect(code, said).toBe(0);
   },
 );

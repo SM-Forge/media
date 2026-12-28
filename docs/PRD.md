@@ -659,17 +659,21 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 - **FR-PO-5** MUST: stop one post, pause a channel, or stop everything, at once.
   A stopped video gives its hour back; a pause keeps every hour. A platform gets a
   video before its hour only if it can be moved and taken back
-  there.
+  there: that follows a stop, a pause, a move and a changed text at once. What it does
+  not give back, the owner is told, with the way to do it there.
 - **FR-PO-6** MUST: never post a video twice. Before it sends anything again, the
-  Studio looks whether it is online; if it cannot tell, it asks the owner.
+  Studio looks whether it is online; if it cannot tell, it asks the owner. "Post it
+  now" puts the video online that a platform has already.
 - **FR-PO-7** MUST: after a missed hour, still post by itself within the channel's
   limit (3 hours by default), and ask after that. A refused video is tried once
-  more; then the Studio stops, and says why and what to do.
+  more; then the Studio stops, and says why and what to do. It says when it was asleep
+  or off over an hour, and since when a platform gives no answer. The film of a video
+  it still has to post does not expire.
 - **FR-PO-8** MUST: work against simulated platforms in tests and development.
   They can never be on in the live Studio.
 - **FR-PO-9** MUST: tell each platform that a video is made with AI, unless the
   channel's setting says otherwise.
-- **FR-PO-10** MUST: keep the story of each post, step by step.
+- **FR-PO-10** MUST: keep the story of each post, step by step, on a page of its own.
 - **FR-PO-11** MUST: say what stops a platform before its hour: no account, an
   account that wants a new sign-in or may not post, a film that is too long there, a text
   that is missing, too long, or holds a character the platform refuses. Each comes with

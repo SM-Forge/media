@@ -51,3 +51,4 @@ export * from "./comments.js";
 export * from "./search.js";
 export * from "./calendar.js";
 export * from "./onboarding.js";
+export * from "./uploads.js";

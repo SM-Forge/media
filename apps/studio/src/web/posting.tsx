@@ -1,5 +1,6 @@
 import {
   phaseOf,
+  PLATFORM_LABELS,
   type CalendarPost,
   type ChannelPosting,
   type PostingChange,
@@ -8,7 +9,10 @@ import {
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./api.js";
-import { Icon } from "./icons.js";
+import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { Icon, type IconName } from "./icons.js";
+import { clock } from "./live.js";
 import { useUi } from "./ui.js";
 import "./posting.css";
 
@@ -45,7 +49,9 @@ export function usePosting() {
         now.stopped
           ? {
               text: "All posting is stopped",
-              detail: "Every video keeps its hour",
+              detail: now.stuck.length
+                ? `${videos(new Set(now.stuck.map((s) => s.videoId)).size)} could not be taken back yet`
+                : "Every video keeps its hour",
             }
           : { text: "Posting is on again" },
       );
@@ -57,6 +63,11 @@ export function usePosting() {
       api.changePosting(id, set),
     onSuccess: saved,
   });
+  const note = useMutation({
+    mutationFn: (what: "seenAway" | "tryPlatforms") => api[what](),
+    onSuccess: saved,
+    onError: failed,
+  });
   const pause = (id: string, paused: boolean) =>
     change.mutate({ id, set: { paused } }, { onError: failed });
   const channels = overview.data?.channels ?? [];
@@ -66,7 +77,7 @@ export function usePosting() {
       !stopped ||
       (await confirm({
         title: "Stop all posting?",
-        body: `Nothing goes out by itself any more, on any channel. ${videos(n)} ${n === 1 ? "goes" : "go"} on hold and ${n === 1 ? "keeps its" : "keep their"} hour. What is online stays online, and new videos are still made.`,
+        body: `Nothing goes out by itself any more, on any channel. ${videos(n)} ${n === 1 ? "goes" : "go"} on hold and ${n === 1 ? "keeps its" : "keep their"} hour. What YouTube has already is taken back now. What is online stays online, and new videos are still made.`,
         confirm: "Stop all posting",
         danger: true,
       }))
@@ -80,7 +91,13 @@ export function usePosting() {
     active: channels.some((c) => c.accounts.length > 0),
     of: (channelId: string): ChannelPosting | undefined =>
       channels.find((c) => c.channelId === channelId),
-    pending: stop.isPending || change.isPending,
+    pending: stop.isPending || change.isPending || note.isPending,
+    /** The way to what a platform has although it should not go out. */
+    manage: ({ videoId, platform }: CalendarPost): string | null =>
+      overview.data?.stuck.find(
+        (s) => s.videoId === videoId && s.platform === platform,
+      )?.link ?? null,
+    note: note.mutate,
     setStopped: (stopped: boolean) => void setStopped(stopped),
     change,
     pause,
@@ -141,26 +158,112 @@ export function PostingRow() {
   );
 }
 
-export function StoppedNote({ posting }: { posting: Posting }) {
-  if (!posting.stopped) return null;
+function Note({
+  icon,
+  kind,
+  title,
+  action,
+  children,
+}: {
+  icon: IconName;
+  kind: "bad" | "warn";
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="post-note bad" role="status">
-      <Icon name="pause" size={15} />
+    <div className={`post-note ${kind}`} role="status">
+      <Icon name={icon} size={15} />
       <div>
-        <b>All posting is stopped</b>
-        <span>
-          Nothing goes out by itself, on any channel. Every video keeps its
-          hour.
-        </span>
+        <b>{title}</b>
+        {children}
       </div>
-      <button
-        type="button"
-        className="btn sm"
-        disabled={posting.pending}
-        onClick={() => posting.setStopped(false)}
-      >
-        Switch it on again
-      </button>
+      {action}
     </div>
+  );
+}
+
+/** What the owner must know on every page about posting (FR-PO-5, FR-PO-7). */
+export function PostingNotes({ posting }: { posting: Posting }) {
+  const { overview, stopped, pending, note, setStopped } = posting;
+  const { stuck = [], silent = null, away = null } = overview.data ?? {};
+  const button = (label: string, run: () => void) => (
+    <button type="button" className="btn sm" disabled={pending} onClick={run}>
+      {label}
+    </button>
+  );
+  return (
+    <>
+      {stopped && (
+        <Note
+          icon="pause"
+          kind="bad"
+          title="All posting is stopped"
+          action={button("Switch it on again", () => setStopped(false))}
+        >
+          <span>
+            Nothing goes out by itself, on any channel. Every video keeps its
+            hour.
+          </span>
+        </Note>
+      )}
+      {stuck.length > 0 && (
+        <Note
+          icon="alert"
+          kind="bad"
+          title={`${stuck.length === 1 ? "One post" : `${stuck.length} posts`} could not be taken back or changed yet`}
+        >
+          <span>
+            The Studio goes on trying. To be sure, do it there yourself:
+          </span>
+          <ul>
+            {stuck.map((s) => (
+              <li key={`${s.videoId}/${s.platform}`}>
+                <Link
+                  to="/posts/$videoId/$platform"
+                  params={{ videoId: s.videoId, platform: s.platform }}
+                >
+                  {s.title}
+                </Link>
+                {": "}
+                {s.link ? (
+                  <a href={s.link} target="_blank" rel="noreferrer">
+                    Open it on {PLATFORM_LABELS[s.platform]}
+                  </a>
+                ) : (
+                  `on ${PLATFORM_LABELS[s.platform]}`
+                )}
+              </li>
+            ))}
+          </ul>
+        </Note>
+      )}
+      {silent && (
+        <Note
+          icon="warning"
+          kind="warn"
+          title={`No answer from ${silent.platforms.map((p) => PLATFORM_LABELS[p]).join(", ")} since ${clock(silent.since)}`}
+          action={button("Try now", () => note("tryPlatforms"))}
+        >
+          <span>
+            The internet or the platform is away. The Studio tries again every
+            minute, and looks first: nothing goes up twice.
+          </span>
+        </Note>
+      )}
+      {away && (
+        <Note
+          icon="moon"
+          kind="warn"
+          title={`The Studio was asleep or off from ${clock(away.from)} to ${clock(away.to)}`}
+          action={button("OK", () => note("seenAway"))}
+        >
+          <span>
+            A post missed its hour. If it is not too late, it goes out by itself
+            now; else the calendar asks you.
+          </span>
+        </Note>
+      )}
+    </>
   );
 }

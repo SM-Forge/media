@@ -3,16 +3,18 @@ import {
   type PostingChange,
   type PostingOverview,
 } from "@media/schema";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   account,
   channel,
   channelPosting,
   post,
+  postingRun,
   settings,
   video,
 } from "../db/schema.js";
+import type { Sending } from "./sending.js";
 import { editable } from "./connections.js";
 import {
   freeHours,
@@ -26,7 +28,10 @@ const NEXT = 3;
 
 /** When and how the channels post, and the one Stop for all (FR-PO-3 to FR-PO-5). */
 export class PostingService {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly sending?: Sending,
+  ) {}
 
   async overview(): Promise<PostingOverview> {
     const [s] = await this.db
@@ -49,7 +54,22 @@ export class PostingService {
       .where(and(inArray(post.state, PLANNED_STATES), isNull(post.postedAt)))
       .groupBy(video.channelId);
     const all = await postingOf(this.db);
+    const [run] = await this.db.select().from(postingRun);
+    const silent = Object.entries(run?.silent ?? {}).sort(([, a], [, b]) =>
+      a.localeCompare(b),
+    );
     return {
+      stuck: await this.stuck(),
+      silent: silent.length
+        ? {
+            since: silent[0]![1],
+            platforms: silent.map(([p]) => PostingPlatform.parse(p)),
+          }
+        : null,
+      away:
+        run?.awayFrom && run.awayTo
+          ? { from: run.awayFrom.toISOString(), to: run.awayTo.toISOString() }
+          : null,
       stopped: s?.stopped ?? false,
       channels: await Promise.all(
         channels.map(async ({ id, archivedAt }) => {
@@ -78,6 +98,64 @@ export class PostingService {
     };
   }
 
+  /** What a platform may still show although it should not go out. */
+  private async stuck(): Promise<PostingOverview["stuck"]> {
+    const rows = await this.db
+      .select({
+        videoId: post.videoId,
+        title: video.title,
+        platform: post.platform,
+        ref: post.remoteRef,
+      })
+      .from(post)
+      .innerJoin(video, eq(video.id, post.videoId))
+      .innerJoin(channel, eq(channel.id, video.channelId))
+      .leftJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+      .leftJoin(settings, eq(settings.id, 1))
+      .where(
+        and(
+          inArray(post.platform, [...PostingPlatform.options]),
+          or(
+            isNotNull(post.stuckAt),
+            and(
+              isNull(post.postedAt),
+              or(
+                eq(post.remote, "scheduled"),
+                inArray(post.doing, ["publish", "schedule"]),
+              ),
+              or(
+                eq(post.state, "stopped"),
+                eq(settings.postingStopped, true),
+                eq(channelPosting.paused, true),
+                isNotNull(channel.archivedAt),
+              ),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(post.plannedAt), asc(video.title), asc(post.platform));
+    return rows.map(({ ref, ...row }) => {
+      const platform = PostingPlatform.parse(row.platform);
+      return {
+        ...row,
+        platform,
+        link: this.sending?.manage(platform, ref) ?? null,
+      };
+    });
+  }
+
+  /** The owner has seen that the Studio was away. */
+  async back(): Promise<PostingOverview> {
+    await this.db.update(postingRun).set({ awayFrom: null, awayTo: null });
+    return this.overview();
+  }
+
+  /** The platforms are asked now, not in a minute. */
+  async tryNow(): Promise<PostingOverview> {
+    await this.sending?.settle({});
+    return this.overview();
+  }
+
   /** What is planned keeps its hour, whatever the new hours are. */
   async change(
     channelId: string,
@@ -90,15 +168,21 @@ export class PostingService {
         .values({ channelId, ...set })
         .onConflictDoUpdate({ target: channelPosting.channelId, set });
     });
+    // A pause works at once, and a new rule too: what is there early follows.
+    await this.sending?.settle({ channelId });
     return this.overview();
   }
 
-  /** Works at once: whatever sends reads it before each post. */
+  /**
+   * Works at once: whatever sends holds this row while it decides. What a
+   * platform has already is taken back now, or named in the answer.
+   */
   async stop(postingStopped: boolean): Promise<PostingOverview> {
     await this.db
       .insert(settings)
       .values({ id: 1, postingStopped })
       .onConflictDoUpdate({ target: settings.id, set: { postingStopped } });
+    await this.sending?.settle({});
     return this.overview();
   }
 }

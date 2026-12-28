@@ -5,6 +5,7 @@ import {
   PostPlan,
   PostUpdate,
   type Calendar,
+  type PostStory,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import type { CalendarService } from "../calendar/service.js";
@@ -37,6 +38,15 @@ export function registerCalendarRoutes(
       calendar().act(
         request.params.id,
         parse(PostAction, request.body, "invalid action"),
+      ),
+  );
+  app.get<{ Params: { id: string; platform: string } }>(
+    "/api/videos/:id/posts/:platform",
+    { preHandler: uuidParam },
+    async (request): Promise<PostStory> =>
+      calendar().story(
+        request.params.id,
+        parse(Platform, request.params.platform, "unknown platform"),
       ),
   );
   app.patch<{ Params: { id: string; platform: string } }>(

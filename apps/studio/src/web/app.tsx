@@ -24,6 +24,7 @@ import { HelpPage } from "./help.js";
 import { InboxPage } from "./inbox.js";
 import { LibraryPage } from "./library.js";
 import { VideoPage } from "./review.js";
+import { PostPage } from "./post-page.js";
 import { MorePage } from "./phone-more.js";
 import { SettingsPage } from "./settings.js";
 import { StoragePage } from "./storage.js";
@@ -148,6 +149,11 @@ const calendarRoute = createRoute({
   validateSearch: calendarSearch,
   component: CalendarPage,
 });
+const postRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/posts/$videoId/$platform",
+  component: PostPage,
+});
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/library",
@@ -256,6 +262,7 @@ const routeTree = rootRoute.addChildren([
   videosRoute,
   videoRoute,
   calendarRoute,
+  postRoute,
   libraryRoute,
   topicsRoute,
   voicesRoute,

@@ -145,6 +145,8 @@ beforeEach(async () => {
         state: "hand" as const,
         approvedAt: null,
         obstacle: null,
+        problem: null,
+        stuck: false,
       })),
     }),
     // As the Studio does: a saved text is a new version of the pack.
