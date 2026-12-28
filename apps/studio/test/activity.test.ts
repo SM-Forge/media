@@ -238,7 +238,6 @@ describe("events (FR-UI-4)", () => {
     expect(last.next).toBeNull();
     expect((await get("/api/events?limit=0")).statusCode).toBe(422);
   });
-
 });
 
 describe("notifications (FR-NT-2)", () => {

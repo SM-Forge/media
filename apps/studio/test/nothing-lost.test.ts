@@ -25,7 +25,6 @@ import {
   channel,
   event,
   libraryItem,
-  settings,
   step,
   video,
 } from "../src/db/schema.js";

@@ -1,13 +1,111 @@
 import { z } from "zod";
+import { AgentId, Id, Mode, StepKind } from "../common.js";
 import { PostingHours } from "../posting.js";
+import { HourEmpty } from "./decisions/plan.js";
+import { TopicLeftOut } from "./decisions/topics.js";
 import { AutopilotChange } from "./settings.js";
 
 export const WeekDraft = z.strictObject({
   change: AutopilotChange.optional(),
   posting: PostingHours.optional(),
 });
+export type WeekDraft = z.infer<typeof WeekDraft>;
 export const TopicPick = z.strictObject({
   hour: z.iso.datetime(),
   title: z.string().min(1).max(300),
   topicId: z.uuid().nullable(),
 });
+
+const When = z.iso.datetime();
+const Percent = z.number().min(0);
+
+/** Why a finished video waits for the owner's yes. */
+export const WeekYes = z.enum([
+  /** The setting: every one does. */
+  "always",
+  "sensitive",
+  /** One of the first of the channel. */
+  "first",
+  /** There is no account, so the owner posts it. */
+  "by_hand",
+  /** No time is left to tell the owner before its hour. */
+  "short",
+]);
+
+export const WeekHour = z.strictObject({
+  hour: When,
+  /** When making it begins. */
+  makeAt: When,
+  /** When the owner is told; null: it waits for a yes, or nobody is asked. */
+  tellAt: When.nullable(),
+  yes: z.boolean(),
+  yesWhy: WeekYes.nullable(),
+  /** The owner chooses: the topic, or whether a sensitive one is made. */
+  ask: z.boolean(),
+  topic: z.string().nullable(),
+  /** At most three, the best first. */
+  options: z.array(
+    z.strictObject({
+      topicId: Id.nullable(),
+      title: z.string(),
+      /** Null: the owner's own idea. */
+      points: z.number().nullable(),
+      why: z.string(),
+      sensitive: z.boolean(),
+    }),
+  ),
+  /** What is in the way now. */
+  reason: HourEmpty.nullable(),
+  /** Until when making it can begin, and so until when the owner can answer. */
+  latest: When,
+  /** Why this hour gets no video; null: it gets one, if nothing holds the channel. */
+  empty: HourEmpty.nullable(),
+});
+export type WeekHour = z.infer<typeof WeekHour>;
+
+/** `POST /api/channels/:id/autopilot/week`. */
+export const WeekPreview = z.strictObject({
+  /** The clock of the channel. */
+  timeZone: z.string(),
+  /** It has an account the Studio can post to. */
+  connected: z.boolean(),
+  /** What holds the whole channel now, also once it is switched on. */
+  held: z.enum(["stopped", "paused"]).nullable(),
+  /** The free hours of the next seven days. */
+  hours: z.array(WeekHour),
+  /** The hours that have something already; no title: they were left empty. */
+  taken: z.array(
+    z.strictObject({
+      hour: When,
+      title: z.string().nullable(),
+      videoId: Id.nullable(),
+    }),
+  ),
+  /** What it can choose from today, the best first, and what it leaves out. */
+  ideas: z.array(
+    z.strictObject({
+      title: z.string(),
+      points: z.number().nullable(),
+      why: z.string(),
+      leftOut: TopicLeftOut.nullable(),
+    }),
+  ),
+  /** New videos of the week. */
+  videos: z.number().int().min(0),
+  /** The AIs in the channel's order, each as if it made all of them. */
+  ai: z.array(
+    z.strictObject({
+      agent: AgentId,
+      /** Of one video, in percent of the five hours and of the week. */
+      fiveHours: Percent,
+      week: Percent,
+      weekForVideos: Percent,
+      /** Of its week, now; null: not known. */
+      used: Percent.nullable(),
+    }),
+  ),
+  weekShare: Percent,
+  remainingToday: z.number().int(),
+  modes: z.partialRecord(StepKind, Mode),
+});
+export type WeekPreview = z.infer<typeof WeekPreview>;

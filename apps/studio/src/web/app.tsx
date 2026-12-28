@@ -13,6 +13,12 @@ import {
 import { useState } from "react";
 import { ActivityPage } from "./activity.js";
 import { ApiContext, ApiError, type StudioApi } from "./api.js";
+import {
+  AutopilotChannelPage,
+  AutopilotSettingsPage,
+} from "./autopilot-channel.js";
+import { AutopilotGuardrailsPage } from "./autopilot-guardrails.js";
+import { AutopilotWeekPage } from "./autopilot-week.js";
 import { AvatarPage, AvatarsPage } from "./avatars.js";
 import { BlindTestPage, BlindTestsPage } from "./blind-test.js";
 import { CalendarPage, calendarSearch } from "./calendar.js";
@@ -122,6 +128,27 @@ const channelRoute = createRoute({
     return tab ? { tab } : {};
   },
   component: ChannelPage,
+});
+const autopilotGuardrailsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/autopilot/guardrails",
+  component: AutopilotGuardrailsPage,
+});
+/** Holds the draft, which its two pages share. */
+const autopilotChannelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/autopilot/$channelId",
+  component: AutopilotChannelPage,
+});
+const autopilotSettingsRoute = createRoute({
+  getParentRoute: () => autopilotChannelRoute,
+  path: "/",
+  component: AutopilotSettingsPage,
+});
+const autopilotWeekRoute = createRoute({
+  getParentRoute: () => autopilotChannelRoute,
+  path: "/week",
+  component: AutopilotWeekPage,
 });
 const videosRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -266,6 +293,11 @@ const routeTree = rootRoute.addChildren([
   channelsRoute,
   newChannelRoute,
   channelRoute,
+  autopilotGuardrailsRoute,
+  autopilotChannelRoute.addChildren([
+    autopilotSettingsRoute,
+    autopilotWeekRoute,
+  ]),
   videosRoute,
   videoRoute,
   oneYesRoute,

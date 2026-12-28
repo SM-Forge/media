@@ -13,7 +13,7 @@ import { DEFAULT_AGENT_CHOICES } from "@media/schema";
 import { buildServer } from "../src/index.js";
 import { listEvents } from "../src/activity/events.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { channel, settings, step, video } from "../src/db/schema.js";
+import { channel, step, video } from "../src/db/schema.js";
 import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import type { PipelineEvent } from "../src/notify/notifications.js";

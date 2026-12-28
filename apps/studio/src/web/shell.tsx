@@ -202,7 +202,8 @@ function VideoChannel({ videoId }: { videoId: string }) {
 /** Where the page is, from the start page down; each part above it is a link. */
 function Breadcrumbs({ title }: { title: string }) {
   const { pathname } = useLocation();
-  const { videoId }: { videoId?: string } = useParams({ strict: false });
+  const { videoId, channelId }: { videoId?: string; channelId?: string } =
+    useParams({ strict: false });
   const section = PAGES.find((p) => pathname.startsWith(`${p.to}/`));
   useDocumentTitle(title);
   return (
@@ -225,6 +226,17 @@ function Breadcrumbs({ title }: { title: string }) {
           </li>
         )}
         {videoId && <VideoChannel videoId={videoId} />}
+        {channelId && pathname.endsWith("/week") && (
+          <li>
+            <Link
+              to="/autopilot/$channelId"
+              params={{ channelId }}
+              activeOptions={{ exact: true }}
+            >
+              Settings
+            </Link>
+          </li>
+        )}
         {pathname.startsWith("/voices/blind-test/") && (
           <li>
             <Link to="/voices/blind-test" activeOptions={{ exact: true }}>

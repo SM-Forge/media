@@ -2,6 +2,11 @@ import {
   ChannelAccounts,
   OneYes,
   type OneYesAnswer,
+  AutopilotOverview,
+  type AutopilotChange,
+  type AutopilotForAllChange,
+  type WeekDraft,
+  WeekPreview,
   WaitingForYes,
   ChannelNumbers,
   SignInAttempt,
@@ -244,6 +249,17 @@ export interface StudioApi {
   planPosts(videoId: string, plan: PostPlan): Promise<CalendarPost[]>;
   /** The next free hour, the owner's yes, their stop, and that taken back (FR-PO-3 to FR-PO-5). */
   actOnPosts(videoId: string, action: PostAction): Promise<CalendarPost[]>;
+  /** The Autopilot of every channel, and what holds for all of them (FR-AP-1, FR-AP-2). */
+  autopilot(): Promise<AutopilotOverview>;
+  changeAutopilotForAll(
+    change: AutopilotForAllChange,
+  ): Promise<AutopilotOverview>;
+  changeAutopilot(
+    channelId: string,
+    change: AutopilotChange,
+  ): Promise<AutopilotOverview>;
+  /** The coming week for settings that are not saved; it changes nothing (FR-AP-6). */
+  autopilotWeek(channelId: string, draft: WeekDraft): Promise<WeekPreview>;
   /** The finished videos of the Autopilot that wait for the owner (FR-AP-5). */
   waitingForYes(): Promise<WaitingForYes>;
   /** All that one yes approves; 404 for a video the owner began. */
@@ -698,6 +714,21 @@ export function createApi(
     setup: () => json("/api/setup", Setup),
     addSample: () => json("/api/sample", Setup, send("POST", {})),
     removeSample: () => json("/api/sample", Setup, send("DELETE")),
+    autopilot: () => json("/api/autopilot", AutopilotOverview),
+    changeAutopilotForAll: (change) =>
+      json("/api/autopilot", AutopilotOverview, send("PUT", change)),
+    changeAutopilot: (id, change) =>
+      json(
+        `${channelPath(id)}/autopilot`,
+        AutopilotOverview,
+        send("PUT", change),
+      ),
+    autopilotWeek: (id, draft) =>
+      json(
+        `${channelPath(id)}/autopilot/week`,
+        WeekPreview,
+        send("POST", draft),
+      ),
     waitingForYes: () => json("/api/autopilot/waiting", WaitingForYes),
     oneYes: (id) => json(`${videoPath(id)}/yes`, OneYes),
     sayYes: (id, answer) =>

@@ -270,13 +270,7 @@ function Review({ video }: { video: VideoDetail }) {
 
   const modeSwitch = video.status === "in_progress" &&
     !sample &&
-    kind !== "topic" && (
-      <ModeSwitch
-        key={kind}
-        video={video}
-        kind={kind}
-      />
-    );
+    kind !== "topic" && <ModeSwitch key={kind} video={video} kind={kind} />;
   const foot = channel.data && (
     <RailFoot
       video={video}
@@ -656,13 +650,7 @@ const MODE_CHOICES = [
 ] as const;
 
 /** FR-PL-4: this video's own mode for the step, also before it starts. */
-function ModeSwitch({
-  video,
-  kind,
-}: {
-  video: VideoDetail;
-  kind: StepKind;
-}) {
+function ModeSwitch({ video, kind }: { video: VideoDetail; kind: StepKind }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const { toast } = useUi();
@@ -679,24 +667,24 @@ function ModeSwitch({
   });
   const own = change.isPending ? change.variables : (video.modes[kind] ?? null);
   return (
-      <div
-        className="segmented"
-        role="group"
-        aria-label={`Mode of the ${nameOf(kind)}`}
-      >
-        {MODE_CHOICES.map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            aria-pressed={own === c.mode}
-            title={c.title}
-            disabled={change.isPending}
-            onClick={() => change.mutate(c.mode)}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
+    <div
+      className="segmented"
+      role="group"
+      aria-label={`Mode of the ${nameOf(kind)}`}
+    >
+      {MODE_CHOICES.map((c) => (
+        <button
+          key={c.label}
+          type="button"
+          aria-pressed={own === c.mode}
+          title={c.title}
+          disabled={change.isPending}
+          onClick={() => change.mutate(c.mode)}
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

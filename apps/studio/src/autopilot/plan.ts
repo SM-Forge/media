@@ -184,11 +184,13 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     const spent = started >= s.maxPerWeek;
     const limits = due ? ai.now : ai.later;
     const deadline = hour - WORK;
-    /** What is in the way lasts until it is too late. */
-    const dead =
-      (spent && week(zone, deadline) === thisWeek) ||
-      (left.remaining <= 0 && dayIn(left.zone, new Date(deadline)) === today) ||
-      (limits?.until ?? 0) > deadline;
+    /** What is in the way until it is too late; null: nothing, or it passes. */
+    const dead = ((): Empty | null => {
+      if (spent && week(zone, deadline) === thisWeek) return "weekly_maximum";
+      if (left.remaining <= 0 && dayIn(left.zone, new Date(deadline)) === today)
+        return "daily_maximum";
+      return limits && limits.until > deadline ? limits.why : null;
+    })();
     const reason = ((): Empty | null => {
       if (held) return held;
       if (full) return "weekly_maximum";
@@ -222,6 +224,7 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       topic,
       choice,
       reason,
+      dead,
       due,
       full,
       late,

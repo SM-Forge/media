@@ -81,8 +81,6 @@ const picked = () =>
     ?.textContent;
 const search = () =>
   document.querySelector<HTMLInputElement>('[role="combobox"]')!;
-const autoSwitch = () =>
-  document.querySelector<HTMLButtonElement>('.sidebar [role="switch"]')!;
 const openPalette = () => press("k", { metaKey: true });
 
 describe("menu", () => {
