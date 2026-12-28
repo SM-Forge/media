@@ -1,9 +1,9 @@
 name: pr
 # Mono-repo callers (R0-03). The shared ci-pr-node workflow expects a lockfile
 # in its working directory, but npm workspaces keep one lockfile at the root,
-# so this file composes the same pinned building blocks: verify and Sonar run
-# once for the whole repo, gitleaks always, and one image job per changed
-# service. `ci-ok` is the single check branch protection requires (R0-05).
+# so this file composes the same pinned building blocks: the checks and Sonar run
+# for the whole repo, gitleaks always, and one image job per changed service,
+# side by side. `ci-ok` is the single check branch protection requires (R0-05).
 on:
   pull_request: {}
 permissions: { contents: read, packages: write, pull-requests: read }
@@ -23,13 +23,61 @@ jobs:
         env: { BASE: "${{ github.event.pull_request.base.sha }}" }
         run: .github/scripts/changed-services.sh "$BASE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
 
+  # The steps of the shared node-verify action, side by side: `static`, the
+  # tests in six parts, and `verify`, where the parts come together.
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+
+  # vitest.shards.ts says which file runs where: each in exactly one part.
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm }
+      - run: npm ci --ignore-scripts
+      - env: { PART: "${{ matrix.part }}" }
+        run: >
+          npx vitest run --shard="$PART/6" --coverage --coverage.reporter=json-summary
+          --reporter=default --reporter=blob --outputFile.blob="blobs/part-$PART.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ matrix.part }}
+          path: blobs/part-${{ matrix.part }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+  # The coverage of all parts as one: its thresholds, then Sonar's gate.
   verify:
+    needs: test
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 } # Sonar needs history for new-code detection
-      - uses: SM-Forge/deployment-workflows/.github/actions/node-verify@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
-        with: { working-directory: "." }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22", cache: npm }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "tests-*", merge-multiple: true, path: blobs }
+      - name: Merge the six parts and check the coverage
+        run: |
+          [ "$(find blobs -name 'part-*.json' | wc -l)" -eq 6 ] || { echo "::error::a part of the tests is missing"; exit 1; }
+          npx vitest run --merge-reports=blobs --coverage --reporter=dot
+          PCT=$(node -p "require('./coverage/coverage-summary.json').total.lines.pct")
+          echo "Line coverage: $PCT% (threshold 70%)"
+          node -e "process.exit($PCT < 70 ? 1 : 0)" || { echo "::error::coverage $PCT% < 70%"; exit 1; }
       - uses: SM-Forge/deployment-workflows/.github/actions/sonar-node@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
         with:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
@@ -41,7 +89,7 @@ jobs:
     uses: SM-Forge/deployment-workflows/.github/workflows/gitleaks.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
 
   image-media-studio:
-    needs: [changes, verify]
+    needs: changes
     if: needs.changes.outputs.media-studio == 'true'
     uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
     with:
@@ -53,7 +101,7 @@ jobs:
       }
 
   image-media-worker:
-    needs: [changes, verify]
+    needs: changes
     if: needs.changes.outputs.media-worker == 'true'
     uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
     with:
@@ -66,7 +114,16 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, verify, gitleaks, image-media-studio, image-media-worker]
+    needs:
+      [
+        changes,
+        static,
+        test,
+        verify,
+        gitleaks,
+        image-media-studio,
+        image-media-worker,
+      ]
     runs-on: ubuntu-24.04
     steps:
       - env: { RESULTS: "${{ join(needs.*.result, ' ') }}" }
