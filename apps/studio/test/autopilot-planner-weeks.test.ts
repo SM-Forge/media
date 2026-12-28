@@ -45,24 +45,30 @@ const ZONES = [
 const seeds = (process.env.SIM_SEEDS ?? "417").split(",").map(Number);
 
 async function snapshot() {
-  const rows = await db()
-    .select({ c: channel, a: autopilotChannel, p: channelPosting })
-    .from(channel)
-    .innerJoin(autopilotChannel, eq(autopilotChannel.channelId, channel.id))
-    .innerJoin(channelPosting, eq(channelPosting.channelId, channel.id));
-  const accounts = await db().select().from(account);
-  const posts = await db()
-    .select({ channelId: video.channelId, at: post.plannedAt })
-    .from(post)
-    .innerJoin(video, eq(video.id, post.videoId));
-  const [global] = await db().select().from(settings);
-  const answers = await db()
-    .select({ id: autopilotDecision.channelId, hour: autopilotDecision.hour })
-    .from(autopilotDecision)
-    .where(eq(autopilotDecision.kind, "topic_chosen"));
-  const starts = await world.starts();
-  const all = await autopilotForAll(db());
-  const zone = await ownerZone(db());
+  const [rows, accounts, posts, [global], answers, starts, all, zone] =
+    await Promise.all([
+      db()
+        .select({ c: channel, a: autopilotChannel, p: channelPosting })
+        .from(channel)
+        .innerJoin(autopilotChannel, eq(autopilotChannel.channelId, channel.id))
+        .innerJoin(channelPosting, eq(channelPosting.channelId, channel.id)),
+      db().select().from(account),
+      db()
+        .select({ channelId: video.channelId, at: post.plannedAt })
+        .from(post)
+        .innerJoin(video, eq(video.id, post.videoId)),
+      db().select().from(settings),
+      db()
+        .select({
+          id: autopilotDecision.channelId,
+          hour: autopilotDecision.hour,
+        })
+        .from(autopilotDecision)
+        .where(eq(autopilotDecision.kind, "topic_chosen")),
+      world.starts(),
+      autopilotForAll(db()),
+      ownerZone(db()),
+    ]);
   return {
     zone,
     starts,
@@ -132,18 +138,20 @@ for (const seed of seeds)
     );
     const end = world.now + 42 * DAY;
     let before = world.now;
+    let last: World;
     for (const [i, zone] of ZONES.entries())
       await world.add("site" + i, zone, { ideas: ideas.slice(0, 4) });
     // Two of them ask the owner from the start.
     const asks = await snapshot();
     for (const c of asks.channels.slice(2))
       await autopilot.change(c.id, { mode: "ask" });
+    last = await snapshot();
     try {
       while (world.now < end) {
         tally.steps++;
         world.messages.length = 0;
         const { now } = world;
-        let state = await snapshot();
+        let state = last;
         // What was over since the last look, under the rules that held until now.
         const over = state.channels
           .filter((c) => c.on)
@@ -215,7 +223,7 @@ for (const seed of seeds)
           tally.twice++;
           await Promise.all([pass().run(), pass().run()]);
         } else await pass().run();
-        const after = await snapshot();
+        const after = (last = await snapshot());
         const fresh = await db()
           .select()
           .from(autopilotDecision)
@@ -356,8 +364,11 @@ for (const seed of seeds)
               const known = looks.get(key);
               // Decided, or never looked at in time.
               next.set(key, known ?? reasonsOf(c, h, after, true));
-            } else if (dueAt(c, h) <= now || c.s.reserve > 0)
+            } else if (dueAt(c, h) <= now)
               next.set(key, reasonsOf(c, h, after, false));
+            // Only looked at if the reserve reaches so far.
+            else if (c.s.reserve > 0)
+              next.set(key, reasonsOf(c, h, after, false).add("too_late"));
           }
         looks = next;
         before = now;
@@ -414,9 +425,6 @@ for (const seed of seeds)
       ).length;
       if (taken + earlier >= c.s.maxPerWeek) can.add("weekly_maximum");
       if (late) return can.add("too_late");
-      // Not begun although nothing was in the way: its turn was still to come.
-      const early = dueAt(c, h) > now();
-      if (early) can.add("too_late");
       const spent =
         own.filter((v) => week(zone, +v.startedAt) === week(zone, now()))
           .length >= c.s.maxPerWeek;

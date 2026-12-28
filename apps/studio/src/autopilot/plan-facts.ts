@@ -86,12 +86,13 @@ export interface Draft {
   posting?: PostingHours | undefined;
 }
 
-/** So far ahead can an hour be whose video has to begin now. */
-function reach(c: Pick<ChannelFacts, "settings" | "posting" | "whole">) {
-  const { make, reserve } = c.settings;
-  if (c.whole || make === "now" || reserve > 0) return 7 * DAY;
+/** Until when an hour can be whose video has to begin now; the whole week is seven days on the clock there. */
+function reach({ settings, posting, whole }: ChannelFacts, now: number) {
+  const zone = posting.timeZone;
+  const week = instantOf(zone, wallClock(zone, now) + 7 * DAY);
+  if (whole || settings.make === "now" || settings.reserve > 0) return week;
   // From 20:00 the evening before; or the message, moved out of the night, and the work before it.
-  return Math.min(7 * DAY, Math.max(30, c.posting.noticeHours + 14) * HOUR);
+  return Math.min(week, now + Math.max(30, posting.noticeHours + 14) * HOUR);
 }
 
 const inUse = and(
@@ -259,14 +260,7 @@ export async function readChannels(db: Db | Tx, which: Which) {
         kept: !!v.videoId && !v.noAt && v.ended !== "failed",
       })),
     };
-    const zone = posting.timeZone;
-    facts.hours = hoursBetween(
-      posting,
-      now,
-      facts.whole
-        ? instantOf(zone, wallClock(zone, now) + 7 * DAY)
-        : now + reach(facts),
-    );
+    facts.hours = hoursBetween(posting, now, reach(facts, now));
     const from = a?.plannedThrough?.getTime();
     return {
       facts,
