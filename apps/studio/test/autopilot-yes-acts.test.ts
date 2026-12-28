@@ -35,11 +35,32 @@ import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
 // that they were never asked about and never refused. The test keeps its own
 // record of what the owner saw and said, and reads the platforms, not the Studio.
 
-const STORIES = Number(process.env.STORIES ?? 24);
+const STORIES = Number(process.env.STORIES ?? 32);
 const FIRST = Number(process.env.STORY ?? 1);
 /** So many minutes from an hour, a post is prepared, sent, looked at and tried again. */
-const CLOSE = [-5, -4, -2, 0, 1, 2, 4, 8, 12, 25];
+const CLOSE = [-5, -4, 0, 1, 2, 5, 12, 25];
 const MODES = ["nothing", "stop", "yes"] as const;
+/** How a story can begin: acts, and minutes from the hour up to which nobody does anything. */
+const OPENINGS: [(typeof MODES)[number], ...(string | number)[]][] = [
+  ["yes", "look", "yes at its hour"],
+  ["yes", "look", "no", "yes at its hour"],
+  ["yes", "look", "stop both", "resume both", "yes at its hour"],
+  ["yes", "look", "yes at its hour", "rewrite"],
+  ["yes", "look", "yes at its hour", "refuse", 45, "rewrite", "retry"],
+  ["yes", "look", "yes at its hour", "refuse", 45, "retry"],
+  ["nothing", "refuse", 45, "rewrite", "retry"],
+  ["nothing", "ask", "free"],
+  ["nothing", "off", "telegram off", "free"],
+  ["nothing", "no", "again"],
+  ["nothing", "again"],
+  ["nothing", "stop both", "resume both"],
+  ["nothing", "take off both", "plan again"],
+  ["stop", -200],
+  ["stop", -200, "rewrite", "free"],
+  ["stop", -200, "refuse", 45, "rewrite", "retry"],
+  ["stop", "crash", -200, "stop both", "resume both", "free"],
+  ["stop", "YouTube later", -100],
+];
 
 /** Always the same for the same seed. */
 function dice(seed: number) {
@@ -71,9 +92,11 @@ afterAll(close);
 /** Plays one story, and answers with how each post came to go out. */
 async function play(seed: number) {
   const { next, of } = dice(seed);
-  const before = MODES[seed % 3]!;
+  // First each beginning alone; then in any order, half of them after a beginning.
+  const opening = OPENINGS[seed - 1] ?? (next(2) ? of(OPENINGS) : [of(MODES)]);
+  const [before, ...first] = opening;
   await begin({ before });
-  let now = AT - 11 * HOUR;
+  let now = AT - 6 * HOUR;
   const said: string[] = [];
   const how: string[] = [];
 
@@ -198,6 +221,11 @@ async function play(seed: number) {
   };
 
   const some = () => of<readonly PostingPlatform[]>([ON, [ON[0]!], [ON[1]!]]);
+  const plan = (platforms: readonly PostingPlatform[], at: number) =>
+    studio.calendar.plan(id, {
+      platforms: [...platforms],
+      plannedAt: new Date(at).toISOString(),
+    });
   const calendar = async (
     action: "now" | "retry" | "not_there" | "resume" | "stop",
     platforms: readonly PostingPlatform[],
@@ -206,6 +234,27 @@ async function play(seed: number) {
     await studio.calendar.act(id, { action, platforms: [...platforms] });
     if (action === "stop") refused(platforms);
     else if (action !== "resume") await moved(before);
+  };
+
+  const takeOff = async (its: readonly PostingPlatform[]) => {
+    await studio.calendar.plan(id, { platforms: [...its], plannedAt: null });
+    refused(its);
+  };
+  const say = async (page: (typeof pages)[number], at: string) => {
+    await studio.oneYes.yes(id, { seen: page.hash, at });
+    expect(page.refusals, story()).toBe(refusals);
+    if (at === page.at && Object.keys(page.seen).length > 0) {
+      agreed(page.seen, "yes");
+      return;
+    }
+    const after = await current(true);
+    const was = Object.values(page.seen)[0] ?? { text, film, hour: 0 };
+    agreed(
+      Object.fromEntries(
+        Object.entries(after).map(([p, c]) => [p, { ...was, hour: c.hour }]),
+      ),
+      "yes",
+    );
   };
 
   const ACTS: Record<string, () => Promise<unknown>> = {
@@ -221,22 +270,9 @@ async function play(seed: number) {
     yes: async () => {
       const page = next(3) ? pages.at(-1) : of(pages);
       if (!page) return;
-      const at = of([page.at, page.at, page.next ?? "now", "now"]);
-      await studio.oneYes.yes(id, { seen: page.hash, at });
-      expect(page.refusals, story()).toBe(refusals);
-      if (at === page.at && Object.keys(page.seen).length > 0) {
-        agreed(page.seen, "yes");
-        return;
-      }
-      const after = await current(true);
-      const was = Object.values(page.seen)[0] ?? { text, film, hour: 0 };
-      agreed(
-        Object.fromEntries(
-          Object.entries(after).map(([p, c]) => [p, { ...was, hour: c.hour }]),
-        ),
-        "yes",
-      );
+      await say(page, of([page.at, page.at, page.next ?? "now", "now"]));
     },
+    "yes at its hour": () => say(pages[0]!, pages[0]!.at),
     no: async () => {
       await studio.oneYes.no(id);
       refused(ON);
@@ -313,19 +349,16 @@ async function play(seed: number) {
     stop: () => calendar("stop", some()),
     resume: () => calendar("resume", some()),
     now: () => calendar("now", some()),
-    retry: () => calendar("retry", some()),
+    retry: () => calendar("retry", [ON[0]!]),
     "not there": () => calendar("not_there", some()),
-    move: async () => {
-      await studio.calendar.plan(id, {
-        platforms: [...some()],
-        plannedAt: new Date(AT + (next(4) - 1) * HOUR).toISOString(),
-      });
-    },
-    "take off": async () => {
-      const its = some();
-      await studio.calendar.plan(id, { platforms: [...its], plannedAt: null });
-      refused(its);
-    },
+    move: () => plan(some(), AT + (next(4) - 1) * HOUR),
+    "YouTube later": () => plan([ON[1]!], AT + HOUR),
+    "plan again": () => plan(ON, AT),
+    "take off": () => takeOff(some()),
+    "take off both": () => takeOff(ON),
+    "stop both": () => calendar("stop", ON),
+    "resume both": () => calendar("resume", ON),
+    "telegram off": () => Promise.resolve(world.telegram(false)),
   };
   // What makes a story go somewhere comes more often.
   const NAMES = [
@@ -350,9 +383,7 @@ async function play(seed: number) {
     }
     await inbox();
   };
-  const acts = 2 + next(8);
-  for (let i = 0; i < acts; i += 1) {
-    const name = of(NAMES);
+  const act = async (name: string) => {
     said.push(name);
     vi.setSystemTime(now);
     try {
@@ -367,12 +398,22 @@ async function play(seed: number) {
     }
     await run();
     await inbox();
-    const wait = of([1, 1, 2, 5, 30, 60, 120, 240]);
-    said.push(`${wait}min`);
-    await until(now + wait * MINUTE);
+  };
+  const wait = async (minutes: number) => {
+    said.push(`${minutes}min`);
+    await until(now + minutes * MINUTE);
+  };
+  for (const what of first)
+    if (typeof what === "string") await act(what);
+    else await wait((AT - now) / MINUTE + what);
+  const more = seed <= OPENINGS.length ? 0 : 2 + next(8);
+  for (let i = 0; i < more; i += 1) {
+    await act(of(NAMES));
+    await wait(of([1, 1, 2, 5, 30, 60, 120, 240]));
   }
   world.telegram(true);
-  await until(Math.max(now + HOUR, AT + 3 * HOUR));
+  const hours = (await rows()).map((x) => x.plannedAt.getTime());
+  await until(Math.max(now, AT, ...hours) + 30 * MINUTE);
   // Deleted: nothing of it goes out any more.
   if (online.size === 0) {
     await studio.oneYes.no(id).catch(() => undefined);
@@ -396,7 +437,7 @@ test.each(Array.from({ length: STORIES }, (_, i) => FIRST + i))(
 );
 
 // It went out each of the ways it can, or the stories proved nothing.
-test.runIf(FIRST === 1 && STORIES >= 24)("and they do go out", () => {
+test.runIf(FIRST === 1 && STORIES >= 32)("and they do go out", () => {
   expect([...new Set(how)].sort((a, b) => a.localeCompare(b))).toEqual([
     "free",
     "told",
