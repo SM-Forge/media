@@ -550,6 +550,7 @@ owner on 2026-12-25; V12-25 to V12-28).
   A video whose storyboard and voice both wait gets one message, not two; so
   does one whose preview and thumbnail both wait. The second gate is silent unless
   the owner acted on the video since the first.
+  For a video of the Autopilot, FR-AP-8 has its own messages in their place.
 
 - Messages MUST contain no secrets. Include the video title and a link to the
   Studio.
@@ -634,9 +635,9 @@ closely, except where this file says otherwise.
   It is private, so every answer tells search engines not to index it.
 - **FR-UI-12** MUST (owner decision, 2026-12-27): work on a phone, a window
   under 768 px wide. The computer layout does not change.
-  - A bar at the bottom, in the owner's order: Inbox with its count, Videos,
-    New in the middle as the main button, Calendar, More. More opens the other
-    pages, the theme, global auto, the worker's state and help. The bar is
+  - A bar at the bottom, in the owner's order: Inbox and Autopilot with their
+    counts, New in the middle as the main button, Calendar, More. The one Stop (FR-AP-3) is
+    at the top of every page. More opens the other pages, the theme, global auto, the worker's state and help. The bar is
     hidden while a video is open; a back button leads to where one came from.
   - On a video, Approve is always in reach. Everything else one can do with the
     step is behind "Change...".
@@ -688,6 +689,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   default), or tell them some hours before and post unless they stop it, or
   just post. A video the Autopilot made follows FR-AP-5 instead.
 - **FR-PO-5** MUST: stop one post, pause a channel, or stop everything, at once.
+  Stopping everything is the one Stop of FR-AP-3.
   A stopped video gives its hour back; a pause keeps every hour. A platform gets a
   video before its hour only if it can be moved and taken back
   there: that follows a stop, a pause, a move and a changed text at once. What it does
@@ -804,6 +806,17 @@ owner switches it on. Global auto (FR-PL-5) stays as it is for now.
   nothing fits, it says so and never lowers the bar. A topic is sensitive when it touches death or
   disaster, health, money advice, law, politics or war, an accusation, or children; what is
   unsure or unchecked counts as sensitive too, and so does an own idea.
+- **FR-AP-8** MUST: one page shows the Autopilot's day: what waits for the owner, what goes
+  out next, the next 7 days, each channel with its switch, the AI limits, and what it did or
+  left out and why. The one Stop is beside every page, also on a phone and in the command
+  palette. A channel is switched off there at once, and on where its settings are.
+  In "Ask me" the owner picks one of the three best topics for an hour, in the Studio or with a
+  button in Telegram, names their own, or leaves the hour empty, until 3 hours before it. An
+  answer to something that changed does nothing and says so.
+  Each guardrail that stops the Autopilot says what happened, what it means and what the owner
+  can do. The owner is told once about each matter, never between 22:00 and 07:00 (a setting of
+  the channel). An hour left empty as planned (its maximum of the week, a Stop, a pause, the
+  owner) stands only in the log.
 
 ## 4. Quality requirements
 

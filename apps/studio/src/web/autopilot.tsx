@@ -807,7 +807,7 @@ function Limits({ ai, share }: { ai: AutopilotDay["ai"]; share: number }) {
     </div>
   );
   const fits = ai.flatMap(({ agent, fits: n }) =>
-    n === null ? [] : [`${count(n, "more video")} in ${AI_NAMES[agent]}’s`],
+    !n ? [] : [`${count(n, "more video")} in ${AI_NAMES[agent]}’s`],
   );
   return (
     <Card

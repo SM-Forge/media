@@ -279,6 +279,10 @@ The owner's side of the same facts:
 | `GET /api/autopilot/log`                                          | The log of decisions (FR-AP-4), newest first: `channelId`, `videoId`, `show (videos\|guardrails)`, `before`, `limit`                                                                                                                    |
 | `GET /api/videos/:id/yes`, `POST /api/videos/:id/yes`             | All that one yes approves (FR-AP-5), `404` for a video the owner began; `{seen, at}` says yes to exactly that, `at` its hour, the next free one or `now`; `409` when it changed or cannot go                                            |
 | `POST /api/videos/:id/no`, `POST /api/videos/:id/change`          | The owner's No; `{what: "film"}` brings the film back to its gate and keeps the hour. Both answer like `GET …/yes`                                                                                                                      |
+| `GET /api/autopilot/day`                                          | The daily view (FR-AP-8): the topics asked about, the steps that wait, what stopped it, the next 7 days and the AI limits as last read. It writes nothing and asks no AI                                                                |
+| `PUT /api/autopilot/notes/seen`                                   | `{key}`: the owner has seen one of its notes                                                                                                                                                                                            |
+| `PUT /api/channels/:id/autopilot/hour`                            | `{hour, empty}`: leaves a posting hour empty, or opens it again                                                                                                                                                                         |
+| `POST /api/channels/:id/autopilot/{pick,topic,refuse}`            | The owner's topic for an hour: one that was offered, their own, or never this one. `409` when it changed since                                                                                                                          |
 | `GET /api/autopilot/waiting`                                      | The finished videos that wait for the owner's yes, the nearest hour first                                                                                                                                                               |
 | `GET /api/videos/:id/posts/:platform`                             | One post and its story (FR-PO-10)                                                                                                                                                                                                       |
 | `PATCH /api/videos/:id/posts/:platform`                           | `{posted?, link?}`: the owner posted it, or did not after all, and where it is (FR-CA-3)                                                                                                                                                |
@@ -775,6 +779,11 @@ Every scene exports:
   `startByItself`. A post with a broken film ends as `failed` with `broken_film` in
   `Sending.claim`, before any call. A film with a fault after its repair goes through
   `videoFailed` like a step that failed, so three in a row pause the channel.
+- **The daily view (V14-9, FR-AP-8, [ADR-M29](adr/0029-the-daily-view.md)).** `autopilot/day.ts`
+  works out from the plan and the stored readings what the page shows. `notify/autopilot-messages.ts`
+  compares the same with `post_message` every 5 minutes and after an answer, writes a row before
+  it sends, and sends nothing in the quiet hours. `web/autopilot-stop.tsx` is the one Stop
+  behind every button.
 - **One yes (V14-6, FR-AP-5, [ADR-M27](adr/0027-one-yes.md)).** `planByItself`
   (`autopilot/one-yes.ts`) gives a finished video of the Autopilot its hour. `standingsOf`
   (`autopilot/standing.ts`) says whether its posts may go out; `Sending.claim`, the calendar
@@ -1921,6 +1930,7 @@ database `true`, memory `256Mi / 384Mi`.
 | ADR-M26 | Checks that act: a broken film is blocked, a fault repaired once, a doubt asked                                                                                                                                                 | Accepted: [0026](adr/0026-checks-that-act.md) (V14-7)                   |
 | ADR-M27 | One yes for a finished video, kept as what was shown                                                                                                                                                                            | Accepted: [0027](adr/0027-one-yes.md) (V14-6)                           |
 | ADR-M28 | How the Autopilot gives a video its hour                                                                                                                                                                                        | Accepted: [0028](adr/0028-planning-the-week.md) (V14-5)                 |
+| ADR-M29 | The Autopilot's daily view, and one message for each matter                                                                                                                                                                     |
 
 ## 14. Testing requirements
 

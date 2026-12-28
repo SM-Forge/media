@@ -277,10 +277,10 @@
 .auto-row.halt > .icon {
   color: var(--red);
 }
-.btn.stop-icon {
+.phone-top .btn.stop-icon {
   color: var(--red);
 }
-.btn.go-icon {
+.phone-top .btn.go-icon {
   color: var(--accent-text);
 }
 .side-collapsed .autopilot-row {
@@ -348,13 +348,14 @@
     display: flex;
     align-items: center;
     min-height: 44px;
-    margin-block: -12px -2px;
+    margin-block: -13px;
+    padding-block: 13px;
   }
   .ap-note .actions .btn {
     flex: 1 1 auto;
   }
   /* Its Stop is in the bar above. */
-  .daily > .page-head .btn.danger {
+  .daily > .page-head .btn:is(.danger, .primary) {
     display: none;
   }
 }
