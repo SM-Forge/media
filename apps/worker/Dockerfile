@@ -3,9 +3,10 @@
 # The pipeline tasks add their tools here: FFmpeg, whisper.cpp and Kokoro
 # for the voice job (V1-17); Chrome's headless shell and the prebuilt
 # Remotion bundle for the final render (V1-20); Rhubarb for the avatar's lip
-# sync (V11-02b); the claude and codex CLIs and the sound library's model
-# (POC-5). The sounds themselves are never in the image: their folder is
-# mounted read-only at /sounds (see smoke/README.md).
+# sync (V11-02b); the codex CLI and the sound library's model (POC-5). Two
+# things are never in the image: the sounds, whose folder is mounted read-only
+# at /sounds, and `claude`, which the server installs into a volume at
+# /opt/claude from the lock the image holds (see smoke/README.md).
 # Multi-arch bases pinned by digest (Renovate bumps them).
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 WORKDIR /app
@@ -33,17 +34,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY apps/worker/rhubarb/build.sh /tmp/build-rhubarb.sh
 RUN sh /tmp/build-rhubarb.sh /opt/rhubarb
 
-# `claude` and `codex` at the versions the Mac's worker runs, checked by the
-# lockfile. No install script runs: each package ships its program ready for
-# the target platform, and the glibc one is linked onto PATH.
+# `codex` at the version the Mac's worker runs, checked by the lockfile. No
+# install script runs: the package ships its program ready for the target
+# platform.
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS cli
 WORKDIR /opt/cli
 COPY apps/worker/cli/package.json apps/worker/cli/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
- && arch="$(node -p process.arch)" \
- && rm -rf node_modules/@anthropic-ai/claude-code-linux-*-musl \
  && mkdir bin \
- && ln -s "../node_modules/@anthropic-ai/claude-code-linux-$arch/claude" bin/claude \
  && ln -s ../node_modules/@openai/codex/bin/codex.js bin/codex \
  && rm -rf /root/.npm
 
@@ -105,6 +103,10 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e
 COPY --from=whisper /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=rhubarb /opt/rhubarb /opt/rhubarb
 COPY --from=cli /opt/cli /opt/cli
+# Only the lock of `claude`, never the program (its licence grants no
+# redistribution). `claude` on PATH is the one installed for exactly this lock.
+COPY apps/worker/cli-claude/package.json apps/worker/cli-claude/package-lock.json apps/worker/cli-claude/install.sh /opt/claude-lock/
+RUN ln -s "/opt/claude/$(sha256sum /opt/claude-lock/package-lock.json | cut -c1-16)/bin/claude" /opt/cli/bin/claude
 # System-wide settings of the two programs: no self-update, no telemetry.
 COPY apps/worker/cli/claude-managed-settings.json /etc/claude-code/managed-settings.json
 COPY apps/worker/cli/codex-config.toml /etc/codex/config.toml
@@ -114,11 +116,11 @@ COPY --from=voice /opt/voice-venv /opt/voice-venv
 COPY --from=voice /opt/models /opt/models
 # A dedicated non-root user; numeric so Kubernetes runAsNonRoot can verify it.
 # The folders volumes are mounted on belong to it, so a new volume does too:
-# the home (claude, and codex's login), the store of drawn scenes, and the
-# sounds found online inside the read-only library.
+# the home (claude, and codex's login), the store of drawn scenes, the sounds
+# found online inside the read-only library, and the installed `claude`.
 RUN useradd --uid 65532 --user-group --create-home --shell /usr/sbin/nologin worker \
  && install -d -o 65532 -g 65532 -m 700 /home/worker/.codex /tmp/media-parts-65532 \
- && install -d -o 65532 -g 65532 /sounds /sounds/online
+ && install -d -o 65532 -g 65532 /sounds /sounds/online /opt/claude
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 # The headless shell, fetched at build time so a render never downloads; before

@@ -4,6 +4,7 @@
 #
 #   poc.sh deploy <commit of develop>   poc.sh back [--yes]
 #   poc.sh status                       poc.sh logs <service> [-f]
+#   poc.sh smoke                        (the worker image's own test)
 #   poc.sh measure start|stop|summary|csv
 #   poc.sh down                         (keeps the volumes)
 #
@@ -14,6 +15,7 @@
 #   optional: POC_PROJECT, POC_HTTPS_PORT, POC_ACME_CA, POC_ACME_EMAIL,
 #   POC_DNS_RESOLVERS, POC_REGISTRY, POC_REPOSITORY, POC_PLATFORM,
 #   POC_WORKER_MEMORY, POC_COMPOSE_EXTRA (one more compose file),
+#   POC_SOUNDS (the sound library's folder on the VM; without it, no effects),
 #   POC_SECRETS=environment (tests: take the values from the environment)
 set -euo pipefail
 
@@ -75,11 +77,32 @@ posting_stopped_once() {
   echo "First start: posting is stopped. It stays so until you choose Go on."
 }
 
-# up <record> — record: commit studio-image worker-image migrations
+# The hash that names the seccomp profile of this checkout on the VM.
+profile_hash() { openssl dgst -sha256 -r "$DIR/seccomp-worker.json" | cut -c1-16; }
+
+# The profile has to be a file on the VM before `up`: Compose reads it there.
+# Named by its content, so `back` finds the one its version was deployed with.
+put_profile() { # <hash of the record, or nothing>
+  local hash=${1:-}
+  if [ -z "$hash" ] || ! vm "test -f $STATE/seccomp-$hash.json"; then
+    hash=$(profile_hash)
+    vm "mkdir -p $STATE && cat > $STATE/seccomp-$hash.json" <"$DIR/seccomp-worker.json"
+  fi
+  # From the VM user's home, where the commands run.
+  export POC_SECCOMP="$STATE/seccomp-$hash.json"
+}
+
+# up <record> — record: commit studio-image worker-image migrations profile
 up() {
-  local sha studio worker migrations
-  read -r sha studio worker migrations <<<"$1"
+  local sha studio worker migrations profile
+  read -r sha studio worker migrations profile <<<"$1"
   export POC_STUDIO_IMAGE=$studio POC_WORKER_IMAGE=$worker
+  if [ -n "${POC_SOUNDS:-}" ]; then
+    [[ "$POC_SOUNDS" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "POC_SOUNDS: an absolute path of the VM"
+    vm "test -f $POC_SOUNDS/sounds.json && test -d $POC_SOUNDS/online" ||
+      die "POC_SOUNDS: the VM's folder needs sounds.json and an empty folder online/"
+  fi
+  put_profile "$profile"
   # Made anew at each deployment and set in the database below: nothing to keep,
   # nothing to lose, nothing in Git.
   POC_DB_PASSWORD=$(openssl rand -hex 32)
@@ -88,6 +111,10 @@ up() {
   [ -n "${POC_COMPOSE_EXTRA:-}" ] && files+=(-f "$POC_COMPOSE_EXTRA")
   RENDERED=$(docker compose --env-file /dev/null -p "$PROJECT" "${files[@]}" config)
 
+  # Before anything changes: a download that fails leaves what runs as it is.
+  echo "claude ..."
+  compose_file "run --rm -T --no-deps --quiet-pull claude" ||
+    die "claude could not be installed; nothing was changed"
   echo "Database ..."
   compose_file "up -d --wait --wait-timeout 180 --quiet-pull postgres"
   printf "alter user media password '%s';\n" "$POC_DB_PASSWORD" |
@@ -141,7 +168,7 @@ deploy() {
     sed -n 's|.*/\(.*\)\.sql$|\1|p' | paste -sd, -)
   studio="$REGISTRY/media-studio@$(digest_of "$REGISTRY/media-studio:develop-${sha:0:7}")"
   worker="$REGISTRY/media-worker@$(digest_of "$REGISTRY/media-worker:develop-${sha:0:7}")"
-  with_secrets _deploy "$sha $studio $worker ${migrations:--}"
+  with_secrets _deploy "$sha $studio $worker ${migrations:--} $(profile_hash)"
 }
 
 back() {
@@ -185,9 +212,10 @@ case "$command" in
   # The two records change places, so that `back` again goes forward.
   _back) up "$1"; save "$1"; show ;;
   status) show ;;
+  smoke) compose_vm "exec -T worker node smoke/smoke.mjs --require-claude" ;;
   logs)
-    [[ "${1:-}" =~ ^(traefik|postgres|migrate|studio|worker|volumes)$ ]] ||
-      die "usage: poc.sh logs traefik|postgres|migrate|studio|worker [-f]"
+    [[ "${1:-}" =~ ^(traefik|postgres|migrate|studio|worker|volumes|claude)$ ]] ||
+      die "usage: poc.sh logs traefik|postgres|migrate|studio|worker|claude [-f]"
     if [ "${2:-}" = -f ]; then follow=-f; else follow=; fi
     compose_vm "logs --tail 200 $follow $1"
     ;;
@@ -196,5 +224,5 @@ case "$command" in
     echo "Stopped and removed. The volumes are kept: database, certificates, logins, drawn scenes."
     ;;
   measure) measure "$@" ;;
-  *) die "usage: poc.sh deploy <commit> | back | status | logs <service> | measure <what> | down" ;;
+  *) die "usage: poc.sh deploy <commit> | back | status | logs <service> | smoke | measure <what> | down" ;;
 esac

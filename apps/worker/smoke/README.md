@@ -14,12 +14,19 @@ docker run --rm --init --network none \
   <image> node smoke/smoke.mjs
 ```
 
+`claude` is in no image, so here the test only says that it is not installed.
+In a deployed worker, `deploy/poc/poc.sh smoke` runs it with
+`--require-claude` (docs/POC.md).
+
 ## What the worker needs to run as a container
 
 - **Writable:** `/home/worker` (a volume: `claude`, and `codex`'s login in
   `.codex`) and `/tmp` (the work folder). The store of drawn scenes is
   `/tmp/media-parts-65532`; a volume there keeps it across restarts. The root
   file system can be read-only.
+- **`claude`:** a volume at `/opt/claude`, filled once by
+  `sh /opt/claude-lock/install.sh` (network needed, no secret), then mounted
+  read-only.
 - **Sounds:** the library is never in the image (the licences of most sounds do
   not allow publishing them). Mount a copy read-only at `/sounds`, with an empty
   folder `online/` in it, and a writable volume at `/sounds/online` for the

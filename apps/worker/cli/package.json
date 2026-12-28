@@ -1,9 +1,8 @@
 {
   "name": "media-worker-cli",
   "private": true,
-  "description": "The two AI programs of the worker image, at the versions the Mac's worker runs, checked by the lockfile (POC-5). Not a workspace.",
+  "description": "`codex` (Apache-2.0) at the version the Mac's worker runs, checked by the lockfile (POC-5). Not a workspace. `claude` is in ../cli-claude.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.357",
     "@openai/codex": "0.180.0"
   }
 }

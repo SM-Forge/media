@@ -24,6 +24,12 @@ import { openStore } from "../dist/render-store.js";
 import { soundLibrary } from "../dist/sounds/library.js";
 import { withChrome } from "../dist/visuals/browser.js";
 
+// `claude` is installed by the deployment, not part of the image: without
+// --require-claude, as in CI, its absence is only said.
+const requireClaude = process.argv.includes("--require-claude");
+// Run inside a deployed worker, this has its secrets; the browsers need none.
+delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+
 const work = await mkdtemp(join(tmpdir(), "smoke-"));
 const run = (command, args, env = cliEnv()) =>
   execProcess({ command, args, stdin: "", cwd: work, timeoutMs: 600_000, env });
@@ -39,12 +45,15 @@ const python = (project, script, ...args) =>
 const here = (path) => new URL(`../${path}`, import.meta.url).pathname;
 
 // Each program answers with its version.
-const pinned = JSON.parse(
-  await readFile("/opt/cli/package.json", "utf8"),
-).dependencies;
+const pinned = async (folder) =>
+  JSON.parse(await readFile(`/opt/${folder}/package.json`, "utf8"))
+    .dependencies;
+const claude = (await pinned("claude-lock"))["@anthropic-ai/claude-code"];
 for (const [command, args, wanted] of [
-  ["claude", ["--version"], pinned["@anthropic-ai/claude-code"]],
-  ["codex", ["--version"], pinned["@openai/codex"]],
+  ...(requireClaude || existsSync("/opt/cli/bin/claude")
+    ? [["claude", ["--version"], claude]]
+    : []),
+  ["codex", ["--version"], (await pinned("cli"))["@openai/codex"]],
   ["ffmpeg", ["-version"]],
   ["ffprobe", ["-version"]],
   ["rhubarb", ["--version"]],
@@ -56,6 +65,9 @@ for (const [command, args, wanted] of [
   if (wanted) assert.ok(said.includes(wanted), `${command} says ${said}`);
   ok(command, said);
 }
+
+if (!existsSync("/opt/cli/bin/claude"))
+  console.log("note claude is not installed here: the deployment installs it");
 
 // The store of drawn scenes is one the render accepts (private, its own).
 assert.ok(

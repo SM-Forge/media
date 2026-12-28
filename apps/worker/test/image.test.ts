@@ -34,19 +34,36 @@ describe("the worker image (POC-5)", () => {
       );
   });
 
-  test("claude and codex are pinned to exact, locked versions", async () => {
-    const { dependencies } = JSON.parse(await file("cli/package.json")) as {
-      dependencies: Record<string, string>;
-    };
-    const lock = JSON.parse(await file("cli/package-lock.json")) as {
+  test.each([
+    ["cli", "@openai/codex"],
+    ["cli-claude", "@anthropic-ai/claude-code"],
+  ])("%s pins %s to an exact, locked version", async (folder, program) => {
+    const { dependencies } = JSON.parse(
+      await file(`${folder}/package.json`),
+    ) as { dependencies: Record<string, string> };
+    const lock = JSON.parse(await file(`${folder}/package-lock.json`)) as {
       packages: Record<string, { version?: string; integrity?: string }>;
     };
-    expect(Object.keys(dependencies)).toHaveLength(2);
-    for (const [name, version] of Object.entries(dependencies)) {
-      expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(lock.packages[`node_modules/${name}`]).toMatchObject({ version });
-    }
+    expect(Object.keys(dependencies)).toEqual([program]);
+    const version = dependencies[program]!;
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(lock.packages[`node_modules/${program}`]).toMatchObject({
+      version,
+    });
     for (const [path, entry] of Object.entries(lock.packages))
       if (path) expect(entry.integrity).toMatch(/^sha512-/);
+  });
+
+  // Its licence grants no redistribution, and the image is public.
+  test("no step of the image installs claude", async () => {
+    const steps = (await file("Dockerfile"))
+      .replace(/\\\n/g, " ")
+      .split("\n")
+      .filter((line) => /^(RUN|COPY|ADD)\b/.test(line));
+    for (const step of steps.filter((line) => line.includes("cli-claude")))
+      expect(step).toMatch(/^COPY /);
+    expect(steps.join("\n")).not.toMatch(
+      /@anthropic-ai|npm [^\n]*claude-lock|sh [^\n]*install\.sh/,
+    );
   });
 });
