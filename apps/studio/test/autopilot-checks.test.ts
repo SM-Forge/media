@@ -293,7 +293,8 @@ describe("a film nobody measured", () => {
         await player.finish(kind, job);
         continue;
       }
-      const { measure: _, ...input } = job.input as Record<string, unknown>;
+      const input = { ...(job.input as Record<string, unknown>) };
+      delete input.measure;
       await db()
         .update(step)
         .set({ input })
