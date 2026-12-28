@@ -45,7 +45,7 @@ test("only a research that weighs its sources says what they say, and it must (V
     [{ type: "text", text: "git" }, brief],
     [
       { type: "app", repo: "https://example.org/app" },
-      { ...brief, app },
+      { ...brief, app: { ...app, features: ["Exports video"] } },
     ],
   ] as const) {
     const full = { ...made, visualIdeas: [] };
