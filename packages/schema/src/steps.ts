@@ -190,13 +190,16 @@ export const sourceDoubt = (
   return agree.size >= 2 ? null : "unclear";
 };
 
+/** Says where a reader came from, not which page it is. */
+const TRACKING =
+  /^(utm_.*|fbclid|gclid|msclkid|dclid|igshid|mc_cid|mc_eid|ref_src)$/i;
+
 /** The page an address opens, however it is written. */
 function pageOf(source: string): string {
   if (!URL.canParse(source) || source.startsWith("repo:")) return source;
   const { host, pathname, search } = new URL(source);
   const kept = new URLSearchParams(search);
-  for (const key of [...kept.keys()])
-    if (key.startsWith("utm_")) kept.delete(key);
+  for (const key of [...kept.keys()]) if (TRACKING.test(key)) kept.delete(key);
   return `${host.replace(/^www\./, "")}${pathname.replace(/\/+$/, "")}?${kept}`;
 }
 

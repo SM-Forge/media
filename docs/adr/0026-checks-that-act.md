@@ -19,7 +19,8 @@ the faults.
   (`checks/broken.ts`, no AI): unreadable, black, silent, cut off, wrong length, a scene
   missing. Dark is not black: a scene of a dark look that waits for its words shows its
   ground, its light and its grain, and a picture that is not there is one flat colour. A scene
-  that opens on a word (`bare`) is only looked at from that word on.
+  that opens on a word (`bare`) is only looked at from that word on. A black scene shorter
+  than the 1 s of the black rule is a missing one.
 - _A fault:_ a finding that names the step that caused it (`FilmFinding.redo`): a word not
   heard (voice), a text cut off or under the captions (storyboard), an effect as loud as the
   voice (preview), a picture with nothing drawn on it or a hole in it (final). One that is
@@ -61,7 +62,7 @@ pages that are sources of the brief's facts, else it is `unclear`. The text come
 shown, and nothing acts on it but the verdict. In a video of the Autopilot an
 English script must also have a source for the numbers it writes in letters, from thirteen on
 (`ScriptInput.letters`). What can be read in two ways ("fifty-fifty", "the nineteen eighties")
-passes. By hand the owner reads the script, and only figures are checked, as before.
+passes. There a figure needs a source by its value too: 1.5 is no source for 15. By hand the owner reads the script, and only figures are checked, as before.
 
 ## Alternatives
 

@@ -410,6 +410,49 @@ export function outcome(
   };
 }
 
+/** Its access ends by itself, and only a new sign-in gives another. */
+export function endsCard(
+  a: {
+    channel: string;
+    channelId: string;
+    platform: Platform;
+    /** Null: it goes on, after a new sign-in. */
+    ends: { at: Date; timeZone: string; after: number } | null;
+  },
+  studioUrl: string,
+): Card {
+  const name = PLATFORM_LABELS[a.platform];
+  if (!a.ends)
+    return withLinks(
+      [`The access to ${name} goes on`, a.channel].join("\n"),
+      [],
+      [accountsOf(a.channelId, studioUrl)],
+    );
+  const { at, timeZone, after } = a.ends;
+  return withLinks(
+    [
+      `The access to ${name} ends ${when(at, timeZone)}`,
+      a.channel,
+      "",
+      "Sign in again before then. After it the Studio cannot send, stop or check a post there.",
+      ...(after > 0
+        ? [
+            after === 1
+              ? "1 post is planned for later than that."
+              : `${after} posts are planned for later than that.`,
+          ]
+        : []),
+    ].join("\n"),
+    [],
+    [accountsOf(a.channelId, studioUrl)],
+  );
+}
+
+const accountsOf = (channelId: string, studioUrl: string) => ({
+  text: "Open in the Studio",
+  url: `${studioUrl.replace(/\/+$/, "")}/channels/${channelId}?tab=accounts`,
+});
+
 /** An account that wants the owner, and after that that it does not any more. */
 export function accountCard(
   a: {
@@ -435,11 +478,6 @@ export function accountCard(
       ...(waits ? ["", "Until that is done, nothing goes out there."] : []),
     ].join("\n"),
     [],
-    [
-      {
-        text: "Open in the Studio",
-        url: `${studioUrl.replace(/\/+$/, "")}/channels/${a.channelId}?tab=accounts`,
-      },
-    ],
+    [accountsOf(a.channelId, studioUrl)],
   );
 }

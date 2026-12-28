@@ -261,6 +261,91 @@ test("a number written in letters needs its source too, from an agent (V14-7, FR
   ).toEqual([]);
 });
 
+describe("in a video of the Autopilot 1.5 is no source for 15 (V14-7, FR-AP-3)", () => {
+  const says = (
+    claim: string,
+    text: string,
+    { language = "en" as "en" | "fr", sums = undefined as unknown } = {},
+  ) => {
+    const s = clone(fixture("en-script"));
+    s.hooks.forEach((h) => (h.text = "Look."));
+    s.sections.forEach((x) => (x.text = "Look."));
+    s.sections[1]!.text = text;
+    s.sums = sums as typeof s.sums;
+    return letteredIssues(s, {
+      language,
+      brief: {
+        facts: [{ claim, source: "https://a.example" }],
+      } as never,
+    }).map((i) => i.message.replace(/ is not in any fact.*/, ""));
+  };
+  test.each<[claim: string, text: string, refused: string]>([
+    ["1.5 million came", "Fifteen came.", 'the number "fifteen"'],
+    ["1.5 million came", "15 came.", "the number 15"],
+    ["1.5 million came", "15 million came.", "the number 15"],
+    ["1,5 million came", "15 came.", "the number 15"],
+    ["It costs 2.50", "It costs 250.", "the number 250"],
+    ["1,250.75 were sold", "125,075 were sold.", "the number 125,075"],
+    ["Version 2.39.1", "2391 came.", "the number 2391"],
+    ["15 came", "1.5 came.", "the number 1.5"],
+  ])("%s: not %s", (claim, text, refused) => {
+    expect(says(claim, text)).toEqual([refused]);
+  });
+  test.each([
+    ["1.5 million came", "1.5 million came."],
+    ["1.5 million came", "One point five million came."],
+    ["1.1 million came", "One point one million came."],
+    ["$1.5M was paid", "One point five million was paid."],
+    ["1,500 came", "1,500 came, one thousand five hundred."],
+    ["1.500 came", "1,500 came, fifteen hundred."],
+    ["1 500 came", "1 500 came, one thousand five hundred."],
+    ["1\u202f500\u00a0000 came", "One million five hundred thousand came."],
+    ["1.500.000 came", "1,500,000 came."],
+    ["1,250.75 were sold", "1.250,75 were sold."],
+    ["22,5 percent", "22.5 percent, twenty-two point five."],
+    ["Version 2.39.1 of 1962", "2.39.1 came in 1962."],
+    ["fifteen hundred came", "Fifteen hundred came."],
+  ])("%s: %s", (claim, text) => {
+    expect(says(claim, text)).toEqual([]);
+  });
+  test("also in French, and in a calculation", () => {
+    const fr = { language: "fr" as const };
+    expect(says("1,5 million de gens", "15 gens.", fr)).toEqual([
+      "the number 15",
+    ]);
+    for (const thousand of ["1.500", "1 500", "1\u202f500"])
+      expect(says(`${thousand} gens`, `${thousand} gens.`, fr)).toEqual([]);
+    const sum = (how: string, number: string) => ({
+      sums: [{ how, number, assumes: null }],
+    });
+    expect(says("1.5 tons", "30 tons.", sum("15 * 2", "30"))).toEqual([
+      expect.stringMatching(/^15 in "15 \* 2"/),
+      expect.stringContaining("starts from no number"),
+    ]);
+    expect(says("1.5 tons", "3 tons.", sum("1.5 * 2", "3"))).toEqual([]);
+    const million = sum("1.1 million * 2", "2.2 million");
+    expect(says("1.1 million tons", "2.2 million.", million)).toEqual([]);
+  });
+  test("by hand it passes as before", () => {
+    const s = clone(fixture("en-script"));
+    const facts = [
+      ...(brief.facts as { claim: string; source: string }[]),
+      { claim: "1.5 million came.", source: "https://a.example" },
+    ];
+    s.sections[1]!.text += " 15 came.";
+    const messages = (more: object) =>
+      (
+        freshScriptFor({
+          ...{ title: "Git", language: "en", brief: { ...brief, facts } },
+          ...{ styleMd: "", ctaKeyword: "GIT", agentOrder: ["claude-cli"] },
+          ...{ comment: null, ...more },
+        } as ScriptInput).safeParse(s).error?.issues ?? []
+      ).filter((i) => i.message.startsWith("the number 15 "));
+    expect(messages({})).toEqual([]);
+    expect(messages({ letters: true })).toHaveLength(1);
+  });
+});
+
 describe("script input", () => {
   test("carries the brief and the channel's style, keyword, language and agents", () => {
     const input = {

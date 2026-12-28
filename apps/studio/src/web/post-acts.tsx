@@ -435,6 +435,34 @@ export function PostedMyself({
   );
 }
 
+/** Its account wants a new sign-in before its hour: no post is promised without saying so. */
+export function AccessNote({ post }: { post: CalendarPost }) {
+  if (!post.accessEndsAt || isOut(post)) return null;
+  const name = PLATFORM_LABELS[post.platform];
+  return (
+    <div className="post-note bad" role="status">
+      <Icon name="alert" size={15} />
+      <div>
+        <b>The access to {name} ends before this hour</b>
+        <span>
+          It ends on {on(new Date(post.accessEndsAt))}. After that the Studio
+          cannot send, stop or check this post, so sign in again before then.
+        </span>
+      </div>
+      <div className="actions">
+        <Link
+          className="btn sm"
+          to="/channels/$channelId"
+          params={{ channelId: post.channelId }}
+          search={{ tab: "accounts" }}
+        >
+          See the accounts
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** A platform still has what should not go out: it is said, with the way there. */
 export function StuckNote({
   post,
@@ -453,7 +481,7 @@ export function StuckNote({
       <div>
         <b>{name} may still publish it</b>
         <span>
-          The Studio could not take it back or change it there, and goes on
+          It has not given it back or taken the change yet. The Studio goes on
           trying. To be sure, do it on {name}.
         </span>
       </div>

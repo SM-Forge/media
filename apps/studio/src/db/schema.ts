@@ -833,6 +833,7 @@ export const POST_MESSAGE_KINDS = [
   "failed",
   "stuck",
   "sign_in",
+  "ends",
   "online",
 ] as const;
 export type PostMessageKind = (typeof POST_MESSAGE_KINDS)[number];

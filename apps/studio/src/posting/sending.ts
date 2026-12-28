@@ -46,6 +46,7 @@ import {
 import {
   nextMove,
   PREPARE_MS,
+  SCHEDULE_MS,
   wanted,
   type Doing,
   type SendingPost,
@@ -123,6 +124,8 @@ type Answer =
   | { type: "looked"; look: PostLook }
   | { type: "cover"; upload: string }
   | { type: "done" }
+  /** `take_back`: the platform was told, and does not show it yet. */
+  | { type: "not_yet" }
   | { type: "problem"; problem: PlatformProblem; retryAt: Date | null }
   | { type: "not_called" };
 type Change = Partial<typeof post.$inferInsert>;
@@ -568,8 +571,9 @@ export class Sending {
           );
           return { type: "done" };
         case "take_back":
-          await ask((w) => part.early!.takeBack(w, ref));
-          return { type: "done" };
+          return (await ask((w) => part.early!.takeBack(w, ref))) === "not_yet"
+            ? { type: "not_yet" }
+            : { type: "done" };
         case "cover": {
           const { bytes, mime } = c.out.cover!;
           return {
@@ -747,6 +751,12 @@ export class Sending {
     switch (answer.type) {
       case "not_called":
         undone();
+        wait(5 * SECOND);
+        break;
+      case "not_yet":
+        // Nobody is told: `remote` says that it is not back, until it is seen.
+        undone();
+        set({ remoteTexts: unknownHour(row) });
         wait(5 * SECOND);
         break;
       case "started": {
@@ -959,7 +969,17 @@ export class Sending {
             });
         } else if (doing === "take_back") {
           wait(MINUTE);
-          if (look.state === "scheduled") h.stuck();
+          if (look.state === "scheduled") {
+            set({ remoteTexts: unknownHour(row) });
+            // One answer that got lost says nothing, unless its hour is near.
+            if (
+              row.tries < MAX_TRIES &&
+              !refusalOf(row.problem) &&
+              (row.remoteAt?.getTime() ?? 0) > now + SCHEDULE_MS + MINUTE
+            )
+              wait(5 * SECOND);
+            else h.stuck();
+          }
         } else if (
           look.state === "scheduled" &&
           c.wanted &&
@@ -1334,6 +1354,9 @@ const REFUSALS: readonly PlatformProblem[] = [
 ];
 const refusalOf = (p: PostProblem | null): PostProblem | undefined =>
   REFUSALS.find((r) => r === p);
+
+/** Its hour there may be removed already: let go on after all, it is given again. */
+const unknownHour = (row: Row) => row.remoteTexts?.[0] ?? null;
 
 const line = (what: PostStoryLine["what"], now: number): PostStoryLine => ({
   ...storyLine(what),

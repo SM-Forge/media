@@ -1,4 +1,5 @@
 import {
+  ACCESS_WARN_MS,
   DEFAULT_POSTING,
   PostingPlatform,
   type AccountAction,
@@ -34,9 +35,10 @@ import { PlatformError, timed, type Platforms } from "./platform.js";
 import { BACK_PATH, SignIns, type Taken } from "./sign-ins.js";
 import { SealError, type Vault } from "./vault.js";
 
-const WEEK = 7 * 86400000;
-const ending = (end: Date | null) =>
-  end !== null && end.getTime() <= Date.now() + WEEK;
+const HOUR = 3_600_000;
+const WEEK = 7 * 24 * HOUR;
+const within = (end: Date | null, ms: number) =>
+  end !== null && end.getTime() <= Date.now() + ms;
 const order = PostingPlatform.options;
 
 function pending(db: Db, id: string) {
@@ -118,7 +120,10 @@ export class Connections {
       aiLabel: posting?.aiLabel ?? DEFAULT_POSTING.aiLabel,
       accounts: rows.map((a) => ({
         ...a,
-        state: a.state === "connected" && ending(a.endsAt) ? "ending" : a.state,
+        state:
+          a.state === "connected" && within(a.endsAt, ACCESS_WARN_MS)
+            ? "ending"
+            : a.state,
         endsAt: a.endsAt?.toISOString() ?? null,
         connectedAt: a.connectedAt.toISOString(),
         checkedAt: a.checkedAt.toISOString(),
@@ -316,10 +321,13 @@ export class Connections {
     try {
       let who = access.open(a);
       let renewed: Partial<typeof account.$inferInsert> = {};
-      if (ending(a.endsAt)) {
+      let { endsAt } = a;
+      if (within(endsAt, WEEK)) {
         const next = await timed(p, who, (w) => part.renew(w));
         who = { ...who, secret: next.secret };
-        renewed = access.sealed(a.id, next);
+        // An end that is not named again is still the one that was.
+        if (next.endsAt !== undefined) endsAt = next.endsAt;
+        renewed = access.sealed(a.id, { secret: next.secret, endsAt });
         // At once: the old access may end with the new one.
         const kept = await this.db
           .update(account)
@@ -329,10 +337,15 @@ export class Connections {
         if (kept.length === 0) return;
       }
       const profile = await timed(p, who, (w) => part.account(w));
+      if (profile.endsAt !== undefined) endsAt = profile.endsAt;
+      // It is good after its end, and longer than an access of an hour lives:
+      // it has none (any more).
+      else if (within(endsAt, -2 * HOUR)) endsAt = null;
       await this.db
         .update(account)
         .set({
           name: profile.name,
+          endsAt,
           state: "connected",
           checkedAt: new Date(),
         })

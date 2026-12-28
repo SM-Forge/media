@@ -47,6 +47,61 @@ export function quantitiesIn(text: string): number[] {
   );
 }
 
+/** A figure as it is written, "1 500" too, and the scale after it. */
+const WRITTEN = new RegExp(
+  String.raw`((?<![\d.,])\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?!\d)|\d(?:[\d.,]*\d)?)(?:\s*(${Object.keys(
+    SCALES,
+  )
+    .sort((a, b) => b.length - a.length)
+    .join("|")})\b|(k|m|bn)\b)?`,
+  "gi",
+);
+const SHORT: Record<string, number> = { k: 1e3, m: 1e6, bn: 1e9 };
+
+/** What a figure can mean; one that is no amount, such as a version, only itself. */
+function meanings(figure: string): (number | string)[] {
+  if (/[^\d.,]/.test(figure)) {
+    const groups = figure.split(/[^\d]/);
+    return [Number(groups.join("")), ...groups.map(Number)];
+  }
+  const plain = Number(figure.replaceAll(/[.,]/g, ""));
+  // "1,500" and "1,500,000" have thousands; "1.500" can be either.
+  if (/^[1-9]\d{0,2}(?:,\d{3})+$/.test(figure)) return [plain];
+  if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(figure))
+    return figure.split(".").length > 2 ? [plain] : [plain, Number(figure)];
+  const marks = figure.replaceAll(/\d/g, "");
+  if (marks.length < 2) return [Number(figure.replace(",", "."))];
+  // "1,250.75" and "1.250,75": the last mark is the decimal one.
+  const last = marks.at(-1)!;
+  if (marks.indexOf(last) === marks.length - 1) {
+    const [whole, rest] = figure.split(last);
+    return [Number(`${whole!.replaceAll(/[.,]/g, "")}.${rest}`)];
+  }
+  return [figure];
+}
+
+/**
+ * V14-7: the figures of a text with what each can mean. Unlike `numbersIn`,
+ * which only takes the marks away, 1.5 is not 15 here.
+ */
+export function figuresMeant(
+  text: string,
+): { figure: string; means: (number | string)[] }[] {
+  return [...text.matchAll(WRITTEN)].map(([, figure, scale, short]) => {
+    const its = meanings(figure!);
+    const by = scale
+      ? SCALES[scale.toLowerCase()]!
+      : (SHORT[short?.toLowerCase() ?? ""] ?? 1);
+    // As text: 1.1 * 1e6 is a little more than 1100000.
+    const scaled = its.flatMap((n) =>
+      by > 1 && typeof n === "number"
+        ? Number(`${n}e${Math.round(Math.log10(by))}`)
+        : [],
+    );
+    return { figure: figure!, means: [...its, ...scaled] };
+  });
+}
+
 /** The result of a calculation in + - * / and brackets, or null when it is not one. */
 export function calculate(how: string): number | null {
   const plain = how
@@ -101,13 +156,14 @@ export function sumsSaid(script: Pick<ScriptOutput, "sections" | "sums">) {
 export function sumIssues(
   sums: readonly Sum[],
   facts: readonly string[],
-): ScriptIssue[] {
-  const known = new Set(
+  /** What the facts name; left out: also a decimal without its mark, as before V14-7. */
+  known: ReadonlySet<number | string> = new Set(
     facts.flatMap((f) => [
       ...quantitiesIn(f),
       ...[...figuresIn(f)].map(Number),
     ]),
-  );
+  ),
+): ScriptIssue[] {
   return sums.flatMap((sum, i) => {
     const issue = (key: keyof Sum, message: string): ScriptIssue => ({
       path: ["sums", i, key],

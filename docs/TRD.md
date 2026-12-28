@@ -690,7 +690,9 @@ Every scene exports:
   documents of 2026-12-28; what those leave open is a list in the ADR. The tests
   answer from a local server: no test calls a platform. `posting/sign-ins.ts` keeps a sign-in
   in memory for 15 minutes; `GET /api/accounts/back` is where the companies send the owner,
-  and is never logged. For the owner: [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md).
+  and is never logged. The end of a Google sign-in (`refresh_token_expires_in`) is kept in
+  `account.ends_at`, from the sign-in or from a renewal that names it, and `ACCESS_WARN_MS` before it
+  the owner is told; without a name nothing is guessed. For the owner: [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md).
 - **Yes and Stop in Telegram (V13-6, FR-NT-3, [ADR-M21](adr/0021-answers-from-telegram.md)).**
   `notify/post-messages.ts` compares the posts with `post_message` every minute and after
   news: a message is open as long as what it says holds. `notify/answers.ts` asks Telegram
@@ -720,6 +722,10 @@ Every scene exports:
   than 10 seconds gone since the decision is not made. A `doing` that is left over means:
   look first. Locks: video, `channel_posting`, post, then `settings`, shared, so
   that a Stop comes before a decision or is seen by it.
+- **A take-back that is not seen yet.** After its hour is removed YouTube can still show it.
+  `takeBack` then answers `not_yet`: the Studio looks again every 5 seconds, for 2 minutes at most
+  and only while the old hour is more than 3 minutes away; then it is `stuck`, and the owner is
+  told. `remote` stays `scheduled` until then, so no page says that it is back.
 - **What a platform has.** YouTube gets a film without an hour, so one whose answer got
   lost stays private for good; the hour is given in a second call, after everything is
   checked again. A post that got no clear answer is asked about, and looked for every

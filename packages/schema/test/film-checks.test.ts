@@ -87,6 +87,44 @@ test("only two different pages of the brief agree", () => {
     ["https://b.example/y", "https://a.example/x"],
   ])
     expect(agree(...pages), pages.join()).toBe("unclear");
+  // Where a reader came from does not make it another page; what names the page does.
+  for (const more of [
+    ...["fbclid=abc", "gclid=123", "msclkid=1", "dclid=1", "igshid=1"],
+    ...["mc_cid=1", "mc_eid=1", "ref_src=x", "utm_source=n&fbclid=2"],
+  ]) {
+    const source = `https://a.example/x?${more}`;
+    expect(
+      sourceDoubt({
+        facts: [...facts, { claim: "c", source }],
+        sources: {
+          point: "p",
+          verdict: "agree",
+          sides: [
+            { says: "a", source: "https://a.example/x" },
+            { says: "a", source },
+          ],
+        },
+      }),
+      more,
+    ).toBe("unclear");
+  }
+  for (const key of ["id", "v"]) {
+    const its = [1, 2].map((n) => ({
+      claim: "c",
+      source: `https://a.example/w?${key}=${n}`,
+    }));
+    const sides = its.map(({ source }) => ({
+      says: "s",
+      source: `${source}&gclid=9`,
+    }));
+    expect(
+      sourceDoubt({
+        facts: its,
+        sources: { point: "p", verdict: "agree", sides },
+      }),
+      key,
+    ).toBeNull();
+  }
   expect(
     sourceDoubt({
       facts: [

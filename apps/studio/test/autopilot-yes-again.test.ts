@@ -9,11 +9,7 @@ import {
   test,
   vi,
 } from "vitest";
-import {
-  autopilotChannel,
-  postMessage,
-  video,
-} from "../src/db/schema.js";
+import { autopilotChannel, postMessage, video } from "../src/db/schema.js";
 import {
   AROUND,
   begin,

@@ -92,10 +92,10 @@ export interface Seen {
 }
 
 function isBlack(grey: Uint8Array): boolean {
-  let bright = 0;
-  for (let p = 0; p < PIXELS; p += 1) if (grey[p]! >= BLACK_LEVEL) bright += 1;
-  const picture = grey.subarray(0, PICTURE_LINES * SMALL.width);
   // The captions are no picture: they may be on it.
+  const picture = grey.subarray(0, PICTURE_LINES * SMALL.width);
+  let bright = 0;
+  for (const v of picture) if (v >= BLACK_LEVEL) bright += 1;
   if (isFlat(grey)) return picture[0]! < BLACK_LEVEL;
   if (bright > PIXELS * LABEL_BRIGHT) return false;
   const levels = picture.toSorted();
@@ -157,6 +157,12 @@ export function breaksOf(
 
   const black = firstRun(frames.length, BLACK_FRAMES, (i) => frames[i]!.black);
   if (black !== undefined) say("black", msAt(black));
+  /** The stretch that was said to be black. */
+  const said = (i: number): boolean => {
+    if (black === undefined || i < black) return false;
+    for (let k = black; k <= i; k += 1) if (!frames[k]!.black) return false;
+    return true;
+  };
 
   for (const { startMs, endMs, fromMs = startMs } of expected.scenes) {
     const its = frames.slice(frameAt(startMs), frameAt(endMs));
@@ -166,12 +172,12 @@ export function breaksOf(
     // Before its first word a scene may show no more than its ground.
     const drawn = its.slice(frameAt(fromMs) - frameAt(startMs));
     const missing =
-      most(its, (f) => f.flat) ||
+      most(its, (f) => f.flat || f.black) ||
       (drawn.length >= SCENE_FRAMES &&
         most(drawn, (f) => f.blocks <= SCENE_BLOCKS));
-    // A black scene has been said to be black.
-    const dark = its.filter((f) => f.black).length;
-    if (missing && dark < its.length / 2) {
+    // What has been said to be black is not said twice; a black scene too short for that is missing.
+    const known = its.filter((_, i) => said(frameAt(startMs) + i)).length;
+    if (missing && known < its.length / 2) {
       say("missing_scene", startMs);
       break;
     }
