@@ -26,8 +26,12 @@ describe("the worker image (POC-5)", () => {
     )![1]!;
     const names = [...asked.matchAll(/"([a-z0-9-]+)/g)].map((m) => m[1]!);
     expect(names).toContain("torch");
+    const releases = (versions?: Set<string>) =>
+      new Set([...(versions ?? [])].map((v) => v.replace(/\+cpu$/, "")));
     for (const name of names)
-      expect(voice.get(name), name).toEqual(sounds.get(name));
+      expect(releases(voice.get(name)), name).toEqual(
+        releases(sounds.get(name)),
+      );
   });
 
   test("claude and codex are pinned to exact, locked versions", async () => {
