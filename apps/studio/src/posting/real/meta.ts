@@ -254,6 +254,11 @@ const NUMBERS = {
   instagram: ["instagram_manage_insights"],
   facebook: ["read_insights", "pages_manage_engagement"],
 } as const;
+/**
+ * Without it `me/accounts` leaves out every Page that belongs to a Business
+ * portfolio, and says nothing (changelog of version 17). Asked for, not needed.
+ */
+const PORTFOLIO = "business_management";
 const MAX_PAGES = 5;
 
 export class MetaSignIn implements SignIn {
@@ -283,6 +288,7 @@ export class MetaSignIn implements SignIn {
                 ...(instagramOnly
                   ? []
                   : [...NEEDS.facebook, ...NUMBERS.facebook]),
+                PORTFOLIO,
               ]),
             ].join(","),
             // One that was refused before is asked for again.
