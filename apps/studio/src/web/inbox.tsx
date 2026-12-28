@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import type {
   ActiveJob,
   ChannelSummary,
@@ -484,6 +485,7 @@ function toneOf(e: StudioEvent): string {
 }
 
 function Recent({ channelId }: { channelId: string | undefined }) {
+  const words = useHostWords();
   const api = useApi();
   const { data, error } = useQuery({
     queryKey: ["events", "latest", channelId ?? null],
@@ -520,7 +522,7 @@ function Recent({ channelId }: { channelId: string | undefined }) {
             <EventLink event={e} className="event">
               <i className={toneOf(e)} />
               <span className="event-text">
-                <span>{sentence(e)}</span>
+                <span>{sentence(e, words)}</span>
                 <small>{e.videoTitle ?? e.channelName}</small>
               </span>
               <time dateTime={e.at}>{shortMoment(e.at)}</time>

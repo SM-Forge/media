@@ -129,8 +129,11 @@ export interface AgentRunner {
   (#134: the next ones made are the comparison).
 - Before a video (V14-3), `GET /api/ai-limits` gives percentages, read and
   reset times (Unix milliseconds), estimated costs, the weekly share and any
-  queue pause. The native worker sends each CLI's readings independently on
-  its next claim. Codex's `account/rateLimits/read` runs on request at most
+  queue pause. A worker sends each CLI's readings independently on
+  its next claim. Its claim says whether it has each CLI's login (`logins`,
+  asked of `claude auth status` and `codex login status` every minute, yes or
+  no only). The Studio takes an AI's readings from, and asks, only a worker that
+  has it; a worker that does not say is taken to have them on `macos-gpu` only. Codex's `account/rateLimits/read` runs on request at most
   once in three minutes (`x-read-ai-limits`). Its figures expire after two
   intervals. Claude's last valid `rate_limit_event.unifiedWindows` comes
   from each run, even a failed one. It lasts 30 minutes so a planner can use

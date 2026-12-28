@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import {
   Platform,
   PLATFORM_LABELS,
@@ -6,6 +7,7 @@ import {
   type ChannelSummary,
   type PostPhase,
   type PostStory,
+  type HostWords,
 } from "@media/schema";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -47,7 +49,11 @@ const PROBLEMS: Record<(typeof PLATFORM_PROBLEMS)[number], string> = {
 };
 
 /** One line, in plain words. */
-function told({ what, hour, problem }: Line, name: string): string {
+function told(
+  { what, hour, problem }: Line,
+  name: string,
+  words: HostWords,
+): string {
   const at = hour ? new Date(hour) : undefined;
   const then = at ? `${shortDay(at)}, ${timeOf(at)}` : "its hour";
   return {
@@ -63,8 +69,7 @@ function told({ what, hour, problem }: Line, name: string): string {
     changed: `${name} has the change: ${then}`,
     taken_back: `${name} gave it back`,
     online: "Checked: it is online",
-    missed:
-      "Its hour passed while the Studio was asleep or off. Nothing was sent",
+    missed: `Its hour passed while the Studio was ${words.gone}. Nothing was sent`,
     asked: "The Studio asked you what to do",
     refused: `${name} refused it${problem ? `: ${PROBLEMS[problem]}` : ""}`,
     gave_up: "The Studio stopped trying",
@@ -100,6 +105,7 @@ function Story({
   post: CalendarPost;
   phase: PostPhase;
 }) {
+  const words = useHostWords();
   const name = PLATFORM_LABELS[post.platform];
   const next = {
     yes: "Your yes",
@@ -120,7 +126,7 @@ function Story({
           <time className="mono" dateTime={l.at}>
             {shortMoment(l.at)}
           </time>
-          <span>{told(l, name)}</span>
+          <span>{told(l, name, words)}</span>
         </li>
       ))}
       {next && (

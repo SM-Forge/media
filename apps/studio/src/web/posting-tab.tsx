@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import type { Channel, ChannelPosting, PostingHours } from "@media/schema";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
@@ -96,6 +97,7 @@ function PostingForm({
   own: ChannelPosting;
   posting: Posting;
 }) {
+  const words = useHostWords();
   const { toast, confirm } = useUi();
   const saved = settingsOf(own);
   const [draft, setDraft] = useState<PostingHours>();
@@ -171,7 +173,7 @@ function PostingForm({
           </b>
           <span>
             {own.accounts.length
-              ? "At each hour it sends the video, then looks whether it is online. This Mac has to be awake then; YouTube gets its videos early."
+              ? `At each hour it sends the video, then looks whether it is online.${words.posting} YouTube gets its videos early.`
               : "You can set the hours now. Until there is one, no video is planned by itself: you plan and post them."}
           </span>
         </div>

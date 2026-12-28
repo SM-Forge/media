@@ -6,6 +6,7 @@ import { Awake, caffeinate } from "./awake.js";
 import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
+import { Logins } from "./logins.js";
 import { createHandlers } from "./registry.js";
 import {
   chromePath,
@@ -63,16 +64,30 @@ const awake = new Awake(
   process.platform === "darwin" ? caffeinate() : undefined,
   jsonLog,
 );
-const native = config.runtime === "macos-gpu" && config.handlers === "default";
+// A worker reads the AI limits because it has the logins, wherever it runs
+// (POC-7): the Studio asks by what the claim says. Smoke-test handlers never do.
+const real = config.handlers === "default";
+const logins = real
+  ? new Logins(
+      {
+        "claude-cli": () => cli["claude-cli"].loggedIn(tmpdir()),
+        "codex-cli": () => cli["codex-cli"].loggedIn(tmpdir()),
+      },
+      jsonLog,
+    )
+  : undefined;
+await logins?.check();
+const stopWatching = logins?.watch();
 const studio = new StudioClient(
   config.studioUrl,
   config.workerToken,
   fetch,
   awake.until,
-  native ? () => cli["codex-cli"].readLimits(tmpdir()) : undefined,
-  native ? () => cli["claude-cli"].probe(tmpdir()) : undefined,
+  real ? () => cli["codex-cli"].readLimits(tmpdir()) : undefined,
+  real ? () => cli["claude-cli"].probe(tmpdir()) : undefined,
+  logins?.now,
 );
-if (native)
+if (real)
   cli["claude-cli"].onLimits = (reading) => {
     jsonLog("info", "Claude limits read", { found: !!reading });
     studio.reportClaude(reading);
@@ -147,4 +162,5 @@ await Promise.all([
   worker.run(stop.signal).finally(() => stop.abort()),
   new Uploads(studio, jsonLog).run(stop.signal),
 ]);
+stopWatching?.();
 awake.stop();
