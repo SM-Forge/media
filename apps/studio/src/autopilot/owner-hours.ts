@@ -1,6 +1,10 @@
 import type { Platform, PostingSettings } from "@media/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import { autopilotChannel, autopilotDecision } from "../db/schema.js";
+import {
+  autopilotChannel,
+  autopilotDecision,
+  autopilotStart,
+} from "../db/schema.js";
 import { hoursBetween } from "../domain/posting.js";
 import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
@@ -32,6 +36,17 @@ export async function leaveHours(
     if (at < Date.now() || !hoursBetween(v.settings, at, at + 1).length)
       continue;
     const hour = new Date(at);
+    // A film already started for this hour keeps its reservation after a move.
+    if (
+      await tx.$count(
+        autopilotStart,
+        and(
+          eq(autopilotStart.channelId, channelId),
+          eq(autopilotStart.hour, hour),
+        ),
+      )
+    )
+      continue;
     const recorded = await tx.$count(
       autopilotDecision,
       and(
