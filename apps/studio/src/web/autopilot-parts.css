@@ -1,27 +1,31 @@
 /* What the pages of the Autopilot share (FR-AP-*). */
-.ap-note {
+.post-note.ap-note {
   align-items: flex-start;
   margin: 0;
   padding: 16px;
 }
-.ap > .ap-note {
+.ap > .post-note.ap-note {
   margin-bottom: 16px;
 }
-.ap-note > .icon {
+.post-note.ap-note > .icon {
   margin-top: 3px;
 }
-.ap-note > div {
+.post-note.ap-note > div {
   gap: 5px;
 }
-.ap-note b {
+.post-note.ap-note b {
   font-size: 15px;
 }
-.ap-note span {
+.post-note.ap-note span {
   max-width: 78ch;
   font-size: 13px;
   line-height: 1.5;
 }
-.ap-note .actions {
+.post-note .btn span {
+  color: inherit;
+  font-size: inherit;
+}
+.post-note.ap-note .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;

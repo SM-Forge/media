@@ -384,6 +384,7 @@ function WaitingCard({
 }) {
   const yes = useWaitingForYes().data ?? [];
   const n = yes.length + day.asks.length + day.steps.length;
+  const { stopped } = useStop();
   const next = day.coming.find((c) => c.title !== null);
   return (
     <Card
@@ -394,7 +395,9 @@ function WaitingCard({
       {n === 0 ? (
         <p className="muted">
           Nothing.
-          {next?.is === "by_itself" && ` The next video goes out by itself.`}
+          {!stopped &&
+            next?.is === "by_itself" &&
+            ` The next video goes out by itself.`}
         </p>
       ) : (
         <ul>
@@ -733,6 +736,7 @@ function Coming({
   coming: readonly ComingHour[];
   channels: Channels;
 }) {
+  const { stopped } = useStop();
   return (
     <Card title="Next 7 days" bare={coming.length > 0}>
       {coming.length === 0 ? (
@@ -741,7 +745,11 @@ function Coming({
         <ul className="next-days">
           {coming.map((c) => {
             const at = new Date(c.hour);
-            const row = [IS[c.is], c.why].filter(Boolean).join(". ");
+            const says =
+              stopped && c.title !== null && c.is !== "stopped"
+                ? "on hold"
+                : IS[c.is];
+            const row = [says, c.why].filter(Boolean).join(". ");
             return (
               <li
                 key={`${c.channelId}/${c.hour}/${c.videoId}`}
@@ -770,7 +778,7 @@ function Coming({
                   </b>
                   <small>
                     <ChannelTag channel={channelIn(channels, c.channelId)} />
-                    {row}
+                    {row && `· ${row}`}
                   </small>
                 </div>
               </li>

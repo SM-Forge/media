@@ -232,8 +232,8 @@
   color: var(--fg-3);
   font-weight: 500;
 }
-.next-days a:hover {
-  text-decoration: underline;
+.daily .next-days a:not(:hover) {
+  text-decoration: none;
 }
 
 .lim {
@@ -270,23 +270,23 @@
   margin-top: 3px;
   color: var(--fg-3);
 }
-.foot-stop {
+.btn.foot-stop {
   justify-content: center;
   width: 100%;
 }
 .auto-row.halt > .icon {
   color: var(--red);
 }
-.stop-icon {
+.btn.stop-icon {
   color: var(--red);
 }
-.go-icon {
+.btn.go-icon {
   color: var(--accent-text);
 }
 .side-collapsed .autopilot-row {
   display: none;
 }
-.side-collapsed .foot-stop {
+.side-collapsed .btn.foot-stop {
   width: 32px;
   padding: 0;
 }
@@ -324,8 +324,10 @@
     justify-self: start;
     margin: -8px 0 -8px -12px;
   }
-  .logbar > * {
+  .logbar :is(.input, .segmented) {
+    display: flex;
     flex: 1 1 100%;
+    width: 100%;
   }
   .logbar .segmented button {
     flex: 1;
@@ -341,6 +343,12 @@
   }
   .next-days li {
     padding-inline: 14px;
+  }
+  .next-days a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -12px -2px;
   }
   .ap-note .actions .btn {
     flex: 1 1 auto;
