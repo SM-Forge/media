@@ -30,7 +30,8 @@ export function BrokenFilm({
       <h3>This film is broken</h3>
       <p className="error">
         It cannot be approved or posted. Make the final again: it is then drawn
-        from the start.
+        from the start. If it comes out the same, make the storyboard again: the
+        scenes themselves are then at fault.
       </p>
       <ul className="sounds">
         {broken.map(({ what, atMs }, i) => (

@@ -68,7 +68,7 @@ export interface StandingFacts {
   first: boolean;
   /** Why it already waits: a promise to the owner. */
   waits: YesReason | null;
-  /** The yes, and the message with the Stop: about what would go out now, or about something else. */
+  /** The yes, and the message with the Stop: about what would go out now, or about something else. Null: not about this platform. */
   yes: "fits" | "other" | null;
   told: "fits" | "other" | null;
   hour: number;

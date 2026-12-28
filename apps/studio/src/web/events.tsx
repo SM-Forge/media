@@ -250,6 +250,8 @@ export function sentence(e: StudioEvent): string {
         ? `You posted it on ${on}`
         : `You said it is not on ${on} after all`;
     case "account_problem":
+      if (data.why === "ends")
+        return `The access to the account on ${on} ends soon: sign in again before that`;
       return `The account on ${on} needs you: the Studio cannot post there now`;
     case "post_reminders_changed":
       return `You turned the Telegram messages about posts ${data.on ? "on" : "off"}`;

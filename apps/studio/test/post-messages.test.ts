@@ -528,6 +528,55 @@ describe("the messages", () => {
     expect(head()).toBe("Instagram is not connected any more");
   });
 
+  test("an access that ends: said once, two days before, with the posts after it", async () => {
+    await begin(["youtube_shorts"], { before: "yes" });
+    const ends = (at: number, more = {}) =>
+      world.db.update(account).set({ endsAt: new Date(at), ...more });
+    await ends(Date.now() + 49 * HOUR);
+    await minute();
+    const told = () => world.told.filter((t) => t.startsWith("The access"));
+    expect(told()).toEqual([]);
+    await ends(AT - 10 * MINUTE);
+    await minute();
+    expect(told()).toHaveLength(1);
+    expect(told()[0]).toContain(
+      "The access to YouTube Shorts ends Wed 6 Jan at 17:50\nDev Shorts",
+    );
+    expect(told()[0]).toContain("1 post is planned for later than that.");
+    expect(told()[0]).toContain("?tab=accounts");
+    const problems = async () =>
+      (await notifications(world.db)).events
+        .filter((e) => e.type === "account_problem")
+        .map((e) => [e.data.why, e.read]);
+    expect(await problems()).toEqual([["ends", false]]);
+    // Named a little differently each time: still one message, and it follows.
+    await ends(AT + 10 * MINUTE);
+    await minute();
+    expect(told()).toHaveLength(1);
+    expect(told()[0]).not.toContain("planned for later");
+    // It ended: the other message takes over.
+    await world.db.update(account).set({ state: "sign_in" });
+    await minute();
+    expect(
+      world.told.filter((t) => t.startsWith("YouTube Shorts wants")).length,
+    ).toBeGreaterThan(0);
+    expect(await problems()).toEqual([
+      [undefined, false],
+      ["ends", true],
+    ]);
+    // A new sign-in, whose end is near again: a message of its own. Then renewed.
+    const day = 24 * HOUR;
+    await ends(AT, { state: "connected", connectedAt: new Date() });
+    await minute();
+    expect(told()).toHaveLength(1);
+    await ends(AT + 7 * day);
+    await minute();
+    expect(told()).toEqual([
+      expect.stringContaining("The access to YouTube Shorts goes on"),
+    ]);
+    expect((await problems()).every(([, read]) => read)).toBe(true);
+  });
+
   test("the notification centre has the question, and drops it once it is answered", async () => {
     await begin(["instagram"], { before: "yes" });
     await minute();

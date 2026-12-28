@@ -215,7 +215,8 @@ for it where §6 says so; do not build for it.
 - **FR-RS-1** MUST: produce a research brief: key facts with source URLs, an
   angle, and the claims to avoid. Every number shown in a video MUST trace back
   to a source in the brief, or be worked out from one (FR-SC-6). The research of a video
-  the Autopilot began also says whether its sources agree on the main point (FR-AP-3).
+  the Autopilot began also says whether its sources agree on the main point: two different pages of the brief
+  at least (FR-AP-3).
 - **FR-RS-2** MUST (v1.2, V12-22): bring back real things a video can show:
   source pages, images, short clips and logos (owner decision, 2026-12-24).
   - Each one MUST keep its source page, its licence and who to credit. The
@@ -445,11 +446,12 @@ owner on 2026-12-25; V12-25 to V12-28).
   - **A broken film is never posted, in no mode, and no yes gets past it:** the file cannot
     be read to its end, the picture is black, there is no sound while the voice speaks, it
     stops too early, has the wrong length, or a scene is missing. This is measured, without
-    an AI. It cannot be approved; the owner has the final made again. A film of the wrong
+    an AI. It cannot be approved; the owner has the final made again,
+    or the storyboard. A scene that is dark on purpose is not black. A film of the wrong
     size, format or loudness never becomes a final. A film from before this check was not
-    measured, and can still be posted.
+    measured, and can still be posted; the Autopilot does not post one by itself.
   - **A fault** is repaired once in a video the Autopilot began, if its mode says so
-    (FR-AP-3): a word that is not heard, a picture that is empty or misses a part, a text
+    (FR-AP-3): a word that is not heard, a picture with nothing on it or a part missing, a text
     that is cut off or under the captions, an effect as loud as the voice.
   - **All else found is a remark:** the owner reads it, and it stops nothing. In a video the
     owner began, so is a fault.
@@ -557,7 +559,7 @@ owner on 2026-12-25; V12-25 to V12-28).
 
 - **FR-NT-3** MUST (v1.3): ask and tell the owner about the posts in Telegram: a
   yes is needed, it goes out unless they stop it, it missed its hour, it failed, it
-  could not be stopped, an account wants them, it is online. Buttons answer: Yes,
+  could not be stopped, an account wants them or its access ends soon, it is online. Buttons answer: Yes,
   Stop, Post it anyway, Open in the Studio.
   - Only the owner counts, in their own chat.
   - An answer is for the post, the hour, the film, the cover and the text the message
@@ -674,7 +676,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   hour, that it is not there.
 - **FR-PO-2** MUST: encrypt the access to an account before it is stored, with a
   key that is not in the database. Without the key the Studio works and says that
-  accounts cannot be connected.
+  accounts cannot be connected. Where a platform names the end of an access, the
+  accounts page shows it, the owner is told two days before (page and Telegram), and
+  a post planned for later than that says so.
 - **FR-PO-3** MUST: give a channel posting hours, by day, in its own time zone. A
   finished video takes the next free one, on every platform with an account at once;
   two videos never share an hour. Platforms without an account, like TikTok, are then
@@ -687,7 +691,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   A stopped video gives its hour back; a pause keeps every hour. A platform gets a
   video before its hour only if it can be moved and taken back
   there: that follows a stop, a pause, a move and a changed text at once. What it does
-  not give back, the owner is told, with the way to do it there.
+  not give back, the owner is told, with the way to do it there. A platform that
+  still shows the old for a moment is looked at again first, for two minutes at most.
 - **FR-PO-6** MUST: never post a video twice. Before it sends anything again, the
   Studio looks whether it is online; if it cannot tell, it asks the owner. "Post it
   now" puts the video online that a platform has already.
@@ -776,7 +781,8 @@ owner switches it on. Global auto (FR-PL-5) stays as it is for now.
 - **FR-AP-5** MUST: one yes for a finished video. It approves the film, the cover, the texts
   of each platform and the posting at its hour together, on one page, in the Inbox or in
   Telegram. It counts only for exactly what was shown: if anything changed, nothing is
-  approved and it asks again. A broken film gets no yes, nor does anything during a Stop.
+  approved and it asks again. Nor does an answer from before a No count, and trying a refused
+  post again is no yes. Once asked, a video waits, whatever is set later. A broken film gets no yes, nor does anything during a Stop.
   "Ask me" and "Show me first" wait for this yes. In Full auto the owner is told some hours
   before (4 by default) and can stop it; it goes out only if that message arrived, else it
   waits for a yes. The first videos of a channel (3 by default, 0 to 10) always wait: until

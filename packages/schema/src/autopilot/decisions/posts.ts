@@ -12,7 +12,7 @@ export const YES_WHY: Record<YesReason, string> = {
   mode: "Without your yes it does not go out.",
   first:
     "It is one of the first videos of this channel, so it waits for your yes.",
-  off: "The Autopilot of this channel is switched off, so it waits for your yes.",
+  off: "The Autopilot of this channel was switched off, so it waits for your yes.",
   changed: "It has changed since, so it asks again.",
   not_told:
     "The message to you did not arrive in time, so it does not go out by itself.",

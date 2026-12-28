@@ -1,5 +1,7 @@
 ALTER TABLE "autopilot_start" ADD COLUMN "hour" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "autopilot_start" ADD COLUMN "waits" text;--> statement-breakpoint
+ALTER TABLE "autopilot_start" ADD COLUMN "held" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "autopilot_start" ADD COLUMN "refused" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
 ALTER TABLE "autopilot_start" ADD COLUMN "yes" jsonb;--> statement-breakpoint
 ALTER TABLE "autopilot_start" ADD COLUMN "yes_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "autopilot_start" ADD COLUMN "told" jsonb;--> statement-breakpoint

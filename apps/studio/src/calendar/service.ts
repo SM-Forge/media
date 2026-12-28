@@ -13,7 +13,7 @@ import type {
 } from "@media/schema";
 import { leaveHours } from "../autopilot/owner-hours.js";
 import { brokenBecause } from "../autopilot/checks.js";
-import { forgetYes, yesToThese } from "../autopilot/one-yes.js";
+import { carry, forgetYes, yesToThese } from "../autopilot/one-yes.js";
 import {
   asPost,
   begunBy,
@@ -42,7 +42,15 @@ import {
 } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { asset, channel, event, post, settings, video } from "../db/schema.js";
+import {
+  account,
+  asset,
+  channel,
+  event,
+  post,
+  settings,
+  video,
+} from "../db/schema.js";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { Going } from "../domain/posting.js";
@@ -53,6 +61,7 @@ import {
   isExposed,
   isUnsure,
   leftOf,
+  PLANNED_STATES,
   postingOf,
   putAt,
   settingsIn,
@@ -83,6 +92,12 @@ const postColumns = {
   doing: post.doing,
   remoteAt: post.remoteAt,
   story: post.story,
+  /** Of its account, where it ends before this hour. */
+  accessEndsAt: sql<Date | null>`(select ${account.endsAt} from ${account}
+    where ${account.channelId} = ${video.channelId} and ${account.platform} = ${post.platform}
+      and ${account.state} = 'connected' and ${account.endsAt} < ${post.plannedAt})`.mapWith(
+    account.endsAt,
+  ),
 };
 
 /** The longest time whose free hours are looked for: a page shows three weeks at most. */
@@ -443,12 +458,14 @@ export class CalendarService {
         "The Studio is talking to the platform right now. Try again in a minute.",
       );
     await this.mayGo(tx, v);
+    // As it was at its hour. A yes, or a message, that does not fit any more is
+    // not made to fit here: such a post asks again (ADR-M27).
     const begun = await begunBy(tx, v.videoId);
-    if (begun && action === "now" && !shown) {
-      const all = await standingsOf(tx, v.videoId, its, Date.now());
-      if (its.some((p) => !mayGoOut(all!.get(p.platform)!)))
-        throw new ConflictError(WHOLE);
-    }
+    const stood = await standingsOf(tx, v.videoId, its, Date.now());
+    const mayGo = (p: Row) => !stood || mayGoOut(stood.get(p.platform)!);
+    const isYes = begun !== undefined && action === "now" && shown;
+    if (action === "now" && !isYes && !its.every(mayGo))
+      throw new ConflictError(WHOLE);
     // One instant for all of them, which no other video has.
     const at = new Date();
     await this.set(
@@ -457,7 +474,7 @@ export class CalendarService {
       its,
       {
         plannedAt: at,
-        approvedAt: at,
+        approvedAt: null,
         channelId: v.channelId,
         problem: null,
         retryAt: null,
@@ -470,13 +487,33 @@ export class CalendarService {
         }),
         state: sql`case when ${post.remote} = 'scheduled' then 'handed' else 'planned' end`,
       },
-      action === "not_there" ? "not_there" : "approved",
+      action === "not_there" ? "not_there" : undefined,
     );
-    if (begun)
+    const go = isYes ? its : its.filter(mayGo);
+    if (go.length > 0)
+      await this.set(
+        tx,
+        v,
+        go,
+        { approvedAt: at },
+        action === "not_there" ? undefined : "approved",
+      );
+    if (isYes)
       await yesToThese(
         tx,
         begun,
-        its.map(({ platform }) => ({ platform, plannedAt: at })),
+        its.map((p) => p.platform),
+        at,
+      );
+    else if (begun)
+      await carry(
+        tx,
+        begun,
+        its.map(({ platform }) => ({
+          platform,
+          is: stood!.get(platform)!.is,
+        })),
+        at,
       );
   }
 
@@ -852,15 +889,23 @@ const withImage = <T extends { videoId: string }>(
 
 function toPost(
   row: {
-    [K in Exclude<keyof typeof postColumns, "channelId" | "title">]: Row[K];
-  } & Pick<CalendarPost, "channelId" | "title">,
+    [
+      K in Exclude<
+        keyof typeof postColumns,
+        "channelId" | "title" | "accessEndsAt"
+      >
+    ]: Row[K];
+  } & Pick<CalendarPost, "channelId" | "title"> & {
+      accessEndsAt: Date | null;
+    },
   thumbnails: ReadonlyMap<string, string>,
   going: ReadonlyMap<string, Going>,
   standings: ReadonlyMap<string, ReadonlyMap<Platform, PostStanding>>,
 ): CalendarPost {
   const standing = standings.get(row.videoId)?.get(row.platform);
   const { approvedAt } = under(row, { before: "" }, standing).row;
-  const { stuckAt, remote, doing, remoteAt, story, ...shown } = row;
+  const { stuckAt, remote, doing, remoteAt, story, accessEndsAt, ...shown } =
+    row;
   const left = row.postedAt
     ? null
     : leftOf({ remote, doing, problem: row.problem, remoteAt, story });
@@ -879,6 +924,11 @@ function toPost(
         going.get(row.videoId)?.stopped.find((s) => s.platform === row.platform)
           ?.what) ||
       null,
+    ...(accessEndsAt &&
+      !row.postedAt &&
+      PLANNED_STATES.includes(row.state) && {
+        accessEndsAt: accessEndsAt.toISOString(),
+      }),
   };
 }
 

@@ -1,5 +1,5 @@
 {
-  "id": "70fe7c38-dbe5-4128-a3b2-3378ec0837ae",
+  "id": "eba02f2a-e3b1-445a-bfd2-531e763ec1f0",
   "prevId": "cbe9bacb-1fd4-4abd-a5aa-dcb983b978d2",
   "version": "7",
   "dialect": "postgresql",
@@ -3891,6 +3891,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "held": {
+          "name": "held",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "refused": {
+          "name": "refused",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "yes": {
           "name": "yes",

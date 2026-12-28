@@ -1,15 +1,18 @@
 import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Exec } from "@media/agents";
+import { cueTime, sceneByRef } from "@media/scenes";
 import {
+  cuesOf,
   spokenSpans,
   type BrokenFilm,
   type CaptionWord,
   type FilmBreak,
+  type SceneUse,
 } from "@media/schema";
 import { runTool, toolEnv } from "../audio/tools.js";
 import { JobFailure } from "../handlers.js";
-import { SMALL } from "./picture.js";
+import { isFlat, SMALL } from "./picture.js";
 
 // V14-7 (FR-RD-4, ADR-M26): is the finished file broken? Measured on the very
 // file that is posted, without an AI. A film that is broken is never posted, so
@@ -31,9 +34,15 @@ const FRAMES_OFF = 3;
 const SOUND_OVER_MS = 1_000;
 /** The last word may end in a breath. */
 const LAST_WORD_MS = 100;
-/** Nothing but 1 pixel in 200 is brighter than this: black. Measured: 8 frames in a row at most. */
+/**
+ * One flat colour, and darker than this: black. Dark is not enough: a scene of
+ * the night look that waits for its words is as dark, but its ground, its light
+ * and its grain are there: 2 levels apart at least in a night sky, 3 on a black
+ * photo. Only a label as small as the source of a photo may be left on it.
+ */
 const BLACK_LEVEL = 32;
-const BLACK_PART = 0.995;
+const LABEL_PART = 0.02;
+const LABEL_BRIGHT = 0.005;
 const BLACK_FRAMES = FPS;
 /** A block with less than this between its darkest and brightest pixel is flat. */
 const FLAT = 14;
@@ -50,14 +59,54 @@ const frameAt = (ms: number) => Math.round((ms * FPS) / 1000);
 
 export interface Expected {
   frames: number;
-  scenes: readonly { startMs: number; endMs: number }[];
+  scenes: readonly {
+    startMs: number;
+    endMs: number;
+    /** When the first thing is to be seen in it, for a scene that waits for a word. Absent: from its start. */
+    fromMs?: number | undefined;
+  }[];
   words: readonly CaptionWord[];
 }
 
-/** One frame: whether it is black, and how many blocks of its picture have something in them. */
-export function lookAt(grey: Uint8Array): { black: boolean; blocks: number } {
+/** What the storyboard draws in a scene, and from when on (V12-36: a bare one opens on a word). */
+export function expectedOf(
+  { scene, startMs, endMs, props }: Omit<SceneUse, "id">,
+  words: readonly CaptionWord[],
+): Expected["scenes"][number] {
+  if (!sceneByRef(scene)?.bare) return { startMs, endMs };
+  const at = cuesOf(props).flatMap(
+    (cue) => cueTime(words, cue, startMs, endMs) ?? [],
+  );
+  if (at.length === 0) return { startMs, endMs };
+  return { startMs, endMs, fromMs: startMs + Math.min(...at) * 1000 };
+}
+
+/** What is on one frame. */
+export interface Seen {
+  /** Nothing is drawn: the picture above the captions is one colour. */
+  flat: boolean;
+  /** That colour is black, but for a small label. */
+  black: boolean;
+  /** How many blocks of the picture have something in them. */
+  blocks: number;
+}
+
+function isBlack(grey: Uint8Array): boolean {
+  // The captions are no picture: they may be on it.
+  const picture = grey.subarray(0, PICTURE_LINES * SMALL.width);
   let bright = 0;
-  for (let p = 0; p < PIXELS; p += 1) if (grey[p]! >= BLACK_LEVEL) bright += 1;
+  for (const v of picture) if (v >= BLACK_LEVEL) bright += 1;
+  if (isFlat(grey)) return picture[0]! < BLACK_LEVEL;
+  if (bright > PIXELS * LABEL_BRIGHT) return false;
+  const levels = picture.toSorted();
+  const at = (part: number) => levels[Math.floor(levels.length * part)]!;
+  // The label has a shade too, so both ends are left out.
+  return at(1 - LABEL_PART) - at(LABEL_PART) <= 1;
+}
+
+/** One frame, small and grey. */
+export function lookAt(grey: Uint8Array): Seen {
+  const flat = isFlat(grey);
   let blocks = 0;
   for (let top = 0; top + CELL <= PICTURE_LINES; top += CELL)
     for (let left = 0; left + CELL <= SMALL.width; left += CELL) {
@@ -70,7 +119,7 @@ export function lookAt(grey: Uint8Array): { black: boolean; blocks: number } {
         }
       if (high - low > FLAT) blocks += 1;
     }
-  return { black: bright <= PIXELS * (1 - BLACK_PART), blocks };
+  return { flat, black: isBlack(grey), blocks };
 }
 
 /** Where the first run of at least `long` begins. */
@@ -89,7 +138,7 @@ function firstRun(
 
 /** What the measured pictures and sound say; each fault once, where it begins. */
 export function breaksOf(
-  frames: readonly { black: boolean; blocks: number }[],
+  frames: readonly Seen[],
   sound: Int16Array,
   expected: Expected,
 ): FilmBreak[] {
@@ -108,14 +157,27 @@ export function breaksOf(
 
   const black = firstRun(frames.length, BLACK_FRAMES, (i) => frames[i]!.black);
   if (black !== undefined) say("black", msAt(black));
+  /** The stretch that was said to be black. */
+  const said = (i: number): boolean => {
+    if (black === undefined || i < black) return false;
+    for (let k = black; k <= i; k += 1) if (!frames[k]!.black) return false;
+    return true;
+  };
 
-  for (const { startMs, endMs } of expected.scenes) {
+  for (const { startMs, endMs, fromMs = startMs } of expected.scenes) {
     const its = frames.slice(frameAt(startMs), frameAt(endMs));
     if (its.length < SCENE_FRAMES) continue;
-    const empty = its.filter((f) => f.blocks <= SCENE_BLOCKS).length;
-    // A black scene has been said to be black.
-    const dark = its.filter((f) => f.black).length;
-    if (empty >= its.length * 0.9 && dark < its.length / 2) {
+    const most = (list: readonly Seen[], is: (f: Seen) => boolean) =>
+      list.filter(is).length >= list.length * 0.9;
+    // Before its first word a scene may show no more than its ground.
+    const drawn = its.slice(frameAt(fromMs) - frameAt(startMs));
+    const missing =
+      most(its, (f) => f.flat || f.black) ||
+      (drawn.length >= SCENE_FRAMES &&
+        most(drawn, (f) => f.blocks <= SCENE_BLOCKS));
+    // What has been said to be black is not said twice; a black scene too short for that is missing.
+    const known = its.filter((_, i) => said(frameAt(startMs) + i)).length;
+    if (missing && known < its.length / 2) {
       say("missing_scene", startMs);
       break;
     }

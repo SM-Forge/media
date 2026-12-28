@@ -33,6 +33,8 @@ const action = {
 };
 const date = (value: string) =>
   new Date(value).toLocaleDateString("en-GB", { dateStyle: "medium" });
+const moment = (value: string) =>
+  `${date(value)} at ${timeOf(new Date(value))}`;
 function details(p: PostingPlatform, a?: Row) {
   if (!a)
     return {
@@ -42,6 +44,9 @@ function details(p: PostingPlatform, a?: Row) {
     }[p];
   switch (a.state) {
     case "ending":
+      // Only the owner can renew it: Google ends it whatever the Studio does.
+      if (p === "youtube_shorts")
+        return `Access ends on ${moment(a.endsAt!)}. Sign in again before then: after it, posts wait.`;
       return `Access ends on ${date(a.endsAt!)}. The Studio will try to renew it automatically.`;
     case "sign_in":
       return "Posts wait until you sign in again.";
@@ -49,10 +54,14 @@ function details(p: PostingPlatform, a?: Row) {
       return p === "youtube_shorts"
         ? `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`
         : `${PLATFORM_LABELS[p]} does not let the Studio post here. Check two things, then try again: you need a role of your own on the Facebook Page (one that comes from a Business portfolio is not enough), and the account must not wait for you to confirm something.`;
-    case "connected":
-      return a.planned
+    case "connected": {
+      const planned = a.planned
         ? `${a.planned} planned here.`
         : "Nothing planned here now.";
+      return p === "youtube_shorts" && a.endsAt
+        ? `${planned} Access ends on ${moment(a.endsAt)}.`
+        : planned;
+    }
   }
 }
 

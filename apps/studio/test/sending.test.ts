@@ -327,6 +327,18 @@ test("a Stop that YouTube does not take is said, with the way there", async () =
   expect(await world.events()).toContain("post_published");
 });
 
+test("one answer to a Stop that gets lost is no news: it is tried again", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").next("takeBack", "no_answer");
+  part("youtube_shorts").next("takeBack", "not_yet");
+  expect((await studio.posting.stop(true)).stuck).toHaveLength(1);
+  await until(-17);
+  expect(await said("youtube_shorts")).toContain("taken_back");
+  expect(await said("youtube_shorts")).not.toContain("stuck");
+  expect(world.told).toEqual([]);
+});
+
 test("the owner took it back there themselves", async () => {
   await begin(["youtube_shorts"]);
   await until(-20);

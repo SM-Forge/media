@@ -32,14 +32,18 @@ export const filmDecisions = {
       repaired: z.boolean(),
       /** The owner said yes to it with its fault. */
       accepted: z.literal(true).optional(),
+      /** Its film was made before the checks, and the owner said yes. */
+      unchecked: z.literal(true).optional(),
     }),
-    ({ title, repaired, accepted }) => ({
+    ({ title, repaired, accepted, unchecked }) => ({
       text: `Finished “${title}”`,
-      why: accepted
-        ? "The check found a fault, and you approved it as it is."
-        : repaired
-          ? "The check found a fault. It was repaired once, and now the check finds nothing."
-          : "The check found nothing.",
+      why: unchecked
+        ? "Its film was not checked, and you approved it."
+        : accepted
+          ? "The check found a fault, and you approved it as it is."
+          : repaired
+            ? "The check found a fault. It was repaired once, and now the check finds nothing."
+            : "The check found nothing.",
     }),
   ),
   video_repaired: kind(
@@ -77,6 +81,14 @@ export const filmDecisions = {
           ? "Its sources contradict each other on the main point."
           : "It is not clear whether its sources agree on the main point."
       } Nothing is written before you decide.`,
+    }),
+  ),
+  film_unchecked: kind(
+    "guard",
+    z.strictObject({ title: Title }),
+    ({ title }) => ({
+      text: `Did not decide alone about “${title}”`,
+      why: "Its film was made by a worker that could not check it yet, so nobody knows whether it is broken. It waits for your answer.",
     }),
   ),
   film_blocked: kind(

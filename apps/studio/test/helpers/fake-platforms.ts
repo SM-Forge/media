@@ -205,6 +205,11 @@ export class FakePlatforms {
   hidden = 0;
   /** How long the lists do not have a video that has just arrived. */
   listedAfterMs = 0;
+  /** How many looks at a video still show the hour that a change has just removed. */
+  oldHourLooks = 0;
+  private readonly oldHours = new Map<string, { hour: string; left: number }>();
+  /** What Google says of the lasting access: at a sign-in, and at a renewal. */
+  accessEnds: { signIn?: unknown; renewal?: unknown } = {};
   /** Bytes only with an `Authorization`, as in the examples of "Resumable Uploads". */
   bytesNeedAccess = false;
 
@@ -772,6 +777,12 @@ export class FakePlatforms {
       });
       given = { refresh_token: refresh, refresh_token_expires_in: 0 };
     }
+    const ends =
+      this.accessEnds[
+        p.get("grant_type") === "authorization_code" ? "signIn" : "renewal"
+      ];
+    if (ends !== undefined)
+      given = { ...given, refresh_token_expires_in: ends };
     const its = this.refreshTokens.get(refresh);
     if (!its) throw no("invalid_grant");
     const token = `access-${(this.n += 1)}`;
@@ -877,6 +888,16 @@ export class FakePlatforms {
     return { body: this.resource(v, ["snippet", "status"]) };
   }
 
+  /** The real one was seen to do this, in #374. */
+  private behind(v: Tube, its: ReturnType<FakePlatforms["resource"]>) {
+    const old = this.oldHours.get(v.id);
+    const { status } = its as { status?: Status };
+    if (!old || old.left <= 0 || status?.privacyStatus !== "private")
+      return its;
+    old.left -= 1;
+    return { ...its, status: { ...status, publishAt: old.hour } };
+  }
+
   private resource(v: Tube, parts: string[]) {
     this.isPublic(v);
     const slow = this.now - v.arrivedAt < this.slowMs;
@@ -947,7 +968,7 @@ export class FakePlatforms {
       return {
         body: {
           kind: "youtube#videoListResponse",
-          items: seen ? [this.resource(v, parts)] : [],
+          items: seen ? [this.behind(v, this.resource(v, parts))] : [],
         },
       };
     }
@@ -973,6 +994,10 @@ export class FakePlatforms {
       const privacy = status.privacyStatus ?? v.status.privacyStatus;
       if (publishAt && (privacy !== "private" || isOut))
         throw google(400, "invalidPublishAt");
+      const { publishAt: old } = v.status;
+      if (old && !publishAt)
+        this.oldHours.set(v.id, { hour: old, left: this.oldHourLooks });
+      if (publishAt) this.oldHours.delete(v.id);
       v.status = {
         embeddable: false,
         publicStatsViewable: false,

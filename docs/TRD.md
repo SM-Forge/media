@@ -691,7 +691,9 @@ Every scene exports:
   documents of 2026-12-28; what those leave open is a list in the ADR. The tests
   answer from a local server: no test calls a platform. `posting/sign-ins.ts` keeps a sign-in
   in memory for 15 minutes; `GET /api/accounts/back` is where the companies send the owner,
-  and is never logged. For the owner: [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md).
+  and is never logged. The end of a Google sign-in (`refresh_token_expires_in`) is kept in
+  `account.ends_at`, from the sign-in or from a renewal that names it, and `ACCESS_WARN_MS` before it
+  the owner is told; without a name nothing is guessed. For the owner: [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md).
 - **Yes and Stop in Telegram (V13-6, FR-NT-3, [ADR-M21](adr/0021-answers-from-telegram.md)).**
   `notify/post-messages.ts` compares the posts with `post_message` every minute and after
   news: a message is open as long as what it says holds. `notify/answers.ts` asks Telegram
@@ -721,6 +723,10 @@ Every scene exports:
   than 10 seconds gone since the decision is not made. A `doing` that is left over means:
   look first. Locks: video, `channel_posting`, post, then `settings`, shared, so
   that a Stop comes before a decision or is seen by it.
+- **A take-back that is not seen yet.** After its hour is removed YouTube can still show it.
+  `takeBack` then answers `not_yet`: the Studio looks again every 5 seconds, for 2 minutes at most
+  and only while the old hour is more than 3 minutes away; then it is `stuck`, and the owner is
+  told. `remote` stays `scheduled` until then, so no page says that it is back.
 - **What a platform has.** YouTube gets a film without an hour, so one whose answer got
   lost stays private for good; the hour is given in a second call, after everything is
   checked again. A post that got no clear answer is asked about, and looked for every
@@ -772,7 +778,8 @@ Every scene exports:
   (`autopilot/one-yes.ts`) gives a finished video of the Autopilot its hour. `standingsOf`
   (`autopilot/standing.ts`) says whether its posts may go out; `Sending.claim`, the calendar
   and the messages ask it each time. The answers are `OneYes`, under the locks of the calendar.
-  `markTold` counts a message only after Telegram took it.
+  `markTold` counts a message only after Telegram took it; `markAsked` makes a question bind.
+  `test/autopilot-yes-acts.test.ts` plays stories in any order against the one rule.
 - **Statistics (V13-8, FR-ST-2, [ADR-M22](adr/0022-numbers-of-posts.md)).** `domain/statistics.ts`
   compares each post with the others of the same platform and account, at the greatest age
   (2, 3, 7, 14 or 28 days) that at least 10 of them share; the views at that age lie between
@@ -1059,11 +1066,12 @@ Whether the film is broken (V14-7, ADR-M26): before that, `checks/broken.ts` rea
 the whole MP4 once with FFmpeg, in 1 to 2 s, every damaged packet an error, as
 108×192 grey frames and 8 kHz sound. Broken is: an error (`unreadable`); fewer
 frames than the storyboard, or no sound at the last word (`cut_off`); more frames,
-or sound over 1 s longer (`length`); 1 s of black; a scene whose frames have
-next to nothing in them (`missing_scene`); 1.5 s under −50 dBFS while the voice
+or sound over 1 s longer (`length`); 1 s of black, one flat dark colour with a
+small label at most (a dark scene that waits for its words has light and grain); a scene whose frames have
+next to nothing in them, from its first word on if it waits for one (`missing_scene`); 1.5 s under −50 dBFS while the voice
 speaks (`silent`). The result is `FinalOutput.broken`, empty for a whole film.
 The 42 finals of 2026-12-28 stay far from each limit: every one had its exact
-frames, 8 dark frames in a row at most, and 0.4 s of quiet inside speech. A film
+frames, no black, and 0.4 s of quiet inside speech. A film
 that could not be measured fails the job, which is tried again.
 
 The text check (V12-47) cannot read the pixels, so the film reports its texts

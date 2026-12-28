@@ -16,6 +16,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -38,6 +39,7 @@ import {
 } from "../db/schema.js";
 import { hoursBetween } from "../domain/posting.js";
 import { transition } from "../domain/index.js";
+import type { Standing } from "../domain/one-yes.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import type { StepRow, Tx } from "../pipeline/steps.js";
 import {
@@ -64,6 +66,7 @@ import { brokenBecause } from "./checks.js";
 import { logDecision } from "./log.js";
 import { lockAutopilot } from "./settings.js";
 import {
+  askedOf,
   begunBy,
   rulesOf,
   standOn,
@@ -116,7 +119,18 @@ export async function leftEmpty(
         lt(post.plannedAt, new Date(Date.now() + PLAN_DAYS * DAY)),
       ),
     );
-  return new Set(rows.map((r) => r.at.getTime()));
+  // The row outlives a deleted video, and so does the owner's No to its hour.
+  const refused = await db
+    .select({ at: autopilotStart.hour })
+    .from(autopilotStart)
+    .where(
+      and(
+        eq(autopilotStart.channelId, channelId),
+        isNotNull(autopilotStart.noAt),
+        gte(autopilotStart.hour, new Date(Date.now())),
+      ),
+    );
+  return new Set([...rows, ...refused].map((r) => r.at!.getTime()));
 }
 
 const save = (
@@ -129,12 +143,15 @@ const save = (
     .set(change)
     .where(eq(autopilotStart.videoId, videoId));
 
+interface About {
+  videoId: string;
+  channelId: string;
+  title: string;
+  hour: Date | null;
+}
+
 /** It waits for a yes from now on, whatever is set later. Logged only where that is news. */
-export async function nowWaits(
-  tx: Tx,
-  its: { videoId: string; channelId: string; title: string; hour: Date | null },
-  why: YesReason,
-): Promise<void> {
+async function nowWaits(tx: Tx, its: About, why: YesReason): Promise<void> {
   await lockAutopilot(tx, its.channelId);
   const [row] = await tx
     .update(autopilotStart)
@@ -142,11 +159,19 @@ export async function nowWaits(
     .where(
       and(
         eq(autopilotStart.videoId, its.videoId),
-        isNull(autopilotStart.waits),
+        // Made again after a change: that it has no hour any more says more.
+        or(
+          isNull(autopilotStart.waits),
+          why === "missed" || why === "no_hour" ? sql`true` : undefined,
+        ),
       ),
     )
     .returning({ id: autopilotStart.id });
-  if (!row || why === "mode") return;
+  if (row) await logWaits(tx, its, why);
+}
+
+async function logWaits(tx: Tx, its: About, why: YesReason): Promise<void> {
+  if (why === "mode" || why === "changed") return;
   const about = {
     channelId: its.channelId,
     videoId: its.videoId,
@@ -179,14 +204,6 @@ export async function planByItself(
 ): Promise<(() => Promise<void>) | undefined> {
   const its = await begunBy(tx, v.id);
   if (!its) return undefined;
-  await save(tx, v.id, {
-    waits: null,
-    yes: null,
-    yesAt: null,
-    told: null,
-    toldAt: null,
-    noAt: null,
-  });
   const [c] = await tx
     .select({ archivedAt: channel.archivedAt, sample: channel.sample })
     .from(channel)
@@ -267,7 +284,10 @@ interface Look {
   v: { status: string; channelId: string; title: string };
   rules: RulesOf;
   open: PostRow[];
+  pieces: Pieces;
   offer: Offer;
+  /** Why nothing of it can get a yes now. `offer.cannot` says more: also what it waits for itself. */
+  blocked: string | null;
 }
 
 const isActive = (p: PostRow) =>
@@ -348,49 +368,53 @@ export class OneYes {
     });
   }
 
-  /** From the message in Telegram: it named these platforms, each with its hash, and this hour. */
+  /** From the message in Telegram: it named these platforms, each with its hash, and this hour. A yes to them, and to no other. */
   async yesTo(
     videoId: string,
     message: { at: Date; seen: Partial<Record<Platform, string>> },
   ): Promise<Offer> {
+    const { at, seen } = message;
     return this.say(
       videoId,
-      message.at.toISOString(),
-      async ({ offer, open }, tx) => {
-        const asked = Object.keys(message.seen).sort((a, b) =>
-          a.localeCompare(b),
-        );
-        const now = open
-          .filter(isActive)
-          .map((p) => p.platform)
-          .sort((a, b) => a.localeCompare(b));
-        if (asked.join() !== now.join()) throw new ConflictError(CHANGED);
-        for (const p of open)
+      at.toISOString(),
+      ({ its, rules, open }, pieces) => {
+        const now = Date.now();
+        for (const [platform, asked] of Object.entries(seen)) {
+          const p = open.find((x) => x.platform === platform);
+          if (!p || !isActive(p) || p.plannedAt.getTime() !== at.getTime())
+            throw new ConflictError(CHANGED);
+          const is = seenIn(pieces, p.platform, p.plannedAt);
           if (
-            p.platform in message.seen &&
-            (p.plannedAt.getTime() !== message.at.getTime() ||
-              message.seen[p.platform] !==
-                (await seenOf(tx, videoId, p.platform, p.plannedAt)))
+            askedOf(its, p.platform, is) !== asked ||
+            standOn(its, rules, p.platform, is, p.plannedAt, now).is !==
+              "waits" ||
+            now > lateAfter(at.getTime(), rules.posting.lateHours)
           )
             throw new ConflictError(CHANGED);
-        if (offer.state !== "waits") throw new ConflictError(CHANGED);
+        }
       },
+      Object.keys(seen) as Platform[],
     );
   }
 
   private async say(
     videoId: string,
     asked: string,
-    check: (l: Look, tx: Tx) => void | Promise<void>,
+    check: (l: Look, pieces: Pieces) => void,
+    /** To these only; else to all that is shown. */
+    only?: readonly Platform[],
   ): Promise<Offer> {
     await this.db.transaction(async (tx) => {
       const l = await this.locked(tx, videoId);
       const { offer, v } = l;
-      await check(l, tx);
-      if (offer.cannot) throw new ConflictError(offer.cannot);
+      check(l, l.pieces);
+      // What another platform waits for is no reason against this one.
+      const cannot = only ? l.blocked : offer.cannot;
+      if (cannot) throw new ConflictError(cannot);
       if (offer.state === "approved" && sameHour(asked, offer.hour)) return;
       const past = !offer.hour || Date.parse(offer.hour) <= Date.now();
       const at = ((): Date | undefined => {
+        if (only) return undefined;
         // Its own hour, and one that passed not too long ago: then it goes out at once.
         if (sameHour(asked, offer.hour) && offer.state !== "late")
           return undefined;
@@ -403,7 +427,8 @@ export class OneYes {
             : CHANGED,
         );
       })();
-      await this.put(tx, l, at);
+      // What the owner posts by hand is planned with the first hour of the others.
+      if (!only || sameHour(asked, offer.hour)) await this.put(tx, l, at, only);
       const rows = await tx
         .select()
         .from(post)
@@ -415,10 +440,17 @@ export class OneYes {
             ne(post.state, "stopped"),
           ),
         );
-      const yes: Begun["yes"] = {};
-      for (const { platform, plannedAt } of rows)
-        yes[platform] = await seenOf(tx, videoId, platform, plannedAt);
-      const hour = at ?? new Date(offer.hour!);
+      const its = rows.filter(
+        (p) =>
+          !only ||
+          only.includes(p.platform) ||
+          // By hand: planned just now, or at the same hour.
+          (p.state === "hand" && sameHour(asked, p.plannedAt.toISOString())),
+      );
+      const yes: NonNullable<Begun["yes"]> = { ...l.its.yes };
+      for (const { platform, plannedAt } of its)
+        yes[platform] = seenIn(l.pieces, platform, plannedAt);
+      const hour = at ?? new Date(only ? asked : offer.hour!);
       await save(tx, videoId, { yes, yesAt: new Date(), noAt: null, hour });
       await tx
         .update(post)
@@ -431,6 +463,10 @@ export class OneYes {
             eq(post.videoId, videoId),
             isNull(post.postedAt),
             notInArray(post.state, ["hand", "stopped"]),
+            inArray(
+              post.platform,
+              its.map((p) => p.platform),
+            ),
           ),
         );
       await this.approveSteps(tx, videoId);
@@ -477,6 +513,8 @@ export class OneYes {
     tx: Tx,
     { offer, open, v }: Look,
     at: Date | undefined,
+    /** Of the Studio's: only these. */
+    only?: readonly Platform[],
   ): Promise<void> {
     const { videoId, channelId } = offer;
     const own = offer.hour ? new Date(offer.hour) : undefined;
@@ -486,6 +524,7 @@ export class OneYes {
     >();
     for (const { platform, by } of offer.platforms) {
       if (by === "none") continue;
+      if (only && by === "studio" && !only.includes(platform)) continue;
       const row = open.find((p) => p.platform === platform);
       const active = row && (isActive(row) || row.state === "hand");
       const to = at ?? (active ? row.plannedAt : own!);
@@ -575,6 +614,9 @@ export class OneYes {
         noAt: new Date(),
         // Only a yes brings it back.
         waits: its.waits ?? "mode",
+        refused: refusedOnceMore(its),
+        // For the hour to stay empty also once the video is deleted.
+        hour: offer.hour ? new Date(offer.hour) : its.hour,
       });
       await lockAutopilot(tx, v.channelId);
       await logDecision(tx, {
@@ -597,7 +639,7 @@ export class OneYes {
    */
   async change(videoId: string): Promise<Offer> {
     await this.db.transaction(async (tx) => {
-      const { v, open, offer } = await this.locked(tx, videoId);
+      const { its, v, open, offer } = await this.locked(tx, videoId);
       if (offer.state === "making") return;
       const rows = await tx
         .select()
@@ -644,7 +686,9 @@ export class OneYes {
       await reopen(tx, final);
       await save(tx, videoId, {
         ended: null,
-        waits: null,
+        // The owner has not seen the film to come: no setting lets it go.
+        waits: "changed",
+        refused: refusedOnceMore(its),
         yes: null,
         yesAt: null,
         told: null,
@@ -786,12 +830,7 @@ export class OneYes {
     const [s] = await tx
       .select({ stopped: settings.postingStopped, at: settings.stoppedAt })
       .from(settings);
-    const cannot = ((): string | null => {
-      if (state === "making") return "This video is being made.";
-      if (v.status !== "done") return "You left this video out for good.";
-      if (state === "posted") return "This video is online already.";
-      if (state === "posting" || state === "failed")
-        return "It has its turn already: its posts say what is open.";
+    const blocked = ((): string | null => {
       if (film && film.broken.length > 0) return brokenBecause(film.broken);
       if (!film?.row) return "The film of this video is not stored any more.";
       if (v.archivedAt) return "Its channel is archived: restore it first.";
@@ -803,12 +842,22 @@ export class OneYes {
         return "No platform can take this video yet.";
       return null;
     })();
+    const cannot = ((): string | null => {
+      if (state === "making") return "This video is being made.";
+      if (v.status !== "done") return "You left this video out for good.";
+      if (state === "posted") return "This video is online already.";
+      if (state === "posting" || state === "failed")
+        return "It has its turn already: its posts say what is open.";
+      return blocked;
+    })();
     const next = await nextHour(tx, v.channelId, rules.posting);
     return {
       its,
       v,
       rules,
       open,
+      pieces,
+      blocked: v.status === "done" ? blocked : cannot,
       offer: {
         videoId,
         channelId: v.channelId,
@@ -831,6 +880,7 @@ export class OneYes {
           cover?.id ?? pack?.cover,
           hour?.toISOString() ?? null,
           hashes,
+          its.refused,
         ]),
       },
     };
@@ -945,35 +995,77 @@ async function reopen(tx: Tx, final: StepRow): Promise<void> {
     .where(eq(video.id, final.videoId));
 }
 
-/** The owner stopped these in the calendar, or the hour of one is asked for again: what was said about them is over. */
+/** After a No, a stop or a change: every open page and message shows something from before it. */
+const refusedOnceMore = (
+  its: Begun,
+  platforms: readonly Platform[] = ORDER,
+): Begun["refused"] => ({
+  ...its.refused,
+  ...Object.fromEntries(platforms.map((p) => [p, (its.refused[p] ?? 0) + 1])),
+});
+
+/** The owner stopped these in the calendar or took them off it: what was said about them is over, and only a yes lets them go again. */
 export async function forgetYes(
   tx: Tx,
   its: Begun,
   platforms: readonly Platform[],
 ): Promise<void> {
-  const without = (all: Begun["yes"]) =>
-    all &&
-    Object.fromEntries(
-      Object.entries(all).map(([p, seen]) => [
-        p,
-        platforms.some((x) => x === p) ? "" : seen,
-      ]),
+  const without = (all: Begun["yes"]) => {
+    const left = Object.entries(all ?? {}).filter(
+      ([p]) => !platforms.some((x) => x === p),
     );
+    return left.length > 0 ? Object.fromEntries(left) : null;
+  };
+  const yes = without(its.yes);
+  const told = without(its.told);
   await save(tx, its.videoId!, {
-    yes: without(its.yes),
-    told: without(its.told),
+    yes,
+    yesAt: yes && its.yesAt,
+    told,
+    toldAt: told && its.toldAt,
+    held: {
+      ...its.held,
+      ...Object.fromEntries(platforms.map((p) => [p, "changed" as const])),
+    },
+    refused: refusedOnceMore(its, platforms),
   });
 }
 
-/** What the owner orders for a post they were asked about: "Post it now", or once more after a refusal. */
+/**
+ * The same posts at another hour, as the owner said there: what they said yes to,
+ * or were told of, is that still. No new yes: nobody asked them about anything else.
+ */
+export async function carry(
+  tx: Tx,
+  its: Begun,
+  posts: readonly { platform: Platform; is: Standing["is"] }[],
+  to: Date,
+): Promise<void> {
+  const fits = posts.filter(({ is }) => is === "approved" || is === "told");
+  if (fits.length === 0) return;
+  const yes = { ...its.yes };
+  const told = { ...its.told };
+  for (const { platform, is } of fits) {
+    const seen = await seenOf(tx, its.videoId!, platform, to);
+    if (is === "approved") yes[platform] = seen;
+    else told[platform] = seen;
+  }
+  await save(tx, its.videoId!, {
+    ...(its.yes && { yes }),
+    ...(its.told && { told }),
+  });
+}
+
+/** "Post it now", said to a message that showed what goes out. */
 export async function yesToThese(
   tx: Tx,
   its: Begun,
-  posts: readonly { platform: Platform; plannedAt: Date }[],
+  platforms: readonly Platform[],
+  at: Date,
 ): Promise<void> {
   const yes: NonNullable<Begun["yes"]> = { ...its.yes };
-  for (const { platform, plannedAt } of posts)
-    yes[platform] = await seenOf(tx, its.videoId!, platform, plannedAt);
+  for (const platform of platforms)
+    yes[platform] = await seenOf(tx, its.videoId!, platform, at);
   await save(tx, its.videoId!, {
     yes,
     yesAt: its.yesAt ?? new Date(),
@@ -992,8 +1084,16 @@ export async function yesToThese(
   });
 }
 
-/** There is no way to tell the owner, or it did not work in time: from now on it waits for a yes. */
-export async function markNotTold(db: Db, videoId: string): Promise<void> {
+/**
+ * The owner is asked about these now, in the Inbox and in Telegram: from here on
+ * they wait for a yes, whatever is set later. So do those the owner could not be
+ * told of in time.
+ */
+export async function markAsked(
+  db: Db,
+  videoId: string,
+  asked: Partial<Record<Platform, YesReason>>,
+): Promise<void> {
   await db.transaction(async (tx) => {
     const [v] = await tx
       .select({ channelId: video.channelId, title: video.title })
@@ -1001,7 +1101,13 @@ export async function markNotTold(db: Db, videoId: string): Promise<void> {
       .where(eq(video.id, videoId))
       .for("update");
     const its = v && (await begunBy(tx, videoId));
-    if (its) await nowWaits(tx, { videoId, ...v, hour: its.hour }, "not_told");
+    if (!v || !its || its.waits) return;
+    const known = new Set(Object.values(its.held));
+    await save(tx, videoId, { held: { ...asked, ...its.held } });
+    await lockAutopilot(tx, v.channelId);
+    for (const why of new Set(Object.values(asked)))
+      if (!known.has(why))
+        await logWaits(tx, { videoId, ...v, hour: its.hour }, why);
   });
 }
 
@@ -1027,16 +1133,19 @@ export async function markTold(
     const rules = await rulesOf(tx, v.channelId, videoId);
     const rows = await tx.select().from(post).where(eq(post.videoId, videoId));
     const now = Date.now();
-    for (const [platform, seen] of Object.entries(about.seen)) {
+    const pieces = await allPieces(tx, videoId);
+    const told: NonNullable<Begun["told"]> = { ...its.told };
+    for (const [platform, asked] of Object.entries(about.seen)) {
       const row = rows.find((p) => p.platform === platform);
+      if (!row || row.plannedAt.getTime() !== about.at.getTime()) return false;
+      const seen = seenIn(pieces, row.platform, row.plannedAt);
       if (
-        !row ||
-        row.plannedAt.getTime() !== about.at.getTime() ||
-        (await seenOf(tx, videoId, row.platform, row.plannedAt)) !== seen ||
+        askedOf(its, row.platform, seen) !== asked ||
         standOn(its, rules, row.platform, seen, row.plannedAt, now).is !==
           "will_tell"
       )
         return false;
+      told[row.platform] = seen;
     }
     const { hand } = (await goingOf(tx, [videoId])).get(videoId)!;
     const byHand = hand.filter((p) => !rows.some((r) => r.platform === p));
@@ -1047,8 +1156,7 @@ export async function markTold(
       studio: [],
       hand: byHand,
     });
-    const told = { ...about.seen };
-    for (const p of byHand) told[p] = await seenOf(tx, videoId, p, about.at);
+    for (const p of byHand) told[p] = seenIn(pieces, p, about.at);
     await save(tx, videoId, { told, toldAt: new Date() });
     await lockAutopilot(tx, v.channelId);
     await logDecision(tx, {

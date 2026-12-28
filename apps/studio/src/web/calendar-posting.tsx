@@ -18,6 +18,7 @@ import {
 import { dayOf, shortDay, timeOf, type Outing } from "./calendar-week.js";
 import { Icon } from "./icons.js";
 import {
+  AccessNote,
   asked,
   PostButtons,
   PostedMyself,
@@ -268,6 +269,9 @@ export function OutgoingPanel({
           link={posting.manage(p)}
           actions={actions}
         />
+      ))}
+      {o.posts.map((p) => (
+        <AccessNote key={p.platform} post={p} />
       ))}
       {left.length > 0 &&
         !open &&

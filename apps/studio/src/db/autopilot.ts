@@ -102,6 +102,16 @@ export const autopilotStart = pgTable(
     hour: timestamp("hour", { withTimezone: true }),
     /** Why it waits for a yes. Once the owner was told so, no setting takes that back. */
     waits: text("waits").$type<YesReason>(),
+    /** The same for single platforms: the owner was asked about them, or stopped them. */
+    held: jsonb("held")
+      .$type<Partial<Record<Platform, YesReason>>>()
+      .notNull()
+      .default({}),
+    /** How often the owner said no, stopped it or changed it: an answer to what they saw before that is none. */
+    refused: jsonb("refused")
+      .$type<Partial<Record<Platform, number>>>()
+      .notNull()
+      .default({}),
     /** What the owner said yes to, and what the message with the Stop was about: by platform, as a hash of `seenOf`. */
     yes: jsonb("yes").$type<Partial<Record<Platform, string>>>(),
     yesAt: timestamp("yes_at", { withTimezone: true }),

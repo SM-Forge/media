@@ -88,7 +88,7 @@ export class Repairs {
         (may) => pipeline.repairFault(may, videoId),
       );
       if (did.started) return true;
-      if (did.why !== "off" && did.why !== "no_channel") return false;
+      if (!["off", "no_channel", "asks_first"].includes(did.why)) return false;
     } catch (error) {
       // It cannot be made again as things are, however often it is tried.
       if (!(error instanceof ConflictError || error instanceof RejectedError))

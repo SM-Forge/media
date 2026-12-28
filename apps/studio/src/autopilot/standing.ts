@@ -17,7 +17,7 @@ import type { Db } from "../db/client.js";
 import { autopilotStart, video } from "../db/schema.js";
 import { isQuiet, standingOf, type Standing } from "../domain/one-yes.js";
 import type { Tx } from "../pipeline/steps.js";
-import { allPieces, seenIn } from "../posting/outgoing.js";
+import { allPieces, hashOf, seenIn } from "../posting/outgoing.js";
 import { postingOf, settingsIn } from "../posting/planning.js";
 import { autopilots, stateIn } from "./settings.js";
 
@@ -71,6 +71,10 @@ export type RulesOf = Awaited<ReturnType<typeof rulesOf>>;
 
 export type PostStanding = Standing & {
   seen: string;
+  /** `seen`, and what the owner refused before: a message asks for exactly this. */
+  asked: string;
+  /** It waits, and the owner was asked: no setting takes that back. */
+  held: boolean;
   /** Night on the channel's clock: nothing about it is sent now but an alarm. */
   quiet: boolean;
 };
@@ -97,6 +101,8 @@ export async function standingsOf(
     const seen = seenIn(pieces, p.platform, p.plannedAt);
     all.set(p.platform, {
       seen,
+      asked: askedOf(its, p.platform, seen),
+      held: (its.waits ?? its.held[p.platform]) !== undefined,
       quiet,
       ...standOn(its, rules, p.platform, seen, p.plannedAt, now),
     });
@@ -124,6 +130,10 @@ export async function standingsIn(
   return found;
 }
 
+/** An answer to what was asked before the owner's last No, stop or change does not fit it. */
+export const askedOf = (its: Begun, platform: Platform, seen: string): string =>
+  hashOf([seen, its.refused[platform] ?? 0]);
+
 export function standOn(
   its: Begun,
   { on, settings, posting, first }: RulesOf,
@@ -133,7 +143,7 @@ export function standOn(
   now: number,
 ): Standing {
   const about = (what: Begun["yes"]) =>
-    what && (what[platform] === seen ? "fits" : "other");
+    what?.[platform] ? (what[platform] === seen ? "fits" : "other") : null;
   return standingOf(
     {
       on,
@@ -141,7 +151,7 @@ export function standOn(
       quiet: settings.quiet,
       posting,
       first,
-      waits: its.waits,
+      waits: its.held[platform] ?? its.waits,
       yes: about(its.yes),
       told: about(its.told),
       hour: hour.getTime(),
