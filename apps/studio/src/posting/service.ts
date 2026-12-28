@@ -213,8 +213,10 @@ export class PostingService {
       await tx.update(settings).set({
         postingStopped,
         ...(now!.stoppedAt && { postingStoppedAlone: true }),
-        // An hour that passed meanwhile is asked about, as after the Stop for everything.
-        ...(now!.postingStopped && !postingStopped && { wentOnAt: new Date() }),
+        // An hour that passed meanwhile is asked about, as after the Stop for
+        // everything; one that comes at this very moment did not pass in it.
+        ...(now!.postingStopped &&
+          !postingStopped && { wentOnAt: new Date(Date.now() - 1) }),
       });
     });
     await this.sending?.settle({});
