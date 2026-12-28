@@ -467,6 +467,7 @@ export const itsCrashes = (platform: PostingPlatform, slowMs: number) =>
       expect(played.row).toMatchObject({ doing: null });
       expect([null, "online"]).toContain(played.row!.remote);
     };
+    let wasOut = false;
     const acts: [
       string,
       Meddle,
@@ -510,15 +511,17 @@ export const itsCrashes = (platform: PostingPlatform, slowMs: number) =>
       ],
       [
         "the AI label goes off",
-        (s) =>
-          s.connections.change(world.channelId, {
+        (s, part) => {
+          wasOut = part.online > 0;
+          return s.connections.change(world.channelId, {
             action: "ai_label",
             on: false,
-          }),
-        (played, at) => {
+          });
+        },
+        (played) => {
           outOnce(played);
-          const [out] = played.part.posts;
-          expect(out!.aiLabel).toBe(out!.since <= at);
+          // The new copy can go out in the same instant.
+          expect(played.part.posts[0]!.aiLabel).toBe(wasOut);
         },
       ],
       [
