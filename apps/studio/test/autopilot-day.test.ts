@@ -857,7 +857,7 @@ test("the Stop in Telegram names what could not be taken back, with the way to i
     {
       videoId: randomUUID(),
       title: "Another",
-      platform: "youtube",
+      platform: "youtube_shorts",
       link: null,
     },
   ];
@@ -876,7 +876,7 @@ test("the Stop in Telegram names what could not be taken back, with the way to i
   expect(notes.at(-1)!.text.length).toBeLessThanOrEqual(200);
   const card = shown.get(1)!;
   expect(card.text).toContain("“A film” on TikTok");
-  expect(card.text).toContain(`“Another” on ${PLATFORM_LABELS.youtube}`);
+  expect(card.text).toContain(`“Another” on ${PLATFORM_LABELS.youtube_shorts}`);
   expect(JSON.stringify(card.buttons)).toContain("https://a.invalid/x");
   // The platforms were not asked to the end: it is stopped all the same.
   const cut = {

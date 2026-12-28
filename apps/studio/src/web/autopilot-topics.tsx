@@ -1,4 +1,9 @@
-import type { AutopilotAsk, ChannelSummary, OfferedTopic } from "@media/schema";
+import type {
+  AutopilotAsk,
+  ChannelSummary,
+  OfferedTopic,
+  TopicPick,
+} from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useApi, type StudioApi } from "./api.js";
@@ -15,13 +20,23 @@ import "./autopilot.css";
 // The owner's answers to the Autopilot (PRD FR-AP-8), and the topics it asks
 // about: on its own page and in the Inbox.
 
-/** What the Autopilot's page shows, and the menu counts. */
+/** What the menu and the Inbox say of it, on every page: next to no work for the Studio. */
+export function useCount() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["autopilot", "count"],
+    queryFn: () => api.autopilotCount(),
+    refetchInterval: 30_000,
+  });
+}
+
+/** What the Autopilot's page shows. */
 export function useDay() {
   const api = useApi();
   return useQuery({
     queryKey: ["autopilot", "day"],
     queryFn: () => api.autopilotDay(),
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
 }
 
@@ -82,10 +97,18 @@ export function dayName(iso: string, now: number): string {
 export const makeIt = (
   channelId: string,
   hour: string,
-  { title, topicId }: Pick<OfferedTopic, "title" | "topicId">,
+  {
+    title,
+    topicId,
+    seeFirst,
+  }: Pick<OfferedTopic, "title" | "topicId"> & Pick<TopicPick, "seeFirst">,
   now: number,
 ): Answer => ({
-  run: (api) => api.pickTopic(channelId, { hour, title, topicId }),
+  run: (api) =>
+    api.pickTopic(channelId, {
+      ...{ hour, title, topicId },
+      ...(seeFirst && { seeFirst }),
+    }),
   said: `“${title}” is made for ${dayName(hour, now)}`,
 });
 export const leaveEmpty = (
@@ -272,15 +295,22 @@ export function TopicAsk({
   const now = useNow(30_000);
   const [others, setOthers] = useState(false);
   const { answer, pending } = useAnswer();
-  const { channelId, hour, until, options, sensitive } = its;
+  const { channelId, hour, until, options, sensitive, gone } = its;
   const [first, ...rest] = options;
   const by = `Answer ${dayAndTime(until, now).replace(/ at /, " by ")}; without an answer the hour stays empty.`;
+  const lost = gone && (
+    <p>
+      Your topic “{gone.title}” cannot be made any more.
+      {gone.why && ` ${gone.why}`}
+    </p>
+  );
   if (sensitive && first)
     return (
       <li className="need bare">
         <div className="need-text">
           <ChannelTag channel={channel} />
           <b>Make a video about “{first.title}”?</b>
+          {lost}
           <p>
             {first.points !== null && `${first.points} points. `}
             {first.sensitive || "It is a sensitive topic."} So the Studio does
@@ -293,7 +323,12 @@ export function TopicAsk({
             type="button"
             className="btn sm primary"
             disabled={pending}
-            onClick={() => answer(makeIt(channelId, hour, first, now))}
+            onClick={() =>
+              answer(
+                // What it says above holds, whatever changes until then.
+                makeIt(channelId, hour, { ...first, seeFirst: true }, now),
+              )
+            }
           >
             Yes, make it
           </button>
@@ -341,7 +376,11 @@ export function TopicAsk({
     <li className="need bare">
       <div className="need-text">
         <ChannelTag channel={channel} />
-        <b>Pick the topic for {dayAndTime(hour, now).replace(/^on /, "")}</b>
+        <b>
+          Pick {gone ? "another" : "the"} topic for{" "}
+          {dayAndTime(hour, now).replace(/^on /, "")}
+        </b>
+        {lost}
         <p>
           {options.length > 1
             ? `The ${options.length === 2 ? "two" : "three"} best it found. `
@@ -409,13 +448,10 @@ export function WaitsForTopic({
 
 /** All that needs the owner on the Autopilot's page, on its entry in the menu. */
 export function AutopilotEntry() {
-  const { data } = useDay();
+  const { data } = useCount();
   const { data: yes } = useWaitingForYes();
   const n = data
-    ? (yes?.length ?? 0) +
-      data.asks.length +
-      data.steps.length +
-      data.notes.length
+    ? (yes?.length ?? 0) + data.asks.length + data.steps + data.notes
     : 0;
   return n > 0 ? (
     <span className="count" aria-label={count(n, "thing") + " to look at"}>

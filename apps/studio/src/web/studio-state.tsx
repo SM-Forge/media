@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useApi } from "./api.js";
-import { useDay } from "./autopilot-topics.js";
+import { useCount } from "./autopilot-topics.js";
 import { useWaitingForYes } from "./one-yes.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon } from "./icons.js";
@@ -74,7 +74,7 @@ export function InboxCount() {
     refetchInterval: REFRESH_MS,
   });
   const { data: yes } = useWaitingForYes();
-  const { data: day } = useDay();
+  const { data: day } = useCount();
   const videos =
     data?.filter(
       (v) =>

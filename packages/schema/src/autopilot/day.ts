@@ -119,6 +119,22 @@ export const AutopilotDay = z.strictObject({
 });
 export type AutopilotDay = z.infer<typeof AutopilotDay>;
 
+/** `GET /api/autopilot/count`: what the menu and the Inbox say of it, on every page. */
+export const AutopilotCount = z.strictObject({
+  asks: z.array(AutopilotAsk),
+  steps: z.number().int().min(0),
+  notes: z.number().int().min(0),
+  /** Videos with an hour that is still to come, those planned by hand too. */
+  planned: z.number().int().min(0),
+  stopped: z.strictObject({
+    /** The Stop for everything. */
+    all: z.boolean(),
+    /** Posting: with the Stop for everything, or alone. */
+    posting: z.boolean(),
+  }),
+});
+export type AutopilotCount = z.infer<typeof AutopilotCount>;
+
 /** `PUT /api/autopilot/notes/seen`. */
 export const NoteSeen = z.strictObject({ key: z.string().min(1).max(200) });
 /** `PUT /api/channels/:id/autopilot/hour`: left empty by the owner, or filled again. */

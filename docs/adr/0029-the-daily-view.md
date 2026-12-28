@@ -15,7 +15,21 @@ Each has one row in `post_message`, written before the message is sent. That row
 is why nothing is told twice, also after a restart, and it is what a button
 stands for: its data names the row and the topic, not an hour or a title. Once
 the matter has changed or is over, the button does nothing and says so, as in
-ADR-M21. A note the owner has seen is a muted row.
+ADR-M21. A note the owner has seen is a muted row; only one that is there now can
+be marked. An absence of the Studio is news for a day, and its "OK" is that of the
+posting page. The morning summary is one for each time zone.
+
+What makes a matter the same is in its key: the hour, the video, the sign-in that
+ended (its `connected_at`), the absence. The AIs' limits have one key for all, and
+`at` of the row says until when the used-up window lasts: before that time it is the
+same matter, however often the readings go away in between, and after it a new one.
+An old reading that said "used up" counts until its reset. An account that was good
+again for a day and then is not is news. The page's "seen" follows the same rule
+(`sameMatter`). A question about a topic is the exception: its message said that no
+answer is needed, so when the hour is open again it is asked again.
+
+A yes to a topic that was asked about as sensitive is kept with the choice
+(`seeFirst`), so the video waits for the owner whatever changes afterwards.
 
 In the quiet hours nothing is sent; what still holds at 07:00 is told then. A
 matter that is over by then is never told. If the Studio dies between sending
@@ -34,5 +48,7 @@ was stopped says so, and "Go on" ends that too.
 - Messages about the steps of an Autopilot video come from here, not from the
   general ones of FR-NT-1, so that a video is not told twice.
 - A message can come up to 5 minutes after its reason.
+- The Stop says what is true after it, not what was asked: the web reads the state
+  again when an answer is lost, and Telegram names what a platform could not give back.
 - A pause after failures ends with "Let it go on", which counts from zero. There
   is no single trial video: three more failures pause it again.
