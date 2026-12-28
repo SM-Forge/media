@@ -258,8 +258,8 @@ The owner's side of the same facts:
 | `PUT /api/channels/:id/posting`                    | The hours, the time zone and what comes before a post, together; or `{paused}` alone, which works at once                                                                                                                               |
 | `GET /api/videos/:id/posts/:platform`              | One post and its story (FR-PO-10)                                                                                                                                                                                                       |
 | `PATCH /api/videos/:id/posts/:platform`            | `{posted?, link?}`: the owner posted it, or did not after all, and where it is (FR-CA-3)                                                                                                                                                |
-| `GET /api/videos/:id/numbers`                      | FR-ST-1: for each platform the post is out on: its numbers with the time they are from, why they are not read now, and the last reading of each day                                                                                     |
-| `GET /api/channels/:id/numbers`                    | The followers of the last 29 days, and every post that is out with its latest numbers; platforms are never added up                                                                                                                     |
+| `GET /api/videos/:id/numbers`                      | FR-ST-1: for each platform the post is out on: its numbers with the time they are from, why they are not read now, the last reading of each day, and how it compares with the others at the same age                                    |
+| `GET /api/channels/:id/numbers`                    | The followers of the last 29 days, every post that is out with its latest numbers and how it compares, new views of the last 28 days, and the posting hours; platforms are never added up                                               |
 | `GET /api/setup`                                   | The checklist (FR-UI-7): what is really set up, and whether the sample workspace is there, which counts for nothing                                                                                                                     |
 | `POST /api/sample`                                 | Adds the sample workspace; `409` if it is there. Answers with the setup, as does the next one                                                                                                                                           |
 | `DELETE /api/sample`                               | Removes the sample workspace and nothing else; asked again, it finishes a removal that stopped half-way                                                                                                                                 |
@@ -698,6 +698,17 @@ Every scene exports:
   from the post, so a sleep costs one reading. At most 10 in a run and platform. A platform
   is left alone within 10 minutes of a post there, while one is sent or waits, and until
   `numbers_after`. `posting/numbers-read.ts` answers the pages from the database alone.
+- **Statistics (V13-8, FR-ST-2, [ADR-M22](adr/0022-numbers-of-posts.md)).** `domain/statistics.ts`
+  compares each post with the others of the same platform and account, at the greatest age
+  (2, 3, 7, 14 or 28 days) that at least 10 of them share; the views at that age lie between
+  the readings within 36 hours of it. Views per day are the differences between readings,
+  spread evenly over the time between them, on the clock of the channel's posting hours. When
+  a platform takes views back, the readings before count no more than the later one, so no
+  day is negative. A day is shown once every post in its first four weeks is read past its
+  end. A posting hour needs 5 videos, and "better" or "weaker" two thirds of them. The pages
+  (`web/video-statistics.tsx`, `web/channel-statistics.tsx`) draw their charts as SVG
+  (`web/chart.tsx`, no dependency). The browser takes the pictures of the scenes from the
+  film (TC-6).
 - **Channel pictures (FR-PO-1, TC-6).** The browser supplies the simulated
   profile image in place of its unreachable simulator URL and uploads it directly
   to a presigned PUT, just like an owner upload. The Studio verifies the size and

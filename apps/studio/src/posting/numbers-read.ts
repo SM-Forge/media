@@ -1,15 +1,21 @@
-import type {
-  ChannelNumbers,
-  NumbersProblem,
+import {
+  DEFAULT_POSTING,
+  FIRST_COMPARISON,
+  middle,
   PostingPlatform,
-  PostNumbers,
-  VideoNumbers,
+  timesOf,
+  type ChannelNumbers,
+  type Compared,
+  type NumbersProblem,
+  type PostNumbers,
+  type VideoNumbers,
 } from "@media/schema";
 import {
   and,
   asc,
   desc,
   eq,
+  gt,
   gte,
   isNotNull,
   ne,
@@ -21,11 +27,21 @@ import {
   account,
   accountFollowers,
   channel,
+  channelPosting,
   post,
   postNumbers,
   postNumbersDay,
   video,
 } from "../db/schema.js";
+import {
+  AGES,
+  compare,
+  hoursOf,
+  lastDays,
+  NEAR_MS,
+  viewsPerDay,
+  type Reading,
+} from "../domain/statistics.js";
 import { NotFoundError } from "../errors.js";
 import { countsIn, numbersIn, SOURCE } from "./numbers.js";
 
@@ -33,6 +49,8 @@ import { countsIn, numbersIn, SOURCE } from "./numbers.js";
 
 /** Today and the 28 days before. */
 const FOLLOWER_DAYS = 28;
+/** The whole days of the views per day. */
+const VIEW_DAYS = 28;
 const DAY = 24 * 60 * 60_000;
 
 /** The posts that are out, newest first, with what is known of each. */
@@ -85,6 +103,104 @@ function problemOf({
   return known?.problem ?? null;
 }
 
+/**
+ * The posts that can be compared: those of the account that is connected now,
+ * or, without one, of the account that was read last. Another account has
+ * other viewers.
+ */
+function comparable(rows: readonly Row[], platform: PostingPlatform): Row[] {
+  const its = rows.filter((r) => r.platform === platform && r.known?.readAt);
+  const account = its[0]?.externalId ?? its[0]?.known!.externalId;
+  return its.filter((r) => r.known!.externalId === account);
+}
+
+/** The readings of a channel that `which` asks for, by post, oldest first. */
+async function readingsOf(
+  db: Db,
+  channelId: string,
+  which: SQL,
+  /** One more table, for each post. */
+  beside: SQL = sql`(select 1) nothing`,
+) {
+  const rows = await db
+    .select({
+      videoId: postNumbersDay.videoId,
+      platform: postNumbersDay.platform,
+      // As a number: making thousands of dates costs more than the query.
+      at: sql<number>`(extract(epoch from ${postNumbersDay.at}) * 1000)::float8`,
+      views: postNumbersDay.views,
+    })
+    .from(post)
+    .innerJoin(video, eq(video.id, post.videoId))
+    .crossJoin(beside)
+    .innerJoin(
+      postNumbersDay,
+      and(
+        eq(postNumbersDay.videoId, post.videoId),
+        eq(postNumbersDay.platform, sql`${post.platform}`),
+      ),
+    )
+    .where(
+      and(
+        eq(video.channelId, channelId),
+        // Marked as posted anew: what was read before is not of now.
+        gt(postNumbersDay.at, post.postedAt),
+        isNotNull(postNumbersDay.views),
+        which,
+      ),
+    )
+    .orderBy(asc(postNumbersDay.at));
+  const found = new Map<string, Reading[]>();
+  for (const { videoId, platform, at, views } of rows) {
+    const key = `${videoId} ${platform}`;
+    const its = found.get(key) ?? [];
+    if (its.length === 0) found.set(key, its);
+    its.push({ at, views: views! });
+  }
+  return (row: Row) => ({
+    postedAt: row.postedAt!.getTime(),
+    readings: found.get(`${row.videoId} ${row.platform}`) ?? [],
+  });
+}
+
+/** Every post of a channel beside the others of its platform. */
+async function comparisons(db: Db, channelId: string, rows: readonly Row[]) {
+  const age = sql`extract(epoch from ${postNumbersDay.at} - ${post.postedAt})`;
+  const near = NEAR_MS / 1000;
+  const readings = await readingsOf(
+    db,
+    channelId,
+    sql`(${sql.join(
+      AGES.map(
+        (days) =>
+          sql`${age} between ${days * 86_400 - near} and ${days * 86_400 + near}`,
+      ),
+      sql` or `,
+    )})`,
+  );
+  const compared = new Map<Row, Compared>();
+  const platforms = Object.fromEntries(
+    PostingPlatform.options.map((platform) => {
+      const its = comparable(rows, platform);
+      const found = compare(its.map(readings));
+      found.compared.forEach((c, i) => c && compared.set(its[i]!, c));
+      const after3s = its.flatMap((r) => r.known!.after3s ?? []);
+      return [
+        platform,
+        {
+          measured: found.measured,
+          usualAfter3s:
+            after3s.length >= FIRST_COMPARISON ? middle(after3s)! : null,
+        },
+      ];
+    }),
+  ) as Record<
+    PostingPlatform,
+    { measured: number; usualAfter3s: number | null }
+  >;
+  return { of: (row: Row) => compared.get(row) ?? null, platforms };
+}
+
 const readingOf = (row: Row) => ({
   platform: row.platform as PostingPlatform,
   postedAt: row.postedAt!.toISOString(),
@@ -99,9 +215,14 @@ export async function numbersOfVideo(
   db: Db,
   videoId: string,
 ): Promise<VideoNumbers> {
-  if ((await db.$count(video, eq(video.id, videoId))) === 0)
-    throw new NotFoundError(`unknown video ${videoId}`);
-  const rows = await postsOf(db, eq(post.videoId, videoId));
+  const [its] = await db
+    .select({ channelId: video.channelId })
+    .from(video)
+    .where(eq(video.id, videoId));
+  if (!its) throw new NotFoundError(`unknown video ${videoId}`);
+  const all = await postsOf(db, eq(video.channelId, its.channelId));
+  const rows = all.filter((r) => r.videoId === videoId);
+  const { of, platforms } = await comparisons(db, its.channelId, all);
   const days = await db
     .select()
     .from(postNumbersDay)
@@ -109,6 +230,8 @@ export async function numbersOfVideo(
     .orderBy(asc(postNumbersDay.at));
   return rows.map((row) => ({
     ...readingOf(row),
+    compared: of(row),
+    ...platforms[row.platform as PostingPlatform],
     numbers: known(row),
     days: days
       .filter((d) => row.known?.readAt && d.platform === row.platform)
@@ -145,7 +268,49 @@ export async function numbersOfChannel(
       ),
     )
     .orderBy(asc(accountFollowers.day));
+  const { of, platforms } = await comparisons(db, channelId, rows);
+  const [posting = DEFAULT_POSTING] = await db
+    .select({ hours: channelPosting.hours, timeZone: channelPosting.timeZone })
+    .from(channelPosting)
+    .where(eq(channelPosting.channelId, channelId));
+  const { days, edges } = lastDays(posting.timeZone, Date.now(), VIEW_DAYS);
+  // From the last reading before the first of these days on: looked up once for each post.
+  const start = new Date(edges[0]!).toISOString();
+  const recent = await readingsOf(
+    db,
+    channelId,
+    sql`${postNumbersDay.day} >= since.day`,
+    // By the key, from its end: no other reading of the post is looked at.
+    sql`lateral (
+      select coalesce((
+        select b.day from post_numbers_day b
+        where b.video_id = ${post.videoId} and b.platform = ${post.platform}
+          and b.day <= ${start.slice(0, 10)}::date and b.at <= ${start}::timestamptz
+          and b.views is not null
+        order by b.day desc limit 1
+      ), '-infinity'::date) as day
+    ) since`,
+  );
+  const views: ChannelNumbers["views"] = {};
+  for (const platform of PostingPlatform.options) {
+    const its = comparable(rows, platform).map(recent);
+    if (its.some((p) => p.readings.length > 0))
+      views[platform] = viewsPerDay(its, edges);
+  }
+  const posts = new Map<string, Row[]>();
+  for (const row of rows)
+    posts.set(row.videoId, [...(posts.get(row.videoId) ?? []), row]);
+  const videos = [...posts.values()].flatMap((its) => {
+    const times = timesOf(its.map((p) => ({ compared: of(p) })));
+    const postedAt = Math.min(...its.map((p) => p.postedAt!.getTime()));
+    return times === undefined ? [] : [{ postedAt, times }];
+  });
   return {
+    timeZone: posting.timeZone,
+    days,
+    views,
+    measured: Math.max(...Object.values(platforms).map((p) => p.measured)),
+    hours: hoursOf(posting, videos),
     accounts: accounts.map(({ externalId, ...a }) => ({
       ...a,
       followers: followers
@@ -156,6 +321,7 @@ export async function numbersOfChannel(
       const numbers = known(row);
       return {
         ...readingOf(row),
+        compared: of(row),
         videoId: row.videoId,
         title: row.title,
         plannedAt: row.plannedAt.toISOString(),

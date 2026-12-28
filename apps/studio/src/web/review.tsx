@@ -101,6 +101,9 @@ const route = getRouteApi("/videos/$videoId");
 
 /** Remotion is loaded only for the preview and the final, in its own chunk. */
 const Preview = lazyPart(() => import("./preview.js").then((m) => m.Preview));
+const VideoStatistics = lazyPart(() =>
+  import("./video-statistics.js").then((m) => m.VideoStatistics),
+);
 const FinalVideo = lazyPart(() =>
   import("./preview.js").then((m) => m.FinalVideo),
 );
@@ -228,7 +231,9 @@ function Review({ video }: { video: VideoDetail }) {
     stepsBefore(held).every((k) => versions.get(k)?.[0]?.status === "approved");
   const at = video.status === "in_progress" && waits ? held : followed;
   if (at !== held) setHeld(at);
-  const kind = search.step ?? at;
+  /** How it does, once it is finished (FR-ST-2): beside the steps, not one of them. */
+  const statistics = search.view === "statistics" && video.status === "done";
+  const kind = search.step ?? (statistics ? "publish_pack" : at);
   const { rail, toggleRail, details, toggleDetails } = useReviewPanels(
     kind === "thumbnail" || kind === "publish_pack",
   );
@@ -331,18 +336,38 @@ function Review({ video }: { video: VideoDetail }) {
                   step={versions.get(k)![0]}
                   channel={channel.data}
                   mode={mode(k)?.mode}
-                  selected={k === kind}
+                  selected={!statistics && k === kind}
                 />
               </li>
             ))}
           </ol>
+          {video.status === "done" && (
+            <Link
+              to="/videos/$videoId"
+              params={{ videoId: video.id }}
+              search={{ view: "statistics" }}
+              className={`step after-steps${statistics ? " on" : ""}`}
+              aria-current={statistics ? "page" : undefined}
+              title="Statistics"
+            >
+              <span className="node">
+                <Icon name="chart" size={12} />
+              </span>
+              <span className="step-name">
+                <b>Statistics</b>
+                <small>How it does</small>
+              </span>
+            </Link>
+          )}
           {foot}
         </aside>
       )}
       <section
         className="stage"
         aria-labelledby={phone ? undefined : "stage-title"}
-        aria-label={phone ? STEP_LABELS[kind] : undefined}
+        aria-label={
+          phone ? (statistics ? "Statistics" : STEP_LABELS[kind]) : undefined
+        }
       >
         {phone ? (
           <PhoneSteps
@@ -364,8 +389,10 @@ function Review({ video }: { video: VideoDetail }) {
             >
               <Icon name="panelLeft" />
             </button>
-            <h2 id="stage-title">{STEP_LABELS[kind]}</h2>
-            {step && (
+            <h2 id="stage-title">
+              {statistics ? "Statistics" : STEP_LABELS[kind]}
+            </h2>
+            {step && !statistics && (
               <>
                 <span className="mono muted">v{step.version}</span>
                 <span className={`status status-${step.status}`}>
@@ -388,8 +415,38 @@ function Review({ video }: { video: VideoDetail }) {
             </div>
           </header>
         )}
-        <FilesGone video={video} />
-        {step?.kind === "thumbnail" ? (
+        {phone && video.status === "done" && kind === "publish_pack" && (
+          <nav className="segmented pack-or-numbers" aria-label="This video">
+            <Link
+              to="/videos/$videoId"
+              params={{ videoId: video.id }}
+              search={{ step: "publish_pack" }}
+              aria-current={statistics ? undefined : "page"}
+            >
+              Posts
+            </Link>
+            <Link
+              to="/videos/$videoId"
+              params={{ videoId: video.id }}
+              search={{ view: "statistics" }}
+              aria-current={statistics ? "page" : undefined}
+            >
+              Statistics
+            </Link>
+          </nav>
+        )}
+        {!statistics && <FilesGone video={video} />}
+        {statistics ? (
+          <div className="stage-body">
+            <Suspense fallback={<Skeleton shape="settings" />}>
+              <VideoStatistics
+                video={video}
+                channelName={channel.data?.name ?? "this channel"}
+                sample={sample}
+              />
+            </Suspense>
+          </div>
+        ) : step?.kind === "thumbnail" ? (
           <ThumbnailStage
             key={step.id}
             video={video}
@@ -457,7 +514,7 @@ function Review({ video }: { video: VideoDetail }) {
       )}
       {!phone && (
         <aside className="details" aria-label="Details">
-          {read}
+          {!statistics && read}
           <FilesSection video={video} />
           {!sample && (
             <section>

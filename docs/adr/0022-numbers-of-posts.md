@@ -30,6 +30,10 @@ other numbers, some of them late, and limits the calls that posting needs too.
 - **`source` names the post.** With another link it is another post, and its numbers start
   anew. `external_id` keeps another account from being asked for a post that is not its own.
 
+- **A comparison is at the same age** (V13-8): a total of an old video says nothing about a
+  new one. The page names the age. Several platforms are put together as the middle of their
+  "times the usual", never as views.
+
 ## Alternatives
 
 - **Every answer as a row:** four times the rows for hours no page shows.

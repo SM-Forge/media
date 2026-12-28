@@ -11,6 +11,7 @@ import { account, channelReference, post, video } from "../../src/db/schema.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { startLab } from "../helpers/lab.js";
 import { soundChoice } from "../helpers/sounds.js";
+import { addMany, addPosted } from "../helpers/statistics-world.js";
 import { styleOutput } from "../helpers/style.js";
 
 // PRD FR-UI-12: no page scrolls sideways on a phone. check.ts opens every page
@@ -65,7 +66,7 @@ async function fill() {
     platforms.map((platform) => ({
       channelId,
       platform,
-      externalId: "1",
+      externalId: `account-${platform}`,
       name: "Internationalisierungsmöglichkeiten",
       sealed: "sealed",
       state: "connected" as const,
@@ -101,6 +102,15 @@ async function fill() {
       })),
     );
   }
+  // A channel with numbers: the charts and the tables of the statistics.
+  await addMany(db, channelId, 21);
+  await addPosted(db, channelId, {
+    title: "Donaudampfschifffahrtsgesellschaftskapitän",
+    age: 9,
+    until: 5,
+    times: 1000,
+    problem: "gone",
+  });
   await api.createVoice({
     name: "The voice of Internationalisierungsmöglichkeiten",
     language: "en",
@@ -158,6 +168,8 @@ there(
     );
     expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=references 360/);
     expect(said).toMatch(/✓ \/posts\/[0-9a-f-]+\/\w+ 360/);
+    expect(said).toMatch(/✓ \/videos\/[0-9a-f-]+\?view=statistics 360/);
+    expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=statistics 360/);
     expect(code, said).toBe(0);
   },
 );

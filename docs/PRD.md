@@ -700,7 +700,13 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   is away or stops giving a number, the old one stays, with its time. Reading never gets in
   the way of posting. The numbers outlive the film, and go with the video or the channel.
 - **FR-ST-2** MUST: show them per video and per channel. Views of different
-  platforms are never added up, and nothing is claimed from too few videos.
+  platforms are never added up, and nothing is claimed from too few videos. "Usual" is the
+  video in the middle, at the same age, and the page says which age. In the first two days
+  it is too early to say; a first comparison comes from 10 videos, the posting hours from 20.
+  A video shows one sentence first, then where viewers leave, scene by scene, the first 3
+  seconds and all numbers per platform. A channel shows new views per day, its best and
+  weakest videos, its followers and its posting hours. Each chart can be read with the
+  keyboard and has a table. A video whose film is deleted shows the same without pictures.
 
 ### 3.16 Database backups — Release v1.2
 

@@ -13,3 +13,4 @@
 @import "./calendar.css" (width < 768px);
 @import "./other-pages.css" (width < 768px);
 @import "./thumbnail.css" (width < 768px);
+@import "./statistics.css" (width < 768px);

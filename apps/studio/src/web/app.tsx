@@ -135,7 +135,8 @@ const videoRoute = createRoute({
   // Neither: where the video is now, and the page follows it.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { step?: StepKind; v?: number } => {
+  ): { step?: StepKind; v?: number; view?: "statistics" } => {
+    if (search.view === "statistics") return { view: "statistics" };
     const step = STEP_KINDS.find((kind) => kind === search.step);
     const v = Number(search.v);
     if (!step) return {};
