@@ -6,6 +6,8 @@ usage:
       line <takes> times, numbered from <first>, into `<takes-dir>/LL-T.wav` (24 kHz), each with a 16 kHz
       copy for whisper.cpp (`LL-T.16k.wav`), and writes `takes.json` there:
       each take's length and pitch, which the worker picks by.
+  directed_tts.py measure <lines.json> <takes-dir> <first> <takes>
+      Measure remote takes locally and make the same copies for whisper.cpp.
   directed_tts.py join <picks.json> <takes-dir> <out.wav>
       `picks.json` is a list of {"file", "pauseMs"}, one for each line: a name
       in the folder and the silence after it. Joins them, trimmed and at one
@@ -202,10 +204,34 @@ def join(picks_file: str, folder: str, out: str) -> dict:
     return {"audioSec": round(len(whole) / SAMPLE_RATE, 2)}
 
 
+def measure_remote(lines_file: str, folder: str, first: int, takes: int) -> dict:
+    from scipy.signal import resample_poly
+
+    out = in_job(folder)
+    with open(in_job(lines_file), encoding="utf-8") as f:
+        lines = json.load(f)
+    made = []
+    for line in lines:
+        i = line["line"]
+        for t in range(first, first + takes):
+            name = f"{i:02d}-{t}"
+            x, sr = sf.read(os.path.join(out, f"{name}.wav"), dtype="float32")
+            if sr != SAMPLE_RATE or x.ndim != 1 or not np.any(x):
+                sys.exit("Aiden returned invalid audio. Try again.")
+            heard = resample_poly(x, HEARD_RATE, SAMPLE_RATE).astype(np.float32)
+            sf.write(os.path.join(out, f"{name}.16k.wav"), heard, HEARD_RATE)
+            made.append({"line": i, "take": t, "file": f"{name}.wav", **measure(heard, HEARD_RATE)})
+    with open(os.path.join(out, "takes.json"), "w", encoding="utf-8") as f:
+        json.dump(made, f)
+    return {"count": len(made)}
+
+
 def main() -> None:
     match sys.argv[1:]:
         case ["say", lines, folder, voice, first, takes, seed]:
             done = say(lines, folder, voice, int(first), int(takes), int(seed))
+        case ["measure", lines, folder, first, takes]:
+            done = measure_remote(lines, folder, int(first), int(takes))
         case ["join", picks, folder, out]:
             done = join(picks, folder, out)
         case _:

@@ -17,8 +17,36 @@ export function resolveRuntime(
   return value as WorkerRuntime;
 }
 
+export interface ModalVoice {
+  url: string;
+  key: string;
+}
+
+function modalVoice(
+  env: Record<string, string | undefined>,
+): ModalVoice | undefined {
+  const url = env.MODAL_VOICE_URL;
+  const key = env.MODAL_VOICE_KEY;
+  if (!url && !key) return undefined;
+  if (!url || !key || !/^[!-~]+$/.test(key) || !URL.canParse(url))
+    throw new Error("Set MODAL_VOICE_URL and MODAL_VOICE_KEY together");
+  const parsed = new URL(url);
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  )
+    throw new Error(
+      "MODAL_VOICE_URL must be an HTTPS address without credentials or query",
+    );
+  return { url: parsed.href.replace(/\/+$/, ""), key };
+}
+
 export interface WorkerConfig {
-  /** The Studio's base URL; the worker only ever talks to it (pull-only, ADR-0002). */
+  modalVoice?: ModalVoice | undefined;
+  /** The Studio's base URL for the pull-only job protocol (ADR-0002). */
   studioUrl: string;
   /** WORKER_TOKEN, sent as a bearer token; never logged, never given to an agent. */
   workerToken: string;
@@ -83,6 +111,7 @@ export function loadConfig(
       `WORKER_DRAWING_CORRECTION must be one of ${DRAWING_CORRECTIONS.join(", ")}`,
     );
   return {
+    modalVoice: modalVoice(env),
     studioUrl: env.STUDIO_URL.replace(/\/+$/, ""),
     workerToken: env.WORKER_TOKEN,
     runtime: resolveRuntime(env),

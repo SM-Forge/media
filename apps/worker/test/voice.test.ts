@@ -266,7 +266,7 @@ describe("voices (FR-VO-1, ADR-M7)", () => {
       "the clone engine xtts is not available; cloned voices use chatterbox (ADR-M7)",
     );
     expect(() => checkVoice(clone, "fr", "linux-cpu")).toThrow(
-      "cloned voices run on macos-gpu only (ADR-M7); this worker is linux-cpu",
+      "Cloned voices speak on the Mac only. Choose a library voice.",
     );
     expect(() => checkVoice(lib("x", "piper"), "en")).toThrow(
       "the voice engine piper is not available",
@@ -1090,7 +1090,7 @@ describe("the owner's clone (V1-27b, ADR-M7)", () => {
     );
     expect([error.reason, error.message]).toEqual([
       "error",
-      "cloned voices run on macos-gpu only (ADR-M7); this worker is linux-cpu",
+      "Cloned voices speak on the Mac only. Choose a library voice.",
     ]);
     expect(exec.calls).toEqual([]);
     // Kokoro wrote no part: nothing to convert.

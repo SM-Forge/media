@@ -54,6 +54,7 @@ if (process.argv[2] === "gpu-check") {
 }
 
 const config = loadConfig(process.env, tmpdir());
+delete process.env.MODAL_VOICE_KEY;
 // Under launchd, start.sh keeps the checkout on `main` (V12-12, ADR-M13).
 const update =
   process.env.WORKER_SELF_UPDATE === "on"
@@ -84,7 +85,11 @@ const worker = new Worker(
     ? noopHandlers
     : createHandlers(
         runners,
-        { exec: execProcess, whisperModel: config.whisperModel },
+        {
+          exec: execProcess,
+          whisperModel: config.whisperModel,
+          modalVoice: config.modalVoice,
+        },
         {
           exec: execProcess,
           render: remotionRender,

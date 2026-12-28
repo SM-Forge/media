@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, useApi } from "./api.js";
+import { useLinuxVoices } from "./live.js";
 import {
   keywordOf,
   problemsOf,
@@ -68,6 +69,7 @@ export function NewChannelPage() {
 }
 
 function Wizard() {
+  const linux = useLinuxVoices();
   const api = useApi();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -308,8 +310,9 @@ function Wizard() {
             <>
               <VoiceFields draft={draft} set={part.set} />
               <p className="hint">
-                Clone your own voice or tune one in Voices, then give it to this
-                channel.
+                {linux
+                  ? "Tune an AI voice in Voices, then give it to this channel."
+                  : "Clone your own voice or tune one in Voices, then give it to this channel."}
               </p>
               <AvatarSwitch draft={draft} set={part.set} />
               {draft.avatar && (
