@@ -34,7 +34,7 @@ def valid(job):
 
     def prose(s, limit):
         return (isinstance(s, str) and 0 < len(s) <= limit and s.strip()
-                and "data:" not in s.lower() and all(len(w) <= 100 for w in s.split()))
+                and "base64," not in s.lower() and all(len(w) <= 100 for w in s.split()))
 
     if not (isinstance(job, dict) and set(job) == {"lines", "voice", "first", "takes", "seed"}
             and job["voice"] == "aiden" and integer(job["seed"], 0, 9999)
