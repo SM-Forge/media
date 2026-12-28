@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  ACCESS_WARN_MS,
   DEFAULT_SETTINGS,
   lateAfter,
   PostingPlatform,
@@ -16,6 +17,7 @@ import {
   lt,
   ne,
   or,
+  sql,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import type { CalendarService } from "../calendar/service.js";
@@ -34,10 +36,16 @@ import {
 import { ConflictError, NotFoundError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
 import { outgoing } from "../posting/outgoing.js";
-import { isUnsure, postingOf, settingsIn } from "../posting/planning.js";
+import {
+  isUnsure,
+  PLANNED_STATES,
+  postingOf,
+  settingsIn,
+} from "../posting/planning.js";
 import type { NotifyLog } from "./notifications.js";
 import {
   accountCard,
+  endsCard,
   outcome,
   phaseNow,
   question,
@@ -79,6 +87,8 @@ interface Need {
   posts: PostRow[];
   /** `sign_in` only. */
   state?: "sign_in" | "refused";
+  /** `ends` only. */
+  ends?: { at: Date; timeZone: string; after: number };
 }
 interface Now {
   needs: Need[];
@@ -256,12 +266,12 @@ export class PostMessages {
           videoId: about,
           data: { platforms, why: kind, plannedAt: at.toISOString() },
         });
-      if (m && kind === "sign_in")
+      if (m && isAccount(kind))
         await recordEvent(tx, {
           type: "account_problem",
           actor: "system",
           channelId,
-          data: { platforms },
+          data: { platforms, ...(kind === "ends" && { why: kind }) },
         });
       return m;
     });
@@ -269,14 +279,18 @@ export class PostMessages {
 
   private draw(m: Message, its: Need | undefined, now: Now): Drawn {
     const { studioUrl } = this.o;
-    if (m.kind === "sign_in") {
-      const a = now.accounts.get(m.about);
+    const a = now.accounts.get(m.about);
+    const who = { channel: m.title, ...m, platform: m.platforms[0]! };
+    if (m.kind === "ends" && (its || (a && !isBroken(a.state))))
+      return {
+        card: endsCard({ ...who, ends: its?.ends ?? null }, studioUrl),
+        done: !its,
+      };
+    // An access that ended before the owner came: what its account is now.
+    if (isAccount(m.kind)) {
       const state = its?.state ?? (a && !isBroken(a.state) ? "well" : "gone");
       return {
-        card: accountCard(
-          { channel: m.title, ...m, platform: m.platforms[0]!, state },
-          studioUrl,
-        ),
+        card: accountCard({ ...who, state }, studioUrl),
         done: !its,
       };
     }
@@ -306,7 +320,7 @@ export class PostMessages {
         .select({ stopped: settings.postingStopped })
         .from(settings);
       const all = await postingOf(tx);
-      const followed = open.filter((m) => m.kind !== "sign_in").map(videoOf);
+      const followed = open.filter((m) => !isAccount(m.kind)).map(videoOf);
       const rows = await tx
         .select({
           row: post,
@@ -381,17 +395,26 @@ export class PostMessages {
           platform: account.platform,
           state: account.state,
           connectedAt: account.connectedAt,
+          endsAt: account.endsAt,
           closingAt: account.closingAt,
           channelId: account.channelId,
           title: channel.name,
           archivedAt: channel.archivedAt,
+          after:
+            sql`(select count(*) from ${post} join ${video} on ${video.id} = ${post.videoId}
+            where ${video.channelId} = ${account.channelId} and ${post.platform} = ${account.platform}
+              and ${inArray(post.state, PLANNED_STATES)} and ${post.postedAt} is null
+              and ${post.plannedAt} > ${account.endsAt})`.mapWith(Number),
         })
         .from(account)
         .innerJoin(channel, eq(channel.id, account.channelId));
-      for (const a of accounts)
-        if (isBroken(a.state) && !a.closingAt && !a.archivedAt) {
+      for (const a of accounts) {
+        const { state, endsAt } = a;
+        const ends = endsAt !== null && endsAt.getTime() <= at + ACCESS_WARN_MS;
+        if ((isBroken(state) || ends) && !a.closingAt && !a.archivedAt) {
           const need: Need = {
-            kind: "sign_in",
+            kind: isBroken(state) ? "sign_in" : "ends",
+            // Once for each sign-in: the platform may name the end anew each time.
             about: a.id,
             at: a.connectedAt,
             platforms: [a.platform],
@@ -399,10 +422,19 @@ export class PostMessages {
             title: a.title,
             channelId: a.channelId,
             posts: [],
-            state: a.state,
+            ...(isBroken(state)
+              ? { state }
+              : {
+                  ends: {
+                    at: endsAt!,
+                    timeZone: settingsIn(all, a.channelId).timeZone,
+                    after: a.after,
+                  },
+                }),
           };
           needs.set(keyOf(need), need);
         }
+      }
       return {
         needs: [...needs.values()],
         posts,
@@ -568,6 +600,9 @@ export class PostMessages {
   };
 }
 
+/** About an account, not a post. */
+const isAccount = (kind: PostMessageKind) =>
+  kind === "sign_in" || kind === "ends";
 const isBroken = (state: string): state is "sign_in" | "refused" =>
   state === "sign_in" || state === "refused";
 const videoOf = (m: Pick<Message, "about">) => m.about.split("/")[0]!;
@@ -654,13 +689,12 @@ async function seenOf(
 /** Answered, or over: the notification centre does not ask any more. */
 async function settle(tx: Tx, m: Message): Promise<void> {
   if (m.kind === "online" || m.kind === "stuck") return;
-  const its =
-    m.kind === "sign_in"
-      ? and(eq(event.type, "account_problem"), eq(event.channelId, m.channelId))
-      : and(
-          inArray(event.type, ["post_asked", "post_failed"]),
-          eq(event.videoId, videoOf(m)),
-        );
+  const its = isAccount(m.kind)
+    ? and(eq(event.type, "account_problem"), eq(event.channelId, m.channelId))
+    : and(
+        inArray(event.type, ["post_asked", "post_failed"]),
+        eq(event.videoId, videoOf(m)),
+      );
   const news = await tx
     .select({ id: event.id, type: event.type, data: event.data })
     .from(event)
@@ -668,6 +702,8 @@ async function settle(tx: Tx, m: Message): Promise<void> {
   const read = news.filter(
     ({ type, data }) =>
       (type === "post_asked" ? data.why === m.kind : true) &&
+      (type !== "account_problem" ||
+        (data.why === "ends") === (m.kind === "ends")) &&
       (type === "post_failed") === (m.kind === "failed") &&
       data.platforms?.every((p) => m.platforms.includes(p)),
   );

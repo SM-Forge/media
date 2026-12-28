@@ -63,8 +63,14 @@ companies move buttons often.
 2. In the **API Library**, choose **YouTube Data API v3** and press **Enable**. Do the same with
    **YouTube Analytics API**.
 3. On the **Branding** page, give an **App name** and a **User support email**.
-4. On the **Audience** page, choose **External**, then press **Publish app**, so that the status is
-   **In production**. In "Testing", the sign-in would end after 7 days.
+4. On the **Audience** page, choose **External** and leave the status on **Testing**. Under **Test
+   users**, add the Google account you sign in with. This works at once, but the sign-in ends after
+   **7 days**, and you sign in again from the Studio: see "Signing in again later".
+   - To make it last, press **Publish app**, so that the status is **In production**. Google then
+     first wants a public **home page** and a **privacy policy** on the **Branding** page. After that,
+     sign in once more: a sign-in made in "Testing" still ends.
+   - Google's **Personal** mode takes only the account that made the app. It refused a channel with
+     `client_user_mismatch`.
 5. On the **Clients** page: **Create client**, type **Desktop app**, a name, **Create**.
 6. Keep the **Client ID** and the **Client secret**. The secret is shown only now.
 
@@ -97,6 +103,7 @@ infisical run --env=dev --path=/media-studio -- \
   docker compose -f compose.yaml -f compose.r2.yaml up -d --wait
 ```
 
+Do this after **every** new or changed key: the Studio reads them only at its start.
 `docker restart`, `docker compose restart` or the button in Docker is **not** enough: the container keeps
 the keys it was made with.
 
@@ -117,11 +124,25 @@ the keys it was made with.
 | "Sign-in failed"                   | Try again. If it stays: the App Secret or the address of step 7 is not the same                                                                                                          |
 | "This sign-in is over"             | It took over 15 minutes, or the Studio restarted. Start again                                                                                                                            |
 | YouTube wants a sign-in every week | The app is still in "Testing": Part 2, step 4                                                                                                                                            |
+| `client_user_mismatch` from Google | The app takes only the account that made it: choose **External** and add your account as a test user, Part 2, step 4                                                                     |
+| Google says that access is blocked | The app is in "Testing" and this Google account is not under **Test users**                                                                                                              |
 | "does not let the Studio post"     | Your role on the Page comes from a Business portfolio: see "Before you start"                                                                                                            |
+
+**Is it a Page of a Business portfolio?** Open the Page's settings and look at who has access to it: a
+portfolio is named there as the owner (check). Or look in <https://business.facebook.com/settings>, under
+**Accounts**, **Pages** (check): the Pages in that list belong to the portfolio. Such a Page comes back
+only when `business_management` is on the app and you leave it, and the portfolio, ticked in
+Facebook's window.
 
 ### Signing in again later
 
-Meta lets a **Live** app send you back only to an https address, and the Studio is at
+**YouTube, with the app in "Testing":** every 7 days. Where Google names the end, **Accounts** shows it,
+and the Studio warns you two days before, there, in the notification centre and in Telegram. A post
+planned for later than that says so too. Press **Renew access**, or **Sign in again** once it has
+ended. Nothing needs to be stopped for it. An account that was connected before the Studio knew this gets its
+end at the next daily check, if Google names it there; if not, sign in once more.
+
+**Instagram and Facebook:** Meta lets a **Live** app send you back only to an https address, and the Studio is at
 `http://localhost`. The access to a Page has no end date, so this is rare: a new password, or a new
 account. When it is needed:
 

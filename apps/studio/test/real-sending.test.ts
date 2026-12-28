@@ -1,7 +1,7 @@
 import { PostingPlatform } from "@media/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { account } from "../src/db/schema.js";
+import { account, post } from "../src/db/schema.js";
 import { realPlatforms } from "../src/posting/real/index.js";
 import {
   APP,
@@ -171,6 +171,75 @@ test("Facebook accepts a reel and then says that it could not publish it: once m
     state: "failed",
     problem: "refused",
   });
+});
+
+/** Stopped 20 minutes before its hour; then a run every 5 seconds, as `later` does. */
+async function stopped(oldHourLooks: number, seconds: number) {
+  await world.begin(["youtube_shorts"]);
+  const { sending, posting, calendar } = world.studio();
+  for (const at of [-40, -39, -20]) {
+    vi.setSystemTime(AT + at * MINUTE);
+    await sending.run();
+    await work(sending);
+  }
+  expect((await world.row("youtube_shorts"))!.remote).toBe("scheduled");
+  platforms.oldHourLooks = oldHourLooks;
+  const now = await posting.stop(true);
+  for (let s = 5; s <= seconds; s += 5) {
+    vi.setSystemTime(AT - 20 * MINUTE + s * 1000);
+    await sending.run();
+  }
+  return { now, sending, posting, calendar };
+}
+const said = async () =>
+  (await world.row("youtube_shorts"))!.story.map((s) => s.what);
+
+test.each([
+  ["once", 1, 5],
+  ["several times", 9, 45],
+])(
+  "a Stop, and YouTube shows the old hour %s: taken back, and nobody is told that it is stuck",
+  async (_, looks, seconds) => {
+    const { now, posting } = await stopped(looks, seconds - 5);
+    // Until it is seen, no page says that all is back.
+    for (const its of [now, await posting.overview()])
+      expect(its.stuck).toMatchObject([{ platform: "youtube_shorts" }]);
+    expect(await said()).not.toContain("taken_back");
+    expect(platforms.tubes).toHaveLength(1);
+    await story();
+    expect(await said()).toContain("taken_back");
+    expect(await said()).not.toContain("stuck");
+    expect(await said()).not.toContain("refused");
+    expect((await posting.overview()).stuck).toEqual([]);
+    expect(world.told).toEqual([]);
+    expect(platforms.tubes).toEqual([]);
+    expect(platforms.deletedPublic).toBe(0);
+  },
+);
+
+test("a Stop, and YouTube shows the old hour for ever: told once, after two minutes, and never deleted", async () => {
+  const { sending } = await stopped(Infinity, 115);
+  expect(world.told).toEqual([]);
+  vi.setSystemTime(AT - 18 * MINUTE);
+  await sending.run();
+  await story();
+  expect(world.told.filter((t) => t.includes("could not stop"))).toHaveLength(
+    1,
+  );
+  expect(platforms.made(/^DELETE/)).toEqual([]);
+  expect(platforms.deletedPublic).toBe(0);
+});
+
+test("let go on while YouTube still shows the old hour: it gets its hour again", async () => {
+  const { sending, posting } = await stopped(3, 5);
+  expect(platforms.tubes[0]!.status.publishAt).toBeUndefined();
+  await posting.stop(false);
+  await sending.run();
+  expect(platforms.tubes[0]!.status.publishAt).toBe(new Date(AT).toISOString());
+  await world.db.update(post).set({ lookedAt: null });
+  await story();
+  expect(online.youtube_shorts()).toBe(1);
+  expect(world.told.filter((t) => t.includes("could not"))).toEqual([]);
 });
 
 test("the lists of YouTube are behind: one upload all the same", async () => {

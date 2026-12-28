@@ -8,7 +8,6 @@ import { z } from "zod";
 import {
   CALL_MS,
   PlatformError,
-  type Access,
   type PlatformPart,
   type PostItem,
   type PostLook,
@@ -51,6 +50,10 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** An hour this near may come while a call is on its way: longer than any call may last. */
 const NEAR_MS = CALL_MS + 30 * SECOND;
+/** How long a video may still show the hour that was removed. No page says it; a minute was enough. */
+const SHOWN_MS = 2 * 60 * SECOND;
+/** With its old hour this near the owner is told at once: they need the time to act. */
+const TELL_MS = 3 * 60 * SECOND;
 /** A video that just arrived may not be in the lists yet. No page says how long that takes. */
 const LISTED_MS = 10 * 60 * SECOND;
 /** The reports are days behind; no page says how many. */
@@ -220,16 +223,36 @@ class Google {
         expires_in: z.number(),
         refresh_token: z.string().min(1).optional(),
         scope: z.string().optional(),
+        // In seconds. Documented for access the owner gives for a time only; not
+        // whether an app in "Testing", or a renewal, names it. An odd one says nothing.
+        refresh_token_expires_in: z
+          .number()
+          .positive()
+          .max(10 * 365 * 24 * 3600)
+          .optional()
+          .catch(undefined),
       }),
       answer.body,
     );
   }
 }
 
+/** When the lasting access ends; undefined: Google named no end. */
+const endOf = (
+  {
+    refresh_token_expires_in: s,
+  }: { refresh_token_expires_in?: number | undefined },
+  now: number,
+): Date | undefined =>
+  s === undefined ? undefined : new Date(now + s * SECOND);
+
 /** The calls to the API, each with an access of an hour that is kept in memory. */
 class Client {
   /** By a hash: the lasting secret is not kept here. */
-  private readonly tokens = new Map<string, { token: string; until: number }>();
+  private readonly tokens = new Map<
+    string,
+    { token: string; until: number; endsAt: Date | undefined }
+  >();
 
   constructor(
     readonly google: Google,
@@ -240,16 +263,20 @@ class Client {
   async token({ secret, signal }: Pick<Who, "secret" | "signal">) {
     const key = createHash("sha256").update(secret).digest("hex");
     const kept = this.tokens.get(key);
-    if (kept && kept.until > this.now()) return { key, token: kept.token };
-    const { access_token: token, expires_in } = await this.google.token(
+    if (kept && kept.until > this.now())
+      return { key, token: kept.token, endsAt: kept.endsAt };
+    const its = await this.google.token(
       { grant_type: "refresh_token", refresh_token: secret },
       signal,
     );
+    const token = its.access_token;
+    const endsAt = endOf(its, this.now());
     this.tokens.set(key, {
       token,
-      until: this.now() + (expires_in - 60) * SECOND,
+      until: this.now() + (its.expires_in - 60) * SECOND,
+      endsAt,
     });
-    return { key, token };
+    return { key, token, endsAt };
   }
 
   /** Any answer. An access that just ended is renewed once: a 401 did nothing. */
@@ -309,15 +336,27 @@ export class YouTube implements PlatformPart {
   /** The videos that arrived and were in no list yet, and since when; one that was in a list is over when it is not. */
   private readonly unlisted = new Map<string, number>();
 
+  /** The videos whose hour was removed and that still showed it: the hour, since when, and the last time it was removed. */
+  private readonly hourless = new Map<
+    string,
+    { hour: string; since: number; askedAt: number }
+  >();
+
   constructor(private readonly client: Client) {}
 
   /**
-   * The lasting access is the refresh token: it does not change, and Google
-   * names no end for an app "in production". A new hour's access proves it.
+   * The lasting access is the refresh token: it does not change, and only a new
+   * sign-in moves its end. A new hour's access proves it.
    */
-  async renew(who: Who): Promise<Access> {
+  async renew(who: Who): ReturnType<PlatformPart["renew"]> {
     await this.itsChannel(who);
-    return { secret: who.secret, endsAt: null };
+    return { secret: who.secret, ...(await this.end(who)) };
+  }
+
+  /** What Google said of its end with the access of this hour. */
+  private async end(who: Who): Promise<{ endsAt?: Date }> {
+    const { endsAt } = await this.client.token(who);
+    return endsAt ? { endsAt } : {};
   }
 
   async account(who: Who): ReturnType<PlatformPart["account"]> {
@@ -326,6 +365,7 @@ export class YouTube implements PlatformPart {
       name: snippet.title,
       pictureUrl: pictureOf(snippet.thumbnails),
       followers: counted(statistics?.subscriberCount),
+      ...(await this.end(who)),
     };
   }
 
@@ -440,6 +480,7 @@ export class YouTube implements PlatformPart {
       // Nor one whose old hour comes meanwhile: it would be hidden again.
       if (v.status.privacyStatus !== "private" || this.isNear(v))
         throw new PlatformError(this.platform, "refused");
+      this.hourless.delete(ref);
       await this.update(
         who,
         v,
@@ -452,29 +493,59 @@ export class YouTube implements PlatformPart {
      * video as well. So its hour is removed first, and only one that is seen
      * private and without an hour is deleted: nothing can publish that. And
      * only before that hour: after it, it may have been public for a moment.
+     * YouTube can show the old hour for a while after that: then it is not
+     * deleted yet, and the next call only looks again, until `SHOWN_MS`.
      */
-    takeBack: async (who: Who, ref: string): Promise<void> => {
+    takeBack: async (who: Who, ref: string): Promise<"gone" | "not_yet"> => {
+      const { now } = this.client;
+      const refused = () => new PlatformError(this.platform, "refused");
       let v = await this.video(who, ref);
-      if (!v) return;
-      const { publishAt } = v.status;
-      if (v.status.privacyStatus === "private" && publishAt) {
-        if (this.isNear(v)) throw new PlatformError(this.platform, "refused");
-        await this.update(who, v, { privacyStatus: "private" });
-        v = await this.video(who, ref);
-        if (!v) return;
+      if (!v) return "gone";
+      const before = this.hourless.get(ref);
+      const hour = v.status.publishAt ?? before?.hour;
+      if (v.status.privacyStatus === "private" && v.status.publishAt) {
+        if (this.isNear(v)) throw refused();
+        const known =
+          before && before.hour === v.status.publishAt ? before : undefined;
+        if (!known || now() - known.askedAt >= SHOWN_MS) {
+          await this.update(who, v, { privacyStatus: "private" });
+          const askedAt = now();
+          this.hourless.set(ref, {
+            hour: v.status.publishAt,
+            since: known?.since ?? askedAt,
+            askedAt,
+          });
+          v = await this.video(who, ref);
+          if (!v) return "gone";
+        }
       }
+      const { privacyStatus, publishAt } = v.status;
+      const told = this.hourless.get(ref);
       if (
-        v.status.privacyStatus !== "private" ||
-        v.status.publishAt ||
-        (publishAt && Date.parse(publishAt) <= this.client.now())
+        privacyStatus === "private" &&
+        told &&
+        publishAt === told.hour &&
+        now() - told.since < SHOWN_MS &&
+        Date.parse(publishAt) > now() + TELL_MS
       )
-        throw new PlatformError(this.platform, "refused");
+        return "not_yet";
+      if (
+        privacyStatus !== "private" ||
+        publishAt ||
+        (hour && Date.parse(hour) <= now())
+      ) {
+        // Its hour is seen removed: the next look decides without this one.
+        if (!publishAt) this.hourless.delete(ref);
+        throw refused();
+      }
       const answer = await this.client.ask(who, {
         method: "DELETE",
         url: `${DATA}/videos?${new URLSearchParams({ id: v.id })}`,
       });
       if (!isOk(answer) && reasonOf(answer) !== "videoNotFound")
-        throw refusalOf(answer, this.client.now());
+        throw refusalOf(answer, now());
+      this.hourless.delete(ref);
+      return "gone";
     },
   };
 
@@ -754,6 +825,8 @@ export class GoogleSignIn implements SignIn {
     const secret = its.refresh_token;
     const channel = await this.client.channel({ secret, signal });
     if (!channel) return [];
+    // At the sign-in or, right after it, with the first access of an hour.
+    const { endsAt } = await this.client.token({ secret, signal });
     const { title: name } = channel.snippet;
     return [
       {
@@ -763,7 +836,7 @@ export class GoogleSignIn implements SignIn {
             externalId: channel.id,
             name,
             secret,
-            endsAt: null,
+            endsAt: endOf(its, this.client.now()) ?? endsAt ?? null,
           },
         },
         missing: {},

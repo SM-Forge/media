@@ -60,7 +60,9 @@ export type Fault =
   /** `start` only: it takes the film, and finds out later that it is no good. */
   | "bad_film"
   /** `look` only: it cannot tell. */
-  | "unknown";
+  | "unknown"
+  /** `takeBack` only: it was told, and still shows the old. */
+  | "not_yet";
 
 interface Held {
   /** The account it is in. No other one finds, changes or deletes it. */
@@ -128,13 +130,15 @@ export class SimulatedPlatform implements PlatformPart {
             }),
           takeBack: (who, ref) =>
             this.answer("takeBack", who, () => {
+              if (this.takeFault("takeBack", "not_yet")) return "not_yet";
               const at = this.held.findIndex(
                 (h) => h.owner === who.externalId && h.ref === ref,
               );
-              if (at < 0) return;
+              if (at < 0) return "gone";
               if (this.onlineSince(this.held[at]!) !== null)
                 throw this.error("refused");
               this.held.splice(at, 1);
+              return "gone";
             }),
         }
       : null;
@@ -320,7 +324,9 @@ export class SimulatedPlatform implements PlatformPart {
   private async answer<T>(call: Call, who: Who, work: () => T): Promise<T> {
     await this.on?.(call, "before");
     const at = this.faults.findIndex(
-      (f) => f.call === call && !["bad_film", "unknown"].includes(f.fault),
+      (f) =>
+        f.call === call &&
+        !["bad_film", "unknown", "not_yet"].includes(f.fault),
     );
     const [told] = at < 0 ? [] : this.faults.splice(at, 1);
     const lost = told?.fault === "answer_lost";
