@@ -78,11 +78,16 @@ export function plannerWorld() {
           world.problems.push(`${what} ${(e as Error).message}`),
         ...over,
       }),
-    async add(slug: string, timeZone = "UTC", over: AutopilotChanges = {}) {
+    async add(
+      slug: string,
+      timeZone = "UTC",
+      over: AutopilotChanges = {},
+      id?: string,
+    ) {
       const [row] = await world
         .db()
         .insert(channel)
-        .values({ ...channelInput(slug), name: slug })
+        .values({ ...channelInput(slug), name: slug, id })
         .returning();
       const channelId = row!.id;
       await world
@@ -160,7 +165,8 @@ export function plannerWorld() {
         clock.mockRestore();
       }
     },
-    starts: () => world.db().select().from(autopilotStart),
+    starts: () =>
+      world.db().select().from(autopilotStart).orderBy(autopilotStart.id),
     lines: () =>
       world.db().select().from(autopilotDecision).orderBy(autopilotDecision.id),
     empty: async () =>

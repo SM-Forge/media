@@ -400,7 +400,8 @@ test("a pass with nothing to do reads little, whatever the history", async () =>
   await old("three");
   await old("four");
   const four = await measure();
-  if (process.env.SHOW_SPEED) console.log({ one, dense, four });
+  if (process.env.SHOW_SPEED)
+    process.stdout.write(JSON.stringify({ one, dense, four }) + "\n");
   expect(dense.queries).toBeLessThanOrEqual(10);
   expect(four.queries).toBe(dense.queries);
   // 20 ms is the aim; a busy CI machine gets room, a second does not pass.

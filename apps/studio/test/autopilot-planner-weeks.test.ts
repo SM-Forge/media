@@ -51,7 +51,8 @@ async function snapshot() {
         .select({ c: channel, a: autopilotChannel, p: channelPosting })
         .from(channel)
         .innerJoin(autopilotChannel, eq(autopilotChannel.channelId, channel.id))
-        .innerJoin(channelPosting, eq(channelPosting.channelId, channel.id)),
+        .innerJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+        .orderBy(channel.name),
       db().select().from(account),
       db()
         .select({ channelId: video.channelId, at: post.plannedAt })
@@ -140,7 +141,13 @@ for (const seed of seeds)
     let before = world.now;
     let last: World;
     for (const [i, zone] of ZONES.entries())
-      await world.add("site" + i, zone, { ideas: ideas.slice(0, 4) });
+      await world.add(
+        "site" + i,
+        zone,
+        { ideas: ideas.slice(0, 4) },
+        // Its own, so a seed says the same again: ties go by the id.
+        `00000000-0000-4000-8000-00000000000${i}`,
+      );
     // Two of them ask the owner from the start.
     const asks = await snapshot();
     for (const c of asks.channels.slice(2))

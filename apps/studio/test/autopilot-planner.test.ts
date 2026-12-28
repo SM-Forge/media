@@ -1,32 +1,17 @@
 import { CalendarService } from "../src/calendar/service.js";
-import { type AutopilotChanges } from "@media/schema";
-import { eq } from "drizzle-orm";
-import { beforeAll, beforeEach, afterAll, test, expect, vi } from "vitest";
-import { INITIAL_COSTS, type Budget } from "../src/ai-limits/decision.js";
-import { plan, DAY, week } from "../src/autopilot/plan.js";
+import { test, expect, vi } from "vitest";
+import { plan, DAY } from "../src/autopilot/plan.js";
 import { factsOf, capacity } from "../src/autopilot/plan-facts.js";
-import { Planner } from "../src/autopilot/planner.js";
 import { previewWeek } from "../src/autopilot/week.js";
-import { runMigrations } from "../src/db/migrate.js";
 import {
-  autopilotStart,
-  autopilotDecision,
-  channel,
   channelPosting,
   autopilotChannel,
-  autopilotMark,
   settings,
   video,
   account,
   post,
 } from "../src/db/schema.js";
-import { hoursBetween } from "../src/domain/posting.js";
-import { dayIn } from "../src/domain/autopilot.js";
-import { buildServer, VideoService } from "../src/index.js";
-import { JobQueue } from "../src/jobs/queue.js";
-import { JobService } from "../src/jobs/service.js";
-import { PipelineService } from "../src/pipeline/service.js";
-import { freshDatabase } from "./helpers/db.js";
+import { buildServer } from "../src/index.js";
 import { changes, hours, plannerWorld } from "./helpers/planner-world.js";
 
 // FR-AP-2, FR-AP-3, FR-AP-4, FR-AP-6. The weeks are in `autopilot-planner-weeks.test.ts`.
