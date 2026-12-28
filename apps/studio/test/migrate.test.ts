@@ -29,6 +29,8 @@ import { migrationsUpTo, oldChannels } from "./helpers/migrations.js";
 const TABLES = [
   "account",
   "account_followers",
+  "ai_probe",
+  "ai_usage",
   "asset",
   "autopilot",
   "autopilot_channel",

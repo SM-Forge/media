@@ -23,12 +23,12 @@ import { photographer } from "./visuals/page.js";
 import { PublicWeb } from "./visuals/web.js";
 import { Worker } from "./worker.js";
 
-const runners = measured(
-  {
-    "claude-cli": new ClaudeCliRunner(),
-    "codex-cli": new CodexCliRunner(),
-  },
-  ({ usage, ...run }) => jsonLog("info", "agent run", { ...run, ...usage }),
+const cli = {
+  "claude-cli": new ClaudeCliRunner(),
+  "codex-cli": new CodexCliRunner(),
+};
+const runners = measured(cli, ({ usage, ...run }) =>
+  jsonLog("info", "agent run", { ...run, ...usage }),
 );
 
 // `style`: STYLE.md from local reference videos (FR-CH-3), then exit.
@@ -63,12 +63,20 @@ const awake = new Awake(
   process.platform === "darwin" ? caffeinate() : undefined,
   jsonLog,
 );
+const native = config.runtime === "macos-gpu" && config.handlers === "default";
 const studio = new StudioClient(
   config.studioUrl,
   config.workerToken,
   fetch,
   awake.until,
+  native ? () => cli["codex-cli"].readLimits(tmpdir()) : undefined,
+  native ? () => cli["claude-cli"].probe(tmpdir()) : undefined,
 );
+if (native)
+  cli["claude-cli"].onLimits = (reading) => {
+    jsonLog("info", "Claude limits read", { found: !!reading });
+    studio.reportClaude(reading);
+  };
 const worker = new Worker(
   { ...config, commit: update?.commit },
   studio,
