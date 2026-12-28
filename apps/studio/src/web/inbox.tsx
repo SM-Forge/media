@@ -26,6 +26,7 @@ import {
 } from "./live.js";
 import { explain, JobFace } from "./making.js";
 import { ChangeStart } from "./make-tonight.js";
+import { WaitsForTopic } from "./autopilot-topics.js";
 import { MakingScene } from "./making-scenes.js";
 import { NightCard } from "./night-card.js";
 import { askedByCard, isNews, looked } from "./night.js";
@@ -836,6 +837,7 @@ export function InboxPage() {
   const needs = (
     <>
       <WaitsForYou waiting={forYes} channels={channels.data} />
+      <WaitsForTopic channels={channels.data} />
       {card && <NightCard videos={ofNight} channels={channels.data} />}
       <section aria-label="Needs you">
         {first ? (

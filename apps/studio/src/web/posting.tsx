@@ -14,10 +14,11 @@ import { Link } from "@tanstack/react-router";
 import { Icon, type IconName } from "./icons.js";
 import { clock } from "./live.js";
 import { useUi } from "./ui.js";
+import { useStop } from "./autopilot-stop.js";
 import "./posting.css";
 
 // When and how the channels post (PRD FR-PO-3 to FR-PO-5), for every page: the
-// settings, a channel's pause, and the one Stop for everything.
+// settings, a channel's pause, and the one Stop, which `autopilot-stop` has.
 
 const KEY = ["posting"];
 export const videos = (n: number) => `${n} ${n === 1 ? "video" : "videos"}`;
@@ -25,7 +26,8 @@ export const videos = (n: number) => `${n} ${n === 1 ? "video" : "videos"}`;
 export function usePosting() {
   const api = useApi();
   const cache = useQueryClient();
-  const { toast, confirm } = useUi();
+  const { toast } = useUi();
+  const one = useStop();
   const overview = useQuery({
     queryKey: KEY,
     queryFn: api.posting,
@@ -41,23 +43,6 @@ export function usePosting() {
       text: "Posting did not change",
       detail: error.message,
     });
-  const stop = useMutation({
-    mutationFn: api.stopPosting,
-    onSuccess: (now) => {
-      saved(now);
-      toast(
-        now.stopped
-          ? {
-              text: "All posting is stopped",
-              detail: now.stuck.length
-                ? `${videos(new Set(now.stuck.map((s) => s.videoId)).size)} could not be taken back yet`
-                : "Every video keeps its hour",
-            }
-          : { text: "Posting is on again" },
-      );
-    },
-    onError: failed,
-  });
   const change = useMutation({
     mutationFn: ({ id, set }: { id: string; set: PostingChange }) =>
       api.changePosting(id, set),
@@ -71,34 +56,23 @@ export function usePosting() {
   const pause = (id: string, paused: boolean) =>
     change.mutate({ id, set: { paused } }, { onError: failed });
   const channels = overview.data?.channels ?? [];
-  const setStopped = async (stopped: boolean) => {
-    const n = channels.reduce((sum, c) => sum + c.planned, 0);
-    if (
-      !stopped ||
-      (await confirm({
-        title: "Stop all posting?",
-        body: `Nothing goes out by itself any more, on any channel. ${videos(n)} ${n === 1 ? "goes" : "go"} on hold and ${n === 1 ? "keeps its" : "keep their"} hour. What YouTube has already is taken back now. What is online stays online, and new videos are still made.`,
-        confirm: "Stop all posting",
-        danger: true,
-      }))
-    )
-      stop.mutate(stopped);
-  };
   return {
     overview,
     stopped: overview.data?.stopped ?? false,
+    postingOnly: one.postingOnly,
     /** Some channel has an account: until then the owner posts everything. */
     active: channels.some((c) => c.accounts.length > 0),
     of: (channelId: string): ChannelPosting | undefined =>
       channels.find((c) => c.channelId === channelId),
-    pending: stop.isPending || change.isPending || note.isPending,
+    pending: one.pending || change.isPending || note.isPending,
     /** The way to what a platform has although it should not go out. */
     manage: ({ videoId, platform }: CalendarPost): string | null =>
       overview.data?.stuck.find(
         (s) => s.videoId === videoId && s.platform === platform,
       )?.link ?? null,
     note: note.mutate,
-    setStopped: (stopped: boolean) => void setStopped(stopped),
+    /** The one Stop, for everything (FR-AP-3). It asks first. */
+    setStopped: one.ask,
     change,
     pause,
   };
@@ -123,39 +97,6 @@ export function phaseIn(
       stopped: posting.stopped,
     },
     now,
-  );
-}
-
-/** The one Stop, beside every page (FR-PO-5). Not there while nothing could go out. */
-export function PostingRow() {
-  const { active, stopped, overview, pending, setStopped } = usePosting();
-  if (!active && !stopped) return null;
-  const n = overview.data!.channels.filter(
-    (c) => c.accounts.length > 0 && !c.paused,
-  ).length;
-  const state = stopped
-    ? "Stopped on every channel"
-    : `By itself on ${n} ${n === 1 ? "channel" : "channels"}`;
-  return (
-    <div
-      className={stopped ? "auto-row" : "auto-row on"}
-      title={`Posting: ${state}`}
-    >
-      <Icon name="send" />
-      <div>
-        <b>Posting</b>
-        <small>{state}</small>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        className="switch"
-        aria-label="Posting on every channel"
-        aria-checked={!stopped}
-        disabled={pending}
-        onClick={() => setStopped(!stopped)}
-      />
-    </div>
   );
 }
 
@@ -199,8 +140,12 @@ export function PostingNotes({ posting }: { posting: Posting }) {
         <Note
           icon="pause"
           kind="bad"
-          title="All posting is stopped"
-          action={button("Switch it on again", () => setStopped(false))}
+          title={
+            posting.postingOnly
+              ? "All posting is stopped"
+              : "Everything is stopped"
+          }
+          action={button("Go on", () => setStopped(false))}
         >
           <span>
             Nothing goes out by itself, on any channel. Every video keeps its

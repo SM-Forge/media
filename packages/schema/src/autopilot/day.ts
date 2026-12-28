@@ -119,13 +119,16 @@ export type AutopilotDay = z.infer<typeof AutopilotDay>;
 export const NoteSeen = z.strictObject({ key: z.string().min(1).max(200) });
 /** `PUT /api/channels/:id/autopilot/hour`: left empty by the owner, or filled again. */
 export const HourLeft = z.strictObject({ hour: Hour, empty: z.boolean() });
+export type HourLeft = z.infer<typeof HourLeft>;
 /** `POST /api/channels/:id/autopilot/topic`: the owner's own topic for an hour. */
 export const TopicGiven = z.strictObject({
   hour: Hour,
   title: z.string().trim().min(3).max(200),
 });
+export type TopicGiven = z.infer<typeof TopicGiven>;
 /** `POST /api/channels/:id/autopilot/refuse`: never this topic. */
 export const TopicRefused = z.strictObject({
   title: z.string().min(1).max(300),
   topicId: Id.nullable(),
 });
+export type TopicRefused = z.infer<typeof TopicRefused>;

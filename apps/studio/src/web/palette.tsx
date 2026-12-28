@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "./api.js";
+import { useStop } from "./autopilot-stop.js";
 import { useGlobalAuto } from "./global-auto.js";
 import { Icon, type IconName } from "./icons.js";
 import { PAGES } from "./pages.js";
@@ -54,6 +55,7 @@ export function CommandPalette({
   const id = useId();
   const { choice, theme } = useTheme();
   const auto = useGlobalAuto();
+  const stop = useStop();
   const phone = usePhone();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
@@ -91,6 +93,17 @@ export function CommandPalette({
             run: () => auto.set(!auto.on),
           },
         ]),
+    ...(stop.ready
+      ? [
+          {
+            group: "Actions",
+            icon: stop.stopped ? ("play" as const) : ("stop" as const),
+            text: stop.stopped ? "Go on" : "Stop everything",
+            detail: "Autopilot and posting, on every channel",
+            run: () => stop.ask(!stop.stopped),
+          },
+        ]
+      : []),
     {
       group: "Actions",
       icon: other === "light" ? "sun" : "moon",

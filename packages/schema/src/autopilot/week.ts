@@ -11,3 +11,4 @@ export const TopicPick = z.strictObject({
   title: z.string().min(1).max(300),
   topicId: z.uuid().nullable(),
 });
+export type TopicPick = z.infer<typeof TopicPick>;

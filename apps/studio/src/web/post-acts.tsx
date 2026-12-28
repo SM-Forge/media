@@ -351,7 +351,7 @@ export function PostButtons({
       {phase === "held" &&
         (posting.stopped
           ? button(
-              "Switch posting on",
+              "Go on with everything",
               () => posting.setStopped(false),
               "primary",
             )
