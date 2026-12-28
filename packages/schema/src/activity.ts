@@ -311,9 +311,9 @@ export const EventData = z.strictObject({
   platforms: z.array(Platform).optional(),
   /**
    * `post_asked`: it needs a yes, it goes out unless it is stopped, it is late,
-   * or nobody knows if it is online.
+   * or nobody knows if it is online. `account_problem`: its access ends soon.
    */
-  why: z.enum(["late", "unsure", "yes", "stop"]).optional(),
+  why: z.enum(["late", "unsure", "yes", "stop", "ends"]).optional(),
   /** The other step that waits for the owner too, when this one reaches its gate. */
   beside: StepKind.optional(),
   /** When a post is planned, or a video starts (FR-PL-12). */

@@ -30,6 +30,9 @@ export interface Access {
   endsAt: Date | null;
 }
 
+/** What a platform says of the access it has. `endsAt` left out: it did not say. */
+type Said = Partial<Pick<Access, "endsAt">>;
+
 export interface NewAccount extends Access {
   /** The platform's id of the account. */
   externalId: string;
@@ -89,14 +92,16 @@ export interface PlatformPart {
   readonly can: PlatformCan;
 
   /** A new access before the old one ends. */
-  renew(who: Who): Promise<Access>;
+  renew(who: Who): Promise<Pick<Access, "secret"> & Said>;
   /** The account as it is now; throws when it may not post. */
-  account(who: Who): Promise<{
-    name: string;
-    /** A link that expires, to copy from. */
-    pictureUrl: string | null;
-    followers: number | null;
-  }>;
+  account(who: Who): Promise<
+    {
+      name: string;
+      /** A link that expires, to copy from. */
+      pictureUrl: string | null;
+      followers: number | null;
+    } & Said
+  >;
 
   start(who: Who, item: PostItem): Promise<Started>;
   look(who: Who, post: Started): Promise<PostLook>;
@@ -132,8 +137,11 @@ export interface PlatformPart {
       ref: string,
       to: { publishAt: Date; texts: PostItem["texts"] },
     ): Promise<void>;
-    /** It will not appear. Asked twice, it is no error. */
-    takeBack(who: Who, ref: string): Promise<void>;
+    /**
+     * It will not appear. Asked twice, it is no error. `not_yet`: it was told,
+     * and what it shows is still the old: nothing is wrong, ask again soon.
+     */
+    takeBack(who: Who, ref: string): Promise<"gone" | "not_yet">;
   } | null;
 
   /** The post of this account at a link the owner pasted; null: none. */

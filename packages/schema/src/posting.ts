@@ -241,6 +241,9 @@ export type AccountState =
   /** In use. That its access ends soon is read from `ends_at`. */
   "connected" | "sign_in" | "refused";
 
+/** How long before its end an access is said to end: a new sign-in is the owner's. */
+export const ACCESS_WARN_MS = 2 * 24 * 60 * 60_000;
+
 const timeZone = (name: string) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: name });
