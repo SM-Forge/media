@@ -839,6 +839,7 @@ test("another label a minute before the hour arrives there at once", async () =>
     action: "ai_label",
     on: false,
   });
+  vi.setSystemTime(AT);
   await until(10);
   expect(part("youtube_shorts").posts).toMatchObject([{ aiLabel: false }]);
 });
