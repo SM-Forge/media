@@ -54,7 +54,7 @@ export class SignIns {
     private readonly platforms: Platforms,
     /** Where the companies send the owner back to; the same as in their settings. */
     private readonly redirectUri: string,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   async begin(

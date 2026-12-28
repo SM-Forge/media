@@ -951,3 +951,147 @@ test("a deletion waits for a post that is just being handed over", async () => {
   expect(await removed).toContain("may still go online by itself");
   expect(await world.db.select().from(video)).toHaveLength(1);
 });
+
+test("an account that is lost can be disconnected anyway: the videos it leaves are named, and none goes out twice", async () => {
+  await begin(["youtube_shorts", "instagram"]);
+  await until(-20);
+  const yt = part("youtube_shorts");
+  yt.signOut();
+  const { connections } = studio;
+  const { channelId } = world;
+  const lost = async () =>
+    (await connections.list(channelId)).accounts.find(
+      (a) => a.platform === "youtube_shorts",
+    );
+  const leave = (anyway?: string[], keep = true) =>
+    connections.change(channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned: 1,
+      keep,
+      ...(anyway && { anyway }),
+    });
+  await expect(leave()).rejects.toThrow("Could not take the video back");
+  const its = (await lost())!;
+  expect(its).toMatchObject({
+    state: "sign_in",
+    left: [
+      {
+        videoId: world.videoId,
+        title: "First text",
+        plannedAt: new Date(AT).toISOString(),
+        what: "goes_out",
+        link: expect.stringContaining("/manage/"),
+      },
+    ],
+  });
+  // Only what the owner has seen.
+  await expect(leave([])).rejects.toThrow("The plans changed");
+  expect(await lost()).toBeDefined();
+  await leave([world.videoId]);
+  expect(await lost()).toBeUndefined();
+  const row = (await world.row("youtube_shorts"))!;
+  expect(row).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    remote: null,
+    remoteRef: null,
+    stuckAt: null,
+  });
+  expect(row.story.at(-1)).toMatchObject({
+    what: "left_there",
+    hour: new Date(AT).toISOString(),
+  });
+  // Another account comes: the old video goes out by itself, and no new one.
+  await world.db.delete(account).where(eq(account.platform, "youtube_shorts"));
+  const { id: signIn } = await connections.signIn({
+    platform: "youtube_shorts",
+    instagramOnly: false,
+  });
+  await connections.change(channelId, {
+    action: "connect",
+    signIn,
+    choice: 1,
+    pictures: {},
+  });
+  await until(60);
+  expect(yt.online).toBe(1);
+  expect(yt.items).toHaveLength(1);
+  // The other platform never noticed.
+  expect(part("instagram").online).toBe(1);
+});
+
+test.each([
+  [true, "hand"],
+  [false, "stopped"],
+] as const)(
+  "what nobody can see there and stays behind: kept by hand %s",
+  async (keep, state) => {
+    await begin(["youtube_shorts"]);
+    await until(-39);
+    await world.db
+      .update(post)
+      .set({ remote: "ready", doing: null, remoteAt: null });
+    part("youtube_shorts").signOut();
+    const [its] = (await studio.connections.list(world.channelId)).accounts;
+    expect(its!.left).toMatchObject([{ what: "hidden" }]);
+    const leave = () =>
+      studio.connections.change(world.channelId, {
+        action: "disconnect",
+        platform: "youtube_shorts",
+        planned: 1,
+        keep,
+        anyway: [world.videoId],
+      });
+    // A call is on its way: what comes of it is waited for.
+    await world.db
+      .update(post)
+      .set({ busyKey: randomUUID(), busyUntil: new Date(Date.now() + MINUTE) });
+    await expect(leave()).rejects.toThrow("Try again in two minutes");
+    await world.db.update(post).set({ busyKey: null, busyUntil: null });
+    await leave();
+    const row = (await world.row("youtube_shorts"))!;
+    expect(row).toMatchObject({ state, remote: null, problem: null });
+    expect(row.story.at(-1)).not.toHaveProperty("hour");
+  },
+);
+
+test("a post that may be online, or was stopped, keeps what the owner said of it", async () => {
+  await begin(["youtube_shorts"]);
+  await until(-20);
+  part("youtube_shorts").signOut();
+  await act("youtube_shorts", "stop");
+  const leave = (planned: number) =>
+    studio.connections.change(world.channelId, {
+      action: "disconnect",
+      platform: "youtube_shorts",
+      planned,
+      keep: true,
+      anyway: [world.videoId],
+    });
+  await leave(0);
+  expect(await world.row("youtube_shorts")).toMatchObject({
+    state: "stopped",
+    remote: null,
+  });
+  await begin(["instagram"]);
+  await until(-1);
+  await world.db
+    .update(post)
+    .set({ doing: "publish", state: "sending", retryAt: new Date(AT * 2) });
+  part("instagram").signOut();
+  const [its] = (await studio.connections.list(world.channelId)).accounts;
+  expect(its!.left).toMatchObject([{ what: "unsure", link: null }]);
+  await studio.connections.change(world.channelId, {
+    action: "disconnect",
+    platform: "instagram",
+    planned: 1,
+    keep: false,
+    anyway: [world.videoId],
+  });
+  expect(await world.row("instagram")).toMatchObject({
+    state: "ask",
+    problem: "unsure",
+    doing: null,
+  });
+});

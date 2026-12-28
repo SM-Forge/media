@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { randomBytes } from "node:crypto";
+import type {
+  AccountAction,
+  ChannelAccounts,
+  SignInAttempt,
+} from "@media/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { buildServer } from "../../src/api/server.js";
@@ -250,4 +255,196 @@ test("the AI label of the channel is on until the owner switches it off (FR-PO-9
     expect(label()?.getAttribute("aria-checked")).toBe("false"),
   );
   expect((await api.accounts(id)).aiLabel).toBe(false);
+});
+
+/** The routes of a Studio with real platforms, as far as this page needs them. */
+const real = (more: Partial<ChannelAccounts> = {}): ChannelAccounts => ({
+  available: true,
+  kind: "real",
+  on: ["instagram", "facebook"],
+  aiLabel: true,
+  accounts: [],
+  ...more,
+});
+const attempt = (more: Partial<SignInAttempt>): SignInAttempt => ({
+  id: "7c1f3a52-0f0e-4f43-9d5a-3f8f3b8f2a11",
+  state: "waiting",
+  url: "https://www.facebook.com/v27.0/dialog/oauth?state=made-up",
+  backHere: true,
+  options: [],
+  without: [],
+  ...more,
+});
+const page = (name: string, picture: string | null) => ({
+  name,
+  profiles: [{ platform: "instagram" as const, name, picture }],
+  missing: { facebook: "not_allowed" as const },
+});
+
+test("a real sign-in happens in the company's window, and the page goes on by itself", async () => {
+  const { id } = await api.createChannel({
+    ...NEW_CHANNEL,
+    name: "Harbour",
+    slug: "harbour",
+    ctaKeyword: "SEA",
+  });
+  let now = attempt({});
+  const sent: AccountAction[] = [];
+  await render(
+    {
+      ...api,
+      accounts: async () => real(),
+      signIn: async () => attempt({}),
+      signInNow: async () => now,
+      changeAccounts: async (_, input) => {
+        sent.push(input);
+        return real();
+      },
+    },
+    `/channels/${id}?tab=accounts`,
+  );
+  await waitFor("Connect — Instagram");
+  expect(text()).toContain("for everybody to see");
+  expect(text()).toContain("Not set up yet: YouTube Shorts");
+  expect(button("Connect — YouTube Shorts")?.disabled).toBe(true);
+  const start = async () => {
+    await hit("Continue");
+    await until(() =>
+      expect(document.querySelector(".account-dialog a")).toBeTruthy(),
+    );
+  };
+  await hit("Connect — Instagram");
+  await hit("Go to sign-in");
+  await start();
+  const link = document.querySelector<HTMLAnchorElement>(".account-dialog a")!;
+  expect(link.href).toContain("facebook.com");
+  expect(link.rel).toBe("noreferrer");
+  expect(text()).toContain("Waiting for you");
+  expect(text()).not.toContain("on the computer the Studio runs on");
+  now = attempt({ state: "cancelled", url: null });
+  await until(() => expect(text()).toContain("Nothing was connected"));
+  now = attempt({ state: "failed", url: null });
+  await hit("Try again");
+  await hit("Continue");
+  await until(() => expect(text()).toContain("Facebook gave no access"));
+  now = attempt({
+    state: "ready",
+    url: null,
+    without: [{ name: "Page 9", missing: { instagram: "not_allowed" } }],
+  });
+  await hit("Try again");
+  await hit("Continue");
+  await until(() => expect(text()).toContain("Page 9 cannot be used"));
+  expect(text()).toContain("Allow access and try again");
+  now = attempt({ state: "ready", url: null });
+  await hit("Try again");
+  await hit("Continue");
+  await until(() => expect(text()).toContain("No Facebook Page came back"));
+  // Three Pages. The picture of the last cannot be read: it connects all the same.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new TypeError("blocked");
+    }),
+  );
+  now = attempt({
+    state: "ready",
+    url: null,
+    options: [
+      page("One", null),
+      page("Two", null),
+      page("Three", "https://pictures.example/3.jpg"),
+    ],
+  });
+  await hit("Try again");
+  await hit("Continue");
+  await waitFor("Use this one");
+  await click(document.querySelectorAll('[name="profile"]')[2]);
+  await hit("Use this one");
+  await until(() =>
+    expect(text()).toContain("The profile picture could not be copied"),
+  );
+  expect(sent).toEqual([
+    {
+      action: "connect",
+      signIn: attempt({}).id,
+      choice: 2,
+      pictures: {},
+    },
+  ]);
+});
+
+test("a lost account: what stays there is named with its hour and its place, before the owner says anyway (FR-UI-12)", async () => {
+  const { id } = await api.createChannel({
+    ...NEW_CHANNEL,
+    name: "Island",
+    slug: "island",
+    ctaKeyword: "ISLE",
+  });
+  const sent: AccountAction[] = [];
+  const left = (
+    n: number,
+    title: string,
+    what: "goes_out" | "unsure" | "hidden",
+  ) => ({
+    videoId: `7c1f3a52-0f0e-4f43-9d5a-3f8f3b8f2a1${n}`,
+    title,
+    plannedAt: "2027-01-06T17:00:00.000Z",
+    what,
+    link:
+      what === "goes_out" ? "https://studio.youtube.com/video/x/edit" : null,
+  });
+  const lost: ChannelAccounts["accounts"][number] = {
+    platform: "youtube_shorts",
+    name: "Films",
+    state: "sign_in",
+    endsAt: null,
+    checkedAt: "2027-01-01T00:00:00.000Z",
+    connectedAt: "2027-01-01T00:00:00.000Z",
+    pictureAssetId: null,
+    planned: 2,
+    left: [
+      left(1, "Goes out", "goes_out"),
+      left(2, "May be out", "unsure"),
+      left(3, "Hidden one", "hidden"),
+    ],
+  };
+  let accounts: (typeof lost)[] = [{ ...lost, state: "connected" }];
+  await render(
+    {
+      ...api,
+      accounts: async () => real({ on: ["youtube_shorts"], accounts }),
+      changeAccounts: async (_, input) => {
+        sent.push(input);
+        if (sent.length === 1)
+          throw new Error("Could not take the video back.");
+        accounts = [];
+        return real();
+      },
+    },
+    `/channels/${id}?tab=accounts`,
+  );
+  await hit("Disconnect YouTube Shorts");
+  const list = () =>
+    document.querySelector(".account-stays")?.textContent ?? "";
+  // While the account is good, it is taken back, and nothing is said of it.
+  expect(list()).toBe("");
+  await click(document.querySelector(".account-dialog .danger-solid"));
+  await until(() => expect(text()).toContain("Could not take the video back"));
+  expect(sent[0]).not.toHaveProperty("anyway");
+  expect(list()).toContain("Goes out: goes online by itself on");
+  expect(list()).toContain("May be out: may be online already");
+  expect(list()).toContain("Hidden one: is hidden there");
+  expect(
+    document.querySelector<HTMLAnchorElement>(".account-stays a")!.href,
+  ).toBe("https://studio.youtube.com/video/x/edit");
+  await hit("Disconnect anyway");
+  await until(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toEqual({
+    action: "disconnect",
+    platform: "youtube_shorts",
+    planned: 2,
+    keep: true,
+    anyway: lost.left.map((l) => l.videoId),
+  });
 });
