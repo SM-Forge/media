@@ -12,9 +12,11 @@ import {
   isNull,
   ne,
   or,
+  notInArray,
+  sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { autopilotStart, video } from "../db/schema.js";
+import { autopilotStart, post, video } from "../db/schema.js";
 import { isQuiet, standingOf, type Standing } from "../domain/one-yes.js";
 import type { Tx } from "../pipeline/steps.js";
 import { allPieces, hashOf, seenIn } from "../posting/outgoing.js";
@@ -194,4 +196,37 @@ export function under<
     },
     rules: { ...rules, before: asPost(s).before },
   };
+}
+
+/** Under the channel hours lock, before replacing the rules. A GET can have
+ * shown any of these questions since the last message run. */
+export async function holdWaiting(tx: Tx, channelId: string) {
+  const rows = await tx
+    .select({
+      videoId: post.videoId,
+      platform: post.platform,
+      plannedAt: post.plannedAt,
+    })
+    .from(post)
+    .innerJoin(autopilotStart, eq(post.videoId, autopilotStart.videoId))
+    .where(
+      and(
+        eq(autopilotStart.channelId, channelId),
+        isNull(autopilotStart.waits),
+        isNull(post.postedAt),
+        notInArray(post.state, ["stopped", "hand"]),
+      ),
+    );
+  for (const [id, byPlatform] of await standingsIn(tx, rows, Date.now())) {
+    const held: Begun["held"] = {};
+    for (const [platform, s] of byPlatform)
+      if (!s.held && s.is === "waits") held[platform] = s.why;
+    if (Object.keys(held).length)
+      await tx
+        .update(autopilotStart)
+        .set({
+          held: sql`${JSON.stringify(held)}::jsonb || ${autopilotStart.held}`,
+        })
+        .where(eq(autopilotStart.videoId, id));
+  }
 }

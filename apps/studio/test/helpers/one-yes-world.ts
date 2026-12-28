@@ -178,3 +178,19 @@ export const refilm = async () => {
 export const reconnect = async () => {
   await db().update(account).set({ externalId: "another" });
 };
+
+/** Pause after the claim commits, before the sender starts its platform call. */
+export function beforePublish(work: () => Promise<void>) {
+  const sender = studio.sending as unknown as {
+    call(claim: { call: string; platform: string }): Promise<unknown>;
+  };
+  const call = sender.call.bind(sender);
+  const spy = vi.spyOn(sender, "call").mockImplementation(async (claim) => {
+    if (claim.call === "publish" && claim.platform === "instagram") {
+      spy.mockRestore();
+      await work();
+    }
+    return call(claim);
+  });
+  return spy;
+}

@@ -108,6 +108,7 @@ interface Key {
   platform: PostingPlatform;
 }
 interface Claim extends Key {
+  asked?: string;
   key: string;
   at: number;
   call: Doing | "look";
@@ -127,6 +128,7 @@ type Answer =
   /** `take_back`: the platform was told, and does not show it yet. */
   | { type: "not_yet" }
   | { type: "problem"; problem: PlatformProblem; retryAt: Date | null }
+  | { type: "cancelled" }
   | { type: "not_called" };
 type Change = Partial<typeof post.$inferInsert>;
 
@@ -317,7 +319,8 @@ export class Sending {
       if (claim === "again") continue;
       const answer = await this.call(claim);
       answered = !(answer.type === "problem" && answer.problem === "no_answer");
-      if (answer.type !== "not_called") await this.hear(k.platform, answered);
+      if (answer.type !== "not_called" && answer.type !== "cancelled")
+        await this.hear(k.platform, answered);
       await this.write(claim, answer);
     }
     return answered;
@@ -464,6 +467,7 @@ export class Sending {
         key,
         at: now,
         call: move.call,
+        asked: standing?.asked,
         row,
         wanted: wanted(facts, all),
         plannedAt: row.plannedAt,
@@ -507,6 +511,58 @@ export class Sending {
     };
   }
 
+  /** A claim reserves work, not permission to publish. Finish the read
+   * transaction before making the external call (FR-AP-5). */
+  private stillWanted(c: Claim): Promise<boolean> {
+    return this.o.db.transaction(async (tx) => {
+      const [v] = await tx
+        .select({ channelId: video.channelId, status: video.status })
+        .from(video)
+        .where(eq(video.id, c.videoId))
+        .for("update");
+      if (!v || v.status !== "done") return false;
+      const rules = await lockHours(tx, v.channelId);
+      const [row] = await tx
+        .select()
+        .from(post)
+        .where(
+          and(
+            eq(post.videoId, c.videoId),
+            eq(post.platform, c.platform),
+            eq(post.busyKey, c.key),
+          ),
+        )
+        .for("update");
+      if (
+        !row ||
+        !isSending(row) ||
+        row.plannedAt.getTime() !== c.plannedAt.getTime() ||
+        rules.paused ||
+        rules.aiLabel !== c.rules.aiLabel
+      )
+        return false;
+      const [stop] = await tx
+        .select({
+          stopped: settings.postingStopped,
+          wentOnAt: settings.wentOnAt,
+        })
+        .from(settings)
+        .for("share");
+      if (
+        stop?.stopped ||
+        Math.max(
+          stop?.wentOnAt?.getTime() ?? 0,
+          rules.wentOnAt?.getTime() ?? 0,
+        ) >= c.plannedAt.getTime()
+      )
+        return false;
+      const current = (
+        await standingsOf(tx, c.videoId, [row], this.now())
+      )?.get(c.platform);
+      return !!current && current.asked === c.asked && mayGoOut(current);
+    });
+  }
+
   // 2. The platform. No transaction, no lock.
 
   private async call(c: Claim): Promise<Answer> {
@@ -535,6 +591,12 @@ export class Sending {
               publishAt: null,
             }
           : undefined;
+      if (
+        c.asked &&
+        (c.call === "publish" || c.call === "schedule") &&
+        !(await this.stillWanted(c))
+      )
+        return { type: "cancelled" };
       // The Mac slept since the claim, or the database was slow.
       if (this.now() - c.at > FRESH_MS) return { type: "not_called" };
       const ref = c.row.remoteRef!;
@@ -749,6 +811,9 @@ export class Sending {
     };
 
     switch (answer.type) {
+      case "cancelled":
+        undone();
+        break;
       case "not_called":
         undone();
         wait(5 * SECOND);

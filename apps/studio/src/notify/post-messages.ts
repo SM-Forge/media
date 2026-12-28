@@ -18,12 +18,14 @@ import {
   isNull,
   lt,
   ne,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
 import { recordEvent } from "../activity/events.js";
 import { markAsked, markTold, type OneYes } from "../autopilot/one-yes.js";
 import {
+  begunBy,
   standingsIn,
   standingsOf,
   under,
@@ -48,6 +50,7 @@ import type { Tx } from "../pipeline/steps.js";
 import { outgoing } from "../posting/outgoing.js";
 import {
   isUnsure,
+  mayStillPublish,
   PLANNED_STATES,
   postingOf,
   settingsIn,
@@ -219,9 +222,18 @@ export class PostMessages {
       cards.set(m.id, card);
       if (on && reached) reached = await this.send(m, card, need);
     }
-    await this.o.db
-      .delete(postMessage)
-      .where(lt(postMessage.doneAt, new Date(now.at - KEEP_MS)));
+    await this.o.db.delete(postMessage).where(
+      and(
+        lt(postMessage.doneAt, new Date(now.at - KEEP_MS)),
+        // A forgotten Telegram copy can still have a Stop on it.
+        notExists(
+          this.o.db
+            .select({ one: sql`1` })
+            .from(autopilotStart)
+            .where(eq(sql`${autopilotStart.videoId}::text`, postMessage.about)),
+        ),
+      ),
+    );
     return cards;
   }
 
@@ -545,13 +557,15 @@ export class PostMessages {
       const other = readData(p.data);
       return other?.id === m.id && other.answer === "stop";
     });
-    // Sent twice, and only the other one was followed: this Stop counts still.
-    const forgotten =
+    // A previous card can still be visible, including one sent before a crash
+    // left its Telegram id unknown. Only a Stop can outlive that card.
+    const oldStop =
       read.answer === "stop" &&
-      m.messageId !== null &&
-      m.messageId !== press.messageId;
+      !!m.doneAt &&
+      !isAccount(m.kind) &&
+      !!(await begunBy(this.o.db, videoOf(m)));
     const refused =
-      m.doneAt && !forgotten
+      m.doneAt && !oldStop
         ? "This was settled already"
         : read.answer !== "stop" && stops
           ? "You pressed Stop too, and Stop counts"
@@ -562,8 +576,11 @@ export class PostMessages {
         .update(postMessage)
         .set({ messageId: press.messageId })
         .where(eq(postMessage.id, m.id));
-    const card = (await this.run()).get(m.id) ??
-      (await this.shown(m.id)) ?? { text: "", buttons: [] };
+    const updated = await this.run();
+    const card = oldStop
+      ? this.draw(m, undefined, await this.look([m])).card
+      : (updated.get(m.id) ??
+        (await this.shown(m.id)) ?? { text: "", buttons: [] });
     // Sent twice because an answer got lost: this one is not followed by itself.
     if (m.doneAt || (m.messageId ?? press.messageId) !== press.messageId)
       await bot.edit(press.messageId, card);
@@ -605,7 +622,10 @@ export class PostMessages {
       )
         return "Your answer had to wait while the Studio was away. Press again if you still want it";
       const open = its.filter((p) => canAnswer(answer, m, p, now.at));
-      if (open.length === 0) return "This has changed since";
+      if (open.length === 0)
+        return answer === "stop" && first?.standing
+          ? "This was settled already"
+          : "This has changed since";
       try {
         if (first!.standing && answer !== "now") {
           if (answer === "yes")
@@ -721,6 +741,7 @@ function needOf(p: PostRow, now: number): PostMessageKind[] {
       needs.push("online");
     return needs;
   }
+  if (p.standing?.is === "waits" && mayStillPublish(row, now)) return ["stuck"];
   // Being prepared, some minutes early: it can be stopped until its hour.
   const early =
     row.state === "sending" &&
@@ -765,6 +786,8 @@ function canAnswer(
   )
     return false;
   const whole = { ...p, title: "", channel: "", channelId: "", manage: null };
+  if (answer === "stop" && p.standing)
+    return row.state !== "stopped" && row.state !== "hand";
   if (answer === "stop")
     return ["planned", "handed", "sending", "ask"].includes(row.state);
   const [need] = needOf({ ...whole, row: { ...row, stuckAt: null } }, now);

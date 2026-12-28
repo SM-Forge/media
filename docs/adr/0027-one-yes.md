@@ -31,7 +31,8 @@ counts for its own, and so does a yes said in one of them. The page's yes is for
 **An answer is about what the owner saw, their last refusal included.** Each No, stop, change
 and removal from the calendar raises a count per platform (`autopilot_start.refused`), which is
 part of what the page and the buttons send back. So a yes from a page opened before a No is
-refused (409). A repeated yes changes nothing. A Stop and a No always count.
+refused (409). A repeated yes changes nothing. Every No advances the count, even a repeated No to an
+already declined video. Only the first records the decision in the log.
 
 **Nothing else writes a yes.** Only `OneYes.yes`, `OneYes.yesTo` and "Post it now" pressed on
 a message that shows what goes out. "Try again", "It is not there" and "Post it now" in the
@@ -44,6 +45,12 @@ did not arrive in time. Once the owner was asked, no setting takes that back: ea
 messages, every minute, writes down which posts wait (`autopilot_start.held`) before it sends
 anything, also at night and without Telegram, since the Inbox asks too. A post the owner
 stopped or took off the calendar waits for a yes as well, and so does a film made again.
+
+The Inbox and video page are read-only. Before replacing settings, the same transaction
+stores the questions that could have appeared under the old rules, under the channel hours
+lock. This closes the gap between message runs. With settings and content unchanged, time
+alone can take a post from awaiting a notice to needing a yes when the window closes. It
+cannot take a waiting post back to automatic publication. A late post needs a decision too.
 
 **One of the first** is a video while fewer than `gentle` _other_ videos the Autopilot made for
 the channel have the owner's yes, in any mode. One that was only made, or got a No, does not
@@ -60,7 +67,20 @@ messages about these videos wait for the morning too, except "it could not be st
 writing that down, the next run sends it again: Telegram has no way to ask what arrived, and
 one message too many is better than none. Until it is written down nothing goes out, and the
 time for the Stop counts from the second one. If that is too late, the video waits for a yes.
-The Stop works from both, also after another message took their place.
+The Stop works from both, even if the content changed before the retry and the first
+message never got a Telegram id in the database. The Studio keeps the callback record
+while the Autopilot video exists and answers from the current posts. Only Stop survives
+replacement of a message.
+
+**Giving it to a platform.** After a claim, just before publishing or scheduling, the sender
+checks the reservation, hour, stops, refusal count, content and permission again. It releases
+the locks before calling the platform. A No before this check cancels the call. A No after
+it can race an external request. The page and Telegram warn that it may still go online
+until a look at the platform settles the answer.
+
+Changes to Autopilot settings wake the sender immediately to withdraw early schedules.
+YouTube can refuse withdrawal in the final minute. A scheduled post that now needs a yes
+and may still go online is shown as such on the page and in Telegram.
 
 **Late** stays as it was (FR-PO-7): within the limit a yes sends it at once. After that, or when
 the film was finished after its hour, the owner chooses the next free hour or "now". Nothing

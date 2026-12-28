@@ -6,7 +6,7 @@ import {
 } from "@media/schema";
 import { z } from "zod";
 import {
-  CALL_MS,
+  NEAR_MS,
   PlatformError,
   type PlatformPart,
   type PostItem,
@@ -48,8 +48,6 @@ const NUMBERS = [`${SCOPE}yt-analytics.readonly`, `${SCOPE}youtube.readonly`];
 const SECOND = 1000;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** An hour this near may come while a call is on its way: longer than any call may last. */
-const NEAR_MS = CALL_MS + 30 * SECOND;
 /** How long a video may still show the hour that was removed. No page says it; a minute was enough. */
 const SHOWN_MS = 2 * 60 * SECOND;
 /** With its old hour this near the owner is told at once: they need the time to act. */

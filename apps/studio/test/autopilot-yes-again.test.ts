@@ -1,4 +1,5 @@
 import type { PostingPlatform } from "@media/schema";
+import { AutopilotService } from "../src/autopilot/service.js";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -12,6 +13,7 @@ import {
 import { autopilotChannel, postMessage, video } from "../src/db/schema.js";
 import {
   AROUND,
+  beforePublish,
   begin,
   close,
   DAY,
@@ -323,4 +325,99 @@ describe("a deleted video", () => {
     const other = await finished("Second", null);
     expect((await offer(other)).hour).toBe(new Date(AT).toISOString());
   });
+});
+
+describe("FR-AP-5: between two runs", () => {
+  const change = (before: "nothing" | "yes") =>
+    new AutopilotService(db(), studio.sending).change(world.channelId, {
+      settings: { gentle: 0, before },
+    });
+  test("a second No invalidates an offer fetched after the first", async () => {
+    await begin();
+    use(await finished());
+    await studio.oneYes.no(id);
+    const { seen, hour } = await offer();
+    await studio.oneYes.no(id);
+    await expect(studio.oneYes.yes(id, { seen, at: hour! })).rejects.toThrow(
+      "changed since",
+    );
+  });
+  test("an Inbox question binds before the message run", async () => {
+    await begin({ before: "nothing" });
+    use(await finished());
+    await change("yes");
+    expect((await studio.oneYes.waiting()).map((x) => x.videoId)).toContain(id);
+    await change("nothing");
+    await run(...AROUND);
+    expect(await isOut()).toBe(false);
+  });
+  test("a stricter setting withdraws a scheduled upload immediately", async () => {
+    await begin({ before: "nothing" });
+    use(await finished());
+    await run(-120, -119, -118, -117);
+    expect((await row("youtube_shorts"))?.remote).toBe("scheduled");
+    await change("yes");
+    vi.setSystemTime(AT);
+    expect(world.platforms.parts.youtube_shorts.online).toBe(0);
+  });
+  test("a Stop after a crash and a change before resend still works", async () => {
+    await begin({ before: "stop" });
+    use(await finished());
+    vi.setSystemTime(AT - 4 * HOUR);
+    restart(() => world.chat.length === 0);
+    await expect(studio.messages.run()).rejects.toThrow();
+    restart();
+    await rewrite("Other");
+    await run(-235);
+    expect(texts()).toHaveLength(2);
+    await press("stop", 1);
+    expect(world.notes.at(-1)?.text).toContain("Stopped");
+    await run(...AROUND);
+    expect(await isOut()).toBe(false);
+  });
+  test("a No after claim gives the claim back before publishing", async () => {
+    await begin();
+    use(await finished());
+    await yes();
+    await run(-5, -4, -3, -2, -1);
+    let hit = false;
+    beforePublish(async () => {
+      hit = true;
+      await studio.oneYes.no(id);
+    });
+    await run(0, 1, 2, 3);
+    expect(hit).toBe(true);
+    expect(world.platforms.parts.instagram.online).toBe(0);
+  });
+});
+
+test("FR-AP-5: a schedule too near to withdraw warns in the offer and Telegram", async () => {
+  await begin({ before: "nothing" });
+  use(await finished());
+  await run(-120, -119, -118, -117);
+  vi.setSystemTime(AT - 30_000);
+  world.platforms.parts.youtube_shorts.next("takeBack", "refused");
+  await new AutopilotService(db(), studio.sending).change(world.channelId, {
+    settings: { gentle: 0, before: "yes" },
+  });
+  expect((await offer()).state).toBe("posting");
+  await studio.messages.run();
+  expect(texts().some((t) => t.includes("may still go online"))).toBe(true);
+});
+test("FR-AP-5: a No inside the platform call reports that it may still go out", async () => {
+  await begin();
+  use(await finished());
+  await yes();
+  await run(-5, -4, -3, -2, -1);
+  const part = world.platforms.parts.instagram;
+  const publish = part.publish.bind(part);
+  let state = "";
+  vi.spyOn(part, "publish").mockImplementationOnce(async (who, ref) => {
+    state = (await studio.oneYes.no(id)).state;
+    await publish(who, ref);
+  });
+  await run(0, 1, 2, 3);
+  expect(state).toBe("posting");
+  expect(part.online).toBe(1);
+  expect(await isOut()).toBe(true);
 });
