@@ -18,6 +18,7 @@ import { Icon } from "./icons.js";
 import { REFRESH_MS, shortMoment, useNow } from "./live.js";
 import { PlatformIcon } from "./platform-icon.js";
 import {
+  AccessNote,
   PostButtons,
   PostedMyself,
   says,
@@ -386,6 +387,7 @@ export function PostPage() {
                 )}
               </div>
               <StuckNote post={post} link={manage} actions={actions} />
+              <AccessNote post={post} />
               {canMove &&
                 (moving ? (
                   <MoveForm

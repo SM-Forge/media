@@ -361,6 +361,30 @@ test("YouTube has it early; a Stop it does not take is said on every page, with 
   expect((await api.posting()).stuck).toEqual([]);
 });
 
+test("the access ends before the hour: said with the post, in the calendar and on its page", async () => {
+  const id = await planned(["youtube_shorts"], 30);
+  const ends = (hours: number) =>
+    lab.db.update(account).set({ endsAt: new Date(Date.now() + hours * HOUR) });
+  await ends(31);
+  expect((await api.postStory(id, "youtube_shorts")).post).not.toHaveProperty(
+    "accessEndsAt",
+  );
+  await ends(29);
+  await render(api, `/calendar?video=${id}`);
+  await shows("The access to YouTube Shorts ends before this hour");
+  await cleanup();
+  await render(api, `/posts/${id}/youtube_shorts`);
+  await shows("The access to YouTube Shorts ends before this hour");
+  expect(text()).toContain("cannot send, stop or check this post");
+  await cleanup();
+  await render(api, `/channels/${channelId}?tab=accounts`);
+  await shows("Sign in again before then: after it, posts wait.");
+  await cleanup();
+  await ends(100);
+  await render(api, `/channels/${channelId}?tab=accounts`);
+  await shows("1 planned here. Access ends on");
+});
+
 test("no answer, and the Studio was asleep: said on top, and gone with one click", async () => {
   await planned(["instagram"], 0);
   const part = platforms.parts.instagram;

@@ -39,6 +39,8 @@ export const CalendarPost = z.strictObject({
   approvedAt: z.iso.datetime().nullable(),
   /** What stops a post of the Studio now, known before its hour (FR-PO-11). */
   obstacle: Obstacle.nullable(),
+  /** The access to its account ends at this time, before its hour. */
+  accessEndsAt: z.iso.datetime().optional(),
   /** Why it waits for the owner, or why the Studio stopped trying. */
   problem: z.enum(POST_PROBLEMS).nullable(),
   /** The platform has it, or may have it, although it should not go out. */

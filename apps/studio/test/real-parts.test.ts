@@ -643,12 +643,10 @@ describe("YouTube", () => {
     expect(await problemOf(late.yt.early!.takeBack(YT, late.ref))).toBe(
       "refused",
     );
-    // Made public by hand between the two looks.
+    // Its hour is still there after that: not deleted. Then made public by hand.
     const hand = await plan();
     hand.world.next(/^PUT/, { body: {} });
-    expect(await problemOf(hand.yt.early!.takeBack(YT, hand.ref))).toBe(
-      "refused",
-    );
+    expect(await hand.yt.early!.takeBack(YT, hand.ref)).toBe("not_yet");
     hand.world.tubes[0]!.status = { privacyStatus: "unlisted" };
     expect(await problemOf(hand.yt.early!.takeBack(YT, hand.ref))).toBe(
       "refused",
@@ -683,6 +681,68 @@ describe("YouTube", () => {
     between.world.next(/^GET .*youtube\/v3\/videos/, { body: { items: [] } });
     await between.yt.early!.takeBack(YT, between.ref);
     expect(between.world.made(/^DELETE/)).toEqual([]);
+  });
+
+  test("the old hour that YouTube still shows is looked at again, and not for ever", async () => {
+    const plan = async (looks: number, left = HOUR) => {
+      const l = await sent();
+      const at = l.world.now + left;
+      await l.yt.early!.change(YT, l.ref, {
+        publishAt: new Date(at),
+        texts: item.texts,
+      });
+      l.world.oldHourLooks = looks;
+      l.world.calls.length = 0;
+      const back = () =>
+        l.yt.early!.takeBack(YT, l.ref).catch((e) => e.problem as string);
+      return { ...l, at, back };
+    };
+    const once = await plan(1);
+    expect(await once.back()).toBe("not_yet");
+    expect(once.world.made(/^DELETE/)).toEqual([]);
+    expect(await once.back()).toBe("gone");
+    expect(once.world.tubes).toEqual([]);
+
+    // Each look costs one request: its hour is removed once, and again only later.
+    const ever = await plan(Infinity);
+    for (let s = 0; s < 120; s += 5) {
+      expect(await ever.back(), `${s} s`).toBe("not_yet");
+      ever.world.wait(5000);
+    }
+    expect(ever.world.made(/^PUT .*youtube\/v3\/videos/)).toHaveLength(1);
+    expect(await ever.back()).toBe("refused");
+    expect(ever.world.made(/^PUT .*youtube\/v3\/videos/)).toHaveLength(2);
+    ever.world.wait(60_000);
+    expect(await ever.back()).toBe("refused");
+    expect(ever.world.made(/^DELETE/)).toEqual([]);
+
+    // Its old hour is near: the owner needs the time.
+    const near = await plan(Infinity, 3 * 60_000);
+    expect(await near.back()).toBe("refused");
+    // That hour comes while it is looked at: it may have been out for a moment.
+    const passed = await plan(1);
+    expect(await passed.back()).toBe("not_yet");
+    passed.world.now = passed.at;
+    expect(await passed.back()).toBe("refused");
+    expect(await passed.back()).toBe("gone");
+    // Made public by hand meanwhile.
+    const hand = await plan(1);
+    expect(await hand.back()).toBe("not_yet");
+    hand.world.tubes[0]!.status = { privacyStatus: "public" };
+    expect(await hand.back()).toBe("refused");
+    // Another hour given after that is one more to remove.
+    const again = await plan(1);
+    expect(await again.back()).toBe("not_yet");
+    await again.yt.early!.change(YT, again.ref, {
+      publishAt: new Date(again.at),
+      texts: item.texts,
+    });
+    expect(await again.back()).toBe("not_yet");
+    expect(await again.back()).toBe("gone");
+    for (const l of [once, ever, near, passed, hand, again]) {
+      expect(l.world.deletedPublic).toBe(0);
+      expect(l.world.hidden).toBe(0);
+    }
   });
 
   test("however slow each request is, what was ever public is not deleted, nor hidden", async () => {

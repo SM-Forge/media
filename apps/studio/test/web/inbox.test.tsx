@@ -640,6 +640,12 @@ describe("the words", () => {
     expect(
       say({ type: "account_problem", data: { platforms: ["instagram"] } }),
     ).toContain("The account on Instagram needs you");
+    expect(
+      say({
+        type: "account_problem",
+        data: { platforms: ["youtube_shorts"], why: "ends" },
+      }),
+    ).toContain("ends soon: sign in again");
     const asked = (why: "yes" | "stop") =>
       say({ type: "post_asked", data: { platforms: ["instagram"], why } });
     expect(asked("yes")).toBe("The post on Instagram needs your yes");

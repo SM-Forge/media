@@ -156,6 +156,81 @@ test("YouTube: state and PKCE, one use of the code, and the lasting access is se
   await expect(connect(begun.id)).rejects.toThrow("is over");
 });
 
+test("YouTube: the end that Google names is kept, renewed, and dropped when it was none", async () => {
+  world.now = Date.now();
+  const signIn = async (names: unknown) => {
+    world.accessEnds = { signIn: names };
+    const begun = await api.signIn("youtube_shorts", false);
+    await back(world.allow(begun.url!));
+    await connect(begun.id);
+  };
+  const row = async () =>
+    (await db().select().from(account).where(eq(account.channelId, id)))[0]!;
+  const DAY = 86_400_000;
+  /** In days from now, to the hour. */
+  const left = async () => {
+    const { endsAt } = await row();
+    return (
+      endsAt && Math.round((endsAt.getTime() - Date.now()) / 3_600_000) / 24
+    );
+  };
+  const check = async () => {
+    // As after an hour: the access in memory is over.
+    world.endAccessTokens();
+    const { accounts } = await api.changeAccounts(id, {
+      action: "check",
+      platform: "youtube_shorts",
+    });
+    return accounts[0]!;
+  };
+  // None, or an odd one: as before.
+  for (const none of [undefined, 0, -5, "soon", 1e300]) {
+    await signIn(none);
+    expect(await left(), String(none)).toBeNull();
+  }
+  await signIn(7 * 24 * 3600);
+  expect(await left()).toBe(7);
+  expect((await api.accounts(id)).accounts[0]!.state).toBe("connected");
+  // The renewal says nothing of it: the end stays, and is warned of.
+  world.accessEnds = {};
+  expect(await check()).toMatchObject({ state: "connected" });
+  expect(await left()).toBe(7);
+  const ends = (days: number | null) =>
+    db()
+      .update(account)
+      .set({ endsAt: days === null ? null : new Date(Date.now() + days * DAY) })
+      .where(eq(account.channelId, id));
+  await ends(1);
+  expect(await check()).toMatchObject({ state: "ending" });
+  expect(await left()).toBe(1);
+  // One connected before this was known: the first renewal that names it.
+  await ends(null);
+  world.accessEnds = { renewal: 3 * 24 * 3600 };
+  expect(await check()).toMatchObject({ state: "connected" });
+  expect(await left()).toBe(3);
+  // Good an hour after its end proves nothing, three hours after it does.
+  world.accessEnds = {};
+  await ends(-1 / 24);
+  expect(await check()).toMatchObject({ state: "ending" });
+  await ends(-3 / 24);
+  expect(await check()).toMatchObject({ state: "connected", endsAt: null });
+  // Named only with the first access after the sign-in: kept as well.
+  world.endAccessTokens();
+  await studio();
+  world.now = Date.now();
+  world.accessEnds = { renewal: 5 * 24 * 3600 };
+  const begun = await api.signIn("youtube_shorts", false);
+  await back(world.allow(begun.url!));
+  await connect(begun.id);
+  expect(await left()).toBe(5);
+  // A new sign-in has its own end.
+  await ends(1);
+  await signIn(7 * 24 * 3600);
+  expect(await left()).toBe(7);
+  world.refreshTokens.clear();
+  expect(await check()).toMatchObject({ state: "sign_in" });
+});
+
 test("Meta: every Page to choose from, each with its own lasting access", async () => {
   world.pages[1]!.instagram = null;
   const begun = await api.signIn("instagram", false);

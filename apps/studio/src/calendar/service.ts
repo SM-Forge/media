@@ -31,7 +31,15 @@ import {
 } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
 import type { Db } from "../db/client.js";
-import { asset, channel, event, post, settings, video } from "../db/schema.js";
+import {
+  account,
+  asset,
+  channel,
+  event,
+  post,
+  settings,
+  video,
+} from "../db/schema.js";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { Going } from "../domain/posting.js";
@@ -42,6 +50,7 @@ import {
   isExposed,
   isUnsure,
   leftOf,
+  PLANNED_STATES,
   postingOf,
   putAt,
   settingsIn,
@@ -72,6 +81,12 @@ const postColumns = {
   doing: post.doing,
   remoteAt: post.remoteAt,
   story: post.story,
+  /** Of its account, where it ends before this hour. */
+  accessEndsAt: sql<Date | null>`(select ${account.endsAt} from ${account}
+    where ${account.channelId} = ${video.channelId} and ${account.platform} = ${post.platform}
+      and ${account.state} = 'connected' and ${account.endsAt} < ${post.plannedAt})`.mapWith(
+    account.endsAt,
+  ),
 };
 
 /** The longest time whose free hours are looked for: a page shows three weeks at most. */
@@ -808,12 +823,20 @@ const withImage = <T extends { videoId: string }>(
 
 function toPost(
   row: {
-    [K in Exclude<keyof typeof postColumns, "channelId" | "title">]: Row[K];
-  } & Pick<CalendarPost, "channelId" | "title">,
+    [
+      K in Exclude<
+        keyof typeof postColumns,
+        "channelId" | "title" | "accessEndsAt"
+      >
+    ]: Row[K];
+  } & Pick<CalendarPost, "channelId" | "title"> & {
+      accessEndsAt: Date | null;
+    },
   thumbnails: ReadonlyMap<string, string>,
   going: ReadonlyMap<string, Going>,
 ): CalendarPost {
-  const { stuckAt, remote, doing, remoteAt, story, ...shown } = row;
+  const { stuckAt, remote, doing, remoteAt, story, accessEndsAt, ...shown } =
+    row;
   const left = row.postedAt
     ? null
     : leftOf({ remote, doing, problem: row.problem, remoteAt, story });
@@ -831,6 +854,11 @@ function toPost(
         going.get(row.videoId)?.stopped.find((s) => s.platform === row.platform)
           ?.what) ||
       null,
+    ...(accessEndsAt &&
+      !row.postedAt &&
+      PLANNED_STATES.includes(row.state) && {
+        accessEndsAt: accessEndsAt.toISOString(),
+      }),
   };
 }
 

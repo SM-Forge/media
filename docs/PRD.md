@@ -559,7 +559,7 @@ owner on 2026-12-25; V12-25 to V12-28).
 
 - **FR-NT-3** MUST (v1.3): ask and tell the owner about the posts in Telegram: a
   yes is needed, it goes out unless they stop it, it missed its hour, it failed, it
-  could not be stopped, an account wants them, it is online. Buttons answer: Yes,
+  could not be stopped, an account wants them or its access ends soon, it is online. Buttons answer: Yes,
   Stop, Post it anyway, Open in the Studio.
   - Only the owner counts, in their own chat.
   - An answer is for the post, the hour, the film, the cover and the text the message
@@ -676,7 +676,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   hour, that it is not there.
 - **FR-PO-2** MUST: encrypt the access to an account before it is stored, with a
   key that is not in the database. Without the key the Studio works and says that
-  accounts cannot be connected.
+  accounts cannot be connected. Where a platform names the end of an access, the
+  accounts page shows it, the owner is told two days before (page and Telegram), and
+  a post planned for later than that says so.
 - **FR-PO-3** MUST: give a channel posting hours, by day, in its own time zone. A
   finished video takes the next free one, on every platform with an account at once;
   two videos never share an hour. Platforms without an account, like TikTok, are then
@@ -689,7 +691,8 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   A stopped video gives its hour back; a pause keeps every hour. A platform gets a
   video before its hour only if it can be moved and taken back
   there: that follows a stop, a pause, a move and a changed text at once. What it does
-  not give back, the owner is told, with the way to do it there.
+  not give back, the owner is told, with the way to do it there. A platform that
+  still shows the old for a moment is looked at again first, for two minutes at most.
 - **FR-PO-6** MUST: never post a video twice. Before it sends anything again, the
   Studio looks whether it is online; if it cannot tell, it asks the owner. "Post it
   now" puts the video online that a platform has already.
