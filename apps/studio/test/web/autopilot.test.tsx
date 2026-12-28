@@ -271,8 +271,11 @@ test("the owner's topic is gone: another one is asked for, and nothing is called
 });
 
 test("it explains itself while it is still read", async () => {
+  let arrives = () => {};
+  const later = new Promise<void>((r) => (arrives = r));
+  const api = stub();
   await render(
-    { ...stub(), autopilotDay: () => new Promise(() => {}) },
+    { ...api, autopilotDay: () => later.then(api.autopilotDay) },
     "/autopilot",
   );
   await until(() =>
@@ -280,6 +283,8 @@ test("it explains itself while it is still read", async () => {
       "what waits for you",
     ),
   );
+  arrives();
+  await until(() => expect(text()).toContain("AI limits"));
 });
 
 test("a page that is no Autopilot page asks for the short answer only", async () => {
