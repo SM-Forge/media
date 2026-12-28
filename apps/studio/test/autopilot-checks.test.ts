@@ -728,7 +728,11 @@ describe("a repair is held like anything the Autopilot begins (ADR-M25)", () => 
     expect(await repairs.run()).toEqual([]);
     expect(await its(off)).toMatchObject({ state: "asked", repairs: 0 });
     expect(gates()).toHaveLength(1);
-    const news = await db().select().from(event).where(eq(event.videoId, off));
+    const news = await db()
+      .select()
+      .from(event)
+      .where(eq(event.videoId, off))
+      .orderBy(asc(event.id));
     expect(news.at(-1)).toMatchObject({
       type: "gate_opened",
       stepKind: "final",
