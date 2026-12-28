@@ -1389,7 +1389,9 @@ The library is a folder of the worker (`SOUND_LIBRARY`, by default
 `~/media-sounds`), installed once with `install.py`: the files, what is known
 of each (source, licence, page) and what the model heard. The sounds are free
 for commercial videos but may not be passed on as sounds: they are never in
-Git, in an image or in a page, and never used to train a model.
+Git, in an image or in a page, and never used to train a model. The worker
+image (POC-5) holds the model, not the sounds: their folder is mounted
+read-only at `/sounds`, with a writable volume at `/sounds/online`.
 
 Voice settings (V12-07a, FR-VO-7): `VoiceConfig.settings` in
 `packages/schema/src/voice-settings.ts`, all optional. A voice without one

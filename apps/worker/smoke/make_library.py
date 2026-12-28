@@ -18,7 +18,7 @@ noise = np.random.default_rng(1).uniform(-0.5, 0.5, RATE)
 tone = 0.5 * np.sin(2 * np.pi * 880 * np.arange(RATE) / RATE)
 words = Words()
 sounds, heard = {}, []
-for name, samples, title in (("noise", noise, "Soft whoosh of air"), ("tone", tone, "Electronic beep tone")):
+for name, samples, title in (("smoke-noise", noise, "Soft whoosh of air"), ("smoke-tone", tone, "Electronic beep tone")):
     with wave.open(str(root / "sounds" / f"{name}.wav"), "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)

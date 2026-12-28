@@ -20,6 +20,7 @@ import { DEFAULT_BRAND_KIT, EXAMPLE_DRAWING } from "@media/scenes";
 import { safeZoneFor } from "@media/schema";
 import { runTool } from "../dist/audio/tools.js";
 import { chromePath, remotionStills } from "../dist/render.js";
+import { openStore } from "../dist/render-store.js";
 import { soundLibrary } from "../dist/sounds/library.js";
 import { withChrome } from "../dist/visuals/browser.js";
 
@@ -55,6 +56,13 @@ for (const [command, args, wanted] of [
   if (wanted) assert.ok(said.includes(wanted), `${command} says ${said}`);
   ok(command, said);
 }
+
+// The store of drawn scenes is one the render accepts (private, its own).
+assert.ok(
+  await openStore(join(tmpdir(), `media-parts-${process.getuid()}`)),
+  "the store of drawn scenes is refused",
+);
+ok("the store of drawn scenes opens");
 
 // Models load: Kokoro speaks, whisper.cpp hears it.
 await writeFile(join(work, "say.txt"), "Git keeps snapshots.");
@@ -132,7 +140,12 @@ await withChrome(chromePath)(
     signal: AbortSignal.timeout(60_000),
   },
   async (page) => {
+    const loaded = new Promise((done) =>
+      page.on("Page.loadEventFired", () => done()),
+    );
+    await page.send("Page.enable");
     await page.send("Page.navigate", { url: "data:text/html,<h1>smoke</h1>" });
+    await loaded;
     const { data } = await page.send("Page.captureScreenshot");
     assert.ok(String(data).length > 1000);
     const renderers = await inside();

@@ -117,7 +117,8 @@ COPY --from=voice /opt/models /opt/models
 # the home (claude, and codex's login), the store of drawn scenes, and the
 # sounds found online inside the read-only library.
 RUN useradd --uid 65532 --user-group --create-home --shell /usr/sbin/nologin worker \
- && install -d -o 65532 -g 65532 /home/worker/.codex /tmp/media-parts-65532 /sounds /sounds/online
+ && install -d -o 65532 -g 65532 -m 700 /home/worker/.codex /tmp/media-parts-65532 \
+ && install -d -o 65532 -g 65532 /sounds /sounds/online
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 # The headless shell, fetched at build time so a render never downloads; before
