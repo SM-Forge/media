@@ -5,6 +5,7 @@ import {
   AssetCreateRequest,
   AWAKE_UNTIL_HEADER,
   ClaimRequest,
+  hasLogin,
   HeartbeatRequest,
   Id,
   Lane,
@@ -58,9 +59,18 @@ export function registerWorkerRoutes(
     // The response closes when the worker hangs up (or once we answered): stop polling then.
     reply.raw.once("close", () => abort.abort());
     const { worker, limits } = ClaimRequest.parse(request.body);
-    const monitor =
-      worker?.runtime === "macos-gpu" ? options.limits : undefined;
-    if (limits) void monitor?.report(limits).catch(() => undefined);
+    // Each AI's limits come from a worker that has its login (POC-7).
+    const claude = hasLogin(worker, "claude-cli");
+    const codex = hasLogin(worker, "codex-cli");
+    const monitor = claude || codex ? options.limits : undefined;
+    if (limits)
+      void monitor
+        ?.report({
+          checkedAt: limits.checkedAt,
+          "claude-cli": claude ? limits["claude-cli"] : undefined,
+          "codex-cli": codex ? limits["codex-cli"] : undefined,
+        })
+        .catch(() => undefined);
     const job = await jobs().claim({
       waitMs: claimWaitMs,
       pollMs: claimPollMs,
@@ -71,8 +81,9 @@ export function registerWorkerRoutes(
     // A header, as a claim with no job has no body; an older worker reads neither.
     // A job was maybe handed out: whatever goes wrong here must not lose it.
     const awake = await options.awakeUntil?.().catch(() => undefined);
-    if (monitor?.wanted()) reply.header(AI_LIMITS_HEADER, "1");
-    if (!job && (await monitor?.takeProbe().catch(() => false)))
+    // Only Codex is asked for a reading; the probe is Claude's one question.
+    if (codex && monitor?.wanted()) reply.header(AI_LIMITS_HEADER, "1");
+    if (!job && claude && (await monitor?.takeProbe().catch(() => false)))
       reply.header(CLAUDE_PROBE_HEADER, "1");
     if (awake) reply.header(AWAKE_UNTIL_HEADER, awake.toISOString());
     return job

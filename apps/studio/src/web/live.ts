@@ -17,6 +17,14 @@ export function useStatus() {
   });
 }
 
+/** ADR-M31. Prefer connected workers over old registrations. */
+export function useLinuxVoices() {
+  const workers = useStatus().data?.workers ?? [];
+  const online = workers.filter((w) => w.state !== "offline");
+  const pool = online.length ? online : workers;
+  return pool.length > 0 && pool.every((w) => w.runtime === "linux-cpu");
+}
+
 export function useNotifications() {
   const api = useApi();
   return useQuery({

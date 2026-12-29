@@ -20,6 +20,7 @@ Values never go here, nor anywhere else in Git. Secrets live in the Infisical pr
 | `POSTING_SIGN_IN_URL`                      | Optional: the https address the companies send the owner back to; default `http://localhost:8080`. It must be in the settings of both apps                                            | Only if `localhost` is refused                               |
 | `STUDIO_PHONE_ADDRESS`                     | Optional, `dev` only: this computer's address in the private network, for `compose.phone.yaml`. Never `0.0.0.0`: the Studio has no login                                              | `netbird status --ipv4`                                      |
 | `STUDIO_PUBLIC_URL`                        | Optional: the address in Telegram's links; default `http://localhost:8080`. Not secret, but no address goes in this repo                                                              | `http://<name of this computer in the private network>:8080` |
+| `WATCH_URL`                                | Optional, production only: the address that a watch service outside the house expects a call at every few minutes ([DEPLOY.md](DEPLOY.md)). Whoever has it can fake "all is well"     | The watch service, once                                      |
 
 Not in Infisical:
 
@@ -32,6 +33,8 @@ Not in Infisical:
 | Key                       | What it is                                                                                                                                                                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `WORKER_TOKEN`            | The same value as `/media-studio/WORKER_TOKEN`                                                                                                                                                                                 |
+| `MODAL_VOICE_URL`         | Optional HTTPS address of the Aiden service. Set together with `MODAL_VOICE_KEY` or leave both unset for local voices (ADR-M31).                                                                                               |
+| `MODAL_VOICE_KEY`         | Worker-only Modal proxy token (the bearer value without its prefix). Never pass it to the Studio, agents or tools.                                                                                                             |
 | `CLAUDE_CODE_OAUTH_TOKEN` | From `claude setup-token`, run as `media-worker`: the `claude` login of the launchd daemon, which cannot read the Keychain (V1-26b). Only the `claude` CLI gets it                                                             |
 | `YOUTUBE_API_KEY`         | Optional: the `youtube_search` trend source (V11-01, YouTube Data API v3, free quota). Without it that source is reported as skipped. Google Cloud console → APIs & Services → Credentials, restricted to the YouTube Data API |
 

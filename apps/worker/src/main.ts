@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { ClaudeCliRunner, CodexCliRunner, execProcess } from "@media/agents";
 import { gpuCheck } from "./audio/gpu.js";
 import { measured } from "./agent.js";
@@ -6,6 +8,7 @@ import { Awake, caffeinate } from "./awake.js";
 import { loadConfig } from "./config.js";
 import { noopHandlers } from "./handlers.js";
 import { jsonLog } from "./log.js";
+import { Logins } from "./logins.js";
 import { createHandlers } from "./registry.js";
 import {
   chromePath,
@@ -23,8 +26,12 @@ import { photographer } from "./visuals/page.js";
 import { PublicWeb } from "./visuals/web.js";
 import { Worker } from "./worker.js";
 
+// Only `claude` gets its token (TRD §4.1): what else this process starts, such
+// as Remotion's browser, inherits its environment, so the token leaves it here.
+const claude = new ClaudeCliRunner(execProcess, "claude", { ...process.env });
+delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
 const cli = {
-  "claude-cli": new ClaudeCliRunner(),
+  "claude-cli": claude,
   "codex-cli": new CodexCliRunner(),
 };
 const runners = measured(cli, ({ usage, ...run }) =>
@@ -54,6 +61,15 @@ if (process.argv[2] === "gpu-check") {
 }
 
 const config = loadConfig(process.env, tmpdir());
+delete process.env.MODAL_VOICE_KEY;
+// The image holds no sounds: their folder is mounted (POC-5).
+if (config.runtime === "linux-cpu" && config.handlers === "default") {
+  const folder = process.env.SOUND_LIBRARY || join(homedir(), "media-sounds");
+  if (!existsSync(join(folder, "sounds.json")))
+    jsonLog("warn", "sound library missing: films get no sound effects", {
+      folder,
+    });
+}
 // Under launchd, start.sh keeps the checkout on `main` (V12-12, ADR-M13).
 const update =
   process.env.WORKER_SELF_UPDATE === "on"
@@ -63,16 +79,30 @@ const awake = new Awake(
   process.platform === "darwin" ? caffeinate() : undefined,
   jsonLog,
 );
-const native = config.runtime === "macos-gpu" && config.handlers === "default";
+// A worker reads the AI limits because it has the logins, wherever it runs
+// (POC-7): the Studio asks by what the claim says. Smoke-test handlers never do.
+const real = config.handlers === "default";
+const logins = real
+  ? new Logins(
+      {
+        "claude-cli": () => cli["claude-cli"].loggedIn(tmpdir()),
+        "codex-cli": () => cli["codex-cli"].loggedIn(tmpdir()),
+      },
+      jsonLog,
+    )
+  : undefined;
+await logins?.check();
+const stopWatching = logins?.watch();
 const studio = new StudioClient(
   config.studioUrl,
   config.workerToken,
   fetch,
   awake.until,
-  native ? () => cli["codex-cli"].readLimits(tmpdir()) : undefined,
-  native ? () => cli["claude-cli"].probe(tmpdir()) : undefined,
+  real ? () => cli["codex-cli"].readLimits(tmpdir()) : undefined,
+  real ? () => cli["claude-cli"].probe(tmpdir()) : undefined,
+  logins?.now,
 );
-if (native)
+if (real)
   cli["claude-cli"].onLimits = (reading) => {
     jsonLog("info", "Claude limits read", { found: !!reading });
     studio.reportClaude(reading);
@@ -84,7 +114,11 @@ const worker = new Worker(
     ? noopHandlers
     : createHandlers(
         runners,
-        { exec: execProcess, whisperModel: config.whisperModel },
+        {
+          exec: execProcess,
+          whisperModel: config.whisperModel,
+          modalVoice: config.modalVoice,
+        },
         {
           exec: execProcess,
           render: remotionRender,
@@ -147,4 +181,5 @@ await Promise.all([
   worker.run(stop.signal).finally(() => stop.abort()),
   new Uploads(studio, jsonLog).run(stop.signal),
 ]);
+stopWatching?.();
 awake.stop();

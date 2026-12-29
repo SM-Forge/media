@@ -1,3 +1,4 @@
+import { onServer } from "../activity/runs.js";
 import {
   AGENT_IDS,
   freshClaude,
@@ -11,6 +12,7 @@ import {
   type AutopilotStep,
   type ComingHour,
   type OfferedTopic,
+  hostWords,
 } from "@media/schema";
 import {
   and,
@@ -661,10 +663,11 @@ export async function autopilotNow(
     now - +run.awayTo < AWAY_NEWS
   ) {
     const [from, to] = [run.awayFrom, run.awayTo].map((t) => when(t, cap.zone));
+    const words = hostWords(await onServer(db));
     day.notes.push(
       note("asleep", `${NOBODY}/${+run.awayFrom}`, {
-        title: "The Studio was asleep or off",
-        text: `From ${from!} to ${to!}. A post missed its hour in that time: it goes out now if it is not too late, else you are asked. Keep the Mac open and plugged in at night.`,
+        title: `The Studio was ${words.gone}`,
+        text: `From ${from!} to ${to!}. A post missed its hour in that time: it goes out now if it is not too late, else you are asked.${words.keepOpen}`,
       }),
     );
   }

@@ -11,7 +11,7 @@ import type {
   WorkerInfo,
   WorkerStatus,
 } from "@media/schema";
-import { and, asc, desc, eq, gt, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, or } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   channel,
@@ -331,7 +331,11 @@ export async function studioStatus(
     });
   // The queue's order: each list above is oldest first, and the sort keeps that.
   jobs.sort((a, b) => jobPriority(b.kind) - jobPriority(a.kind));
-  return { workers: await workers(db, now), jobs };
+  return {
+    workers: await workers(db, now),
+    jobs,
+    ...((await onServer(db)) && { server: true as const }),
+  };
 }
 
 /** The last time a step reached the usage limit; the ids may be columns of an outer query. */
@@ -365,6 +369,20 @@ export async function resumesAt(
 ): Promise<string | null> {
   const [limit] = await lastLimit(db, videoId, s);
   return limit?.data.retryAt ?? null;
+}
+
+/**
+ * Whether the worker last heard from is a server (POC-7): then no text asks
+ * anyone to keep a Mac awake. With none ever seen, it is taken to be a Mac.
+ */
+export async function onServer(db: Db): Promise<boolean> {
+  const [last] = await db
+    .select({ runtime: worker.runtime })
+    .from(worker)
+    .where(isNotNull(worker.runtime))
+    .orderBy(desc(worker.lastSeenAt))
+    .limit(1);
+  return last?.runtime === "linux-cpu";
 }
 
 async function workers(db: Db, now: number): Promise<WorkerStatus[]> {

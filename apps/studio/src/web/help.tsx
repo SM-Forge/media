@@ -1,4 +1,10 @@
-import { STEP_KINDS, STEP_LABELS, type StepKind } from "@media/schema";
+import { useHostWords } from "./host.js";
+import {
+  STEP_KINDS,
+  STEP_LABELS,
+  type StepKind,
+  type HostWords,
+} from "@media/schema";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { ShortcutList } from "./keys.js";
@@ -63,7 +69,7 @@ const STEPS: Record<StepKind, { makes: string; you: string }> = {
   },
 };
 
-const WORDS: [string, string][] = [
+const wordsOf = (host: HostWords): [string, string][] => [
   [
     "Gate",
     "Where a step stops and waits for you: approve it, change it, have it made again with a comment, or reject the video.",
@@ -90,7 +96,7 @@ const WORDS: [string, string][] = [
   ],
   [
     "Make tonight",
-    "A new video can start at an hour you choose. It is then made without stops, and only the finished video waits for you. Leave the Mac plugged in and open. Until its hour you can start it now, change the hour or discard it, on its page and in the lists.",
+    `A new video can start at an hour you choose. It is then made without stops, and only the finished video waits for you.${host.plugIn && ` ${host.plugIn}`} Until its hour you can start it now, change the hour or discard it, on its page and in the lists.`,
   ],
   [
     "Made last night",
@@ -98,7 +104,7 @@ const WORDS: [string, string][] = [
   ],
   [
     "Worker",
-    "The program on your Mac that does the work: it runs the agents, the voice and the rendering. While it is off, jobs wait.",
+    `The program on ${host.yours} that does the work: it runs the agents, the voice and the rendering. While it is off, jobs wait.`,
   ],
   [
     "Agent",
@@ -119,6 +125,7 @@ const WORDS: [string, string][] = [
 ];
 
 export function HelpPage() {
+  const words = useHostWords();
   const shell = useShell();
   const setup = useSetup();
   const hidden = useChecklistHidden();
@@ -225,7 +232,7 @@ export function HelpPage() {
           <h2 id="help-words">The words</h2>
         </div>
         <dl className="help-words">
-          {WORDS.map(([word, meaning]) => (
+          {wordsOf(words).map(([word, meaning]) => (
             <div key={word}>
               <dt>{word}</dt>
               <dd>{meaning}</dd>

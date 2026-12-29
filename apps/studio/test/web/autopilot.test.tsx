@@ -633,11 +633,11 @@ describe("the one Stop", () => {
     );
     await click(document.querySelector(".phone-top .stop-icon"));
     await answer("Stop everything");
-    await until(() =>
-      expect(document.querySelector(".phone-top .go-icon")).toBeTruthy(),
-    );
+    // It shows as soon as it is stopped, and can be pressed once the page has loaded all again.
+    const goIcon = ".phone-top .go-icon:not(:disabled)";
+    await until(() => expect(document.querySelector(goIcon)).toBeTruthy());
     expect(await stopped()).toBe(true);
-    await click(document.querySelector(".phone-top .go-icon"));
+    await click(document.querySelector(goIcon));
     await answer("Go on");
     await until(async () => expect(await stopped()).toBe(false));
   });

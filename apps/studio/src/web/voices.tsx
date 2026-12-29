@@ -20,7 +20,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
-import { moment } from "./live.js";
+import { moment, useLinuxVoices } from "./live.js";
 import { Rail } from "./phone-rail.js";
 import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
@@ -67,6 +67,7 @@ function useOwnVoices(): ChannelSummary[] {
 export function VoicesPage() {
   const voices = useVoices();
   const own = useOwnVoices();
+  const linux = useLinuxVoices();
   const first = voices.data?.[0];
   if (first)
     return (
@@ -88,14 +89,22 @@ export function VoicesPage() {
               <Link className="btn primary" to="/voices/new">
                 Pick an AI voice
               </Link>
-              <Link className="btn" to="/voices/new" search={{ from: "clone" }}>
-                Clone your voice
-              </Link>
+              {!linux && (
+                <Link
+                  className="btn"
+                  to="/voices/new"
+                  search={{ from: "clone" }}
+                >
+                  Clone your voice
+                </Link>
+              )}
             </>
           }
         >
-          An AI voice needs no recording. Your own needs 30 seconds of you,
-          reading aloud in a quiet room.
+          An AI voice needs no recording.{" "}
+          {linux
+            ? "Cloned voices speak on the Mac only."
+            : "Your own needs 30 seconds of you, reading aloud in a quiet room."}
           {own.length > 0 && (
             <>
               {" "}
@@ -247,7 +256,9 @@ function Lab({
 
   const { language } = draft;
   const config = configOf(draft);
-  const ready = config.source === "library" || config.sampleAssetIds.length > 0;
+  const linux = useLinuxVoices();
+  const ready =
+    config.source === "library" || (!linux && config.sampleAssetIds.length > 0);
   const current = voice?.versions.find((v) =>
     sameVoice(v.config, config, language),
   );
@@ -435,6 +446,7 @@ function Lab({
               <button
                 type="button"
                 className="btn sm primary"
+                disabled={!ready}
                 onClick={() => setDialog("use")}
               >
                 <Icon name="broadcast" size={13} />
@@ -585,6 +597,7 @@ function Lab({
 function VoiceRail({ voice }: { voice: Voice | undefined }) {
   const voices = useVoices().data ?? [];
   const own = useOwnVoices();
+  const linux = useLinuxVoices();
   return (
     <Rail
       label="Your voices"
@@ -619,19 +632,21 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
             </span>
           </Link>
         </li>
-        <li>
-          <Link
-            to="/voices/new"
-            search={{ from: "clone" }}
-            className="voice-link new"
-          >
-            <VoiceIcon />
-            <span>
-              <b>New from my voice</b>
-              <small>Record or upload samples</small>
-            </span>
-          </Link>
-        </li>
+        {!linux && (
+          <li>
+            <Link
+              to="/voices/new"
+              search={{ from: "clone" }}
+              className="voice-link new"
+            >
+              <VoiceIcon />
+              <span>
+                <b>New from my voice</b>
+                <small>Record or upload samples</small>
+              </span>
+            </Link>
+          </li>
+        )}
       </ul>
       {own.length > 0 && (
         <>
@@ -785,6 +800,7 @@ export function UseDialog({
     queryKey: ["channels", "live"],
     queryFn: () => api.channels(),
   });
+  const unavailable = useLinuxVoices() && version.config.source === "clone";
   const fitting = channels.data?.filter((c) => c.language === voice.language);
   const assign = useMutation({
     mutationFn: (c: ChannelSummary) => api.assignVoice(c.id, version.id),
@@ -839,7 +855,7 @@ export function UseDialog({
                     type="button"
                     className="btn sm"
                     aria-label={`Use it on ${c.name}`}
-                    disabled={assign.isPending}
+                    disabled={unavailable || assign.isPending}
                     onClick={() => assign.mutate(c)}
                   >
                     Use here

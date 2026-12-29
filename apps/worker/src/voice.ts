@@ -42,7 +42,12 @@ export function voiceHandler(shared: VoiceTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
     const tools = { ...shared, exec: withSignal(shared.exec, ctx.signal) };
     const input = validInput(VoiceInput.safeParse(job.input), "voice");
-    const speaker = checkVoice(input.voice, input.language, ctx.runtime);
+    const speaker = checkVoice(
+      input.voice,
+      input.language,
+      ctx.runtime,
+      !!tools.modalVoice,
+    );
     const whisperModel = whisperModelOf(tools);
 
     const cwd = ctx.workdir;
@@ -115,7 +120,12 @@ export function voiceTestHandler(shared: VoiceTools) {
   return async (job: ClaimedJob, ctx: JobContext): Promise<CompleteRequest> => {
     const tools = { ...shared, exec: withSignal(shared.exec, ctx.signal) };
     const input = validInput(VoiceTestInput.safeParse(job.input), "voice test");
-    const speaker = checkVoice(input.voice, input.language, ctx.runtime);
+    const speaker = checkVoice(
+      input.voice,
+      input.language,
+      ctx.runtime,
+      !!tools.modalVoice,
+    );
     const kept = input.speechAssetId;
     if (kept)
       await writeFile(

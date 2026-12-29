@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import {
   AUTOPILOT_DEFAULTS,
   AUTOPILOT_PRESETS,
@@ -21,6 +22,7 @@ import {
   type ChannelAutopilot,
   type ChannelPosting,
   type WeekPreview,
+  type HostWords,
 } from "@media/schema";
 import { z } from "zod";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
@@ -516,7 +518,8 @@ export function AwakeNote() {
     draft: { settings: s },
     edit,
   } = useDraft();
-  if (s.before === "yes") return null;
+  const { sleeps } = useHostWords();
+  if (s.before === "yes" || !sleeps) return null;
   return (
     <Note
       tone="warn"
@@ -544,7 +547,10 @@ export function AwakeNote() {
 
 const MODES: Record<
   AutopilotMode,
-  { line: string; does: (notice: number) => [mine: boolean, text: string][] }
+  {
+    line: string;
+    does: (notice: number, words: HostWords) => [mine: boolean, text: string][];
+  }
 > = {
   ask: {
     line: "It suggests. You decide at the three moments that count.",
@@ -564,12 +570,12 @@ const MODES: Record<
   },
   full: {
     line: "It finds, makes and posts. You can stop each video before it goes out.",
-    does: (notice) => [
+    does: (notice, words) => [
       [false, "It picks the topic"],
       [false, "It makes the video in the night before"],
       [
         false,
-        `It tells you ${count(notice, "hour")} before, then posts it. This Mac has to be awake`,
+        `It tells you ${count(notice, "hour")} before, then posts it${words.fullAuto}`,
       ],
     ],
   },
@@ -577,6 +583,7 @@ const MODES: Record<
 
 /** Real radio buttons under the cards: the arrow keys and a screen reader know them. */
 function Modes() {
+  const words = useHostWords();
   const { draft, setMode, posting } = useDraft();
   const id = useId();
   return (
@@ -603,7 +610,7 @@ function Modes() {
             </b>
             <span className="ap-mode-text" id={`${id}-${mode}-line`}>
               <span>{line}</span>
-              {does(posting.noticeHours).map(([mine, text]) => (
+              {does(posting.noticeHours, words).map(([mine, text]) => (
                 <span key={text} className={mine ? "me" : ""}>
                   <Icon name={mine ? "hand" : "bolt"} size={12} />
                   {text}
@@ -899,6 +906,7 @@ function Settings() {
     edit,
     round,
   } = useDraft();
+  const words = useHostWords();
   const changed = changedFromMode(mode, s);
   const waits = waitsFor(s);
   const [first, second] = agentOrder;
@@ -1055,11 +1063,7 @@ function Settings() {
         ))}
       </Group>
       <Group icon="send" title="Before it goes out" says={BEFORE[s.before]}>
-        <Row
-          k="before"
-          title="A finished video"
-          note="“Waits for your yes” is best until the Studio runs on a machine that is always on."
-        >
+        <Row k="before" title="A finished video" note={words.yesIsBest}>
           <Pick
             k="before"
             label="A finished video"

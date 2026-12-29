@@ -1,3 +1,4 @@
+import { useHostWords } from "./host.js";
 import {
   STEP_LABELS,
   type AutopilotDay,
@@ -454,6 +455,7 @@ function WaitingCard({
 /* ── What goes out next ── */
 
 function NextOut({ its, channels }: { its: ComingHour; channels: Channels }) {
+  const words = useHostWords();
   const api = useApi();
   const now = useNow(30_000);
   const { stopped } = useStop();
@@ -490,7 +492,7 @@ function NextOut({ its, channels }: { its: ComingHour; channels: Channels }) {
               ? "On hold. Everything is stopped."
               : no
                 ? "Stopped. It does not go out; the video keeps."
-                : `${when.replace(/^./, (c) => c.toUpperCase())}${offer && names(offer) ? ` on ${names(offer)}` : ""}, ${its.is === "yes" ? "as you said yes" : "unless you stop it"}.${mine ? " For Instagram, the Studio’s computer has to be awake then." : ""}`}
+                : `${when.replace(/^./, (c) => c.toUpperCase())}${offer && names(offer) ? ` on ${names(offer)}` : ""}, ${its.is === "yes" ? "as you said yes" : "unless you stop it"}.${mine ? words.instagram : ""}`}
           </p>
         </div>
         <div className="actions">

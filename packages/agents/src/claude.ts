@@ -9,6 +9,7 @@ import { claudeReading } from "./limits.js";
 import { dirname } from "node:path";
 import { cliJsonSchema } from "./json-schema.js";
 import { cliEnv, execProcess, type Exec } from "./process.js";
+import { loginStatus } from "./login.js";
 import { claudeActivity } from "./activity.js";
 import {
   clip,
@@ -125,6 +126,8 @@ export class ClaudeCliRunner implements AgentRunner {
   constructor(
     private readonly exec: Exec = execProcess,
     private readonly command = "claude",
+    /** Where its environment comes from, its token included. */
+    private readonly env: NodeJS.ProcessEnv = process.env,
   ) {}
 
   onLimits?: (reading: AiReading | null) => void;
@@ -132,6 +135,20 @@ export class ClaudeCliRunner implements AgentRunner {
   private latest: AiReading | null = null;
   private blockedUntil = 0;
   private nextProbe = 0;
+
+  /**
+   * Whether the program has a login, asked of the program itself; only yes or no
+   * is read from what it says. Undefined: it cannot be told.
+   */
+  async loggedIn(cwd: string, source = this.env) {
+    const r = await loginStatus(this.exec, this.command, ["auth", "status"], {
+      cwd,
+      env: cliEnv(source, ["CLAUDE_CODE_OAUTH_TOKEN"]),
+    });
+    if (!r || typeof r === "boolean") return r;
+    const said = tryJson(r.stdout) as { loggedIn?: unknown } | undefined;
+    return typeof said?.loggedIn === "boolean" ? said.loggedIn : undefined;
+  }
 
   /** Only the planner can request this. Bypass the job measurement wrapper. */
   async probe(cwd: string) {
@@ -216,7 +233,7 @@ export class ClaudeCliRunner implements AgentRunner {
         },
         // Claude's own login when it cannot read the Keychain (the launchd
         // worker, V1-26b); Codex never gets it.
-        env: cliEnv(process.env, ["CLAUDE_CODE_OAUTH_TOKEN"]),
+        env: cliEnv(this.env, ["CLAUDE_CODE_OAUTH_TOKEN"]),
       });
     } catch (error) {
       return {

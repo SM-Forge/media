@@ -187,6 +187,9 @@ test("the tab Posting: hours with their days, what comes before, how late, and t
   expect(
     document.querySelector<HTMLInputElement>('[name="before"]:checked')!.value,
   ).toBe("yes");
+  expect(text()).toContain(
+    "Nothing goes out until you say yes. The choice until the Studio runs on a machine that is always on.",
+  );
   await press("Mon, Wed and Fri at 18:00");
   expect(text()).toContain("3 videos a week.");
   await press("Saturday");

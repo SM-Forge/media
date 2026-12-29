@@ -48,7 +48,7 @@ Pin exact versions in the lockfile. Renovate bumps them.
 | Lip-sync       | Rhubarb Lip Sync 1.14.0 (MIT), built from pinned source (`apps/worker/rhubarb/build.sh`; the release binaries are x86_64 only)                                                                                                                                                                                                                                                                   | v1.1 (V11-02b); [T3](phase0/T3.md)                                                                                      |
 | Fonts          | Fontsource packages (OFL-1.1), bundled at build time, never fetched at render: Inter and JetBrains Mono (V1-13), Instrument Serif italic for the headline captions' accent (V11-02g)                                                                                                                                                                                                             | Same files in the Studio preview and the worker render                                                                  |
 | Logos          | `simple-icons` (CC0-1.0): real project logos as SVG data, a curated list in `packages/scenes`                                                                                                                                                                                                                                                                                                    | V1-29c; [ADR-M12](adr/0012-real-logos-simple-icons.md)                                                                  |
-| Voice          | Kokoro-82M (Apache-2.0) for library voices on every runtime; Qwen3-TTS 1.7B CustomVoice (Apache-2.0) through `mlx-audio` (MIT) for the directed library voice, `macos-gpu` only (V12-21); Chatterbox (MIT) for the owner's clone, `macos-gpu` only: EN by voice conversion of a Kokoro take, FR by the Multilingual model with a respelling lexicon (T1/T2). OpenVoice v2 dropped (Phase 0, T1a) | [ADR-M7](adr/0007-voice-stack.md), final after T1/T2 (V1-27)                                                            |
+| Voice          | Kokoro-82M (Apache-2.0) for library voices on every runtime; Qwen3-TTS 1.7B CustomVoice (Apache-2.0) through `mlx-audio` (MIT) on `macos-gpu`, or with Modal for Aiden (ADR-M31, V12-21); Chatterbox (MIT) for the owner's clone, `macos-gpu` only: EN by voice conversion of a Kokoro take, FR by the Multilingual model with a respelling lexicon (T1/T2). OpenVoice v2 dropped (Phase 0, T1a) | [ADR-M7](adr/0007-voice-stack.md), final after T1/T2 (V1-27)                                                            |
 | Audio          | FFmpeg filters (`afftdn` or a model-based denoiser chosen in Phase 0, `equalizer`, `silenceremove`, `loudnorm`)                                                                                                                                                                                                                                                                                  |                                                                                                                         |
 | Sound effects  | CLAP (`laion/clap-htsat-unfused`, Apache-2.0) through `transformers` and `torch`, both already in the voice projects, in its own uv project (V12-31); numpy for the cuts                                                                                                                                                                                                                         |
 | Agents         | `claude` CLI (headless `-p`), `codex` CLI (`exec`)                                                                                                                                                                                                                                                                                                                                               | Verify flags against the installed versions (`--help`); do not rely on memory                                           |
@@ -129,8 +129,11 @@ export interface AgentRunner {
   (#134: the next ones made are the comparison).
 - Before a video (V14-3), `GET /api/ai-limits` gives percentages, read and
   reset times (Unix milliseconds), estimated costs, the weekly share and any
-  queue pause. The native worker sends each CLI's readings independently on
-  its next claim. Codex's `account/rateLimits/read` runs on request at most
+  queue pause. A worker sends each CLI's readings independently on
+  its next claim. Its claim says whether it has each CLI's login (`logins`,
+  asked of `claude auth status` and `codex login status` every minute, yes or
+  no only). The Studio takes an AI's readings from, and asks, only a worker that
+  has it; a worker that does not say is taken to have them on `macos-gpu` only. Codex's `account/rateLimits/read` runs on request at most
   once in three minutes (`x-read-ai-limits`). Its figures expire after two
   intervals. Claude's last valid `rate_limit_event.unifiedWindows` comes
   from each run, even a failed one. It lasts 30 minutes so a planner can use
@@ -1262,7 +1265,10 @@ made every pause alike and halved the loudness range. The section beats do
 not apply. `askedGapMs` in the output is the longest pause asked for, the one
 exception to `VOICE_TARGETS.maxGapMs`. A text without moods or pauses (an
 older script, the Voice Lab) gets the base direction alone and pauses that
-follow its sentences. It runs
+follow its sentences. With both Modal settings (ADR-M31), only Aiden's
+lines, directions and generation settings go to the rented GPU. The worker
+measures the returned takes, picks and joins them locally. A service failure
+fails the job and never changes the voice. By default the directed voice runs
 in its own uv project (`apps/worker/directed`, Apple silicon only), offline,
 with the model at a pinned revision fetched once by `fetch_models.py`; a
 worker without the model, or a `linux-cpu` one, fails the job as
@@ -1391,7 +1397,9 @@ The library is a folder of the worker (`SOUND_LIBRARY`, by default
 `~/media-sounds`), installed once with `install.py`: the files, what is known
 of each (source, licence, page) and what the model heard. The sounds are free
 for commercial videos but may not be passed on as sounds: they are never in
-Git, in an image or in a page, and never used to train a model.
+Git, in an image or in a page, and never used to train a model. The worker
+image (POC-5) holds the model, not the sounds: their folder is mounted
+read-only at `/sounds`, with a writable volume at `/sounds/online`.
 
 Voice settings (V12-07a, FR-VO-7): `VoiceConfig.settings` in
 `packages/schema/src/voice-settings.ts`, all optional. A voice without one
@@ -1821,6 +1829,9 @@ configuration to use the files referenced by the restored rows.
   ends later, or that paused any other video, does not keep the Mac awake.
 
 ### 10.3 Production worker (homelab K3s)
+
+> Replaced by [ADR-M32](adr/0032-production-on-one-machine.md): one Linux
+> machine with Docker Compose, no K3s, no staging ([DEPLOY.md](DEPLOY.md)).
 
 - **Image:** built by SM-Forge CI (multi-arch) and published publicly as
   `ghcr.io/sm-forge/media-worker`.

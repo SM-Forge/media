@@ -91,13 +91,14 @@ export type Speaker =
 
 /**
  * Refuses a voice this worker cannot speak, before any work (FR-VO-1). The
- * clone and a directed voice run on `macos-gpu` only (ADR-M7); `delivery` matters in English
+ * clone needs a Mac. Aiden can also run remotely (ADR-M31); `delivery` matters in English
  * only (FR-VO-4), French is always the direct clone (FR-VO-3).
  */
 export function checkVoice(
   voice: VoiceConfig,
   language: Language,
   runtime = "macos-gpu",
+  remoteAiden = false,
 ): Speaker {
   if (voice.source === "clone") {
     if (voice.engine !== "chatterbox")
@@ -108,7 +109,7 @@ export function checkVoice(
     if (runtime !== "macos-gpu")
       throw new JobFailure(
         "error",
-        `cloned voices run on macos-gpu only (ADR-M7); this worker is ${runtime}`,
+        "Cloned voices speak on the Mac only. Choose a library voice.",
       );
     return {
       kind: "clone",
@@ -127,7 +128,7 @@ export function checkVoice(
         "error",
         `the voice ${voice.voice} speaks ${known.language}; the channel writes ${language}`,
       );
-    if (runtime !== "macos-gpu")
+    if (runtime !== "macos-gpu" && !(remoteAiden && voice.voice === "aiden"))
       throw new LastingFailure(
         "worker_setup",
         `the voice ${voice.voice} runs on macos-gpu only (ADR-M7); this worker is ${runtime}`,

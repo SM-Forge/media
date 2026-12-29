@@ -1,0 +1,316 @@
+# Production on one Linux machine (docs/DEPLOY.md). Start it with `media.sh`,
+# not by hand: the script also stops posting at the first start. The setup for
+# this computer alone is `compose.yaml` at the root.
+# No value of a real installation is in this file; every one is given at start.
+name: media-studio
+
+x-hardened: &hardened
+  platform: ${DEPLOY_PLATFORM:-linux/amd64}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "3" }
+
+x-traefik-image: &traefik-image traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968
+x-studio-image: &studio-image ${DEPLOY_STUDIO_IMAGE:?given by media.sh, by digest}
+x-database: &database postgres://media:${DEPLOY_DB_PASSWORD:?given by media.sh}@postgres:5432/media_media_studio
+
+services:
+  # One-shot: gives the new volumes to the user that writes into them.
+  # chown only, hence the order: root may chmod what it owns.
+  volumes:
+    <<: *hardened
+    image: *traefik-image
+    restart: "no"
+    user: "0:0"
+    cap_add: [CHOWN]
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - for d in /v/*; do chown 0:0 "$$d"; chmod 700 "$$d"; chown 65532:65532 "$$d"; done
+    volumes:
+      - certs:/v/certs
+      - work:/v/work
+      - scenes:/v/scenes
+      - claude:/v/claude
+      - sounds-online:/v/sounds-online
+
+  traefik:
+    <<: *hardened
+    image: *traefik-image
+    user: "65532:65532"
+    mem_limit: 128m
+    memswap_limit: 128m
+    environment:
+      DEPLOY_HOST: ${DEPLOY_HOST:?the host name of the Studio}
+      # The only container with the keys of the DNS provider.
+      PORKBUN_API_KEY: ${API_KEY:?from the secret manager}
+      PORKBUN_SECRET_API_KEY: ${SECRET_API_KEY:?from the secret manager}
+      ACME_CA: ${DEPLOY_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      ACME_EMAIL: ${DEPLOY_ACME_EMAIL:-}
+      DNS_RESOLVERS: ${DEPLOY_DNS_RESOLVERS:-1.1.1.1:53,8.8.8.8:53}
+    # No Docker socket: the one route is written at start. Each issuer has its
+    # own certificate store, so a trial with the staging issuer leaves no trace.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        printf '%s\n' \
+          'http:' \
+          '  routers:' \
+          '    studio:' \
+          "      rule: Host(\`$$DEPLOY_HOST\`)" \
+          '      entryPoints: [websecure]' \
+          '      service: studio' \
+          '      tls: { certResolver: le }' \
+          '  services:' \
+          '    studio:' \
+          '      loadBalancer:' \
+          '        servers: [{ url: "http://studio:8080" }]' > /tmp/routes.yaml
+        store=/certs/acme-$$(printf %s "$$ACME_CA" | sha256sum | cut -c1-12).json
+        exec traefik \
+          --global.checknewversion=false \
+          --global.sendanonymoususage=false \
+          --providers.file.filename=/tmp/routes.yaml \
+          --entrypoints.websecure.address=:8443 \
+          --entrypoints.websecure.transport.respondingtimeouts.readtimeout=900s \
+          --entrypoints.ping.address=127.0.0.1:8082 \
+          --ping.entrypoint=ping \
+          --accesslog=true \
+          --accesslog.format=json \
+          --accesslog.fields.queryparameters.defaultmode=drop \
+          --certificatesresolvers.le.acme.caserver="$$ACME_CA" \
+          --certificatesresolvers.le.acme.email="$$ACME_EMAIL" \
+          --certificatesresolvers.le.acme.storage="$$store" \
+          --certificatesresolvers.le.acme.dnschallenge.provider=porkbun \
+          --certificatesresolvers.le.acme.dnschallenge.resolvers="$$DNS_RESOLVERS"
+    ports: ["${DEPLOY_HTTPS_PORT:-443}:8443"]
+    volumes: [certs:/certs]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    networks: [front]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "traefik",
+          "healthcheck",
+          "--ping",
+          "--ping.entrypoint=ping",
+          "--entrypoints.ping.address=127.0.0.1:8082",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    depends_on:
+      volumes: { condition: service_completed_successfully }
+      studio: { condition: service_healthy }
+
+  postgres:
+    <<: *hardened
+    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    user: "999:999"
+    mem_limit: 512m
+    memswap_limit: 512m
+    shm_size: 128m
+    environment:
+      POSTGRES_USER: media
+      POSTGRES_PASSWORD: ${DEPLOY_DB_PASSWORD:?given by media.sh}
+      POSTGRES_DB: media_media_studio
+    volumes: [postgres:/var/lib/postgresql/data]
+    tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,mode=1777"]
+    networks: [db]
+    healthcheck:
+      # Over TCP: the server of the first initialisation listens on no network.
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "media",
+          "-d",
+          "media_media_studio",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *hardened
+    image: *studio-image
+    restart: "no"
+    command: ["dist/main.js", "migrate"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    environment:
+      DATABASE_URL: *database
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    networks: [db]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  studio:
+    <<: *hardened
+    image: *studio-image
+    mem_limit: 384m
+    memswap_limit: 384m
+    environment:
+      DATABASE_URL: *database
+      WORKER_TOKEN: ${WORKER_TOKEN:?from the secret manager}
+      R2_ENDPOINT: ${R2_ENDPOINT:?from the secret manager}
+      R2_BUCKET: ${R2_BUCKET:?from the secret manager}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?from the secret manager}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?from the secret manager}
+      STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-https://${DEPLOY_HOST}}
+      POSTING_SIGN_IN_URL: ${POSTING_SIGN_IN_URL:-https://${DEPLOY_HOST}}
+      # Optional: passed on only where set.
+      POSTING_TOKEN_KEY:
+      META_APP_ID:
+      META_APP_SECRET:
+      META_LOGIN_CONFIG_ID:
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+      TELEGRAM_BOT_TOKEN:
+      TELEGRAM_CHAT_ID:
+      TELEGRAM_USER_ID:
+      TREND_SCAN_CRON:
+      LOG_LEVEL:
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [db, front, work]
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  # Tells a watch service outside the house, every few minutes, that all is
+  # well (watch.mjs). Without WATCH_URL it only writes to its log.
+  watch:
+    <<: *hardened
+    image: *studio-image
+    command:
+      ["--input-type=module", "-e", "${DEPLOY_WATCH_SCRIPT:?given by media.sh}"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    environment:
+      WATCH_URL:
+      STUDIO_URL: http://studio:8080
+      HTTPS_AT: traefik:8443
+      HTTPS_NAME: ${DEPLOY_HOST}
+    networks: [work, front]
+    depends_on:
+      studio: { condition: service_healthy }
+
+  # One-shot: `claude` is in no image (its licence grants no redistribution).
+  # The worker image holds its lock; this installs it into a volume, once for
+  # each lock. No secret is given to it, and it sees no other service.
+  claude:
+    <<: *hardened
+    image: ${DEPLOY_WORKER_IMAGE:?given by media.sh, by digest}
+    restart: "no"
+    user: "65532:65532"
+    mem_limit: 1g
+    memswap_limit: 1g
+    command: ["/bin/sh", "/opt/claude-lock/install.sh", "/opt/claude"]
+    volumes: [claude:/opt/claude]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [install]
+    depends_on:
+      volumes: { condition: service_completed_successfully }
+
+  worker:
+    <<: *hardened
+    image: ${DEPLOY_WORKER_IMAGE:?given by media.sh, by digest}
+    init: true
+    mem_limit: ${DEPLOY_WORKER_MEMORY:-4608m}
+    memswap_limit: ${DEPLOY_WORKER_MEMORY:-4608m}
+    shm_size: 512m
+    # The browser that photographs web pages builds its own sandbox from user
+    # namespaces: Docker's default profile and the four calls that needs
+    # (seccomp-worker.json). `media.sh` puts the file on the VM first.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${DEPLOY_SECCOMP:?given by media.sh}
+    # Work a restart cut off is removed here; the Studio gives the job out again.
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        rm -rf /work/media-job-* /work/tmp;
+        mkdir -p -m 700 /work/tmp "$$CODEX_HOME";
+        exec node dist/main.js
+    environment:
+      STUDIO_URL: http://studio:8080
+      WORKER_TOKEN: ${WORKER_TOKEN:?from the secret manager}
+      WORKER_RUNTIME: linux-cpu
+      # A film in work is large: on disk, not in a tmpfs (which counts as memory).
+      # The store of drawn scenes is media-parts-<uid> beside the job folders.
+      WORKDIR_ROOT: /work
+      TMPDIR: /work/tmp
+      HOME: /home/worker
+      CODEX_HOME: /home/worker/.codex
+      # Optional: passed on only where set.
+      CLAUDE_CODE_OAUTH_TOKEN:
+      YOUTUBE_API_KEY:
+      MODAL_VOICE_URL:
+      MODAL_VOICE_KEY:
+      WORKER_DRAWING_CORRECTION:
+      # One job at a time (ADR-M17): two films take turns, and nothing heavy
+      # runs beside a voice check. `on` where the machine is larger.
+      WORKER_LANES: ${DEPLOY_WORKER_LANES:-off}
+      LOG_LEVEL:
+    volumes:
+      - home:/home/worker
+      - work:/work
+      - scenes:/work/media-parts-65532
+      - claude:/opt/claude:ro
+      # The sound library, never in an image: a folder of the VM with an empty
+      # `online/` in it. Without DEPLOY_SOUNDS, an empty volume: no effects.
+      - ${DEPLOY_SOUNDS:-sounds}:/sounds:ro
+      - sounds-online:/sounds/online
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    networks: [work]
+    healthcheck:
+      # The worker has no port. Healthy means: the Studio has heard from a
+      # Linux worker within its own limit (claims and heartbeats). A loop that
+      # hangs or cannot reach the Studio turns this unhealthy.
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://studio:8080/api/status').then(r=>r.json()).then(s=>process.exit(s.workers.some(w=>w.runtime==='linux-cpu'&&w.state!=='offline')?0:1),()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    depends_on:
+      volumes: { condition: service_completed_successfully }
+      claude: { condition: service_completed_successfully }
+      studio: { condition: service_healthy }
+
+networks:
+  # The database: the Studio and the migration only, no way out.
+  db: { internal: true }
+  front:
+  work:
+  # The way out of the one-shot that installs `claude`, and nothing else on it.
+  install:
+
+volumes:
+  postgres:
+  certs:
+  home:
+  work:
+  scenes:
+  claude:
+  sounds:
+  sounds-online:
