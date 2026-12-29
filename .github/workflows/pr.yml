@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   changes:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       media-studio: ${{ steps.c.outputs.media-studio }}
       media-worker: ${{ steps.c.outputs.media-worker }}
@@ -26,7 +26,7 @@ jobs:
   # The steps of the shared node-verify action, side by side: `static`, the
   # tests in six parts, and `verify`, where the parts come together.
   static:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -39,7 +39,7 @@ jobs:
 
   # vitest.shards.ts says which file runs where: each in exactly one part.
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix: { part: [1, 2, 3, 4, 5, 6] }
@@ -62,7 +62,7 @@ jobs:
   # The coverage of all parts as one: its thresholds, then Sonar's gate.
   verify:
     needs: test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 } # Sonar needs history for new-code detection
@@ -126,7 +126,7 @@ jobs:
         image-media-studio,
         image-media-worker,
       ]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - env: { RESULTS: "${{ join(needs.*.result, ' ') }}" }
         run: |
