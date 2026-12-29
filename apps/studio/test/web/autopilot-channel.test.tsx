@@ -604,3 +604,224 @@ test("the way back of one limit leaves the other as another window set it", asyn
   await until(() => expect(text()).toContain("50 %"));
   await api.changeAutopilotForAll(was);
 });
+
+// #426: what the owner does while a save is on its way.
+
+/** Saves reach the Studio at once; their answers wait until `answer` is called. */
+function held() {
+  const waiting: ((lost?: Error) => void)[] = [];
+  const slow: StudioApi = {
+    ...api,
+    changeAutopilot: async (...its) => {
+      const answer = api.changeAutopilot(...its);
+      await answer.catch(() => undefined);
+      await new Promise<void>((go, fail) =>
+        waiting.push((lost) => (lost ? fail(lost) : go())),
+      );
+      return answer;
+    },
+  };
+  const answer = async (lost?: Error) => {
+    await until(() => expect(waiting.length).toBeGreaterThan(0));
+    waiting.shift()!(lost);
+  };
+  return { slow, answer };
+}
+const heldPage = async (at = "") => {
+  const its = held();
+  await render(its.slow, `/autopilot/${id}${at}`);
+  await until(() => expect(at ? text() : mode("show")).toBeTruthy());
+  return its;
+};
+/** The draft is on the page with Save, and saving it stores it. */
+const savesAsDraft = async (
+  answer: () => Promise<void>,
+  expected: Record<string, unknown>,
+) => {
+  await until(() => {
+    expect(button("Save")?.disabled).toBe(false);
+    expect(text()).not.toContain("changed somewhere else");
+  });
+  await click(button("Save"));
+  await answer();
+  await until(async () => expect(await stored()).toMatchObject(expected));
+  await until(() => expect(document.querySelector(".savebar")).toBeNull());
+};
+
+test("a mode changed back while it is saved stays as a draft", async () => {
+  await api.changeAutopilot(id, { mode: "ask" });
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(mode("ask"));
+  expect(button("Save")!.disabled).toBe(true);
+  expect(button("Discard")!.disabled).toBe(true);
+  await answer();
+  await until(async () => expect((await stored()).mode).toBe("full"));
+  await until(() => expect(button("Save")?.disabled).toBe(false));
+  expect(mode("ask").checked).toBe(true);
+  await savesAsDraft(answer, { mode: "ask" });
+});
+
+test("so does one setting, changed back by hand or put back to the default", async () => {
+  const { answer } = await heldPage();
+  const was = (await stored()).settings;
+  await click(button("The storyboard waits for me"));
+  await click(button("Save"));
+  await click(button("The storyboard waits for me"));
+  await answer();
+  await savesAsDraft(answer, { settings: was });
+
+  await click(button("More: points"));
+  await click(button("Save"));
+  await click(button("Put back: Good enough from"));
+  await answer();
+  await savesAsDraft(answer, { settings: was });
+});
+
+test("Discard after that takes what the save stored", async () => {
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(mode("ask"));
+  await answer();
+  await until(() => expect(button("Discard")?.disabled).toBe(false));
+  await click(button("Discard"));
+  expect(mode("full").checked).toBe(true);
+  expect(document.querySelector(".savebar")).toBeNull();
+});
+
+test("a look at the week during a save keeps the later change", async () => {
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(mode("show"));
+  await week();
+  expect(dialog()).toBeNull();
+  await answer();
+  await until(async () => expect((await stored()).mode).toBe("full"));
+  await click(link("Back to the settings"));
+  await until(() => expect(button("Save")?.disabled).toBe(false));
+  expect(mode("show").checked).toBe(true);
+});
+
+test("leaving during a save asks only for what would be lost", async () => {
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(mode("show"));
+  await click(link("Videos"));
+  await until(() =>
+    expect(dialog()?.textContent).toContain("Leave without saving?"),
+  );
+  await click(inDialog("Cancel"));
+  await click(mode("full"));
+  await click(link("Videos"));
+  await until(() => expect(location()).toBe("/videos"));
+  expect(dialog()).toBeNull();
+  await answer();
+  await until(() => expect(text()).toContain("Saved."));
+});
+
+test("what was saved by a page that is gone, and failed, is a draft on the way back", async () => {
+  const its = held();
+  const lost: StudioApi = {
+    ...its.slow,
+    // It never reaches the Studio.
+    changeAutopilot: async (...a) => {
+      await its.slow.changeAutopilot(a[0], {});
+      throw new Error("No answer");
+    },
+  };
+  await render(lost, `/autopilot/${id}`);
+  await until(() => expect(mode("show")).toBeTruthy());
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(named("Change the posting hours"));
+  await until(() => expect(location()).toBe(`/channels/${id}?tab=posting`));
+  await its.answer();
+  await until(() => expect(text()).toContain("was not saved"));
+  await cleanup();
+  await settingsPage();
+  expect(mode("full").checked).toBe(true);
+  expect(button("Save")).toBeTruthy();
+});
+
+test("a draft kept for the accounts after a lost answer is not “changed somewhere else”", async () => {
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(mode("ask"));
+  await answer(new Error("No answer"));
+  await until(() => expect(button("Save")?.disabled).toBe(false));
+  await week();
+  await until(() => expect(text()).toContain("No account is connected"));
+  await click(button("Connect an account"));
+  await until(() => expect(location()).toBe(`/channels/${id}?tab=accounts`));
+  await cleanup();
+  await settingsPage();
+  expect(mode("ask").checked).toBe(true);
+  expect(text()).not.toContain("changed somewhere else");
+  expect(button("Save")).toBeTruthy();
+});
+
+test.each([
+  ["the answer is lost", "show", () => new Error("No answer")],
+  ["another window was first (409)", "ask", undefined],
+])("a save that fails: %s", async (_, other, lost) => {
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  if (!lost) await api.changeAutopilot(id, { mode: "ask" });
+  await click(button("Save"));
+  await click(mode("show"));
+  await answer(lost?.());
+  // What is stored: what was sent where only the answer was lost.
+  await until(async () =>
+    expect((await stored()).mode).toBe(lost ? "full" : other),
+  );
+  await until(() =>
+    expect(button("Save") ?? button("Keep my changes")).toBeTruthy(),
+  );
+  expect(mode("show").checked).toBe(true);
+  if (lost) expect(text()).not.toContain("changed somewhere else");
+  else {
+    expect(text()).toContain("Saved now: off, with “Ask me”");
+    await click(button("Keep my changes"));
+  }
+  await savesAsDraft(answer, { mode: "show" });
+});
+
+test("switching on that fails without a change leaves no draft", async () => {
+  await connect();
+  const { answer } = await heldPage("/week");
+  await until(() =>
+    expect(button(`Switch it on for Planes ${n}`)?.disabled).toBe(false),
+  );
+  await api.changeAutopilot(id, { mode: "full" });
+  await switchOn();
+  await answer();
+  await until(() => expect(text()).toContain(`Planes ${n}, “Full auto”.`));
+  await click(link("Back to the settings"));
+  await until(() => expect(mode("full")?.checked).toBe(true));
+  expect(document.querySelector(".savebar")).toBeNull();
+});
+
+test("switched off during a save: the later change stays, against what is stored", async () => {
+  await connect();
+  await api.changeAutopilot(id, { on: true, mode: "ask" });
+  const { answer } = await heldPage();
+  await click(mode("full"));
+  await click(button("Save"));
+  await click(mode("ask"));
+  await click(button("Switch it off"));
+  // The save's answer first, as the Studio made them.
+  await answer();
+  await answer();
+  await until(async () =>
+    expect(await stored()).toMatchObject({ on: false, mode: "full" }),
+  );
+  await until(() => expect(text()).toContain("Switching it on saves it too."));
+  expect(button("Keep my changes")).toBeUndefined();
+  expect(mode("ask").checked).toBe(true);
+  await savesAsDraft(answer, { on: false, mode: "ask" });
+});
