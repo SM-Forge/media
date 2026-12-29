@@ -1,12 +1,15 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 
-// POC-4: what must hold for the deployment of the proof (docs/POC.md). The
+// What must hold for the deployment (docs/DEPLOY.md). The
 // compose file is read as Docker Compose resolves it, with made-up values.
 const root = fileURLToPath(new URL("..", import.meta.url));
-const folder = `${root}deploy/poc/`;
+const folder = `${root}deploy/`;
 const digest = `sha256:${"0".repeat(64)}`;
 
 function has(command: string, args: string[]): boolean {
@@ -44,7 +47,7 @@ interface Service {
 }
 
 describe.runIf(has("docker", ["compose", "version"]))(
-  "deploy/poc/compose.yaml",
+  "deploy/compose.yaml",
   () => {
     const config = (settings: Record<string, string> = {}) =>
       JSON.parse(
@@ -58,10 +61,10 @@ describe.runIf(has("docker", ["compose", "version"]))(
             env: {
               PATH: process.env.PATH,
               HOME: process.env.HOME,
-              POC_HOST: "studio.example.org",
-              POC_STUDIO_IMAGE: `example.org/studio@${digest}`,
-              POC_WORKER_IMAGE: `example.org/worker@${digest}`,
-              POC_DB_PASSWORD: "made-up",
+              DEPLOY_HOST: "studio.example.org",
+              DEPLOY_STUDIO_IMAGE: `example.org/studio@${digest}`,
+              DEPLOY_WORKER_IMAGE: `example.org/worker@${digest}`,
+              DEPLOY_DB_PASSWORD: "made-up",
               API_KEY: "made-up",
               SECRET_API_KEY: "made-up",
               WORKER_TOKEN: "made-up",
@@ -69,7 +72,8 @@ describe.runIf(has("docker", ["compose", "version"]))(
               R2_BUCKET: "made-up",
               R2_ACCESS_KEY_ID: "made-up",
               R2_SECRET_ACCESS_KEY: "made-up",
-              POC_SECCOMP: "state/seccomp.json",
+              DEPLOY_SECCOMP: "state/seccomp.json",
+              DEPLOY_WATCH_SCRIPT: "made-up",
               ...settings,
             },
           },
@@ -82,10 +86,10 @@ describe.runIf(has("docker", ["compose", "version"]))(
     const services = () => Object.entries(config().services);
 
     test("has its own project name and no storage or sandbox stand-in", () => {
-      expect(config().name).toBe("media-poc");
+      expect(config().name).toBe("media-studio");
       expect(Object.keys(config().services).sort()).toEqual([
         ...["claude", "migrate", "postgres", "studio", "traefik", "volumes"],
-        "worker",
+        ...["watch", "worker"],
       ]);
     });
 
@@ -152,12 +156,19 @@ describe.runIf(has("docker", ["compose", "version"]))(
         { type: "volume", source: "sounds", read_only: true },
         { type: "volume", source: "sounds-online", target: "/sounds/online" },
       ]);
-      expect(sounds({ POC_SOUNDS: "/srv/sounds" })[0]).toMatchObject({
+      expect(sounds({ DEPLOY_SOUNDS: "/srv/sounds" })[0]).toMatchObject({
         type: "bind",
         source: "/srv/sounds",
         target: "/sounds",
         read_only: true,
       });
+    });
+
+    test("does one job at a time unless told otherwise", () => {
+      const lanes = (settings?: Record<string, string>) =>
+        config(settings).services.worker!.environment!.WORKER_LANES;
+      expect(lanes()).toBe("off");
+      expect(lanes({ DEPLOY_WORKER_LANES: "on" })).toBe("on");
     });
 
     test("publishes HTTPS only", () => {
@@ -176,7 +187,7 @@ describe.runIf(has("docker", ["compose", "version"]))(
       expect(networks.db!.internal).toBe(true);
       expect(on("db")).toEqual(["migrate", "postgres", "studio"]);
       expect(Object.keys(all.worker!.networks!)).toEqual(["work"]);
-      expect(on("front")).toEqual(["studio", "traefik"]);
+      expect(on("front")).toEqual(["studio", "traefik", "watch"]);
       for (const [name, service] of services())
         expect(
           Object.keys(service.environment ?? {}).some((k) =>
@@ -208,7 +219,7 @@ test("the seccomp profile refuses by default and adds four calls", () => {
 });
 
 describe("the commands of the deployment", () => {
-  const scripts = ["poc.sh", "measure.sh"].map((name) => `${folder}${name}`);
+  const scripts = ["media.sh", "measure.sh"].map((name) => `${folder}${name}`);
 
   test("parse", () => {
     for (const script of scripts) execFileSync("bash", ["-n", script]);
@@ -222,5 +233,38 @@ describe("the commands of the deployment", () => {
     // The rendered compose file holds them: it may only go into a pipe.
     for (const line of readFileSync(scripts[0]!, "utf8").split("\n"))
       if (line.includes("$RENDERED")) expect(line).not.toContain(">");
+  });
+});
+
+describe("watch.mjs", () => {
+  /** Starts a Studio and a watch service, runs one look, says what it wrote and whether it called. */
+  async function look(workers: unknown[]) {
+    let calls = 0;
+    const server = createServer((request, response) => {
+      if (request.url === "/secret-address") calls += 1;
+      response.end(JSON.stringify({ workers }));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const child = spawn(process.execPath, [`${folder}watch.mjs`], {
+      env: {
+        STUDIO_URL: at,
+        WATCH_URL: `${at}/secret-address`,
+        HTTPS_AT: "127.0.0.1:1",
+        HTTPS_NAME: "studio.example.org",
+      },
+    });
+    const [line] = (await once(child.stdout, "data")) as [Buffer];
+    child.kill();
+    server.close();
+    return { calls, said: line.toString() };
+  }
+
+  test("stays silent outside when something is wrong, and says what", async () => {
+    const { calls, said } = await look([{ state: "offline" }]);
+    expect(calls).toBe(0);
+    expect(said).toContain("no worker is connected");
+    expect(said).toContain("certificate: ECONNREFUSED");
+    expect(said).not.toContain("secret-address");
   });
 });

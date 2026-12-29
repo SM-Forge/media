@@ -9,14 +9,14 @@ production (the image holds this folder as `smoke/`):
 docker run --rm --init --network none \
   --read-only --user 65532:65532 --cap-drop ALL \
   --security-opt no-new-privileges \
-  --security-opt seccomp=deploy/poc/seccomp-worker.json \
+  --security-opt seccomp=deploy/seccomp-worker.json \
   --shm-size 1g --tmpfs /tmp:exec --tmpfs /home/worker:uid=65532,gid=65532 \
   <image> node smoke/smoke.mjs
 ```
 
 `claude` is in no image, so here the test only says that it is not installed.
-In a deployed worker, `deploy/poc/poc.sh smoke` runs it with
-`--require-claude` (docs/POC.md).
+In a deployed worker, `deploy/media.sh smoke` runs it with
+`--require-claude` (docs/DEPLOY.md).
 
 ## What the worker needs to run as a container
 
@@ -33,5 +33,5 @@ In a deployed worker, `deploy/poc/poc.sh smoke` runs it with
   sounds found online. Without it the worker starts, says so in its log, and
   films get no sound effects.
 - **Browser:** the research's browser builds its own sandbox from user
-  namespaces. `deploy/poc/seccomp-worker.json` is Docker's default profile and
+  namespaces. `deploy/seccomp-worker.json` is Docker's default profile and
   the four calls that needs; the host must allow unprivileged user namespaces.

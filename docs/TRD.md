@@ -1822,6 +1822,9 @@ configuration to use the files referenced by the restored rows.
 
 ### 10.3 Production worker (homelab K3s)
 
+> Replaced by [ADR-M32](adr/0032-production-on-one-machine.md): one Linux
+> machine with Docker Compose, no K3s, no staging ([DEPLOY.md](DEPLOY.md)).
+
 - **Image:** built by SM-Forge CI (multi-arch) and published publicly as
   `ghcr.io/sm-forge/media-worker`.
 - **Deployment state:** a **private** repo in the other org pins the image

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on the VM (poc.sh measure): memory and processor of each container,
+# Runs on the VM (media.sh measure): memory and processor of each container,
 # clock and traffic, every 5 seconds into a CSV. It reads the kernel's files,
 # so it costs almost nothing; `docker stats` would cost a measurable part.
 # usage: measure.sh start|stop|summary|csv|run <compose project> <folder>
@@ -8,7 +8,7 @@ set -euo pipefail
 what=$1 project=$2 folder=$3
 pidfile=$folder/pid
 csv=$folder/samples.csv
-EVERY=${POC_MEASURE_EVERY:-5}
+EVERY=${DEPLOY_MEASURE_EVERY:-5}
 
 running() {
   local line
