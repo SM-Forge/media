@@ -382,8 +382,11 @@ describe("at the very moment of sending", () => {
 
   test("a save and a run at once: either it is out and says so, or it is stopped", async () => {
     for (let i = 0; i < 8; i += 1) {
+      // Each round begins before the hour: nothing is out before the race.
+      vi.setSystemTime(AT - 5 * MINUTE);
       await byHand(["instagram", "facebook"]);
       await until(-1);
+      expect(part("instagram").online).toBe(0);
       vi.setSystemTime(AT);
       await Promise.all([
         studio.sending.run(),
@@ -395,7 +398,8 @@ describe("at the very moment of sending", () => {
       if (!its.postedAt) expect(its.state).toBe("stopped");
       expect(part("facebook").online).toBe(1);
     }
-  });
+    // Eight worlds are built here: slow on a busy machine, and no wait.
+  }, 60_000);
 
   test("a film that waits for a worker is not handed out", async () => {
     await byHand(["youtube_shorts"]);
