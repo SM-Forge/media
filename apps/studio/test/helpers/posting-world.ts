@@ -246,6 +246,7 @@ export async function postingWorld(other?: OtherPlatforms) {
         .insert(channel)
         .values({
           ...channelInput("sending"),
+          // Each account is connected by `connect`, which puts it on the list.
           platforms: ["instagram"],
         })
         .returning();
@@ -262,7 +263,8 @@ export async function postingWorld(other?: OtherPlatforms) {
       await this.plan(on, at);
       return videoId;
     },
-    async connect(platform: PostingPlatform) {
+    /** `listed` false: the channel does not post there (FR-PO-12). */
+    async connect(platform: PostingPlatform, listed = true) {
       const id = randomUUID();
       const its = other
         ? { name: "Films", ...other.account(platform) }
@@ -278,6 +280,15 @@ export async function postingWorld(other?: OtherPlatforms) {
         connectedAt: new Date(),
         checkedAt: new Date(),
       });
+      const [c] = await db
+        .select({ list: channel.platforms })
+        .from(channel)
+        .where(eq(channel.id, channelId));
+      if (listed && !c!.list.includes(platform))
+        await db
+          .update(channel)
+          .set({ platforms: [...c!.list, platform] })
+          .where(eq(channel.id, channelId));
     },
     async finished(title: string) {
       const [v] = await db

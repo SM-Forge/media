@@ -156,3 +156,25 @@
 .account-dialog a.btn {
   text-decoration: none;
 }
+.account-off-list {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+}
+.account-off-list p,
+.account-add p {
+  margin: 0;
+}
+.account-add {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+}

@@ -52,7 +52,8 @@ companies move buttons often.
    In Development mode Meta may say that `localhost` is allowed already. That is fine. Once the app is
    Live, `http://localhost` is not allowed any more: see "Signing in again later".
 
-8. Leave the app in **Development mode** for now.
+8. Leave the app in **Development mode** for now. This hides your posts on **Facebook** only: what
+   is posted to **Instagram** is public at once (seen on real accounts on 2026-12-29).
 9. If the dashboard only offers **Facebook Login for Business**, make a **configuration** there:
    a **User access token**, with the permissions of step 6. Its number is `META_LOGIN_CONFIG_ID`.
 10. In the app's basic settings (check) are the **App ID** and the **App Secret**.
@@ -146,7 +147,8 @@ end at the next daily check, if Google names it there; if not, sign in once more
 `http://localhost`. The access to a Page has no end date, so this is rare: a new password, or a new
 account. When it is needed:
 
-1. Press "Stop all posting": what is posted in Development mode is seen by nobody but you.
+1. Press "Stop all posting": what is posted to Facebook in Development mode is seen by nobody
+   without a role on the app until it is Live again. Instagram posts are public in both modes.
 2. In the App Dashboard, at the top, switch the app back to **Development** mode.
 3. Sign in from the Studio, as above.
 4. Switch the app to **Live** again, then lift "Stop all posting".
@@ -160,17 +162,20 @@ Do each step for one platform, write what happened in #374, and only then go to 
 of open questions is in [ADR-M23](adr/0023-real-platforms.md).
 
 1. **Accounts**: are the names right? Did the pictures come?
-2. Set the test channel to "wait for my yes". Plan one short video (under 90 seconds). Lift "Stop all posting".
+2. **What goes to Instagram is public at once**, although the Meta app is in Development mode: plan
+   only a video that everybody may see. Set the test channel to "wait for my yes". Plan one short
+   video (under 90 seconds). Lift "Stop all posting".
 3. **YouTube**: the video must be in YouTube Studio as private, with its hour. Move it, change its
    title, then stop it: it must be gone there. Plan it again and let it go out. If the page of the post says
    that the film does not get to YouTube, look in the worker's log for "upload failed": `HTTP 401` or
    `HTTP 403` means that YouTube wants an access with the bytes. Note it in #374 and stop there.
 4. **Instagram** and **Facebook**: say yes, and wait for the hour. Look at the post, its text, its
    cover (Facebook chooses its own), the "made with AI" label and the link in the Studio.
-5. Look from a phone that is **not** signed in to your account. While the Meta app is in Development
-   mode, nobody without a role on the app sees the posts. Then switch the app to **Live** at the top of the
-   App Dashboard: now all of them become visible, **the test posts too**, so delete those you do not
-   want first. Look again, and check in the Studio that the account is still connected.
+5. Look from a phone that is **not** signed in to your account. The **Instagram** post is there
+   already. While the Meta app is in Development mode, nobody without a role on the app sees the
+   **Facebook** post. Then switch the app to **Live** at the top of the App Dashboard: now the Facebook
+   posts become visible too, **the test posts included**, so delete those you do not want first. Look
+   again, and check in the Studio that the account is still connected.
 6. Delete one of the test posts on the platform. The Studio must not send it again.
 7. The next day, compare the numbers in the Studio with those in each app, above all the average
    watch time.

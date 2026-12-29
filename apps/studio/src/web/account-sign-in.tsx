@@ -1,6 +1,7 @@
 import {
   PLATFORM_LABELS,
   type AccountAction,
+  type Platform,
   type PostingPlatform,
   type ChannelAccounts,
 } from "@media/schema";
@@ -79,6 +80,7 @@ export function AccountSignIn({
   platform,
   id,
   accounts,
+  platforms,
   kind,
   close,
   saved,
@@ -86,6 +88,8 @@ export function AccountSignIn({
   platform: PostingPlatform;
   id: string;
   accounts: ChannelAccounts["accounts"];
+  /** The channel's list: an account elsewhere gets nothing (FR-PO-12). */
+  platforms: readonly Platform[];
   kind: ChannelAccounts["kind"];
   close: () => void;
   saved: (value: ChannelAccounts) => void;
@@ -124,6 +128,11 @@ export function AccountSignIn({
           attempt.state
         ];
   const selected = attempt?.options[choice];
+  const offList = (selected?.profiles ?? [])
+    .map((p) => p.platform)
+    .filter((p) => !platforms.includes(p));
+  const [wanted, want] = useState<readonly PostingPlatform[]>([]);
+  const add = offList.filter((p) => wanted.includes(p));
   const [noPicture, setNoPicture] = useState(false);
   const connect = useMutation({
     mutationFn: async () => {
@@ -150,6 +159,7 @@ export function AccountSignIn({
         signIn: attempt!.id,
         choice,
         pictures,
+        ...(add.length > 0 && { add }),
       });
     },
     onSuccess: (value) => {
@@ -293,6 +303,32 @@ export function AccountSignIn({
                   : "something was not allowed in the window."}
               </p>
             ))}
+            {offList.length > 0 && (
+              <fieldset className="account-add">
+                <legend>
+                  Not on this channel’s list of platforms. Post there too?
+                </legend>
+                {offList.map((p) => (
+                  <label key={p}>
+                    <input
+                      type="checkbox"
+                      name={`add-${p}`}
+                      disabled={pending}
+                      checked={wanted.includes(p)}
+                      onChange={(e) =>
+                        want(
+                          e.target.checked
+                            ? [...wanted, p]
+                            : wanted.filter((x) => x !== p),
+                        )
+                      }
+                    />{" "}
+                    Add {PLATFORM_LABELS[p]} to the list
+                  </label>
+                ))}
+                <p>Without it the account is connected, and gets no videos.</p>
+              </fieldset>
+            )}
             {accounts.length > 0 && (
               <p>
                 This replaces the accounts shown above for this channel. A

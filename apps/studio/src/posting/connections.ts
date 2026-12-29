@@ -4,10 +4,11 @@ import {
   PostingPlatform,
   type AccountAction,
   type ChannelAccounts,
+  type Platform,
   type SignInRequest,
 } from "@media/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
-import { settlePostNews } from "../activity/events.js";
+import { recordEvent, settlePostNews } from "../activity/events.js";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
 import {
@@ -66,6 +67,28 @@ export async function editable(db: Db, id: string) {
   return c;
 }
 
+/** The owner puts them on the channel's list. Nothing that was stopped comes back by that (FR-PO-12). */
+async function addPlatforms(
+  tx: Tx,
+  id: string,
+  list: readonly Platform[],
+  add: readonly PostingPlatform[],
+): Promise<void> {
+  const platforms = [...new Set([...list, ...add])];
+  if (platforms.length === list.length) return;
+  const [c] = await tx
+    .update(channel)
+    .set({ platforms })
+    .where(eq(channel.id, id))
+    .returning({ name: channel.name });
+  await recordEvent(tx, {
+    type: "channel_updated",
+    actor: "owner",
+    channelId: id,
+    data: { name: c!.name },
+  });
+}
+
 type Connect = Extract<AccountAction, { action: "connect" }>;
 
 /** Of a post its platform still has, or may have. */
@@ -109,12 +132,17 @@ export class Connections {
       .from(post)
       .where(pending(this.db, id));
     const left = await this.left(this.db, id);
+    const [its] = await this.db
+      .select({ platforms: channel.platforms })
+      .from(channel)
+      .where(eq(channel.id, id));
     const [posting] = await this.db
       .select({ aiLabel: channelPosting.aiLabel })
       .from(channelPosting)
       .where(eq(channelPosting.channelId, id));
     return {
       available: !!this.vault && !!this.platforms,
+      platforms: its?.platforms ?? [],
       kind: this.platforms?.kind ?? null,
       on: [...(this.platforms?.on ?? [])],
       aiLabel: posting?.aiLabel ?? DEFAULT_POSTING.aiLabel,
@@ -205,7 +233,12 @@ export class Connections {
           .set({ pictureSource: "owner", pictureAssetId: input.assetId })
           .where(eq(channel.id, id));
       });
-    } else if (input.action === "ai_label") {
+    } else if (input.action === "add_platform")
+      await this.db.transaction(async (tx) => {
+        const { platforms } = await editable(tx, id);
+        await addPlatforms(tx, id, platforms, [input.platform]);
+      });
+    else if (input.action === "ai_label") {
       const { on: aiLabel } = input;
       await this.db.transaction(async (tx) => {
         await editable(tx, id);
@@ -268,6 +301,9 @@ export class Connections {
       )
     )
       throw new RejectedError("Choose pictures for these accounts only.");
+    const { add = [] } = input;
+    if (add.some((p) => !selected.includes(p)))
+      throw new RejectedError("Add the platforms of these accounts only.");
     await this.verify(id, Object.values(input.pictures));
     await this.db.transaction(async (tx) => {
       const c = await editable(tx, id);
@@ -286,6 +322,7 @@ export class Connections {
           .set({ state: "sign_in" })
           .where(and(eq(account.channelId, id), eq(account.platform, p)));
       }
+      await addPlatforms(tx, id, c.platforms, add);
       const first = selected.find((p) => input.pictures[p]);
       if (
         first &&

@@ -122,9 +122,10 @@ Until #374 the Studio does what the last column says.
   Facebook's fetch gets 5.
 - Facebook refuses a film whose host does not let `facebookexternalhit/1.1` in by its
   `robots.txt` ("Reels Publishing API").
-- Meta's Development mode: `http://localhost` works, and what is posted is seen only by
-  people with a role on the app. Those posts become visible to all once the app is Live
-  ("App Modes").
+- Meta's Development mode: `http://localhost` works. What is posted to Facebook is seen only
+  by people with a role on the app, and becomes visible to all once the app is Live
+  ("App Modes"). What is posted to Instagram is public at once (corrected 2026-12-29, seen
+  on real accounts; this said "hidden" for both).
 - YouTube: since 2026-11-02 uploads from projects without an audit are no longer forced
   to stay private ("Revision History").
 - Google: a sign-in that is not used for 6 months ends ("Using OAuth 2.0 to Access Google

@@ -644,7 +644,7 @@ export async function autopilotNow(
             {
               ...{ channelId: c.id, bad: true },
               title: `${c.name} has no account to post to`,
-              text: "No platform is connected, or its sign-in has ended. What is finished keeps. New videos are not made, so they don’t use your AI limits for nothing. Sign in again, or say that you post by hand.",
+              text: "No platform on its list is connected, or its sign-in has ended. What is finished keeps. New videos are not made, so they don’t use your AI limits for nothing. Sign in again, or say that you post by hand.",
             },
           ),
         );

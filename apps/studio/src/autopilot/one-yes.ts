@@ -770,6 +770,8 @@ export class OneYes {
       const stopped = going.stopped.find((s) => s.platform === platform);
       const by = ((): Offer["platforms"][number]["by"] | undefined => {
         if (stopped) return "none";
+        // One by hand from before the list decided: no yes to it (FR-PO-12).
+        if (!going.platforms.includes(platform)) return undefined;
         if (row?.state === "hand" || going.hand.includes(platform))
           return "hand";
         return going.studio.some((p) => p === platform) ? "studio" : undefined;

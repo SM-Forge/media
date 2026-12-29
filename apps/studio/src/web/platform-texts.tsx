@@ -120,6 +120,8 @@ const lengthOf = (seconds: number) => {
 /** What stops a platform, for the owner to read. */
 export function wordsOf(o: Obstacle, name: string): string {
   switch (o.type) {
+    case "off_list":
+      return `This channel does not post on ${name}: it is not on its list of platforms.`;
     case "account":
       return {
         off: `No ${name} account is connected.`,
@@ -214,6 +216,7 @@ function PlatformCard({
   pack,
   platform,
   account,
+  listed,
   post,
 }: {
   video: VideoDetail;
@@ -222,6 +225,8 @@ function PlatformCard({
   platform: Platform;
   /** Undefined: accounts cannot be connected, so the owner posts by hand. */
   account: Account | undefined;
+  /** On the channel's list; else only what was planned or posted there is shown. */
+  listed: boolean;
   post: CalendarPost | undefined;
 }) {
   const { change, open } = useTexts(video, step, () => {
@@ -263,25 +268,27 @@ function PlatformCard({
   const empty = texts.find((t) => !t.body.trim());
   const stops: Obstacle[] = post?.postedAt
     ? []
-    : platform === "tiktok"
-      ? // By hand, so only its text can be wrong.
-        texts.flatMap(({ field, limit, file }) =>
-          limit !== null && file.text.length > limit
-            ? [
-                {
-                  type: "too_long" as const,
-                  field,
-                  over: file.text.length - limit,
-                },
-              ]
-            : [],
-        )
-      : obstacles(platform, {
-          account,
-          ...filmOf(video),
-          texts,
-        });
-  if (platform === "tiktok" && !now) stops.push({ type: "no_text" });
+    : !listed
+      ? [{ type: "off_list" }]
+      : platform === "tiktok"
+        ? // By hand, so only its text can be wrong.
+          texts.flatMap(({ field, limit, file }) =>
+            limit !== null && file.text.length > limit
+              ? [
+                  {
+                    type: "too_long" as const,
+                    field,
+                    over: file.text.length - limit,
+                  },
+                ]
+              : [],
+          )
+        : obstacles(platform, {
+            account,
+            ...filmOf(video),
+            texts,
+          });
+  if (platform === "tiktok" && listed && !now) stops.push({ type: "no_text" });
   const wrong = texts.find((t) =>
     stops.some((o) => "field" in o && o.field === t.field),
   );
@@ -313,6 +320,17 @@ function PlatformCard({
           aria-label={`${FIX[o.state]}: ${name}`}
         >
           {FIX[o.state]}
+        </Link>
+      );
+    if (o.type === "off_list")
+      return (
+        <Link
+          className="btn sm"
+          to="/channels/$channelId"
+          params={{ channelId: video.channelId }}
+          search={{ tab: "basics" }}
+        >
+          See its platforms
         </Link>
       );
     if (!open || o.type === "film" || o.type === "broken_film") return null;
@@ -462,10 +480,6 @@ export function PlatformTexts({
 }) {
   const api = useApi();
   const { channelId } = video;
-  const channel = useQuery({
-    queryKey: ["channel", channelId],
-    queryFn: () => api.channel(channelId),
-  });
   const accounts = useQuery({
     queryKey: ["accounts", channelId],
     queryFn: () => api.accounts(channelId),
@@ -485,12 +499,12 @@ export function PlatformTexts({
     (connected.accounts.find((a) => a.platform === p)?.state ??
       // One the Studio cannot connect is posted by hand, as without any.
       (connected.on.some((o) => o === p) ? "off" : undefined));
-  const platforms = ORDER.filter(
-    (p) =>
-      pack.posts[p] ||
-      channel.data?.platforms.includes(p) ||
-      accounts.data?.accounts.some((a) => a.platform === p),
-  );
+  const postOn = (p: Platform) =>
+    posts.data?.posts.find((x) => x.videoId === video.id && x.platform === p);
+  // The channel's list decides (FR-PO-12). Until it is known: what has a text.
+  const listed = (p: Platform) =>
+    accounts.data?.platforms.includes(p) ?? pack.posts[p] !== undefined;
+  const platforms = ORDER.filter((p) => listed(p) || postOn(p));
   return (
     <section className="sub pack-platforms">
       <h3>What each platform gets</h3>
@@ -502,9 +516,8 @@ export function PlatformTexts({
           pack={pack}
           platform={platform}
           account={stateOf(platform)}
-          post={posts.data?.posts.find(
-            (p) => p.videoId === video.id && p.platform === platform,
-          )}
+          listed={listed(platform)}
+          post={postOn(platform)}
         />
       ))}
       <p className="muted">

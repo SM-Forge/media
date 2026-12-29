@@ -163,10 +163,12 @@ export async function settlePostNews(tx: Tx, videoId: string): Promise<void> {
 
 /**
  * News only when the Studio did it: a post it put online, not one the owner
- * ticked; and that Autopilot took the place of a switch (ADR-M30).
+ * ticked; one it stopped, as its platform is not on the channel's list (FR-PO-12);
+ * and that Autopilot took the place of a switch (ADR-M30).
  */
 const NEWS_OF_THE_STUDIO: EventType[] = [
   "post_published",
+  "post_stopped",
   "global_auto_changed",
 ];
 const isNotification = or(

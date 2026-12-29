@@ -171,7 +171,7 @@ export function AccountsPanel({
     ) : (
       <p role="status">Loading accounts…</p>
     );
-  const { available, kind, on, accounts, aiLabel } = list.data;
+  const { available, kind, on, accounts, aiLabel, platforms } = list.data;
   const off = PostingPlatform.options.filter((p) => !on.includes(p));
   const busy = change.isPending || locked;
   const remove = accounts.find((a) => a.platform === removing);
@@ -224,6 +224,24 @@ export function AccountsPanel({
                       <b>{a.name}</b>
                       <small>Since {date(a.connectedAt)}</small>
                     </div>
+                  </div>
+                )}
+                {a && !platforms.includes(p) && (
+                  <div className="account-off-list" role="status">
+                    <p>
+                      <b>Nothing is posted here.</b> {name} is not on this
+                      channel’s list of platforms.
+                    </p>
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        change.mutate({ action: "add_platform", platform: p })
+                      }
+                    >
+                      Add {name} to the list
+                    </button>
                   </div>
                 )}
                 {!compact && <p>{details(p, a)}</p>}
@@ -358,6 +376,7 @@ export function AccountsPanel({
           id={id}
           platform={login}
           accounts={accounts}
+          platforms={platforms}
           kind={kind}
           saved={saved}
           close={() => signIn(undefined)}

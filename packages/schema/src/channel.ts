@@ -120,7 +120,7 @@ export const ChannelInput = z.strictObject({
 export type ChannelInput = z.infer<typeof ChannelInput>;
 
 /**
- * `POST /api/channels` and `PUT /api/channels/:id`. With `voiceVersionId`, the
+ * `POST /api/channels`, and the settings of a `PUT`. With `voiceVersionId`, the
  * channel speaks with that saved version (FR-VO-8), whatever `voice` says.
  */
 export const ChannelSave = ChannelInput.extend({
@@ -132,6 +132,49 @@ export const ChannelSave = ChannelInput.extend({
 });
 export type ChannelSave = z.infer<typeof ChannelSave>;
 
+/**
+ * What the owner changed in the list of platforms, in the window they save. Another
+ * window can have changed the list since, so this goes on top of what it is now.
+ */
+export const PlatformChange = z
+  .strictObject({ add: z.array(Platform), off: z.array(Platform) })
+  .refine(
+    ({ add, off }) => unique([...add, ...off]),
+    "a platform is added or taken off, once",
+  )
+  .refine(
+    ({ add }) => add.every((p) => CHANNEL_PLATFORMS.includes(p)),
+    "a channel cannot post there yet",
+  );
+export type PlatformChange = z.infer<typeof PlatformChange>;
+
+/** The list with this change; what is there already, or gone already, stays so. */
+export const withChange = (
+  list: readonly Platform[],
+  { add, off }: PlatformChange,
+): Platform[] => [
+  ...list.filter((p) => !off.includes(p)),
+  ...add.filter((p) => !list.includes(p)),
+];
+
+/** What makes one list of the other. */
+export const changeOf = (
+  from: readonly Platform[],
+  to: readonly Platform[],
+): PlatformChange => ({
+  add: to.filter((p) => !from.includes(p)),
+  off: from.filter((p) => !to.includes(p)),
+});
+
+/**
+ * `PUT /api/channels/:id`. The list changes by `platformChange` alone. Without it, as
+ * from a page older than the Studio, `platforms` must be the list as it is.
+ */
+export const ChannelUpdate = ChannelSave.extend({
+  platformChange: PlatformChange.optional(),
+});
+export type ChannelUpdate = z.infer<typeof ChannelUpdate>;
+
 export const Channel = ChannelInput.extend({
   id: Id,
   archivedAt: z.iso.datetime().nullable(),
@@ -142,6 +185,37 @@ export const Channel = ChannelInput.extend({
   voiceVersionId: Id.nullable(),
 });
 export type Channel = z.infer<typeof Channel>;
+
+/** What became of a post whose platform was taken off the list (FR-PO-12). */
+export const StoppedPost = z.strictObject({
+  videoId: Id,
+  title: z.string(),
+  platform: Platform,
+  /**
+   * `there`: the platform has not given it back yet, and may show it.
+   * `unsure`: it was being sent, so only a look there can tell.
+   */
+  what: z.enum(["stopped", "there", "unsure", "online"]),
+});
+export type StoppedPost = z.infer<typeof StoppedPost>;
+
+/** The answer to `PUT /api/channels/:id`. `stopped`: only where the change stopped posts. */
+export const ChannelSaved = Channel.extend({
+  stopped: z.array(StoppedPost).optional(),
+});
+export type ChannelSaved = z.infer<typeof ChannelSaved>;
+
+/** `GET /api/channels/:id/stops?off=…`: how many posts stop without these platforms, by platform. */
+export const PlatformStops = z.array(
+  z.strictObject({ platform: Platform, posts: z.int().positive() }),
+);
+export type PlatformStops = z.infer<typeof PlatformStops>;
+export const PlatformStopsQuery = z.strictObject({
+  off: z
+    .string()
+    .transform((all) => all.split(","))
+    .pipe(ChannelInput.shape.platforms),
+});
 
 const Count = z.number().int().min(0);
 

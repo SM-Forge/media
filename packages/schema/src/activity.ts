@@ -278,6 +278,8 @@ export const EventType = z.enum([
   "post_planned",
   "post_moved",
   "post_removed",
+  /** Its platform is not on the channel's list any more (FR-PO-12). */
+  "post_stopped",
   "post_due",
   "post_published",
   "post_asked",

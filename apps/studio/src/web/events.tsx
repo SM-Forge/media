@@ -62,6 +62,7 @@ const ICONS: Partial<Record<EventType, IconName>> = {
   post_planned: "calendar",
   post_moved: "calendar",
   post_removed: "calendar",
+  post_stopped: "stop",
   post_due: "calendar",
   post_published: "check",
   post_asked: "help",
@@ -233,6 +234,10 @@ export function sentence(e: StudioEvent, words = hostWords()): string {
       return `You moved the post on ${on}${data.plannedAt ? ` to ${moment(data.plannedAt)}` : ""}`;
     case "post_removed":
       return `You took the post on ${on} off the calendar`;
+    case "post_stopped":
+      return e.actor === "owner"
+        ? `You took ${on} off the channel, so the post there is stopped`
+        : `The post on ${on} is stopped: the channel does not post there`;
     case "post_due":
       return `The post on ${on} is due`;
     case "post_asked":
@@ -312,7 +317,11 @@ export function EventLink({
 }) {
   const props = { className, onClick, children };
   const [platform] = e.data.platforms ?? [];
-  if (e.videoId && platform && /^post_(asked|failed|stuck)$/.test(e.type))
+  if (
+    e.videoId &&
+    platform &&
+    /^post_(asked|failed|stuck|stopped)$/.test(e.type)
+  )
     return (
       <Link
         {...props}
