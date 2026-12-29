@@ -1,10 +1,11 @@
-# The proof of production on one Linux VM (POC-4, docs/POC.md). Start it with
-# `poc.sh`, not by hand: the script also stops posting at the first start.
+# Production on one Linux machine (docs/DEPLOY.md). Start it with `media.sh`,
+# not by hand: the script also stops posting at the first start. The setup for
+# this computer alone is `compose.yaml` at the root.
 # No value of a real installation is in this file; every one is given at start.
-name: media-poc
+name: media-studio
 
 x-hardened: &hardened
-  platform: ${POC_PLATFORM:-linux/amd64}
+  platform: ${DEPLOY_PLATFORM:-linux/amd64}
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -14,8 +15,8 @@ x-hardened: &hardened
     options: { max-size: "20m", max-file: "3" }
 
 x-traefik-image: &traefik-image traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968
-x-studio-image: &studio-image ${POC_STUDIO_IMAGE:?given by poc.sh, by digest}
-x-database: &database postgres://media:${POC_DB_PASSWORD:?given by poc.sh}@postgres:5432/media_media_studio
+x-studio-image: &studio-image ${DEPLOY_STUDIO_IMAGE:?given by media.sh, by digest}
+x-database: &database postgres://media:${DEPLOY_DB_PASSWORD:?given by media.sh}@postgres:5432/media_media_studio
 
 services:
   # One-shot: gives the new volumes to the user that writes into them.
@@ -44,13 +45,13 @@ services:
     mem_limit: 128m
     memswap_limit: 128m
     environment:
-      POC_HOST: ${POC_HOST:?the host name of the Studio}
+      DEPLOY_HOST: ${DEPLOY_HOST:?the host name of the Studio}
       # The only container with the keys of the DNS provider.
       PORKBUN_API_KEY: ${API_KEY:?from the secret manager}
       PORKBUN_SECRET_API_KEY: ${SECRET_API_KEY:?from the secret manager}
-      ACME_CA: ${POC_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
-      ACME_EMAIL: ${POC_ACME_EMAIL:-}
-      DNS_RESOLVERS: ${POC_DNS_RESOLVERS:-1.1.1.1:53,8.8.8.8:53}
+      ACME_CA: ${DEPLOY_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      ACME_EMAIL: ${DEPLOY_ACME_EMAIL:-}
+      DNS_RESOLVERS: ${DEPLOY_DNS_RESOLVERS:-1.1.1.1:53,8.8.8.8:53}
     # No Docker socket: the one route is written at start. Each issuer has its
     # own certificate store, so a trial with the staging issuer leaves no trace.
     entrypoint: ["/bin/sh", "-ec"]
@@ -60,7 +61,7 @@ services:
           'http:' \
           '  routers:' \
           '    studio:' \
-          "      rule: Host(\`$$POC_HOST\`)" \
+          "      rule: Host(\`$$DEPLOY_HOST\`)" \
           '      entryPoints: [websecure]' \
           '      service: studio' \
           '      tls: { certResolver: le }' \
@@ -85,7 +86,7 @@ services:
           --certificatesresolvers.le.acme.storage="$$store" \
           --certificatesresolvers.le.acme.dnschallenge.provider=porkbun \
           --certificatesresolvers.le.acme.dnschallenge.resolvers="$$DNS_RESOLVERS"
-    ports: ["${POC_HTTPS_PORT:-443}:8443"]
+    ports: ["${DEPLOY_HTTPS_PORT:-443}:8443"]
     volumes: [certs:/certs]
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [front]
@@ -115,7 +116,7 @@ services:
     shm_size: 128m
     environment:
       POSTGRES_USER: media
-      POSTGRES_PASSWORD: ${POC_DB_PASSWORD:?given by poc.sh}
+      POSTGRES_PASSWORD: ${DEPLOY_DB_PASSWORD:?given by media.sh}
       POSTGRES_DB: media_media_studio
     volumes: [postgres:/var/lib/postgresql/data]
     tmpfs: ["/tmp:size=64m,mode=1777", "/var/run/postgresql:size=1m,mode=1777"]
@@ -163,8 +164,8 @@ services:
       R2_BUCKET: ${R2_BUCKET:?from the secret manager}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?from the secret manager}
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?from the secret manager}
-      STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-https://${POC_HOST}}
-      POSTING_SIGN_IN_URL: ${POSTING_SIGN_IN_URL:-https://${POC_HOST}}
+      STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-https://${DEPLOY_HOST}}
+      POSTING_SIGN_IN_URL: ${POSTING_SIGN_IN_URL:-https://${DEPLOY_HOST}}
       # Optional: passed on only where set.
       POSTING_TOKEN_KEY:
       META_APP_ID:
@@ -192,23 +193,35 @@ services:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
 
+  # Tells a watch service outside the house, every few minutes, that all is
+  # well (watch.mjs). Without WATCH_URL it only writes to its log.
+  watch:
+    <<: *hardened
+    image: *studio-image
+    command:
+      ["--input-type=module", "-e", "${DEPLOY_WATCH_SCRIPT:?given by media.sh}"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    environment:
+      WATCH_URL:
+      STUDIO_URL: http://studio:8080
+      HTTPS_AT: traefik:8443
+      HTTPS_NAME: ${DEPLOY_HOST}
+    networks: [work, front]
+    depends_on:
+      studio: { condition: service_healthy }
+
   # One-shot: `claude` is in no image (its licence grants no redistribution).
   # The worker image holds its lock; this installs it into a volume, once for
   # each lock. No secret is given to it, and it sees no other service.
   claude:
     <<: *hardened
-    image: ${POC_WORKER_IMAGE:?given by poc.sh, by digest}
+    image: ${DEPLOY_WORKER_IMAGE:?given by media.sh, by digest}
     restart: "no"
     user: "65532:65532"
     mem_limit: 1g
     memswap_limit: 1g
-    # An image from before POC-5 has no lock: `back` to it must still start.
-    command:
-      - /bin/sh
-      - -ec
-      - >-
-        [ ! -f /opt/claude-lock/install.sh ] ||
-        exec sh /opt/claude-lock/install.sh /opt/claude
+    command: ["/bin/sh", "/opt/claude-lock/install.sh", "/opt/claude"]
     volumes: [claude:/opt/claude]
     tmpfs: ["/tmp:size=64m,mode=1777"]
     networks: [install]
@@ -217,17 +230,17 @@ services:
 
   worker:
     <<: *hardened
-    image: ${POC_WORKER_IMAGE:?given by poc.sh, by digest}
+    image: ${DEPLOY_WORKER_IMAGE:?given by media.sh, by digest}
     init: true
-    mem_limit: ${POC_WORKER_MEMORY:-4608m}
-    memswap_limit: ${POC_WORKER_MEMORY:-4608m}
+    mem_limit: ${DEPLOY_WORKER_MEMORY:-4608m}
+    memswap_limit: ${DEPLOY_WORKER_MEMORY:-4608m}
     shm_size: 512m
     # The browser that photographs web pages builds its own sandbox from user
     # namespaces: Docker's default profile and the four calls that needs
-    # (seccomp-worker.json). `poc.sh` puts the file on the VM first.
+    # (seccomp-worker.json). `media.sh` puts the file on the VM first.
     security_opt:
       - no-new-privileges:true
-      - seccomp=${POC_SECCOMP:?given by poc.sh}
+      - seccomp=${DEPLOY_SECCOMP:?given by media.sh}
     # Work a restart cut off is removed here; the Studio gives the job out again.
     command:
       - /bin/sh
@@ -252,6 +265,9 @@ services:
       MODAL_VOICE_URL:
       MODAL_VOICE_KEY:
       WORKER_DRAWING_CORRECTION:
+      # One job at a time (ADR-M17): two films take turns, and nothing heavy
+      # runs beside a voice check. `on` where the machine is larger.
+      WORKER_LANES: ${DEPLOY_WORKER_LANES:-off}
       LOG_LEVEL:
     volumes:
       - home:/home/worker
@@ -259,8 +275,8 @@ services:
       - scenes:/work/media-parts-65532
       - claude:/opt/claude:ro
       # The sound library, never in an image: a folder of the VM with an empty
-      # `online/` in it. Without POC_SOUNDS, an empty volume: no effects.
-      - ${POC_SOUNDS:-sounds}:/sounds:ro
+      # `online/` in it. Without DEPLOY_SOUNDS, an empty volume: no effects.
+      - ${DEPLOY_SOUNDS:-sounds}:/sounds:ro
       - sounds-online:/sounds/online
     tmpfs: ["/tmp:size=256m,mode=1777"]
     networks: [work]

@@ -20,6 +20,7 @@ Values never go here, nor anywhere else in Git. Secrets live in the Infisical pr
 | `POSTING_SIGN_IN_URL`                      | Optional: the https address the companies send the owner back to; default `http://localhost:8080`. It must be in the settings of both apps                                            | Only if `localhost` is refused                               |
 | `STUDIO_PHONE_ADDRESS`                     | Optional, `dev` only: this computer's address in the private network, for `compose.phone.yaml`. Never `0.0.0.0`: the Studio has no login                                              | `netbird status --ipv4`                                      |
 | `STUDIO_PUBLIC_URL`                        | Optional: the address in Telegram's links; default `http://localhost:8080`. Not secret, but no address goes in this repo                                                              | `http://<name of this computer in the private network>:8080` |
+| `WATCH_URL`                                | Optional, production only: the address that a watch service outside the house expects a call at every few minutes ([DEPLOY.md](DEPLOY.md)). Whoever has it can fake "all is well"     | The watch service, once                                      |
 
 Not in Infisical:
 
