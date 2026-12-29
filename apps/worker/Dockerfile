@@ -8,7 +8,7 @@
 # at /sounds, and `claude`, which the server installs into a volume at
 # /opt/claude from the lock the image holds (see test/smoke/README.md).
 # Multi-arch bases pinned by digest (Renovate bumps them).
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY . .
 RUN npm ci --ignore-scripts \
@@ -16,7 +16,7 @@ RUN npm ci --ignore-scripts \
 
 # whisper.cpp, CPU build, same version as the Mac (T1a, T4); static, so
 # the runtime needs no build tools.
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS whisper
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS whisper
 ARG WHISPER_CPP_VERSION=v1.9.6
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git cmake g++ make \
  && rm -rf /var/lib/apt/lists/*
@@ -28,7 +28,7 @@ RUN git clone --depth 1 --branch ${WHISPER_CPP_VERSION} https://github.com/ggml-
 
 # Rhubarb Lip Sync from its pinned, checked source (V11-02b): the released
 # Linux build is x86_64 only, and this image is also arm64.
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS rhubarb
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS rhubarb
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git cmake g++ make libboost-dev \
  && rm -rf /var/lib/apt/lists/*
 COPY apps/worker/rhubarb/build.sh /tmp/build-rhubarb.sh
@@ -37,7 +37,7 @@ RUN sh /tmp/build-rhubarb.sh /opt/rhubarb
 # `codex` at the version the Mac's worker runs, checked by the lockfile. No
 # install script runs: the package ships its program ready for the target
 # platform.
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS cli
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS cli
 WORKDIR /opt/cli
 COPY apps/worker/cli/package.json apps/worker/cli/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
@@ -47,7 +47,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 
 # The voice engines (ADR-M7): the pinned uv project, its Python, and the
 # models, fetched and checked here so a job never downloads anything.
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS voice
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS voice
 COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /usr/local/bin/
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_PROJECT_ENVIRONMENT=/opt/voice-venv \
     UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 HF_HOME=/opt/models/hf
@@ -74,7 +74,7 @@ COPY apps/worker/voice/*.py apps/worker/voice/lexicon.json ./
 RUN uv run --frozen --no-build python fetch_models.py ${KOKORO_REVISION}
 
 # Production dependencies only, resolved through node_modules/@media/* links.
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS deps
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/schema/package.json packages/schema/
@@ -84,7 +84,7 @@ COPY apps/studio/package.json apps/studio/
 COPY apps/worker/package.json apps/worker/
 RUN npm ci --omit=dev --ignore-scripts -w @media/worker
 
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ENV NODE_ENV=production WORKER_RUNTIME=linux-cpu WORKDIR_ROOT=/tmp \
     UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_PROJECT_ENVIRONMENT=/opt/voice-venv \
     UV_OFFLINE=1 UV_NO_SYNC=1 UV_CACHE_DIR=/tmp/uv-cache \

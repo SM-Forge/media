@@ -1,7 +1,7 @@
 # The worker's render alone, on Linux (V12-42). Built from the repo root after
 # `npm run build`, for the computer it runs on:
 #   sh spikes/render-linux/build.sh <docker context>
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg \
       libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libgbm1 libasound2 \
       libxrandr2 libxkbcommon0 libxfixes3 libxcomposite1 libxdamage1 \
