@@ -420,6 +420,48 @@ describe("a missed hour", () => {
     );
     expect(offers(0)).toEqual(["now", "stop"]);
   });
+  test("a platform off the list is answered, and the others are posted (FR-PO-12)", async () => {
+    await missed();
+    const now = button("now");
+    // As an older Studio left it: the question was asked, then the list decided.
+    const lists = (platforms: PostingPlatform[]) =>
+      world.db.update(channel).set({ platforms });
+    await lists(["youtube_shorts"]);
+    expect(await press(now)).toEqual({
+      text: expect.stringMatching(
+        /^The channel does not post on Instagram, Facebook\. Nothing was done\./,
+      ),
+      alert: true,
+    });
+    expect(offers(0)).toEqual([]);
+    expect(head(0)).toBe(
+      "Nothing goes out on Instagram, Facebook: it is not on the channel’s list of platforms",
+    );
+
+    await missed();
+    const other = button("now");
+    await lists(["facebook"]);
+    expect((await press(other)).alert).toBe(false);
+    await until(250);
+    expect(part("facebook").online).toBe(1);
+    expect(part("instagram").calls).toEqual([]);
+    expect(text(0)).toContain("Instagram: Nothing goes out on Instagram");
+    // Nobody asks about it again.
+    expect(world.chat.flatMap((_, i) => offers(i))).toEqual([]);
+  });
+  test("the list changes while the press is followed: answered all the same", async () => {
+    await missed();
+    const now = button("now");
+    const act = studio.calendar.act.bind(studio.calendar);
+    vi.spyOn(studio.calendar, "act").mockImplementationOnce(async (...its) => {
+      await world.db.update(channel).set({ platforms: ["facebook"] });
+      return act(...its);
+    });
+    expect((await press(now)).alert).toBe(false);
+    await until(250);
+    expect(part("facebook").online).toBe(1);
+    expect(part("instagram").calls).toEqual([]);
+  });
   test("left out", async () => {
     await missed();
     expect(await press(button("stop"))).toEqual({

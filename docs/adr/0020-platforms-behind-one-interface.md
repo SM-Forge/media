@@ -100,6 +100,13 @@ nothing, whatever is connected (FR-PO-12).
   look says what became of it. The claim also stops what a version before planned off the
   list, and the owner gets a notice.
 - **Back on the list, nothing comes back by itself.** The owner lets a post go out again.
+- **A save says what was changed, not how the list should be.** Another window, the phone or
+  Accounts can have changed the list since a page was loaded, and its old list would bring a
+  platform back without a word. So the page sends what was added and taken off, and the server
+  applies that to the list as it is, under the channel's row. A page from before this rule is
+  told to load again when its list is another one. The other settings still replace each other.
+- **An old question about a platform off the list** is not asked any more. A press on it in
+  Telegram is answered, and the other platforms of that message are posted.
 - **An account elsewhere stays connected** and says that it gets nothing, with a button that
   adds its platform. A sign-in asks, and ticks nothing by itself.
 

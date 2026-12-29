@@ -1,5 +1,11 @@
 import { Readable } from "node:stream";
-import { type Platform, type PostingPlatform } from "@media/schema";
+import {
+  ChannelInput,
+  ChannelUpdate,
+  changeOf,
+  type Platform,
+  type PostingPlatform,
+} from "@media/schema";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -57,7 +63,11 @@ async function save(...platforms: Platform[]) {
   const { id, archivedAt, deletingAt, voiceVersionId, pictureAssetId, ...its } =
     await channels().get(world.channelId);
   void [archivedAt, deletingAt, voiceVersionId, pictureAssetId];
-  return channels().update(id, { ...its, platforms });
+  return channels().update(id, {
+    ...its,
+    platforms,
+    platformChange: changeOf(its.platforms, platforms),
+  });
 }
 /** A video of the owner's, planned at AT. */
 async function byHand(
@@ -167,17 +177,16 @@ describe("taking a platform off", () => {
       platforms: ["tiktok"],
       plannedAt: new Date(AT).toISOString(),
     });
-    expect(await channels().stops(world.channelId, ["instagram"])).toEqual([
+    expect(
+      await channels().stops(world.channelId, ["facebook", "tiktok"]),
+    ).toEqual([
       { platform: "facebook", posts: 1 },
       { platform: "tiktok", posts: 1 },
     ]);
-    expect(
-      await channels().stops(world.channelId, [
-        "instagram",
-        "facebook",
-        "tiktok",
-      ]),
-    ).toEqual([]);
+    // One that is not on its list, and none.
+    expect(await channels().stops(world.channelId, ["youtube_shorts"])).toEqual(
+      [],
+    );
     const { stopped } = await save("instagram");
     expect(stopped).toEqual([
       expect.objectContaining({ platform: "facebook", what: "stopped" }),
@@ -203,7 +212,7 @@ describe("taking a platform off", () => {
   test("without open posts it says nothing, and what is published stays", async () => {
     await byHand(["instagram", "facebook"]);
     await until(5);
-    expect(await channels().stops(world.channelId, ["facebook"])).toEqual([]);
+    expect(await channels().stops(world.channelId, ["instagram"])).toEqual([]);
     expect(await save("facebook")).not.toHaveProperty("stopped");
     expect((await world.row("instagram"))!.postedAt).not.toBeNull();
     expect(part("instagram").online).toBe(1);
@@ -326,6 +335,71 @@ describe("taking a platform off", () => {
     expect(await world.row("facebook", late)).toMatchObject({
       state: "stopped",
     });
+  });
+});
+
+describe("a save changes only what the owner changed (FR-PO-12)", () => {
+  const settings = async () => {
+    const its = await channels().get(world.channelId);
+    return ChannelUpdate.parse(
+      Object.fromEntries(
+        Object.entries(its).filter(([k]) => k in ChannelInput.shape),
+      ),
+    );
+  };
+
+  test("a window that still shows the old list does not bring a platform back", async () => {
+    await byHand(["instagram", "facebook"]);
+    const old = await settings();
+    await save("facebook");
+    const saved = await channels().update(world.channelId, {
+      ...old,
+      name: "Renamed",
+      platformChange: { add: ["tiktok"], off: [] },
+    });
+    expect(saved.name).toBe("Renamed");
+    expect(saved.platforms).toEqual(["facebook", "tiktok"]);
+    expect(await world.row("instagram")).toMatchObject({ state: "stopped" });
+    // Taken off there, and here from an old page: it is off once.
+    const again = await channels().update(world.channelId, {
+      ...old,
+      platformChange: { add: [], off: ["instagram"] },
+    });
+    expect(again).not.toHaveProperty("stopped");
+    expect(await list()).toEqual(["facebook", "tiktok"]);
+  });
+
+  test("a page from before the update changes no platform", async () => {
+    await byHand(["instagram", "facebook"]);
+    const old = await settings();
+    // Its list is the one of now: the rest is saved as before.
+    await channels().update(world.channelId, { ...old, name: "Same list" });
+    for (const platforms of [["facebook"], ["instagram", "tiktok"]] as const)
+      await expect(
+        channels().update(world.channelId, {
+          ...old,
+          name: "Lost",
+          platforms: [...platforms],
+        }),
+      ).rejects.toThrow("Load the page again");
+    expect((await channels().get(world.channelId)).name).toBe("Same list");
+    expect(await list()).toEqual(old.platforms);
+    expect(await world.row("instagram")).toMatchObject({ state: "planned" });
+  });
+
+  test("two windows that take off one each leave the last one", async () => {
+    await byHand(["instagram", "facebook"]);
+    const old = await settings();
+    await save("facebook");
+    await expect(
+      channels().update(world.channelId, {
+        ...old,
+        platforms: ["instagram"],
+        platformChange: { add: [], off: ["facebook"] },
+      }),
+    ).rejects.toThrow("no platform left");
+    expect(await list()).toEqual(["facebook"]);
+    expect(await world.row("facebook")).toMatchObject({ state: "planned" });
   });
 });
 

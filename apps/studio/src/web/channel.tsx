@@ -2,7 +2,11 @@ import { ChannelPicture } from "./channel-picture.js";
 import { AccountsPanel } from "./accounts.js";
 import {
   VIDEO_LIST_LIMIT,
+  changeOf,
+  withChange,
   type Channel,
+  type PlatformChange,
+  type Platform,
   type StoppedPost,
 } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -113,6 +117,8 @@ function Card({
   );
 }
 
+const UNCHANGED: PlatformChange = { add: [], off: [] };
+
 function Editor({ channel }: { channel: Channel }) {
   const { deletingAt, pictureAssetId, ...about } = channel;
   void deletingAt;
@@ -127,13 +133,19 @@ function Editor({ channel }: { channel: Channel }) {
   const sample = useIsSample(id);
   /** What the owner changed, over what the Studio has. */
   const [changes, setChanges] = useState<Partial<ChannelDraft>>({});
+  /** Of the platforms, what they added and took off: the list itself also changes in Accounts and in other windows. */
+  const [platforms, setPlatforms] = useState<PlatformChange>(UNCHANGED);
   /** Problems show once the owner tried to save. */
   const [tried, setTried] = useState(false);
   const [uploading, setUploading] = useState(false);
   /** What the last save stopped: it stays until the owner has read it. */
   const [stopped, setStopped] = useState<StoppedPost[]>([]);
 
-  const draft: ChannelDraft = { ...saved, ...changes };
+  const draft: ChannelDraft = {
+    ...saved,
+    ...changes,
+    platforms: withChange(saved.platforms, platforms),
+  };
   const problems = problemsOf(draft);
   const changed = new Set(changedKeys(saved, draft).map((k) => TAB_OF[k]));
   const wrong = new Set([...problems.keys()].map(tabOfPath));
@@ -150,21 +162,31 @@ function Editor({ channel }: { channel: Channel }) {
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: ["channels"] });
   const save = useMutation({
-    mutationFn: async () => {
-      // The Studio's list and not the one this page began with: a platform can
-      // have been added since, in Accounts or in another tab.
-      const stops = await api.channelStops(id, draft.platforms);
+    mutationFn: async ({
+      change,
+    }: {
+      from: Platform[];
+      change: PlatformChange;
+    }) => {
+      const stops =
+        change.off.length > 0 ? await api.channelStops(id, change.off) : [];
       if (stops.length > 0 && !(await confirm(stopsQuestion(stops))))
         return undefined;
-      return api.updateChannel(id, toSave(draft));
+      return api.updateChannel(id, {
+        ...toSave(draft),
+        platformChange: change,
+      });
     },
-    onSuccess: (its) => {
+    onSuccess: (its, { from, change }) => {
       if (!its) return;
       const { stopped = [], ...now } = its;
       setStopped(stopped);
       queryClient.setQueryData(["channel", id], now);
       // What was typed while it was saved stays to be saved.
       setChanges((later) => (later === changes ? {} : later));
+      setPlatforms((later) =>
+        changeOf(withChange(from, change), withChange(from, later)),
+      );
       setTried(false);
       toast({
         text: "Saved.",
@@ -178,7 +200,8 @@ function Editor({ channel }: { channel: Channel }) {
   const trySave = () => {
     if (!dirty || uploading || save.isPending) return;
     const [first] = problems.keys();
-    if (first === undefined) return save.mutate();
+    if (first === undefined)
+      return save.mutate({ from: saved.platforms, change: platforms });
     setTried(true);
     if (!wrong.has(tab)) open(tabOfPath(first));
   };
@@ -214,8 +237,9 @@ function Editor({ channel }: { channel: Channel }) {
 
   const part: PartProps = {
     draft,
-    set: (change) => {
+    set: ({ platforms: list, ...change }) => {
       save.reset();
+      if (list) setPlatforms(changeOf(saved.platforms, list));
       setChanges((was) => ({ ...was, ...change }));
     },
     problem: (path) => (tried ? problems.get(path) : undefined),

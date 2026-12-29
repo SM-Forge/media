@@ -941,6 +941,29 @@ describe("taking a platform off the list (FR-PO-12)", () => {
     expect(button("Let it go out after all")).toBeUndefined();
   });
 
+  test("another window took it off: a save of something else leaves it off", async () => {
+    const { id } = await planned("off-elsewhere");
+    await render(api, `/channels/${id}`);
+    await until(() => expect(field("platform-instagram")).toBeTruthy());
+    // The other window, or the phone.
+    const now = await api.channel(id);
+    await api.updateChannel(id, {
+      ...settings("off-elsewhere"),
+      voice: now.voice,
+      platforms: ["youtube_shorts"],
+      platformChange: { add: [], off: ["instagram"] },
+    });
+    expect(field<HTMLInputElement>("platform-instagram").checked).toBe(true);
+    await type(field("name"), "Another name");
+    await click(field("platform-tiktok"));
+    await saveIt();
+    expect(await api.channel(id)).toMatchObject({
+      name: "Another name",
+      platforms: ["youtube_shorts", "tiktok"],
+    });
+    expect(field<HTMLInputElement>("platform-instagram").checked).toBe(false);
+  });
+
   test("without open posts there is no question", async () => {
     const { id } = await api.createChannel(settings("off-quiet"));
     await render(api, `/channels/${id}`);

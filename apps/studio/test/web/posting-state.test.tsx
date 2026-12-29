@@ -249,6 +249,39 @@ test("online already? Look again, it is not there, it is online with its link", 
   expect((await row(id)).postedAt).not.toBeNull();
 });
 
+test("a question about a platform off the list says so, and offers nothing that is refused (FR-PO-12)", async () => {
+  const id = await planned(["instagram"], -4, { state: "ask" });
+  await lab.db.update(channel).set({ platforms: ["facebook"] });
+  for (const page of [`/posts/${id}/instagram`, `/calendar?video=${id}`]) {
+    await render(api, page);
+    await shows("It does not go out on Instagram");
+    expect(text()).toContain("This channel does not post on Instagram");
+    for (const label of ["Post it now", "Move"])
+      expect(button(label), label).toBeUndefined();
+    expect(text()).not.toContain("Next free hour");
+    expect(button("Leave it out")).toBeTruthy();
+    await cleanup();
+  }
+  // Whether it is online already is still a question; sending it again is not.
+  await lab.db.update(post).set({ problem: "unsure" });
+  await render(api, `/posts/${id}/instagram`);
+  await shows("Is it online on Instagram?");
+  expect(button("Look again")).toBeTruthy();
+  expect(button("It is not there: post it")).toBeUndefined();
+});
+
+test("one of two is off the list: the question is about the other (FR-PO-12)", async () => {
+  const id = await planned(["instagram", "facebook"], -4, { state: "ask" });
+  await lab.db.update(channel).set({ platforms: ["facebook"] });
+  await render(api, `/calendar?video=${id}`);
+  await shows("Too late to go out without asking");
+  expect(text()).toContain("does not post on Instagram");
+  await press("Post it now");
+  await until(() =>
+    expect(dialog()?.textContent).toContain("It goes to Facebook right away"),
+  );
+});
+
 /** Left at YouTube with this hour, when its account was disconnected. */
 const leftWith = (hours: number, state: "ask" | "stopped") =>
   planned(["youtube_shorts"], hours, {

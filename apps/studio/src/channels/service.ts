@@ -10,11 +10,13 @@ import {
   type ChannelInput,
   type ChannelSave,
   type ChannelSaved,
+  type ChannelUpdate,
   type Platform,
   type PlatformStops,
   type ExportedAsset,
   type EventType,
   ChannelAvatar,
+  withChange,
   sameAvatar,
   voiceIssues,
 } from "@media/schema";
@@ -33,6 +35,7 @@ import {
 } from "../db/schema.js";
 import {
   ConflictError,
+  LOAD_AGAIN,
   errorCode,
   NotFoundError,
   RejectedError,
@@ -66,6 +69,10 @@ export function referencedAssets(input: ChannelInput): string[] {
     ...samplesOf(input.voice),
   ];
 }
+
+const NO_CHANGE = { add: [], off: [] };
+const sameList = (a: readonly Platform[], b: readonly Platform[]) =>
+  a.length === b.length && a.every((p) => b.includes(p));
 
 /** Channels (PRD FR-CH-1) and their archive (FR-CH-2). */
 export class ChannelService {
@@ -155,19 +162,26 @@ export class ChannelService {
     return toChannel(row);
   }
 
-  /** How many posts the channel would stop with this list instead of its own (FR-PO-12). */
-  async stops(id: string, platforms: Platform[]): Promise<PlatformStops> {
-    const { platforms: now } = await this.row(id);
-    const off = now.filter((p) => !platforms.includes(p));
-    return stopsOf(this.db, id, off);
+  /** How many posts the channel stops without these platforms (FR-PO-12). */
+  async stops(id: string, off: Platform[]): Promise<PlatformStops> {
+    const { platforms } = await this.row(id);
+    return stopsOf(
+      this.db,
+      id,
+      platforms.filter((p) => off.includes(p)),
+    );
   }
 
   /**
    * Replaces the settings. The slug names the channel's storage folder, so it
    * never changes. A platform that is taken off stops its open posts, in the
-   * same transaction (FR-PO-12); the answer says what became of each.
+   * same transaction (FR-PO-12); the answer says what became of each. Of the
+   * list only what the owner changed is changed: their page can show an old one.
    */
-  async update(id: string, input: ChannelSave): Promise<ChannelSaved> {
+  async update(
+    id: string,
+    { platformChange, ...input }: ChannelUpdate,
+  ): Promise<ChannelSaved> {
     const current = await this.row(id);
     if (current.deletingAt) throw new ConflictError(BEING_DELETED);
     if (input.slug !== current.slug)
@@ -182,7 +196,15 @@ export class ChannelService {
         .from(channel)
         .where(eq(channel.id, id))
         .for("no key update");
-      const off = now!.platforms.filter((p) => !input.platforms.includes(p));
+      const list = now!.platforms;
+      const platforms = withChange(list, platformChange ?? NO_CHANGE);
+      if (!platformChange && !sameList(list, input.platforms))
+        throw new ConflictError(LOAD_AGAIN);
+      if (platforms.length === 0)
+        throw new ConflictError(
+          "The channel would have no platform left: its list has changed meanwhile. Load the page again.",
+        );
+      const off = list.filter((p) => !platforms.includes(p));
       taken = off.length > 0 ? await stopPosts(tx, id, off) : [];
       const [row] = await tx
         .update(channel)
@@ -194,6 +216,7 @@ export class ChannelService {
             voiceVersionId: null,
           }),
           ...columns,
+          platforms,
         })
         .where(eq(channel.id, id))
         .returning();

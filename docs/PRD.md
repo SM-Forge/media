@@ -713,7 +713,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 - **FR-PO-12** MUST: post only on the platforms of the channel's list, whatever
   accounts are connected. Taking one off stops its open posts and takes back a video that
   waits there; the page says before how many, and after what became of each. What is online
-  stays. Put back on the list, a stopped post goes out only when the owner says so. An account
+  stays. A save changes only the platforms the owner changed in that window. Put back on the list, a stopped post goes out only when the owner says so. An account
   whose platform is not on the list says that nothing is posted there, and offers to add it.
 
 ### 3.15 Statistics — Release v1.3

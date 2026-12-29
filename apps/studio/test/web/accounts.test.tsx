@@ -292,6 +292,41 @@ test("an account whose platform is not on the list says that it gets nothing, an
   await until(() => expect(text()).not.toContain("Nothing is posted here."));
 });
 
+test("a platform added here stays on the list when what was changed before is saved (FR-PO-12)", async () => {
+  canvas();
+  const id = await open("off-and-on");
+  await hit("Connect — Instagram");
+  await hit("Go to sign-in");
+  await hit("Allow");
+  await waitFor("Use this one");
+  await hit("Use this one");
+  await until(() => expect(text()).toContain("Facebook connected."));
+  await press("Escape");
+  const tab = async (label: string) =>
+    click(
+      [...document.querySelectorAll(".tabs a")].find(
+        (a) => a.textContent === label,
+      ),
+    );
+  await tab("Basics");
+  await click(field("platform-tiktok"));
+  await tab("Accounts");
+  await hit("Add Facebook to the list");
+  await until(() => expect(text()).not.toContain("Nothing is posted here."));
+  await tab("Basics");
+  await until(() =>
+    expect(field<HTMLInputElement>("platform-facebook").checked).toBe(true),
+  );
+  expect(field<HTMLInputElement>("platform-tiktok").checked).toBe(false);
+  await hit("Save");
+  await until(async () =>
+    expect((await api.channel(id)).platforms).toEqual([
+      "instagram",
+      "facebook",
+    ]),
+  );
+});
+
 /** The routes of a Studio with real platforms, as far as this page needs them. */
 const real = (more: Partial<ChannelAccounts> = {}): ChannelAccounts => ({
   available: true,

@@ -19,6 +19,7 @@ import { REFRESH_MS, shortMoment, useNow } from "./live.js";
 import { PlatformIcon } from "./platform-icon.js";
 import {
   AccessNote,
+  isListed,
   OffListNote,
   PostButtons,
   PostedMyself,
@@ -297,6 +298,7 @@ export function PostPage() {
     !post.postedAt &&
     post.state !== "hand" &&
     post.problem !== "unsure" &&
+    isListed(post) &&
     phase !== "sending";
   const siblings = all.data?.posts.filter((p) => p.videoId === videoId) ?? [
     post,

@@ -20,6 +20,7 @@ import { Icon } from "./icons.js";
 import {
   AccessNote,
   asked,
+  isListed,
   PostButtons,
   PostedMyself,
   says,
@@ -243,6 +244,10 @@ export function OutgoingPanel({
     now,
   );
   const left = toMove(o);
+  // Another hour helps none that is not on the channel's list.
+  const movable = left.filter((x) =>
+    o.posts.some((p) => p.platform === x && isListed(p)),
+  );
   const { pending } = actions;
   // First it must be known whether it is online.
   const open = o.posts.some((p) => !p.postedAt && p.problem === "unsure");
@@ -273,7 +278,7 @@ export function OutgoingPanel({
       {o.posts.map((p) => (
         <AccessNote key={p.platform} post={p} />
       ))}
-      {left.length > 0 &&
+      {movable.length > 0 &&
         !open &&
         phase !== "sending" &&
         (moving ? (
@@ -283,7 +288,7 @@ export function OutgoingPanel({
             action="Move it"
             pending={pending}
             now={now}
-            onMove={(to) => actions.move(left, to)}
+            onMove={(to) => actions.move(movable, to)}
             onCancel={() => setMoving(false)}
           />
         ) : (
