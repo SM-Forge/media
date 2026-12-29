@@ -30,17 +30,17 @@
     "@media/schema": "*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.551",
-    "simple-icons": "16.41.0",
+    "remotion": "4.0.552",
+    "simple-icons": "16.42.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "6.0.1",
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "@fontsource/instrument-serif": "6.0.0",
-    "@remotion/bundler": "4.0.551",
-    "@remotion/player": "4.0.551",
-    "@remotion/renderer": "4.0.551",
+    "@remotion/bundler": "4.0.552",
+    "@remotion/player": "4.0.552",
+    "@remotion/renderer": "4.0.552",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "jsdom": "31.3.0"
