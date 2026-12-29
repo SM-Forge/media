@@ -26,7 +26,8 @@ jobs:
         env:
           STUDIO: ${{ steps.c.outputs.media-studio }}
           WORKER: ${{ steps.c.outputs.media-worker }}
-          PLATFORMS: ${{ vars.IMAGE_PLATFORMS || 'linux/amd64' }}
+          # Production is amd64, and the Mac builds its own. Several: with commas; also in pr.yml.
+          PLATFORMS: linux/amd64
         run: |
           jq -rn --arg studio "$STUDIO" --arg worker "$WORKER" --arg p "$PLATFORMS" '
             [ (if $studio == "true" then {service: "media-studio", dockerfile: "apps/studio/Dockerfile"} else empty end),

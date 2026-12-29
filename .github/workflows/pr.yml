@@ -97,6 +97,7 @@ jobs:
         service-name: media-studio,
         context: ".",
         dockerfile: apps/studio/Dockerfile,
+        platforms: linux/amd64,
         push: false,
       }
 
@@ -109,6 +110,7 @@ jobs:
         service-name: media-worker,
         context: ".",
         dockerfile: apps/worker/Dockerfile,
+        platforms: linux/amd64,
         push: false,
       }
 

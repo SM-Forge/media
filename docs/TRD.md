@@ -1833,7 +1833,7 @@ configuration to use the files referenced by the restored rows.
 > Replaced by [ADR-M32](adr/0032-production-on-one-machine.md): one Linux
 > machine with Docker Compose, no K3s, no staging ([DEPLOY.md](DEPLOY.md)).
 
-- **Image:** built by SM-Forge CI (multi-arch) and published publicly as
+- **Image:** built by SM-Forge CI (linux/amd64) and published publicly as
   `ghcr.io/sm-forge/media-worker`.
 - **Deployment state:** a **private** repo in the other org pins the image
   digest. Renovate there opens update PRs. **No fork** of the source.
