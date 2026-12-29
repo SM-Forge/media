@@ -19,6 +19,8 @@ import { REFRESH_MS, shortMoment, useNow } from "./live.js";
 import { PlatformIcon } from "./platform-icon.js";
 import {
   AccessNote,
+  isListed,
+  OffListNote,
   PostButtons,
   PostedMyself,
   says,
@@ -55,6 +57,7 @@ function told({ what, hour, problem }: Line, name: string): string {
     moved: "Moved to another hour",
     approved: "You said yes",
     stopped: "You stopped it",
+    off_list: `Stopped: the channel does not post on ${name} any more`,
     resumed: "You let it go out after all",
     not_online: `Looked on ${name}: it is not online`,
     sent: `Sent to ${name}. Nobody can see it yet`,
@@ -295,6 +298,7 @@ export function PostPage() {
     !post.postedAt &&
     post.state !== "hand" &&
     post.problem !== "unsure" &&
+    isListed(post) &&
     phase !== "sending";
   const siblings = all.data?.posts.filter((p) => p.videoId === videoId) ?? [
     post,
@@ -387,6 +391,7 @@ export function PostPage() {
                 )}
               </div>
               <StuckNote post={post} link={manage} actions={actions} />
+              <OffListNote post={post} />
               <AccessNote post={post} />
               {canMove &&
                 (moving ? (

@@ -223,6 +223,9 @@ export async function whoHas(
   return other?.title;
 }
 
+/** With the channel's list, for what is planned already. */
+export type GoingOf = Going & { platforms: readonly Platform[] };
+
 /**
  * Where each video goes, and what is in the way. The texts are those of its
  * newest pack that has any: one that is made again keeps them meanwhile.
@@ -230,7 +233,7 @@ export async function whoHas(
 export async function goingOf(
   db: Db | Tx,
   videoIds: string[],
-): Promise<ReadonlyMap<string, Going>> {
+): Promise<ReadonlyMap<string, GoingOf>> {
   if (videoIds.length === 0) return new Map();
   const videos = await db
     .select({
@@ -282,18 +285,21 @@ export async function goingOf(
         : [];
       return [
         v.id,
-        whatGoes({
+        {
           platforms: v.platforms,
-          accounts: new Map(
-            accounts
-              .filter((a) => a.channelId === v.channelId)
-              .map((a) => [a.platform as Platform, a.state]),
-          ),
-          durationMs:
-            typeof film?.durationMs === "number" ? film.durationMs : null,
-          broken: (film?.broken?.length ?? 0) > 0,
-          texts,
-        }),
+          ...whatGoes({
+            platforms: v.platforms,
+            accounts: new Map(
+              accounts
+                .filter((a) => a.channelId === v.channelId)
+                .map((a) => [a.platform as Platform, a.state]),
+            ),
+            durationMs:
+              typeof film?.durationMs === "number" ? film.durationMs : null,
+            broken: (film?.broken?.length ?? 0) > 0,
+            texts,
+          }),
+        },
       ];
     }),
   );

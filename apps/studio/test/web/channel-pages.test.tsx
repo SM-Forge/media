@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
-import { channel, video } from "../../src/db/schema.js";
+import { channel, post, video } from "../../src/db/schema.js";
 import { runMigrations } from "../../src/db/migrate.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { AssetService } from "../../src/storage/assets.js";
@@ -847,5 +847,130 @@ describe("channel list", () => {
     );
     await click(link("Channels"));
     await until(() => expect(location()).toBe("/channels"));
+  });
+});
+
+describe("taking a platform off the list (FR-PO-12)", () => {
+  /** Two videos planned on Instagram, one on YouTube that is being published now. */
+  async function planned(slug: string) {
+    const made = await api.createChannel(
+      settings(slug, { platforms: ["instagram", "youtube_shorts"] }),
+    );
+    const rows = await fresh.database.db
+      .insert(video)
+      .values(
+        ["One", "Two"].map((title) => ({
+          channelId: made.id,
+          title,
+          status: "done" as const,
+          topic: { type: "text" as const, text: "git" },
+        })),
+      )
+      .returning();
+    const [one, two] = rows.map((v) => v.id) as [string, string];
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000);
+    const its = { channelId: made.id, state: "planned" as const };
+    await fresh.database.db.insert(post).values([
+      { ...its, videoId: one, platform: "instagram", plannedAt: at(5) },
+      { ...its, videoId: two, platform: "instagram", plannedAt: at(6) },
+      {
+        ...its,
+        videoId: one,
+        platform: "youtube_shorts",
+        plannedAt: at(5),
+        state: "sending",
+        doing: "publish",
+      },
+    ]);
+    return { id: made.id, one };
+  }
+  const listed = async (id: string) => (await api.channel(id)).platforms;
+  const question = () =>
+    document.querySelector('[role="alertdialog"]')?.textContent;
+
+  test("says what is stopped and asks once; a no saves nothing", async () => {
+    const { id } = await planned("off-ask");
+    await render(api, `/channels/${id}`);
+    await until(() => expect(field("platform-instagram")).toBeTruthy());
+    await click(field("platform-instagram"));
+    await click(field("platform-tiktok"));
+    await click(button("Save"));
+    await until(() =>
+      expect(question()).toContain("2 planned posts on Instagram are stopped."),
+    );
+    expect(question()).not.toContain("on YouTube");
+    await click(answer("Cancel"));
+    expect(await listed(id)).toEqual(["instagram", "youtube_shorts"]);
+    expect(button("Save")).toBeTruthy();
+    await click(button("Save"));
+    await until(() => expect(question()).toBeTruthy());
+    await click(answer("Save and stop them"));
+    await until(() => expect(text()).toContain("2 posts are stopped"));
+    expect(text()).toContain("One, Instagram: stopped.");
+    expect(await listed(id)).toEqual(["youtube_shorts", "tiktok"]);
+    // It stays until it is read.
+    await click(button("OK"));
+    expect(text()).not.toContain("2 posts are stopped");
+  });
+
+  test("one that is being sent is named, with the way to what became of it", async () => {
+    const { id, one } = await planned("off-sending");
+    await render(api, `/channels/${id}`);
+    await until(() => expect(field("platform-youtube_shorts")).toBeTruthy());
+    await click(field("platform-youtube_shorts"));
+    await click(button("Save"));
+    await until(() =>
+      expect(question()).toContain(
+        "1 planned post on YouTube Shorts is stopped.",
+      ),
+    );
+    await click(answer("Save and stop it"));
+    await until(() =>
+      expect(text()).toContain("was being sent at that moment"),
+    );
+    expect(link("One, YouTube Shorts")?.getAttribute("href")).toBe(
+      `/posts/${one}/youtube_shorts`,
+    );
+    await click(link("One, YouTube Shorts"));
+    await until(() =>
+      expect(text()).toContain("This channel does not post on YouTube Shorts"),
+    );
+    expect(text()).toContain(
+      "Stopped: the channel does not post on YouTube Shorts any more",
+    );
+    expect(button("Let it go out after all")).toBeUndefined();
+  });
+
+  test("another window took it off: a save of something else leaves it off", async () => {
+    const { id } = await planned("off-elsewhere");
+    await render(api, `/channels/${id}`);
+    await until(() => expect(field("platform-instagram")).toBeTruthy());
+    // The other window, or the phone.
+    const now = await api.channel(id);
+    await api.updateChannel(id, {
+      ...settings("off-elsewhere"),
+      voice: now.voice,
+      platforms: ["youtube_shorts"],
+      platformChange: { add: [], off: ["instagram"] },
+    });
+    expect(field<HTMLInputElement>("platform-instagram").checked).toBe(true);
+    await type(field("name"), "Another name");
+    await click(field("platform-tiktok"));
+    await saveIt();
+    expect(await api.channel(id)).toMatchObject({
+      name: "Another name",
+      platforms: ["youtube_shorts", "tiktok"],
+    });
+    expect(field<HTMLInputElement>("platform-instagram").checked).toBe(false);
+  });
+
+  test("without open posts there is no question", async () => {
+    const { id } = await api.createChannel(settings("off-quiet"));
+    await render(api, `/channels/${id}`);
+    await until(() => expect(field("platform-tiktok")).toBeTruthy());
+    await click(field("platform-tiktok"));
+    await saveIt();
+    expect(await listed(id)).toEqual(["instagram"]);
+    expect(text()).not.toContain("stopped");
   });
 });

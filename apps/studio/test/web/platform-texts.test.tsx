@@ -120,6 +120,7 @@ beforeEach(async () => {
     kind: "real",
     on: ["instagram", "facebook", "youtube_shorts"],
     aiLabel: true,
+    platforms: ["instagram", "facebook", "youtube_shorts"],
     accounts: [
       account("instagram"),
       account("facebook"),
@@ -324,6 +325,7 @@ describe("what stops a platform is said before the hour, with the way to its fix
       kind: null,
       on: [],
       aiLabel: true,
+      platforms: ["instagram", "facebook", "youtube_shorts"],
       accounts: [],
     };
     await render(api, `/videos/${video.id}?step=publish_pack`);
@@ -361,12 +363,29 @@ test("a refusal of the Studio is shown, and an older version only read", async (
   expect(button("Have the Facebook text made")).toBeFalsy();
 });
 
+test("a platform that is not on the channel's list has no card, unless something was posted there (FR-PO-12)", async () => {
+  video.steps = [
+    ...video.steps.slice(0, 2),
+    pack(1, { facebook: { text: "A note." } }),
+  ];
+  accounts.platforms = ["instagram"];
+  await open();
+  expect(card("Facebook")).toBeNull();
+  expect(card("YouTube Shorts")).toBeNull();
+  await cleanup();
+  posted = ["facebook"];
+  await open();
+  await until(() => expect(card("Facebook").textContent).toContain("Posted"));
+  expect(card("YouTube Shorts")).toBeNull();
+});
+
 test("on a phone the same cards, and TikTok stays by hand", async () => {
   phone();
   video.steps = [
     ...video.steps.slice(0, 2),
     pack(1, { tiktok: { caption: "Short." } }),
   ];
+  accounts.platforms.push("tiktok");
   await open();
   expect(document.querySelector(".phone-pack")).toBeTruthy();
   expect(

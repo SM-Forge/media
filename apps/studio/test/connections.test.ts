@@ -40,7 +40,13 @@ const disconnect = {
   keep: true,
 } as const;
 async function make(slug: string) {
-  const [c] = await db().insert(channel).values(channelInput(slug)).returning();
+  const [c] = await db()
+    .insert(channel)
+    .values({
+      ...channelInput(slug),
+      platforms: ["instagram", "facebook", "youtube_shorts", "tiktok"],
+    })
+    .returning();
   return c!.id;
 }
 beforeAll(async () => {

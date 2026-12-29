@@ -33,6 +33,8 @@ export function asked(posts: readonly CalendarPost[], phase: PostPhase) {
   const unsure = waiting.filter((p) => p.problem === "unsure");
   return unsure.length > 0 ? unsure : waiting;
 }
+/** Nothing goes, or goes again, where the channel does not post (FR-PO-12). */
+export const isListed = (p: CalendarPost) => p.obstacle?.type !== "off_list";
 const isUnsure = (posts: readonly CalendarPost[]) =>
   posts.some((p) => p.problem === "unsure");
 
@@ -53,6 +55,26 @@ const refusal = (problem: PostProblem | null, name: string): string =>
     no_film: "Its film is not stored any more, so the Studio cannot send it.",
     broken_film: "The film is broken, so the Studio does not send it.",
   })[problem as string] ?? `${name} refused it, twice.`;
+
+/** It missed its hour: a question only where the channel posts. */
+function late(
+  its: readonly CalendarPost[],
+  at: Date,
+  also: string,
+): [title: string, text: string] {
+  const off = its.filter((p) => !isListed(p));
+  const open = its.filter(isListed);
+  const missed = `${names(its)} missed ${on(at)}.`;
+  if (off.length === 0)
+    return ["Too late to go out without asking", `${missed}${also}`];
+  const why = ` This channel does not post on ${names(off)}, so nothing goes out there.`;
+  return [
+    open.length > 0
+      ? "Too late to go out without asking"
+      : `It does not go out on ${names(off)}`,
+    `${missed}${why}${also}`,
+  ];
+}
 
 export function says(
   { at, posts }: { at: Date; posts: readonly CalendarPost[] },
@@ -110,10 +132,7 @@ export function says(
             `Is it online on ${names(its)}?`,
             `${wasLeft(its).length > 0 ? "Its account was disconnected with the video still there, so the Studio cannot see it." : "The Studio got no clear answer."} Look there: nothing is sent again before you say so.${also}`,
           ]
-        : [
-            "Too late to go out without asking",
-            `${names(its)} missed ${on(at)}.${also}`,
-          ];
+        : late(its, at, also);
     }
     case "failed":
       return [
@@ -188,9 +207,11 @@ export function PostButtons({
   const { act } = actions;
   const its = asked(posts, phase);
   const comes = coming(its, time);
-  // Only of these "it is not there" can be the last word.
-  const settled = its.filter((p) => !comes.includes(p));
+  // Only of these "it is not there" can be the last word, and it posts them again.
+  const settled = its.filter((p) => !comes.includes(p) && isListed(p));
   const left = its.map((p) => p.platform);
+  const listed = its.filter(isListed);
+  const again = listed.map((p) => p.platform);
   const [free] = posting.of(channelId)?.next ?? [];
   const button = (
     label: string,
@@ -209,18 +230,18 @@ export function PostButtons({
     </button>
   );
   const now = async () => {
-    const there = its.filter((p) => p.state === "handed");
+    const there = listed.filter((p) => p.state === "handed");
     const early = there.length
       ? ` ${names(there)} has it already and publishes it at once instead of at ${timeOf(at)}. It does not go up twice.`
       : "";
     if (
       await confirm({
         title: "Post it now?",
-        body: `It goes to ${names(its)} right away. Once it is online it cannot be called back, only deleted there.${early}`,
+        body: `It goes to ${names(listed)} right away. Once it is online it cannot be called back, only deleted there.${early}`,
         confirm: "Post it now",
       })
     )
-      act("now", left);
+      act("now", again);
   };
   const notThere = async () => {
     if (
@@ -271,11 +292,11 @@ export function PostButtons({
     </>
   );
   const postNow = (kind = "") =>
-    button("Post it now", () => void now(), kind, "send");
+    again.length > 0 && button("Post it now", () => void now(), kind, "send");
   const [one] = its;
   if (!one) return null;
   // Of a video the Autopilot made: one yes, on the page that shows all of it.
-  const whole = one.autopilot && (
+  const whole = one.autopilot && again.length > 0 && (
     <Link
       className="btn sm primary"
       to="/videos/$videoId/yes"
@@ -291,12 +312,13 @@ export function PostButtons({
     <div className="actions post-acts">
       {phase === "yes" && (
         <>
-          {whole ??
-            button(
-              `Yes, post it ${on(at)}`,
-              () => act("approve", left),
-              "primary",
-            )}
+          {whole ||
+            (again.length > 0 &&
+              button(
+                `Yes, post it ${on(at)}`,
+                () => act("approve", again),
+                "primary",
+              ))}
           {button("Not this one", () => act("stop", left))}
         </>
       )}
@@ -310,7 +332,12 @@ export function PostButtons({
       {["planned", "handed", "stop"].includes(phase) && mayNow && postNow()}
       {phase === "stopped" && atPlatform}
       {phase === "stopped" &&
-        button("Let it go out after all", () => act("resume", left), "primary")}
+        again.length > 0 &&
+        button(
+          "Let it go out after all",
+          () => act("resume", again),
+          "primary",
+        )}
       {phase === "ask" &&
         (isUnsure(its) ? (
           <>
@@ -328,23 +355,25 @@ export function PostButtons({
           </>
         ) : (
           <>
-            {whole ?? postNow("primary")}
+            {whole || postNow("primary")}
             {!whole &&
               free &&
+              again.length > 0 &&
               button(
                 `Next free hour: ${shortDay(new Date(free))}, ${timeOf(new Date(free))}`,
-                () => act("next", left),
+                () => act("next", again),
               )}
             {button("Leave it out", () => actions.takeOff(left))}
           </>
         ))}
       {phase === "failed" &&
+        again.length > 0 &&
         its.every(
           (p) => p.problem !== "no_film" && p.problem !== "broken_film",
         ) &&
         button(
           "Send a fresh copy",
-          () => act("retry", left),
+          () => act("retry", again),
           "primary",
           "refresh",
         )}
@@ -457,6 +486,35 @@ export function AccessNote({ post }: { post: CalendarPost }) {
           search={{ tab: "accounts" }}
         >
           See the accounts
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Its platform is not on the channel's list: why it does not go out, and where to change that. */
+export function OffListNote({ post }: { post: CalendarPost }) {
+  if (post.obstacle?.type !== "off_list") return null;
+  const name = PLATFORM_LABELS[post.platform];
+  return (
+    <div className="post-note" role="status">
+      <Icon name="info" size={15} />
+      <div>
+        <b>This channel does not post on {name}</b>
+        <span>
+          It is not on the channel’s list of platforms, so nothing goes out
+          there. Once it is on the list again, you can let this post go out
+          after all.
+        </span>
+      </div>
+      <div className="actions">
+        <Link
+          className="btn sm"
+          to="/channels/$channelId"
+          params={{ channelId: post.channelId }}
+          search={{ tab: "basics" }}
+        >
+          See its platforms
         </Link>
       </div>
     </div>

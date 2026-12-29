@@ -4,6 +4,8 @@ import {
   ChannelAvatar,
   ChannelDelete,
   ChannelSave,
+  ChannelUpdate,
+  PlatformStopsQuery,
 } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import type { AvatarService } from "../channels/avatars.js";
@@ -50,7 +52,17 @@ export function registerChannelRoutes(
     channels().get(request.params.id),
   );
   app.put<ById>("/api/channels/:id", opts, async (request) =>
-    channels().update(request.params.id, channelSave(request.body)),
+    channels().update(
+      request.params.id,
+      parse(ChannelUpdate, request.body, "invalid channel"),
+    ),
+  );
+  // Asked before a save: what taking a platform off would stop (FR-PO-12).
+  app.get<ById>("/api/channels/:id/stops", opts, async (request) =>
+    channels().stops(
+      request.params.id,
+      parse(PlatformStopsQuery, request.query, "invalid platforms").off,
+    ),
   );
   app.post<ById>("/api/channels/:id/archive", opts, async (request) => {
     const archived = await channels().setArchived(request.params.id, true);

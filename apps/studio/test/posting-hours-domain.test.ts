@@ -142,16 +142,19 @@ describe("where a finished video goes", () => {
       hand: ["instagram", "youtube_shorts", "tiktok"],
       stopped: [],
     });
-    // Facebook has an account and is no platform of the channel's own list.
+    // Facebook has an account and is not on the channel's list: it gets nothing (FR-PO-12).
     expect(
       whatGoes({
-        platforms: ["instagram", "tiktok"],
-        accounts: new Map([["facebook", "connected"]]),
+        platforms: ["instagram", "tiktok", "youtube_shorts"],
+        accounts: new Map([
+          ["facebook", "connected"],
+          ["youtube_shorts", "connected"],
+        ]),
         durationMs: 1,
         texts,
       }),
     ).toEqual({
-      studio: ["facebook"],
+      studio: ["youtube_shorts"],
       hand: ["instagram", "tiktok"],
       stopped: [],
     });
@@ -160,7 +163,7 @@ describe("where a finished video goes", () => {
   test("what stops one platform does not stop the others", () => {
     expect(
       whatGoes({
-        platforms: ["instagram"],
+        platforms: ["instagram", "facebook", "youtube_shorts"],
         accounts: new Map([
           ["instagram", "sign_in"],
           ["facebook", "connected"],

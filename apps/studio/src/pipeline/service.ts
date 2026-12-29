@@ -55,7 +55,6 @@ import { recordEvent, settleNotifications } from "../activity/events.js";
 import { endRuns } from "../activity/runs.js";
 import type { Db } from "../db/client.js";
 import {
-  account,
   asset,
   channel,
   event,
@@ -659,12 +658,10 @@ export class PipelineService {
     for (const row of latest.values())
       if (row.status === "stale" && row.draft) await this.stopRuns(tx, row);
     const approved: InputContext["approved"] = {};
-    const accounts = await accountsOf(tx, v.channelId);
     const context: InputContext = {
       video: v,
       channel: c!,
       approved,
-      accounts,
     };
     const started: StepKind[] = [];
     for (const kind of kinds) {
@@ -944,8 +941,7 @@ export class PipelineService {
       )
       .orderBy(asc(step.version)))
       approved[kind] = { version, output };
-    const accounts = await accountsOf(tx, now!.channel.id);
-    const input = built(row.kind, build, { ...now!, approved, accounts });
+    const input = built(row.kind, build, { ...now!, approved });
     if (row.kind === "voice") return respoken(row.input, input, another);
     if (row.kind === "publish_pack" && !another)
       return sameTexts(row, input) ?? input;
@@ -1091,15 +1087,6 @@ const coverOnly = ({ kind, input }: StepRow): Late =>
   PublishPackInput.safeParse(kind === "publish_pack" && input).data?.kept
     ? "posted"
     : COVER_STEPS.includes(kind);
-
-/** Where the channel has an account: its packs get a text for each. */
-const accountsOf = async (tx: Tx, channelId: string) =>
-  (
-    await tx
-      .select({ platform: account.platform })
-      .from(account)
-      .where(eq(account.channelId, channelId))
-  ).map((a) => a.platform);
 
 /** What is being published now no longer follows a text saved here. Before that, the platform gets the new one (FR-PO-5). */
 async function notOnItsWay(

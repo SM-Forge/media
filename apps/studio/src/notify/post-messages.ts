@@ -49,7 +49,7 @@ import {
   POST_MESSAGE_KINDS,
   type PostMessageKind,
 } from "../db/schema.js";
-import { ConflictError, NotFoundError } from "../errors.js";
+import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
 import { outgoing } from "../posting/outgoing.js";
 import {
@@ -63,6 +63,7 @@ import type { NotifyLog } from "./notifications.js";
 import {
   accountCard,
   endsCard,
+  on,
   outcome,
   phaseNow,
   question,
@@ -402,6 +403,7 @@ export class PostMessages {
           channelId: channel.id,
           archivedAt: channel.archivedAt,
           sample: channel.sample,
+          list: channel.platforms,
         })
         .from(post)
         .innerJoin(video, eq(video.id, post.videoId))
@@ -442,6 +444,7 @@ export class PostMessages {
       );
       const posts = rows.map((r) => ({
         ...r,
+        offList: !r.list.includes(r.row.platform),
         ...effective(
           r.row,
           { ...settingsIn(all, r.channelId), stopped: s?.stopped ?? false },
@@ -646,7 +649,17 @@ export class PostMessages {
         waitedMs > lateAfter(0, first.rules.lateHours)
       )
         return "Your answer had to wait while the Studio was away. Press again if you still want it";
-      const open = its.filter((p) => canAnswer(answer, m, p, now.at));
+      // An old question, or one the list was changed under: only a Stop is
+      // about a platform the channel does not post on (FR-PO-12).
+      const off =
+        answer === "stop"
+          ? []
+          : its.filter((p) => p.offList && !p.row.postedAt);
+      const open = its.filter(
+        (p) => !off.includes(p) && canAnswer(answer, m, p, now.at),
+      );
+      if (open.length === 0 && off.length > 0)
+        return `The channel does not post on ${on(off.map((p) => p.row.platform))}`;
       if (open.length === 0)
         return answer === "stop" && first?.standing
           ? "This was settled already"
@@ -675,7 +688,13 @@ export class PostMessages {
             .where(eq(postMessage.id, m.id));
         return undefined;
       } catch (error) {
-        if (!(error instanceof ConflictError || error instanceof NotFoundError))
+        // The list was changed after the look: the next one sees it.
+        if (error instanceof RejectedError && i < LOOKS - 1) continue;
+        if (!(
+          error instanceof ConflictError ||
+          error instanceof NotFoundError ||
+          error instanceof RejectedError
+        ))
           throw error;
         // One of them went online meanwhile: the others are still to be stopped.
         if (answer !== "stop" || i === LOOKS - 1)
@@ -786,7 +805,8 @@ function needOf(p: PostRow, now: number): PostMessageKind[] {
       needs.push("failed");
       break;
     case "ask":
-      needs.push(isUnsure(row) ? "unsure" : "late");
+      if (isUnsure(row)) needs.push("unsure");
+      else if (!p.offList) needs.push("late");
   }
   return needs;
 }

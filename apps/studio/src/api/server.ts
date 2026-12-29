@@ -231,7 +231,11 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
   registerActivityRoutes(app, { db: deps.db });
   const channels =
     deps.db &&
-    new ChannelService(deps.db, { store: deps.store, assets: deps.assets });
+    new ChannelService(deps.db, {
+      store: deps.store,
+      assets: deps.assets,
+      sending: deps.sending,
+    });
   registerLibraryRoutes(app, {
     library: deps.db
       ? new LibraryService(deps.db, { assets: deps.assets, store: deps.store })

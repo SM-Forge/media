@@ -75,3 +75,41 @@ may not pass films through itself (TC-6), and its daily backup leaves the machin
   post, that `look` says `gone` only when it is sure, and that a take-back never
   deletes what the public sees already.
 - An upload whose answer got lost can stay in YouTube Studio as a private video.
+
+## Note (V13-12, #428): the channel's list decides
+
+An account says where the Studio _can_ post, `channel.platforms` where the channel
+_does_. Until now an account was enough, so a channel set to Facebook alone was planned on
+Instagram and YouTube too. The owner decided: a platform that is not on the list gets
+nothing, whatever is connected (FR-PO-12).
+
+- **One place says where a video goes:** `whatGoes`. Planning, the hour a finished video
+  takes, the one yes, the calendar and the messages all read it. The texts of a pack follow
+  the same list.
+- **Taking a platform off stops its open posts in the same transaction**
+  (`posting/platform-list.ts`). The locks are those of ADR-M24 with the channel's row first, as
+  when an account is disconnected: channel, videos by id, `channel_posting`, posts. Whoever
+  plans, says yes or sends holds `channel_posting` while it reads the list, so it comes before
+  the change and is stopped, or after it and sees it. A post planned between the look for the
+  videos and that lock would need a video locked out of order: the change then starts again.
+- **Stopped means what the owner's Stop means:** the yes and the message are over, a video
+  that waits at a platform is taken back with the same tries and the same "stuck" message. One
+  planned by hand is nowhere yet, so it leaves the calendar.
+- **Asked again at the moment of sending:** in the claim, right before `publish` and
+  `schedule`, and before a film is handed to a worker. A call already being made is not cut: a
+  look says what became of it. The claim also stops what a version before planned off the
+  list, and the owner gets a notice.
+- **Back on the list, nothing comes back by itself.** The owner lets a post go out again.
+- **A save says what was changed, not how the list should be.** Another window, the phone or
+  Accounts can have changed the list since a page was loaded, and its old list would bring a
+  platform back without a word. So the page sends what was added and taken off, and the server
+  applies that to the list as it is, under the channel's row. A page from before this rule is
+  told to load again when its list is another one. The other settings still replace each other.
+- **An old question about a platform off the list** is not asked any more. A press on it in
+  Telegram is answered, and the other platforms of that message are posted.
+- **An account elsewhere stays connected** and says that it gets nothing, with a button that
+  adds its platform. A sign-in asks, and ticks nothing by itself.
+
+Rejected: disconnecting the account with its platform (its numbers and its sign-in would be
+lost), and adding a platform to the list when an account is connected (one sign-in with Meta
+brings two, and the owner may want one).

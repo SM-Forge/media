@@ -7,7 +7,12 @@ import {
 import type { PostStanding } from "../autopilot/standing.js";
 import type { post, PostMessageKind } from "../db/schema.js";
 import { wallClock } from "../domain/posting.js";
-import { isExposed, leftOf, mayStillPublish } from "../posting/planning.js";
+import {
+  isExposed,
+  isUnsure,
+  leftOf,
+  mayStillPublish,
+} from "../posting/planning.js";
 import type { Button, Card } from "./telegram.js";
 
 // What a message about a post says (PRD FR-NT-3): the question while it is one,
@@ -23,6 +28,8 @@ export interface PostRow {
   channel: string;
   channelId: string;
   rules: Rules;
+  /** The channel does not post there: nothing is asked about letting it go out (FR-PO-12). */
+  offList?: boolean;
   /** Of a video the Autopilot began: `row` and `rules` already follow it. */
   standing?: PostStanding | undefined;
   /** Where the owner can take it back on the platform. */
@@ -264,9 +271,10 @@ function stoppedBefore({ story }: Row): boolean {
       "approved",
       "not_there",
       "stopped",
+      "off_list",
     ].includes(l.what),
   );
-  return last?.what === "stopped";
+  return last?.what === "stopped" || last?.what === "off_list";
 }
 
 /** In the order in which they matter to the owner. */
@@ -278,6 +286,7 @@ const FATES = [
   "held",
   "failed",
   "ask",
+  "off_list",
   "again",
   "moved",
   "left",
@@ -306,8 +315,9 @@ export function fateOf(p: PostRow | undefined, at: Date, now: number): Fate {
   if (row.state === "sending" && row.plannedAt.getTime() > now) return "goes";
   const phase = phaseNow(p, now);
   switch (phase) {
-    case "failed":
     case "ask":
+      return p.offList && !isUnsure(row) ? "off_list" : phase;
+    case "failed":
     case "held":
       return phase;
     case "yes":
@@ -366,6 +376,8 @@ export function outcome(
         return "The Studio has stopped trying";
       case "ask":
         return "The Studio needs your decision again";
+      case "off_list":
+        return `Nothing goes out on ${where}: it is not on the channel’s list of platforms`;
       case "again":
         return kind === "yes"
           ? "This has changed since: a new message asks you again"

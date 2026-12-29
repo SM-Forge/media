@@ -1160,7 +1160,7 @@ describe("a finished video that is not posted yet", () => {
         .where(and(eq(step.videoId, oldId), eq(step.version, 2)));
     });
 
-    test("an account asks for a text too, on a channel that did not name the platform", async () => {
+    test("an account alone asks for no text: the channel's list does (FR-PO-12)", async () => {
       const id = await atThumbnail();
       await db().insert(account).values({
         channelId,
@@ -1175,7 +1175,9 @@ describe("a finished video that is not posted yet", () => {
         action: "approve",
       });
       await work(id, ["voice", "preview", "final"]);
-      expect((await input(id)).platforms).toContain("facebook");
+      const { platforms } = await input(id);
+      expect(platforms).not.toContain("facebook");
+      expect(platforms).toContain("instagram");
     });
   });
 
