@@ -923,6 +923,11 @@ describe("the storyboard and the publish pack", () => {
       posts: POSTS,
       hashtags: ["#git", "#code", "#dev"],
     };
+    // The channel's list decides which cards there are (FR-PO-12), also when it comes late.
+    api.accounts = async (id) => ({
+      ...(await lab.api.accounts(id)),
+      platforms: ["instagram", "youtube_shorts", "tiktok"],
+    });
   };
 
   test("each text is copied whole, with one tap and a clear Copied", async () => {
