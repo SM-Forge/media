@@ -22,6 +22,6 @@
     "@media/agents": "*",
     "@media/scenes": "*",
     "@media/schema": "*",
-    "@remotion/renderer": "4.0.551"
+    "@remotion/renderer": "4.0.552"
   }
 }

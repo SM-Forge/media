@@ -3,6 +3,6 @@
   "private": true,
   "description": "`claude` at the version the Mac's worker runs. Never in the image (its licence grants no redistribution): the server installs it from this lock into a volume (POC-5). Not a workspace.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.357"
+    "@anthropic-ai/claude-code": "2.1.358"
   }
 }

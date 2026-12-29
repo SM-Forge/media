@@ -2,7 +2,7 @@
 # Run it capped: docker run --cpus 4 --memory 6g … (spikes/README.md).
 # Arch: native arm64 on the Mac; the homelab is amd64 (gap recorded in T4/T1a).
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
-COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /usr/local/bin/
 
 # FFmpeg, build tools for whisper.cpp, and the libraries Chrome needs (Remotion).
 RUN apt-get update && apt-get install -y --no-install-recommends \

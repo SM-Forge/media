@@ -17,7 +17,7 @@ x-storage: &storage
 
 services:
   postgres:
-    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     environment:
       POSTGRES_USER: media
       POSTGRES_PASSWORD: local-dev-only
@@ -33,7 +33,7 @@ services:
   # Upstream MinIO no longer publishes community images; Chainguard's build
   # is the same server (S3 API on :9000, console on :9001).
   minio:
-    image: cgr.dev/chainguard/minio@sha256:bfa661bc333439608b9b8c84e97db9c9129345c03f200de971f75ab80f97f01b
+    image: cgr.dev/chainguard/minio@sha256:e8f093ed06f689c29bc6eb714971b0ccbf9134b564a8dea129df3d7acfad55ab
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: media-local

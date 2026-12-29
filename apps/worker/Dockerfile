@@ -48,7 +48,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 # The voice engines (ADR-M7): the pinned uv project, its Python, and the
 # models, fetched and checked here so a job never downloads anything.
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS voice
-COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_PROJECT_ENVIRONMENT=/opt/voice-venv \
     UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 HF_HOME=/opt/models/hf
 ARG KOKORO_REVISION=f3ff3571791e39611d31c381e3a41a3af07b4987
@@ -99,7 +99,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
       libpango-1.0-0 libcairo2 libcups2 ca-certificates \
       fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/
 COPY --from=whisper /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=rhubarb /opt/rhubarb /opt/rhubarb
 COPY --from=cli /opt/cli /opt/cli
