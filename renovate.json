@@ -1,5 +1,29 @@
 {
-  "description": "Paused by the owner on 2026-12-29 until production runs: remove `enabled` to go on",
   "extends": ["local>SM-Forge/renovate-config"],
-  "enabled": false
+  "packageRules": [
+    {
+      "description": "Kokoro has no release for Python 3.13 or newer, and the voice projects share one version",
+      "matchManagers": ["pep621"],
+      "matchDepNames": ["python"],
+      "enabled": false
+    },
+    {
+      "description": "Chatterbox's watermarker needs pkg_resources, gone from setuptools 81 on (docs/phase0/T1a.md)",
+      "matchDepNames": ["setuptools"],
+      "enabled": false
+    },
+    {
+      "description": "PyTorch makes the voice: only when ticked in the dashboard, and someone listens before the merge. No '+cpu' version: macOS has none, and uv picks it on Linux by itself",
+      "matchDepNames": ["torch"],
+      "groupName": "torch",
+      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Each a task of its own, ticked in the dashboard when planned. TypeScript 7: typescript-eslint does not support it yet. Node: the Studio's distroless image moves with it, by hand. Postgres: production's data must be moved",
+      "matchDepNames": ["typescript", "node", "postgres"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
 }
