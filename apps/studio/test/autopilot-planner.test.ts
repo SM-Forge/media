@@ -1,3 +1,4 @@
+import type { WeekPreview } from "@media/schema";
 import { CalendarService } from "../src/calendar/service.js";
 import { test, expect, vi } from "vitest";
 import { plan, DAY } from "../src/autopilot/plan.js";
@@ -67,7 +68,11 @@ test("Ask me, the draft while off, and a real choice while on", async () => {
       },
     });
     expect(result.statusCode).toBe(200);
-    expect(result.json().hours[0].topic).toBe("An unsaved idea");
+    // This route has the real clock: from 09:00 UTC, noon today is too late.
+    const next = (result.json() as WeekPreview).hours.find(
+      (h) => h.empty !== "too_late",
+    );
+    expect(next?.topic).toBe("An unsaved idea");
     expect(await lines()).toHaveLength(0);
     expect(await starts()).toHaveLength(0);
     expect((await db().select().from(autopilotChannel))[0]?.on).toBe(false);

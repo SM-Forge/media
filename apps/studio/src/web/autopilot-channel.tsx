@@ -41,7 +41,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, useApi } from "./api.js";
+import { useApi } from "./api.js";
 import {
   Card,
   count,
@@ -74,10 +74,16 @@ interface Draft {
   mode: AutopilotMode;
   settings: AutopilotSettings;
 }
-/** A draft, and what was stored when the owner began it. */
+/**
+ * What the owner chose that may not be stored. A save forgets nothing of it: only
+ * its answer does. Until then `sent` says what is on its way, so that finding it
+ * stored is not taken for somebody else's change.
+ */
 interface Changed {
   draft: Draft;
+  /** What was stored when the owner began it. */
   from: AutopilotSeen;
+  sent?: AutopilotSeen;
 }
 const seen = ({ on, mode, settings }: AutopilotSeen): AutopilotSeen => ({
   on,
@@ -93,6 +99,7 @@ const keptAt = (channelId: string) => `autopilot-draft:${channelId}`;
 const Kept = z.object({
   draft: AutopilotSeen.pick({ mode: true, settings: true }),
   from: AutopilotSeen,
+  sent: AutopilotSeen.optional(),
 });
 function readKept(channelId: string): Changed | undefined {
   try {
@@ -112,6 +119,7 @@ function keep(channelId: string, changed: Changed): boolean {
 }
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
+const draftOf = ({ mode, settings }: Draft): Draft => ({ mode, settings });
 
 interface Shared {
   channel: Channel;
@@ -251,21 +259,93 @@ function Drafted({
   /** The owner agreed to go, or nothing is lost. */
   const leaving = useRef(false);
   const draft = changed?.draft ?? saved;
-  const dirty = !same(draft, saved);
-  /** What the owner saw when they made this: never what came in since. */
-  const from = dirty ? changed!.from : now;
-  const moved = seenAs(from, now) ? null : now;
-  const change = (to: Draft) =>
-    // Back at what it was: no draft, and nothing to be asked about later.
-    setChanged(
-      same(to, { mode: from.mode, settings: from.settings })
-        ? undefined
-        : { draft: to, from },
-    );
   const latest = useRef(changed);
   useEffect(() => {
     latest.current = changed;
   });
+  /** False once another page took this one's place. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const put = useMutation({
+    mutationFn: (change: AutopilotChange) => api.changeAutopilot(id, change),
+    // Here and not beside `mutate`: they run also when the page is gone.
+    onSuccess: (all, sent) => {
+      store(all);
+      const its = all.channels.find((c) => c.channelId === id);
+      const more = latest.current;
+      // What the owner changed while it was being saved is still a draft.
+      const later = its && more && !same(more.draft, draftOf(sent as Draft));
+      if (later) setChanged({ draft: more.draft, from: seen(its) });
+      else reset();
+      toast(
+        sent.on
+          ? {
+              text: `Autopilot is on for ${name}`,
+              detail: `“${modeName((sent as Draft).mode)}”. It plans the coming hours now`,
+            }
+          : {
+              text: "Saved.",
+              detail: own.on
+                ? "It counts from the next video"
+                : "Nothing starts until you switch it on",
+            },
+      );
+      // What it does from now on is on its daily view.
+      if (sent.on && !later && here.current) {
+        leaving.current = true;
+        void navigate({ to: "/autopilot" });
+      }
+    },
+    onError: (e, sent) => {
+      // Shows what is stored now, beside the draft. Without an answer, it may
+      // be what was sent.
+      void read.refetch();
+      const more = latest.current;
+      if (!more) return;
+      const meant = draftOf(sent as Draft);
+      // Only switched on, and nothing changed: there is nothing to keep.
+      if (same(more.draft, meant) && same(meant, draftOf(more.from)))
+        return setChanged(undefined);
+      if (here.current || !same(more.draft, meant)) return;
+      // They left while it was on its way, and nothing asked them.
+      keep(id, more);
+      toast({
+        kind: "error",
+        text: `The Autopilot of ${name} was not saved`,
+        detail: e.message,
+      });
+    },
+  });
+  /** What holds once the save that is on its way is through. */
+  const coming =
+    put.isPending && changed?.sent ? draftOf(changed.sent) : undefined;
+  /** It would be lost: it is not what is stored, or what is about to be. */
+  const unsaved = !same(draft, coming ?? saved);
+  const dirty = unsaved || !same(draft, saved);
+  /** What the owner saw when they made this: never what came in since. */
+  const from = !dirty
+    ? now
+    : changed!.sent && seenAs(changed!.sent, now)
+      ? changed!.sent
+      : changed!.from;
+  // While it is being saved, what is stored is not known.
+  const moved = put.isPending || seenAs(from, now) ? null : now;
+  const change = (to: Draft) => {
+    // Clearing a save that is on its way would forget that it is.
+    if (!put.isPending) put.reset();
+    setChanged(
+      // Back at what it was: no draft, and nothing to be asked about later.
+      // Not during a save: what it was may not be what will be stored.
+      !put.isPending && same(to, draftOf(from))
+        ? undefined
+        : { draft: to, from, sent: changed?.sent },
+    );
+  };
   const wrong = !AutopilotSettings.safeParse(draft.settings).success;
 
   const settled = useSettled(JSON.stringify(draft));
@@ -293,55 +373,19 @@ function Drafted({
     setChanged(undefined);
     setRound((n) => n + 1);
   };
-  const put = useMutation({
-    mutationFn: (change: AutopilotChange) => api.changeAutopilot(id, change),
-  });
   const old = week.isPlaceholderData || settled !== JSON.stringify(draft);
   const ready = !!week.data && !week.error && !old && !wrong;
   const save: Shared["save"] = ({ on } = { on: undefined }) => {
     if (wrong || moved || put.isPending || (on && !ready)) return;
-    put.mutate(
-      { ...(on && { on }), ...draft, from },
-      {
-        onError: (e) => {
-          // Shows what is stored now, beside the draft.
-          if (e instanceof ApiError && e.status === 409) void read.refetch();
-        },
-        onSuccess: (all) => {
-          store(all);
-          const its = all.channels.find((c) => c.channelId === id);
-          const more = latest.current;
-          // What the owner changed while it was being saved is still a draft.
-          const later = more && !same(more.draft, draft) && its;
-          if (later) setChanged({ draft: more.draft, from: seen(its) });
-          else reset();
-          toast(
-            on
-              ? {
-                  text: `Autopilot is on for ${name}`,
-                  detail: `“${modeName(draft.mode)}”. It plans the coming hours now`,
-                }
-              : {
-                  text: "Saved.",
-                  detail: own.on
-                    ? "It counts from the next video"
-                    : "Nothing starts until you switch it on",
-                },
-          );
-          // What it does from now on is on its daily view.
-          if (on && !later) {
-            leaving.current = true;
-            void navigate({ to: "/autopilot" });
-          }
-        },
-      },
-    );
+    setChanged({ draft, from, sent: { ...draft, on: on ?? from.on } });
+    put.mutate({ ...(on && { on }), ...draft, from });
   };
   useKeys({ "mod+s": () => dirty && save() });
   const path = `/autopilot/${id}`;
   useBlocker({
     shouldBlockFn: async ({ next }) =>
       !leaving.current &&
+      unsaved &&
       // The week and the settings share the draft.
       next.pathname !== path &&
       next.pathname !== `${path}/week` &&
@@ -351,12 +395,14 @@ function Drafted({
         confirm: "Leave",
         danger: true,
       })),
-    enableBeforeUnload: dirty,
-    disabled: !dirty,
+    // Closing the tab may cut off a save that is on its way.
+    enableBeforeUnload: true,
+    disabled: !unsaved && !put.isPending,
   });
   const leaveTo = (tab: Tab) => {
     // Without a place to keep it, leaving asks first.
-    leaving.current = !dirty || keep(id, { draft, from });
+    leaving.current =
+      !unsaved || keep(id, { draft, from, sent: changed?.sent });
     void navigate({
       to: "/channels/$channelId",
       params: { channelId: id },
@@ -373,13 +419,11 @@ function Drafted({
         draft,
         dirty,
         wrong,
-        edit: (settings) => {
-          put.reset();
+        edit: (settings) =>
           change({
             ...draft,
             settings: { ...draft.settings, ...settings },
-          });
-        },
+          }),
         putBack: (k) => {
           change({
             ...draft,
@@ -387,13 +431,11 @@ function Drafted({
           });
           setRound((n) => n + 1);
         },
-        setMode: (mode) => {
-          put.reset();
+        setMode: (mode) =>
           change({
             mode,
             settings: { ...draft.settings, ...AUTOPILOT_PRESETS[mode] },
-          });
-        },
+          }),
         round,
         discard: () => {
           put.reset();
@@ -406,7 +448,14 @@ function Drafted({
         },
         save,
         switched: (on) =>
-          setChanged((c) => c && { ...c, from: { ...c.from, on } }),
+          setChanged(
+            (c) =>
+              c && {
+                ...c,
+                from: { ...c.from, on },
+                sent: c.sent && { ...c.sent, on },
+              },
+          ),
         leaveTo,
         pending: put.isPending,
         error: put.error,
