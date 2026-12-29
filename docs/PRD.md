@@ -526,8 +526,8 @@ owner on 2026-12-25; V12-25 to V12-28).
   the final MP4 on its own, and a zip containing:
   - the cover, 1080×1920: the chosen thumbnail as PNG and JPEG, or a title card
     as PNG for a video without one
-  - post text per platform in `channel.platforms`, and per platform the channel
-    has an account on, within each platform's length limit
+  - post text per platform in `channel.platforms`, within each platform's length
+    limit
   - a hashtag set
   - the CTA keyword, when the script asks for it (FR-SC-5)
 - **FR-PP-2** MUST: show what each platform gets, one below the other. The text for
@@ -679,7 +679,7 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   accounts page shows it, the owner is told two days before (page and Telegram), and
   a post planned for later than that says so.
 - **FR-PO-3** MUST: give a channel posting hours, by day, in its own time zone. A
-  finished video takes the next free one, on every platform with an account at once;
+  finished video takes the next free one, on every platform of its list with an account at once;
   two videos never share an hour. Platforms without an account, like TikTok, are then
   planned at the same hour, by hand. Without any account nothing is planned unless the
   owner asks. Changed hours leave planned videos where they are.
@@ -710,6 +710,11 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   account that wants a new sign-in or may not post, a film that is broken or too long there, a text
   that is missing, too long, or holds a character the platform refuses. Each comes with
   the way to its fix, where there is one. The other platforms go on without it.
+- **FR-PO-12** MUST: post only on the platforms of the channel's list, whatever
+  accounts are connected. Taking one off stops its open posts and takes back a video that
+  waits there; the page says before how many, and after what became of each. What is online
+  stays. Put back on the list, a stopped post goes out only when the owner says so. An account
+  whose platform is not on the list says that nothing is posted there, and offers to add it.
 
 ### 3.15 Statistics — Release v1.3
 
