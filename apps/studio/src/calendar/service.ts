@@ -53,7 +53,6 @@ import {
 } from "../db/schema.js";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { ConflictError, NotFoundError, RejectedError } from "../errors.js";
-import type { Going } from "../domain/posting.js";
 import {
   freeHours,
   goingOf,
@@ -67,6 +66,7 @@ import {
   settingsIn,
   storyLine,
   whoHas,
+  type GoingOf,
 } from "../posting/planning.js";
 import type { Sending } from "../posting/sending.js";
 import { filmOf } from "../storage/space.js";
@@ -387,7 +387,17 @@ export class CalendarService {
     if (its) await forgetYes(tx, its, v.platforms);
   }
 
+  /** FR-PO-12: nothing goes, or goes again, where the channel does not post. */
+  private listed(v: Opened, its: readonly Platform[] = v.platforms): void {
+    const foreign = its.filter((p) => !v.list.includes(p));
+    if (foreign.length > 0)
+      throw new RejectedError(
+        `the channel does not post on ${foreign.map((p) => PLATFORM_LABELS[p]).join(", ")}`,
+      );
+  }
+
   private async approve(tx: Tx, v: Opened): Promise<void> {
+    this.listed(v);
     if (await begunBy(tx, v.videoId)) throw new ConflictError(WHOLE);
     const its = this.inState(v, "planned", "handed");
     if (
@@ -523,6 +533,7 @@ export class CalendarService {
       throw new ConflictError("No platform is connected to this Studio yet.");
     if (v.archived)
       throw new ConflictError("the channel is archived: restore it first");
+    this.listed(v);
     const [s] = await tx
       .select({ stopped: settings.postingStopped })
       .from(settings);
@@ -565,7 +576,7 @@ export class CalendarService {
     if (!v) throw new NotFoundError(`unknown video ${videoId}`);
     const settings = await lockHours(tx, v.channelId);
     const [c] = await tx
-      .select({ archivedAt: channel.archivedAt })
+      .select({ archivedAt: channel.archivedAt, list: channel.platforms })
       .from(channel)
       .where(eq(channel.id, v.channelId));
     const planned = new Map(
@@ -586,6 +597,8 @@ export class CalendarService {
       videoId,
       settings,
       archived: c!.archivedAt,
+      /** Read under the lock of its hours: whoever takes one off waits, or is seen. */
+      list: c!.list,
       planned,
       platforms,
     };
@@ -696,22 +709,14 @@ export class CalendarService {
    * Who sends it to each platform. One already planned stays with whom it was;
    * a new one is the Studio's where there is an account that can take it.
    */
-  private async canGo(tx: Tx, { videoId, planned, platforms }: Opened) {
+  private async canGo(tx: Tx, v: Opened) {
+    const { videoId, planned, platforms } = v;
+    this.listed(v);
     const { studio, hand, stopped } = (await goingOf(tx, [videoId])).get(
       videoId,
     )!;
     const byHand = platforms.filter((p) => planned.get(p)?.state === "hand");
     const others = platforms.filter((p) => !byHand.includes(p));
-    const foreign = others.filter(
-      (p) =>
-        !planned.has(p) &&
-        !hand.includes(p) &&
-        ![...studio, ...stopped.map((s) => s.platform)].some((s) => s === p),
-    );
-    if (foreign.length > 0)
-      throw new RejectedError(
-        `the channel does not post on ${foreign.map((p) => PLATFORM_LABELS[p]).join(", ")}`,
-      );
     const cannot = others.filter(
       (p) => !planned.has(p) && stopped.some((s) => s.platform === p),
     );
@@ -899,10 +904,11 @@ function toPost(
       accessEndsAt: Date | null;
     },
   thumbnails: ReadonlyMap<string, string>,
-  going: ReadonlyMap<string, Going>,
+  going: ReadonlyMap<string, GoingOf>,
   standings: ReadonlyMap<string, ReadonlyMap<Platform, PostStanding>>,
 ): CalendarPost {
   const standing = standings.get(row.videoId)?.get(row.platform);
+  const its = isPending(row) ? going.get(row.videoId) : undefined;
   const { approvedAt } = under(row, { before: "" }, standing).row;
   const { stuckAt, remote, doing, remoteAt, story, accessEndsAt, ...shown } =
     row;
@@ -919,11 +925,11 @@ function toPost(
     postedAt: row.postedAt?.toISOString() ?? null,
     approvedAt: approvedAt?.toISOString() ?? null,
     ...(standing && { autopilot: asPost(standing) }),
-    obstacle:
-      (isPending(row) &&
-        going.get(row.videoId)?.stopped.find((s) => s.platform === row.platform)
-          ?.what) ||
-      null,
+    obstacle: !its
+      ? null
+      : its.platforms.includes(row.platform)
+        ? (its.stopped.find((s) => s.platform === row.platform)?.what ?? null)
+        : { type: "off_list" },
     ...(accessEndsAt &&
       !row.postedAt &&
       PLANNED_STATES.includes(row.state) && {

@@ -1,6 +1,10 @@
 import { ChannelPicture } from "./channel-picture.js";
 import { AccountsPanel } from "./accounts.js";
-import { VIDEO_LIST_LIMIT, type Channel } from "@media/schema";
+import {
+  VIDEO_LIST_LIMIT,
+  type Channel,
+  type StoppedPost,
+} from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -49,6 +53,7 @@ import { ChannelStatistics } from "./channel-statistics.js";
 import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
 import { REFRESH_MS } from "./live.js";
+import { StoppedPosts, stopsQuestion } from "./stopped-posts.js";
 import { useIsSample } from "./sample.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
@@ -125,6 +130,8 @@ function Editor({ channel }: { channel: Channel }) {
   /** Problems show once the owner tried to save. */
   const [tried, setTried] = useState(false);
   const [uploading, setUploading] = useState(false);
+  /** What the last save stopped: it stays until the owner has read it. */
+  const [stopped, setStopped] = useState<StoppedPost[]>([]);
 
   const draft: ChannelDraft = { ...saved, ...changes };
   const problems = problemsOf(draft);
@@ -143,8 +150,18 @@ function Editor({ channel }: { channel: Channel }) {
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: ["channels"] });
   const save = useMutation({
-    mutationFn: () => api.updateChannel(id, toSave(draft)),
-    onSuccess: (now) => {
+    mutationFn: async () => {
+      // The Studio's list and not the one this page began with: a platform can
+      // have been added since, in Accounts or in another tab.
+      const stops = await api.channelStops(id, draft.platforms);
+      if (stops.length > 0 && !(await confirm(stopsQuestion(stops))))
+        return undefined;
+      return api.updateChannel(id, toSave(draft));
+    },
+    onSuccess: (its) => {
+      if (!its) return;
+      const { stopped = [], ...now } = its;
+      setStopped(stopped);
       queryClient.setQueryData(["channel", id], now);
       // What was typed while it was saved stays to be saved.
       setChanges((later) => (later === changes ? {} : later));
@@ -154,7 +171,8 @@ function Editor({ channel }: { channel: Channel }) {
         detail: "It applies to the steps that run from now on",
       });
       refresh();
-      void queryClient.invalidateQueries({ queryKey: ["voices"] });
+      for (const key of ["voices", "calendar", "posting", "accounts"])
+        void queryClient.invalidateQueries({ queryKey: [key] });
     },
   });
   const trySave = () => {
@@ -253,6 +271,9 @@ function Editor({ channel }: { channel: Channel }) {
         )}
       </PageHead>
       <Problems error={archive.error} />
+      {stopped.length > 0 && (
+        <StoppedPosts posts={stopped} onClose={() => setStopped([])} />
+      )}
       <nav className="tabs" aria-label="Settings of the channel">
         {TAB_IDS.map((t) => (
           <Link

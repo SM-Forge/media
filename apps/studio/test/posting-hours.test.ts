@@ -82,12 +82,19 @@ async function newChannel(slug = "dev-shorts") {
     .returning();
   return c!.id;
 }
-const connect = (
+/** With an account there, and each of them on the channel's list (FR-PO-12). */
+async function connect(
   platforms: PostingPlatform[],
   id = channelId,
   state: "connected" | "sign_in" = "connected",
-) =>
-  db()
+) {
+  await db()
+    .update(channel)
+    .set({
+      platforms: [...new Set<Platform>(["instagram", "tiktok", ...platforms])],
+    })
+    .where(eq(channel.id, id));
+  await db()
     .insert(account)
     .values(
       platforms.map((platform) => ({
@@ -101,6 +108,7 @@ const connect = (
         checkedAt: new Date(),
       })),
     );
+}
 const HOURS: PostingHours = {
   hours: [{ time: "18:00", days: WEEK }],
   timeZone: "Europe/Paris",

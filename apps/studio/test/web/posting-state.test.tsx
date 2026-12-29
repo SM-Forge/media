@@ -78,7 +78,11 @@ beforeEach(async () => {
     await lab.db.delete(table);
   const [c] = await lab.db
     .insert(channel)
-    .values({ ...channelInput("dev"), name: "Dev Shorts" })
+    .values({
+      ...channelInput("dev"),
+      name: "Dev Shorts",
+      platforms: ["instagram", "facebook", "youtube_shorts"],
+    })
     .returning();
   channelId = c!.id;
   await lab.db.insert(channelPosting).values({

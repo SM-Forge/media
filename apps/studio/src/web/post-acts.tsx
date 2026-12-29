@@ -191,6 +191,10 @@ export function PostButtons({
   // Only of these "it is not there" can be the last word.
   const settled = its.filter((p) => !comes.includes(p));
   const left = its.map((p) => p.platform);
+  // Nothing goes, or goes again, where the channel does not post (FR-PO-12).
+  const again = its
+    .filter((p) => p.obstacle?.type !== "off_list")
+    .map((p) => p.platform);
   const [free] = posting.of(channelId)?.next ?? [];
   const button = (
     label: string,
@@ -310,7 +314,12 @@ export function PostButtons({
       {["planned", "handed", "stop"].includes(phase) && mayNow && postNow()}
       {phase === "stopped" && atPlatform}
       {phase === "stopped" &&
-        button("Let it go out after all", () => act("resume", left), "primary")}
+        again.length > 0 &&
+        button(
+          "Let it go out after all",
+          () => act("resume", again),
+          "primary",
+        )}
       {phase === "ask" &&
         (isUnsure(its) ? (
           <>
@@ -339,12 +348,13 @@ export function PostButtons({
           </>
         ))}
       {phase === "failed" &&
+        again.length > 0 &&
         its.every(
           (p) => p.problem !== "no_film" && p.problem !== "broken_film",
         ) &&
         button(
           "Send a fresh copy",
-          () => act("retry", left),
+          () => act("retry", again),
           "primary",
           "refresh",
         )}
@@ -457,6 +467,35 @@ export function AccessNote({ post }: { post: CalendarPost }) {
           search={{ tab: "accounts" }}
         >
           See the accounts
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Its platform is not on the channel's list: why it does not go out, and where to change that. */
+export function OffListNote({ post }: { post: CalendarPost }) {
+  if (post.obstacle?.type !== "off_list") return null;
+  const name = PLATFORM_LABELS[post.platform];
+  return (
+    <div className="post-note" role="status">
+      <Icon name="info" size={15} />
+      <div>
+        <b>This channel does not post on {name}</b>
+        <span>
+          It is not on the channel’s list of platforms, so nothing goes out
+          there. Once it is on the list again, you can let this post go out
+          after all.
+        </span>
+      </div>
+      <div className="actions">
+        <Link
+          className="btn sm"
+          to="/channels/$channelId"
+          params={{ channelId: post.channelId }}
+          search={{ tab: "basics" }}
+        >
+          See its platforms
         </Link>
       </div>
     </div>

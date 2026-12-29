@@ -32,6 +32,8 @@ import {
   AvatarHistory,
   AvatarHistoryList,
   Channel,
+  ChannelSaved,
+  PlatformStops,
   ChannelDeletionPlan,
   ChannelList,
   type ChannelDelete,
@@ -131,7 +133,9 @@ export interface StudioApi {
   changeAccounts(id: string, input: AccountAction): Promise<ChannelAccounts>;
   channel(id: string): Promise<Channel>;
   createChannel(input: ChannelSave): Promise<Channel>;
-  updateChannel(id: string, input: ChannelSave): Promise<Channel>;
+  updateChannel(id: string, input: ChannelSave): Promise<ChannelSaved>;
+  /** How many posts this list would stop, by platform (FR-PO-12). */
+  channelStops(id: string, platforms: Platform[]): Promise<PlatformStops>;
   /** The versions of every channel's avatar (FR-AV-3). */
   avatars(): Promise<AvatarHistory[]>;
   saveAvatar(channelId: string, avatar: ChannelAvatar): Promise<AvatarHistory>;
@@ -458,7 +462,12 @@ export function createApi(
     createChannel: (input) =>
       json("/api/channels", Channel, send("POST", input)),
     updateChannel: (id, input) =>
-      json(channelPath(id), Channel, send("PUT", input)),
+      json(channelPath(id), ChannelSaved, send("PUT", input)),
+    channelStops: (id, platforms) =>
+      json(
+        `${channelPath(id)}/stops?platforms=${platforms.join(",")}`,
+        PlatformStops,
+      ),
     avatars: () => json("/api/avatars", AvatarHistoryList),
     saveAvatar: (channelId, avatar) =>
       json(

@@ -55,6 +55,7 @@ import type { NotifyLog } from "../notify/notifications.js";
 import type { Tx } from "../pipeline/steps.js";
 import { place } from "./accounts.js";
 import { outgoing, type Outgoing } from "./outgoing.js";
+import { offTheList, takeOut } from "./platform-list.js";
 import { isExposed, lockHours, storyLine } from "./planning.js";
 import {
   PlatformError,
@@ -362,6 +363,27 @@ export class Sending {
       const now = this.now();
       if (!row || (row.busyUntil && row.busyUntil.getTime() > now))
         return "done" as const;
+      const [c] = await tx
+        .select({
+          archivedAt: channel.archivedAt,
+          sample: channel.sample,
+          platforms: channel.platforms,
+        })
+        .from(channel)
+        .where(eq(channel.id, v.channelId));
+      // Read under the lock of the hours, which whoever takes a platform off
+      // holds. So this is only what was planned before the list decided.
+      if (isSending(row) && !c!.platforms.includes(k.platform)) {
+        await takeOut(tx, k.videoId, [k.platform]);
+        await recordEvent(tx, {
+          type: "post_stopped",
+          actor: "system",
+          videoId: k.videoId,
+          data: { platforms: [k.platform] },
+        });
+        told = true;
+        return "again" as const;
+      }
       await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
       const [s] = await tx
         .select({
@@ -370,10 +392,6 @@ export class Sending {
         })
         .from(settings)
         .for("share");
-      const [c] = await tx
-        .select({ archivedAt: channel.archivedAt, sample: channel.sample })
-        .from(channel)
-        .where(eq(channel.id, v.channelId));
       const [a] = await tx
         .select()
         .from(account)
@@ -524,7 +542,8 @@ export class Sending {
   }
 
   /** A claim reserves work, not permission to publish. Finish the read
-   * transaction before making the external call (FR-AP-5). */
+   * transaction before making the external call (FR-AP-5). The channel's list
+   * is asked for every video (FR-PO-12), the yes for one of the Autopilot. */
   private stillWanted(c: Claim): Promise<boolean> {
     return this.o.db.transaction(async (tx) => {
       const [v] = await tx
@@ -534,6 +553,8 @@ export class Sending {
         .for("update");
       if (!v || v.status !== "done") return false;
       const rules = await lockHours(tx, v.channelId);
+      if (await offTheList(tx, v.channelId, c.platform)) return false;
+      if (!c.asked) return true;
       const [row] = await tx
         .select()
         .from(post)
@@ -604,7 +625,6 @@ export class Sending {
             }
           : undefined;
       if (
-        c.asked &&
         (c.call === "publish" || c.call === "schedule") &&
         !(await this.stillWanted(c))
       )
@@ -1235,19 +1255,21 @@ export class Sending {
 
   /**
    * Its bytes may go to the platform: the cover of a post that is online, or
-   * what the Studio still sends, with no Stop. Asked again here, as the Studio
+   * what the Studio still sends, with no Stop and on the list. Asked again here, as the Studio
    * may have been cut off before it took the address back.
    */
   private mayArrive(): SQL | undefined {
     const stopped = this.o.db
       .select({ one: sql`1` })
       .from(video)
+      .innerJoin(channel, eq(channel.id, video.channelId))
       .leftJoin(channelPosting, eq(channelPosting.channelId, video.channelId))
       .leftJoin(settings, eq(settings.id, 1))
       .where(
         and(
           eq(video.id, post.videoId),
           or(
+            sql`${post.platform} <> all(${channel.platforms})`,
             eq(settings.postingStopped, true),
             eq(channelPosting.paused, true),
           ),

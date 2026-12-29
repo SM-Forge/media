@@ -319,9 +319,11 @@ export function OutgoingPanel({
             const name = PLATFORM_LABELS[p.platform];
             const its = phaseIn(p, posting, now);
             const stop = p.postedAt === null ? p.obstacle : null;
-            const [tone, words] = stop
-              ? ["failed", "Not ready"]
-              : wordsFor(p, its, now);
+            // One that is stopped says so; why it stays so is below it.
+            const [tone, words] =
+              stop && stop.type !== "off_list"
+                ? ["failed", "Not ready"]
+                : wordsFor(p, its, now);
             return (
               <li key={p.platform}>
                 <PlatformIcon platform={p.platform} decorative size={15} />
@@ -363,6 +365,14 @@ export function OutgoingPanel({
                         search={{ tab: "accounts" }}
                       >
                         See the accounts
+                      </Link>
+                    ) : stop.type === "off_list" ? (
+                      <Link
+                        to="/channels/$channelId"
+                        params={{ channelId: o.channelId }}
+                        search={{ tab: "basics" }}
+                      >
+                        See its platforms
                       </Link>
                     ) : (
                       <Link

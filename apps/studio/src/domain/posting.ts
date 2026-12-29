@@ -81,7 +81,10 @@ export interface Going {
   stopped: { platform: PostingPlatform; what: Obstacle }[];
 }
 
-/** Where a finished video goes. What stops one platform does not stop the others. */
+/**
+ * Where a finished video goes. What stops one platform does not stop the others.
+ * The channel's list decides (FR-PO-12): an account elsewhere gets nothing.
+ */
 export function whatGoes(video: {
   /** The channel's. */
   platforms: readonly Platform[];
@@ -93,9 +96,10 @@ export function whatGoes(video: {
 }): Going {
   const going: Going = { studio: [], hand: [], stopped: [] };
   for (const platform of PostingPlatform.options) {
+    if (!video.platforms.includes(platform)) continue;
     const account = video.accounts.get(platform);
     if (!account) {
-      if (video.platforms.includes(platform)) going.hand.push(platform);
+      going.hand.push(platform);
       continue;
     }
     const [what] = obstacles(platform, { ...video, account });

@@ -143,6 +143,37 @@ export const Channel = ChannelInput.extend({
 });
 export type Channel = z.infer<typeof Channel>;
 
+/** What became of a post whose platform was taken off the list (FR-PO-12). */
+export const StoppedPost = z.strictObject({
+  videoId: Id,
+  title: z.string(),
+  platform: Platform,
+  /**
+   * `there`: the platform has not given it back yet, and may show it.
+   * `unsure`: it was being sent, so only a look there can tell.
+   */
+  what: z.enum(["stopped", "there", "unsure", "online"]),
+});
+export type StoppedPost = z.infer<typeof StoppedPost>;
+
+/** The answer to `PUT /api/channels/:id`. `stopped`: only where the change stopped posts. */
+export const ChannelSaved = Channel.extend({
+  stopped: z.array(StoppedPost).optional(),
+});
+export type ChannelSaved = z.infer<typeof ChannelSaved>;
+
+/** `GET /api/channels/:id/stops?platforms=…`: how many posts this list would stop, by platform. */
+export const PlatformStops = z.array(
+  z.strictObject({ platform: Platform, posts: z.int().positive() }),
+);
+export type PlatformStops = z.infer<typeof PlatformStops>;
+export const PlatformStopsQuery = z.strictObject({
+  platforms: z
+    .string()
+    .transform((all) => all.split(","))
+    .pipe(ChannelInput.shape.platforms),
+});
+
 const Count = z.number().int().min(0);
 
 /** `GET /api/channels/:id/deletion`: what a deletion of the channel takes with it. */

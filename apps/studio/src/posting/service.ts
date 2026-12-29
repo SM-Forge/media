@@ -53,7 +53,11 @@ export class PostingService {
       .select({ stopped: settings.postingStopped })
       .from(settings);
     const channels = await this.db
-      .select({ id: channel.id, archivedAt: channel.archivedAt })
+      .select({
+        id: channel.id,
+        archivedAt: channel.archivedAt,
+        list: channel.platforms,
+      })
       .from(channel)
       .orderBy(asc(channel.name));
     const accounts = await this.db
@@ -87,7 +91,7 @@ export class PostingService {
           : null,
       stopped: s?.stopped ?? false,
       channels: await Promise.all(
-        channels.map(async ({ id, archivedAt }) => {
+        channels.map(async ({ id, archivedAt, list }) => {
           const { hours, timeZone, before, noticeHours, lateHours, paused } =
             settingsIn(all, id);
           const own = accounts
@@ -104,7 +108,11 @@ export class PostingService {
             noticeHours,
             lateHours,
             paused,
-            accounts: PostingPlatform.options.filter((p) => own.includes(p)),
+            // Where the Studio posts: an account whose platform is not on the
+            // channel's list gets nothing (FR-PO-12).
+            accounts: PostingPlatform.options.filter(
+              (p) => own.includes(p) && list.includes(p),
+            ),
             next: next.slice(0, NEXT).map((d) => d.toISOString()),
             planned: planned.find((p) => p.channelId === id)?.n ?? 0,
           };

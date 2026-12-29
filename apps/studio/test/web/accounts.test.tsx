@@ -257,12 +257,48 @@ test("the AI label of the channel is on until the owner switches it off (FR-PO-9
   expect((await api.accounts(id)).aiLabel).toBe(false);
 });
 
+test("an account whose platform is not on the list says that it gets nothing, and adds it (FR-PO-12)", async () => {
+  canvas();
+  // Its list: Instagram and TikTok.
+  const id = await open("off-list");
+  const listed = async () => (await api.channel(id)).platforms;
+  await hit("Connect — Instagram");
+  await hit("Go to sign-in");
+  await hit("Allow");
+  await waitFor("Use this one");
+  // Only of the one that is not on it, and nothing is ticked for the owner.
+  expect(document.querySelector('[name="add-instagram"]')).toBeNull();
+  const add = field<HTMLInputElement>("add-facebook");
+  expect(add.checked).toBe(false);
+  expect(dialog()?.textContent).toContain("Post there too?");
+  await hit("Use this one");
+  await until(() => expect(text()).toContain("Facebook connected."));
+  await press("Escape");
+  expect(await listed()).toEqual(["instagram", "tiktok"]);
+  await until(() => expect(text()).toContain("Nothing is posted here."));
+  expect(button("Add Instagram to the list")).toBeUndefined();
+  await hit("Add Facebook to the list");
+  await until(() => expect(text()).not.toContain("Nothing is posted here."));
+  expect(await listed()).toEqual(["instagram", "tiktok", "facebook"]);
+
+  await hit("Connect — YouTube Shorts");
+  await hit("Go to sign-in");
+  await hit("Allow");
+  await waitFor("Use this one");
+  await click(field("add-youtube_shorts"));
+  await hit("Use this one");
+  await until(() => expect(text()).toContain("YouTube Shorts connected."));
+  expect(await listed()).toContain("youtube_shorts");
+  await until(() => expect(text()).not.toContain("Nothing is posted here."));
+});
+
 /** The routes of a Studio with real platforms, as far as this page needs them. */
 const real = (more: Partial<ChannelAccounts> = {}): ChannelAccounts => ({
   available: true,
   kind: "real",
   on: ["instagram", "facebook"],
   aiLabel: true,
+  platforms: ["instagram", "facebook"],
   accounts: [],
   ...more,
 });

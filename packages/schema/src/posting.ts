@@ -119,6 +119,8 @@ export const POST_STORY_STEPS = [
   "moved",
   "approved",
   "stopped",
+  /** Its platform was taken off the channel's list (FR-PO-12). */
+  "off_list",
   "resumed",
   /** The Studio looked, and it was not online. */
   "not_online",
@@ -182,6 +184,8 @@ export interface PostStoryLine {
  * other platforms go on without it.
  */
 export const Obstacle = z.discriminatedUnion("type", [
+  /** The channel does not post there (FR-PO-12): the owner took it off its list, or never put it there. */
+  z.strictObject({ type: z.literal("off_list") }),
   z.strictObject({
     type: z.literal("account"),
     state: z.enum(["off", "sign_in", "refused"]),
@@ -445,6 +449,8 @@ export const ChannelAccounts = z.object({
   on: z.array(PostingPlatform),
   /** The channel's setting: its posts say that they are made with AI (FR-PO-9). */
   aiLabel: z.boolean(),
+  /** The channel's list: an account whose platform is not on it gets nothing (FR-PO-12). */
+  platforms: z.array(Platform),
   accounts: z.array(
     z.object({
       platform: PostingPlatform,
@@ -479,6 +485,12 @@ export const AccountAction = z.discriminatedUnion("action", [
     signIn: z.uuid(),
     choice: z.int().nonnegative(),
     pictures: z.partialRecord(PostingPlatform, z.uuid()),
+    /** Of these accounts: the platforms to put on the channel's list too. */
+    add: z.array(PostingPlatform).optional(),
+  }),
+  z.strictObject({
+    action: z.literal("add_platform"),
+    platform: PostingPlatform,
   }),
   z.strictObject({ action: z.literal("check"), platform: PostingPlatform }),
   z.strictObject({

@@ -264,9 +264,10 @@ function stoppedBefore({ story }: Row): boolean {
       "approved",
       "not_there",
       "stopped",
+      "off_list",
     ].includes(l.what),
   );
-  return last?.what === "stopped";
+  return last?.what === "stopped" || last?.what === "off_list";
 }
 
 /** In the order in which they matter to the owner. */

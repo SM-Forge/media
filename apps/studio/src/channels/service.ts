@@ -9,6 +9,9 @@ import {
   type Channel,
   type ChannelInput,
   type ChannelSave,
+  type ChannelSaved,
+  type Platform,
+  type PlatformStops,
   type ExportedAsset,
   type EventType,
   ChannelAvatar,
@@ -34,6 +37,14 @@ import {
   NotFoundError,
   RejectedError,
 } from "../errors.js";
+import {
+  becameOf,
+  stopPosts,
+  stopsOf,
+  unlessMeanwhile,
+  type Taken,
+} from "../posting/platform-list.js";
+import type { Sending } from "../posting/sending.js";
 import { PREFIX, type AssetService } from "../storage/assets.js";
 import type { ObjectStore } from "../storage/object-store.js";
 import { requireAssets, requireSamples, samplesOf } from "../voices/samples.js";
@@ -63,6 +74,8 @@ export class ChannelService {
     private readonly storage: {
       store?: ObjectStore | undefined;
       assets?: AssetService | undefined;
+      /** Takes back what a platform has of the posts that a change stops. */
+      sending?: Pick<Sending, "settle"> | undefined;
     } = {},
     private readonly now: () => Date = () => new Date(),
   ) {}
@@ -142,15 +155,35 @@ export class ChannelService {
     return toChannel(row);
   }
 
-  /** Replaces the settings. The slug names the channel's storage folder, so it never changes. */
-  async update(id: string, input: ChannelSave): Promise<Channel> {
+  /** How many posts the channel would stop with this list instead of its own (FR-PO-12). */
+  async stops(id: string, platforms: Platform[]): Promise<PlatformStops> {
+    const { platforms: now } = await this.row(id);
+    const off = now.filter((p) => !platforms.includes(p));
+    return stopsOf(this.db, id, off);
+  }
+
+  /**
+   * Replaces the settings. The slug names the channel's storage folder, so it
+   * never changes. A platform that is taken off stops its open posts, in the
+   * same transaction (FR-PO-12); the answer says what became of each.
+   */
+  async update(id: string, input: ChannelSave): Promise<ChannelSaved> {
     const current = await this.row(id);
     if (current.deletingAt) throw new ConflictError(BEING_DELETED);
     if (input.slug !== current.slug)
       throw new RejectedError("the slug of a channel cannot change");
     await this.check(input);
     const worn = current.avatar && ChannelAvatar.parse(current.avatar);
-    return this.db.transaction(async (tx) => {
+    let taken: Taken[] = [];
+    const save = async (tx: Tx) => {
+      const columns = await this.columns(tx, input);
+      const [now] = await tx
+        .select({ platforms: channel.platforms })
+        .from(channel)
+        .where(eq(channel.id, id))
+        .for("no key update");
+      const off = now!.platforms.filter((p) => !input.platforms.includes(p));
+      taken = off.length > 0 ? await stopPosts(tx, id, off) : [];
       const [row] = await tx
         .update(channel)
         .set({
@@ -160,7 +193,7 @@ export class ChannelService {
             !isDeepStrictEqual(input.voice, current.voice)) && {
             voiceVersionId: null,
           }),
-          ...(await this.columns(tx, input)),
+          ...columns,
         })
         .where(eq(channel.id, id))
         .returning();
@@ -168,7 +201,11 @@ export class ChannelService {
         await wearAvatar(tx, id, input.avatar);
       await ownerDid(tx, "channel_updated", row!);
       return toChannel(row!);
-    });
+    };
+    const saved = await unlessMeanwhile(() => this.db.transaction(save));
+    if (taken.length === 0) return saved;
+    await this.storage.sending?.settle({ channelId: id });
+    return { ...saved, stopped: await becameOf(this.db, taken) };
   }
 
   async setArchived(id: string, archived: boolean): Promise<Channel> {

@@ -37,8 +37,6 @@ export interface InputContext {
   >;
   channel: typeof channel.$inferSelect;
   approved: Partial<Record<StepKind, { version: number; output: unknown }>>;
-  /** Where the channel has an account, whatever its state (FR-PO-1). */
-  accounts?: readonly Platform[];
 }
 
 export type InputBuilder = (ctx: InputContext) => unknown;
@@ -246,12 +244,11 @@ export function pictureInput(
   };
 }
 
-/** TRD §7: the publish pack is written from the approved script, for the channel's platforms and those it has an account on. */
+/** TRD §7: the publish pack is written from the approved script, for the channel's platforms (FR-PO-12). */
 export function publishPackInput({
   video,
   channel,
   approved,
-  accounts = [],
 }: InputContext): PublishPackInput {
   const script = outputOf("script", approved);
   const thumbnail = ThumbnailOutput.safeParse(approved.thumbnail?.output).data;
@@ -260,9 +257,7 @@ export function publishPackInput({
     language: channel.language,
     title: video.title,
     script,
-    platforms: Platform.options.filter(
-      (p) => channel.platforms.includes(p) || accounts.includes(p),
-    ),
+    platforms: Platform.options.filter((p) => channel.platforms.includes(p)),
     ctaKeyword: asksForKeyword(script, channel.ctaKeyword)
       ? channel.ctaKeyword
       : null,
