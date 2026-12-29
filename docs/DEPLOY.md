@@ -35,7 +35,9 @@ From the environment or, where `DEPLOY_SSH` is not set there, from the file
 Secrets are read from Infisical when a command runs: project `media`,
 `/media-studio` and `/media-worker` (names as in
 [ENV.template.md](ENV.template.md)). Optional ones are passed on only where
-set. Nothing else of the shell's environment reaches the machine.
+set. On a machine without a person, `INFISICAL_TOKEN` holds the token of a
+machine identity; `deploy.env` may fetch it. Nothing else of the shell's
+environment reaches the machine.
 
 ## Deploy
 

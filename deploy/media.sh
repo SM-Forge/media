@@ -94,14 +94,17 @@ with_secrets() {
     exec bash "$SELF" "$@"
   fi
   [ -n "${DEPLOY_DNS_PROJECT_ID:-}" ] || die "DEPLOY_DNS_PROJECT_ID is not set"
-  local keep=() name environment=${DEPLOY_ENVIRONMENT:-prod}
+  local keep=() name environment=${DEPLOY_ENVIRONMENT:-prod} project
+  # Named, because a machine identity gets no project from .infisical.yaml by itself.
+  project=$(sed -n 's/^ *project-id: *"\{0,1\}\([0-9a-f-]\{36\}\).*/\1/p' "$ROOT/.infisical.yaml")
+  [ -n "$project" ] || die "no project-id in .infisical.yaml"
   for name in PATH HOME USER LANG TMPDIR SSH_AUTH_SOCK INFISICAL_TOKEN INFISICAL_API_URL DOCKER_CONFIG ${!DEPLOY_@}; do
     [ -n "${!name:-}" ] && keep+=("$name=${!name}")
   done
   cd "$ROOT"
   exec env -i "${keep[@]}" \
-    infisical run --silent --env="$environment" --path=/media-studio -- \
-    infisical run --silent --env="$environment" --path=/media-worker -- \
+    infisical run --silent --projectId="$project" --env="$environment" --path=/media-studio -- \
+    infisical run --silent --projectId="$project" --env="$environment" --path=/media-worker -- \
     infisical run --silent --projectId="$DEPLOY_DNS_PROJECT_ID" --env=prod --path=/dns -- \
     bash "$SELF" "$@"
 }
