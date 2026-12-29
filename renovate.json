@@ -1,1 +1,5 @@
-{ "extends": ["local>SM-Forge/renovate-config"] }
+{
+  "description": "Paused by the owner on 2026-12-29 until production runs: remove `enabled` to go on",
+  "extends": ["local>SM-Forge/renovate-config"],
+  "enabled": false
+}
