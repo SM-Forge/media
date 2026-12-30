@@ -272,8 +272,10 @@ function tileText(post: Post, now: number): string {
         : `no number yet; it can take ${post.platform === "tiktok" ? "a day" : "2 days"}`;
   const last = isLast(post);
   const from = older.views ?? (problem && !last ? readAt : null);
-  const views = `${from ? `views on ${dayOn(from)}` : "views"}${last ? " · Final count at 30 days" : ""}`;
-  if (compared) return `${views} · ${againstUsual(compared)}`;
+  const views = from ? `views on ${dayOn(from)}` : "views";
+  const usual = compared ? ` · ${againstUsual(compared)}` : "";
+  if (last) return `${views}${usual} · Final count at 30 days`;
+  if (compared) return views + usual;
   return ageOf(post, now) < EARLY_MS ? `${views} so far, still moving` : views;
 }
 

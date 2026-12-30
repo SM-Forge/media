@@ -493,8 +493,12 @@ test("TikTok's story names the frame it shows, and a draft that Buffer kept (#46
 test("a planned TikTok post is changed in the Studio, and a question names Buffer (FR-PO-5, FR-PO-6)", async () => {
   await lab.db.update(channel).set({ platforms: ["tiktok"] });
   const id = await planned(["tiktok"], 5);
-  await render(api, `/posts/${id}/tiktok`);
-  await shows("Change it for TikTok here in the Studio, not in Buffer.");
+  for (const before of ["yes", "stop", "nothing"] as const) {
+    await lab.db.update(channelPosting).set({ before });
+    await render(api, `/posts/${id}/tiktok`);
+    await shows("Change it for TikTok here in the Studio, not in Buffer.");
+    await cleanup();
+  }
   await lab.db.update(post).set({
     state: "ask",
     problem: "unsure",

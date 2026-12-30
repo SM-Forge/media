@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import type { ChannelNumbers, VideoNumbers } from "@media/schema";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  PostingPlatform,
+  type ChannelNumbers,
+  type VideoNumbers,
+} from "@media/schema";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { step, video } from "../../src/db/schema.js";
@@ -231,6 +237,21 @@ test("TikTok's final count beside the others, and an account lost after it", asy
     ),
   );
   expect(link("See the accounts")).toBeTruthy();
+});
+
+test("every platform has its colour in both themes, and a line of its own", () => {
+  const css = readFileSync(
+    join(__dirname, "../../src/web/statistics.css"),
+    "utf8",
+  );
+  for (const p of PostingPlatform.options) {
+    const name = /\.on-(\w+) \{\s*--on: var\(--on-(\w+)\)/g;
+    const its = [...css.matchAll(name)].find((m) => m[1] === p);
+    expect(its, p).toBeTruthy();
+    expect(css.split(`--on-${its![2]}: #`), p).toHaveLength(3);
+    // The first one is the whole line.
+    if (p !== "instagram") expect(css).toContain(`.line.on-${p} {`);
+  }
 });
 
 test("a channel with TikTok: its own tile and line, no followers and no sum", async () => {

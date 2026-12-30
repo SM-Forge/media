@@ -89,16 +89,20 @@ export function says(
   const its = asked(posts, phase);
   const online = posts.filter(isOut);
   const also = online.length ? ` It is online on ${names(online)}.` : "";
+  // Buffer has nothing of it before its hour, so it cannot be changed there.
+  const here = hasTikTok(its)
+    ? " Change it for TikTok here in the Studio, not in Buffer."
+    : "";
   switch (phase) {
     case "yes":
       return [
         "Waits for your yes",
-        `Nothing goes out before you say so. Its hour is ${on(at)}.`,
+        `Nothing goes out before you say so. Its hour is ${on(at)}.${here}`,
       ];
     case "stop":
       return [
         `Goes out at ${timeOf(at)} unless you stop it`,
-        "If you do nothing, it goes out.",
+        `If you do nothing, it goes out.${here}`,
       ];
     case "planned":
     case "handed": {
@@ -107,12 +111,7 @@ export function says(
         `Goes out ${on(at)}`,
         there.length
           ? `${names(there)} has it already and publishes it by itself. You can still stop it.`
-          : `You can stop it any time before its hour.${
-              // Buffer has nothing of it yet, so it cannot be changed there.
-              hasTikTok(its)
-                ? " Change it for TikTok here in the Studio, not in Buffer."
-                : ""
-            }`,
+          : `You can stop it any time before its hour.${here}`,
       ];
     }
     case "sending":

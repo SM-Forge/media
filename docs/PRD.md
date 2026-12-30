@@ -665,7 +665,8 @@ The Studio posts finished videos through the official APIs. The only exception
 is TikTok through Buffer (owner, 2026-12-30, [ADR-M33](adr/0033-tiktok-through-buffer.md)).
 TikTok takes no cover from there: it shows a frame of the opening words.
 Built step by step in #364; it is switched on after the test with the real
-accounts (#374). Until then the owner posts by hand (§3.13).
+accounts (#374). Where no account is connected the owner posts by hand (§3.13), and the
+pages say who posts where.
 
 - **FR-PO-1** MUST: connect one Instagram account, one Facebook Page, one
   YouTube channel and one TikTok account per channel. Several channels may use
@@ -740,7 +741,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   it is too early to say; a first comparison comes from 10 videos, the posting hours from 20.
   A video shows one sentence first, then where viewers leave, scene by scene, the first 3
   seconds and all numbers per platform. A channel shows new views per day, its best and
-  weakest videos, its followers and its posting hours. Each chart can be read with the
+  weakest videos, its followers and its posting hours. TikTok stands beside the others where its
+  account is connected or was read: its count at 30 days is named as the final one, and saves,
+  followers and where viewers leave are said not to be given there. Each chart can be read with the
   keyboard and has a table. A video whose film is deleted shows the same without pictures.
 
 ### 3.16 Database backups — Release v1.2

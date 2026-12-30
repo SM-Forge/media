@@ -777,7 +777,9 @@ Every scene exports:
   stores nothing. The first reading after 30 days sets `final` in `post_numbers` and ends with
   `next_at` null. With fewer than 200 requests left of the 30 days, `numbers_after` holds this
   account until the window resets. A silent Buffer is asked again after 4 hours. No followers
-  are asked for.
+  are asked for. The pages take `final` as the last count for TikTok alone: for the others it
+  only means that the platform corrects it no more. An account that is lost later is then no
+  problem of that post.
 - **Autopilot settings (V14-1, FR-AP-\*, [ADR-M24](adr/0024-autopilot-settings-and-log.md)).**
   The modes, defaults, ranges and rules are pure and in `packages/schema/src/autopilot/`;
   `apps/studio/src/autopilot/` stores them in the existing settings JSON. The `make`

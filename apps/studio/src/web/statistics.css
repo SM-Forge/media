@@ -4,11 +4,13 @@
   --on-instagram: #338ced;
   --on-facebook: #e76624;
   --on-youtube: #00a888;
+  --on-tiktok: #c94fc0;
 }
 [data-theme="light"] {
   --on-instagram: #257de0;
   --on-facebook: #dd5a1a;
   --on-youtube: #009474;
+  --on-tiktok: #b83fb0;
 }
 .on-instagram {
   --on: var(--on-instagram);
@@ -18,6 +20,9 @@
 }
 .on-youtube_shorts {
   --on: var(--on-youtube);
+}
+.on-tiktok {
+  --on: var(--on-tiktok);
 }
 .statistics {
   container-type: inline-size;
@@ -68,6 +73,10 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+/* With TikTok there are four. No more weight than the rule above: a phone has its own. */
+.tiles:where(:has(> :nth-child(4))) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .tile {
   display: grid;
@@ -165,6 +174,9 @@
 .line.on-youtube_shorts {
   stroke-dasharray: 1 4.5;
   stroke-width: 2.5;
+}
+.line.on-tiktok {
+  stroke-dasharray: 8 4 1 4;
 }
 .dot {
   fill: var(--on);
@@ -472,7 +484,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@container (width < 700px) {
+  .tiles:where(:has(> :nth-child(4))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container (width < 520px) {
+  /* Four names fit without their colours, which stand in the tiles. */
+  .numbers-table .key > i {
+    display: none;
+  }
+  .numbers-table :is(td, th) {
+    padding-inline: 3px;
+  }
+  .numbers-table :is(td, th):first-child {
+    padding-left: 0;
+  }
   .curve-cols {
     grid-template-columns: minmax(0, 1fr);
   }
