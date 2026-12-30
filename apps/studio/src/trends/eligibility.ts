@@ -64,9 +64,28 @@ export const topicSelected = (now: Date): SQL =>
 export const topicFresh = (now: Date): SQL =>
   since(channelDiscovery.eligibleDays, DEFAULT_DISCOVERY.eligibleDays, now);
 
-/** New, and fresh or already selected: what may still become a video by itself. */
+/**
+ * The owner took it out of the plan (`Planner.remove`) and did not choose it
+ * since, for whatever hour. The planner reads this too, so both say the same.
+ */
+export const topicRemoved: SQL = sql`exists (
+  select 1 from autopilot_decision r
+  where r.topic_id = ${trendTopic}."id" and r.channel_id = ${trendTopic}."channel_id"
+    and r.kind = 'topic_released' and r.details ->> 'why' = 'removed'
+    and not exists (
+      select 1 from autopilot_decision c
+      where c.topic_id = r.topic_id and c.channel_id = r.channel_id
+        and c.kind = 'topic_chosen' and c.id > r.id
+    )
+)`;
+
+/** New, fresh or already selected, and not taken out by the owner: what may still become a video by itself. */
 export const topicEligible = (now: Date): SQL =>
-  sql`(${trendTopic}."status" = 'new' and (${topicFresh(now)} or ${topicSelected(now)}))`;
+  sql`(${trendTopic}."status" = 'new' and (${topicFresh(now)} or ${topicSelected(now)}) and not ${topicRemoved})`;
+
+/** Only the owner's removal keeps it from being eligible: they can still schedule it. */
+export const topicOnlyRemoved = (now: Date): SQL =>
+  sql`(${trendTopic}."status" = 'new' and ${topicFresh(now)} and ${topicRemoved})`;
 
 /** Shown in lists: used ones forever, selected ones, others while they are kept. */
 export const topicVisible = (now: Date): SQL =>

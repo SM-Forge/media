@@ -1493,7 +1493,7 @@ The owner's own ideas and choices wait for nothing. The topic library reads the 
 The owner's page (V15-11) also posts `/autopilot/move` (`hour`, `decision`, `title`, `topicId`, `to`: `hour`,
 `decision`), `/autopilot/remove` and `/autopilot/start` (`hour`, `decision`, `title`, `topicId`). A move is one
 transaction: chosen there and free here, with its lock and its promise, or nothing. What was removed
-(`topic_released`, `why` `removed`) is not taken by the Autopilot again until the owner chooses it. A start
+(`topic_released`, `why` `removed`) is not taken by the Autopilot again, and is not `eligible` in the library but `removed`, until the owner chooses it. A start
 goes through `startByItself`, so Stops, both maximums and the AI limits hold it back. In a full week the
 owner's choices keep their places, and what the Autopilot only planned gives way.
 The week preview has `selection`, `searchAt` and `warnings` for each hour.

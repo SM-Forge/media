@@ -1,3 +1,4 @@
+import { TopicLibraryQuery } from "@media/schema";
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import type { Planner } from "../src/autopilot/planner.js";
@@ -13,6 +14,7 @@ import {
   video,
 } from "../src/db/schema.js";
 import { buildServer } from "../src/index.js";
+import { TopicLibrary } from "../src/trends/library.js";
 import { plannerWorld } from "./helpers/planner-world.js";
 
 // V15-11 (#447): the owner moves, removes and starts what is planned. FR-AP-2, FR-AP-6, FR-TP-2.
@@ -223,6 +225,63 @@ test("out of the plan it stays out, until the owner chooses it again", async () 
   // Taken back in the ordinary way it is one of all again.
   await p.release(id, await seen(id, FRI));
   expect(await plan()).toContain("amber provisional");
+});
+
+test("the library says what the planner does with a removed topic: list, filter, detail, and back", async () => {
+  const { id, topic } = await add("agrees");
+  const p = waiting();
+  await p.run();
+  const { topicId } = topic("amber");
+  const library = new TopicLibrary(db(), () => new Date(world.now));
+  const listed = async (eligibility: "eligible" | "ineligible") =>
+    (
+      await library.list(
+        TopicLibraryQuery.parse({ channelId: id, eligibility }),
+      )
+    ).items.map((i) => i.title);
+  const says = async () => {
+    const { eligible, removed } = (await library.detail(id, topicId)).topic;
+    // Chosen for a later hour, it is not among the ideas of the first.
+    const planner = (await previewWeek(db(), id, {}, world.now)).ideas.find(
+      (i) => i.title === "amber",
+    );
+    expect(planner?.leftOut === "removed").toBe(removed);
+    expect((await listed("eligible")).includes("amber")).toBe(eligible);
+    expect((await listed("ineligible")).includes("amber")).toBe(!eligible);
+    return { eligible, removed };
+  };
+  expect(await says()).toEqual({ eligible: true, removed: false });
+  await p.remove(id, { ...(await seen(id, TUE)), ...topic("amber") });
+  expect(await says()).toEqual({ eligible: false, removed: true });
+  expect(await listed("ineligible")).toEqual(["amber"]);
+  // By hand it can still have an hour, and is one of all again after that.
+  await p.pick(id, { ...(await seen(id, THU)), ...topic("amber") });
+  expect(await says()).toEqual({ eligible: true, removed: false });
+  await p.release(id, await seen(id, THU));
+  expect(await says()).toEqual({ eligible: true, removed: false });
+  // Too old, its age is the reason, and it cannot be scheduled.
+  await p.remove(id, { ...(await seen(id, TUE)), ...topic("amber") });
+  await db()
+    .update(trendTopic)
+    .set({ createdAt: new Date(world.now - 60 * DAY) })
+    .where(eq(trendTopic.id, topicId));
+  expect((await library.detail(id, topicId)).topic).toMatchObject({
+    ...{ eligible: false, removed: false },
+  });
+});
+
+test("an own idea taken out stays out, whatever its capitals, until it is given again", async () => {
+  const id = await world.add("idea", "UTC", { ideas: ["Amber", "cactus"] });
+  const p = waiting();
+  await p.run();
+  const its = { title: "Amber", topicId: null };
+  await p.remove(id, { ...(await seen(id, TUE)), ...its });
+  expect((await hourOf(id, TUE))!.topic).toBe("cactus");
+  expect(JSON.stringify(await selected(id))).not.toContain("Amber");
+  await p.give(id, { ...(await seen(id, WED)), title: "amber" });
+  expect((await selected(id))["10"]).toBe("amber confirmed owner");
+  await p.release(id, await seen(id, WED));
+  expect(JSON.stringify(await selected(id))).toContain("amber provisional");
 });
 
 test("any topic that fits can be scheduled, not only the best three", async () => {

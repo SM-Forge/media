@@ -332,6 +332,8 @@ function eligibility({ topic, channel }: TopicDetail): string {
     return "Yes, the Autopilot may still make a video from it.";
   if (topic.tab === "used") return "No, it has been used.";
   if (topic.tab === "dismissed") return "No, it was dismissed.";
+  if (topic.removed)
+    return "Not by the Autopilot: you took it out of the plan. Schedule it to use it again.";
   return `No, it is older than ${channel.eligibleDays} days.`;
 }
 

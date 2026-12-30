@@ -32,7 +32,11 @@ import {
 } from "../db/schema.js";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
-import { topicEligible, topicVisible } from "./eligibility.js";
+import {
+  topicEligible,
+  topicOnlyRemoved,
+  topicVisible,
+} from "./eligibility.js";
 import { topicTimeline } from "./history.js";
 import { heldActor, heldJoin, heldStatus, usedActor } from "./selection.js";
 
@@ -54,6 +58,7 @@ type Row = {
   found_at: string;
   updated_iso: string;
   eligible: boolean;
+  removed: boolean;
   visible: boolean;
   selection_status: SelectionStatus | null;
   selection_hour: string | null;
@@ -103,6 +108,7 @@ function topicsAt(now: Date, where: SQL | undefined): SQL {
           ${iso(sql`${t}."created_at"`)} as found_at,
           placed.tab,
           ${topicEligible(now)} as eligible,
+          ${topicOnlyRemoved(now)} as removed,
           ${topicVisible(now)} as visible,
           ${zone} as zone,
           ${trendScan.date} as scan_date,
@@ -161,6 +167,7 @@ function toItem(r: Row): Omit<TopicLibraryItem, "group"> {
     foundAt: r.found_at,
     updatedAt: r.updated_iso,
     eligible: r.eligible,
+    removed: r.removed,
     selection: r.selection_status && {
       status: r.selection_status,
       actor: r.selector!,

@@ -168,6 +168,55 @@ test("from a card: scheduled, locked, unlocked, moved and removed, and the page 
   );
 });
 
+test("Remove says what it does before it is pressed; the page says so after, schedules it, and Undo keeps a lock", async () => {
+  const at = (await week()).hours.at(-1)!;
+  await api.pickTopic(id, {
+    ...{ hour: at.hour, decision: at.decision },
+    ...{ title: "Tides", topicId: ids.Tides!, state: "locked" },
+  });
+  await render(api, `/topics/${id}/${ids.Tides}`);
+  const manage = async () => {
+    await until(() => expect(button("Manage the plan: Tides")).toBeTruthy());
+    await click(button("Manage the plan: Tides"));
+    await until(() =>
+      expect(inDialog("Remove from the plan")?.disabled).toBe(false),
+    );
+  };
+  await manage();
+  const hint = inDialog("Remove from the plan")!.getAttribute(
+    "aria-describedby",
+  )!;
+  expect(document.getElementById(hint)!.textContent).toContain(
+    "the Autopilot does not pick it again by itself, for any hour",
+  );
+  await press("Remove from the plan");
+  await until(() => expect(text()).toContain("you took it out of the plan"));
+  expect(text()).not.toContain("the Autopilot may still make a video");
+  await click(button("Undo"));
+  await until(async () =>
+    expect(await chosen()).toEqual([["Tides", "locked"]]),
+  );
+  await until(() =>
+    expect(text()).toContain("the Autopilot may still make a video"),
+  );
+
+  await manage();
+  await press("Remove from the plan");
+  await until(() => expect(button("Schedule: Tides")).toBeTruthy());
+  await cleanup();
+  // On its card too, where the filter of what is not eligible finds it.
+  await render(api, `/topics?channel=${id}&tab=new`);
+  await until(() =>
+    expect(text()).toContain("Not eligible: you took it out of the plan"),
+  );
+  await click(button("Schedule: Tides"));
+  await until(() => expect(slots("Schedule").length).toBeGreaterThan(0));
+  await click(slots("Schedule").at(-1));
+  await until(async () =>
+    expect(await chosen()).toEqual([["Tides", "confirmed"]]),
+  );
+});
+
 test("in the week: confirmed there; an answer from an old view is refused and the view renewed", async () => {
   await render(api, `/autopilot/${id}/week`);
   await until(() => expect(text()).toContain("Provisional"));

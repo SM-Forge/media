@@ -67,7 +67,11 @@ function status(topic: TopicLibraryItem): string {
     topic.selection && SELECTION[topic.selection.status],
     topic.selector && `by ${by}`,
     topic.video && `Video ${VIDEO[topic.video.status]}`,
-    topic.eligible ? "Eligible" : "Not eligible",
+    topic.eligible
+      ? "Eligible"
+      : topic.removed
+        ? "Not eligible: you took it out of the plan"
+        : "Not eligible",
   ]
     .filter(Boolean)
     .join(" · ");

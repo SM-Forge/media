@@ -315,6 +315,7 @@ function Controls({
         <button
           type="button"
           className="btn danger"
+          aria-describedby="plan-remove"
           disabled={pending}
           onClick={() =>
             answer(
@@ -340,6 +341,12 @@ function Controls({
           Remove from the plan
         </button>
       </div>
+      <p className="hint" id="plan-remove">
+        If you remove it, the Autopilot does not pick it again by itself, for
+        any hour. It stays{" "}
+        {topicId === null ? "on your list of ideas" : "in the library"}, and you
+        can {topicId === null ? "give it to" : "schedule it for"} an hour again.
+      </p>
       {!lost && noStart && (
         <p className="hint" id="plan-no-start">
           It cannot start now. {noStart}
@@ -490,7 +497,7 @@ export function PlanSheet({
 
 type Listed = Pick<
   TopicLibraryItem,
-  "id" | "channelId" | "title" | "tab" | "eligible" | "selection"
+  "id" | "channelId" | "title" | "tab" | "eligible" | "removed" | "selection"
 >;
 
 /** On a card and on the topic's page: only for a topic that can have an hour. */
@@ -506,7 +513,10 @@ export function PlanButton({
   const planned = topic.tab === "selected";
   if (
     !planned &&
-    !(topic.eligible && (topic.tab === "new" || topic.tab === "previous"))
+    !(
+      (topic.eligible || topic.removed) &&
+      (topic.tab === "new" || topic.tab === "previous")
+    )
   )
     return null;
   return (
