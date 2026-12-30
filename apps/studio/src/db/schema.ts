@@ -516,6 +516,8 @@ export const channelDiscovery = pgTable(
     channelId: uuid("channel_id")
       .primaryKey()
       .references(() => channel.id, { onDelete: "cascade" }),
+    /** Follow the Studio's schedule; `dailyScan` and `scanTime` are then kept for later. */
+    studioSchedule: boolean("studio_schedule").notNull().default(false),
     dailyScan: boolean("daily_scan").notNull(),
     /** HH:MM in the channel's posting zone, which `channel_posting` holds. */
     scanTime: text("scan_time").notNull(),

@@ -20,9 +20,9 @@ import { dailyCronTime, dueSlot, nextSlot } from "../domain/index.js";
 import { NotFoundError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
 import {
+  OLD_STUDIO_MARKER,
   rulesOf,
   searchedFor,
-  STUDIO_SCHEDULE,
   type ScanRules,
 } from "./schedule.js";
 import { toSummary } from "./service.js";
@@ -68,6 +68,8 @@ export class DiscoveryService {
     const rules = rulesOf(found.saved, found.timeZone);
     const saved: Partial<NonNullable<typeof found.saved>> = { ...found.saved };
     delete saved.channelId;
+    // Told only when the Studio's schedule is followed, below.
+    delete saved.studioSchedule;
     const preferences = {
       ...DEFAULT_DISCOVERY,
       ...saved,
@@ -77,6 +79,10 @@ export class DiscoveryService {
         scanTime: scanTimeOf(this.legacyCron, timeZone, this.now()),
       }),
     } as DiscoveryPreferences;
+    const own =
+      rules.follows === "studio" && found.saved?.scanTime !== OLD_STUDIO_MARKER
+        ? found.saved
+        : null;
     const { archivedAt, sample, topicSources } = found.channel;
     return {
       channelId,
@@ -84,6 +90,9 @@ export class DiscoveryService {
       timeZone,
       legacyCron: this.legacyCron,
       preferences,
+      ...(own && {
+        own: { dailyScan: own.dailyScan, scanTime: own.scanTime },
+      }),
       nextScan:
         archivedAt || sample
           ? { state: "off", at: null }
@@ -149,7 +158,7 @@ export class DiscoveryService {
   ): Promise<ChannelDiscovery> {
     const values = {
       ...preferences,
-      ...(studioSchedule && { scanTime: STUDIO_SCHEDULE }),
+      studioSchedule: studioSchedule === true,
     };
     await this.db.transaction(async (tx) => {
       const [c] = await tx
@@ -159,12 +168,23 @@ export class DiscoveryService {
         .for("update");
       if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
       notInSample(c);
+      // On the Studio's schedule, `dailyScan` and `scanTime` only show it, so
+      // the channel's own stay. The old marker is no time to keep.
+      const [kept] = await tx
+        .select({ scanTime: channelDiscovery.scanTime })
+        .from(channelDiscovery)
+        .where(eq(channelDiscovery.channelId, channelId));
+      const changed: Partial<typeof values> = { ...values };
+      if (studioSchedule && kept?.scanTime !== OLD_STUDIO_MARKER) {
+        delete changed.dailyScan;
+        delete changed.scanTime;
+      }
       await tx
         .insert(channelDiscovery)
         .values({ channelId, ...values })
         .onConflictDoUpdate({
           target: channelDiscovery.channelId,
-          set: values,
+          set: changed,
         });
     });
     return this.get(channelId);
