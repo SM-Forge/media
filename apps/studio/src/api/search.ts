@@ -16,7 +16,7 @@ import { need } from "./errors.js";
 import { topicVisible } from "../trends/eligibility.js";
 
 /** Every word is in the text, whatever the case and the accents. */
-function has(text: SQL, words: readonly string[]): SQL | undefined {
+export function has(text: SQL, words: readonly string[]): SQL | undefined {
   const folded = sql`lower(translate(${text}, ${FOLD_FROM}, ${FOLD_TO}))`;
   return and(
     ...words.map(

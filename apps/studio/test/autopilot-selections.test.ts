@@ -1,10 +1,12 @@
 import {
   DEFAULT_DISCOVERY,
+  TopicLibraryQuery,
   type DiscoveryPreferences,
   type TopicSelection,
 } from "@media/schema";
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
+import { logDecision } from "../src/autopilot/log.js";
 import { selectionsIn } from "../src/autopilot/selection.js";
 import { previewWeek } from "../src/autopilot/week.js";
 import {
@@ -16,10 +18,8 @@ import {
   trendTopic,
 } from "../src/db/schema.js";
 import { buildServer } from "../src/index.js";
-import {
-  topicSelected,
-  topicSelectionState,
-} from "../src/trends/eligibility.js";
+import { topicSelected } from "../src/trends/eligibility.js";
+import { TopicLibrary } from "../src/trends/library.js";
 import { plannerWorld } from "./helpers/planner-world.js";
 
 // V15-10 (#446): what is selected for an hour, and what a search may change of it.
@@ -107,6 +107,27 @@ const pick = async (
     ...(await world.seen(id, iso(hour))),
     ...{ title, topicId, ...(state && { state }) },
   });
+const library = async (channelId: string) =>
+  new Map(
+    (
+      await new TopicLibrary(db(), () => new Date(world.now)).list(
+        TopicLibraryQuery.parse({ channelId, limit: 100 }),
+      )
+    ).items.map((i) => [i.title, i]),
+  );
+/** The library says of each found topic what the planner has for its hours, and nothing more. */
+async function sameInLibrary(channelId: string) {
+  const all = await selectionsIn(db(), channelId, new Date(world.now));
+  const planned = [...all]
+    .map(([hour, s]) => [s.title, s.state, s.actor, iso(hour)])
+    .sort();
+  const shown = [...(await library(channelId)).values()].flatMap((i) =>
+    i.selection
+      ? [[i.title, i.selection.status, i.selection.actor, i.selection.hour]]
+      : [],
+  );
+  expect(shown.sort()).toEqual(planned);
+}
 const historyOf = async (topicId: string) =>
   (
     await db()
@@ -176,17 +197,12 @@ test("a search replaces what is provisional and says why; what is confirmed or l
     ...["selection_replaced", "system", "better_topic"],
   ]);
 
-  const states = await db()
-    .select({
-      title: trendTopic.title,
-      state: topicSelectionState(new Date(world.now)),
-    })
+  const kept = await db()
+    .select({ title: trendTopic.title })
     .from(trendTopic)
     .where(topicSelected(new Date(world.now)));
-  expect(states.sort((a, b) => a.title.localeCompare(b.title))).toEqual([
-    { title: "amber", state: "locked" },
-    { title: "dolphin", state: "confirmed" },
-  ]);
+  expect(kept.map((t) => t.title).sort()).toEqual(["amber", "dolphin"]);
+  await sameInLibrary(id);
 });
 
 test("lock, unlock and release by the route; an old page is refused; no topic for two hours", async () => {
@@ -337,4 +353,120 @@ test("older topics: as good as the others, only after them, or not at all", asyn
   expect((await hourOf(id, WED)).topic).toBe("amber");
   await db().update(channelDiscovery).set({ olderFallback: false });
   expect((await hourOf(id, WED)).empty).toBe("no_topic");
+});
+
+test("the library and the planner: planned, locked, unlocked, left, opened, replaced, released", async () => {
+  const id = await add("library");
+  // The setting locks nothing by itself in what is shown, on or off.
+  await prefer(id, { lockConfirmed: true });
+  const { amber, cactus } = await search(id, world.now, {
+    ...{ amber: 95, cactus: 90, dolphin: 85 },
+  });
+  await waiting().run();
+  await sameInLibrary(id);
+  const amberIs = async () => (await library(id)).get("amber")!;
+  expect(await amberIs()).toMatchObject({
+    ...{ tab: "selected", eligible: true, selector: "autopilot" },
+    selection: { status: "provisional", hour: iso(TUE) },
+  });
+  // Past its days it is shown until the next look, and is not eligible for that.
+  const createdAt = new Date(world.now - 10 * DAY);
+  await db()
+    .update(trendTopic)
+    .set({ createdAt })
+    .where(eq(trendTopic.id, amber!));
+  expect(await amberIs()).toMatchObject({ tab: "selected", eligible: false });
+  await waiting().run();
+  world.now += 3 * 3_600_000;
+  await waiting().run();
+  expect(await amberIs()).toMatchObject({ tab: "new", selection: null });
+  await db()
+    .update(trendTopic)
+    .set({ createdAt: new Date(world.now) })
+    .where(eq(trendTopic.id, amber!));
+
+  await pick(id, WED, "amber", amber!);
+  await sameInLibrary(id);
+  expect((await amberIs()).selection!.status).toBe("confirmed");
+  await db().update(channelDiscovery).set({ lockConfirmed: false });
+  await pick(id, WED, "amber", amber!, "locked");
+  await sameInLibrary(id);
+  expect((await amberIs()).selection!.status).toBe("locked");
+  await pick(id, WED, "amber", amber!, "confirmed");
+  await sameInLibrary(id);
+
+  const leave = async (empty: boolean) =>
+    waiting().leave(id, { ...(await world.seen(id, iso(WED))), empty });
+  await pick(id, WED, "amber", amber!, "locked");
+  await leave(true);
+  expect((await amberIs()).selection).toBeNull();
+  await leave(false);
+  expect((await amberIs()).selection).toEqual({
+    ...{ status: "locked", actor: "owner", hour: iso(WED) },
+  });
+  await sameInLibrary(id);
+
+  const old = await world.seen(id, iso(WED));
+  await pick(id, WED, "cactus", cactus!);
+  await sameInLibrary(id);
+  expect((await amberIs()).selection?.actor).not.toBe("owner");
+  await expect(waiting().release(id, old)).rejects.toThrow("changed since");
+  await waiting().release(id, await world.seen(id, iso(WED)));
+  await sameInLibrary(id);
+
+  // Its own status comes first, whatever still holds its hour.
+  await pick(id, WED, "amber", amber!, "locked");
+  for (const status of ["dismissed", "used"] as const) {
+    await db()
+      .update(trendTopic)
+      .set({ status })
+      .where(eq(trendTopic.id, amber!));
+    expect(await amberIs()).toMatchObject({
+      ...{ tab: status, selection: null, eligible: false },
+    });
+  }
+});
+
+test("a question the plan has moved on from selects nothing, and its promise still keeps the topic", async () => {
+  const id = await add("moved");
+  const { amber } = await search(id, world.now, { amber: 95, cactus: 90 });
+  const line = (kind: "topic_asked" | "topic_planned", title: string) =>
+    db().transaction((tx) =>
+      logDecision(tx, {
+        ...{ channelId: id, topicId: amber!, hour: new Date(TUE), kind },
+        details:
+          kind === "topic_asked"
+            ? { title, why: "sensitive" }
+            : { title, state: "awaiting_approval" },
+      } as Parameters<typeof logDecision>[1]),
+    );
+  await line("topic_planned", "amber");
+  await line("topic_asked", "amber");
+  const its = async () => (await library(id)).get("amber")!;
+  expect((await its()).selection).toMatchObject({
+    ...{ status: "awaiting_approval", actor: "autopilot" },
+  });
+  await db().transaction((tx) =>
+    logDecision(tx, {
+      ...{ channelId: id, hour: new Date(TUE), kind: "topic_unplanned" },
+      details: { title: "amber", why: "better_topic" },
+    }),
+  );
+  await db()
+    .update(trendTopic)
+    .set({ createdAt: new Date(world.now - 60 * DAY) })
+    .where(eq(trendTopic.id, amber!));
+  expect(await its()).toMatchObject({ selection: null, eligible: true });
+});
+
+test("who picked a used topic: not the owner once they took it back", async () => {
+  const id = await add("actor");
+  const { amber } = await search(id, world.now, { amber: 95 });
+  await pick(id, WED, "amber", amber!);
+  await waiting().release(id, await world.seen(id, iso(WED)));
+  await planner().run();
+  expect(await world.starts()).toHaveLength(1);
+  expect((await library(id)).get("amber")).toMatchObject({
+    ...{ tab: "used", selector: "autopilot" },
+  });
 });

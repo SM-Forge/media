@@ -1,10 +1,17 @@
-import { DiscoveryPreferences, TopicVideo } from "@media/schema";
+import {
+  DiscoveryPreferences,
+  Id,
+  TopicDetailQuery,
+  TopicLibraryQuery,
+  TopicVideo,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
-import { RejectedError } from "../errors.js";
+import { NotFoundError, RejectedError } from "../errors.js";
+import type { TopicLibrary } from "../trends/library.js";
 import type { DiscoveryService } from "../trends/preferences.js";
 import type { TrendService } from "../trends/service.js";
 import type { VideoService } from "../videos/service.js";
-import { need } from "./errors.js";
+import { need, parse } from "./errors.js";
 import { uuidParam } from "./worker.js";
 
 /** Trend discovery (PRD FR-TP-2): a channel's topics, scan now, dismiss and take it back, make a video. */
@@ -14,6 +21,7 @@ export function registerTrendRoutes(
     trends: TrendService | undefined;
     discovery: DiscoveryService | undefined;
     videos: VideoService | undefined;
+    library: TopicLibrary | undefined;
   },
 ): void {
   const trends = (): TrendService =>
@@ -32,6 +40,25 @@ export function registerTrendRoutes(
       throw new RejectedError("invalid request", body.error.issues);
     return discovery().save(request.params.id, body.data);
   });
+
+  const library = (): TopicLibrary => need(deps.library, "the database");
+  app.get("/api/topic-library", async (request) =>
+    library().list(parse(TopicLibraryQuery, request.query, "invalid request")),
+  );
+  app.get<{ Params: { id: string; topicId: string } }>(
+    "/api/channels/:id/topics/:topicId",
+    opts,
+    async (request) => {
+      const { id, topicId } = request.params;
+      if (!Id.safeParse(topicId).success)
+        throw new NotFoundError(`unknown topic ${topicId}`);
+      return library().detail(
+        id,
+        topicId,
+        parse(TopicDetailQuery, request.query, "invalid request"),
+      );
+    },
+  );
 
   app.get<ById>("/api/channels/:id/topics", opts, async (request) =>
     trends().topics(request.params.id),

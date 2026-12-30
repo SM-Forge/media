@@ -15,7 +15,7 @@ import { sameTopic } from "./topics-choose.js";
 
 // The topic selected for each hour ahead (V15-10). It has no table: the log of
 // decisions is its store, written under the channel's lock, and this is the only
-// place that reads it as selections. `topicSelectionState` is the same in SQL.
+// place that reads it as selections. `trends/selection.ts` is the same in SQL.
 
 export type Replaced = z.infer<typeof SelectionReplaced>;
 type Row = Pick<

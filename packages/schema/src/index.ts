@@ -45,6 +45,7 @@ export * from "./style.js";
 export * from "./topic-mark.js";
 export * from "./trends.js";
 export * from "./discovery.js";
+export * from "./topic-library.js";
 export * from "./avatar.js";
 export * from "./terminal.js";
 export * from "./product.js";

@@ -1488,7 +1488,7 @@ cannot be made any more, the owner is asked; with `lockConfirmed` off the next b
 confirmed one, never of a locked one. `waitForSearch` holds a start for that day's search until 10
 minutes before the last moment that leaves time to make it and to tell the owner; a failed search ends the
 wait. Then topics of the newest search that was done come first. `olderFallback` off takes no others.
-The owner's own ideas and choices wait for nothing. `topicSelectionState` is the state in SQL. POST
+The owner's own ideas and choices wait for nothing. The topic library reads the same rows (`trends/selection.ts`): a provisional topic is in its Selected tab, but only the owner's choice or a question keeps a topic eligible past its days. POST
 `/autopilot/pick` takes `state` too, and `/autopilot/release` (`hour`, `decision`) takes a choice back.
 The week preview has `selection`, `searchAt` and `warnings` for each hour.
 

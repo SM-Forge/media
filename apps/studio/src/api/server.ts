@@ -35,6 +35,7 @@ import { registerStepRoutes } from "./steps.js";
 import { registerStyleRoutes } from "./styles.js";
 import { registerTrendRoutes } from "./trends.js";
 import type { StyleService } from "../styles/service.js";
+import { TopicLibrary } from "../trends/library.js";
 import { DiscoveryService } from "../trends/preferences.js";
 import type { TrendService } from "../trends/service.js";
 import { AvatarService } from "../channels/avatars.js";
@@ -289,6 +290,7 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     discovery:
       deps.db && new DiscoveryService(deps.db, deps.trendScanCron ?? null),
     videos,
+    library: deps.db && new TopicLibrary(deps.db),
   });
   registerStyleRoutes(app, { styles: deps.styles });
   registerVoiceRoutes(app, {
