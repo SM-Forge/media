@@ -296,7 +296,12 @@ export function TopicsPage() {
     queryClient.invalidateQueries({ queryKey: ["topics", channelId] });
   const scan = useMutation({
     mutationFn: () => api.scanTopics(channelId!),
-    onSuccess: refresh,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["discovery", channelId],
+      });
+      return refresh();
+    },
   });
   const { toast } = useUi();
   const restore = useMutation({

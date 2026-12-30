@@ -40,6 +40,8 @@ export const TrendScanInput = z.strictObject({
   date: z.iso.date(),
   /** What to mark (#399); absent from a Studio before that. */
   check: MarkRequest.optional(),
+  /** Most topics to return (V15-02); absent: `MAX_TREND_TOPICS`. A worker before that refuses it. */
+  resultLimit: z.number().int().min(1).max(MAX_TREND_TOPICS).optional(),
 });
 export type TrendScanInput = z.infer<typeof TrendScanInput>;
 

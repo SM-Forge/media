@@ -1461,7 +1461,14 @@ asked (`input.check`); an older worker refuses that input, so the worker is upda
 
 The Studio starts one scan per live channel with topic sources every day
 (`TREND_SCAN_CRON`, UTC, default `30 5 * * *`, `off` to disable) and when the
-owner asks. A channel has at most one unfinished scan. The exclude list is the
+owner asks. A channel can have its own schedule instead (V15-02, `channel_discovery`): once per
+local day at its time, on the clock of its posting zone, looked at every minute. An hour the clocks
+skip is as far after the change; one that comes twice counts once. Any scan of the day, also the
+owner's or a failed one, stands for the day's. What a restart or a Stop held is caught up until local
+midnight (or for one hour, if that is later); on the Studio's schedule only at its start, and only
+when the cron is a plain daily one. The channel's result limit goes to the worker as `resultLimit`
+when it is below 10; an older worker refuses it, so the worker is updated first.
+A channel has at most one unfinished scan. The exclude list is the
 keys of the channel's videos, all used topics (even after deletion) and
 suggestions from the last 30 days;
 when the result comes back, topics seen since the scan started are dropped

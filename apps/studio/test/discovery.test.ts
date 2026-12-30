@@ -53,7 +53,10 @@ describe("discovery preferences", () => {
         ...DEFAULT_DISCOVERY,
         dailyScan: true,
         scanTime: "05:30",
+        studioSchedule: true,
       },
+      nextScan: { state: "no_sources", at: null },
+      lastScan: null,
     });
     // Tokyo has no summer time.
     await db()
