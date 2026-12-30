@@ -12,7 +12,9 @@ import {
   HourDecided,
   type HourLeft,
   type TopicGiven,
+  TopicDetail,
   TopicLibraryPage,
+  type TopicDetailQuery,
   type TopicLibraryQuery,
   type TopicPick,
   type TopicRefused,
@@ -352,6 +354,11 @@ export interface StudioApi {
   topics(channelId: string): Promise<ChannelTopics>;
   /** A page of the topic library: one or all channels (FR-TP-2). */
   topicLibrary(query: Partial<TopicLibraryQuery>): Promise<TopicLibraryPage>;
+  topicDetail(
+    channelId: string,
+    topicId: string,
+    query: Partial<TopicDetailQuery>,
+  ): Promise<TopicDetail>;
   /** How a channel searches for topics and keeps them. */
   discovery(channelId: string): Promise<ChannelDiscovery>;
   saveDiscovery(
@@ -749,6 +756,15 @@ export function createApi(
       for (const [key, value] of Object.entries(query))
         if (value !== undefined && value !== "") params.set(key, String(value));
       return json(`/api/topic-library?${params}`, TopicLibraryPage);
+    },
+    topicDetail: (channelId, topicId, query) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query))
+        if (value !== undefined) params.set(key, String(value));
+      return json(
+        `${channelPath(channelId)}/topics/${encodeURIComponent(topicId)}?${params}`,
+        TopicDetail,
+      );
     },
     discovery: (channelId) =>
       json(`${channelPath(channelId)}/discovery`, ChannelDiscovery),

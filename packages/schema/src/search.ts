@@ -42,6 +42,7 @@ export const SearchResults = z.strictObject({
     z.strictObject({
       topicId: Id,
       channelId: Id,
+      channelName: z.string(),
       title: z.string(),
       score: z.number(),
       status: TopicStatus,

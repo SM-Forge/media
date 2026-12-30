@@ -42,6 +42,7 @@ import { MorePage } from "./phone-more.js";
 import { SettingsPage } from "./settings.js";
 import { StoragePage } from "./storage.js";
 import { Layout } from "./shell.js";
+import { TopicPage } from "./topic-page.js";
 import { TopicsPage } from "./topics.js";
 import { PageHead, UiProvider } from "./ui.js";
 import { videoFilter } from "./video-filter.js";
@@ -234,6 +235,12 @@ const topicsRoute = createRoute({
   component: TopicsPage,
 });
 
+const topicRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/topics/$channelId/$topicId",
+  component: TopicPage,
+});
+
 const voicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/voices",
@@ -325,6 +332,7 @@ const routeTree = rootRoute.addChildren([
   postRoute,
   libraryRoute,
   topicsRoute,
+  topicRoute,
   voicesRoute,
   newVoiceRoute,
   voiceRoute,

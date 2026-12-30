@@ -7,13 +7,14 @@ import {
   type ScriptOutput,
   type SearchResults,
 } from "@media/schema";
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { Db } from "../db/client.js";
-import { step, trendScan, trendTopic, video } from "../db/schema.js";
+import { channel, step, trendTopic, video } from "../db/schema.js";
 import { RejectedError } from "../errors.js";
 import { need } from "./errors.js";
 import { topicVisible } from "../trends/eligibility.js";
+import { topicText } from "../trends/library.js";
 
 /** Every word is in the text, whatever the case and the accents. */
 export function has(text: SQL, words: readonly string[]): SQL | undefined {
@@ -37,12 +38,6 @@ async function search(db: Db, words: string[]): Promise<SearchResults> {
     .orderBy(step.videoId, desc(step.version))
     .as("scripts");
   const line = sql`section.value ->> 'text'`;
-  const scans = db
-    .selectDistinctOn([trendScan.channelId], { id: trendScan.id })
-    .from(trendScan)
-    .where(eq(trendScan.status, "done"))
-    .orderBy(trendScan.channelId, desc(trendScan.createdAt))
-    .as("scans");
   const [videos, lines, topics] = await Promise.all([
     db
       .select({
@@ -75,21 +70,28 @@ async function search(db: Db, words: string[]): Promise<SearchResults> {
       )
       .orderBy(desc(video.createdAt), desc(video.id), sql`section.ordinality`)
       .limit(SEARCH_LIMIT),
+    // Every topic the library lists, of every search and state.
     db
       .select({
         topicId: trendTopic.id,
         channelId: trendTopic.channelId,
+        channelName: channel.name,
         title: trendTopic.title,
         score: trendTopic.score,
         status: trendTopic.status,
       })
       .from(trendTopic)
+      .innerJoin(channel, eq(channel.id, trendTopic.channelId))
       .where(
         and(
-          inArray(trendTopic.scanId, db.select({ id: scans.id }).from(scans)),
           topicVisible(new Date()),
           has(
-            sql`concat_ws(' ', ${trendTopic.title}, ${trendTopic.why}, ${trendTopic.angle})`,
+            topicText(
+              sql`${trendTopic.title}`,
+              sql`${trendTopic.angle}`,
+              sql`${trendTopic.why}`,
+              sql`${trendTopic.source}`,
+            ),
             words,
           ),
         ),

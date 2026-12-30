@@ -6565,3 +6565,144 @@ input[type="range"] {
   color: var(--fg-3);
   font-size: 12px;
 }
+
+/* ── One topic (V15-09) ── */
+.topic-back {
+  margin-bottom: 8px;
+}
+.topic-page .page-head h1 {
+  overflow-wrap: anywhere;
+}
+.topic-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.topic-columns > div {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.topic-section {
+  padding: 16px 18px;
+  overflow-wrap: anywhere;
+}
+.topic-section h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.topic-section h3 {
+  margin: 14px 0 4px;
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.topic-section h2 + h3 {
+  margin-top: 0;
+}
+.topic-section p {
+  max-width: 72ch;
+  margin: 4px 0;
+}
+.topic-section a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+}
+.facts dt {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.facts dd {
+  margin: 0;
+}
+.estimate-note {
+  display: block;
+  color: var(--fg-3);
+}
+.criteria,
+.topic-log,
+.topic-steps,
+.topic-posts,
+.topic-sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.criteria {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0;
+}
+.criterion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.criteria meter {
+  width: 100%;
+}
+.topic-log li + li,
+.topic-video + .topic-video {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.topic-log + .btn,
+.topic-section > .btn {
+  margin-top: 12px;
+}
+.topic-video h3 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+}
+.topic-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0;
+}
+.topic-steps li:has(.error) {
+  flex-basis: 100%;
+}
+.topic-posts li {
+  margin-top: 6px;
+}
+.topic-deleted {
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  .topic-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Where it stands comes before the long reading. */
+  .topic-columns > div:last-child {
+    order: -1;
+  }
+  .topic-page .page-head {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 600px) {
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+/* The score keeps its circle where the title takes the rest of the row. */
+.topic-page .page-head > .score {
+  flex: none;
+  margin-right: 12px;
+}

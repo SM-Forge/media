@@ -185,7 +185,9 @@ describe("Topics page", () => {
     expect(first.textContent).toContain(
       "Hacker News · 264 points, 12 comments",
     );
-    const external = first.querySelector("a")!;
+    const external = first.querySelector(
+      '[aria-label="Source of Zellij layouts in a minute"]',
+    )!;
     expect(external.getAttribute("href")).toBe("https://example.org/zellij");
     expect(external.getAttribute("rel")).toBe("noopener noreferrer");
     expect(external.getAttribute("target")).toBe("_blank");

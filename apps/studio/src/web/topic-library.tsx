@@ -1,23 +1,18 @@
 import {
   TopicGroupBy,
   TopicTab,
-  type TopicLibraryItem,
   type TopicLibraryPage,
+  type TopicLibraryItem,
   type TopicLibraryQuery,
 } from "@media/schema";
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { SOURCE_LABELS } from "./labels.js";
-import { MakeVideo, startedText } from "./make-tonight.js";
 import { QueryState } from "./status.js";
+import { useTopicActions } from "./topic-actions.js";
 import { shortDay, TopicCard } from "./topic-card.js";
 import { TopicFilters, TopicSearch } from "./topic-filters.js";
 import {
@@ -34,7 +29,7 @@ import {
   type Sort,
   type TabView,
 } from "./topic-view.js";
-import { EmptyState, Segmented, useUi } from "./ui.js";
+import { EmptyState, Segmented } from "./ui.js";
 
 const PAGE = 50;
 
@@ -87,8 +82,7 @@ export function TopicLibraryList({
 }) {
   const api = useApi();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { toast } = useUi();
+  const router = useRouter();
   const [view, setView] = useState(readView);
   // Kept in a ref too: scrolling changes it without drawing again.
   const kept = useRef(view);
@@ -151,6 +145,8 @@ export function TopicLibraryList({
     initialPageParam: "",
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: !waiting,
+    // The pages loaded stay while a topic is read, so the list comes back as it was.
+    gcTime: 30 * 60_000,
   });
   const pages = library.data?.pages;
   const first = pages?.[0];
@@ -164,6 +160,8 @@ export function TopicLibraryList({
     restored.current = undefined;
     const box = scroller();
     const onScroll = () => {
+      // Another page's own scrolling is not this list's.
+      if (router.state.location.pathname !== "/topics") return;
       if (restored.current !== tab) return;
       const v = kept.current;
       kept.current = {
@@ -174,7 +172,7 @@ export function TopicLibraryList({
     };
     box?.addEventListener("scroll", onScroll);
     return () => box?.removeEventListener("scroll", onScroll);
-  }, [tab]);
+  }, [tab, router]);
   useEffect(() => {
     if (!loaded || restored.current === tab) return;
     // After the shell has put a new page at its top.
@@ -186,37 +184,7 @@ export function TopicLibraryList({
     return () => clearTimeout(timer);
   }, [tab, loaded]);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["topics"] });
-  const restore = useMutation({
-    mutationFn: (topicId: string) => api.restoreTopic(topicId),
-    onSuccess: refresh,
-  });
-  const dismiss = useMutation({
-    mutationFn: (topicId: string) => api.dismissTopic(topicId),
-    onSuccess: (topic) => {
-      toast({
-        text: "Topic dismissed",
-        detail: topic.title,
-        action: { label: "Undo", run: () => restore.mutate(topic.id) },
-      });
-      return refresh();
-    },
-  });
-  const [chosen, setChosen] = useState<TopicLibraryItem | null>(null);
-  const make = async (topicId: string, startAt: string | undefined) => {
-    const created = await api.videoFromTopic(topicId, startAt);
-    const open = () =>
-      navigate({ to: "/videos/$videoId", params: { videoId: created.id } });
-    void queryClient.invalidateQueries({ queryKey: ["videos"] });
-    if (!startAt) return open();
-    // The owner may choose more of them for the night.
-    toast({
-      text: startedText(created),
-      detail: created.title,
-      action: { label: "Open it", run: () => void open() },
-    });
-    void refresh();
-  };
+  const actions = useTopicActions();
 
   const items = pages?.flatMap((p) => p.items) ?? [];
   const list = (of: TopicLibraryItem[]) => (
@@ -225,12 +193,12 @@ export function TopicLibraryList({
         <TopicCard
           key={t.id}
           topic={t}
-          busy={dismiss.isPending || restore.isPending}
+          busy={actions.busy}
           compact={compact}
           showChannel={!channel}
-          onVideo={() => setChosen(t)}
-          onDismiss={() => dismiss.mutate(t.id)}
-          onRestore={() => restore.mutate(t.id)}
+          onVideo={() => actions.makeVideo(t)}
+          onDismiss={() => actions.dismiss(t.id)}
+          onRestore={() => actions.restore(t.id)}
         />
       ))}
     </ol>
@@ -331,7 +299,7 @@ export function TopicLibraryList({
         error={(waiting && posting.error) || (first ? null : library.error)}
         retry={() => (waiting ? posting.refetch() : library.refetch())}
       />
-      <Problems error={dismiss.error ?? restore.error} />
+      <Problems error={actions.error} />
       {first && first.total === 0 && (
         <>
           {active === 0 && tab === "new" && emptyNew ? (
@@ -404,13 +372,7 @@ export function TopicLibraryList({
           </div>
         </section>
       )}
-      {chosen && (
-        <MakeVideo
-          title={chosen.title}
-          onMake={(startAt) => make(chosen.id, startAt)}
-          onClose={() => setChosen(null)}
-        />
-      )}
+      {actions.dialog}
     </div>
   );
 }
