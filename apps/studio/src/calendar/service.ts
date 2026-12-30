@@ -41,6 +41,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
+import { recordVideoHistory } from "../trends/history.js";
 import type { Db } from "../db/client.js";
 import {
   account,
@@ -410,6 +411,7 @@ export class CalendarService {
         "Its hour has passed: give it another one first.",
       );
     await this.set(tx, v, its, { approvedAt: new Date() }, "approved");
+    await approvedInHistory(tx, v.videoId, its);
   }
 
   /** What the owner decides when the Studio cannot, and "Post it now" (FR-PO-6, FR-PO-7). */
@@ -508,6 +510,9 @@ export class CalendarService {
         { approvedAt: at },
         action === "not_there" ? undefined : "approved",
       );
+    // A yes to the whole video is written by `yesToThese`.
+    if (!isYes && action !== "not_there" && go.length > 0)
+      await approvedInHistory(tx, v.videoId, go);
     if (isYes)
       await yesToThese(
         tx,
@@ -837,6 +842,16 @@ const WHOLE =
   "The Autopilot made this video: say yes on its own page, which shows all that goes out.";
 
 type Row = typeof post.$inferSelect;
+const approvedInHistory = (
+  tx: Tx,
+  videoId: string,
+  its: readonly { platform: Platform }[],
+) =>
+  recordVideoHistory(tx, videoId, {
+    kind: "post_approved",
+    actor: "owner",
+    data: { platforms: its.map((p) => p.platform) },
+  });
 const on = (its: readonly { platform: Platform }[]) =>
   its.map((p) => PLATFORM_LABELS[p.platform]).join(", ");
 

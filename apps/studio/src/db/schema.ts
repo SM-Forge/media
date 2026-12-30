@@ -49,6 +49,7 @@ import {
   type StyleRunStatus,
   type TopicInput,
   type ChangedChoices,
+  type TopicScoring,
   type TopicSource,
   type TrendScanInput,
   type TrendSourceReport,
@@ -80,6 +81,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Doing, Remote } from "../domain/sending.js";
 import type { Card } from "../notify/telegram.js";
+import type { TopicHistoryData, TopicHistoryKind } from "../trends/history.js";
 
 /** Zod 4 types `.options` as a plain array; pgEnum needs a non-empty tuple. */
 const values = <T extends string>(e: { options: readonly T[] }) =>
@@ -457,6 +459,10 @@ export const trendTopic = pgTable(
     angle: text("angle").notNull(),
     /** `topicKeys` of the item: later scans of the channel skip it. */
     keys: text("keys").array().notNull(),
+    /** The source's own summary, unchanged; null on older records. */
+    summary: text("summary"),
+    /** How the score came about; null on records scored before the criteria. */
+    scoring: jsonb("scoring").$type<TopicScoring>(),
     /** Sensitive or not, and its subject (#399); null: not checked. Read with `readMark`. */
     mark: jsonb("mark").$type<StoredMark>(),
     status: topicStatusEnum("status").notNull().default("new"),
@@ -468,7 +474,38 @@ export const trendTopic = pgTable(
   (t) => [
     unique("trend_topic_rank").on(t.scanId, t.rank),
     index("trend_topic_channel_idx").on(t.channelId, t.createdAt),
+    index("trend_topic_video_idx").on(t.videoId),
     check("trend_topic_score_range", sql`${t.score} BETWEEN 0 AND 100`),
+  ],
+);
+
+/**
+ * What happened to a topic and its video, when and who did it (V15-04). Unlike
+ * `event`, it stays when the video is deleted: `video_id` has no foreign key.
+ * It goes with its channel. Written and read through `trends/history.ts`.
+ */
+export const topicHistory = pgTable(
+  "topic_history",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => trendTopic.id, { onDelete: "cascade" }),
+    videoId: uuid("video_id"),
+    /** Text: a new kind needs no migration. */
+    kind: text("kind").$type<TopicHistoryKind>().notNull(),
+    actor: text("actor").$type<Actor>().notNull(),
+    agent: text("agent").$type<AgentId>(),
+    data: jsonb("data").$type<TopicHistoryData>().notNull().default({}),
+  },
+  (t) => [
+    index("topic_history_channel_idx").on(t.channelId, t.at, t.id),
+    index("topic_history_topic_idx").on(t.topicId, t.at, t.id),
+    index("topic_history_video_idx").on(t.videoId, t.at, t.id),
   ],
 );
 

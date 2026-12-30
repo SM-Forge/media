@@ -38,6 +38,11 @@ import {
   video,
 } from "../db/schema.js";
 import type { Tx } from "../pipeline/steps.js";
+import {
+  recordTopicHistory,
+  recordVideoHistory,
+  type TopicHistoryKind,
+} from "../trends/history.js";
 
 export interface NewEvent {
   type: EventType;
@@ -46,6 +51,8 @@ export interface NewEvent {
   /** For an event of no video; a video's event takes the video's channel. */
   channelId?: string | undefined;
   videoId?: string | undefined;
+  /** The topic it is about: for its history only, not stored on the event. */
+  topicId?: string | undefined;
   /** No version: the step has not started. */
   step?: { kind: StepKind; version?: number } | undefined;
   data?: EventData | undefined;
@@ -66,6 +73,37 @@ export async function recordEvent(tx: Tx | Db, e: NewEvent): Promise<void> {
     stepVersion: e.step?.version ?? null,
     data: EventData.parse({ ...e.data, ...(beside && { beside }) }),
   });
+  await alsoInHistory(tx, e);
+}
+
+/** The events that are part of a topic's history too, and what they are called there. */
+const IN_HISTORY: Partial<Record<EventType, TopicHistoryKind>> = {
+  topic_dismissed: "dismissed",
+  topic_restored: "restored",
+  video_created: "video_created",
+  video_start_moved: "video_start_moved",
+  video_started: "video_started",
+  step_approved: "step_approved",
+  video_done: "video_done",
+  video_rejected: "video_rejected",
+  step_failed: "step_failed",
+  post_planned: "post_planned",
+  post_moved: "post_moved",
+  post_removed: "post_removed",
+  post_stopped: "post_stopped",
+  post_published: "post_published",
+  post_failed: "post_failed",
+  post_asked: "post_asked",
+  post_stuck: "post_stuck",
+};
+
+async function alsoInHistory(tx: Tx | Db, e: NewEvent): Promise<void> {
+  const kind = IN_HISTORY[e.type];
+  if (!kind) return;
+  const data = { ...e.data, ...(e.step && { stepKind: e.step.kind }) };
+  const entry = { kind, actor: e.actor, agent: e.agent, data };
+  if (e.topicId) await recordTopicHistory(tx, e.topicId, entry);
+  else if (e.videoId) await recordVideoHistory(tx, e.videoId, entry);
 }
 
 /**

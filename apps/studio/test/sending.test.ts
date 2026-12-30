@@ -33,6 +33,7 @@ import {
   postingWorld,
   type PostingWorld,
 } from "./helpers/posting-world.js";
+import { fromTopic } from "./helpers/topics.js";
 import { connectAccounts } from "./helpers/sign-in.js";
 
 // PRD FR-PO-5 to FR-PO-7, FR-PO-10: the answers of a platform one by one, and
@@ -574,6 +575,11 @@ test("disconnecting takes back first, and keeps the account when that fails", as
       planned: 1,
       keep: true,
     });
+  const history = await fromTopic(
+    world.db,
+    world.channelId,
+    (await world.row("youtube_shorts"))!.videoId,
+  );
   part("youtube_shorts").next("takeBack", "refused");
   await expect(remove()).rejects.toThrow("take the video back");
   expect(await world.db.select().from(account)).toHaveLength(1);
@@ -583,6 +589,7 @@ test("disconnecting takes back first, and keeps the account when that fails", as
   expect((await world.row("youtube_shorts"))!.state).toBe("hand");
   await until(30);
   expect(part("youtube_shorts").online).toBe(0);
+  expect(await history()).toContain("owner post_by_hand");
 });
 
 test("an archived channel posts nothing, and gets back what is there", async () => {

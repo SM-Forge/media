@@ -47,6 +47,7 @@ import {
   yes,
 } from "./helpers/one-yes-world.js";
 import { AT, HOUR, MINUTE } from "./helpers/posting-world.js";
+import { fromTopic } from "./helpers/topics.js";
 
 // V14-6 (#401, PRD FR-AP-5, ADR-M27): one yes for a finished video.
 
@@ -81,6 +82,7 @@ describe("one yes", () => {
   });
 
   test("approves all of it at once, and it goes out at its hour", async () => {
+    const history = await fromTopic(db(), world.channelId, id);
     expect(await yes()).toMatchObject({ state: "approved", why: null });
     expect((await row())!.approvedAt).not.toBeNull();
     const approved = await db()
@@ -95,6 +97,11 @@ describe("one yes", () => {
     expect(await isOut()).toBe(true);
     expect(await offer()).toMatchObject({ state: "posted" });
     expect(await log()).toEqual(["approved", "posted", "posted"]);
+    expect((await history()).filter((e) => e.startsWith("owner"))).toEqual([
+      "owner step_approved",
+      "owner step_approved",
+      "owner post_approved",
+    ]);
   });
 
   test.each<[string, () => Promise<unknown>]>([
@@ -242,6 +249,7 @@ describe("one yes", () => {
   });
 
   test("a No leaves its hour empty for the Autopilot, and the owner can take it back", async () => {
+    const history = await fromTopic(db(), world.channelId, id);
     await yes();
     expect(await studio.oneYes.no(id)).toMatchObject({ state: "no" });
     await studio.oneYes.no(id);
@@ -259,6 +267,7 @@ describe("one yes", () => {
       state: "approved",
       hour: new Date(AT).toISOString(),
     });
+    expect(await history()).toContain("owner declined");
   });
 
   test("changing the film brings the video back to it, keeps the hour, and asks again", async () => {
