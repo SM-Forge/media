@@ -39,8 +39,16 @@ export type TopicHistoryKind =
   | "post_stopped"
   | "post_published"
   | "post_failed"
-  /** Selection events (V15-10): `selection_confirmed`, `selection_locked`, … */
-  | `selection_${string}`;
+  /** Of a posting hour (V15-10); the owner's own choice is `chosen`. */
+  | "selection_provisional"
+  | "selection_awaiting_approval"
+  /** It was locked, and is only confirmed again. */
+  | "selection_confirmed"
+  | "selection_locked"
+  /** Another topic took its hour; `code` says why. */
+  | "selection_replaced"
+  /** It lost its hour, and nothing took its place yet; `code` says why. */
+  | "selection_released";
 
 /** Details of an entry. As `EventData`, it has no free text (NFR-5). */
 export const TopicHistoryData = EventData.extend({

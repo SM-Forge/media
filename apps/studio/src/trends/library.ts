@@ -27,7 +27,7 @@ import {
 } from "../db/schema.js";
 import { NotFoundError, RejectedError } from "../errors.js";
 import type { Tx } from "../pipeline/steps.js";
-import { topicEligible, topicSelected, topicVisible } from "./eligibility.js";
+import { topicEligible, topicVisible } from "./eligibility.js";
 import { topicTimeline } from "./history.js";
 import { heldActor, heldJoin, heldStatus, usedActor } from "./selection.js";
 
@@ -118,7 +118,7 @@ function topicsAt(now: Date, where: SQL | undefined): SQL {
         cross join lateral (select case
           when ${t}."status" = 'used' then 'used'
           when ${t}."status" = 'dismissed' then 'dismissed'
-          when ${topicSelected(now)} then 'selected'
+          when held.kind is not null then 'selected'
           when ${t}."scan_id" = (
             select s.id from trend_scan s
             where s.channel_id = ${t}."channel_id" and s.status = 'done'

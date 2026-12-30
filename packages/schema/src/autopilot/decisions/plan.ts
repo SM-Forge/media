@@ -7,6 +7,7 @@ import { kind, Time, Title } from "./kind.js";
 const EMPTY = {
   too_late: "There was no longer time to make and check a video.",
   no_topic: "No idea was good enough.",
+  search_pending: "It waited for the day’s search.",
   no_answer: "You did not pick a topic in time.",
   daily_maximum: "The videos of that day are used up, over all channels.",
   weekly_maximum: "The channel has its videos for that week.",

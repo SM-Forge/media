@@ -21,24 +21,42 @@ function since(
   return sql`(${trendTopic}."created_at" >= ${now.toISOString()}::timestamptz - make_interval(days => coalesce((select ${column} from ${channelDiscovery} where ${eq(channelDiscovery.channelId, sql`${trendTopic}."channel_id"`)}), ${fallback}::int)::int))`;
 }
 
+type Holding = "topic_chosen" | "topic_asked" | "topic_planned";
+
 /**
- * The decisions `d` that hold a topic for a posting hour still ahead: chosen or
- * asked about, and not replaced since by another choice for that hour or by the
- * hour being filled or given up. The one rule of what "selected" is.
+ * `from` and `where` of the decisions `d` of these kinds that hold a topic for a
+ * posting hour still ahead: not replaced since by another choice for that hour,
+ * nor by the hour being filled, given up or released. An hour left empty holds
+ * its topic again once the owner takes that back.
  */
-export function holdingDecisions(now: Date): SQL {
+export function holdingDecisions(
+  now: Date,
+  kinds: readonly Holding[] = ["topic_chosen", "topic_asked"],
+): SQL {
   return sql`from autopilot_decision d
     where d.topic_id = ${trendTopic}."id"
       and d.channel_id = ${trendTopic}."channel_id"
-      and d.kind in ('topic_chosen', 'topic_asked')
+      and d.kind in (${sql.raw(kinds.map((k) => `'${k}'`).join(", "))})
       and d.hour > ${now.toISOString()}::timestamptz
       and not exists (
         select 1 from autopilot_decision l
         where l.channel_id = d.channel_id and l.hour = d.hour and l.id > d.id
-          and l.kind in ('topic_chosen', 'hour_filled', 'hour_empty', 'hour_missed', 'hour_opened')
+          and (
+            l.kind in ('topic_chosen', 'topic_released', 'hour_filled', 'hour_missed')
+            or (l.kind = 'hour_empty' and not exists (
+              select 1 from autopilot_decision o
+              where o.channel_id = l.channel_id and o.hour = l.hour and o.id > l.id
+                and o.kind = 'hour_opened'
+            ))
+          )
       )`;
 }
 
+/**
+ * Chosen by the owner, or asked about: what no expiry takes away. What the
+ * Autopilot only plans does not count here, though the library shows it as
+ * selected (`selection.ts`): it stays as eligible as its age makes it.
+ */
 export const topicSelected = (now: Date): SQL =>
   sql`exists (select 1 ${holdingDecisions(now)})`;
 

@@ -20,6 +20,7 @@ import {
   autopilotChannel,
   autopilotMark,
   post,
+  trendScan,
   trendTopic,
   video,
 } from "../db/schema.js";
@@ -108,6 +109,8 @@ async function foundTopics(
     .select({
       ...getTableColumns(trendTopic),
       fresh: sql<boolean>`${topicFresh(now)}`,
+      // A failed search changes nothing here: only one that was done counts.
+      older: sql<boolean>`(select date from ${trendScan} where id = ${trendTopic}."scan_id") < (select max(date) from ${trendScan} where channel_id = ${trendTopic}."channel_id" and status = 'done')`,
     })
     .from(trendTopic)
     .where(
@@ -127,6 +130,7 @@ async function foundTopics(
     keys: [...t.keys, textKey(t.title)],
     mark: bothMarks(readMark(t.mark), markIn(marks, t.title)),
     ...(!t.fresh && { selectedOnly: true }),
+    ...(t.older && { older: true }),
   }));
 }
 

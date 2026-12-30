@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SENSITIVE_LABELS, SensitiveKind } from "../../topic-mark.js";
+import { SelectionState } from "../selection.js";
 import { Count, kind, plural, Title } from "./kind.js";
 
 // Choosing topics (#399).
@@ -18,9 +19,28 @@ const LEFT_OUT = {
   made: "There is a video about exactly this.",
   sensitive: "It is a sensitive topic.",
   sources: "Its sources contradict each other on the main point.",
+  /** The channel takes only topics of its latest search. */
+  older: "It is not from the latest search.",
 } as const;
 export const TopicLeftOut = z.enum(
   Object.keys(LEFT_OUT) as [keyof typeof LEFT_OUT],
+);
+
+/** Why a selection was replaced or ended (V15-10). A fixed word, also in the topic's history. */
+const REPLACED = {
+  ...LEFT_OUT,
+  owner: "You decided so.",
+  better_topic: "A better idea came.",
+  chosen_elsewhere: "You chose it for another hour.",
+  dismissed: "You left it out.",
+  used: "It has a video now.",
+  expired: "It was found too long ago.",
+  idea_removed: "It is not on your list any more.",
+  hour_gone: "The hour is not free any more.",
+  no_room: "There is no room for one more video then.",
+} as const;
+export const SelectionReplaced = z.enum(
+  Object.keys(REPLACED) as [keyof typeof REPLACED],
 );
 
 const sensitive = (kind?: SensitiveKind) =>
@@ -53,10 +73,52 @@ export const topicDecisions = {
       title: Title,
       /** It was asked about as sensitive: whatever changes since, it waits for a yes. */
       seeFirst: z.literal(true).optional(),
+      /** Absent: confirmed. */
+      state: z.literal("locked").optional(),
     }),
-    ({ title, seeFirst }) => ({
-      text: `Picked the topic “${title}”`,
+    ({ title, seeFirst, state }) => ({
+      text: `${state ? "Locked" : "Picked"} the topic “${title}”`,
       why: `You chose it.${seeFirst ? " You see the video before it goes out." : ""}`,
+    }),
+  ),
+  /**
+   * The Autopilot's own selection for an hour, before a video begins (V15-10).
+   * It binds nobody: a better topic replaces it, and then says why.
+   */
+  topic_planned: kind(
+    "pick",
+    z.strictObject({
+      title: Title,
+      state: SelectionState.extract(["provisional", "awaiting_approval"]),
+      /** What it takes the place of. */
+      replaces: Title.optional(),
+      why: SelectionReplaced.optional(),
+    }),
+    ({ title, state, replaces, why }) => ({
+      text: `${state === "provisional" ? "Has in mind" : "Would take"} “${title}”${replaces ? ` instead of “${replaces}”` : ""}`,
+      why: `${why ? `${REPLACED[why]} ` : ""}${state === "provisional" ? "It can still change." : "It waits for your answer."}`,
+    }),
+  ),
+  /** That selection ended, and nothing took its place. */
+  topic_unplanned: kind(
+    "pick",
+    z.strictObject({ title: Title, why: SelectionReplaced }),
+    ({ title, why }) => ({
+      text: `No longer plans “${title}”`,
+      why: REPLACED[why],
+    }),
+  ),
+  /** What the owner chose for an hour holds no more: they took it back, or it could not be made and was not locked. */
+  topic_released: kind(
+    "pick",
+    z.strictObject({
+      title: Title,
+      actor: z.enum(["owner", "autopilot"]),
+      why: SelectionReplaced,
+    }),
+    ({ title, why }) => ({
+      text: `“${title}” is no longer chosen`,
+      why: REPLACED[why],
     }),
   ),
   /** The owner does not want it, now or later. */

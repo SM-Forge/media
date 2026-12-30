@@ -10,6 +10,7 @@ import {
   NoteSeen,
   TopicGiven,
   TopicRefused,
+  TopicReleased,
   OneYesAnswer,
   OneYesChange,
 } from "@media/schema";
@@ -42,6 +43,8 @@ export function registerAutopilotRoutes(
   /** What a platform has already is given back at a Stop. */
   sending?: Sending,
   planner?: Planner,
+  /** `TREND_SCAN_CRON`: when channels that follow the Studio are searched. */
+  scanCron?: string | null,
 ): void {
   const db = () => need(database, "the database");
   const service = () => new AutopilotService(db(), sending);
@@ -72,6 +75,8 @@ export function registerAutopilotRoutes(
         db(),
         request.params.id,
         parse(WeekDraft, request.body, "invalid week"),
+        Date.now(),
+        scanCron,
       ),
   );
   app.post<{ Params: { id: string } }>(
@@ -109,6 +114,15 @@ export function registerAutopilotRoutes(
       need(planner, "the planner").refuse(
         request.params.id,
         ofHour(TopicRefused, request.body, "invalid topic"),
+      ),
+  );
+  app.post<OfChannel>(
+    "/api/channels/:id/autopilot/release",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").release(
+        request.params.id,
+        ofHour(TopicReleased, request.body, "invalid hour"),
       ),
   );
   // The daily view (FR-AP-8): it only reads what is stored about the AIs.

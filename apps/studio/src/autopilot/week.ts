@@ -18,6 +18,7 @@ import {
   type ChannelFacts,
   type Slot,
 } from "./plan.js";
+import { sameTopic } from "./topics-choose.js";
 import type { Sensitivity } from "./topics-sensitive.js";
 import { planWeek, type Draft } from "./plan-facts.js";
 
@@ -30,9 +31,12 @@ export async function previewWeek(
   id: string,
   draft: Draft = {},
   now = Date.now(),
+  cron?: string | null,
 ): Promise<WeekPreview> {
   const budget = await storedBudget(db, now);
-  const { facts, slots, cap } = await planWeek(db, { id, draft, now, budget });
+  const { facts, slots, cap } = await planWeek(db, {
+    ...{ id, draft, now, budget, cron },
+  });
   const videos = slots.filter((s) => s.topic && !s.dead).length;
   const ai = facts.order.map((agent) => ({
     agent,
@@ -54,6 +58,9 @@ export async function previewWeek(
     ask: slot.ask,
     topic: slot.topic?.title ?? null,
     chosen: isChosen(facts, slot),
+    selection: facts.selections.get(slot.hour) ?? null,
+    searchAt: slot.searchAt === null ? null : iso(slot.searchAt),
+    warnings: slot.warnings,
     options: withTopic(slot).map(
       ({ topicId, title, points, why, needsYes }) => {
         const told = wasPromised(facts, slot.hour, { title, topicId });
@@ -99,9 +106,7 @@ function weekUsed(limits: AiLimits | null, agent: AgentId, now: number) {
 
 const isChosen = ({ chosen }: ChannelFacts, { hour, topic }: Slot) => {
   const its = chosen.get(hour);
-  return (
-    its?.title === topic?.title && its?.topicId === topic?.topicId && !!its
-  );
+  return !!its && !!topic && sameTopic(its, topic);
 };
 /** What the owner chose can have fewer points than the best three. */
 const withTopic = ({ topic, options }: Slot) =>

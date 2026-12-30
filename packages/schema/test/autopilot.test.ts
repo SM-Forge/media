@@ -275,6 +275,15 @@ describe("the log in plain words", () => {
   } = {
     hour_opened: [{}],
     topic_refused: [{ title: "T" }],
+    topic_planned: [
+      { title, state: "provisional" },
+      {
+        ...{ title, state: "awaiting_approval" },
+        ...{ replaces: "T", why: "better_topic" },
+      },
+    ],
+    topic_unplanned: [{ title, why: "expired" }],
+    topic_released: [{ title, actor: "owner", why: "owner" }],
     switched_on: [{ mode: "full" }],
     switched_off: [{}],
     mode_changed: [{ from: "ask", to: "show" }],

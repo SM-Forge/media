@@ -54,6 +54,7 @@ export {
   dailyCronTime,
   dueSlot,
   nextSlot,
+  slotAt,
   type ScanClock,
   type ScanSlot,
 } from "./discovery.js";

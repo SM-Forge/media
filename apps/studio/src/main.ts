@@ -281,6 +281,7 @@ if (process.argv[2] === "storage-setup") {
       db: database.db,
       videos: new VideoService(database.db, pipeline),
       budget: (now) => aiLimits.planningBudget(now),
+      scanCron: config.trendScanCron ?? null,
       tell: sendTelegram,
       problem: (channelId, error, what) =>
         log.warn(
