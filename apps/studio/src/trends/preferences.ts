@@ -19,12 +19,7 @@ import {
 import { dailyCronTime, dueSlot, nextSlot } from "../domain/index.js";
 import { NotFoundError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
-import {
-  rulesOf,
-  searchedFor,
-  STUDIO_SCHEDULE,
-  type ScanRules,
-} from "./schedule.js";
+import { rulesOf, searchedFor, type ScanRules } from "./schedule.js";
 import { toSummary } from "./service.js";
 
 /** The time of a plain daily cron (UTC) on the clock of `timeZone`; else 05:30. */
@@ -68,6 +63,8 @@ export class DiscoveryService {
     const rules = rulesOf(found.saved, found.timeZone);
     const saved: Partial<NonNullable<typeof found.saved>> = { ...found.saved };
     delete saved.channelId;
+    // Told only when the Studio's schedule is followed, below.
+    delete saved.studioSchedule;
     const preferences = {
       ...DEFAULT_DISCOVERY,
       ...saved,
@@ -149,8 +146,15 @@ export class DiscoveryService {
   ): Promise<ChannelDiscovery> {
     const values = {
       ...preferences,
-      ...(studioSchedule && { scanTime: STUDIO_SCHEDULE }),
+      studioSchedule: studioSchedule === true,
     };
+    // On the Studio's schedule, `dailyScan` and `scanTime` only show it, so the
+    // channel's own stay as they are.
+    const changed: Partial<typeof values> = { ...values };
+    if (studioSchedule) {
+      delete changed.dailyScan;
+      delete changed.scanTime;
+    }
     await this.db.transaction(async (tx) => {
       const [c] = await tx
         .select({ sample: channel.sample })
@@ -164,7 +168,7 @@ export class DiscoveryService {
         .values({ channelId, ...values })
         .onConflictDoUpdate({
           target: channelDiscovery.channelId,
-          set: values,
+          set: changed,
         });
     });
     return this.get(channelId);

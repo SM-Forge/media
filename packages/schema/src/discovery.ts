@@ -11,7 +11,8 @@ export const DiscoveryPreferences = z
   .strictObject({
     /**
      * Follow the Studio's daily schedule: `dailyScan` and `scanTime` then only
-     * show it, and are not kept. Absent or false: the channel's own.
+     * show it, and the channel's own stored ones are not changed. Absent or
+     * false: the channel's own.
      */
     studioSchedule: z.boolean().optional(),
     /** Search once a day. */

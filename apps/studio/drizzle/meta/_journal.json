@@ -323,6 +323,13 @@
       "when": 1798620125863,
       "tag": "0046_topic_history",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798621276303,
+      "tag": "0047_discovery_studio_schedule",
+      "breakpoints": true
     }
   ]
 }

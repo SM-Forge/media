@@ -6,10 +6,11 @@ import type { ScanClock, ScanSlot } from "../domain/index.js";
 import type { Tx } from "../pipeline/steps.js";
 
 /**
- * In `channel_discovery.scan_time`, in place of HH:MM: the channel has its own
- * preferences but follows the Studio's daily schedule (V15-02).
+ * What V15-02 wrote into `scan_time` to say "the Studio's schedule", before the
+ * flag. Migration 0047 removes it, but that version writes it again after a
+ * rollback, so it is still read.
  */
-export const STUDIO_SCHEDULE = "studio";
+const OLD_STUDIO_MARKER = "studio";
 
 export interface ScanRules extends ScanClock {
   /** Whose schedule: the Studio's (`TREND_SCAN_CRON`, UTC days) or the channel's own. */
@@ -25,7 +26,10 @@ export function rulesOf(
   saved: Saved | null | undefined,
   timeZone: string | null | undefined,
 ): ScanRules {
-  const own = saved && saved.scanTime !== STUDIO_SCHEDULE ? saved : undefined;
+  const own =
+    saved && !saved.studioSchedule && saved.scanTime !== OLD_STUDIO_MARKER
+      ? saved
+      : undefined;
   return {
     follows: own ? "channel" : "studio",
     dailyScan: own?.dailyScan ?? false,
