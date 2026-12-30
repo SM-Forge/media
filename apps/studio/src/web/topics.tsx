@@ -423,10 +423,7 @@ export function TopicsPage() {
           ))}
           {phone && <OwnIdea channelId={channelId} />}
           {topics.data.topics.length === 0 && latest?.status === "done" && (
-            <EmptyState
-              icon="radar"
-              title="Nothing new worth a video in the last scan."
-            >
+            <EmptyState icon="radar" title="No topic of the last scan to show.">
               The next daily scan looks again. More sources, or a wider brief,
               give more ideas.
             </EmptyState>

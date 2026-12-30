@@ -3,7 +3,8 @@ import { Id } from "./common.js";
 import { MAX_TREND_TOPICS, TrendScanSummary } from "./trends.js";
 
 // How a channel searches for topics and how long it keeps them (V15-01). The
-// searches follow the first four (V15-02); the others are only stored so far.
+// searches follow the first four (V15-02), selection and the lists the two
+// windows of days (V15-05); the others are only stored so far.
 
 const Days = z.number().int().min(1).max(365);
 
@@ -20,9 +21,12 @@ export const DiscoveryPreferences = z
     scanTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM"),
     /** Most topics one search keeps. */
     resultLimit: z.number().int().min(1).max(MAX_TREND_TOPICS),
-    /** How long a topic may still be chosen for a video. */
+    /** How long after it was found the Autopilot may choose a topic by itself. */
     eligibleDays: Days,
-    /** How long an unused or dismissed topic is kept. Used ones are kept forever. */
+    /**
+     * How long an unused or dismissed topic is shown; after it, it is archived,
+     * not deleted. Used ones are shown forever.
+     */
     retentionDays: Days,
     /** Wait for the day's search before a topic is chosen. */
     waitForSearch: z.boolean(),

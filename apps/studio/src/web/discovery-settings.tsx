@@ -7,7 +7,7 @@ import { duration } from "./live.js";
 import { useUi } from "./ui.js";
 
 const NUMBERS = [
-  ["eligibleDays", "Days a topic can be chosen", 365],
+  ["eligibleDays", "Days a topic can be chosen automatically", 365],
   ["retentionDays", "Days unused and dismissed topics are kept", 365],
 ] as const;
 
@@ -67,6 +67,10 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
     mutationFn: () => api.saveDiscovery(saved.channelId, draft),
     onSuccess: (next) => {
       queryClient.setQueryData(["discovery", saved.channelId], next);
+      // The windows decide which topics show.
+      void queryClient.invalidateQueries({
+        queryKey: ["topics", saved.channelId],
+      });
       toast({ text: "Discovery settings saved" });
     },
   });
@@ -140,6 +144,14 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
         starts within a minute. A search you start yourself counts as the day’s.
       </p>
       {number("resultLimit", "Topics per search", 10)}
+      <h3>Topic ages</h3>
+      <p className="card-note">
+        Counted from the day a topic was found. An older one is not chosen
+        automatically, and you can still make its video while it is shown. After
+        the second number it is hidden, not deleted: a larger number shows it
+        again. Used and selected topics stay.
+      </p>
+      {NUMBERS.map(([key, label, max]) => number(key, label, max))}
       <h3>Stored for a coming update</h3>
       <p className="card-note">Nothing follows these yet.</p>
       {CHOICES.map(([key, label]) => (
@@ -155,7 +167,6 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
           </label>
         </p>
       ))}
-      {NUMBERS.map(([key, label, max]) => number(key, label, max))}
       <Problems error={save.error} />
       <button type="submit" className="btn primary" disabled={save.isPending}>
         Save discovery settings

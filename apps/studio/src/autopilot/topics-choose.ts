@@ -29,6 +29,8 @@ export interface Candidate {
   /** When it was found, in ms; an own idea: its place in the owner's list. */
   order: number;
   /** What it is known by: see `topicKeys` and `textKey`. */
+  /** Past its days of eligibility: only for the hour it was selected for. */
+  selectedOnly?: boolean;
   keys: readonly string[];
   mark: StoredMark | null;
 }

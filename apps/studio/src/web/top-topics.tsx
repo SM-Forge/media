@@ -28,7 +28,7 @@ function whyNone({ latest, topics }: ChannelTopics, noSource: boolean) {
     return "Every topic of the last scan is used or dismissed.";
   if (noSource) return "This channel has no topic source.";
   return latest
-    ? "The last scan found nothing new."
+    ? "The last scan has no topic to show."
     : "No scan of this channel yet.";
 }
 

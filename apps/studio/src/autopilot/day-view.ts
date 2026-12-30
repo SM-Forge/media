@@ -11,6 +11,7 @@ import {
   autopilotMark,
   autopilotStart,
   channel,
+  channelDiscovery,
   channelPosting,
   post,
   postingRun,
@@ -135,7 +136,7 @@ export class DayView {
       planned: number;
     }>(sql`select concat_ws('/',
       ${all(channel)}, ${all(channelPosting)}, ${all(autopilotChannel)},
-      ${all(autopilot)}, ${all(settings)},
+      ${all(autopilot)}, ${all(settings)}, ${all(channelDiscovery)},
       (select md5(string_agg(concat_ws(',', ${account.channelId}, ${account.platform}, ${account.state}, ${account.endsAt}, ${account.closingAt}, ${account.connectedAt}), '' order by ${account.id})) from ${account}),
       (select max(${autopilotDecision.id}) from ${autopilotDecision}),
       (select concat(count(*), ',', sum(hashtext(concat_ws(',', ${autopilotStart.id}, ${autopilotStart.videoId}, ${autopilotStart.checkState}, ${autopilotStart.ended}, ${autopilotStart.noAt}, ${autopilotStart.yesAt}, ${autopilotStart.yes}, ${autopilotStart.told}, ${autopilotStart.waits}, ${autopilotStart.held}, ${autopilotStart.refused})))) from ${autopilotStart}),

@@ -169,7 +169,7 @@ test("each empty case says why", async () => {
   await scan(quiet, "done");
   await open(quiet);
   await until(() =>
-    expect(text()).toContain("The last scan found nothing new."),
+    expect(text()).toContain("The last scan has no topic to show."),
   );
   await cleanup();
   await scan(quiet, "failed");

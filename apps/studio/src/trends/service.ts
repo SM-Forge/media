@@ -14,11 +14,24 @@ import {
   type Video,
 } from "@media/schema";
 import { direct, type Report } from "../jobs/report.js";
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { readStops } from "../autopilot/stop.js";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import { storeMarks, toMark } from "../autopilot/topics.js";
+import { topicVisible } from "./eligibility.js";
 import { recordTopicHistory } from "./history.js";
 import type { Db } from "../db/client.js";
 import {
@@ -51,6 +64,9 @@ import type { Tx } from "../pipeline/steps.js";
 import { notInSample } from "../samples/guard.js";
 import type { VideoService } from "../videos/service.js";
 import { readRules, rulesOf, searchedFor } from "./schedule.js";
+
+const ARCHIVED =
+  "the topic is older than the channel keeps topics; keep them longer to bring it back";
 
 type ScanRow = typeof trendScan.$inferSelect;
 type TopicRow = typeof trendTopic.$inferSelect;
@@ -482,7 +498,7 @@ export class TrendService {
     return toSummary(row);
   }
 
-  /** The latest scan of the channel and the topics of its latest finished one. */
+  /** The latest scan of the channel and the visible topics of its latest finished one. */
   async topics(channelId: string): Promise<ChannelTopics> {
     const [c] = await this.db
       .select({ id: channel.id })
@@ -507,7 +523,9 @@ export class TrendService {
       ? await this.db
           .select()
           .from(trendTopic)
-          .where(eq(trendTopic.scanId, lastDone.id))
+          .where(
+            and(eq(trendTopic.scanId, lastDone.id), topicVisible(this.now())),
+          )
           .orderBy(asc(trendTopic.rank))
       : [];
     return {
@@ -545,14 +563,21 @@ export class TrendService {
     });
   }
 
-  /** Takes a dismissal back: the topic waits for the owner again. */
+  /**
+   * Takes a dismissal back: the topic waits for the owner again. Only while the
+   * channel still keeps it.
+   */
   async restore(topicId: string): Promise<ChannelTopic> {
     return this.db.transaction(async (tx) => {
       const [updated] = await tx
         .update(trendTopic)
         .set({ status: "new" })
         .where(
-          and(eq(trendTopic.id, topicId), eq(trendTopic.status, "dismissed")),
+          and(
+            eq(trendTopic.id, topicId),
+            eq(trendTopic.status, "dismissed"),
+            topicVisible(this.now()),
+          ),
         )
         .returning();
       if (updated) {
@@ -571,6 +596,7 @@ export class TrendService {
       if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
       if (row.status === "used")
         throw new ConflictError("a video was already made from this topic");
+      if (row.status === "dismissed") throw new ConflictError(ARCHIVED);
       return toTopic(row);
     });
   }
@@ -586,10 +612,15 @@ export class TrendService {
     input: TopicVideo = {},
   ): Promise<Video> {
     const [row] = await this.db
-      .select()
+      .select({
+        ...getTableColumns(trendTopic),
+        visible: sql<boolean>`${topicVisible(this.now())}`,
+      })
       .from(trendTopic)
       .where(eq(trendTopic.id, topicId));
     if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
+    // Past eligibility the owner may still take it, but not from the archive.
+    if (!row.visible) throw new ConflictError(ARCHIVED);
     const taken = await this.db
       .update(trendTopic)
       .set({ status: "used" })

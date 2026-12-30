@@ -359,3 +359,21 @@ test("unknown readings, the weekly share, a sensitive topic and a missed film", 
   cap.budget.limits = null;
   expect(plan([facts], cap).slots[0]?.reason).toBe("limits_unknown");
 });
+
+test("an expired topic is taken only at the hour it was selected for (V15-05)", async () => {
+  const id = await add("held", "UTC", { gentle: 0 });
+  const { facts } = await factsOf(db(), id, world.now);
+  const hour = Date.parse("2027-03-09T09:00Z");
+  facts.hours = [hour];
+  const its = { title: "Kept for later", topicId: null };
+  facts.topics!.candidates = [
+    { ...facts.topics!.candidates[0]!, ...its, selectedOnly: true },
+  ];
+  const cap = await capacity(db(), budget(), world.now);
+  const taken = () => plan([facts], cap).slots[0]?.choice?.ranked ?? [];
+  expect(taken()).toEqual([]);
+  facts.promised = [{ hour: hour + DAY, ...its }];
+  expect(taken()).toEqual([]);
+  facts.promised = [{ hour, ...its }];
+  expect(taken()).toMatchObject([its]);
+});

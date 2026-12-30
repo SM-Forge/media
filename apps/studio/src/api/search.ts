@@ -13,6 +13,7 @@ import type { Db } from "../db/client.js";
 import { step, trendScan, trendTopic, video } from "../db/schema.js";
 import { RejectedError } from "../errors.js";
 import { need } from "./errors.js";
+import { topicVisible } from "../trends/eligibility.js";
 
 /** Every word is in the text, whatever the case and the accents. */
 function has(text: SQL, words: readonly string[]): SQL | undefined {
@@ -86,6 +87,7 @@ async function search(db: Db, words: string[]): Promise<SearchResults> {
       .where(
         and(
           inArray(trendTopic.scanId, db.select({ id: scans.id }).from(scans)),
+          topicVisible(new Date()),
           has(
             sql`concat_ws(' ', ${trendTopic.title}, ${trendTopic.why}, ${trendTopic.angle})`,
             words,
