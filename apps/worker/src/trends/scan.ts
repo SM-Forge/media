@@ -1,8 +1,11 @@
 import {
   markOf,
   TrendScanInput,
+  TOPIC_SCORE_VERSION,
   topicKeys,
   trendPicksFor,
+  weightedPoints,
+  weightedScore,
   type ClaimedJob,
   type CompleteRequest,
   type MarkedText,
@@ -103,37 +106,51 @@ export function trendScanHandler(runners: Runners, deps: TrendDeps) {
 
     const texts = input.check?.texts ?? [];
     const never = input.check?.never ?? [];
-    const { output } = await runAgent(runners, input.agentOrder, ctx, {
+    const { output, agent } = await runAgent(runners, input.agentOrder, ctx, {
       kind: "trend_scan",
       prompt: withLastFailure(trendPrompt(input, candidates), job),
       cwd: ctx.workdir,
       outputSchema: trendPicksFor(candidates.length),
       timeoutMs: TREND_SCAN_TIMEOUT_MS,
     });
-    const topics = output.picks
-      .map((pick): TrendTopic => {
-        const c = candidates[pick.candidate]!;
-        return {
-          source: c.source,
-          title: c.title,
-          url: c.url,
-          signal: c.signal,
-          publishedAt: c.publishedAt,
-          score: pick.score,
-          why: pick.why,
-          angle: pick.angle,
-          keys: keysOf(c),
-          // A Studio that did not ask would refuse the answer.
-          ...(input.check && {
-            mark: markOf(
-              pick.mark,
-              [c.title, c.summary, pick.why, pick.angle].join("\n"),
-              never,
-            ),
-          }),
-        };
-      })
-      .sort((a, b) => b.score - a.score);
+    // Best first, the order being the rank: by the unrounded total, then the
+    // criteria by weight, then the candidate, never by the answer's order.
+    const ranked = [...output.picks].sort(
+      (a, b) =>
+        weightedPoints(b.criteria) - weightedPoints(a.criteria) ||
+        b.criteria.relevance.score - a.criteria.relevance.score ||
+        b.criteria.momentum.score - a.criteria.momentum.score ||
+        b.criteria.shortVideo.score - a.criteria.shortVideo.score ||
+        a.candidate - b.candidate,
+    );
+    const topics = ranked.map((pick): TrendTopic => {
+      const c = candidates[pick.candidate]!;
+      return {
+        source: c.source,
+        title: c.title,
+        summary: c.summary,
+        url: c.url,
+        signal: c.signal,
+        publishedAt: c.publishedAt,
+        score: weightedScore(pick.criteria),
+        scoring: {
+          version: TOPIC_SCORE_VERSION,
+          criteria: pick.criteria,
+          agent,
+        },
+        why: pick.why,
+        angle: pick.angle,
+        keys: keysOf(c),
+        // A Studio that did not ask would refuse the answer.
+        ...(input.check && {
+          mark: markOf(
+            pick.mark,
+            [c.title, c.summary, pick.why, pick.angle].join("\n"),
+            never,
+          ),
+        }),
+      };
+    });
     // Two answers about one text: neither is to be trusted.
     const marks = texts.flatMap((text, index): MarkedText[] => {
       const [its, again] = output.texts.filter((t) => t.text === index);

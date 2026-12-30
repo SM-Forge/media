@@ -437,9 +437,22 @@ afterAll(async () => {
   await rm(workdir, { recursive: true, force: true });
 });
 
+/** Four criteria; equal ones give that number as the total. */
+const criteria = (
+  relevance: number,
+  momentum = relevance,
+  shortVideo = relevance,
+  verifiability = relevance,
+) => ({
+  relevance: { score: relevance, explanation: "fits the channel" },
+  momentum: { score: momentum, explanation: "talked about today" },
+  shortVideo: { score: shortVideo, explanation: "one idea" },
+  verifiability: { score: verifiability, explanation: "public docs" },
+});
+
 const pick = (candidate: number, score: number) => ({
   candidate,
-  score,
+  criteria: criteria(score),
   why: `pick ${candidate}`,
   angle: `angle ${candidate}`,
 });
@@ -629,6 +642,79 @@ describe("trend_scan job", () => {
     );
     const error = await failure(handler(job(input()), ctx()));
     expect(error.reason).toBe("invalid_output");
+  });
+
+  test("code totals, rounds and ranks; the evidence and the agent are kept", async () => {
+    const judged = (candidate: number, c: ReturnType<typeof criteria>) => ({
+      ...pick(candidate, 0),
+      criteria: c,
+    });
+    const exec = claudeReplay({
+      picks: [
+        // 70.4 → 70; 70.0 → 70 twice, told apart by relevance.
+        judged(2, criteria(70, 70, 70, 70)),
+        judged(1, criteria(100, 100, 0, 0)),
+        judged(0, criteria(71, 70, 70, 70)),
+      ],
+    });
+    const handler = trendScanHandler(
+      { "claude-cli": new ClaudeCliRunner(exec) },
+      { fetch: replay(routes), now: () => NOW },
+    );
+    const scan = TrendScanOutput.parse(
+      (await handler(job(input()), ctx())).output,
+    );
+    expect(scan.topics.map((t) => [t.why, t.score])).toEqual([
+      ["pick 0", 70],
+      ["pick 1", 70],
+      ["pick 2", 70],
+    ]);
+    expect(scan.topics[0]!.scoring).toEqual({
+      version: 1,
+      criteria: criteria(71, 70, 70, 70),
+      agent: "claude-cli",
+    });
+    const list = exec.calls[0]!.stdin!.split("Candidates (JSON):\n")[1]!;
+    const given = JSON.parse(list.split("\n")[0]!) as {
+      title: string;
+      summary?: string;
+    }[];
+    expect(scan.topics.map((t) => [t.title, t.summary])).toEqual(
+      scan.topics.map((_, i) => [given[i]!.title, given[i]!.summary ?? ""]),
+    );
+    expect(exec.calls).toHaveLength(1);
+  });
+
+  test.each([
+    ["a total of its own", { ...pick(0, 80), score: 80 }],
+    ["no criteria", { ...pick(0, 80), criteria: undefined }],
+    [
+      "a criterion missing",
+      {
+        ...pick(0, 80),
+        criteria: { ...criteria(80), verifiability: undefined },
+      },
+    ],
+    ["a score over 100", { ...pick(0, 80), criteria: criteria(101) }],
+    ["a fraction", { ...pick(0, 80), criteria: criteria(80.5) }],
+    [
+      "no explanation",
+      {
+        ...pick(0, 80),
+        criteria: {
+          ...criteria(80),
+          momentum: { score: 80, explanation: "" },
+        },
+      },
+    ],
+  ])("an answer with %s is refused", async (_name, bad) => {
+    const handler = trendScanHandler(
+      { "claude-cli": new ClaudeCliRunner(claudeReplay({ picks: [bad] })) },
+      { fetch: replay(routes), now: () => NOW },
+    );
+    expect((await failure(handler(job(input()), ctx()))).reason).toBe(
+      "invalid_output",
+    );
   });
 
   test("the same candidate twice is refused", async () => {

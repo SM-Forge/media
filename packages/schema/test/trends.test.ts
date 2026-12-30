@@ -4,7 +4,9 @@ import {
   TrendScanOutput,
   titleKey,
   topicKeys,
+  TrendTopic as Topic,
   urlKey,
+  weightedScore,
   type TrendTopic,
 } from "../src/index.js";
 
@@ -95,6 +97,39 @@ describe("trend scan contract", () => {
       topics: Array.from({ length: 11 }, () => topic(50)),
     };
     expect(TrendScanOutput.safeParse(tooMany).success).toBe(false);
+  });
+
+  test("the total is weighted 40/30/20/10 and rounded, halves up", () => {
+    const criteria = (a: number, b: number, c: number, d: number) => ({
+      relevance: { score: a, explanation: "a" },
+      momentum: { score: b, explanation: "b" },
+      shortVideo: { score: c, explanation: "c" },
+      verifiability: { score: d, explanation: "d" },
+    });
+    expect(weightedScore(criteria(100, 0, 0, 0))).toBe(40);
+    expect(weightedScore(criteria(0, 100, 0, 0))).toBe(30);
+    expect(weightedScore(criteria(0, 0, 100, 0))).toBe(20);
+    expect(weightedScore(criteria(0, 0, 0, 100))).toBe(10);
+    expect(weightedScore(criteria(0, 0, 0, 5))).toBe(1);
+    expect(weightedScore(criteria(1, 0, 0, 0))).toBe(0);
+    expect(weightedScore(criteria(100, 100, 100, 100))).toBe(100);
+
+    const scored = (score: number) => ({
+      ...topic(score),
+      summary: "",
+      scoring: { version: 1 as const, criteria: criteria(80, 80, 80, 80) },
+    });
+    const scan = (score: number) => ({
+      topics: [scored(score)],
+      candidates: 1,
+      sources: [],
+    });
+    expect(TrendScanOutput.safeParse(scan(80)).success).toBe(true);
+    expect(TrendScanOutput.safeParse(scan(81)).success).toBe(false);
+  });
+
+  test("a topic from before the criteria still validates", () => {
+    expect(Topic.parse(topic(90))).toEqual(topic(90));
   });
 
   test("a scan needs at least one source and a calendar date", () => {

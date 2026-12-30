@@ -55,7 +55,62 @@ export const TrendCandidate = z.strictObject({
 });
 export type TrendCandidate = z.infer<typeof TrendCandidate>;
 
+/** The version of the scoring: its criteria and weights. */
+export const TOPIC_SCORE_VERSION = 1;
+
+/** Percent of the total each criterion counts for; together 100. */
+export const TOPIC_SCORE_WEIGHTS = {
+  relevance: 40,
+  momentum: 30,
+  shortVideo: 20,
+  verifiability: 10,
+} as const;
+
+const Criterion = z.strictObject({
+  score: z.number().int().min(0).max(100),
+  explanation: z.string().min(1).max(300),
+});
+
+/** What the scoring agent judges; the total is never its to give. */
+export const TopicCriteria = z.strictObject({
+  /** Fit with the channel. */
+  relevance: Criterion,
+  /** Attention it gets now. */
+  momentum: Criterion,
+  /** How well it can be told in a short video. */
+  shortVideo: Criterion,
+  /** Whether its facts can be checked on public pages. */
+  verifiability: Criterion,
+});
+export type TopicCriteria = z.infer<typeof TopicCriteria>;
+
+/** The weighted total in hundredths of a point (0–10000), without rounding. */
+export function weightedPoints(criteria: TopicCriteria): number {
+  return (Object.keys(TOPIC_SCORE_WEIGHTS) as (keyof TopicCriteria)[]).reduce(
+    (sum, name) => sum + TOPIC_SCORE_WEIGHTS[name] * criteria[name].score,
+    0,
+  );
+}
+
+/** The topic's score: the weighted total, rounded to a whole number (halves up). */
+export function weightedScore(criteria: TopicCriteria): number {
+  return Math.round(weightedPoints(criteria) / 100);
+}
+
+/** How a score came about. */
+export const TopicScoring = z.strictObject({
+  version: z.literal(TOPIC_SCORE_VERSION),
+  criteria: TopicCriteria,
+  /** The agent that judged the criteria, where known. */
+  agent: AgentId.optional(),
+});
+export type TopicScoring = z.infer<typeof TopicScoring>;
+
 export const TrendTopic = TrendCandidate.omit({ summary: true }).extend({
+  /** The source's own summary, unchanged; absent on older records. */
+  summary: TrendCandidate.shape.summary.optional(),
+  /** Absent on records scored before the criteria. */
+  scoring: TopicScoring.optional(),
   score: z.number().int().min(0).max(100),
   /** Why it suits the channel (for the owner). */
   why: z.string().min(1).max(300),
@@ -87,6 +142,13 @@ export const TrendScanOutput = z.strictObject({
     .refine(
       (ts) => ts.every((t, i) => i === 0 || ts[i - 1]!.score >= t.score),
       "topics must be sorted by score, best first",
+    )
+    .refine(
+      (ts) =>
+        ts.every(
+          (t) => !t.scoring || t.score === weightedScore(t.scoring.criteria),
+        ),
+      "a topic's score must be the weighted total of its criteria",
     ),
   candidates: z.number().int().min(0),
   sources: z.array(TrendSourceReport),
@@ -157,7 +219,7 @@ export function trendPicksFor(count: number) {
             .int()
             .min(0)
             .max(Math.max(count - 1, 0)),
-          score: z.number().int().min(0).max(100),
+          criteria: TopicCriteria,
           why: z.string().min(1).max(300),
           angle: z.string().min(1).max(300),
           mark: MarkAnswer,
