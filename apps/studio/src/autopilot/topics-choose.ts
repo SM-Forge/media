@@ -32,6 +32,8 @@ export interface Candidate {
   selectedOnly?: boolean;
   /** Not from the day of the latest search that was done. */
   older?: boolean;
+  /** The owner took it out of the plan, and did not choose it since. */
+  removed?: boolean;
   /** What it is known by: see `topicKeys` and `textKey`. */
   keys: readonly string[];
   mark: StoredMark | null;
@@ -183,6 +185,7 @@ export function chooseTopics(facts: TopicFacts): TopicChoice {
     const word = neverWord(c, never);
     if (word !== undefined) return { leftOut: "word", word };
     const wanted = isWanted(c);
+    if (c.removed && !wanted) return { leftOut: "removed" };
     if (c.older && facts.older === "never" && !wanted)
       return { leftOut: "older" };
     if (c.points !== null && c.points < floor && !wanted)

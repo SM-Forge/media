@@ -60,6 +60,8 @@ export interface ChannelFacts {
   promised: { hour: number; title: string; topicId: string | null }[];
   /** Those of the last two weeks, and those for hours ahead. */
   starts: { at: number; hour: number | null; kept: boolean }[];
+  /** The owner wants the video of this hour made now, whenever it was planned (`startable`). */
+  makeNow?: number;
   /** When it last began a video, ever. */
   last: number;
   order: AgentId[];
@@ -115,7 +117,7 @@ function timing(c: ChannelFacts, hour: number, now: number) {
   const midnight = Math.floor(wallClock(zone, hour) / DAY) * DAY;
   const notice =
     s.before === "stop" ? tellingOf(hour, posting, s.quiet).at : hour;
-  const schedule = s.make;
+  const schedule = c.makeNow === hour ? "now" : s.make;
   if (schedule === "now")
     return {
       makeAt: now,
@@ -219,6 +221,16 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
           : undefined;
       return t ? [used({ ...t, needsYes: null }, h)] : [];
     });
+  const keptPlaces = (at: number) =>
+    c.chosen.has(at)
+      ? 0
+      : [...c.chosen.keys()].filter(
+          (h) =>
+            h > at &&
+            !c.taken.has(h) &&
+            c.hours.includes(h) &&
+            week(zone, h) === week(zone, at),
+        ).length;
   const { searches } = c;
   const older = !searches.olderFallback
     ? ("never" as const)
@@ -252,7 +264,9 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     // A later hour is never due before an earlier one.
     if (!due && !c.whole) break;
     const late = hour - now < WORK;
-    const full = (perWeek.get(week(zone, hour)) ?? 0) >= s.maxPerWeek;
+    // What the owner chose for later hours has its place in the week already.
+    const full =
+      (perWeek.get(week(zone, hour)) ?? 0) + keptPlaces(hour) >= s.maxPerWeek;
     let choice: TopicChoice | null = null;
     if (!full && !late && (!held || c.whole)) {
       if (!c.topics) {
@@ -398,6 +412,19 @@ export type Slot = ReturnType<typeof forChannel>["slots"][number];
 /** Whether an hour is near enough, and nothing else in its way, that a topic decides. */
 export const wantsTopics = (c: ChannelFacts, cap: Capacity): boolean =>
   forChannel({ ...c, topics: null }, cap, cap).wants;
+
+/**
+ * One hour as if its making were set to now. Every other rule of the plan
+ * holds as before: what is in the way is its `reason`.
+ */
+export const startable = (
+  c: ChannelFacts,
+  cap: Capacity,
+  hour: number,
+): Slot | undefined =>
+  forChannel({ ...c, makeNow: hour }, cap, cap).slots.find(
+    (s) => s.hour === hour,
+  );
 
 /**
  * Least recently served first, and every channel a turn before a second start.

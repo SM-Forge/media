@@ -1490,6 +1490,12 @@ minutes before the last moment that leaves time to make it and to tell the owner
 wait. Then topics of the newest search that was done come first. `olderFallback` off takes no others.
 The owner's own ideas and choices wait for nothing. The topic library reads the same rows (`trends/selection.ts`): a provisional topic is in its Selected tab, but only the owner's choice or a question keeps a topic eligible past its days. POST
 `/autopilot/pick` takes `state` too, and `/autopilot/release` (`hour`, `decision`) takes a choice back.
+The owner's page (V15-11) also posts `/autopilot/move` (`hour`, `decision`, `title`, `topicId`, `to`: `hour`,
+`decision`), `/autopilot/remove` and `/autopilot/start` (`hour`, `decision`, `title`, `topicId`). A move is one
+transaction: chosen there and free here, with its lock and its promise, or nothing. What was removed
+(`topic_released`, `why` `removed`) is not taken by the Autopilot again until the owner chooses it. A start
+goes through `startByItself`, so Stops, both maximums and the AI limits hold it back. In a full week the
+owner's choices keep their places, and what the Autopilot only planned gives way.
 The week preview has `selection`, `searchAt` and `warnings` for each hour.
 
 The thumbnail (V12-100, PRD FR-PL-1, FR-PL-8, ADR-M19): `ThumbnailImage` of

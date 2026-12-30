@@ -9,6 +9,8 @@ import {
   HourLeft,
   NoteSeen,
   TopicGiven,
+  TopicMoved,
+  TopicOfHour,
   TopicRefused,
   TopicReleased,
   OneYesAnswer,
@@ -123,6 +125,33 @@ export function registerAutopilotRoutes(
       need(planner, "the planner").release(
         request.params.id,
         ofHour(TopicReleased, request.body, "invalid hour"),
+      ),
+  );
+  app.post<OfChannel>(
+    "/api/channels/:id/autopilot/move",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").move(
+        request.params.id,
+        ofHour(TopicMoved, request.body, "invalid move"),
+      ),
+  );
+  app.post<OfChannel>(
+    "/api/channels/:id/autopilot/remove",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").remove(
+        request.params.id,
+        ofHour(TopicOfHour, request.body, "invalid topic"),
+      ),
+  );
+  app.post<OfChannel>(
+    "/api/channels/:id/autopilot/start",
+    { preHandler: uuidParam },
+    (request) =>
+      need(planner, "the planner").startNow(
+        request.params.id,
+        ofHour(TopicOfHour, request.body, "invalid topic"),
       ),
   );
   // The daily view (FR-AP-8): it only reads what is stored about the AIs.

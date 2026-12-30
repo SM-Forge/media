@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useApi } from "./api.js";
+import { refreshPlan } from "./autopilot-topics.js";
 import { MakeVideo, startedText } from "./make-tonight.js";
 import { useUi } from "./ui.js";
 
@@ -11,7 +12,8 @@ export function useTopicActions() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useUi();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["topics"] });
+  // Also the Autopilot's plan: the topic can have had an hour in it.
+  const refresh = () => refreshPlan(queryClient);
   const restore = useMutation({
     mutationFn: (topicId: string) => api.restoreTopic(topicId),
     onSuccess: refresh,
@@ -34,7 +36,7 @@ export function useTopicActions() {
     const created = await api.videoFromTopic(topicId, startAt);
     const open = () =>
       navigate({ to: "/videos/$videoId", params: { videoId: created.id } });
-    void queryClient.invalidateQueries({ queryKey: ["videos"] });
+    void refresh();
     if (!startAt) return open();
     // The owner may choose more of them for the night.
     toast({
@@ -42,7 +44,6 @@ export function useTopicActions() {
       detail: created.title,
       action: { label: "Open it", run: () => void open() },
     });
-    void refresh();
   };
   return {
     busy: dismiss.isPending || restore.isPending,

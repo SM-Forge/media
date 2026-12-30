@@ -28,6 +28,26 @@ export type TopicPick = z.infer<typeof TopicPick>;
 export const TopicReleased = HourSeen;
 export type TopicReleased = z.infer<typeof TopicReleased>;
 
+/** The topic the owner saw for an hour, selected or only planned. */
+export const TopicOfHour = HourSeen.extend({
+  title: FreeText.min(1).max(300),
+  topicId: Id.nullable(),
+});
+export type TopicOfHour = z.infer<typeof TopicOfHour>;
+/**
+ * `POST /api/channels/:id/autopilot/move`: the topic goes to another free hour,
+ * chosen by the owner there, or nothing changes at all. What that hour had
+ * gives way.
+ */
+export const TopicMoved = TopicOfHour.extend({ to: HourSeen }).refine(
+  (m) => Date.parse(m.hour) !== Date.parse(m.to.hour),
+  { message: "it is this hour already", path: ["to"] },
+);
+export type TopicMoved = z.infer<typeof TopicMoved>;
+/** The answer to `POST /api/channels/:id/autopilot/start`. */
+export const TopicStarted = z.strictObject({ videoId: Id });
+export type TopicStarted = z.infer<typeof TopicStarted>;
+
 const When = z.iso.datetime();
 /**
  * Why nobody can say yet that it is harmless, in a sentence: until it was

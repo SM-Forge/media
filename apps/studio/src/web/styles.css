@@ -6470,7 +6470,12 @@ input[type="range"] {
   }
   .topic .actions {
     grid-column: 1 / -1;
+    flex-wrap: wrap;
     justify-content: flex-end;
+  }
+  .plan-buttons .btn {
+    flex: 1 1 calc(50% - 8px);
+    min-height: 44px;
   }
 }
 
@@ -6625,6 +6630,34 @@ input[type="range"] {
 }
 .facts dd {
   margin: 0;
+}
+.plan-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+}
+.plan-locked,
+.plan-confirmed {
+  color: var(--accent-text);
+}
+.plan-lost {
+  overflow-wrap: anywhere;
+}
+.plan-sheet .facts {
+  margin: 14px 0;
+}
+.plan-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-step {
+  margin-top: 16px;
+}
+.plan-step h3 {
+  margin: 0 0 6px;
+  outline: none;
 }
 .estimate-note {
   display: block;

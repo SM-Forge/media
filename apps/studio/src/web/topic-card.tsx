@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Icon } from "./icons.js";
 import { SOURCE_LABELS } from "./labels.js";
 import { moment } from "./live.js";
+import { MakingEstimate } from "./topic-estimate.js";
+import { PlanButton } from "./topic-plan.js";
 import { TAB_LABELS } from "./topic-view.js";
 
 const RING = 2 * Math.PI * 20;
@@ -73,6 +75,7 @@ function status(topic: TopicLibraryItem): string {
 
 export function TopicCard({
   topic,
+  onPlan,
   onVideo,
   onDismiss,
   onRestore,
@@ -81,6 +84,7 @@ export function TopicCard({
   showChannel,
 }: {
   topic: TopicLibraryItem;
+  onPlan: () => void;
   onVideo: () => void;
   onDismiss: () => void;
   onRestore: () => void;
@@ -110,6 +114,18 @@ export function TopicCard({
           </time>
         </p>
         <p className="muted topic-status">{status(topic)}</p>
+        {topic.selection && (
+          <p className="muted topic-making">
+            Making:{" "}
+            <MakingEstimate
+              topic={{
+                id: topic.id,
+                channelId: topic.channelId,
+                hour: topic.selection.hour,
+              }}
+            />
+          </p>
+        )}
         {(!compact || open) && (
           <dl className="why">
             <dt>Why</dt>
@@ -142,6 +158,7 @@ export function TopicCard({
         >
           <Icon name="link" size={13} />
         </a>
+        <PlanButton topic={topic} onOpen={onPlan} />
         {topic.tab === "dismissed" ? (
           <button
             type="button"

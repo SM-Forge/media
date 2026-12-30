@@ -18,6 +18,7 @@ import { and, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   autopilotChannel,
+  autopilotDecision,
   autopilotMark,
   post,
   trendScan,
@@ -146,6 +147,43 @@ const ownIdeas = (ideas: readonly string[], marks: Marks): Candidate[] =>
     mark: markIn(marks, title),
   }));
 
+/** What the owner took out of the plan (`Planner.remove`) and did not choose since. */
+async function removedTopics(
+  db: Db | Tx,
+  channelId: string,
+): Promise<(t: Pick<Candidate, "topicId" | "title">) => boolean> {
+  const d = autopilotDecision;
+  const rows = await db
+    .select({
+      kind: d.kind,
+      topicId: d.topicId,
+      title: sql<string>`${d.details} ->> 'title'`,
+    })
+    .from(d)
+    .where(
+      and(
+        eq(d.channelId, channelId),
+        or(
+          eq(d.kind, "topic_chosen"),
+          and(
+            eq(d.kind, "topic_released"),
+            sql`${d.details} ->> 'why' = 'removed'`,
+          ),
+        ),
+        // Without one taken out there is nothing to read.
+        sql`${d.id} >= (select min(r.id) from autopilot_decision r where r.channel_id = ${channelId} and r.kind = 'topic_released' and r.details ->> 'why' = 'removed')`,
+      ),
+    )
+    .orderBy(d.id);
+  const key = (t: Pick<Candidate, "topicId" | "title">) =>
+    t.topicId ?? `own:${t.title.toLowerCase()}`;
+  const out = new Set<string>();
+  for (const row of rows)
+    if (row.kind === "topic_chosen") out.delete(key(row));
+    else out.add(key(row));
+  return (t) => out.has(key(t));
+}
+
 type Video = UsedTopic & { text: string };
 
 /** Every video of the channel, however it was made: the same one is never made twice. */
@@ -249,13 +287,14 @@ export async function topicFacts(
 ): Promise<TopicFacts> {
   const settings = draft ?? (await settingsOf(db, channelId));
   const marks = await marksOf(db, channelId);
+  const removed = await removedTopics(db, channelId);
   return {
     at: hour.getTime(),
     settings,
     candidates: [
       ...ownIdeas(settings.ideas, marks),
       ...(await foundTopics(db, channelId, now, marks)),
-    ],
+    ].map((c) => (removed(c) ? { ...c, removed: true } : c)),
     used: [
       ...(await videosOf(db, channelId, marks)),
       ...(await plannedTopics(db, planned, marks)),

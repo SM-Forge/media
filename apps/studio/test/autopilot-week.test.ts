@@ -311,7 +311,10 @@ test("you see it before it goes out: said about a topic, kept for that topic", a
  * type asks for a line here as soon as there is a new one.
  */
 type Answers = {
-  [K in keyof Planner as K extends "run" ? never : K]: Planner[K];
+  // Two hours, and a start: `autopilot-controls.test.ts`.
+  [
+    K in keyof Planner as K extends "run" | "move" | "startNow" ? never : K
+  ]: Planner[K];
 };
 const ANSWERS: {
   [K in keyof Answers]: Record<
@@ -329,6 +332,7 @@ const ANSWERS: {
     "the same as the first": { title: "amber" },
   },
   release: { "take the choice back": {} },
+  remove: { "take it out of the plan": own("amber") },
   leave: { "leave it empty": { empty: true }, "open it": { empty: false } },
   refuse: {
     "no to the first": own("amber"),
@@ -379,7 +383,7 @@ test("every answer about an hour against every newer one: from an old page refus
         if (left !== (name === "open it"))
           await waiting.leave(id, { ...seen, empty: !left });
         // There is something to take back only once the owner chose.
-        if (name === "take the choice back")
+        if (["take the choice back", "take it out of the plan"].includes(name))
           await waiting.pick(id, { ...seenOf(await now()), ...own("amber") });
         return seenOf(await now());
       };
