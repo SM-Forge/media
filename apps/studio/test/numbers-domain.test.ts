@@ -1,6 +1,6 @@
 import type { PostNumbers } from "@media/schema";
 import { describe, expect, test } from "vitest";
-import { nextReading, withOlder } from "../src/domain/numbers.js";
+import { nextOfAll, nextReading, withOlder } from "../src/domain/numbers.js";
 
 // PRD FR-ST-1, ADR-M22: when a post is read, and what becomes of old numbers.
 
@@ -24,6 +24,14 @@ describe("when a post is read again", () => {
     expect(nextReading(5, 5 * DAY + HOUR)).toBe(6 * DAY + 5);
     expect(nextReading(5, 9 * DAY + 20 * HOUR)).toBe(10 * DAY + 5);
   });
+});
+
+test("an account that is read as a whole: the same hour each day, never twice within half a day", () => {
+  expect(nextOfAll(5, 5)).toBe(DAY + 5);
+  expect(nextOfAll(5, 9 * HOUR)).toBe(DAY + 5);
+  // After a sleep.
+  expect(nextOfAll(0, 3 * DAY + HOUR)).toBe(4 * DAY);
+  expect(nextOfAll(0, 3 * DAY + 13 * HOUR)).toBe(5 * DAY);
 });
 
 describe("a number that is not given any more", () => {

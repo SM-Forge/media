@@ -182,6 +182,14 @@ const PROBLEMS: Record<NumbersProblem, (name: string) => string> = {
   limit: (name) =>
     `${name} wants fewer questions for now. The Studio asks again later.`,
 };
+/** TikTok is read through Buffer, which lists the posts of the account (ADR-M33). */
+const TIKTOK: Partial<typeof PROBLEMS> = {
+  not_found: () =>
+    "Buffer lists no post at the link you gave. Paste the full link, with /video/ and a number in it: a short one (vm.tiktok.com) cannot be matched. A new post can take a day.",
+  gone: () => "Buffer does not list this TikTok post any more.",
+  account_refused: () =>
+    "Buffer does not let the Studio read these numbers. Check that Buffer still has the account, and that the key allows insightsRead; if not, replace the key. The Studio asks again within a day.",
+};
 /** What can be done about it, and where. */
 const FIXES: Partial<Record<NumbersProblem, [text: string, where: string]>> = {
   no_link: ["Add its link", "calendar"],
@@ -209,7 +217,9 @@ export function ProblemNote({
   const [text, where] = FIXES[problem] ?? [];
   return (
     <StatNote
-      title={PROBLEMS[problem](name)}
+      title={((platform === "tiktok" && TIKTOK[problem]) || PROBLEMS[problem])(
+        name,
+      )}
       icon={where ? "alert" : "info"}
       action={
         where === "calendar" ? (

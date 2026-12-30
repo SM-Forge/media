@@ -1,6 +1,6 @@
 # ADR-M33 — TikTok through Buffer
 
-- **Status:** Accepted by the owner on 2026-12-30 (#465). V16-1 enables the simulator only.
+- **Status:** Accepted by the owner on 2026-12-30 (#465). V16-1 enabled the simulator, V16-2 the connection, V16-4 the numbers.
 - **Requirements:** FR-PO-1, FR-PO-3, FR-PO-5, FR-PO-6, FR-PO-8, FR-ST-1, TC-6
 
 ## Decision
@@ -44,6 +44,27 @@ account row. Reuse takes only a row ID. Replacement locks TikTok rows in ID
 order and reseals each reachable account sharing the old key with its own row
 binding. A revoked key needs replacement. A disconnected, locked or missing
 account needs attention in Buffer. There is no migration.
+
+## Numbers (V16-4, FR-ST-1)
+
+The free plan gives 1,000 requests in 30 days for a channel, and posting needs them too. So
+one request lists all sent posts of an account, once a day, also for several channels.
+
+- **The time is `metricsUpdatedAt`.** Unchanged, nothing is stored, not even a day.
+- **0 is not a count where TikTok gave nothing.** Without views nothing is given yet. No time
+  watched next to views is null. Reach is never used.
+- **The first reading after 30 days is the last.** It sets `final`, also when the count is the
+  same, or when Buffer has stopped listing the post: the free plan shows 30 days.
+  A post without any numbers by then says that they are not told.
+- **A post by hand is found by the video ID in its link.** A short link has none, and following
+  it would be a request to TikTok: the owner is asked for the full link. A new or corrected
+  link waits for the reading of the day.
+- **The list is read newest first,** until all posts are found, to 30 days before the oldest of
+  them, and at most 5 pages. What was not reached is "unknown", never "gone".
+- **Under 200 requests left, the numbers wait** until the window resets. No answer is tried
+  again after 4 hours, because an odd answer can count as a request too.
+- **A key without the permission for numbers** asks the owner for another key. The account
+  stays connected and still posts.
 
 ## Changing provider
 
