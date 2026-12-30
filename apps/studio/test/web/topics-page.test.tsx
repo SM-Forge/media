@@ -301,7 +301,7 @@ describe("Topics page", () => {
       });
     await render(api, `/topics?channel=${empty}`);
     await until(() =>
-      expect(text()).toContain("Nothing new worth a video in the last scan."),
+      expect(text()).toContain("No topic of the last scan to show."),
     );
   });
 

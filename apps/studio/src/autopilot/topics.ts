@@ -14,7 +14,7 @@ import {
   type StoredMark,
   type TopicInput,
 } from "@media/schema";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   autopilotChannel,
@@ -24,6 +24,7 @@ import {
   video,
 } from "../db/schema.js";
 import { videoKeys } from "../domain/index.js";
+import { topicFresh, topicSelected } from "../trends/eligibility.js";
 import type { Tx } from "../pipeline/steps.js";
 import { remember } from "./remember.js";
 import { stateOf } from "./settings.js";
@@ -33,8 +34,6 @@ import type { Candidate, TopicFacts, UsedTopic } from "./topics-choose.js";
 // asked to mark. Every read here is of one channel. Nothing starts a video.
 
 const DAY = 86_400_000;
-/** A found topic can be taken for so long: its points speak of the day it was found. */
-export const TOPIC_KEEPS_DAYS = 7;
 
 /** Two texts with the same words. Unlike `titleKey`, short ones count too. */
 const textKey = remember(
@@ -95,7 +94,10 @@ async function marksOf(db: Db | Tx, channelId: string): Promise<Marks> {
   );
 }
 
-/** Found in the last days, and neither used nor dismissed. */
+/**
+ * Neither used nor dismissed, and found within the channel's days of
+ * eligibility; an older one only if it is selected, and then for its hour.
+ */
 async function foundTopics(
   db: Db | Tx,
   channelId: string,
@@ -103,16 +105,16 @@ async function foundTopics(
   marks: Marks,
 ): Promise<Candidate[]> {
   const rows = await db
-    .select()
+    .select({
+      ...getTableColumns(trendTopic),
+      fresh: sql<boolean>`${topicFresh(now)}`,
+    })
     .from(trendTopic)
     .where(
       and(
         eq(trendTopic.channelId, channelId),
         eq(trendTopic.status, "new"),
-        gte(
-          trendTopic.createdAt,
-          new Date(now.getTime() - TOPIC_KEEPS_DAYS * DAY),
-        ),
+        or(topicFresh(now), topicSelected(now)),
       ),
     );
   return rows.map((t) => ({
@@ -124,6 +126,7 @@ async function foundTopics(
     order: t.createdAt.getTime(),
     keys: [...t.keys, textKey(t.title)],
     mark: bothMarks(readMark(t.mark), markIn(marks, t.title)),
+    ...(!t.fresh && { selectedOnly: true }),
   }));
 }
 

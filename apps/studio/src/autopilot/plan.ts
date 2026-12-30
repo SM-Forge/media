@@ -204,6 +204,20 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
         k.title === t.title &&
         k.topicId === t.topicId,
     );
+  /** Selected for this hour: what an expired topic needs to be taken. */
+  const selectedFor = (
+    t: { title: string; topicId: string | null },
+    hour: number,
+  ) => {
+    const chosen = c.chosen.get(hour);
+    return (
+      (chosen?.title === t.title && chosen.topicId === t.topicId) ||
+      c.promised.some(
+        (p) =>
+          p.hour === hour && p.title === t.title && p.topicId === t.topicId,
+      )
+    );
+  };
   const slots = [];
   for (const hour of c.hours) {
     if (hour <= now || c.taken.has(hour)) continue;
@@ -226,11 +240,14 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       }
       const wanted = c.chosen.get(hour);
       choice =
-        (!wanted && barren) ||
+        (!wanted && !c.promised.some((p) => p.hour === hour) && barren) ||
         chooseTopics({
           ...c.topics,
           // What the owner chose for another hour is kept for it.
-          candidates: c.topics.candidates.filter((t) => !keptFrom(t, hour)),
+          candidates: c.topics.candidates.filter(
+            (t) =>
+              !keptFrom(t, hour) && (!t.selectedOnly || selectedFor(t, hour)),
+          ),
           ...{ settings: s, at: hour, used: previous, wanted },
         });
       if (
