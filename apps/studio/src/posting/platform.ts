@@ -82,6 +82,29 @@ export type PostLook =
   /** It cannot be told: ask the owner, never send again. */
   | { state: "unknown" };
 
+/** A post the Studio follows: by the platform's id of it, or by its link. */
+export interface Followed {
+  ref: string | null;
+  link: string | null;
+}
+/** What the list of all posts says of one of them. */
+export type Listed =
+  | {
+      ref: string;
+      /** With the time the numbers are from; null: none are given yet. */
+      reading: { at: Date; numbers: PostNumbers } | null;
+    }
+  /** The account has no such post. */
+  | "missing"
+  /** Not among those that were read, and there are more. */
+  | "unknown";
+export interface ListedPosts {
+  /** In the order they were asked for. */
+  posts: Listed[];
+  /** Until when no numbers are to be asked for: posting needs the calls that are left. */
+  waitUntil: Date | null;
+}
+
 /**
  * One platform. Sending has two halves, so that no answer that gets lost can
  * lead to a second post: `start` shows nothing to anybody, and by the time of
@@ -147,6 +170,16 @@ export interface PlatformPart {
   /** The post of this account at a link the owner pasted; null: none. */
   find(who: Who, link: string): Promise<string | null>;
   numbers(who: Who, ref: string): Promise<PostNumbers>;
+  /**
+   * Only where one question tells the numbers of all posts, and questions are
+   * few: then each account is read once a day for 30 days (ADR-M33), and not
+   * post by post. It gives no followers. `since`: the oldest of these posts.
+   */
+  numbersOfAll?(
+    who: Who,
+    posts: readonly Followed[],
+    since: Date,
+  ): Promise<ListedPosts>;
 }
 
 /** Why an account did not come back from a sign-in that covers it. */

@@ -34,6 +34,10 @@ other numbers, some of them late, and limits the calls that posting needs too.
   new one. The page names the age. Several platforms are put together as the middle of their
   "times the usual", never as views.
 
+- **TikTok is the exception** (V16-4, [ADR-M33](0033-tiktok-through-buffer.md)): read by
+  account, once a day for 30 days, with the time Buffer gives. The lease is the same, on all
+  posts of the account at once.
+
 ## Alternatives
 
 - **Every answer as a row:** four times the rows for hours no page shows.

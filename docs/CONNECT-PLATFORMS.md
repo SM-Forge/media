@@ -11,7 +11,7 @@ companies move buttons often.
 
 ## TikTok through Buffer
 
-Keep the switch off until posting (#468) and statistics (#469) are in.
+Keep the switch off until posting (#468) is in.
 
 1. Connect your TikTok account in Buffer. Open [Settings → API](https://publish.buffer.com/settings/api).
    Create a personal API key just for the Studio. An App Client cannot read post numbers.
@@ -26,7 +26,9 @@ Keep the switch off until posting (#468) and statistics (#469) are in.
    It also requests three days of totals to check permission even without posts. Nothing is uploaded or posted.
 3. Pick one account. If TikTok is missing from this channel's list, tick
    **Add TikTok to the list** if you want videos to go there. Press **Use this one**,
-   then **Close**. Existing hand posts stay yours. This release connects accounts only.
+   then **Close**. Existing hand posts stay yours. This release reads the numbers and does
+   not post yet. For a post by hand, paste its full link in the calendar, with `/video/` in it:
+   a short link (`vm.tiktok.com`) cannot be matched. The first numbers can take a day.
 4. On another channel press **Connect** under **TikTok**, then **Use the key of**
    the first channel. You can pick the same account again.
 5. To change the key press **Replace the key**, check the new key and choose the

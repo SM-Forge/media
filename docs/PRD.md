@@ -727,8 +727,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 - **FR-ST-1** MUST: collect the numbers of the posts and the followers of the
   accounts. What a platform does not give is "not given", never zero. A post is read
   every 3 hours for two days, daily for four weeks, then weekly and monthly, for a year.
-  TikTok through Buffer is read daily for 30 days, then the last count stays.
-  Saves, followers and the retention curve are not given there. A
+  TikTok through Buffer is read once a day, all posts of an account together, until a post
+  is 30 days old; then the last count stays and is final. Saves, followers and the retention
+  curve are not given there, and a post by hand needs its full link, not a short one. A
   post by hand counts once its link is known and the account is connected. When a platform
   is away or stops giving a number, the old one stays, with its time. Reading never gets in
   the way of posting. The numbers outlive the film, and go with the video or the channel.

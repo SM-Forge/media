@@ -1,4 +1,4 @@
-import { isDue, type CalendarPost } from "@media/schema";
+import { isDue, type CalendarPost, type Platform } from "@media/schema";
 
 // Days and posts of the calendar (PRD FR-CA-1), in the browser's time zone.
 // A day is `2026-12-24`, a time `18:30`, as the date and time fields write them.
@@ -134,3 +134,9 @@ export function freeDay(monday: Date, all: readonly Outing[], now: Date): Date {
     new Date(`${dayOf(addDays(now, 1))}T00:00`)
   );
 }
+
+/** TikTok's short links do not name the video, so they cannot be matched (ADR-M33). */
+export const pasteLink = (platform: Platform): string =>
+  platform === "tiktok"
+    ? "Paste the full link, with /video/ in it"
+    : "Paste the link";

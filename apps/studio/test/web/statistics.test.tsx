@@ -139,6 +139,30 @@ test("too few to compare, a post that is gone, and numbers from before", async (
   expect(shares).toMatch(/Shares\d+\w{3} \d+ \w{3}/);
 });
 
+test.each([
+  ["not_found", /Paste the full link, with \/video\/.*vm\.tiktok\.com/],
+  ["gone", /Buffer does not list this TikTok post any more/],
+  [
+    "account_refused",
+    /insightsRead; if not, replace the key.*See the accounts/,
+  ],
+] as const)(
+  "TikTok says what Buffer does not tell: %s",
+  async (problem, says) => {
+    const id = await addChannel(lab.db, `Listed ${problem.replace("_", " ")}`, {
+      tiktok: "connected",
+    });
+    const videoId = await addPosted(lab.db, id, {
+      title: problem,
+      age: 9,
+      on: ["tiktok"],
+      problem,
+    });
+    await open(videoId);
+    await until(() => expect($(".post-note").textContent).toMatch(says));
+  },
+);
+
 test("by hand: without a link, with one but no account, and not out at all", async () => {
   const id = await addChannel(lab.db, "By hand", {});
   const noLink = await addPosted(lab.db, id, {

@@ -183,6 +183,27 @@ describe("what is stored", () => {
   });
 });
 
+test("the simulated TikTok is read as Buffer is: once a day, and for the last time after 30 days", async () => {
+  await online(["tiktok"]);
+  await at(HOUR + 5 * MINUTE);
+  await at(5 * HOUR);
+  expect(await read("tiktok")).toMatchObject({ problem: null, numbers: null });
+  expect(asked("tiktok")).toBe(1);
+  await at(DAY + 2 * HOUR);
+  expect(await read("tiktok")).toMatchObject({
+    numbers: { views: 500, saves: null, watching: null, final: false },
+  });
+  await at(31 * DAY);
+  expect((await read("tiktok")).numbers).toMatchObject({ final: true });
+  expect((await row("tiktok"))!.nextAt).toBeNull();
+  part("tiktok").lose((await row("tiktok"))!.ref!);
+  await world.db.update(postNumbers).set({ nextAt: new Date() });
+  await at(32 * DAY);
+  expect((await read("tiktok")).problem).toBe("gone");
+  expect(part("tiktok").calls).not.toContain("account");
+  expect(await world.db.$count(accountFollowers)).toBe(0);
+});
+
 describe("a platform that does not answer as it should", () => {
   test.each([
     [

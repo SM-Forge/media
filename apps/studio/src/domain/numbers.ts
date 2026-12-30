@@ -27,6 +27,16 @@ export function nextReading(postedAt: number, now: number): number | null {
   return next > STEPS.at(-1)!.until ? null : postedAt + next;
 }
 
+/** Where one answer tells all posts of an account (ADR-M33): how long each is read. */
+export const LISTED_MS = 30 * DAY;
+
+/**
+ * When such an account is read again: at the same hour each day, so it does
+ * not drift; after a sleep, not twice within half a day.
+ */
+export const nextOfAll = (due: number, now: number): number =>
+  due + (Math.floor((now + DAY / 2 - due) / DAY) + 1) * DAY;
+
 export interface Known {
   numbers: PostNumbers;
   readAt: Date;
