@@ -22,12 +22,12 @@ function since(
 }
 
 /**
- * Chosen or asked about for a posting hour still ahead, and not replaced since
- * by another choice for that hour or by the hour being filled or given up.
+ * The decisions `d` that hold a topic for a posting hour still ahead: chosen or
+ * asked about, and not replaced since by another choice for that hour or by the
+ * hour being filled or given up. The one rule of what "selected" is.
  */
-export function topicSelected(now: Date): SQL {
-  return sql`exists (
-    select 1 from autopilot_decision d
+export function holdingDecisions(now: Date): SQL {
+  return sql`from autopilot_decision d
     where d.topic_id = ${trendTopic}."id"
       and d.channel_id = ${trendTopic}."channel_id"
       and d.kind in ('topic_chosen', 'topic_asked')
@@ -36,9 +36,11 @@ export function topicSelected(now: Date): SQL {
         select 1 from autopilot_decision l
         where l.channel_id = d.channel_id and l.hour = d.hour and l.id > d.id
           and l.kind in ('topic_chosen', 'hour_filled', 'hour_empty', 'hour_missed', 'hour_opened')
-      )
-  )`;
+      )`;
 }
+
+export const topicSelected = (now: Date): SQL =>
+  sql`exists (select 1 ${holdingDecisions(now)})`;
 
 /** Young enough for the Autopilot to choose it by itself. Says nothing of its status. */
 export const topicFresh = (now: Date): SQL =>
