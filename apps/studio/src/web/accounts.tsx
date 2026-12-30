@@ -274,6 +274,17 @@ export function AccountsPanel({
                       {label}
                     </button>
                   )}
+                  {buffer && state === "refused" && (
+                    <button
+                      className="btn"
+                      type="button"
+                      aria-label="Replace the key — TikTok"
+                      disabled={!available || busy}
+                      onClick={() => signIn(p)}
+                    >
+                      Replace the key
+                    </button>
+                  )}
                   {a && (
                     <button
                       className="btn"

@@ -33,8 +33,8 @@ existing hand posts with the owner, including their text and reminder.
 
 [Post metrics](https://developers.buffer.com/guides/post-metrics.html) require
 `insightsRead`, unavailable to OAuth App Clients. Revisit OAuth if that changes.
-The owner pastes a personal API key over HTTPS. The Studio asks for a post with
-metrics and, where possible, reads a referenced asset. Channel scopes describe
+The owner pastes a personal API key over HTTPS. The Studio asks for three days of totals even without posts. It also asks
+for one post with metrics and reads a referenced asset when possible. Channel scopes describe
 the social account. They cannot prove the key has write permissions. There is
 no test upload or post.
 

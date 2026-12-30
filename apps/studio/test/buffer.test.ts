@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { buildServer } from "../src/api/server.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { account, channel, post, video, event } from "../src/db/schema.js";
-import { Accounts } from "../src/posting/accounts.js";
+import { Accounts, place } from "../src/posting/accounts.js";
 import { Connections } from "../src/posting/connections.js";
 import { realPlatforms } from "../src/posting/real/index.js";
 import { monthlyAllowance } from "../src/posting/real/buffer.js";
@@ -42,10 +42,6 @@ const server = createServer(async (req, res) => {
     res.writeHead(429, { "retry-after": "77" });
     return res.end(marker);
   }
-  if (mode === "typed")
-    return send({
-      account: { __typename: "LimitReachedError", message: marker },
-    });
   if (mode === "revoked") {
     res.writeHead(401);
     return res.end(marker);
@@ -55,6 +51,8 @@ const server = createServer(async (req, res) => {
   if (query.includes("Organizations"))
     return send({ account: { organizations: [{ id: "org" }] } });
   if (query.includes("Channels")) {
+    if (mode === "forbidden") return fail("FORBIDDEN");
+    if (mode === "scope") return fail("INSUFFICIENT_SCOPE");
     const ids =
       mode === "missing"
         ? []
@@ -73,12 +71,22 @@ const server = createServer(async (req, res) => {
     });
   }
   if (query.includes("Metrics")) {
-    if (mode === "metrics") return fail("FORBIDDEN");
+    if (
+      mode === "metrics" ||
+      (mode === "empty-denied" && query.includes("aggregatedPostMetrics"))
+    )
+      return fail("INSUFFICIENT_SCOPE");
+    if (mode.startsWith("empty"))
+      return send({
+        aggregatedPostMetrics: { metrics: [] },
+        posts: { edges: [] },
+      });
     return send({
+      aggregatedPostMetrics: { metrics: [] },
       posts: { edges: [{ node: { metrics: [], assets: [{ id: "file" }] } }] },
     });
   }
-  if (mode === "assets") return fail("FORBIDDEN");
+  if (mode === "assets") return fail("INSUFFICIENT_SCOPE");
   return send({ assets: { edges: [] } });
 });
 const platforms = realPlatforms(
@@ -171,8 +179,9 @@ test("one key and one account on several channels, replacement keeps and names u
     );
   expect(await saved(b)).toBe("old-key");
   const next = await api.bufferSignIn({ key: "replacement" });
-  await expect(connect(c, next.id)).rejects.toThrow("same TikTok");
+  const stale = await api.bufferSignIn({ accountId: source.accountId });
   expect((await connect(a, next.id)).unchanged).toEqual(["east"]);
+  await expect(connect(a, stale.id)).rejects.toThrow("over");
   expect(await saved(a)).toBe("replacement");
   expect(await saved(b)).toBe("replacement");
   expect(await saved(c)).toBe("old-key");
@@ -188,6 +197,8 @@ test("daily check distinguishes lost accounts and revoked keys, and ignores limi
     ["missing", "refused"],
     ["bad", "sign_in"],
     ["revoked", "sign_in"],
+    ["scope", "sign_in"],
+    ["forbidden", "sign_in"],
     ["", "connected"],
   ] as const) {
     await db()
@@ -215,7 +226,6 @@ test("fixed errors, no redirects, rate windows and Retry-After", async () => {
   for (const [fault, seconds] of [
     ["limit", 77],
     ["quota", 600],
-    ["typed", 600],
   ] as const) {
     mode = fault;
     await expect(
@@ -230,6 +240,7 @@ test("fixed errors, no redirects, rate windows and Retry-After", async () => {
     ["echo", "Could not check"],
     ["missing", "No available"],
     ["bad", "refused"],
+    ["forbidden", "insightsRead"],
     ["metrics", "insightsRead"],
     ["assets", "assets:read"],
     ["limit", "allowance"],
@@ -337,5 +348,92 @@ test("the marker never enters logs, raw answers, validation, events, post storie
     ).toBe(false);
   } finally {
     vi.restoreAllMocks();
+    await start();
+  }
+});
+
+test("an empty channel still needs permission to read aggregates", async () => {
+  mode = "empty";
+  expect((await api.bufferSignIn({ key: marker })).state).toBe("ready");
+  expect(calls[2]).toContain("aggregatedPostMetrics(input:$window)");
+  expect(calls).toHaveLength(3);
+  mode = "empty-denied";
+  await expect(api.bufferSignIn({ key: marker })).rejects.toThrow(
+    "insightsRead",
+  );
+});
+
+test("changing account rotates shared keys only after the previous account has no film", async () => {
+  const a = await make("change"),
+    b = await make("shared");
+  for (const id of [a, b])
+    await connect(id, (await api.bufferSignIn({ key: "previous" })).id);
+  const [v] = await db()
+    .insert(video)
+    .values({
+      channelId: a,
+      title: "Waiting",
+      topic: { type: "text", text: "Waiting" },
+      status: "done",
+    })
+    .returning();
+  await db().insert(post).values({
+    videoId: v!.id,
+    platform: "tiktok",
+    plannedAt: new Date(),
+    state: "planned",
+    remote: "film",
+  });
+  const next = await api.bufferSignIn({ key: "changed" });
+  await expect(connect(a, next.id, 1)).rejects.toThrow("Waiting");
+  expect(await saved(b)).toBe("previous");
+  await db().delete(post).where(eq(post.videoId, v!.id));
+  await connect(a, next.id, 1);
+  expect((await row(a)).externalId).toBe("second");
+  expect((await row(b)).externalId).toBe("first");
+  expect(await saved(b)).toBe("changed");
+});
+
+test("a lost Vault key or invalid access cannot block a fresh connection", async () => {
+  const a = await make("lost"),
+    b = await make("invalid"),
+    c = await make("valid");
+  for (const id of [a, b, c])
+    await connect(id, (await api.bufferSignIn({ key: "before" })).id);
+  const other = new Vault(`1:${randomBytes(32).toString("base64")}`);
+  for (const [id, seal] of [
+    [a, other],
+    [b, vault],
+  ] as const) {
+    const old = await row(id);
+    await db()
+      .update(account)
+      .set({ sealed: seal.seal("invalid", place(old.id)) })
+      .where(eq(account.id, old.id));
+  }
+  for (const id of [c, a, b]) {
+    await connect(id, (await api.bufferSignIn({ key: "after" })).id);
+    expect(await saved(id)).toBe("after");
+  }
+});
+
+test("archived and deleting channels cannot lend their key even by row id", async () => {
+  const a = await make("hidden"),
+    b = await make("borrow");
+  await connect(a, (await api.bufferSignIn({ key: marker })).id);
+  const accountId = (await row(a)).id;
+  for (const state of [
+    { archivedAt: new Date() },
+    { archivedAt: null, deletingAt: new Date() },
+  ]) {
+    await db().update(channel).set(state).where(eq(channel.id, a));
+    expect(
+      (await api.accounts(b)).bufferKeys?.some(
+        (k) => k.accountId === accountId,
+      ),
+    ).toBe(false);
+    await expect(api.bufferSignIn({ accountId })).rejects.toThrow(
+      "Choose a connected",
+    );
   }
 });

@@ -58,7 +58,16 @@ export class SignIns {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
+  private keyVersion = 0;
+
+  forgetKeys() {
+    this.keyVersion++;
+    for (const [id, a] of this.attempts)
+      if (!a.signIn) this.attempts.delete(id);
+  }
+
   async fromKey(key: string): Promise<SignInAttempt> {
+    const version = this.keyVersion;
     const list = this.platforms.bufferChoices;
     if (!list) throw new ConflictError("Buffer is off.");
     const choices = await timed(
@@ -70,7 +79,7 @@ export class SignIns {
       const why = error instanceof PlatformError && error.problem;
       if (why === "sign_in")
         throw new ConflictError("Buffer refused this key. Paste a new key.");
-      if (why === "account_refused")
+      if (why === "refused" || why === "account_refused")
         throw new ConflictError(
           "Check that the key can read your account, posts, post metrics (insightsRead) and assets (assets:read).",
         );
@@ -82,6 +91,8 @@ export class SignIns {
         "Could not check the key with Buffer. Try again later.",
       );
     });
+    if (version !== this.keyVersion)
+      throw new ConflictError("The key changed. Start again.");
     if (!choices.length)
       throw new ConflictError(
         "No available TikTok account. Connect or unlock TikTok in Buffer, then try again.",
@@ -189,11 +200,13 @@ export class SignIns {
     if (a.state !== "ready")
       throw new ConflictError("Sign-in failed. Try again.");
     this.attempts.delete(id);
+    const version = this.keyVersion;
     return {
       signIn: a.signIn,
       choices: usable(a.choices),
       giveBack: () => {
-        if (this.now() < a.until) this.attempts.set(id, a);
+        if ((a.signIn || version === this.keyVersion) && this.now() < a.until)
+          this.attempts.set(id, a);
       },
     };
   }

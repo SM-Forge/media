@@ -1,16 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { PLATFORM_LABELS, type PostingPlatform } from "@media/schema";
-import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
 import type { Tx } from "../pipeline/steps.js";
 import { account, channel, post, video } from "../db/schema.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
-import type { Access, NewAccount, Who } from "./platform.js";
+import {
+  PlatformError,
+  type Access,
+  type NewAccount,
+  type Who,
+} from "./platform.js";
 import { lockHours } from "./planning.js";
 import { bufferAccess } from "./real/buffer.js";
-import type { Vault } from "./vault.js";
+import { SealError, type Vault } from "./vault.js";
 
 export const place = (accountId: string) => `account/${accountId}`;
 
@@ -134,13 +139,32 @@ export class Accounts {
     };
   }
 
+  private storedKey(row: typeof account.$inferSelect) {
+    try {
+      return bufferAccess(this.open(row).secret).key;
+    } catch (error) {
+      if (error instanceof SealError || error instanceof PlatformError)
+        return undefined;
+      throw error;
+    }
+  }
+
   async bufferKey(id: string) {
     const [row] = await this.db
-      .select()
+      .select({ account })
       .from(account)
-      .where(and(eq(account.id, id), eq(account.platform, "tiktok")));
-    if (!row) throw new ConflictError("Choose a connected TikTok account.");
-    return bufferAccess(this.open(row).secret).key;
+      .innerJoin(channel, eq(channel.id, account.channelId))
+      .where(
+        and(
+          eq(account.id, id),
+          eq(account.platform, "tiktok"),
+          isNull(channel.archivedAt),
+          isNull(channel.deletingAt),
+        ),
+      );
+    const key = row && this.storedKey(row.account);
+    if (!key) throw new ConflictError("Choose a connected TikTok account.");
+    return key;
   }
 
   /** Lock in one order before changing any shared key, including the chosen row. */
@@ -157,17 +181,13 @@ export class Accounts {
       .orderBy(account.id)
       .for("update", { of: account });
     const here = rows.find(({ row }) => row.channelId === channelId)?.row;
-    if (!here) return [];
-    if (here.externalId !== chosen.externalId)
-      throw new ConflictError(
-        "Choose the same TikTok account to replace its key. To change accounts, disconnect first.",
-      );
-    const old = bufferAccess(this.open(here).secret).key;
-    if (old === bufferAccess(chosen.secret).key) return [];
+    if (!here) return undefined;
+    const old = this.storedKey(here);
+    if (!old) return [];
+    if (old === bufferAccess(chosen.secret).key) return undefined;
     const unchanged: string[] = [];
     for (const { row, channel } of rows) {
-      if (row.id === here.id || bufferAccess(this.open(row).secret).key !== old)
-        continue;
+      if (row.id === here.id || this.storedKey(row) !== old) continue;
       const next = choices.find((c) => c.externalId === row.externalId);
       if (!next) unchanged.push(channel);
       else

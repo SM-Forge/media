@@ -57,6 +57,8 @@ function problem(code: string | undefined, retry: Date | null) {
     case "UNAUTHENTICATED":
       return new PlatformError("tiktok", "sign_in");
     case "FORBIDDEN":
+    case "INSUFFICIENT_SCOPE":
+      return new PlatformError("tiktok", "refused");
     case "NOT_FOUND":
       return new PlatformError("tiktok", "account_refused");
     case "RATE_LIMIT_EXCEEDED":
@@ -149,9 +151,14 @@ export class BufferClient {
 
   async account({ secret, externalId, signal }: Who) {
     const { key, organizationId } = bufferAccess(secret);
-    const match = (await this.channels(key, organizationId, signal)).find(
-      (c) => c.id === externalId,
+    const channels = await this.channels(key, organizationId, signal).catch(
+      (error: unknown) => {
+        if (error instanceof PlatformError && error.problem === "refused")
+          throw new PlatformError("tiktok", "sign_in");
+        throw error;
+      },
     );
+    const match = channels.find((c) => c.id === externalId);
     if (!match) throw new PlatformError("tiktok", "account_refused");
     return {
       name: match.name,
@@ -208,17 +215,31 @@ export class BufferClient {
     channelIds: string[],
     signal: AbortSignal,
   ) {
+    const end = this.now();
+    const metrics = z.array(z.object({ type: z.string() }));
     const node = z.object({
-      metrics: z.array(z.object({ type: z.string() })).nullable(),
+      metrics: metrics.nullable(),
       assets: z.array(z.object({ id: z.string().nullable() })),
     });
     const { data } = await this.query(
       key,
-      `query Metrics($input: PostsInput!) {
+      `query Metrics($input: PostsInput!, $window: AggregatedPostMetricsInput!) {
+      aggregatedPostMetrics(input:$window) { metrics { type } }
       posts(input:$input,first:1) { edges { node { metrics { type } assets { id } } } }
     }`,
-      { input: { organizationId, filter: { channelIds, status: ["sent"] } } },
-      z.object({ posts: z.object({ edges: z.array(z.object({ node })) }) }),
+      {
+        window: {
+          organizationId,
+          channelIds,
+          startDateTime: new Date(end - 3 * 86400000).toISOString(),
+          endDateTime: new Date(end).toISOString(),
+        },
+        input: { organizationId, filter: { channelIds, status: ["sent"] } },
+      },
+      z.object({
+        aggregatedPostMetrics: z.object({ metrics }),
+        posts: z.object({ edges: z.array(z.object({ node })) }),
+      }),
       signal,
     );
     // The assets query needs an actual id. A new account may have none.

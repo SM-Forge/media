@@ -357,8 +357,9 @@ export function AccountSignIn({
             )}
             {replacing && (
               <p>
-                Choose the same TikTok account. This replaces the key on every
-                channel that uses it and whose account the new key can reach.
+                Choose the account for this channel. This replaces the key on
+                every channel that uses it and whose account the new key can
+                reach.
               </p>
             )}
             {!buffer && accounts.length > 0 && (

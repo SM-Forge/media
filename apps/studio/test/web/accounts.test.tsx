@@ -642,6 +642,9 @@ test("FR-PO-1: reconnect a lost TikTok account in Buffer, replace a revoked key 
   );
   await waitFor("Check again — TikTok");
   expect(text()).toContain("Reconnect TikTok in Buffer");
+  await hit("Replace the key — TikTok");
+  expect(document.querySelector(".buffer-key input")).toBeTruthy();
+  await hit("Cancel");
   await hit("Check again — TikTok");
   await waitFor("Replace the key — TikTok");
   expect(text()).toContain("Paste a new key");

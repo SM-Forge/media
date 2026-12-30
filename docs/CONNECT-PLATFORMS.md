@@ -11,6 +11,8 @@ companies move buttons often.
 
 ## TikTok through Buffer
 
+Keep the switch off until posting (#468) and statistics (#469) are in.
+
 1. Connect your TikTok account in Buffer. Open [Settings → API](https://publish.buffer.com/settings/api).
    Create a personal API key just for the Studio. An App Client cannot read post numbers.
    Allow account access (`account:read`), posts (`posts:read`, `posts:write`),
@@ -21,14 +23,14 @@ companies move buttons often.
    **Accounts** page, press **Connect** under **TikTok**. Paste into **Buffer API key**
    and press **Check key**. The box clears. The Studio reads accounts and asks for
    one post with its numbers. It checks media access if that post has a media ID.
-   With no posts there may be no numbers to check. Nothing is uploaded or posted.
+   It also requests three days of totals to check permission even without posts. Nothing is uploaded or posted.
 3. Pick one account. If TikTok is missing from this channel's list, tick
    **Add TikTok to the list** if you want videos to go there. Press **Use this one**,
    then **Close**. Existing hand posts stay yours. This release connects accounts only.
 4. On another channel press **Connect** under **TikTok**, then **Use the key of**
    the first channel. You can pick the same account again.
 5. To change the key press **Replace the key**, check the new key and choose the
-   same account. Every channel sharing that key changes with it where the new key
+   account for this channel. Every channel sharing that key changes with it where the new key
    reaches its account. The Studio names the channels that kept the old key.
    Buffer's free plan allows one key. Regenerating it revokes the old one immediately,
    even if the Studio cannot use its replacement. Check every channel afterwards.

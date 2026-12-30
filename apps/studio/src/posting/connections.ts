@@ -163,7 +163,12 @@ export class Connections {
             .from(account)
             .innerJoin(channel, eq(channel.id, account.channelId))
             .where(
-              and(eq(account.platform, "tiktok"), ne(account.channelId, id)),
+              and(
+                eq(account.platform, "tiktok"),
+                ne(account.channelId, id),
+                isNull(channel.archivedAt),
+                isNull(channel.deletingAt),
+              ),
             ),
         }),
       available: !!this.vault && !!this.platforms,
@@ -320,7 +325,9 @@ export class Connections {
   private async connect(id: string, input: Connect) {
     const taken = this.need().take(input.signIn);
     try {
-      return await this.connectOne(id, input, taken);
+      const unchanged = await this.connectOne(id, input, taken);
+      if (unchanged !== undefined) this.need().forgetKeys();
+      return unchanged ?? [];
     } catch (error) {
       taken.giveBack();
       throw error;
@@ -350,7 +357,7 @@ export class Connections {
       const c = await editable(tx, id);
       const access = new Accounts(tx, this.vault);
       const unchanged = signIn
-        ? []
+        ? undefined
         : await access.replaceBufferKey(
             id,
             choice.accounts.tiktok!,
