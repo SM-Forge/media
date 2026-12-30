@@ -514,7 +514,7 @@ test("a planned TikTok post is changed in the Studio, and a question names Buffe
   await shows("Sent to Buffer. Nobody can see it yet");
   expect(text()).toContain("No answer from Buffer.");
   expect(text()).toContain(
-    "no clear answer from Buffer. Look there, and in Buffer whether it still waits to go out: nothing is sent again",
+    "no clear answer. Look there. For TikTok, look in Buffer too: the post may still wait there. Nothing is sent again",
   );
   await press("It is not there: post it");
   await until(() =>

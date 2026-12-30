@@ -137,7 +137,7 @@ export function says(
       return isUnsure(its)
         ? [
             `Is it online on ${names(its)}?`,
-            `${wasLeft(its).length > 0 ? "Its account was disconnected with the video still there, so the Studio cannot see it." : hasTikTok(its) ? "The Studio got no clear answer from Buffer." : "The Studio got no clear answer."} Look there${hasTikTok(its) ? ", and in Buffer whether it still waits to go out" : ""}: nothing is sent again before you say so.${also}`,
+            `${wasLeft(its).length > 0 ? "Its account was disconnected with the video still there, so the Studio cannot see it." : "The Studio got no clear answer."} Look there${hasTikTok(its) ? ". For TikTok, look in Buffer too: the post may still wait there. Nothing" : ": nothing"} is sent again before you say so.${also}`,
           ]
         : late(its, at, also);
     }
