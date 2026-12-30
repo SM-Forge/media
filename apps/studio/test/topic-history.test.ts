@@ -75,10 +75,26 @@ test("backfill copies what is known, and invents nothing", async () => {
   const used = await add(1, "used", v!.id);
   const dismissed = await add(2, "dismissed", null);
   await db().execute(sql`
-    insert into event (at, type, actor, channel_id, video_id)
-    values ('2026-12-02T08:00:00Z', 'video_created', 'owner', ${c!.id}, ${v!.id}),
-           ('2026-12-03T08:00:00Z', 'step_failed', 'worker', ${c!.id}, ${v!.id}),
-           ('2026-12-03T09:00:00Z', 'job_started', 'worker', ${c!.id}, ${v!.id})`);
+    insert into event (at, type, actor, channel_id, video_id, step_kind)
+    values ('2026-12-02T08:00:00Z', 'video_created', 'owner', ${c!.id}, ${v!.id}, null),
+           ('2026-12-03T08:00:00Z', 'step_failed', 'worker', ${c!.id}, ${v!.id}, 'voice'),
+           ('2026-12-03T09:00:00Z', 'job_started', 'worker', ${c!.id}, ${v!.id}, null),
+           ('2026-12-04T08:00:00Z', 'video_started', 'system', ${c!.id}, ${v!.id}, null),
+           ('2026-12-04T09:00:00Z', 'step_approved', 'owner', ${c!.id}, ${v!.id}, 'final'),
+           ('2026-12-04T10:00:00Z', 'post_asked', 'system', ${c!.id}, ${v!.id}, null),
+           ('2026-12-04T11:00:00Z', 'post_stuck', 'system', ${c!.id}, ${v!.id}, null)`);
+  // A yes with its story line is one entry; a story line alone is one too.
+  await db().execute(sql`
+    insert into autopilot_decision (at, channel_id, video_id, kind)
+    values ('2026-12-05T08:00:00Z', ${c!.id}, ${v!.id}, 'approved')`);
+  const story = JSON.stringify([
+    { at: "2026-12-05T08:00:00.000Z", what: "approved" },
+    { at: "2026-12-06T08:00:00.000Z", what: "approved" },
+    { at: "2026-12-07T08:00:00.000Z", what: "left_to_owner" },
+  ]);
+  await db().execute(sql`
+    insert into post (video_id, platform, planned_at, story)
+    values (${v!.id}, 'tiktok', '2026-12-08T08:00:00Z', ${story}::jsonb)`);
 
   await runMigrations(fresh.database);
 
@@ -91,9 +107,20 @@ test("backfill copies what is known, and invents nothing", async () => {
       "discovered/worker/2026-12-01",
       "scored/agent/2026-12-01",
       "video_created/owner/2026-12-02",
-      "video_failed/worker/2026-12-03",
+      "step_failed/worker/2026-12-03",
+      "video_started/system/2026-12-04",
+      "step_approved/owner/2026-12-04",
+      "post_asked/system/2026-12-04",
+      "post_stuck/system/2026-12-04",
+      "post_approved/owner/2026-12-05",
+      "post_approved/owner/2026-12-06",
+      "post_by_hand/owner/2026-12-07",
     ].sort(),
   );
+  const failed = await topicTimeline(db(), { channelId: c!.id, topicId: used });
+  expect(failed.entries.find((e) => e.kind === "step_failed")!.data).toEqual({
+    stepKind: "voice",
+  });
   // Nobody knows when it was dismissed.
   expect((await of(dismissed)).sort()).toEqual([
     "discovered/worker/2026-12-01",
@@ -173,6 +200,14 @@ test("evidence and history last, also past a deleted video", async () => {
   await trends.restore(id);
   const made = await trends.makeVideo(id, videos);
   await recordEvent(db(), {
+    type: "step_failed",
+    actor: "worker",
+    videoId: made.id,
+    step: { kind: "voice", version: 1 },
+  });
+  for (const type of ["video_started", "post_asked", "post_stuck"] as const)
+    await recordEvent(db(), { type, actor: "system", videoId: made.id });
+  await recordEvent(db(), {
     type: "post_published",
     actor: "system",
     videoId: made.id,
@@ -192,6 +227,10 @@ test("evidence and history last, also past a deleted video", async () => {
     ["dismissed", "owner"],
     ["restored", "owner"],
     ["video_created", "owner"],
+    ["step_failed", "worker"],
+    ["video_started", "system"],
+    ["post_asked", "system"],
+    ["post_stuck", "system"],
     ["post_published", "system"],
     ["video_deleted", "owner"],
     ["selection_replaced", "system"],
@@ -200,6 +239,10 @@ test("evidence and history last, also past a deleted video", async () => {
   expect(ofVideo.entries.map((e) => e.kind)).toEqual([
     "video_deleted",
     "post_published",
+    "post_stuck",
+    "post_asked",
+    "video_started",
+    "step_failed",
     "video_created",
   ]);
   const first = await topicTimeline(db(), { channelId, limit: 3 });

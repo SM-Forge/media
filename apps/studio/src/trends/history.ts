@@ -1,4 +1,4 @@
-import { EventData, type Actor, type AgentId } from "@media/schema";
+import { EventData, StepKind, type Actor, type AgentId } from "@media/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
@@ -19,11 +19,20 @@ export type TopicHistoryKind =
   | "declined"
   | "video_created"
   | "video_start_moved"
+  | "video_started"
+  /** The owner approved a step of its video. */
+  | "step_approved"
   | "video_done"
   | "video_rejected"
   /** A step of its video failed; a retry may still finish it. */
-  | "video_failed"
+  | "step_failed"
   | "video_deleted"
+  /** The owner said yes to its posts. */
+  | "post_approved"
+  /** The owner kept a post to do by hand, as its account went. */
+  | "post_by_hand"
+  | "post_asked"
+  | "post_stuck"
   | "post_planned"
   | "post_moved"
   | "post_removed"
@@ -38,6 +47,7 @@ export const TopicHistoryData = EventData.extend({
   score: z.number().int().min(0).max(100).optional(),
   scoringVersion: z.number().int().min(1).optional(),
   rank: z.number().int().min(1).optional(),
+  stepKind: StepKind.optional(),
   /** The posting hour it is about. */
   hour: z.iso.datetime().optional(),
   /** A reason as a fixed word, e.g. why a selection was replaced. */

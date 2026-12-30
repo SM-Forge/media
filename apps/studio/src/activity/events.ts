@@ -82,21 +82,26 @@ const IN_HISTORY: Partial<Record<EventType, TopicHistoryKind>> = {
   topic_restored: "restored",
   video_created: "video_created",
   video_start_moved: "video_start_moved",
+  video_started: "video_started",
+  step_approved: "step_approved",
   video_done: "video_done",
   video_rejected: "video_rejected",
-  step_failed: "video_failed",
+  step_failed: "step_failed",
   post_planned: "post_planned",
   post_moved: "post_moved",
   post_removed: "post_removed",
   post_stopped: "post_stopped",
   post_published: "post_published",
   post_failed: "post_failed",
+  post_asked: "post_asked",
+  post_stuck: "post_stuck",
 };
 
 async function alsoInHistory(tx: Tx | Db, e: NewEvent): Promise<void> {
   const kind = IN_HISTORY[e.type];
   if (!kind) return;
-  const entry = { kind, actor: e.actor, agent: e.agent, data: e.data };
+  const data = { ...e.data, ...(e.step && { stepKind: e.step.kind }) };
+  const entry = { kind, actor: e.actor, agent: e.agent, data };
   if (e.topicId) await recordTopicHistory(tx, e.topicId, entry);
   else if (e.videoId) await recordVideoHistory(tx, e.videoId, entry);
 }

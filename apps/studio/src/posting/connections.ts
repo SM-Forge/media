@@ -507,7 +507,12 @@ export class Connections {
         // One that an earlier account left there keeps its question.
         const back = rows.filter((r) => !gone.has(r.videoId) && !isUnsure(r));
         for (const r of back)
-          if (input.keep)
+          if (input.keep) {
+            await recordVideoHistory(tx, r.videoId, {
+              kind: "post_by_hand",
+              actor: "owner",
+              data: { platforms: [p] },
+            });
             await tx
               .update(post)
               .set({
@@ -523,6 +528,7 @@ export class Connections {
                 ],
               })
               .where(and(eq(post.videoId, r.videoId), eq(post.platform, p)));
+          }
         if (!input.keep)
           for (const r of back)
             await recordVideoHistory(tx, r.videoId, {
@@ -569,6 +575,12 @@ export class Connections {
       const open = row!.postedAt === null && row!.state !== "hand";
       const over = ["stopped", "failed"].includes(row!.state);
       const link = this.sending?.manage(p, row!.remoteRef);
+      if (open && what === "hidden" && !over && input.keep)
+        await recordVideoHistory(tx, l.videoId, {
+          kind: "post_by_hand",
+          actor: "owner",
+          data: { platforms: [p] },
+        });
       await tx
         .update(post)
         .set({

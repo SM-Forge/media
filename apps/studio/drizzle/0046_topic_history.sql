@@ -32,12 +32,14 @@ SELECT * FROM (
 	FROM "trend_topic" t
 	UNION ALL
 	SELECT e."at", t."channel_id", t."id", e."video_id",
-		CASE e."type" WHEN 'step_failed' THEN 'video_failed' ELSE e."type" END,
-		e."actor", e."agent", e."data"
+		e."type", e."actor", e."agent",
+		e."data" || CASE WHEN e."step_kind" IS NULL THEN '{}'::jsonb
+			ELSE jsonb_build_object('stepKind', e."step_kind") END
 	FROM "event" e
 	JOIN "trend_topic" t ON t."video_id" = e."video_id"
-	WHERE e."type" IN ('video_created', 'video_start_moved', 'video_done', 'video_rejected', 'step_failed',
-		'post_planned', 'post_moved', 'post_removed', 'post_stopped', 'post_published', 'post_failed')
+	WHERE e."type" IN ('video_created', 'video_start_moved', 'video_started', 'step_approved', 'video_done',
+		'video_rejected', 'step_failed', 'post_planned', 'post_moved', 'post_removed', 'post_stopped',
+		'post_published', 'post_failed', 'post_asked', 'post_stuck')
 	UNION ALL
 	SELECT d."at", t."channel_id", t."id", d."video_id",
 		CASE d."kind" WHEN 'topic_refused' THEN 'dismissed' ELSE 'chosen' END,
@@ -50,5 +52,28 @@ SELECT * FROM (
 	FROM "autopilot_decision" d
 	JOIN "trend_topic" t ON t."video_id" = d."video_id"
 	WHERE d."kind" = 'declined'
+	UNION ALL
+	-- A yes of the Autopilot's page or of Telegram, also for posts done by hand.
+	SELECT d."at", t."channel_id", t."id", d."video_id", 'post_approved', 'owner', NULL, '{}'::jsonb
+	FROM "autopilot_decision" d
+	JOIN "trend_topic" t ON t."video_id" = d."video_id"
+	WHERE d."kind" = 'approved'
+	UNION ALL
+	-- What a post's own story says of the owner; not a yes counted above.
+	SELECT s."at", t."channel_id", t."id", s."video_id",
+		CASE s."what" WHEN 'approved' THEN 'post_approved' ELSE 'post_by_hand' END,
+		'owner', NULL, jsonb_build_object('platforms', jsonb_agg(s."platform"))
+	FROM (
+		SELECT p."video_id", p."platform", line->>'what' AS "what", (line->>'at')::timestamptz AS "at"
+		FROM "post" p, jsonb_array_elements(p."story") AS line
+		WHERE line->>'what' IN ('approved', 'left_to_owner')
+	) s
+	JOIN "trend_topic" t ON t."video_id" = s."video_id"
+	WHERE s."what" <> 'approved' OR NOT EXISTS (
+		SELECT 1 FROM "autopilot_decision" d
+		WHERE d."video_id" = s."video_id" AND d."kind" = 'approved'
+			AND d."at" BETWEEN s."at" - interval '1 minute' AND s."at" + interval '1 minute'
+	)
+	GROUP BY s."video_id", s."what", s."at", t."channel_id", t."id"
 ) AS known
 ORDER BY "at";
