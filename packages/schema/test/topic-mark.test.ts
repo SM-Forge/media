@@ -59,7 +59,18 @@ describe("the AI's answer", () => {
   });
 
   test("a broken mark never costs the picks", () => {
-    const pick = { candidate: 0, score: 80, why: "w", angle: "a" };
+    const judged = { score: 80, explanation: "e" };
+    const pick = {
+      candidate: 0,
+      criteria: {
+        relevance: judged,
+        momentum: judged,
+        shortVideo: judged,
+        verifiability: judged,
+      },
+      why: "w",
+      angle: "a",
+    };
     const read = trendPicksFor(1).parse({ picks: [pick], texts: "?" });
     expect(read.picks[0]!.mark.sensitive).toBe("unsure");
     expect(read.texts).toEqual([]);
