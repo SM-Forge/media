@@ -4,6 +4,7 @@ import {
   DEFAULT_POSTING,
   type AutopilotChange,
   type PostingHours,
+  type TrendScanStatus,
 } from "@media/schema";
 import { and, eq, gte, inArray, isNull, max, or, sql } from "drizzle-orm";
 import type { Budget } from "../ai-limits/decision.js";
@@ -14,9 +15,11 @@ import {
   autopilotDecision,
   autopilotStart,
   channel,
+  channelDiscovery,
   channelPosting,
   post,
   settings,
+  trendScan,
   video,
 } from "../db/schema.js";
 import { dayIn } from "../domain/autopilot.js";
@@ -31,6 +34,8 @@ import {
   type Capacity,
 } from "./plan.js";
 import { decides } from "./owner-hours.js";
+import { searchesOf } from "./searches.js";
+import { select } from "./selection.js";
 import { stateOf, autopilotForAll } from "./settings.js";
 import { ownerZone } from "./start.js";
 import { topicFacts } from "./topics.js";
@@ -125,6 +130,8 @@ interface Which {
   only?: string;
   /** The whole week of every one. */
   whole?: boolean;
+  /** `TREND_SCAN_CRON`; absent: when channels that follow the Studio are searched is not known. */
+  cron?: string | null | undefined;
   /** Its stored facts cannot be read; the others go on. */
   problem?: (channelId: string, e: unknown) => void;
 }
@@ -141,11 +148,23 @@ export async function readChannels(db: Db | Tx, which: Which) {
       c: channel,
       a: autopilotChannel,
       p: channelPosting,
+      d: channelDiscovery,
       stoppedAt: settings.stoppedAt,
+      // In this query, as every pass reads it: the searches of the last days.
+      scans: sql<
+        { date: string; status: TrendScanStatus; at: number }[]
+      >`coalesce((
+        select json_agg(json_build_object('date', s.date, 'status', s.status,
+          'at', extract(epoch from s.created_at) * 1000) order by s.created_at desc)
+        from ${trendScan} s
+        where s.channel_id = ${channel}."id"
+          and s.created_at >= ${new Date(now - 3 * DAY).toISOString()}::timestamptz
+      ), '[]'::json)`,
     })
     .from(channel)
     .leftJoin(autopilotChannel, eq(channel.id, autopilotChannel.channelId))
     .leftJoin(channelPosting, eq(channel.id, channelPosting.channelId))
+    .leftJoin(channelDiscovery, eq(channel.id, channelDiscovery.channelId))
     .leftJoin(settings, eq(settings.id, 1))
     .where(
       and(
@@ -218,25 +237,32 @@ export async function readChannels(db: Db | Tx, which: Which) {
       ),
     );
 
-  const readOne = ({ c, a, p, stoppedAt }: (typeof rows)[number]): Read => {
+  const readOne = ({
+    c,
+    a,
+    p,
+    d: discovery,
+    scans,
+    stoppedAt,
+  }: (typeof rows)[number]): Read => {
     const { id } = c;
     const its = draft?.id === id ? draft.draft : undefined;
     const state = changeAutopilot(stateOf(a ?? undefined), its?.change ?? {});
     const posting = { ...(p ?? DEFAULT_POSTING), ...its?.posting };
     const own = of(starts, id);
-    const chosen: ChannelFacts["chosen"] = new Map();
+    const selections: ChannelFacts["selections"] = new Map();
     const promised: ChannelFacts["promised"] = [];
     const decided = new Set<number>();
     const latest: ChannelFacts["decisions"] = new Map();
     for (const d of of(decisions, id)) {
       if (decides(d.kind)) latest.set(+d.hour!, d.id);
+      select(selections, d);
       if (d.kind === "topic_chosen" || d.kind === "topic_asked") {
         const { title, seeFirst } = d.details as {
           title: string;
           seeFirst?: true;
         };
         const its = { title, topicId: d.topicId };
-        if (d.kind === "topic_chosen") chosen.set(+d.hour!, its);
         if (d.kind === "topic_asked" || seeFirst)
           promised.push({ hour: +d.hour!, ...its });
       } else if (d.kind === "hour_opened") decided.delete(+d.hour!);
@@ -265,7 +291,14 @@ export async function readChannels(db: Db | Tx, which: Which) {
       hours: [],
       taken,
       decisions: latest,
-      chosen,
+      selections,
+      chosen: new Map([...selections].filter(([, s]) => s.actor === "owner")),
+      searches: searchesOf(
+        discovery,
+        posting.timeZone,
+        { cron: which.cron ?? null, sources: c.topicSources.length > 0 },
+        scans,
+      ),
       promised,
       order: c.agentOrder,
       yeses: all?.yeses ?? 0,
@@ -322,9 +355,11 @@ export async function factsOf(
   id: string,
   now: number,
   draft?: Draft,
+  cron?: string | null,
 ) {
   const { reads } = await readChannels(db, {
     now,
+    cron,
     only: id,
     ...(draft && { draft: { id, draft } }),
   });
@@ -343,10 +378,18 @@ export async function planWeek(
     draft = {},
     now,
     budget,
-  }: { id: string; draft?: Draft; now: number; budget: Budget },
+    cron,
+  }: {
+    id: string;
+    draft?: Draft;
+    now: number;
+    budget: Budget;
+    cron?: string | null | undefined;
+  },
 ) {
   const { reads, starts } = await readChannels(db, {
     now,
+    cron,
     draft: { id, draft },
     // What cannot be read plans nothing; the planner tells about it.
     problem: () => undefined,

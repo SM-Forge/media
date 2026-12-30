@@ -4,6 +4,7 @@ import { PostingHours } from "../posting.js";
 import { HourEmpty } from "./decisions/plan.js";
 import { TopicLeftOut } from "./decisions/topics.js";
 import { HourDecision, HourSeen } from "./day.js";
+import { PlanWarning, SelectionState, TopicSelection } from "./selection.js";
 import { AutopilotChange } from "./settings.js";
 
 export const WeekDraft = z.strictObject({
@@ -16,8 +17,16 @@ export const TopicPick = HourSeen.extend({
   topicId: z.uuid().nullable(),
   /** The owner was told that they see the video before it goes out. */
   seeFirst: z.literal(true).optional(),
+  /**
+   * Absent: confirmed, or as it is when it is chosen already. With the topic
+   * chosen already it locks or unlocks it.
+   */
+  state: SelectionState.extract(["confirmed", "locked"]).optional(),
 });
 export type TopicPick = z.infer<typeof TopicPick>;
+/** `POST /api/channels/:id/autopilot/release`: the owner's choice for the hour holds no more. */
+export const TopicReleased = HourSeen;
+export type TopicReleased = z.infer<typeof TopicReleased>;
 
 const When = z.iso.datetime();
 /**
@@ -62,6 +71,11 @@ export const WeekHour = z.strictObject({
   topic: z.string().nullable(),
   /** The owner chose this topic for this hour. */
   chosen: z.boolean(),
+  /** As it is stored; null: nothing was selected yet, and `topic` is only what the plan would take now. */
+  selection: TopicSelection.nullable(),
+  /** The daily search on the day it is made; null: none at a known time. */
+  searchAt: When.nullable(),
+  warnings: z.array(PlanWarning),
   /** The best three, the best first, and what the owner chose. */
   options: z.array(
     z.strictObject({

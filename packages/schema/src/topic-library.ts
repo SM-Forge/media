@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SelectionState } from "./autopilot/selection.js";
 import { TopicSource } from "./channel.js";
 import { Id, Platform, VideoStatus } from "./common.js";
 import { TopicScoring, TrendSourceReport, TrendScanStatus } from "./trends.js";
@@ -20,13 +21,8 @@ export const TopicTab = z.enum([
 ]);
 export type TopicTab = z.infer<typeof TopicTab>;
 
-export const SelectionStatus = z.enum([
-  "provisional",
-  "confirmed",
-  "locked",
-  "awaiting_approval",
-]);
-export type SelectionStatus = z.infer<typeof SelectionStatus>;
+export const SelectionStatus = SelectionState;
+export type SelectionStatus = SelectionState;
 
 export const Selector = z.enum(["owner", "autopilot"]);
 export type Selector = z.infer<typeof Selector>;
@@ -115,7 +111,7 @@ export const TopicLibraryItem = z.strictObject({
   foundAt: z.iso.datetime(),
   /** The latest entry of its history; `foundAt` without one. */
   updatedAt: z.iso.datetime(),
-  /** New, and fresh or selected: the Autopilot may still make it. */
+  /** New, and fresh, chosen by the owner or asked about: the Autopilot may still make it. */
   eligible: z.boolean(),
   /** Only in `selected`: the next posting hour that holds it. */
   selection: z

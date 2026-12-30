@@ -155,7 +155,7 @@ test("five exclusive tabs with counts, and what each topic says", async () => {
   expect(page.total).toBe(6);
   const by = Object.fromEntries(page.items.map((i) => [i.title, i]));
   expect(by.picked!.selection).toMatchObject({
-    status: "locked",
+    status: "confirmed",
     actor: "owner",
   });
   expect(by.asked!.selection).toMatchObject({
@@ -176,7 +176,8 @@ test("filters", async () => {
   expect(await titles({ q: "quiet rivers" })).toEqual(["gone"]);
   expect(await titles({ source: "youtube_search" })).toEqual(["gone"]);
   expect(await titles({ selector: "autopilot" })).toEqual(["asked"]);
-  expect(await titles({ selectionStatus: "locked" })).toEqual(["picked"]);
+  expect(await titles({ selectionStatus: "confirmed" })).toEqual(["picked"]);
+  expect(await titles({ selectionStatus: "locked" })).toEqual([]);
   expect(await titles({ videoStatus: "in_progress" })).toEqual(["made"]);
   expect(
     await titles({ minScore: "70", maxScore: "80", sort: "score" }),
