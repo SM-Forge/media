@@ -11,11 +11,17 @@ import type { Tx } from "../pipeline/steps.js";
 import { logDecision } from "./log.js";
 import { settleHours } from "./settle.js";
 
+const BESIDE: readonly DecisionKind[] = [
+  "topic_asked",
+  "topic_planned",
+  "topic_unplanned",
+];
 /**
  * Which rows of the log decide about their hour: all but the promise, which the
- * Studio writes beside a question. A new kind counts by itself.
+ * Studio writes beside a question, and the Autopilot's own plans, which bind
+ * nobody. A new kind counts by itself.
  */
-export const decides = (kind: DecisionKind) => kind !== "topic_asked";
+export const decides = (kind: DecisionKind) => !BESIDE.includes(kind);
 
 /** The number of the latest decision about an hour (`HourDecision`). */
 export async function lastDecision(tx: Tx, channelId: string, hour: Date) {

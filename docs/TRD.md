@@ -1477,6 +1477,21 @@ again. The owner's list is the newest finished scan's topics, best first. A
 topic becomes a video as a URL topic (FR-TP-1), or is dismissed, which the
 owner can take back; either way no later scan offers it again.
 
+**Selections (V15-10, `autopilot/selection.ts`).** The topic selected for an hour ahead is read from the
+log of decisions, which is its only store: `topic_chosen` (the owner's; `state` `locked` or absent for
+confirmed), `topic_planned` (the Autopilot's: `provisional` or `awaiting_approval`), `topic_unplanned`
+and `topic_released`. All are written under the locks of the channel's posting and Autopilot rows. The
+planner's own two kinds do not count as a decision about the hour, so they never make a page old. They
+are written when a search was done, something was decided, or an hour passed. A search or expiry never
+replaces what the owner chose, and no topic before it is taken that would make it a repeat. When it
+cannot be made any more, the owner is asked; with `lockConfirmed` off the next best takes the place of a
+confirmed one, never of a locked one. `waitForSearch` holds a start for that day's search until 10
+minutes before the last moment that leaves time to make it and to tell the owner; a failed search ends the
+wait. Then topics of the newest search that was done come first. `olderFallback` off takes no others.
+The owner's own ideas and choices wait for nothing. `topicSelectionState` is the state in SQL. POST
+`/autopilot/pick` takes `state` too, and `/autopilot/release` (`hour`, `decision`) takes a choice back.
+The week preview has `selection`, `searchAt` and `warnings` for each hour.
+
 The thumbnail (V12-100, PRD FR-PL-1, FR-PL-8, ADR-M19): `ThumbnailImage` of
 `packages/scenes` draws an option from twelve layouts (`THUMBNAIL_LAYOUTS`), in
 the look and accent of the video, 1080×1920, as the page and the worker do.

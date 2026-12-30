@@ -28,6 +28,10 @@ function slotOn({ timeZone, time }: ScanClock, day: number): ScanSlot {
   };
 }
 
+/** The search of the local day `at` is in, past or to come. */
+export const slotAt = (clock: ScanClock, at: number): ScanSlot =>
+  slotOn(clock, dayThere(clock, new Date(at)));
+
 const dayThere = (clock: ScanClock, now: Date) =>
   Math.floor(wallClock(clock.timeZone, now.getTime()) / DAY) * DAY;
 

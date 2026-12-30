@@ -171,7 +171,7 @@ export function plannerWorld() {
         (d) =>
           d.channelId === channelId &&
           d.hour?.getTime() === Date.parse(hour) &&
-          d.kind !== "topic_asked",
+          !["topic_asked", "topic_planned", "topic_unplanned"].includes(d.kind),
       );
       return { hour, decision: its.at(-1)?.id ?? null };
     },

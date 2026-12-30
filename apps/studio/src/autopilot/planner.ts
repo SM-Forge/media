@@ -12,14 +12,16 @@ import {
 } from "@media/schema";
 import { recordEvent } from "../activity/events.js";
 import { recordTopicHistory } from "../trends/history.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
 import {
   autopilotChannel,
+  autopilotDecision,
   channel,
   channelPosting,
   account,
+  trendScan,
   trendTopic,
 } from "../db/schema.js";
 import { ConflictError, NotFoundError } from "../errors.js";
@@ -49,7 +51,8 @@ import { lastDecision, lastWord } from "./owner-hours.js";
 import { lockAutopilot } from "./settings.js";
 import { settleHours } from "./settle.js";
 import { startByItself } from "./start.js";
-import { leftOutDecision, pickedDecision } from "./topics-choose.js";
+import { keepSelections, lost, release, whyNot } from "./selection.js";
+import { leftOutDecision, pickedDecision, sameTopic } from "./topics-choose.js";
 
 const UNKNOWN: Budget = {
   limits: null,
@@ -66,6 +69,8 @@ interface Dependencies {
   /** A lasting fault once, not at every pass. Null: not about one channel. */
   problem?: (channelId: string | null, error: unknown, what: string) => void;
   clock?: () => number;
+  /** `TREND_SCAN_CRON`: when channels that follow the Studio are searched. */
+  scanCron?: string | null;
 }
 /** As many as the list of the owner's ideas takes. */
 const MOST_IDEAS = 50;
@@ -78,6 +83,14 @@ const changedSince = () => new ConflictError("This hour has changed since.");
  * not know. True: the channel is switched on.
  */
 async function hold(tx: Tx, id: string, { hour, decision }: HourSeen) {
+  const on = await lockChannel(tx, id);
+  if ((await lastDecision(tx, id, new Date(hour))) !== decision)
+    throw changedSince();
+  return on;
+}
+
+/** Until the transaction ends, nobody else decides about its hours. True: it is switched on. */
+async function lockChannel(tx: Tx, id: string) {
   const [c] = await tx
     .select({ id: channel.id })
     .from(channel)
@@ -94,8 +107,6 @@ async function hold(tx: Tx, id: string, { hour, decision }: HourSeen) {
     .from(autopilotChannel)
     .where(eq(autopilotChannel.channelId, id))
     .for("update");
-  if ((await lastDecision(tx, id, new Date(hour))) !== decision)
-    throw changedSince();
   return !!a?.on;
 }
 
@@ -114,7 +125,17 @@ async function record(
       ...leftOutDecision(skipped, c.settings.floor),
     });
   const picked = pickedDecision(t, slot.choice!);
-  if (!c.chosen.has(slot.hour) && picked.kind === "topic_picked")
+  const was = c.selections.get(slot.hour);
+  if (was && !sameTopic(was, t)) {
+    const why = await whyNot(tx, was, slot, c);
+    if (was.actor === "owner")
+      await release(tx, c.id, slot.hour, was, why, "autopilot");
+    else await lost(tx, was, slot.hour, why, "autopilot", true);
+  }
+  if (
+    (!c.chosen.has(slot.hour) || slot.gaveWay) &&
+    picked.kind === "topic_picked"
+  )
     await logDecision(tx, { ...about, ...picked });
   await logDecision(tx, {
     ...about,
@@ -168,14 +189,28 @@ export class Planner {
       const on = await hold(tx, id, pick);
       const now = this.clock();
       const hour = Date.parse(pick.hour);
-      const { facts, slots } = await planWeek(tx, { id, now, budget });
+      const at = { id, now, budget, cron: this.o.scanCron };
+      const { facts, slots } = await planWeek(tx, at);
+      const was = facts.selections.get(hour);
+      const mine = was?.actor === "owner" && sameTopic(was, pick);
+      const state = pick.state ?? (mine ? was.state : "confirmed");
+      if (mine && state !== was.state && (hour <= now || facts.taken.has(hour)))
+        throw new ConflictError("This hour is not free any more.");
       const slot = slots.find((s) => s.hour === hour);
       const its = (t: { title: string; topicId: string | null }) =>
         t.title === pick.title && t.topicId === pick.topicId;
       const offered = slot?.options.find(its);
       // Left out by a rule the owner can overrule for once, not by one about videos there are.
       const overruled = slot?.choice?.leftOut.find(
-        (t) => its(t) && ["points", "sensitive"].includes(t.leftOut),
+        (t) => its(t) && ["points", "sensitive", "older"].includes(t.leftOut),
+      );
+      // The Autopilot has it in mind for another hour: that binds nobody.
+      const elsewhere = slots.some(
+        (s) =>
+          s.hour !== hour &&
+          s.topic &&
+          its(s.topic) &&
+          !facts.chosen.has(s.hour),
       );
       const seeFirst =
         pick.seeFirst ||
@@ -184,22 +219,40 @@ export class Planner {
         wasPromised(facts, hour, pick);
       // It is made by itself, as nothing speaks against it any more: their yes still counts.
       const same = slot?.topic && its(slot.topic);
-      if (!on || !(offered || overruled || same))
+      if (!on || !(offered || overruled || same || mine || elsewhere))
         throw new ConflictError("This choice is no longer available.");
       const chosen = await logDecision(tx, {
         channelId: id,
         hour: new Date(hour),
         topicId: pick.topicId ?? undefined,
         kind: "topic_chosen",
-        details: { title: pick.title, ...(seeFirst && { seeFirst: true }) },
+        details: {
+          title: pick.title,
+          ...(seeFirst && { seeFirst: true }),
+          ...(state === "locked" && { state }),
+        },
       });
-      if (pick.topicId)
-        await recordTopicHistory(tx, pick.topicId, {
-          kind: "chosen",
-          actor: "owner",
+      if (was && !sameTopic(was, pick))
+        await lost(tx, was, hour, "owner", "owner", true);
+      if (pick.topicId) {
+        const entry = {
+          actor: "owner" as const,
           data: { hour: new Date(hour).toISOString() },
-        });
-      await this.madeThere(tx, { id, now, budget }, pick);
+        };
+        if (!mine)
+          await recordTopicHistory(tx, pick.topicId, {
+            kind: "chosen",
+            ...entry,
+          });
+        if (state === "locked" || (mine && was.state === "locked"))
+          await recordTopicHistory(tx, pick.topicId, {
+            kind:
+              state === "locked" ? "selection_locked" : "selection_confirmed",
+            ...entry,
+          });
+      }
+      // Locking or unlocking what is chosen promises nothing new.
+      if (!mine || state === was.state) await this.madeThere(tx, at, pick);
       return chosen;
     });
     await this.run();
@@ -209,7 +262,12 @@ export class Planner {
   /** What the owner chose is really made for this hour, else they are told why not and nothing is kept. */
   private async madeThere(
     tx: Tx,
-    at: { id: string; now: number; budget: Budget },
+    at: {
+      id: string;
+      now: number;
+      budget: Budget;
+      cron?: string | null | undefined;
+    },
     { hour, title, topicId }: Pick<TopicPick, "hour" | "title" | "topicId">,
   ) {
     const { slots } = await planWeek(tx, at);
@@ -239,6 +297,7 @@ export class Planner {
     const decision = await this.o.db.transaction(async (tx) => {
       const on = await hold(tx, id, given);
       const now = this.clock();
+      const { facts } = await factsOf(tx, id, now);
       const before = await lockAutopilot(tx, id);
       const others = autopilotSettings(before).ideas.filter(
         (i) => i.toLowerCase() !== title.toLowerCase(),
@@ -254,6 +313,9 @@ export class Planner {
         .update(autopilotChannel)
         .set({ changes: after.changes })
         .where(eq(autopilotChannel.channelId, id));
+      const was = facts.selections.get(Date.parse(hour));
+      if (was && !sameTopic(was, { title, topicId: null }))
+        await lost(tx, was, Date.parse(hour), "owner", "owner", true);
       const chosen = await logDecision(tx, {
         ...{ channelId: id, hour: new Date(hour) },
         kind: "topic_chosen",
@@ -262,10 +324,26 @@ export class Planner {
       if (!on) throw new ConflictError("This hour is not free any more.");
       await this.madeThere(
         tx,
-        { id, now, budget },
+        { id, now, budget, cron: this.o.scanCron },
         { hour, title, topicId: null },
       );
       return chosen;
+    });
+    await this.run();
+    return { decision };
+  }
+
+  /** The owner takes back what they chose for an hour: the Autopilot picks again, by its settings. */
+  async release(id: string, seen: HourSeen): Promise<HourDecided> {
+    const decision = await this.o.db.transaction(async (tx) => {
+      await hold(tx, id, seen);
+      const now = this.clock();
+      const hour = Date.parse(seen.hour);
+      const { facts } = await factsOf(tx, id, now);
+      const was = facts.selections.get(hour);
+      if (was?.actor !== "owner" || hour <= now || facts.taken.has(hour))
+        throw changedSince();
+      return release(tx, id, hour, was, "owner", "owner");
     });
     await this.run();
     return { decision };
@@ -388,6 +466,7 @@ export class Planner {
     const { db } = this.o;
     const { reads, starts } = await readChannels(db, {
       now,
+      cron: this.o.scanCron,
       problem: (id, e) => this.failed("read", id, e),
     });
     const looked: { read: Read; facts: ChannelFacts; through: Date }[] = [];
@@ -426,6 +505,58 @@ export class Planner {
       await this.attempt("start", slot.channelId, () =>
         this.start(slot, cap.budget),
       );
+    await this.attempt("selections", null, () =>
+      this.keep(
+        looked.map((l) => l.facts),
+        now,
+      ),
+    );
+  }
+
+  /** By channel: what its selections were last made from. */
+  private readonly kept = new Map<string, string>();
+  /**
+   * Writes down what is selected for the whole week, for the channels where a
+   * search was done, something was decided or an hour passed since. A failed
+   * search is none of these, so it leaves every plan as it is.
+   */
+  private async keep(all: readonly ChannelFacts[], now: number) {
+    const { db } = this.o;
+    // Under a Stop or a pause nothing is planned.
+    const held = new Set(
+      all.filter((c) => c.stopped || c.paused).map((c) => c.id),
+    );
+    const prints = await db
+      .select({
+        id: channel.id,
+        print: sql<string>`concat_ws('/',
+          (select max(${autopilotDecision.id}) from ${autopilotDecision} where ${autopilotDecision.channelId} = ${channel}."id" and ${notInArray(autopilotDecision.kind, ["topic_planned", "topic_unplanned"])}),
+          (select max(${trendScan.completedAt}) from ${trendScan} where ${trendScan.channelId} = ${channel}."id" and ${trendScan.status} = 'done'),
+          (select count(*) from ${trendTopic} where ${trendTopic.channelId} = ${channel}."id" and ${trendTopic.status} = 'new'),
+          ${String(Math.floor(now / 3_600_000))}::text)`,
+      })
+      .from(channel)
+      .where(
+        inArray(
+          channel.id,
+          all.map((c) => c.id),
+        ),
+      );
+    for (const { id, print } of prints) {
+      if (held.has(id) || this.kept.get(id) === print) continue;
+      await this.attempt("select", id, async () => {
+        await db.transaction(async (tx) => {
+          if (!(await lockChannel(tx, id))) return;
+          // The limits hold a start back, not a choice.
+          const { facts, slots } = await planWeek(tx, {
+            ...{ id, now, budget: UNKNOWN, cron: this.o.scanCron },
+          });
+          if (!facts.stopped && !facts.paused)
+            await keepSelections(tx, facts, slots);
+        });
+        this.kept.set(id, print);
+      });
+    }
   }
 
   /** Keeps what is in the way of the hours that are due, for the day one is over. */
@@ -484,7 +615,13 @@ export class Planner {
           .from(account)
           .where(eq(account.channelId, channelId))
           .for("share");
-        const { facts } = await factsOf(tx, channelId, now);
+        const { facts } = await factsOf(
+          tx,
+          channelId,
+          now,
+          undefined,
+          this.o.scanCron,
+        );
         // Do not use a permission that slept through a minute boundary.
         if (this.clock() - now >= 60000)
           throw new ConflictError("The clock moved.");

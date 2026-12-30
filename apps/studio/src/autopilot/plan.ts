@@ -3,7 +3,9 @@ import {
   type AgentId,
   type AutopilotSettings,
   type HourEmpty,
+  type PlanWarning,
   type PostingSettings,
+  type TopicSelection,
   type WeekHour,
 } from "@media/schema";
 import type { z } from "zod";
@@ -11,8 +13,10 @@ import { videoFits, type Budget } from "../ai-limits/decision.js";
 import { dayIn } from "../domain/autopilot.js";
 import { instantOf, wallClock } from "../domain/posting.js";
 import { tellingOf } from "../domain/one-yes.js";
+import { afterSearch, searchOn, type Searches } from "./searches.js";
 import {
   chooseTopics,
+  sameTopic,
   bestThree,
   type TopicChoice,
   type TopicFacts,
@@ -43,7 +47,11 @@ export interface ChannelFacts {
   taken: Set<number>;
   /** By hour: the number of its latest decision (`HourDecision`). */
   decisions: Map<number, number>;
+  /** What is selected for each hour ahead (`selection.ts`). */
+  selections: Map<number, TopicSelection>;
+  /** Of these, what the owner chose: confirmed or locked. */
   chosen: Map<number, { title: string; topicId: string | null }>;
+  searches: Searches;
   /**
    * "You see it before it goes out" was said of this topic for this hour: when it
    * was asked about (`topic_asked`), or when it was chosen (`seeFirst`). It holds
@@ -197,13 +205,26 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
   let wants = false;
   const keptFrom = (t: { title: string; topicId: string | null }, at: number) =>
     [...c.chosen].some(
-      ([h, k]) =>
-        h !== at &&
-        h > now &&
-        !c.taken.has(h) &&
-        k.title === t.title &&
-        k.topicId === t.topicId,
+      ([h, k]) => h !== at && h > now && !c.taken.has(h) && sameTopic(k, t),
     );
+  /**
+   * What the owner chose for the hours after this one is there already: nothing
+   * is taken before it that would leave it out as a repeat.
+   */
+  const keptAfter = (at: number) =>
+    [...c.chosen].flatMap(([h, k]) => {
+      const t =
+        h > at && !c.taken.has(h) && c.hours.includes(h)
+          ? c.topics?.candidates.find((x) => sameTopic(x, k))
+          : undefined;
+      return t ? [used({ ...t, needsYes: null }, h)] : [];
+    });
+  const { searches } = c;
+  const older = !searches.olderFallback
+    ? ("never" as const)
+    : searches.waitForSearch
+      ? ("last" as const)
+      : undefined;
   /** Selected for this hour: what an expired topic needs to be taken. */
   const selectedFor = (
     t: { title: string; topicId: string | null },
@@ -211,7 +232,7 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
   ) => {
     const chosen = c.chosen.get(hour);
     return (
-      (chosen?.title === t.title && chosen.topicId === t.topicId) ||
+      (!!chosen && sameTopic(chosen, t)) ||
       c.promised.some(
         (p) =>
           p.hour === hour && p.title === t.title && p.topicId === t.topicId,
@@ -248,7 +269,8 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
             (t) =>
               !keptFrom(t, hour) && (!t.selectedOnly || selectedFor(t, hour)),
           ),
-          ...{ settings: s, at: hour, used: previous, wanted },
+          ...{ settings: s, at: hour, wanted, older },
+          used: wanted ? previous : [...previous, ...keptAfter(hour)],
         });
       if (
         !wanted &&
@@ -259,12 +281,19 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     }
     const options = choice ? bestThree(choice) : [];
     const pick = c.chosen.get(hour);
-    const selected = choice?.ranked.find(
-      (t) => t.title === pick?.title && t.topicId === pick.topicId,
-    );
+    const selected = pick && choice?.ranked.find((t) => sameTopic(t, pick));
     const best = selected ?? options[0];
+    /** The owner's choice cannot be made any more, and their settings let the next best take its place. */
+    const gaveWay =
+      !!best &&
+      !!pick &&
+      !selected &&
+      c.selections.get(hour)?.state !== "locked" &&
+      !searches.lockConfirmed;
     const ask =
-      !!best && !selected && (s.topic === "me" || !!best.needsYes || !!pick);
+      !!best &&
+      !selected &&
+      (s.topic === "me" || !!best.needsYes || (!!pick && !gaveWay));
     // A promise is kept, answered or not, also when nothing speaks against the
     // topic any more: then it is made, and waits for a yes.
     const promised = !!best && wasPromised(c, hour, best);
@@ -272,6 +301,16 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       ...best,
       needsYes: best.needsYes ?? (promised ? PROMISED : null),
     };
+    // Only a choice of its own waits, and only among found topics: the owner's
+    // ideas come first whatever a search brings.
+    const free = !selected && best?.topicId !== null;
+    // Some minutes are left to begin while the owner can still be told in time.
+    const last = notice - WORK - 10 * 60_000;
+    const begins = early ? now : makeAt;
+    const beginAt = free
+      ? afterSearch(searches, { makeAt: begins, last, now })
+      : begins;
+    const searching = due && beginAt > now;
     const spent = started >= s.maxPerWeek;
     const limits = due ? ai.now : ai.later;
     const deadline = hour - WORK;
@@ -290,7 +329,29 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       if (ask) return "no_answer";
       if (spent && (due || dead)) return "weekly_maximum";
       if (left.remaining <= 0 && (due || dead)) return "daily_maximum";
+      if (searching && !dead) return "search_pending";
       return limits?.why ?? null;
+    })();
+    const search = searchOn(searches, Math.max(begins, now), now);
+    const warnings = ((): PlanWarning[] => {
+      if (late || full) return [];
+      const out: PlanWarning[] = [];
+      const start = Math.max(beginAt, now);
+      if (free) {
+        if (searches.waitForSearch) {
+          if (beginAt > begins) out.push("waits_for_search");
+          else if (search.at === null) out.push("no_daily_search");
+          else if (!search.over && search.at >= last)
+            out.push("search_too_late");
+        } else if (!search.over && search.at !== null && search.at > start)
+          out.push("search_after_making");
+        if (searches.scans[0]?.status === "failed") out.push("search_failed");
+        if (topic?.topicId && topic.order + searches.eligibleDays * DAY < start)
+          out.push("topic_expires");
+      }
+      if (s.before === "stop" && start + WORK > notice)
+        out.push("no_time_to_tell");
+      return out;
     })();
     // Only an hour that can still get its video takes a place, a topic or a
     // part of the reserve from those after it.
@@ -303,7 +364,10 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
     slots.push({
       channelId: c.id,
       hour,
-      makeAt: early ? now : makeAt,
+      makeAt: beginAt,
+      searchAt: search.at,
+      warnings,
+      gaveWay,
       requestedMakeAt,
       earlyStarts,
       notice,

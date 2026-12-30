@@ -4,7 +4,7 @@ import { MAX_TREND_TOPICS, TrendScanSummary } from "./trends.js";
 
 // How a channel searches for topics and how long it keeps them (V15-01). The
 // searches follow the first four (V15-02), selection and the lists the two
-// windows of days (V15-05); the others are only stored so far.
+// windows of days (V15-05), the Autopilot's selections the last three (V15-10).
 
 const Days = z.number().int().min(1).max(365);
 
@@ -29,11 +29,17 @@ export const DiscoveryPreferences = z
      * not deleted. Used ones are shown forever.
      */
     retentionDays: Days,
-    /** Wait for the day's search before a topic is chosen. */
+    /**
+     * Wait for the day's search before a topic is chosen, but never so long that
+     * the hour is lost. Its topics then come before older ones.
+     */
     waitForSearch: z.boolean(),
-    /** Without a fresh topic, an older one that is still eligible will do. */
+    /** Also topics from before the latest search that was done, while they are eligible. */
     olderFallback: z.boolean(),
-    /** A topic the owner confirmed is not exchanged. */
+    /**
+     * A topic the owner confirmed that cannot be made any more is not exchanged:
+     * they are asked. False: the next best takes its place.
+     */
     lockConfirmed: z.boolean(),
   })
   .refine((p) => p.eligibleDays <= p.retentionDays, {

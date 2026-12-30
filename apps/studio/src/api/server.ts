@@ -221,7 +221,13 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     deps.db && new PostingService(deps.db, deps.sending),
   );
   registerNumbersRoutes(app, deps.db);
-  registerAutopilotRoutes(app, deps.db, deps.sending, deps.planner);
+  registerAutopilotRoutes(
+    app,
+    deps.db,
+    deps.sending,
+    deps.planner,
+    deps.trendScanCron,
+  );
   registerSettingsRoutes(app, {
     db: deps.db,
     assets: deps.assets,

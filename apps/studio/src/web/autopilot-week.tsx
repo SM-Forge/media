@@ -136,6 +136,7 @@ const LEFT_OUT: Record<z.infer<typeof TopicLeftOut>, string> = {
   made: "There is a video about exactly this",
   sensitive: "A sensitive topic: left out",
   sources: "Its sources contradict each other",
+  older: "Not from the latest search",
 };
 
 /** Every idea of today, and what the rules say about it. */

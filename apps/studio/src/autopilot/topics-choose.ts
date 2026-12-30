@@ -28,12 +28,20 @@ export interface Candidate {
   points: number | null;
   /** When it was found, in ms; an own idea: its place in the owner's list. */
   order: number;
-  /** What it is known by: see `topicKeys` and `textKey`. */
   /** Past its days of eligibility: only for the hour it was selected for. */
   selectedOnly?: boolean;
+  /** Not from the day of the latest search that was done. */
+  older?: boolean;
+  /** What it is known by: see `topicKeys` and `textKey`. */
   keys: readonly string[];
   mark: StoredMark | null;
 }
+
+type Named = Pick<Candidate, "topicId" | "title">;
+/** The owner's own ideas are the same whatever their capitals. */
+export const sameTopic = (a: Named, b: Named) =>
+  a.topicId === b.topicId &&
+  (a.topicId !== null || a.title.toLowerCase() === b.title.toLowerCase());
 
 /** A video of the channel, also one made by hand, or a topic already planned. */
 export interface UsedTopic {
@@ -57,6 +65,8 @@ export interface TopicFacts {
   used: readonly UsedTopic[];
   /** What the owner chose for this hour: neither its points nor "leave it out" is a reason against it. */
   wanted?: { title: string; topicId: string | null } | undefined;
+  /** Topics from before the latest search: as good as the others (absent), only after them, or not at all. */
+  older?: "last" | "never" | undefined;
 }
 
 export interface ChosenTopic extends Candidate {
@@ -162,6 +172,8 @@ export function chooseTopics(facts: TopicFacts): TopicChoice {
     );
     return double && { leftOut: "double", like: double.title };
   };
+  const isWanted = (c: Candidate) =>
+    !!facts.wanted && sameTopic(facts.wanted, c);
   const reason = (
     c: Candidate,
     sensitive: Sensitivity | null,
@@ -170,8 +182,9 @@ export function chooseTopics(facts: TopicFacts): TopicChoice {
     if (made) return { leftOut: "made", like: made.title };
     const word = neverWord(c, never);
     if (word !== undefined) return { leftOut: "word", word };
-    const wanted =
-      facts.wanted?.title === c.title && facts.wanted.topicId === c.topicId;
+    const wanted = isWanted(c);
+    if (c.older && facts.older === "never" && !wanted)
+      return { leftOut: "older" };
     if (c.points !== null && c.points < floor && !wanted)
       return { leftOut: "points" };
     // "Leave it out" is the only other answer: there is no third (ADR-M24).
@@ -180,7 +193,12 @@ export function chooseTopics(facts: TopicFacts): TopicChoice {
     return seenBefore(c);
   };
 
-  for (const c of [...candidates].sort(better)) {
+  // What the owner chose first: no better idea about its subject takes its place.
+  const order = (a: Candidate, b: Candidate) =>
+    Number(isWanted(b)) - Number(isWanted(a)) ||
+    (facts.older === "last" ? Number(!!a.older) - Number(!!b.older) : 0) ||
+    better(a, b);
+  for (const c of [...candidates].sort(order)) {
     const sensitive = sensitivityOf(c.mark, textOf(c), never);
     const why = reason(c, sensitive);
     if (why) leftOut.push({ ...c, ...why });

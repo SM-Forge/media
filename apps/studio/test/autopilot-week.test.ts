@@ -328,6 +328,7 @@ const ANSWERS: {
     "an own topic": { title: "Why wax melts" },
     "the same as the first": { title: "amber" },
   },
+  release: { "take the choice back": {} },
   leave: { "leave it empty": { empty: true }, "open it": { empty: false } },
   refuse: {
     "no to the first": own("amber"),
@@ -375,8 +376,11 @@ test("every answer about an hour against every newer one: from an old page refus
           .set({ changes: { ...c!.changes, ideas } })
           .where(eq(autopilotChannel.channelId, id));
         const { left, ...seen } = await now();
-        if (left === (name === "open it")) return seen;
-        await waiting.leave(id, { ...seen, empty: !left });
+        if (left !== (name === "open it"))
+          await waiting.leave(id, { ...seen, empty: !left });
+        // There is something to take back only once the owner chose.
+        if (name === "take the choice back")
+          await waiting.pick(id, { ...seenOf(await now()), ...own("amber") });
         return seenOf(await now());
       };
       const before = await pageOf(old);
@@ -392,7 +396,7 @@ test("every answer about an hour against every newer one: from an old page refus
       expect(again.decision).toBeGreaterThan(did.decision);
       await db().delete(channel).where(eq(channel.id, id));
     }
-}, 60_000);
+}, 120_000);
 
 test("an Undo takes back its own change, and nothing that was decided after it", async () => {
   const id = await add("undo");
