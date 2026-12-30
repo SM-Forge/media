@@ -3,7 +3,7 @@ import {
   TopicLibraryPage,
   TopicLibraryQuery,
 } from "@media/schema";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { buildServer } from "../src/api/server.js";
 import { autopilotDecision } from "../src/db/autopilot.js";
@@ -13,6 +13,7 @@ import {
   channelPosting,
   post,
   step,
+  topicHistory,
   trendScan,
   trendTopic,
   video,
@@ -345,6 +346,13 @@ test("signal, last change, and a day that is only the finding", async () => {
   await note("chosen", "video_created", "system");
   await note("mixed", "video_created", "system");
   await note("mixed", "video_created", "owner");
+  // Two rows of one millisecond would look the same here, and not to the database.
+  await db()
+    .update(topicHistory)
+    .set({
+      at: sql`${ago(90)}::timestamptz + ${topicHistory.id} * interval '1 minute'`,
+    })
+    .where(eq(topicHistory.channelId, gamma));
   await db()
     .insert(autopilotDecision)
     .values({
@@ -369,12 +377,15 @@ test("signal, last change, and a day that is only the finding", async () => {
   });
   expect(by.chosen!.selector).toBe("owner");
   expect(by.mixed!.selector).toBeNull();
-  // History is written with the database's clock, long before these findings.
-  expect(items.map((i) => i.title)).toEqual(
-    ["chosen", "lost", "unsaid", "mixed", "by itself", "said"].sort((a, b) =>
-      by[b]!.updatedAt.localeCompare(by[a]!.updatedAt),
-    ),
-  );
+  // The history is long before these findings.
+  expect(items.map((i) => i.title)).toEqual([
+    "unsaid",
+    "lost",
+    "mixed",
+    "chosen",
+    "by itself",
+    "said",
+  ]);
 });
 
 test("a capped timeline and decisions say where they go on", async () => {
