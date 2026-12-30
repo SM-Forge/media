@@ -10,7 +10,7 @@ import type { Tx } from "../pipeline/steps.js";
  * flag. Migration 0047 removes it, but that version writes it again after a
  * rollback, so it is still read.
  */
-const OLD_STUDIO_MARKER = "studio";
+export const OLD_STUDIO_MARKER = "studio";
 
 export interface ScanRules extends ScanClock {
   /** Whose schedule: the Studio's (`TREND_SCAN_CRON`, UTC days) or the channel's own. */

@@ -17,6 +17,11 @@ const CHOICES = [
   ["lockConfirmed", "Keep a confirmed topic as it is"],
 ] as const;
 
+const ownOf = ({ dailyScan, scanTime }: DiscoveryPreferences) => ({
+  dailyScan,
+  scanTime,
+});
+
 /** On the clock of the posting zone, which the search follows, not of this device. */
 const there = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -63,10 +68,23 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
   const [draft, setDraft] = useState(saved.preferences);
   const set = (change: Partial<DiscoveryPreferences>) =>
     setDraft((d) => ({ ...d, ...change }));
+  // The channel's own schedule, unsaved edits too, while the Studio's is shown.
+  const [own, setOwn] = useState(saved.own ?? ownOf(saved.preferences));
+  const follow = (studioSchedule: boolean) => {
+    if (!studioSchedule) return set({ studioSchedule, ...own });
+    setOwn(ownOf(draft));
+    // The Studio's time is known here only when the saved settings follow it.
+    set({
+      studioSchedule,
+      ...(saved.preferences.studioSchedule && ownOf(saved.preferences)),
+    });
+  };
   const save = useMutation({
     mutationFn: () => api.saveDiscovery(saved.channelId, draft),
     onSuccess: (next) => {
       queryClient.setQueryData(["discovery", saved.channelId], next);
+      setDraft(next.preferences);
+      setOwn(next.own ?? ownOf(next.preferences));
       toast({ text: "Discovery settings saved" });
     },
   });
@@ -106,7 +124,7 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
             type="checkbox"
             name="studioSchedule"
             checked={studio}
-            onChange={(e) => set({ studioSchedule: e.target.checked })}
+            onChange={(e) => follow(e.target.checked)}
           />{" "}
           Follow the Studio’s schedule (
           {saved.legacyCron === null ? "off" : `${saved.legacyCron}, UTC`})

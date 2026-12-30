@@ -106,6 +106,7 @@ test("switching schedules keeps the channel's own time; the flag stays inside", 
       scanTime: "05:30",
       resultLimit: 4,
     });
+    expect(followed.own).toEqual({ dailyScan: false, scanTime: "18:45" });
     expect(await stored()).toMatchObject({
       studioSchedule: true,
       dailyScan: false,
@@ -121,6 +122,14 @@ test("switching schedules keeps the channel's own time; the flag stays inside", 
       studioSchedule: true,
       scanTime: "05:30",
     });
+    // The marker is no time of the channel's own, and saving replaces it.
+    expect((await service.get(c!.id)).own).toBeUndefined();
+    await service.save(c!.id, {
+      ...own,
+      studioSchedule: true,
+      scanTime: "05:30",
+    });
+    expect(await stored()).toMatchObject({ scanTime: "05:30" });
 
     expect((await service.save(c!.id, own)).preferences).toEqual(own);
     expect(await stored()).toMatchObject({ studioSchedule: false, ...own });

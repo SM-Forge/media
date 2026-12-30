@@ -415,4 +415,53 @@ describe("discovery settings", () => {
     await until(() => expect(text()).toContain("Next search: off"));
     expect((await api.discovery(id)).preferences.resultLimit).toBe(4);
   });
+
+  test("#454: the own schedule comes back after saving on the Studio's and reloading", async () => {
+    const id = await newChannel("own-roundtrip");
+    const daily = () => field("dailyScan").checked;
+    const time = () => field("scanTime").value;
+    const studio = () => click(field("studioSchedule"));
+    const open = async () => {
+      await render(api, `/topics?channel=${id}`);
+      await until(() => expect(button("Change")).toBeTruthy());
+      await click(button("Change"));
+      await until(() => expect(field("studioSchedule")).toBeTruthy());
+    };
+    const save = async () => {
+      const before = (await api.discovery(id)).preferences.resultLimit;
+      await type(field("resultLimit"), String(before - 1));
+      await click(button("Save discovery settings")!);
+      await until(async () =>
+        expect((await api.discovery(id)).preferences.resultLimit).toBe(
+          before - 1,
+        ),
+      );
+    };
+
+    await open();
+    await studio();
+    await click(field("dailyScan"));
+    await type(field("scanTime"), "07:15");
+    await save();
+    await studio();
+    await save();
+    // Saved, the Studio's own is shown; it is off here.
+    await until(() => expect([daily(), time()]).toEqual([false, "05:30"]));
+
+    cleanup();
+    await open();
+    expect([daily(), time()]).toEqual([false, "05:30"]);
+    await studio();
+    expect([daily(), time()]).toEqual([true, "07:15"]);
+    // Unsaved edits stay over two more toggles.
+    await type(field("scanTime"), "21:40");
+    await click(field("dailyScan"));
+    await studio();
+    expect([daily(), time()]).toEqual([false, "05:30"]);
+    await studio();
+    expect([daily(), time()]).toEqual([false, "21:40"]);
+    await studio();
+    await studio();
+    expect([daily(), time()]).toEqual([false, "21:40"]);
+  });
 });

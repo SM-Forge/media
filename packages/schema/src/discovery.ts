@@ -80,6 +80,16 @@ export const ChannelDiscovery = z.strictObject({
   /** The Studio's own daily schedule (cron, UTC); null when it is off. */
   legacyCron: z.string().nullable(),
   preferences: DiscoveryPreferences,
+  /**
+   * The channel's own stored ones while it follows the Studio's schedule, for
+   * when it goes back. Only told; the `PUT` does not take it.
+   */
+  own: z
+    .strictObject({
+      dailyScan: DiscoveryPreferences.shape.dailyScan,
+      scanTime: DiscoveryPreferences.shape.scanTime,
+    })
+    .optional(),
   nextScan: NextScan,
   lastScan: LastScan.nullable(),
 });
