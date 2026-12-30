@@ -121,8 +121,13 @@ export const TopicLibraryItem = z.strictObject({
   foundAt: z.iso.datetime(),
   /** The latest entry of its history; `foundAt` without one. */
   updatedAt: z.iso.datetime(),
-  /** New, and fresh, chosen by the owner or asked about: the Autopilot may still make it. */
+  /** New, and fresh, chosen by the owner or asked about, and not `removed`: the Autopilot may still make it. */
   eligible: z.boolean(),
+  /**
+   * New and fresh, but the owner took it out of the plan: the Autopilot does
+   * not take it by itself. The owner can schedule it, which ends this.
+   */
+  removed: z.boolean(),
   /** Only in `selected`: the next posting hour that holds it. */
   selection: z
     .strictObject({

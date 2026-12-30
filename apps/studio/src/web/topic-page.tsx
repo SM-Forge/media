@@ -28,6 +28,11 @@ import { moment } from "./live.js";
 import { QueryState } from "./status.js";
 import { MakingEstimate } from "./topic-estimate.js";
 import { useTopicActions } from "./topic-actions.js";
+import {
+  PlanButton,
+  SELECTION_LABELS as SELECTION,
+  usePlanSheet,
+} from "./topic-plan.js";
 import { Score, shortDay } from "./topic-card.js";
 import { readView, TAB_LABELS } from "./topic-view.js";
 import { EmptyState, PageHead } from "./ui.js";
@@ -50,12 +55,6 @@ const ACTORS: Record<Actor, string> = {
   worker: "Worker",
   system: "Autopilot",
 };
-const SELECTION = {
-  provisional: "Provisional: it can still change",
-  confirmed: "Confirmed",
-  locked: "Locked",
-  awaiting_approval: "Waiting for your approval",
-} as const;
 const VIDEO: Record<VideoStatus, string> = {
   in_progress: "In progress",
   done: "Done",
@@ -333,6 +332,8 @@ function eligibility({ topic, channel }: TopicDetail): string {
     return "Yes, the Autopilot may still make a video from it.";
   if (topic.tab === "used") return "No, it has been used.";
   if (topic.tab === "dismissed") return "No, it was dismissed.";
+  if (topic.removed)
+    return "Not by the Autopilot: you took it out of the plan. Schedule it to use it again.";
   return `No, it is older than ${channel.eligibleDays} days.`;
 }
 
@@ -574,6 +575,7 @@ export function TopicPage() {
     from: "/topics/$channelId/$topicId",
   });
   const actions = useTopicActions();
+  const plan = usePlanSheet();
   const detail = useInfiniteQuery({
     queryKey: ["topics", "detail", channelId, topicId],
     queryFn: ({ pageParam }) =>
@@ -643,6 +645,7 @@ export function TopicPage() {
               <Icon name="link" size={13} />
               Open the source
             </a>
+            <PlanButton topic={topic} large onOpen={() => plan.open(topic)} />
             {topic.tab === "dismissed" ? (
               <button
                 type="button"
@@ -772,6 +775,7 @@ export function TopicPage() {
         </div>
       </div>
       {actions.dialog}
+      {plan.sheet}
     </article>
   );
 }

@@ -25,7 +25,11 @@ import {
   video,
 } from "../db/schema.js";
 import { videoKeys } from "../domain/index.js";
-import { topicFresh, topicSelected } from "../trends/eligibility.js";
+import {
+  topicFresh,
+  topicRemoved,
+  topicSelected,
+} from "../trends/eligibility.js";
 import type { Tx } from "../pipeline/steps.js";
 import { remember } from "./remember.js";
 import { stateOf } from "./settings.js";
@@ -108,6 +112,7 @@ async function foundTopics(
   const rows = await db
     .select({
       ...getTableColumns(trendTopic),
+      removed: sql<boolean>`${topicRemoved}`,
       fresh: sql<boolean>`${topicFresh(now)}`,
       // A failed search changes nothing here: only one that was done counts.
       older: sql<boolean>`(select date from ${trendScan} where id = ${trendTopic}."scan_id") < (select max(date) from ${trendScan} where channel_id = ${trendTopic}."channel_id" and status = 'done')`,
@@ -130,6 +135,7 @@ async function foundTopics(
     keys: [...t.keys, textKey(t.title)],
     mark: bothMarks(readMark(t.mark), markIn(marks, t.title)),
     ...(!t.fresh && { selectedOnly: true }),
+    ...(t.removed && { removed: true }),
     ...(t.older && { older: true }),
   }));
 }
@@ -145,6 +151,25 @@ const ownIdeas = (ideas: readonly string[], marks: Marks): Candidate[] =>
     keys: [...topicKeys({ title }), textKey(title)],
     mark: markIn(marks, title),
   }));
+
+/** Of the owner's own ideas, as `topicRemoved` is of the found topics; in small letters. */
+async function removedIdeas(
+  db: Db | Tx,
+  channelId: string,
+): Promise<ReadonlySet<string>> {
+  const { rows } = await db.execute<{ title: string }>(sql`
+    select distinct lower(r.details ->> 'title') as title
+    from autopilot_decision r
+    where r.channel_id = ${channelId} and r.topic_id is null
+      and r.kind = 'topic_released' and r.details ->> 'why' = 'removed'
+      and not exists (
+        select 1 from autopilot_decision c
+        where c.channel_id = r.channel_id and c.topic_id is null
+          and c.kind = 'topic_chosen' and c.id > r.id
+          and lower(c.details ->> 'title') = lower(r.details ->> 'title')
+      )`);
+  return new Set(rows.map((r) => r.title));
+}
 
 type Video = UsedTopic & { text: string };
 
@@ -249,11 +274,14 @@ export async function topicFacts(
 ): Promise<TopicFacts> {
   const settings = draft ?? (await settingsOf(db, channelId));
   const marks = await marksOf(db, channelId);
+  const removed = await removedIdeas(db, channelId);
   return {
     at: hour.getTime(),
     settings,
     candidates: [
-      ...ownIdeas(settings.ideas, marks),
+      ...ownIdeas(settings.ideas, marks).map((c) =>
+        removed.has(c.title.toLowerCase()) ? { ...c, removed: true } : c,
+      ),
       ...(await foundTopics(db, channelId, now, marks)),
     ],
     used: [

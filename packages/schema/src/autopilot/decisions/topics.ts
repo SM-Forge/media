@@ -21,6 +21,8 @@ const LEFT_OUT = {
   sources: "Its sources contradict each other on the main point.",
   /** The channel takes only topics of its latest search. */
   older: "It is not from the latest search.",
+  /** Until the owner chooses it again, the Autopilot does not take it by itself. */
+  removed: "You took it out of the plan.",
 } as const;
 export const TopicLeftOut = z.enum(
   Object.keys(LEFT_OUT) as [keyof typeof LEFT_OUT],

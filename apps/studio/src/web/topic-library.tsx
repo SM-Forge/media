@@ -14,6 +14,7 @@ import { SOURCE_LABELS } from "./labels.js";
 import { QueryState } from "./status.js";
 import { useTopicActions } from "./topic-actions.js";
 import { shortDay, TopicCard } from "./topic-card.js";
+import { usePlanSheet } from "./topic-plan.js";
 import { TopicFilters, TopicSearch } from "./topic-filters.js";
 import {
   filterQuery,
@@ -185,6 +186,7 @@ export function TopicLibraryList({
   }, [tab, loaded]);
 
   const actions = useTopicActions();
+  const plan = usePlanSheet();
 
   const items = pages?.flatMap((p) => p.items) ?? [];
   const list = (of: TopicLibraryItem[]) => (
@@ -196,6 +198,7 @@ export function TopicLibraryList({
           busy={actions.busy}
           compact={compact}
           showChannel={!channel}
+          onPlan={() => plan.open(t)}
           onVideo={() => actions.makeVideo(t)}
           onDismiss={() => actions.dismiss(t.id)}
           onRestore={() => actions.restore(t.id)}
@@ -373,6 +376,7 @@ export function TopicLibraryList({
         </section>
       )}
       {actions.dialog}
+      {plan.sheet}
     </div>
   );
 }

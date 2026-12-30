@@ -6,7 +6,12 @@ import type {
   OfferedTopic,
   TopicPick,
 } from "@media/schema";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useApi, type StudioApi } from "./api.js";
 import { count } from "./autopilot-parts.js";
@@ -42,6 +47,15 @@ export function useDay() {
   });
 }
 
+/** Everything that shows what is planned: the week, the library, a topic, the estimates, the videos. */
+export const refreshPlan = (cache: QueryClient) =>
+  Promise.all(
+    [
+      ...["autopilot", "one-yes", "posting", "topics", "videos", "calendar"],
+      ...["status", "events"],
+    ].map((key) => cache.invalidateQueries({ queryKey: [key] })),
+  );
+
 /** One answer of the owner, what it did in a few words, and the page read again. */
 export function useAnswer() {
   const api = useApi();
@@ -63,11 +77,7 @@ export function useAnswer() {
     onError: (error) =>
       toast({ kind: "error", text: "Nothing was done", detail: error.message }),
     onSettled: async () => {
-      await Promise.all(
-        ["autopilot", "one-yes", "posting"].map((key) =>
-          cache.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
+      await refreshPlan(cache);
       // What was answered is gone, and the button with it: the keyboard goes
       // on from the page, not from the browser's bar.
       setTimeout(() => {

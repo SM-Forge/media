@@ -16,8 +16,11 @@ import {
   TopicLibraryPage,
   type TopicDetailQuery,
   type TopicLibraryQuery,
+  type TopicMoved,
+  type TopicOfHour,
   type TopicPick,
   type TopicRefused,
+  TopicStarted,
   type WeekDraft,
   WeekPreview,
   WaitingForYes,
@@ -308,6 +311,12 @@ export interface StudioApi {
   giveTopic(channelId: string, topic: TopicGiven): Promise<void>;
   leaveHour(channelId: string, hour: HourLeft): Promise<HourDecided>;
   refuseTopic(channelId: string, topic: TopicRefused): Promise<void>;
+  /** The topic goes to another hour, or nothing changes. */
+  moveTopic(channelId: string, move: TopicMoved): Promise<HourDecided>;
+  /** Out of the plan; the Autopilot does not take it again by itself. */
+  removeTopic(channelId: string, topic: TopicOfHour): Promise<HourDecided>;
+  /** Its video is made now, for its hour. */
+  startTopic(channelId: string, topic: TopicOfHour): Promise<TopicStarted>;
   /** The finished videos of the Autopilot that wait for the owner (FR-AP-5). */
   waitingForYes(): Promise<WaitingForYes>;
   /** All that one yes approves; 404 for a video the owner began. */
@@ -855,6 +864,24 @@ export function createApi(
       json(`${channelPath(id)}/autopilot/hour`, HourDecided, send("PUT", hour)),
     refuseTopic: (id, topic) =>
       done(`${channelPath(id)}/autopilot/refuse`, send("POST", topic)),
+    moveTopic: (id, move) =>
+      json(
+        `${channelPath(id)}/autopilot/move`,
+        HourDecided,
+        send("POST", move),
+      ),
+    removeTopic: (id, topic) =>
+      json(
+        `${channelPath(id)}/autopilot/remove`,
+        HourDecided,
+        send("POST", topic),
+      ),
+    startTopic: (id, topic) =>
+      json(
+        `${channelPath(id)}/autopilot/start`,
+        TopicStarted,
+        send("POST", topic),
+      ),
     waitingForYes: () => json("/api/autopilot/waiting", WaitingForYes),
     oneYes: (id) => json(`${videoPath(id)}/yes`, OneYes),
     sayYes: (id, answer) =>

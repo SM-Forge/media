@@ -38,6 +38,14 @@ import { Problems } from "./channel-form.js";
 import { Icon, type IconName } from "./icons.js";
 import { useNow } from "./live.js";
 import { Sheet } from "./sheet.js";
+import { WARNINGS } from "./topic-estimate.js";
+import {
+  othersFor,
+  PlanSheet,
+  PlanState,
+  topicOf,
+  type PlannedTopic,
+} from "./topic-plan.js";
 import { PageHead } from "./ui.js";
 
 // The coming week for exactly these settings, before they hold (PRD FR-AP-6).
@@ -137,6 +145,7 @@ const LEFT_OUT: Record<z.infer<typeof TopicLeftOut>, string> = {
   sensitive: "A sensitive topic: left out",
   sources: "Its sources contradict each other",
   older: "Not from the latest search",
+  removed: "You took it out of the plan",
 };
 
 /** Every idea of today, and what the rules say about it. */
@@ -209,6 +218,7 @@ function Plan({ week }: { week: WeekPreview }) {
   const [ideas, setIdeas] = useState(false);
   const [other, setOther] = useState<WeekHour>();
   const [give, setGive] = useState<HourSeen>();
+  const [managed, setManaged] = useState<PlannedTopic>();
   const now = useNow(30_000);
   const { answer, pending } = useAnswer();
   /** The owner's answers are about the plan that holds, not about a draft. */
@@ -316,7 +326,16 @@ function Plan({ week }: { week: WeekPreview }) {
                         ? `You choose, for example: ${h.topic}`
                         : h.topic}
                     </b>
+                    <p className="plan-state">
+                      <PlanState hour={h} />
+                    </p>
                     <ol>
+                      {h.warnings.map((w) => (
+                        <li key={w} className="me">
+                          <Icon name="alert" size={12} />
+                          <span>{WARNINGS[w]}</span>
+                        </li>
+                      ))}
                       {linesOf(h, s, clock, own.on).map(
                         ([mine, icon, text]) => (
                           <li key={text} className={mine ? "me" : ""}>
@@ -335,6 +354,22 @@ function Plan({ week }: { week: WeekPreview }) {
                       >
                         {h.ask ? "What else is there?" : "Why this one?"}
                       </button>
+                      {live && h.topic !== null && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-haspopup="dialog"
+                          aria-label={`Manage ${topicOf(h)!.title}: ${clock.moment(at)}`}
+                          onClick={() =>
+                            setManaged({
+                              ...topicOf(h)!,
+                              hour: h.hour,
+                            })
+                          }
+                        >
+                          Manage
+                        </button>
+                      )}
                       {live && (
                         <>
                           <button
@@ -376,13 +411,7 @@ function Plan({ week }: { week: WeekPreview }) {
       {other && (
         <TopicsSheet
           title={other.ask ? "Pick the topic" : "Another topic"}
-          topics={other.options
-            .filter((o) => other.ask || o.title !== other.topic)
-            .map(({ unsure, sensitive, ...o }) => ({
-              ...o,
-              sensitive:
-                unsure ?? (sensitive ? "It is a sensitive topic." : null),
-            }))}
+          topics={othersFor(other)}
           none="Nothing else is good enough now. Give it a topic of your own."
           channelId={channel.id}
           at={other}
@@ -399,6 +428,13 @@ function Plan({ week }: { week: WeekPreview }) {
           channelId={channel.id}
           at={give}
           onClose={() => setGive(undefined)}
+        />
+      )}
+      {managed && (
+        <PlanSheet
+          channelId={channel.id}
+          topic={managed}
+          onClose={() => setManaged(undefined)}
         />
       )}
       {ideas && (
