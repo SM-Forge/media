@@ -167,3 +167,18 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ PORT: "70000" })).toThrow(/PORT/);
   });
 });
+
+test("FR-PO-1: Buffer is opt-in in production alone, never beside the simulator", () => {
+  const enabled = { TIKTOK_BUFFER: "on", DEPLOY_ENVIRONMENT: "prod" };
+  expect(loadConfig(enabled).postingPlatforms).toEqual({ buffer: true });
+  expect(
+    loadConfig({ DEPLOY_ENVIRONMENT: "prod" }).postingPlatforms,
+  ).toBeUndefined();
+  for (const DEPLOY_ENVIRONMENT of ["staging", "development", undefined])
+    expect(
+      loadConfig({ ...enabled, DEPLOY_ENVIRONMENT }).postingPlatforms,
+    ).toBeUndefined();
+  expect(() =>
+    loadConfig({ ...enabled, POSTING_PLATFORMS: "simulated" }),
+  ).toThrow("simulated");
+});

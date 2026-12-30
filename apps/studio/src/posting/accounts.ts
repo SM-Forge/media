@@ -9,6 +9,7 @@ import { ConflictError, NotFoundError } from "../errors.js";
 import { notInSample } from "../samples/guard.js";
 import type { Access, NewAccount, Who } from "./platform.js";
 import { lockHours } from "./planning.js";
+import { bufferAccess } from "./real/buffer.js";
 import type { Vault } from "./vault.js";
 
 export const place = (accountId: string) => `account/${accountId}`;
@@ -131,6 +132,51 @@ export class Accounts {
       externalId: a.externalId,
       secret: this.key().open(a.sealed, place(a.id)),
     };
+  }
+
+  async bufferKey(id: string) {
+    const [row] = await this.db
+      .select()
+      .from(account)
+      .where(and(eq(account.id, id), eq(account.platform, "tiktok")));
+    if (!row) throw new ConflictError("Choose a connected TikTok account.");
+    return bufferAccess(this.open(row).secret).key;
+  }
+
+  /** Lock in one order before changing any shared key, including the chosen row. */
+  async replaceBufferKey(
+    channelId: string,
+    chosen: NewAccount,
+    choices: NewAccount[],
+  ) {
+    const rows = await this.db
+      .select({ row: account, channel: channel.name })
+      .from(account)
+      .innerJoin(channel, eq(channel.id, account.channelId))
+      .where(eq(account.platform, "tiktok"))
+      .orderBy(account.id)
+      .for("update", { of: account });
+    const here = rows.find(({ row }) => row.channelId === channelId)?.row;
+    if (!here) return [];
+    if (here.externalId !== chosen.externalId)
+      throw new ConflictError(
+        "Choose the same TikTok account to replace its key. To change accounts, disconnect first.",
+      );
+    const old = bufferAccess(this.open(here).secret).key;
+    if (old === bufferAccess(chosen.secret).key) return [];
+    const unchanged: string[] = [];
+    for (const { row, channel } of rows) {
+      if (row.id === here.id || bufferAccess(this.open(row).secret).key !== old)
+        continue;
+      const next = choices.find((c) => c.externalId === row.externalId);
+      if (!next) unchanged.push(channel);
+      else
+        await this.db
+          .update(account)
+          .set(this.sealed(row.id, next))
+          .where(eq(account.id, row.id));
+    }
+    return unchanged;
   }
 
   /** What to store of a new access. */

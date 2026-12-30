@@ -1,4 +1,4 @@
-# Connect Instagram, Facebook and YouTube
+# Connect Instagram, Facebook, YouTube and TikTok
 
 For the owner, for the test in #374. You make two apps, one at Meta and one at Google. Each
 gives two values, which go into Infisical. Then you sign in from the Studio.
@@ -7,9 +7,37 @@ The names of buttons are those in the companies' help pages on 2026-12-28. A nam
 "(check)" was not in them: if it differs, take the nearest one and note it in #374. Both
 companies move buttons often.
 
-**Never paste a secret in a chat, an issue or a file.** Only in Infisical.
+**Never paste a secret in a chat, an issue or a file.** Use Infisical for app secrets. Paste a Buffer key only in the Studio.
 
-## Before you start
+## TikTok through Buffer
+
+1. Connect your TikTok account in Buffer. Open [Settings → API](https://publish.buffer.com/settings/api).
+   Create a personal API key just for the Studio. An App Client cannot read post numbers.
+   Allow account access (`account:read`), posts (`posts:read`, `posts:write`),
+   media (`assets:read`, `assets:write`) and post metrics (`insightsRead`).
+   Copy the key. Buffer's [guide](https://developers.buffer.com/guides/authentication.html)
+   gives the settings path but does not name every button.
+2. On your phone or computer open the production Studio over HTTPS. On the channel's
+   **Accounts** page, press **Connect** under **TikTok**. Paste into **Buffer API key**
+   and press **Check key**. The box clears. The Studio reads accounts and asks for
+   one post with its numbers. It checks media access if that post has a media ID.
+   With no posts there may be no numbers to check. Nothing is uploaded or posted.
+3. Pick one account. If TikTok is missing from this channel's list, tick
+   **Add TikTok to the list** if you want videos to go there. Press **Use this one**,
+   then **Close**. Existing hand posts stay yours. This release connects accounts only.
+4. On another channel press **Connect** under **TikTok**, then **Use the key of**
+   the first channel. You can pick the same account again.
+5. To change the key press **Replace the key**, check the new key and choose the
+   same account. Every channel sharing that key changes with it where the new key
+   reaches its account. The Studio names the channels that kept the old key.
+   Buffer's free plan allows one key. Regenerating it revokes the old one immediately,
+   even if the Studio cannot use its replacement. Check every channel afterwards.
+6. If Buffer loses the account, reconnect TikTok there and press **Check again**
+   here. If Buffer refuses the key, replace it. To remove it from this channel,
+   press **Disconnect** and confirm. To stop it working everywhere, go back to
+   **Settings → API** in Buffer and revoke the key. This affects all its users.
+
+## Before you start with Meta and Google
 
 1. **Instagram** is a professional account (business or creator).
 2. It is connected to a **Facebook Page** on which **you yourself** have a role with full control.

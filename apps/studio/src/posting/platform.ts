@@ -158,6 +158,8 @@ export type MissingReason =
 
 /** One of the Pages or channels to choose from, with all that belongs to it. */
 export interface SignInChoice {
+  /** A profile picture already returned with the account list. */
+  pictureUrl?: string | null;
   name: string;
   accounts: Partial<Record<PostingPlatform, NewAccount>>;
   missing: Partial<Record<PostingPlatform, MissingReason>>;
@@ -191,6 +193,7 @@ export interface Platforms {
   on: readonly PostingPlatform[];
   parts: Record<PostingPlatform, PlatformPart>;
   signIns: readonly SignIn[];
+  bufferChoices?(key: string, signal: AbortSignal): Promise<SignInChoice[]>;
   /** Only the simulated ones: takes what a worker would send to an address. */
   receive?(upload: string): void;
 }

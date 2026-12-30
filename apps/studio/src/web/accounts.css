@@ -178,3 +178,19 @@
   border: 1px solid var(--line-2);
   border-radius: var(--r-2);
 }
+.account-dialog .modal-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.account-dialog .buffer-key {
+  flex-direction: column;
+  align-items: stretch;
+}
+.buffer-key input {
+  min-width: 0;
+  font-size: 16px;
+}
+.account-dialog .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -29,6 +29,22 @@ existing hand posts with the owner, including their text and reminder.
   last count. The last comparison is at 28 days. Saves, followers and the
   retention curve are unavailable and stay null.
 
+## Connection (V16-2, FR-PO-1, FR-PO-2)
+
+[Post metrics](https://developers.buffer.com/guides/post-metrics.html) require
+`insightsRead`, unavailable to OAuth App Clients. Revisit OAuth if that changes.
+The owner pastes a personal API key over HTTPS. The Studio asks for a post with
+metrics and, where possible, reads a referenced asset. Channel scopes describe
+the social account. They cannot prove the key has write permissions. There is
+no test upload or post.
+
+A ready sign-in lives in memory up to 15 minutes. The chosen Buffer channel ID
+is the external ID. Vault seals the key and organization ID together in each
+account row. Reuse takes only a row ID. Replacement locks TikTok rows in ID
+order and reseals each reachable account sharing the old key with its own row
+binding. A revoked key needs replacement. A disconnected, locked or missing
+account needs attention in Buffer. There is no migration.
+
 ## Changing provider
 
 Stop posting, settle drafts with the old provider and reconcile uncertain sends.

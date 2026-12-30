@@ -695,7 +695,10 @@ Every scene exports:
   The simulated ones come with `POSTING_PLATFORMS=simulated`; the Studio does not
   start with them next to Telegram or real storage, or next to the keys of a real one.
 - **TikTok (V16-1, FR-PO-1, FR-ST-1, [ADR-M33](adr/0033-tiktok-through-buffer.md)).**
-  Only the simulator offers it. The real part stays off. Buffer will fetch the film
+  V16-2 enables account connection with `TIKTOK_BUFFER=on` in production.
+  `POST /api/accounts/buffer` takes a personal key or a saved account row ID.
+  It returns a ready sign-in for the usual choice. Only the Studio opens the
+  sealed key and organization ID. Sending and statistics remain off. Buffer will fetch the film
   at its hour, store a hidden draft and publish that same draft. Its daily readings
   end at 30 days. `goingOf` keeps existing hand posts with the owner even after
   connection. Before rollback disconnect TikTok as described in ADR-M33.

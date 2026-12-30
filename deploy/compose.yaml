@@ -167,6 +167,8 @@ services:
       STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-https://${DEPLOY_HOST}}
       POSTING_SIGN_IN_URL: ${POSTING_SIGN_IN_URL:-https://${DEPLOY_HOST}}
       # Optional: passed on only where set.
+      DEPLOY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT:-prod}
+      TIKTOK_BUFFER: ${DEPLOY_TIKTOK_BUFFER:-off}
       POSTING_TOKEN_KEY:
       META_APP_ID:
       META_APP_SECRET:

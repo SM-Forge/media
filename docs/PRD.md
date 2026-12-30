@@ -667,7 +667,10 @@ Built step by step in #364; it is switched on after the test with the real
 accounts (#374). Until then the owner posts by hand (§3.13).
 
 - **FR-PO-1** MUST: connect one Instagram account, one Facebook Page, one
-  YouTube channel and one TikTok account per channel. Until TikTok is connected
+  YouTube channel and one TikTok account per channel. Several channels may use
+  the same account. In production the owner connects TikTok with a personal
+  Buffer key, can reuse it without seeing it and replace it across channels.
+  Channels the replacement cannot reach keep their key and are named. Until TikTok is connected
   it stays by hand, with its text and reminder. The channel picture defaults to
   Instagram, then Facebook, then YouTube, then TikTok.
   It survives disconnection. The owner can choose a picture or letters independently

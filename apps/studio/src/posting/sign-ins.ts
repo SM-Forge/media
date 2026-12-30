@@ -7,6 +7,7 @@ import {
 import { ConflictError, NotFoundError } from "../errors.js";
 import {
   CALL_MS,
+  PlatformError,
   timed,
   type Platforms,
   type SignIn,
@@ -29,7 +30,7 @@ interface Attempt {
   /** Null once it came back: the same address does nothing a second time. */
   back: string | null;
   verifier: string;
-  signIn: SignIn;
+  signIn: SignIn | null;
   instagramOnly: boolean;
   until: number;
   state: SignInAttempt["state"];
@@ -39,7 +40,7 @@ interface Attempt {
 }
 /** What a connection takes: gone after it. */
 export interface Taken {
-  signIn: SignIn;
+  signIn: SignIn | null;
   choices: SignInChoice[];
   /** It was not used after all. */
   giveBack(): void;
@@ -56,6 +57,67 @@ export class SignIns {
     private readonly redirectUri: string,
     private readonly now: () => number = () => Date.now(),
   ) {}
+
+  async fromKey(key: string): Promise<SignInAttempt> {
+    const list = this.platforms.bufferChoices;
+    if (!list) throw new ConflictError("Buffer is off.");
+    const choices = await timed(
+      "tiktok",
+      { externalId: "", secret: "" },
+      ({ signal }) => list(key, signal!),
+      FINISH_MS,
+    ).catch((error: unknown) => {
+      const why = error instanceof PlatformError && error.problem;
+      if (why === "sign_in")
+        throw new ConflictError("Buffer refused this key. Paste a new key.");
+      if (why === "account_refused")
+        throw new ConflictError(
+          "Check that the key can read your account, posts, post metrics (insightsRead) and assets (assets:read).",
+        );
+      if (why === "limit")
+        throw new ConflictError(
+          "Buffer’s allowance is used up. Try again later.",
+        );
+      throw new ConflictError(
+        "Could not check the key with Buffer. Try again later.",
+      );
+    });
+    if (!choices.length)
+      throw new ConflictError(
+        "No available TikTok account. Connect or unlock TikTok in Buffer, then try again.",
+      );
+    const a: Attempt = {
+      id: randomUUID(),
+      back: null,
+      verifier: "",
+      signIn: null,
+      instagramOnly: false,
+      until: this.now() + LIVES_MS,
+      state: "ready",
+      url: null,
+      choices,
+      options: choices.map(({ name, pictureUrl }) => ({
+        name,
+        profiles: [
+          {
+            platform: "tiktok",
+            name,
+            picture: pictureUrl && isHttps(pictureUrl) ? pictureUrl : null,
+          },
+        ],
+        missing: {},
+      })),
+    };
+    this.attempts.set(a.id, a);
+    this.tidy();
+    // Drop the key even when nobody comes back. Capture only the id.
+    this.expire(a.id);
+    return this.told(a);
+  }
+
+  private expire(id: string) {
+    setTimeout(() => this.attempts.delete(id), LIVES_MS).unref();
+  }
 
   async begin(
     platform: PostingPlatform,
@@ -130,18 +192,22 @@ export class SignIns {
     return {
       signIn: a.signIn,
       choices: usable(a.choices),
-      giveBack: () => this.attempts.set(id, a),
+      giveBack: () => {
+        if (this.now() < a.until) this.attempts.set(id, a);
+      },
     };
   }
 
   private async finish(a: Attempt, code: string): Promise<void> {
+    const signIn = a.signIn;
+    if (!signIn) return;
     a.back = null;
     try {
       a.choices = await timed(
-        a.signIn.platforms[0]!,
+        signIn.platforms[0]!,
         { externalId: "", secret: "" },
         ({ signal }) =>
-          a.signIn.finish({
+          signIn.finish({
             code,
             redirectUri: this.redirectUri,
             verifier: a.verifier,

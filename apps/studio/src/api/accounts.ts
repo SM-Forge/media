@@ -1,4 +1,6 @@
-import { AccountAction, SignInRequest } from "@media/schema";
+import { lookup } from "node:dns/promises";
+import { ConflictError } from "../errors.js";
+import { AccountAction, BufferSignIn, SignInRequest } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import type { Connections } from "../posting/connections.js";
 import { BACK_PATH } from "../posting/sign-ins.js";
@@ -22,6 +24,40 @@ export function registerAccounts(
 ) {
   const path = "/api/channels/:id/accounts";
   type Route = { Params: { id: string } };
+  app.post(
+    "/api/accounts/buffer",
+    {
+      logLevel: "silent",
+      // Even malformed JSON and validation errors can quote the request.
+      errorHandler(error, _req, reply) {
+        if (error instanceof ConflictError)
+          return reply.code(409).send({ error: error.message });
+        return reply
+          .code(400)
+          .send({ error: "Could not read the Buffer key. Try again." });
+      },
+    },
+    async (req, reply) => {
+      reply.header("cache-control", "no-store");
+      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, "");
+      // Only the TLS router on the private Compose network may vouch for HTTPS.
+      const local = peer === "127.0.0.1" || peer === "::1";
+      if (
+        !local &&
+        !(
+          req.headers["x-forwarded-proto"] === "https" &&
+          (await lookup("traefik", { all: true }).catch(() => [])).some(
+            (a) => a.address === peer,
+          )
+        )
+      )
+        throw new ConflictError("Use HTTPS to connect TikTok.");
+      const input = BufferSignIn.safeParse(req.body);
+      if (!input.success)
+        throw new ConflictError("Enter a valid Buffer API key.");
+      return need(service, "database").bufferSignIn(input.data);
+    },
+  );
   app.post("/api/accounts/sign-in", async (req, reply) => {
     reply.header("cache-control", "no-store");
     return need(service, "database").signIn(

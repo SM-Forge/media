@@ -554,3 +554,56 @@ test("a lost account: what stays there is named with its hour and its place, bef
     anyway: lost.left.map((l) => l.videoId),
   });
 });
+
+test("FR-UI-12: phone connects TikTok by key or saved row and names channels left unchanged", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === PHONE,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const { id } = await api.createChannel({
+    ...NEW_CHANNEL,
+    name: "Garden",
+    slug: "garden-buffer",
+    ctaKeyword: "GROW",
+  });
+  const list = real({
+    on: ["tiktok"],
+    bufferKeys: [{ accountId: id, channel: "Rain" }],
+  });
+  const bufferSignIn = vi.fn(async () =>
+    attempt({
+      state: "ready",
+      url: null,
+      options: [
+        {
+          name: "Leaf",
+          profiles: [{ platform: "tiktok", name: "Leaf", picture: null }],
+          missing: {},
+        },
+      ],
+    }),
+  );
+  await render(
+    {
+      ...api,
+      accounts: async () => list,
+      bufferSignIn,
+      changeAccounts: async () => ({ ...list, unchanged: ["Snow"] }),
+    },
+    `/channels/${id}?tab=accounts`,
+  );
+  await hit("Connect — TikTok");
+  const input = document.querySelector<HTMLInputElement>(".buffer-key input")!;
+  expect(input.type).toBe("password");
+  expect(input.autocomplete).toBe("off");
+  await type(input, "  pretend  ");
+  await hit("Check key");
+  expect(input.value).toBe("");
+  expect(bufferSignIn).toHaveBeenCalledWith({ key: "pretend" });
+  await click(document.querySelector(".account-dialog .modal-foot button"));
+  await hit("Use the key of Rain");
+  expect(bufferSignIn).toHaveBeenLastCalledWith({ accountId: id });
+  await hit("Use this one");
+  await until(() => expect(text()).toContain("Snow kept its old key"));
+});
