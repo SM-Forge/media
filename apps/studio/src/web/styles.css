@@ -5133,6 +5133,10 @@ input[type="range"] {
   position: sticky;
   top: 0;
 }
+/* A long line wraps: it never makes the card wider than its column, which cuts it off. */
+.cal-side .card-body {
+  grid-template-columns: minmax(0, 1fr);
+}
 .cal-side h3 {
   margin: 0 0 8px;
   color: var(--fg-2);
@@ -5213,6 +5217,14 @@ input[type="range"] {
 .cal-other,
 .cal-remove {
   justify-self: start;
+}
+.cal-other {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding-block: 5px;
+  text-align: start;
+  white-space: normal;
 }
 @media (max-width: 1100px) {
   .cal-cols {
