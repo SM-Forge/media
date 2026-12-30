@@ -480,7 +480,7 @@ describe("discovery settings", () => {
     await click(button("Change"));
     const limit = () => field("resultLimit");
     await until(() => expect(limit().value).toBe("10"));
-    expect(text()).toContain("Nothing follows these yet");
+    expect(text()).toContain("Choosing a topic");
     expect(text()).toContain("Next search: off");
     expect(text()).toContain("Last search: none yet");
     expect(field("scanTime").disabled).toBe(true);

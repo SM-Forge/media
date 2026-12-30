@@ -170,8 +170,10 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
         again. Used and selected topics stay.
       </p>
       {NUMBERS.map(([key, label, max]) => number(key, label, max))}
-      <h3>Stored for a coming update</h3>
-      <p className="card-note">Nothing follows these yet.</p>
+      <h3>Choosing a topic</h3>
+      <p className="card-note">
+        What the Autopilot does with these topics for a posting hour.
+      </p>
       {CHOICES.map(([key, label]) => (
         <p key={key}>
           <label>

@@ -7,7 +7,14 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { build } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { account, channelReference, post, video } from "../../src/db/schema.js";
+import {
+  account,
+  channelReference,
+  post,
+  trendScan,
+  trendTopic,
+  video,
+} from "../../src/db/schema.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { startLab } from "../helpers/lab.js";
 import { soundChoice } from "../helpers/sounds.js";
@@ -102,6 +109,31 @@ async function fill() {
       })),
     );
   }
+  // Found topics with words that are hard to break: the library and its page.
+  const [scan] = await db
+    .insert(trendScan)
+    .values({
+      channelId,
+      date: new Date().toISOString().slice(0, 10),
+      status: "done",
+      input: {} as never,
+      completedAt: new Date(),
+    })
+    .returning();
+  const long = "Rindfleischetikettierungsueberwachungsaufgabenuebertragung";
+  await db.insert(trendTopic).values({
+    scanId: scan!.id,
+    channelId,
+    rank: 1,
+    title: `${long} ${long}`,
+    url: `https://example.org/${long}${long}`,
+    source: { type: "hacker_news" },
+    signal: long,
+    score: 90,
+    why: long,
+    angle: long,
+    keys: [`title:${long}`],
+  });
   // A channel with numbers: the charts and the tables of the statistics.
   await addMany(db, channelId, 21);
   await addPosted(db, channelId, {
@@ -171,6 +203,8 @@ there(
     expect(said).toMatch(/✓ \/videos\/[0-9a-f-]+\?view=statistics 360/);
     expect(said).toMatch(/✓ \/channels\/[0-9a-f-]+\?tab=statistics 360/);
     expect(said).toMatch(/✓ \/autopilot\/[0-9a-f-]+\/week 360/);
+    expect(said).toMatch(/✓ \/topics 360/);
+    expect(said).toMatch(/✓ \/topics\/[0-9a-f-]+\/[0-9a-f-]+ 360/);
     expect(code, said).toBe(0);
   },
 );

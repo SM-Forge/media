@@ -184,6 +184,7 @@ export async function postingWorld(other?: OtherPlatforms) {
 
   return {
     db,
+    url: fresh.url,
     get vault() {
       return vault;
     },
