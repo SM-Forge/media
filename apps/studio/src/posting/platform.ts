@@ -104,7 +104,15 @@ export interface PlatformPart {
   >;
 
   start(who: Who, item: PostItem): Promise<Started>;
-  look(who: Who, post: Started): Promise<PostLook>;
+  /**
+   * `keep` stores another ref before a call that makes something, and throws
+   * when this look is over: then nothing is made. Only TikTok makes something here.
+   */
+  look(
+    who: Who,
+    post: Started,
+    keep?: (ref: string) => Promise<void>,
+  ): Promise<PostLook>;
   /**
    * Online now, whatever its hour was. Asked twice, it is online once. The
    * item is that of `start`: Facebook takes the text only here.
@@ -113,13 +121,21 @@ export interface PlatformPart {
     who: Who,
     ref: string,
     item: Pick<PostItem, "texts" | "aiLabel">,
-  ): Promise<void>;
+    /** For a part that asks several things before it is online (TikTok). */
+    more?: {
+      /** Whether it is wanted as it is; false: it stops there, `cancelled`. */
+      still?: () => Promise<boolean>;
+      /** The owner has just said that it is not there. */
+      again?: boolean;
+    },
+  ): Promise<void | "cancelled">;
 
   /**
-   * Only where what `start` and `look` made stays there for good: removes it,
-   * hidden as it is. Asked twice, it is no error.
+   * Only where what `start` and `look` made stays there for good: removes it if
+   * it is still hidden. Asked twice, it is no error. The ref of what is not hidden
+   * any more, and stays; null: nothing can be seen. It throws when it cannot tell.
    */
-  discard?(who: Who, ref: string): Promise<void>;
+  discard?(who: Who, ref: string): Promise<string | null>;
 
   /**
    * Only with `can.cover: "upload"`: an address for the bytes of the cover of
