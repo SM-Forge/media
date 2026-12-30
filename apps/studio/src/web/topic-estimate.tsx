@@ -32,7 +32,8 @@ export function MakingEstimate({
   topic: Pick<TopicLibraryItem, "id" | "channelId"> & { hour: string };
 }) {
   const api = useApi();
-  const own = useAutopilot().of(topic.channelId);
+  const { overview, of } = useAutopilot();
+  const own = of(topic.channelId);
   const week = useQuery({
     queryKey: ["topics", "estimate", topic.channelId],
     queryFn: () => api.autopilotWeek(topic.channelId, {}),
@@ -44,6 +45,14 @@ export function MakingEstimate({
     return (
       <span className="muted">
         No estimate: the week preview is unavailable.
+      </span>
+    );
+  if (overview.isPending)
+    return <span className="muted">Checking Autopilot…</span>;
+  if (!own || overview.isError)
+    return (
+      <span className="muted">
+        No estimate: Autopilot status is unavailable.
       </span>
     );
   const at = Date.parse(topic.hour);

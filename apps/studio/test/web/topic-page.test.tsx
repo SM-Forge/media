@@ -209,9 +209,17 @@ test("the making time is an estimate, only of the same hour and topic", async ()
   });
   const shows = async (hours: WeekHour[] | null, expected: string) => {
     const preview = { timeZone: "UTC", held: null, hours } as WeekPreview;
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     await render(
       {
         ...api,
+        autopilot: async () => {
+          await ready;
+          return api.autopilot();
+        },
         autopilotWeek: async () => {
           if (!hours) throw new Error("no preview");
           return preview;
@@ -219,6 +227,14 @@ test("the making time is an estimate, only of the same hour and topic", async ()
       },
       url(scored),
     );
+    if (expected === "(estimate)") {
+      try {
+        await until(() => expect(text()).toContain("Checking Autopilot"));
+        expect(text()).not.toContain("(estimate)");
+      } finally {
+        release();
+      }
+    } else release();
     await until(() => expect(text()).toContain(expected));
   };
   await shows([line(scored)], "(estimate)");
