@@ -8,6 +8,7 @@ import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { DiscoverySettings } from "./discovery-settings.js";
 import { Icon } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
 import { SOURCE_LABELS, sourceName } from "./labels.js";
@@ -453,6 +454,7 @@ export function TopicsPage() {
           )}
         </>
       )}
+      {channelId && <DiscoverySettings key={channelId} channelId={channelId} />}
       {chosen && (
         <MakeVideo
           title={chosen.title}

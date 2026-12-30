@@ -1,6 +1,7 @@
-import { TopicVideo } from "@media/schema";
+import { DiscoveryPreferences, TopicVideo } from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { RejectedError } from "../errors.js";
+import type { DiscoveryService } from "../trends/preferences.js";
 import type { TrendService } from "../trends/service.js";
 import type { VideoService } from "../videos/service.js";
 import { need } from "./errors.js";
@@ -9,12 +10,28 @@ import { uuidParam } from "./worker.js";
 /** Trend discovery (PRD FR-TP-2): a channel's topics, scan now, dismiss and take it back, make a video. */
 export function registerTrendRoutes(
   app: FastifyInstance,
-  deps: { trends: TrendService | undefined; videos: VideoService | undefined },
+  deps: {
+    trends: TrendService | undefined;
+    discovery: DiscoveryService | undefined;
+    videos: VideoService | undefined;
+  },
 ): void {
   const trends = (): TrendService =>
     need(deps.trends, "the database and the job queue");
   type ById = { Params: { id: string } };
   const opts = { preHandler: uuidParam };
+
+  const discovery = (): DiscoveryService =>
+    need(deps.discovery, "the database");
+  app.get<ById>("/api/channels/:id/discovery", opts, async (request) =>
+    discovery().get(request.params.id),
+  );
+  app.put<ById>("/api/channels/:id/discovery", opts, async (request) => {
+    const body = DiscoveryPreferences.safeParse(request.body);
+    if (!body.success)
+      throw new RejectedError("invalid request", body.error.issues);
+    return discovery().save(request.params.id, body.data);
+  });
 
   app.get<ById>("/api/channels/:id/topics", opts, async (request) =>
     trends().topics(request.params.id),

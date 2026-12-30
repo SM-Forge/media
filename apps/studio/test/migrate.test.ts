@@ -40,6 +40,7 @@ const TABLES = [
   "avatar_version",
   "blind_test",
   "channel",
+  "channel_discovery",
   "channel_posting",
   "channel_reference",
   "event",
