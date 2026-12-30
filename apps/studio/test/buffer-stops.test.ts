@@ -1,4 +1,6 @@
+import { and, eq, sql } from "drizzle-orm";
 import { expect, test } from "vitest";
+import { step } from "../src/db/schema.js";
 import {
   AT,
   bufferStory,
@@ -133,3 +135,20 @@ test(
     stopped(paused, false);
   },
 );
+
+test("a film found broken with a draft there: it goes nowhere, and the draft goes", async () => {
+  const { world } = story;
+  const { mostOnline, drafts, row } = await play({
+    call: 2,
+    when: "after",
+    do: () =>
+      world.db
+        .update(step)
+        .set({
+          output: sql`${step.output} || ${JSON.stringify({ broken: [{ what: "black", atMs: 0 }] })}::jsonb`,
+        })
+        .where(and(eq(step.videoId, world.videoId), eq(step.kind, "final"))),
+  });
+  expect([mostOnline, drafts]).toEqual([0, 0]);
+  expect(row).toMatchObject({ state: "failed", problem: "broken_film" });
+});

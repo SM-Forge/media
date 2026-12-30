@@ -223,8 +223,8 @@ export function bufferPosts(
         signal: who.signal,
       });
       switch (answer.status) {
+        // 403: without `assets:write`, or not for this organization.
         case 401:
-        // Without `assets:write`, or not for this organization.
         case 403:
           throw no("sign_in");
         case 413:
@@ -337,9 +337,9 @@ function lookOf(who: Who, post: Post): PostLook {
   if (post.channelId !== who.externalId) return { state: "gone" };
   const ref = postRef(post.id);
   switch (post.status) {
+    // `scheduled`: the owner gave it an hour in Buffer. `publish` still sends this one.
     case "draft":
     case "needs_approval":
-    // The owner gave it an hour in Buffer: `publish` still sends this same one.
     case "scheduled":
       return { state: "ready", ref };
     case "sending":

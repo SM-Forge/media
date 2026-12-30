@@ -45,6 +45,46 @@ order and reseals each reachable account sharing the old key with its own row
 binding. A revoked key needs replacement. A disconnected, locked or missing
 account needs attention in Buffer. There is no migration.
 
+## Posting (V16-3, FR-PO-5, FR-PO-6, FR-PO-9)
+
+The film first, then a hidden draft, then that same draft goes out. What the Studio
+stores moves with it: `film:<account>:<asset>`, then `post:<id>`.
+
+| Step               | What it does at Buffer                                                                                        | If its answer gets lost                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `start`            | Buffer fetches the film from the link                                                                         | A film without a post, which Buffer deletes after 7 days. It is sent again |
+| `look` at the film | Once it is stored, creates the draft                                                                          | The next look finds the draft by its film                                  |
+| `publish`          | Reads the post and the limit of the day, gives it the text, the AI label and the cover, then `publishPostNow` | A look at the post. A post that is sending or sent is never sent again     |
+| `look` at the post | Reads its state                                                                                               | It is read again                                                           |
+
+- **Can a draft take a film that is still processing? No.** `createPost` refuses it.
+  So the look waits until the film is ready, and creates the draft then. The draft has
+  no text yet: a look does not know it, and it can still change.
+- **How long must the link live? Until Buffer has stored the film.** The post holds an
+  asset of Buffer's, not our link. Our 15 minutes are enough: Buffer fetches at
+  once. A link that ends too early is a refused film, which is sent once more.
+- **Only a stored id is ever published.** A draft whose answer got lost is found by its film among the
+  last 20 posts of the account, in the same request. Should that list be behind, a second hidden draft
+  is made. The first can never appear: nothing publishes a draft whose id is not stored.
+- **What is let go of is deleted** (`discard`): after a Stop, a pause, a move or a changed text. A restart in
+  the middle deletes it then. If Buffer does not confirm it, the story of the post says so; that draft
+  cannot go out by itself. A post that failed at TikTok stays in Buffer with its reason. A draft also stays when
+  the whole channel or video is deleted in the short time that it exists, and is as hidden.
+- **`UnauthorizedError` on a post is not a bad key.** Buffer says it of a post that is sending or
+  sent, so the post is read again. A missing permission is a new sign-in: another key.
+- **An error of Buffer has a sentence and no code.** Its words only choose from our list.
+  One that ran out of time may be online: the owner is asked, and nothing is sent.
+- **The limit of the day** is asked with the post, before anything is changed, since
+  `publishPostNow` has no answer for it. It is tried again on the next day of the account's
+  own clock; by then the channel's limit for a late post has passed, and the owner is asked.
+- **The cover is the frame at 2.25 s.** The words of an opening scene come one after
+  another. The slowest entrance of four lines is over after 2.22 s, and a spoken hook
+  of 5 to 8 words is still on screen: a scene stays 0.6 s after its last word landed.
+  This is reckoned from the scenes, not measured on films.
+- **A normal post costs up to 10 of the 1,000 requests** in 30 days: the film twice, the
+  draft, three to publish, and up to four looks. An upload does not count. Each wait for the next look is as
+  long as all before it, from 20 seconds to 15 minutes, and 6 hours after the first six.
+
 ## Changing provider
 
 Stop posting, settle drafts with the old provider and reconcile uncertain sends.
@@ -71,7 +111,8 @@ Accounts and channel statistics in the old browser.
    hand. Check that no TikTok account remains, no TikTok post is waiting to
    send and no platform warning for it remains. Leave posted rows and their
    readings in place. If the newer version cannot do this, stay stopped and
-   recover it first.
+   recover it first. The story page of a post with the line “Buffer did not confirm
+   that its hidden draft is deleted” does not open in the previous version.
 3. [Go back](../DEPLOY.md#go-back) and reload the browser. Check Accounts,
    calendar, the hand reminder, channel and video statistics. TikTok readings
    are hidden until the newer version returns. Check posts against what is
