@@ -3325,7 +3325,7 @@ input[type="range"] {
   color: var(--fg-3);
   font-size: 12px;
 }
-.topic-filters .error {
+.topic-filters :is(.error, .topic-zone) {
   grid-column: 1 / -1;
   margin: 0;
 }

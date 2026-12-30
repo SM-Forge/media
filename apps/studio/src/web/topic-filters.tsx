@@ -34,10 +34,13 @@ export function TopicSearch({
 export function TopicFilters({
   filters,
   problem,
+  zoneNote,
   onChange,
 }: {
   filters: Filters;
   problem: string | null;
+  /** Whose today a date preset counts from. */
+  zoneNote: string | null;
   onChange: (change: Partial<Filters>) => void;
 }) {
   const select = (
@@ -128,6 +131,7 @@ export function TopicFilters({
       >
         Clear filters
       </button>
+      {zoneNote && <p className="muted topic-zone">{zoneNote}</p>}
       {problem && (
         <p role="alert" className="error">
           {problem}

@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
 import { runMigrations } from "../../src/db/migrate.js";
-import { trendScan, trendTopic } from "../../src/db/schema.js";
+import { channelPosting, trendScan, trendTopic } from "../../src/db/schema.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { JobService } from "../../src/jobs/service.js";
 import { TrendService } from "../../src/trends/service.js";
@@ -413,6 +413,38 @@ describe("topic library", () => {
     await type(field("maxScore"), "");
     await type(field("minScore"), "95");
     await until(() => expect(text()).toContain("No matches in New."));
+  });
+
+  test("says whose today a date preset counts from", async () => {
+    const channelId = await newChannel("zones");
+    await finishedScan(channelId);
+    await db()
+      .insert(channelPosting)
+      .values({ channelId, timeZone: "Pacific/Auckland" } as never);
+    const asked: (string | undefined)[] = [];
+    const spy: StudioApi = {
+      ...api,
+      topicLibrary: (q) => (asked.push(q.from), api.topicLibrary(q)),
+    };
+    await render(spy, `/topics?channel=${channelId}`);
+    await until(() => expect(titles()).toHaveLength(2));
+    await click(button("Filters"));
+    await type(field<HTMLSelectElement>("date"), "today");
+    await until(() =>
+      expect(text()).toContain(
+        "Days are counted on the channel’s posting clock (Pacific/Auckland).",
+      ),
+    );
+    const auckland = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Pacific/Auckland",
+    }).format(new Date());
+    await until(() => expect(asked.filter(Boolean)).toContain(auckland));
+    expect(asked.filter((d) => d && d !== auckland)).toEqual([]);
+    await cleanup();
+    await render(api, "/topics?channel=all");
+    await until(() => expect(button("Filters (2)")).toBeTruthy());
+    await click(button("Filters (2)"));
+    expect(text()).toContain("is this device’s date");
   });
 
   test("loads the next page, over all channels", async () => {

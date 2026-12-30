@@ -8,6 +8,7 @@ import {
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -21,7 +22,9 @@ import { shortDay, TopicCard } from "./topic-card.js";
 import { TopicFilters, TopicSearch } from "./topic-filters.js";
 import {
   filterQuery,
+  fromToday,
   GROUP_LABELS,
+  HERE,
   keepView,
   NO_FILTERS,
   readView,
@@ -63,18 +66,6 @@ function groupLabel(
     default:
       return group.label;
   }
-}
-
-/** The library sorts `selected` by day only: its hours are put in order here. */
-function byHour(items: TopicLibraryItem[], sort: Sort): TopicLibraryItem[] {
-  if (!sort.startsWith("day.")) return items;
-  const way = sort.endsWith("asc") ? 1 : -1;
-  return [...items].sort(
-    (a, b) =>
-      way *
-      (a.day.localeCompare(b.day) ||
-        (a.selection?.hour ?? "").localeCompare(b.selection?.hour ?? "")),
-  );
 }
 
 /** The content scrolls, not the window (shell.tsx). */
@@ -127,7 +118,20 @@ export function TopicLibraryList({
     TopicLibraryQuery["sort"],
     TopicLibraryQuery["order"],
   ];
-  const { query: filtered, problem } = filterQuery(view.filters);
+  // A preset counts from today on the clock the topics' days are on: the
+  // channel's posting one. Over all channels there is none, so this device's.
+  const preset = fromToday(view.filters.date);
+  const posting = useQuery({
+    queryKey: ["posting"],
+    queryFn: () => api.posting(),
+    enabled: preset && channel !== undefined,
+  });
+  const zone = channel
+    ? posting.data?.channels.find((c) => c.channelId === channel)?.timeZone
+    : HERE;
+  // Never ask with the wrong day while the channel's zone is on its way.
+  const waiting = preset && !zone;
+  const { query: filtered, problem } = filterQuery(view.filters, zone);
   const query: Partial<TopicLibraryQuery> = {
     ...filtered,
     ...(channel ? { channelId: channel } : {}),
@@ -146,6 +150,7 @@ export function TopicLibraryList({
       }),
     initialPageParam: "",
     getNextPageParam: (last) => last.next ?? undefined,
+    enabled: !waiting,
   });
   const pages = library.data?.pages;
   const first = pages?.[0];
@@ -216,7 +221,7 @@ export function TopicLibraryList({
   const items = pages?.flatMap((p) => p.items) ?? [];
   const list = (of: TopicLibraryItem[]) => (
     <ol className="topics">
-      {(tab === "selected" ? byHour(of, here.sort) : of).map((t) => (
+      {of.map((t) => (
         <TopicCard
           key={t.id}
           topic={t}
@@ -310,14 +315,21 @@ export function TopicLibraryList({
         <TopicFilters
           filters={view.filters}
           problem={problem}
+          zoneNote={
+            !preset || !zone
+              ? null
+              : channel
+                ? `Days are counted on the channel’s posting clock (${zone}).`
+                : `“Today” is this device’s date (${zone}). Each topic’s day is on its own channel’s posting clock.`
+          }
           onChange={setFilters}
         />
       )}
       <QueryState
         pending={library.isPending}
         shape="topics"
-        error={first ? null : library.error}
-        retry={() => library.refetch()}
+        error={(waiting && posting.error) || (first ? null : library.error)}
+        retry={() => (waiting ? posting.refetch() : library.refetch())}
       />
       <Problems error={dismiss.error ?? restore.error} />
       {first && first.total === 0 && (

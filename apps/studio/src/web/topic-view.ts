@@ -123,17 +123,33 @@ export function readView(): View {
 export const keepView = (view: View) =>
   sessionStorage.setItem(KEY, JSON.stringify(view));
 
-/** `2026-12-30`, `days` from `now`, on the browser's clock. */
-function isoDay(now: Date, days: number): string {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** This device's time zone. */
+export const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Whether the range is counted from today, so that its time zone matters. */
+export const fromToday = (date: DatePreset) => date !== "" && date !== "custom";
+
+/** `2026-12-30`, `days` from the day it is at `now` in `timeZone`. */
+function isoDay(now: Date, timeZone: string, days: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
-function dates(f: Filters, now: Date): { from?: string; to?: string } {
+function dates(
+  f: Filters,
+  now: Date,
+  timeZone: string,
+): { from?: string; to?: string } {
   const range = (a: number, b: number) => ({
-    from: isoDay(now, a),
-    to: isoDay(now, b),
+    from: isoDay(now, timeZone, a),
+    to: isoDay(now, timeZone, b),
   });
   switch (f.date) {
     case "":
@@ -164,11 +180,12 @@ const score = (text: string) =>
 /** The filters as the library takes them; `problem` says why a range is left out. */
 export function filterQuery(
   f: Filters,
+  timeZone = HERE,
   now = new Date(),
 ): { query: Partial<TopicLibraryQuery>; problem: string | null } {
   let minScore = score(f.minScore);
   let maxScore = score(f.maxScore);
-  let { from, to } = dates(f, now);
+  let { from, to } = dates(f, now, timeZone);
   const problems: string[] = [];
   if (minScore !== undefined && maxScore !== undefined && minScore > maxScore) {
     problems.push("The lowest score is above the highest.");
