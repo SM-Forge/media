@@ -1,4 +1,8 @@
-import type { WeekPreview } from "@media/schema";
+import {
+  DEFAULT_POSTING,
+  WeekPreview,
+  type GenerationTime,
+} from "@media/schema";
 import { CalendarService } from "../src/calendar/service.js";
 import { test, expect, vi } from "vitest";
 import { plan, DAY } from "../src/autopilot/plan.js";
@@ -179,6 +183,126 @@ test("same facts, same turns. Reserve, early notice and a late wake", async () =
   expect(
     plan([facts], await capacity(db(), budget(), world.now)).slots[0]?.reason,
   ).toBe("too_late");
+});
+
+test.each<{
+  make: GenerationTime;
+  now: string;
+  hour: string;
+  expected: string;
+}>([
+  {
+    make: "night",
+    now: "2027-03-27T17:00Z",
+    hour: "2027-03-28T16:00Z",
+    expected: "2027-03-27T19:00Z",
+  },
+  {
+    make: "day",
+    now: "2027-03-27T17:00Z",
+    hour: "2027-03-28T16:00Z",
+    expected: "2027-03-28T05:00Z",
+  },
+  {
+    make: "now",
+    now: "2027-03-27T17:00Z",
+    hour: "2027-03-28T16:00Z",
+    expected: "2027-03-27T17:00Z",
+  },
+  {
+    make: { daysBefore: 2, time: "17:45" },
+    now: "2027-03-26T14:00Z",
+    hour: "2027-03-28T16:00Z",
+    expected: "2027-03-26T16:45Z",
+  },
+  {
+    make: { daysBefore: 0, time: "02:30" },
+    now: "2027-03-27T17:00Z",
+    hour: "2027-03-28T16:00Z",
+    expected: "2027-03-28T01:30Z",
+  },
+  {
+    make: { daysBefore: 0, time: "02:30" },
+    now: "2027-10-30T17:00Z",
+    hour: "2027-10-31T17:00Z",
+    expected: "2027-10-31T00:30Z",
+  },
+])(
+  "FR-AP-6: $make on the Paris clock for $hour",
+  async ({ make, now, hour, expected }) => {
+    world.now = Date.parse(now);
+    const id = await add("paris", "Europe/Paris", { make });
+    const { facts } = await factsOf(db(), id, world.now);
+    facts.hours = [Date.parse(hour)];
+    const cap = await capacity(db(), budget(), world.now);
+    expect(plan([facts], cap).slots[0]).toMatchObject({
+      makeAt: Date.parse(expected),
+      requestedMakeAt: make === "now" ? null : Date.parse(expected),
+      earlyStarts: [],
+    });
+  },
+);
+
+test("FR-AP-5 and FR-AP-6: the draft reports early starts for notice, deadline and reserve", async () => {
+  world.now = Date.parse("2027-03-08T12:30Z");
+  const id = await add("conflict", "UTC", { gentle: 0 });
+  await world.connect(id);
+  const make = { daysBefore: 0, time: "09:30" };
+  const preview = async (before: "yes" | "stop", reserve = 0) => {
+    const week = WeekPreview.parse(
+      await previewWeek(
+        db(),
+        id,
+        {
+          change: { settings: { make, before, reserve } },
+          posting: {
+            timeZone: DEFAULT_POSTING.timeZone,
+            before: DEFAULT_POSTING.before,
+            noticeHours: 4,
+            lateHours: 3,
+            hours: [{ time: "12:00", days: [2] }],
+          },
+        },
+        world.now,
+      ),
+    );
+    return week.hours[0];
+  };
+  expect(await preview("yes")).toMatchObject({
+    hour: "2027-03-09T12:00:00.000Z",
+    requestedMakeAt: "2027-03-09T09:30:00.000Z",
+    makeAt: "2027-03-09T09:00:00.000Z",
+    yes: true,
+    earlyStarts: ["production_deadline"],
+  });
+  expect(await preview("stop")).toMatchObject({
+    makeAt: "2027-03-09T05:00:00.000Z",
+    tellAt: "2027-03-09T08:00:00.000Z",
+    yes: false,
+    earlyStarts: ["owner_notice"],
+  });
+  expect(await preview("stop", 1)).toMatchObject({
+    makeAt: "2027-03-08T12:30:00.000Z",
+    earlyStarts: ["owner_notice", "reserve"],
+  });
+  expect(await starts()).toHaveLength(0);
+});
+
+test("FR-AP-6: the live planner finds a slot six local days ahead and waits for the selected minute", async () => {
+  const id = await add("ahead", "Europe/Paris", {
+    make: { daysBefore: 6, time: "18:45" },
+  });
+  await db()
+    .update(channelPosting)
+    .set({ hours: [{ days: [7], time: "21:00" }] });
+  world.now = Date.parse("2027-03-22T17:44Z");
+  await planner().run();
+  expect(await starts()).toHaveLength(0);
+  world.now += 60_000;
+  await planner().run();
+  expect(await starts()).toMatchObject([
+    { channelId: id, hour: new Date("2027-03-28T19:00Z") },
+  ]);
 });
 
 test("a Stop, a change of hour or an owner edit during the budget read wins", async () => {

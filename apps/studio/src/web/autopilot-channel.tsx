@@ -9,6 +9,8 @@ import {
   AutopilotSettings,
   AUTOPILOT_SETTING_NAMES,
   changedFromMode,
+  GENERATION_DAYS_BEFORE,
+  GenerationTime,
   QUIET_HOURS,
   STEP_KINDS,
   STEP_LABELS,
@@ -46,7 +48,9 @@ import { flushSync } from "react-dom";
 import { useApi } from "./api.js";
 import {
   Card,
+  clockOf,
   count,
+  earlyStartText,
   modeName,
   Note,
   Stepper,
@@ -130,7 +134,7 @@ interface Shared {
   overview: AutopilotOverview;
   draft: Draft;
   dirty: boolean;
-  /** What is wrong with a list the owner typed. */
+  /** Whether a draft setting is invalid. */
   wrong: boolean;
   edit: (settings: Partial<AutopilotSettings>) => void;
   setMode: (mode: AutopilotMode) => void;
@@ -685,7 +689,7 @@ function Row({
   title: string;
   note?: ReactNode;
   wide?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const {
     draft: { mode, settings },
@@ -895,6 +899,162 @@ function Group({
   );
 }
 
+const GENERATION_OPTIONS = [
+  ["night", "Night before at 20:00"],
+  ["day", "Same day at 07:00"],
+  ["now", "As soon as there is a topic"],
+  ["custom", "Custom time"],
+] as const;
+
+function GenerationSettings() {
+  const {
+    draft: {
+      settings: { make },
+    },
+    edit,
+  } = useDraft();
+  const custom = typeof make === "object" ? make : null;
+  const valid = GenerationTime.safeParse(make).success;
+  const { min, max } = GENERATION_DAYS_BEFORE;
+  return (
+    <>
+      <Row
+        k="make"
+        title="When it makes them"
+        note="Times follow the channel’s time zone."
+      >
+        <select
+          name="make"
+          aria-label="When it makes them"
+          value={typeof make === "string" ? make : "custom"}
+          onChange={(e) => {
+            const value = e.currentTarget.value;
+            edit({
+              make:
+                value === "custom"
+                  ? { daysBefore: 1, time: "20:00" }
+                  : GenerationTime.parse(value),
+            });
+          }}
+        >
+          {GENERATION_OPTIONS.map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {custom && (
+        <>
+          <Row title="Generation day">
+            <select
+              name="generationDaysBefore"
+              aria-label="Generation day"
+              value={custom.daysBefore}
+              onChange={(e) =>
+                edit({
+                  make: {
+                    ...custom,
+                    daysBefore: Number(e.currentTarget.value),
+                  },
+                })
+              }
+            >
+              {Array.from({ length: max - min + 1 }, (_, i) => min + i).map(
+                (days) => (
+                  <option key={days} value={days}>
+                    {days === 0
+                      ? "Same day"
+                      : `${count(days, "day")} before posting`}
+                  </option>
+                ),
+              )}
+            </select>
+          </Row>
+          <Row
+            title="Generation time"
+            note={
+              !valid && (
+                <span className="error" role="alert">
+                  Enter a generation time.
+                </span>
+              )
+            }
+          >
+            <input
+              type="time"
+              className="input"
+              name="generationTime"
+              aria-label="Generation time"
+              aria-invalid={!valid || undefined}
+              value={custom.time}
+              onChange={(e) =>
+                edit({ make: { ...custom, time: e.currentTarget.value } })
+              }
+            />
+          </Row>
+        </>
+      )}
+    </>
+  );
+}
+
+function GenerationPreview() {
+  const {
+    own,
+    week: { data, ready, error },
+    wrong,
+  } = useDraft();
+  if (!ready || !data)
+    return (
+      <Row
+        title="Next generation"
+        note={
+          wrong
+            ? "Complete the settings to see the preview."
+            : error
+              ? "The preview is unavailable."
+              : "Updating the preview…"
+        }
+      />
+    );
+  const planned = data.hours.find((hour) => !hour.empty);
+  const next = planned ?? data.hours.find((hour) => hour.empty !== "too_late");
+  if (!next)
+    return (
+      <Row
+        title="Next generation"
+        note="No free posting slot with enough production time this week."
+      />
+    );
+  const clock = clockOf(data.timeZone);
+  const starts =
+    Date.parse(next.makeAt) <= Date.now()
+      ? own.on
+        ? "Now"
+        : "When you switch it on"
+      : clock.moment(next.makeAt);
+  const warnings = earlyStartText(next, clock);
+  return (
+    <Row
+      title={planned ? "Next generation" : "Timing for the next free slot"}
+      note={
+        <>
+          {starts}
+          {planned && next.ask ? ", after you pick or approve the topic" : ""}.
+          Posting slot {clock.moment(next.hour)}.
+          {!planned && " No video is planned for this slot yet."}
+          {warnings.map((warning) => (
+            <span className="ap-generation-warning" key={warning}>
+              {warning}
+            </span>
+          ))}
+        </>
+      }
+    />
+  );
+}
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Settings() {
@@ -1010,21 +1170,8 @@ function Settings() {
             text={`${s.maxPerWeek} a week`}
           />
         </Row>
-        <Row
-          k="make"
-          title="When it makes them"
-          note="By night the AI limits are free for you by day."
-        >
-          <Pick
-            k="make"
-            label="When it makes them"
-            options={[
-              ["night", "In the night before"],
-              ["day", "In the morning of that day"],
-              ["now", "As soon as there is a topic"],
-            ]}
-          />
-        </Row>
+        <GenerationSettings />
+        <GenerationPreview />
         <Row
           k="reserve"
           title="Finished videos in reserve"

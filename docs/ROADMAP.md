@@ -61,6 +61,8 @@ in the git history; keep it out of here.
   working alone, the first real channel (#37), the presenter's look (#44), the
   final yes on the new Studio (#124).
 
+- **In review:** V15-03 (#439).
+
 ## Owner checkpoints (all human input is grouped here)
 
 | Checkpoint   | When                                                      | What the owner does                                                                                                                                                                             |

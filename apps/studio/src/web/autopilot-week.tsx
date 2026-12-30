@@ -18,7 +18,15 @@ import {
   SaveBar,
   useDraft,
 } from "./autopilot-channel.js";
-import { Card, count, modeName, Note } from "./autopilot-parts.js";
+import {
+  Card,
+  clockOf,
+  count,
+  earlyStartText,
+  modeName,
+  Note,
+  type Clock,
+} from "./autopilot-parts.js";
 import {
   GiveSheet,
   leaveEmpty,
@@ -34,25 +42,6 @@ import { PageHead } from "./ui.js";
 
 // The coming week for exactly these settings, before they hold (PRD FR-AP-6).
 // Looking at it changes nothing.
-
-/** Days and hours on the channel's clock, which is the one it posts by. */
-function clockOf(timeZone: string) {
-  const format = (o: Intl.DateTimeFormatOptions) => {
-    const f = new Intl.DateTimeFormat("en-GB", { ...o, timeZone });
-    return (iso: string) => f.format(new Date(iso));
-  };
-  const time = format({ timeStyle: "short" });
-  const day = format({ weekday: "short", day: "numeric", month: "short" });
-  const weekday = format({ weekday: "long" });
-  return {
-    time,
-    day: (iso: string) => day(iso).replace(",", ""),
-    weekday,
-    /** `Wednesday 20:00`. */
-    moment: (iso: string) => `${weekday(iso)} ${time(iso)}`,
-  };
-}
-type Clock = ReturnType<typeof clockOf>;
 
 type Line = [mine: boolean, icon: IconName, text: string];
 
@@ -129,6 +118,7 @@ function linesOf(
           ? "Made as soon as you answered"
           : `Made ${on ? "now" : "as soon as it is on"}`,
     ],
+    ...earlyStartText(h, clock).map((text): Line => [true, "clock", text]),
     ...(wait ? [wait] : []),
     ...(gates.length
       ? [[true, "eye", `Waits for you at: ${gates.join(", ")}`] as Line]

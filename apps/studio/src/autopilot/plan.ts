@@ -4,6 +4,7 @@ import {
   type AutopilotSettings,
   type HourEmpty,
   type PostingSettings,
+  type WeekHour,
 } from "@media/schema";
 import type { z } from "zod";
 import { videoFits, type Budget } from "../ai-limits/decision.js";
@@ -106,13 +107,35 @@ function timing(c: ChannelFacts, hour: number, now: number) {
   const midnight = Math.floor(wallClock(zone, hour) / DAY) * DAY;
   const notice =
     s.before === "stop" ? tellingOf(hour, posting, s.quiet).at : hour;
-  const night = instantOf(zone, midnight - 4 * HOUR);
-  const day = instantOf(zone, midnight + 7 * HOUR);
-  const makeAt =
-    s.make === "now"
-      ? now
-      : Math.min(s.make === "day" ? day : night, notice - WORK);
-  return { makeAt, notice };
+  const schedule = s.make;
+  if (schedule === "now")
+    return {
+      makeAt: now,
+      requestedMakeAt: null,
+      notice,
+      earlyStarts: [] as WeekHour["earlyStarts"],
+    };
+  const { daysBefore, time } =
+    typeof schedule === "object"
+      ? schedule
+      : schedule === "day"
+        ? { daysBefore: 0, time: "07:00" }
+        : { daysBefore: 1, time: "20:00" };
+  const [hours, minutes] = time.split(":").map(Number) as [number, number];
+  const requestedMakeAt = instantOf(
+    zone,
+    midnight - daysBefore * DAY + hours * HOUR + minutes * 60_000,
+  );
+  const latest = notice - WORK;
+  const earlyStarts: WeekHour["earlyStarts"] = [];
+  if (requestedMakeAt > latest)
+    earlyStarts.push(notice < hour ? "owner_notice" : "production_deadline");
+  return {
+    makeAt: Math.min(requestedMakeAt, latest),
+    requestedMakeAt,
+    notice,
+    earlyStarts,
+  };
 }
 
 /** What holds back the whole channel, whatever the hour. */
@@ -184,7 +207,11 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
   const slots = [];
   for (const hour of c.hours) {
     if (hour <= now || c.taken.has(hour)) continue;
-    const { makeAt, notice } = timing(c, hour, now);
+    const { makeAt, requestedMakeAt, notice, earlyStarts } = timing(
+      c,
+      hour,
+      now,
+    );
     const early = makeAt > now && reserve > 0;
     const due = makeAt <= now || early;
     // A later hour is never due before an earlier one.
@@ -255,10 +282,13 @@ function forChannel(c: ChannelFacts, real: Capacity, left: Capacity) {
       allocate(hour);
       if (early && !ask) reserve--;
     }
+    if (early) earlyStarts.push("reserve");
     slots.push({
       channelId: c.id,
       hour,
       makeAt: early ? now : makeAt,
+      requestedMakeAt,
+      earlyStarts,
       notice,
       yes:
         s.before === "yes" ||

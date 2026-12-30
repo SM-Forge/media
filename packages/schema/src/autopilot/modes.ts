@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Mode, StepKind } from "../common.js";
-import { PostingSettings } from "../posting.js";
+import { PostingHour, PostingSettings } from "../posting.js";
 
 // The three modes of the Autopilot (#395). A mode only presets the settings
 // below; the owner can change each one.
@@ -14,6 +14,21 @@ export const AUTOPILOT_MODE_LABELS: Record<AutopilotMode, string> = {
   full: "Full auto",
 };
 
+export const GENERATION_DAYS_BEFORE = { min: 0, max: 6 } as const;
+
+export const GenerationTime = z.union([
+  z.enum(["now", "night", "day"]),
+  z.strictObject({
+    daysBefore: z
+      .number()
+      .int()
+      .min(GENERATION_DAYS_BEFORE.min)
+      .max(GENERATION_DAYS_BEFORE.max),
+    time: PostingHour.shape.time,
+  }),
+]);
+export type GenerationTime = z.infer<typeof GenerationTime>;
+
 /** What a mode presets, and nothing else. */
 export const AutopilotPreset = z.strictObject({
   /** Who picks the topic: the owner, from the best three, or the Studio. */
@@ -23,8 +38,8 @@ export const AutopilotPreset = z.strictObject({
   storyboard: z.boolean(),
   voice: z.boolean(),
   thumbnail: z.boolean(),
-  /** As soon as there is a topic, the night before, or the morning of the day. */
-  make: z.enum(["now", "night", "day"]),
+  /** Immediate, a preset local time, or a custom local time relative to posting. */
+  make: GenerationTime,
   /** What a finished video waits for; the words of the posting settings (FR-PO-4). */
   before: PostingSettings.shape.before,
   /** A check finds a fault: ask, repair once and ask, or repair once and leave it out. */

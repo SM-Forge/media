@@ -47,6 +47,12 @@ export const WeekHour = z.strictObject({
   decision: HourDecision,
   /** When making it begins. */
   makeAt: When,
+  /** The configured local time as an instant; null for immediate mode. */
+  requestedMakeAt: When.nullable(),
+  /** Why the plan can begin before that configured time. */
+  earlyStarts: z.array(
+    z.enum(["production_deadline", "owner_notice", "reserve"]),
+  ),
   /** When the owner is told; null: it waits for a yes, or nobody is asked. */
   tellAt: When.nullable(),
   yes: z.boolean(),
