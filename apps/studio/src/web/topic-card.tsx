@@ -8,7 +8,7 @@ import { TAB_LABELS } from "./topic-view.js";
 
 const RING = 2 * Math.PI * 20;
 /** The score out of 100, as a ring. */
-function Score({ score }: { score: number }) {
+export function Score({ score }: { score: number }) {
   const strength = score >= 80 ? "high" : score >= 65 ? "fair" : "low";
   return (
     <div className={`score score-${strength}`} title="Score out of 100">
@@ -95,9 +95,12 @@ export function TopicCard({
       <Score score={topic.score} />
       <div className="topic-text">
         <h3>
-          <a href={topic.url} target="_blank" rel="noopener noreferrer">
+          <Link
+            to="/topics/$channelId/$topicId"
+            params={{ channelId: topic.channelId, topicId: topic.id }}
+          >
             {topic.title}
-          </a>
+          </Link>
         </h3>
         <p className="muted">
           {showChannel && `${topic.channelName} · `}
@@ -129,6 +132,16 @@ export function TopicCard({
             <Icon name={open ? "chevronDown" : "chevron"} size={13} />
           </button>
         )}
+        <a
+          className="btn ghost sm icon-only"
+          href={topic.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Source of ${topic.title}`}
+          title="Open the source"
+        >
+          <Icon name="link" size={13} />
+        </a>
         {topic.tab === "dismissed" ? (
           <button
             type="button"

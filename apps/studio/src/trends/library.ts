@@ -1,4 +1,7 @@
 import {
+  DEFAULT_DISCOVERY,
+  readMark,
+  STEP_KINDS,
   TopicDetailQuery,
   TopicTab,
   searchWords,
@@ -18,8 +21,10 @@ import type { Db } from "../db/client.js";
 import {
   autopilotDecision,
   channel,
+  channelDiscovery,
   channelPosting,
   post,
+  step,
   topicHistory,
   trendScan,
   trendTopic,
@@ -435,6 +440,7 @@ export class TopicLibrary {
         hour: d.hour,
         kind: d.kind,
         videoId: d.videoId,
+        details: d.details,
       })
       .from(d)
       .where(
@@ -448,9 +454,15 @@ export class TopicLibrary {
       .limit(q.decisionsLimit + 1);
     // From the whole history, not only the entries of this answer.
     const past = await tx
-      .selectDistinct({ id: topicHistory.videoId })
+      .select({
+        id: topicHistory.videoId,
+        kind: topicHistory.kind,
+        agent: topicHistory.agent,
+        at: topicHistory.at,
+      })
       .from(topicHistory)
-      .where(eq(topicHistory.topicId, topicId));
+      .where(eq(topicHistory.topicId, topicId))
+      .orderBy(asc(topicHistory.at), asc(topicHistory.id));
     const ids = [
       ...new Set(
         [t.videoId, ...past.map((h) => h.id)].filter((v) => v !== null),
@@ -490,7 +502,45 @@ export class TopicLibrary {
           )
           .orderBy(asc(post.platform))
       : [];
+    // Named columns: a step's input and output can be large.
+    const steps = videos.length
+      ? await tx
+          .selectDistinctOn([step.videoId, step.kind], {
+            videoId: step.videoId,
+            kind: step.kind,
+            version: step.version,
+            status: step.status,
+            stale: step.stale,
+            failure: step.failure,
+            updatedAt: step.updatedAt,
+          })
+          .from(step)
+          .where(
+            inArray(
+              step.videoId,
+              videos.map((v) => v.id),
+            ),
+          )
+          .orderBy(step.videoId, step.kind, desc(step.version))
+      : [];
+    const [windows] = await tx
+      .select({
+        eligibleDays: channelDiscovery.eligibleDays,
+        retentionDays: channelDiscovery.retentionDays,
+      })
+      .from(channelDiscovery)
+      .where(eq(channelDiscovery.channelId, channelId));
+    const [zone] = await tx
+      .select({ timeZone: channelPosting.timeZone })
+      .from(channelPosting)
+      .where(eq(channelPosting.channelId, channelId));
+    const mark = readMark(t.mark);
+    const gone = [...new Set(past.map((h) => h.id))].filter(
+      (id) => id !== null && !videos.some((v) => v.id === id),
+    ) as string[];
     const time = (at: Date | null) => at?.toISOString() ?? null;
+    const when = (id: string, kind: string) =>
+      time(past.find((h) => h.id === id && h.kind === kind)?.at ?? null);
     return {
       topic: toItem(row!),
       archived: !row!.visible,
@@ -500,6 +550,23 @@ export class TopicLibrary {
         publishedAt: time(t.publishedAt),
         summary: t.summary,
         scoring: t.scoring,
+      },
+      mark: mark && {
+        sensitive: mark.sensitive,
+        reason: mark.reason,
+        subject: mark.subject,
+        area: mark.area,
+        never: mark.never,
+      },
+      scoredBy:
+        t.scoring?.agent ??
+        past.find((h) => h.kind === "scored")?.agent ??
+        null,
+      channel: {
+        eligibleDays: windows?.eligibleDays ?? DEFAULT_DISCOVERY.eligibleDays,
+        retentionDays:
+          windows?.retentionDays ?? DEFAULT_DISCOVERY.retentionDays,
+        timeZone: zone?.timeZone ?? "UTC",
       },
       scan: {
         id: s.id,
@@ -532,6 +599,19 @@ export class TopicLibrary {
         ...v,
         createdAt: v.createdAt.toISOString(),
         startAt: time(v.startAt),
+        steps: steps
+          .filter((x) => x.videoId === v.id)
+          .sort(
+            (a, b) => STEP_KINDS.indexOf(a.kind) - STEP_KINDS.indexOf(b.kind),
+          )
+          .map((x) => ({
+            kind: x.kind,
+            version: x.version,
+            status: x.status,
+            stale: x.stale,
+            failure: x.failure,
+            updatedAt: x.updatedAt.toISOString(),
+          })),
         posts: posts
           .filter((p) => p.videoId === v.id)
           .map((p) => ({
@@ -542,6 +622,11 @@ export class TopicLibrary {
             plannedAt: p.plannedAt.toISOString(),
             postedAt: time(p.postedAt),
           })),
+      })),
+      deletedVideos: gone.map((id) => ({
+        id,
+        createdAt: when(id, "video_created"),
+        deletedAt: when(id, "video_deleted"),
       })),
     };
   }

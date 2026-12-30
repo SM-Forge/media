@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { SelectionState } from "./autopilot/selection.js";
 import { TopicSource } from "./channel.js";
-import { Id, Platform, VideoStatus } from "./common.js";
+import {
+  AgentId,
+  Id,
+  Platform,
+  StepKind,
+  StepStatus,
+  VideoStatus,
+} from "./common.js";
+import { StepFailure } from "./steps.js";
+import { TopicMark } from "./topic-mark.js";
 import { TopicScoring, TrendSourceReport, TrendScanStatus } from "./trends.js";
 
 // The topic library (V15-07): every topic of one or all channels, and one
@@ -176,6 +185,16 @@ export const TopicDetail = z.strictObject({
     summary: z.string().nullable(),
     scoring: TopicScoring.nullable(),
   }),
+  /** Sensitive or not, and its subject (#399); null: it was not checked. */
+  mark: TopicMark.nullable(),
+  /** Who scored it; null where neither the scoring nor the history says. */
+  scoredBy: AgentId.nullable(),
+  /** The channel's two windows, counted from `topic.foundAt`, and its posting clock. */
+  channel: z.strictObject({
+    eligibleDays: z.number().int(),
+    retentionDays: z.number().int(),
+    timeZone: z.string(),
+  }),
   scan: z.strictObject({
     id: Id,
     date: z.iso.date(),
@@ -206,6 +225,8 @@ export const TopicDetail = z.strictObject({
       hour: Time,
       kind: z.string(),
       videoId: Id.nullable(),
+      /** As stored; `sayDecision` puts it in words. */
+      details: z.unknown(),
     }),
   ),
   decisionsNext: z.number().int().nullable(),
@@ -217,6 +238,17 @@ export const TopicDetail = z.strictObject({
       status: VideoStatus,
       createdAt: z.iso.datetime(),
       startAt: Time,
+      /** The latest version of each step it has. */
+      steps: z.array(
+        z.strictObject({
+          kind: StepKind,
+          version: z.number().int(),
+          status: StepStatus,
+          stale: z.boolean(),
+          failure: StepFailure.nullable(),
+          updatedAt: z.iso.datetime(),
+        }),
+      ),
       posts: z.array(
         z.strictObject({
           platform: Platform,
@@ -228,6 +260,10 @@ export const TopicDetail = z.strictObject({
         }),
       ),
     }),
+  ),
+  /** Videos made from it that are deleted, as far as the history knows them. */
+  deletedVideos: z.array(
+    z.strictObject({ id: Id, createdAt: Time, deletedAt: Time }),
   ),
 });
 export type TopicDetail = z.infer<typeof TopicDetail>;

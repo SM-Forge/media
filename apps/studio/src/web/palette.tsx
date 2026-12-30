@@ -181,7 +181,11 @@ export function CommandPalette({
       text: t.title,
       detail: `${names.get(t.channelId) ?? ""}, score ${t.score}`,
       found: true,
-      run: () => navigate({ to: "/topics", search: { channel: t.channelId } }),
+      run: () =>
+        navigate({
+          to: "/topics/$channelId/$topicId",
+          params: { channelId: t.channelId, topicId: t.topicId },
+        }),
     })),
     ...(hits && hits.videos.length + hits.lines.length > 0
       ? [

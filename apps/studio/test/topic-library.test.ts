@@ -12,6 +12,7 @@ import {
   channel,
   channelPosting,
   post,
+  step,
   trendScan,
   trendTopic,
   video,
@@ -253,6 +254,76 @@ test("detail: also archived, only in its channel, and no sealed fields", async (
   );
   expect((await app.inject("/api/topic-library?from=x")).statusCode).toBe(422);
   await app.close();
+});
+
+test("detail: the mark, the windows, step failures and deleted videos", async () => {
+  const delta = await makeChannel("delta");
+  const run = await scan(delta, 0);
+  const id = await topic("told", delta, run, 1, 40, {
+    status: "used",
+    mark: {
+      sensitive: "health",
+      reason: "About a medicine.",
+      subject: "sleep",
+      area: "wellness",
+      never: [],
+      asked: ["gambling"],
+    },
+  });
+  const plain = await library.detail(delta, id);
+  expect(TopicDetail.parse(plain)).toMatchObject({
+    scoredBy: null,
+    channel: { eligibleDays: 7, retentionDays: 30, timeZone: "UTC" },
+    deletedVideos: [],
+  });
+  expect(plain.mark).toEqual({
+    sensitive: "health",
+    reason: "About a medicine.",
+    subject: "sleep",
+    area: "wellness",
+    never: [],
+  });
+  const [v] = await db()
+    .insert(video)
+    .values({ channelId: delta, title: "told video", topic: {} as never })
+    .returning();
+  await db()
+    .insert(step)
+    .values([
+      { videoId: v!.id, kind: "script", version: 1, status: "approved" },
+      {
+        videoId: v!.id,
+        kind: "script",
+        version: 2,
+        status: "failed",
+        failure: { reason: "timeout", detail: "too slow" },
+      },
+      { videoId: v!.id, kind: "research", version: 1, status: "approved" },
+    ]);
+  await db()
+    .update(trendTopic)
+    .set({ videoId: v!.id })
+    .where(sql`${trendTopic.id} = ${id}`);
+  const gone = "0f9b6c1e-0000-4000-8000-000000000001";
+  for (const kind of ["video_created", "video_deleted"] as const)
+    await recordTopicHistory(db(), id, { kind, actor: "owner", videoId: gone });
+  await recordTopicHistory(db(), id, {
+    kind: "scored",
+    actor: "agent",
+    agent: "codex-cli",
+  });
+  const full = TopicDetail.parse(await library.detail(delta, id));
+  expect(full.scoredBy).toBe("codex-cli");
+  expect(
+    full.videos[0]!.steps.map((x) => [x.kind, x.version, x.status]),
+  ).toEqual([
+    ["research", 1, "approved"],
+    ["script", 2, "failed"],
+  ]);
+  expect(full.videos[0]!.steps[1]!.failure?.detail).toBe("too slow");
+  expect(full.deletedVideos).toEqual([
+    { id: gone, createdAt: expect.any(String), deletedAt: expect.any(String) },
+  ]);
 });
 
 test("signal, last change, and a day that is only the finding", async () => {

@@ -39,6 +39,8 @@ const REPLACED = {
   hour_gone: "The hour is not free any more.",
   no_room: "There is no room for one more video then.",
 } as const;
+export const SELECTION_REPLACED_LABELS: Readonly<Record<string, string>> =
+  REPLACED;
 export const SelectionReplaced = z.enum(
   Object.keys(REPLACED) as [keyof typeof REPLACED],
 );

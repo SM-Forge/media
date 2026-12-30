@@ -6,7 +6,11 @@ export * from "./log.js";
 export * from "./overview.js";
 export * from "./one-yes.js";
 export { HourEmpty } from "./decisions/plan.js";
-export { SelectionReplaced, TopicLeftOut } from "./decisions/topics.js";
+export {
+  SELECTION_REPLACED_LABELS,
+  SelectionReplaced,
+  TopicLeftOut,
+} from "./decisions/topics.js";
 export { YES_WHY } from "./decisions/posts.js";
 export * from "./selection.js";
 export * from "./week.js";
