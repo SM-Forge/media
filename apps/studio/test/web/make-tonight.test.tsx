@@ -31,7 +31,6 @@ import {
   dialog,
   field,
   heading,
-  link,
   location,
   press,
   render,
@@ -176,7 +175,10 @@ test("a topic of the trends offers the same; after 'tonight' the list stays, for
   expect(dialog()!.textContent).toContain(REMINDER);
   await type(field("startHour"), ahead(3 * HOUR));
   await click(button("Make it tonight"));
-  await until(() => expect(link("Open its video")).toBeTruthy());
+  // It leaves New for Used; the other one stays.
+  await until(() =>
+    expect(document.querySelectorAll(".topic")).toHaveLength(1),
+  );
   expect(dialog()).toBeNull();
   expect(location()).toContain("/topics");
   expect((await api.videos(channelId))[0]).toMatchObject({

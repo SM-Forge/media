@@ -313,7 +313,9 @@ export function Layout() {
   const here: { channelId?: string; videoId?: string } = useParams({
     strict: false,
   });
-  const { channel }: { channel?: string } = useSearch({ strict: false });
+  const search: { channel?: string } = useSearch({ strict: false });
+  // `all` is the Topics page's "all channels", not a channel.
+  const channel = search.channel === "all" ? undefined : search.channel;
   useGoneChannel(channel);
   const content = useRef<HTMLElement>(null);
   const shell = useMemo(

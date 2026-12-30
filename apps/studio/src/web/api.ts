@@ -12,6 +12,8 @@ import {
   HourDecided,
   type HourLeft,
   type TopicGiven,
+  TopicLibraryPage,
+  type TopicLibraryQuery,
   type TopicPick,
   type TopicRefused,
   type WeekDraft,
@@ -348,6 +350,8 @@ export interface StudioApi {
   banSound(ban: SoundBan): Promise<void>;
   /** The channel's latest scan and the topics of its newest finished one (FR-TP-2). */
   topics(channelId: string): Promise<ChannelTopics>;
+  /** A page of the topic library: one or all channels (FR-TP-2). */
+  topicLibrary(query: Partial<TopicLibraryQuery>): Promise<TopicLibraryPage>;
   /** How a channel searches for topics and keeps them. */
   discovery(channelId: string): Promise<ChannelDiscovery>;
   saveDiscovery(
@@ -740,6 +744,12 @@ export function createApi(
         `/api/channels/${encodeURIComponent(channelId)}/topics`,
         ChannelTopics,
       ),
+    topicLibrary: (query) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query))
+        if (value !== undefined && value !== "") params.set(key, String(value));
+      return json(`/api/topic-library?${params}`, TopicLibraryPage);
+    },
     discovery: (channelId) =>
       json(`${channelPath(channelId)}/discovery`, ChannelDiscovery),
     saveDiscovery: (channelId, preferences) =>

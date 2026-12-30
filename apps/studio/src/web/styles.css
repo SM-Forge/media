@@ -3266,9 +3266,6 @@ input[type="range"] {
 .topic .actions {
   flex-wrap: nowrap;
 }
-.topic-dismissed :is(.score, .topic-text) {
-  opacity: 0.55;
-}
 .score {
   position: relative;
   display: grid;
@@ -3307,6 +3304,62 @@ input[type="range"] {
   width: 34px;
   height: 34px;
   font-size: 12px;
+}
+
+.topic-tabs {
+  max-width: 100%;
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+.topic-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.topic-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.topic-filters .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.topic-group + .topic-group {
+  border-top: 1px solid var(--line);
+}
+.topic-group h2 {
+  margin: 0;
+  font-size: 12px;
+}
+.topic-group h2 button {
+  width: 100%;
+  padding: 10px 18px;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.topic-group h2 button::before {
+  content: "▸ ";
+}
+.topic-group h2 button[aria-expanded="true"]::before {
+  content: "▾ ";
+}
+.topic-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
 }
 
 /* ── Library ── */

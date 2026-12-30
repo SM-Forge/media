@@ -1,4 +1,9 @@
-import { LibraryItemKind, STEP_KINDS, type StepKind } from "@media/schema";
+import {
+  LibraryItemKind,
+  TopicTab,
+  STEP_KINDS,
+  type StepKind,
+} from "@media/schema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Link,
@@ -214,10 +219,18 @@ const libraryRoute = createRoute({
 const topicsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/topics",
-  validateSearch: (search: Record<string, unknown>): { channel?: string } =>
-    typeof search.channel === "string" && search.channel
-      ? { channel: search.channel }
-      : {},
+  // `channel`: one channel's id, or `all`.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { channel?: string; tab?: TopicTab } => {
+    const tab = TopicTab.safeParse(search.tab).data;
+    return {
+      ...(typeof search.channel === "string" && search.channel
+        ? { channel: search.channel }
+        : {}),
+      ...(tab ? { tab } : {}),
+    };
+  },
   component: TopicsPage,
 });
 

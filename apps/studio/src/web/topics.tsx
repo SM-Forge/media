@@ -1,24 +1,21 @@
-import type {
-  ChannelSummary,
-  ChannelTopic,
-  TrendScanSummary,
-} from "@media/schema";
+import type { ChannelSummary, TrendScanSummary } from "@media/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { DiscoverySettings } from "./discovery-settings.js";
 import { Icon } from "./icons.js";
 import { JobLine, useJobs } from "./jobs.js";
-import { SOURCE_LABELS, sourceName } from "./labels.js";
+import { sourceName } from "./labels.js";
 import { moment } from "./live.js";
-import { MakeVideo, startedText } from "./make-tonight.js";
 import { usePhone } from "./phone.js";
 import { useRemembered } from "./player.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
-import { EmptyState, PageHead, Segmented, useUi } from "./ui.js";
+import { TopicLibraryList } from "./topic-library.js";
+import { readView } from "./topic-view.js";
+import { EmptyState, PageHead, Segmented } from "./ui.js";
 import { ChannelTag } from "./video-parts.js";
 
 const route = getRouteApi("/topics");
@@ -97,119 +94,6 @@ function ScanState({ scan }: { scan: TrendScanSummary | null }) {
   );
 }
 
-const RING = 2 * Math.PI * 20;
-/** The score out of 100, as a ring. */
-function Score({ score }: { score: number }) {
-  const strength = score >= 80 ? "high" : score >= 65 ? "fair" : "low";
-  return (
-    <div className={`score score-${strength}`} title="Score out of 100">
-      <svg viewBox="0 0 44 44" aria-hidden="true">
-        <circle cx="22" cy="22" r="20" />
-        <circle
-          cx="22"
-          cy="22"
-          r="20"
-          strokeDasharray={`${(score / 100) * RING} ${RING}`}
-        />
-      </svg>
-      {score}
-    </div>
-  );
-}
-
-function TopicItem({
-  topic,
-  onVideo,
-  onDismiss,
-  busy,
-  compact,
-}: {
-  topic: ChannelTopic;
-  onVideo: () => void;
-  onDismiss: () => void;
-  busy: boolean;
-  compact: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li className={`topic topic-${topic.status}`}>
-      <Score score={topic.score} />
-      <div className="topic-text">
-        <h3>
-          <a href={topic.url} target="_blank" rel="noopener noreferrer">
-            {topic.title}
-          </a>
-        </h3>
-        <p className="muted">
-          {SOURCE_LABELS[topic.source.type]} · {topic.signal}
-          {topic.publishedAt && (
-            <>
-              {" "}
-              ·{" "}
-              <time dateTime={topic.publishedAt}>
-                {moment(topic.publishedAt)}
-              </time>
-            </>
-          )}
-        </p>
-        {(!compact || open) && (
-          <dl className="why">
-            <dt>Why</dt>
-            <dd>{topic.why}</dd>
-            <dt>Angle</dt>
-            <dd>{topic.angle}</dd>
-          </dl>
-        )}
-      </div>
-      <div className="actions">
-        {compact && (
-          <button
-            type="button"
-            className="btn ghost sm icon-only"
-            aria-expanded={open}
-            aria-label={`Why and angle of ${topic.title}`}
-            title="Why and angle"
-            onClick={() => setOpen(!open)}
-          >
-            <Icon name={open ? "chevronDown" : "chevron"} size={13} />
-          </button>
-        )}
-        {topic.status === "dismissed" && (
-          <span className="muted">Dismissed</span>
-        )}
-        {topic.status === "new" && (
-          <button
-            type="button"
-            className="btn ghost sm"
-            disabled={busy}
-            onClick={onDismiss}
-          >
-            Dismiss
-          </button>
-        )}
-        {topic.status === "used" && topic.videoId ? (
-          <Link
-            className="btn sm"
-            to="/videos/$videoId"
-            params={{ videoId: topic.videoId }}
-          >
-            Open its video
-          </Link>
-        ) : (
-          <button
-            type="button"
-            className="btn primary sm"
-            disabled={busy}
-            onClick={onVideo}
-          >
-            Make a video
-          </button>
-        )}
-      </div>
-    </li>
-  );
-}
-
 /** Up to this many channels are buttons in a row; more are a list to choose from. */
 const TABS = 4;
 function ChannelSwitch({
@@ -227,10 +111,12 @@ function ChannelSwitch({
       <Segmented
         label="Channel"
         value={value ?? ""}
-        options={channels.map((c) => [
-          c.id,
-          <ChannelTag key={c.id} channel={c} />,
-        ])}
+        options={[
+          ...channels.map(
+            (c) => [c.id, <ChannelTag key={c.id} channel={c} />] as const,
+          ),
+          ["all", "All channels"] as const,
+        ]}
         onChange={onChange}
       />
     );
@@ -246,6 +132,7 @@ function ChannelSwitch({
           {c.name}
         </option>
       ))}
+      <option value="all">All channels</option>
     </select>
   );
 }
@@ -267,10 +154,10 @@ function OwnIdea({ channelId }: { channelId: string | undefined }) {
   );
 }
 
-/** Trend discovery (PRD FR-TP-2): the day's scored topics of a channel. */
+/** Trend discovery (PRD FR-TP-2): the topic library, and each channel's search. */
 export function TopicsPage() {
   const api = useApi();
-  const { channel } = route.useSearch();
+  const { channel, tab } = route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const phone = usePhone();
@@ -281,7 +168,15 @@ export function TopicsPage() {
     queryKey: ["channels", "live"],
     queryFn: () => api.channels(),
   });
-  const channelId = channel ?? channels.data?.[0]?.id;
+  const remembered = readView().channel;
+  const known = (id: string | undefined) =>
+    id === "all" || channels.data?.some((c) => c.id === id);
+  // Asked, else as last time, else the first one.
+  const picked =
+    channel ??
+    (channels.data && (known(remembered) ? remembered : channels.data[0]?.id));
+  const all = picked === "all";
+  const channelId = all ? undefined : picked;
   const topics = useQuery({
     queryKey: ["topics", channelId],
     queryFn: () => api.topics(channelId!),
@@ -292,62 +187,35 @@ export function TopicsPage() {
         ? 3_000
         : false,
   });
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["topics", channelId] });
   const scan = useMutation({
     mutationFn: () => api.scanTopics(channelId!),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ["discovery", channelId],
       });
-      return refresh();
+      return queryClient.invalidateQueries({ queryKey: ["topics"] });
     },
   });
-  const { toast } = useUi();
-  const restore = useMutation({
-    mutationFn: (topicId: string) => api.restoreTopic(topicId),
-    onSuccess: refresh,
-  });
-  const dismiss = useMutation({
-    mutationFn: (topicId: string) => api.dismissTopic(topicId),
-    onSuccess: (topic) => {
-      toast({
-        text: "Topic dismissed",
-        detail: topic.title,
-        action: { label: "Undo", run: () => restore.mutate(topic.id) },
-      });
-      return refresh();
-    },
-  });
-  const [chosen, setChosen] = useState<ChannelTopic | null>(null);
-  const make = async (topicId: string, startAt: string | undefined) => {
-    const created = await api.videoFromTopic(topicId, startAt);
-    const open = () =>
-      navigate({ to: "/videos/$videoId", params: { videoId: created.id } });
-    void queryClient.invalidateQueries({ queryKey: ["videos"] });
-    if (!startAt) return open();
-    // The owner may choose more of them for the night.
-    toast({
-      text: startedText(created),
-      detail: created.title,
-      action: { label: "Open it", run: () => void open() },
-    });
-    void refresh();
-  };
 
   const latest = topics.data?.latest ?? null;
   const scanning = latest !== null && ACTIVE.has(latest.status);
-  const here = channels.data?.find((c) => c.id === channelId);
-  const busy = dismiss.isPending || restore.isPending;
   const scans = useJobs((j) => j.scanId !== null && j.scanId === latest?.id);
+  // A scan that finishes changes what the library holds.
+  const state = latest && `${latest.id}.${latest.status}`;
+  const seen = useRef(state);
+  useEffect(() => {
+    if (seen.current && state && seen.current !== state)
+      void queryClient.invalidateQueries({ queryKey: ["topics", "library"] });
+    seen.current = state;
+  }, [state, queryClient]);
 
   return (
     <section>
       <PageHead
         title="Topics"
         actions={
-          <>
-            {channelId && (
+          channelId && (
+            <>
               <Link
                 className="btn ghost"
                 to="/channels/$channelId"
@@ -356,17 +224,17 @@ export function TopicsPage() {
               >
                 Sources and brief
               </Link>
-            )}
-            <button
-              type="button"
-              className="btn"
-              disabled={!channelId || scanning || scan.isPending}
-              onClick={() => scan.mutate()}
-            >
-              <Icon name="radar" size={13} />
-              {scanning ? "Scanning…" : "Scan now"}
-            </button>
-          </>
+              <button
+                type="button"
+                className="btn"
+                disabled={scanning || scan.isPending}
+                onClick={() => scan.mutate()}
+              >
+                <Icon name="radar" size={13} />
+                {scanning ? "Scanning…" : "Scan now"}
+              </button>
+            </>
+          )
         }
       >
         Ideas found in the channel&apos;s sources, scored for its audience once
@@ -376,9 +244,12 @@ export function TopicsPage() {
         <div className="toolbar">
           <ChannelSwitch
             channels={channels.data}
-            value={channelId}
+            value={picked}
             onChange={(id) =>
-              void navigate({ to: "/topics", search: { channel: id } })
+              void navigate({
+                to: "/topics",
+                search: { channel: id, ...(tab && { tab }) },
+              })
             }
           />
           {!phone && (
@@ -400,7 +271,7 @@ export function TopicsPage() {
       )}
       <QueryState
         // Never beside the list: it can be here before the channels are.
-        pending={channelId ? topics.isPending : channels.isPending}
+        pending={picked ? false : channels.isPending}
         shape="topics"
         error={channels.error ?? topics.error}
         retry={() => {
@@ -414,56 +285,40 @@ export function TopicsPage() {
           <Link to="/channels/new">Create one</Link> first.
         </EmptyState>
       )}
-      <Problems error={scan.error ?? dismiss.error ?? restore.error} />
+      <Problems error={scan.error} />
       {topics.data && (
         <>
           <ScanState scan={latest} />
           {scans.map((j) => (
             <JobLine key={j.scanId} job={j} />
           ))}
-          {phone && <OwnIdea channelId={channelId} />}
-          {topics.data.topics.length === 0 && latest?.status === "done" && (
-            <EmptyState icon="radar" title="No topic of the last scan to show.">
-              The next daily scan looks again. More sources, or a wider brief,
-              give more ideas.
-            </EmptyState>
-          )}
-          {topics.data.topics.length > 0 && (
-            <section
-              className={compact ? "card topics-compact" : "card"}
-              aria-label="Topics of the last scan"
-            >
-              <div className="card-head">
-                <h2>{here?.name ?? "Topics"}</h2>
-                <span className="muted">
-                  {topics.data.topics.filter((t) => t.status === "new").length}{" "}
-                  to decide
-                </span>
-              </div>
-              <ol className="topics">
-                {topics.data.topics.map((t) => (
-                  <TopicItem
-                    key={t.id}
-                    topic={t}
-                    busy={busy}
-                    compact={compact}
-                    onVideo={() => setChosen(t)}
-                    onDismiss={() => dismiss.mutate(t.id)}
-                  />
-                ))}
-              </ol>
-            </section>
-          )}
         </>
       )}
-      {channelId && <DiscoverySettings key={channelId} channelId={channelId} />}
-      {chosen && (
-        <MakeVideo
-          title={chosen.title}
-          onMake={(startAt) => make(chosen.id, startAt)}
-          onClose={() => setChosen(null)}
+      {phone && channelId && <OwnIdea channelId={channelId} />}
+      {picked && channels.data?.length !== 0 && (
+        <TopicLibraryList
+          channel={channelId}
+          tab={tab}
+          compact={compact}
+          emptyNew={
+            latest?.status === "done" && (
+              <EmptyState
+                icon="radar"
+                title="No topic of the last scan to show."
+              >
+                The next daily scan looks again. More sources, or a wider brief,
+                give more ideas.
+              </EmptyState>
+            )
+          }
         />
       )}
+      {all && (
+        <p className="muted">
+          Choose one channel to scan now or to change its discovery settings.
+        </p>
+      )}
+      {channelId && <DiscoverySettings key={channelId} channelId={channelId} />}
     </section>
   );
 }
