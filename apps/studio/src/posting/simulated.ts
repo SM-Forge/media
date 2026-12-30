@@ -87,6 +87,7 @@ export class SimulatedPlatform implements PlatformPart {
   readonly can;
   readonly early: PlatformPart["early"];
   readonly cover: PlatformPart["cover"];
+  readonly numbersOfAll?: NonNullable<PlatformPart["numbersOfAll"]>;
   /** All it was sent, in order. */
   readonly items: PostItem[] = [];
   /** Every call that arrived, in order. */
@@ -116,6 +117,26 @@ export class SimulatedPlatform implements PlatformPart {
               return upload;
             })
         : null;
+    if (platform === "tiktok")
+      this.numbersOfAll = (who, posts) =>
+        this.answer("numbers", who, () => ({
+          waitUntil: null,
+          posts: posts.map(({ ref, link }) => {
+            const h = this.held.find(
+              (x) =>
+                x.owner === who.externalId &&
+                this.onlineSince(x) !== null &&
+                (x.ref === ref || this.linkOf(x.ref) === link),
+            );
+            if (!h) return "missing";
+            // Counted anew each day, until it is 30 days old.
+            const since = this.onlineSince(h)!;
+            const days = Math.min(30, Math.floor((this.now() - since) / DAY));
+            const numbers = { ...this.invented(days * DAY), final: false };
+            const at = new Date(since + days * DAY);
+            return { ref: h.ref, reading: days > 0 ? { at, numbers } : null };
+          }),
+        }));
     this.early = this.can.early
       ? {
           manage: (ref) => `${SITE}/${this.platform}/manage/${ref}`,
@@ -290,27 +311,30 @@ export class SimulatedPlatform implements PlatformPart {
     return this.answer("numbers", who, () => {
       const since = this.onlineSince(this.byRef(who, ref));
       if (since === null) throw this.error("refused");
-      const age = this.now() - since;
-      const views = Math.floor((1000 * age) / (age + DAY));
-      const instagram = this.platform === "instagram";
-      // It can be late: on the first day it tells nothing yet.
-      if (instagram && age < DAY) return NOTHING_YET;
-      return {
-        views,
-        likes: Math.floor(views / 25),
-        comments: Math.floor(views / 250),
-        shares: Math.floor(views / 100),
-        saves: instagram ? Math.floor(views / 70) : null,
-        averageWatchMs: 20_000,
-        // Instagram gives the first seconds, Facebook and YouTube a curve.
-        after3s: instagram ? 0.55 : null,
-        watching:
-          instagram || this.platform === "tiktok"
-            ? null
-            : [1, 0.75, 0.6, 0.5, 0.45],
-        final: age >= 2 * DAY,
-      };
+      return this.invented(this.now() - since);
     });
+  }
+
+  private invented(age: number): PostNumbers {
+    const views = Math.floor((1000 * age) / (age + DAY));
+    const instagram = this.platform === "instagram";
+    // It can be late: on the first day it tells nothing yet.
+    if (instagram && age < DAY) return NOTHING_YET;
+    return {
+      views,
+      likes: Math.floor(views / 25),
+      comments: Math.floor(views / 250),
+      shares: Math.floor(views / 100),
+      saves: instagram ? Math.floor(views / 70) : null,
+      averageWatchMs: 20_000,
+      // Instagram gives the first seconds, Facebook and YouTube a curve.
+      after3s: instagram ? 0.55 : null,
+      watching:
+        instagram || this.platform === "tiktok"
+          ? null
+          : [1, 0.75, 0.6, 0.5, 0.45],
+      final: age >= 2 * DAY,
+    };
   }
 
   private access(): Access {

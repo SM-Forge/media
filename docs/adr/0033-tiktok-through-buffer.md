@@ -1,6 +1,6 @@
 # ADR-M33 — TikTok through Buffer
 
-- **Status:** Accepted by the owner on 2026-12-30 (#465). V16-1 enables the simulator only.
+- **Status:** Accepted by the owner on 2026-12-30 (#465). V16-1 enabled the simulator, V16-2 the connection, V16-4 the numbers.
 - **Requirements:** FR-PO-1, FR-PO-3, FR-PO-5, FR-PO-6, FR-PO-8, FR-ST-1, TC-6
 
 ## Decision
@@ -48,32 +48,43 @@ account needs attention in Buffer. There is no migration.
 ## Posting (V16-3, FR-PO-5, FR-PO-6, FR-PO-9)
 
 The film first, then a hidden draft, then that same draft goes out. What the Studio
-stores moves with it: `film:<account>:<asset>`, then `post:<id>`.
+stores moves with it: `film:<account>:<asset>`, `draft:<account>:<asset>`
+right before a draft is tried, then `post:<id>`.
 
 | Step               | What it does at Buffer                                                                                        | If its answer gets lost                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `start`            | Buffer fetches the film from the link                                                                         | A film without a post, which Buffer deletes after 7 days. It is sent again |
-| `look` at the film | Once it is stored, creates the draft                                                                          | The next look finds the draft by its film                                  |
+| `look` at the film | Once it is stored, creates the draft                                                                          | The next look finds the draft by its mark                                  |
 | `publish`          | Reads the post and the limit of the day, gives it the text, the AI label and the cover, then `publishPostNow` | A look at the post. A post that is sending or sent is never sent again     |
 | `look` at the post | Reads its state                                                                                               | It is read again                                                           |
 
 - **Can a draft take a film that is still processing? No.** `createPost` refuses it.
   So the look waits until the film is ready, and creates the draft then. The draft has
-  no text yet: a look does not know it, and it can still change.
+  a mark for a text: a look does not know the real one, and it can still change.
 - **How long must the link live? Until Buffer has stored the film.** The post holds an
   asset of Buffer's, not our link. Our 15 minutes are enough: Buffer fetches at
   once. A link that ends too early is a refused film, which is sent once more.
-- **Only a stored id is ever published.** A draft whose answer got lost is found by its film among the
-  last 20 posts of the account, in the same request. Should that list be behind, a second hidden draft
-  is made. The first can never appear: nothing publishes a draft whose id is not stored.
+- **Only a stored id is ever published.** The text of the draft carries a mark with the id of its film, which
+  goes to Buffer once for each try; `publish` replaces it. A draft whose answer got lost is found by this mark,
+  its film and its account among the last 20 posts. The owner's own post with the same film has no mark: it is
+  never changed or deleted, but once it is out, the film counts as out. Should that list be behind, a second hidden
+  draft is made. The first can never appear: nothing publishes a draft whose id is not stored. The same holds
+  for one that a run makes after another run took over; the story of the post names that one.
+- **Asked again right before `publishPostNow`:** the Stop, the pause, the hour, the yes, the list, the texts, the label,
+  the account and the claim itself. A Stop that comes after that request began is too late, and the owner is told.
 - **What is let go of is deleted** (`discard`): after a Stop, a pause, a move or a changed text. A restart in
-  the middle deletes it then. If Buffer does not confirm it, the story of the post says so; that draft
-  cannot go out by itself. A post that failed at TikTok stays in Buffer with its reason. A draft also stays when
-  the whole channel or video is deleted in the short time that it exists, and is as hidden.
+  the middle deletes it then. Its state is read first, and only a draft is deleted. If Buffer does not confirm it, or a draft was tried and the list does not show it,
+  the story of the post says so; that draft cannot go out by itself. A post that failed at TikTok stays in Buffer
+  with its reason. A draft also stays when the whole channel or video is deleted in the short time that it exists, and is as hidden.
+- **What the owner did with it in Buffer is theirs.** A draft that has an hour there, waits for an approval or is out
+  is not published and not deleted. The Studio looks at it, and asks when it cannot tell.
+- **At most two tries.** Buffer says yes to `publishPostNow` and still shows a draft: once more after two minutes, for the
+  same draft, and then the owner is asked. When they say that it is not there, that same post is sent, also a failed one.
 - **`UnauthorizedError` on a post is not a bad key.** Buffer says it of a post that is sending or
   sent, so the post is read again. A missing permission is a new sign-in: another key.
-- **An error of Buffer has a sentence and no code.** Its words only choose from our list.
-  One that ran out of time may be online: the owner is asked, and nothing is sent.
+- **An error of Buffer has a sentence and no code.** A refused post is sent once more as a new one, so only words
+  that clearly say that TikTok did not take it count as refused. With all others it may be online: the owner is
+  asked, and nothing is sent.
 - **The limit of the day** is asked with the post, before anything is changed, since
   `publishPostNow` has no answer for it. It is tried again on the next day of the account's
   own clock; by then the channel's limit for a late post has passed, and the owner is asked.
@@ -81,9 +92,31 @@ stores moves with it: `film:<account>:<asset>`, then `post:<id>`.
   another. The slowest entrance of four lines is over after 2.22 s, and a spoken hook
   of 5 to 8 words is still on screen: a scene stays 0.6 s after its last word landed.
   This is reckoned from the scenes, not measured on films.
-- **A normal post costs up to 10 of the 1,000 requests** in 30 days: the film twice, the
-  draft, three to publish, and up to four looks. An upload does not count. Each wait for the next look is as
-  long as all before it, from 20 seconds to 15 minutes, and 6 hours after the first six.
+- **A normal post costs 8 of the 1,000 requests** in 30 days, when Buffer stores the film while it holds the upload
+  and TikTok takes a minute: the film, the draft, three to publish, and three looks. A slow one, with a minute and a half for the film and
+  three minutes at TikTok, costs 11. An upload does not count. Each wait for the next look is twice as long
+  as all before it, from 20 seconds to 15 minutes, and 6 hours after the first six.
+
+## Numbers (V16-4, FR-ST-1)
+
+The free plan gives 1,000 requests in 30 days for a channel, and posting needs them too. So
+one request lists all sent posts of an account, once a day, also for several channels.
+
+- **The time is `metricsUpdatedAt`.** Unchanged, nothing is stored, not even a day.
+- **0 is not a count where TikTok gave nothing.** Without views nothing is given yet. No time
+  watched next to views is null. Reach is never used.
+- **The first reading after 30 days is the last.** It sets `final`, also when the count is the
+  same, or when Buffer has stopped listing the post: the free plan shows 30 days.
+  A post without any numbers by then says that they are not told.
+- **A post by hand is found by the video ID in its link.** A short link has none, and following
+  it would be a request to TikTok: the owner is asked for the full link. A new or corrected
+  link waits for the reading of the day.
+- **The list is read newest first,** until all posts are found, to 30 days before the oldest of
+  them, and at most 5 pages. What was not reached is "unknown", never "gone".
+- **Under 200 requests left, the numbers wait** until the window resets. No answer is tried
+  again after 4 hours, because an odd answer can count as a request too.
+- **A key without the permission for numbers** asks the owner for another key. The account
+  stays connected and still posts.
 
 ## Changing provider
 

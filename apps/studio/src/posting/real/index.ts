@@ -6,6 +6,7 @@ import {
   type SignIn,
 } from "../platform.js";
 import { BufferClient } from "./buffer.js";
+import { BufferNumbers } from "./buffer-numbers.js";
 import { bufferPosts } from "./buffer-posts.js";
 import { Facebook } from "./facebook.js";
 import type { Fetch } from "./http.js";
@@ -81,6 +82,7 @@ export function realPlatforms(
   const buffer = keys.buffer && new BufferClient(fetchImpl, now);
   if (buffer) {
     on.push("tiktok");
+    const its = new BufferNumbers(buffer);
     parts.tiktok = {
       ...parts.tiktok,
       ...bufferPosts(buffer, fetchImpl, now),
@@ -90,6 +92,9 @@ export function realPlatforms(
         await buffer.account(who);
         return { secret: who.secret, endsAt: null };
       },
+      find: its.find.bind(its),
+      numbers: its.numbers.bind(its),
+      numbersOfAll: its.numbersOfAll.bind(its),
     };
   }
   return {

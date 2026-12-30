@@ -9,7 +9,7 @@ import {
 } from "@media/schema";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { shortDay, timeOf } from "./calendar-week.js";
+import { pasteLink, shortDay, timeOf } from "./calendar-week.js";
 import { Icon, type IconName } from "./icons.js";
 import type { Posting } from "./posting.js";
 import { Sheet } from "./sheet.js";
@@ -453,7 +453,7 @@ export function PostedMyself({
               className="input"
               type="url"
               inputMode="url"
-              placeholder="Paste the link"
+              placeholder={pasteLink(platform)}
               value={link}
               onChange={(e) => setLink(e.target.value)}
             />

@@ -34,6 +34,7 @@ import {
   weekday,
   weekLabel,
   type Outing,
+  pasteLink,
 } from "./calendar-week.js";
 import {
   FillHour,
@@ -377,7 +378,7 @@ function LinkField({
       <input
         className="input"
         inputMode="url"
-        placeholder="Paste the link (optional)"
+        placeholder={`${pasteLink(post.platform)} (optional)`}
         aria-label={`Link of the ${PLATFORM_LABELS[post.platform]} post`}
         value={link}
         onChange={(e) => setLink(e.target.value)}

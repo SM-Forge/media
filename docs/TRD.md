@@ -698,10 +698,10 @@ Every scene exports:
   V16-2 enables account connection with `TIKTOK_BUFFER=on` in production.
   `POST /api/accounts/buffer` takes a personal key or a saved account row ID.
   It returns a ready sign-in for the usual choice. Only the Studio opens the
-  sealed key and organization ID. Statistics remain off. At its hour Buffer fetches the film
+  sealed key and organization ID. At its hour Buffer fetches the film
   (`posting/real/buffer-posts.ts`, V16-3), a look creates a hidden draft once the film is stored, and
-  `publish` sends that same draft. `PlatformPart.discard` deletes a draft that is let go of.
-  Buffer counts every question: `lookAgainMs` spaces them, and a normal post costs at most 10.
+  `publish` sends that same draft, after it asked the sender once more (`still`). `PlatformPart.discard`
+  deletes a draft that is let go of. Buffer counts every question: `lookAgainMs` spaces them.
   `test/helpers/fake-buffer.ts` is the Buffer of the tests. Its daily readings
   end at 30 days. `goingOf` keeps existing hand posts with the owner even after
   connection. Before rollback disconnect TikTok as described in ADR-M33.
@@ -769,6 +769,15 @@ Every scene exports:
   from the post, so a sleep costs one reading. At most 10 in a run and platform. A platform
   is left alone within 10 minutes of a post there, while one is sent or waits, and until
   `numbers_after`. `posting/numbers-read.ts` answers the pages from the database alone.
+- **Numbers of TikTok (V16-4, FR-ST-1, [ADR-M33](adr/0033-tiktok-through-buffer.md)).** A part
+  with `numbersOfAll` is read by account, not by post: when one post is due, all posts of that
+  account in every channel move to the same lease, one listing is asked for (50 posts a page,
+  at most 5 pages) and all get the same next time, a day later (`nextOfAll`). A new post joins
+  that time. `read_at` and the day of a row are Buffer's `metricsUpdatedAt`; an unchanged one
+  stores nothing. The first reading after 30 days sets `final` in `post_numbers` and ends with
+  `next_at` null. With fewer than 200 requests left of the 30 days, `numbers_after` holds this
+  account until the window resets. A silent Buffer is asked again after 4 hours. No followers
+  are asked for.
 - **Autopilot settings (V14-1, FR-AP-\*, [ADR-M24](adr/0024-autopilot-settings-and-log.md)).**
   The modes, defaults, ranges and rules are pure and in `packages/schema/src/autopilot/`;
   `apps/studio/src/autopilot/` stores them in the existing settings JSON. The `make`
