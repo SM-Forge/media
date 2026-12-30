@@ -398,3 +398,18 @@ test("on a phone the same cards, and TikTok stays by hand", async () => {
   expect(alert()).toContain("The caption is 17 characters too long.");
   expect(text()).toContain("Every post says that it is made with AI.");
 });
+
+test("FR-PO-11: a connected TikTok checks the film as well as the caption", async () => {
+  accounts.kind = "simulated";
+  accounts.platforms.push("tiktok");
+  accounts.on.push("tiktok");
+  accounts.accounts.push(account("tiktok"));
+  video.steps = [
+    video.steps[0]!,
+    film(601_000),
+    pack(1, { tiktok: { caption: "Short." } }),
+  ];
+  await open();
+  await until(() => expect(card("TikTok").textContent).toContain("Left out"));
+  expect(card("TikTok").textContent).not.toContain("You post it");
+});

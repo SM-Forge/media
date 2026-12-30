@@ -5,8 +5,13 @@ import { POST_LIMITS, type PostText } from "./publish.js";
 // Posting by the Studio itself (PRD FR-PO-*, ADR-M20): what each platform can
 // do, the settings of a channel, and the state and the story of one post.
 
-/** The platforms the Studio can post to. TikTok stays by hand. */
-export const PostingPlatform = Platform.exclude(["tiktok"]);
+/** Posting order, including the platforms the owner posts to by hand. */
+export const PostingPlatform = Platform.extract([
+  "instagram",
+  "facebook",
+  "youtube_shorts",
+  "tiktok",
+]);
 export type PostingPlatform = z.infer<typeof PostingPlatform>;
 
 export interface PlatformCan {
@@ -60,6 +65,17 @@ export const PLATFORM_CAN: Record<PostingPlatform, PlatformCan> = {
     maxHashtags: null,
     refuses: "",
   },
+  // ADR-M33: keep the lower daily limit.
+  tiktok: {
+    early: false,
+    film: "link",
+    cover: null,
+    maxSeconds: 10 * 60,
+    postsPerDay: 15,
+    texts: POST_LIMITS.tiktok,
+    maxHashtags: null,
+    refuses: "",
+  },
   youtube_shorts: {
     early: true,
     film: "upload",
@@ -97,7 +113,7 @@ export type PlatformProblem = (typeof PLATFORM_PROBLEMS)[number];
  * not states either: they follow from the hour and the settings.
  */
 export const POST_STATES = [
-  /** The owner posts it: every post from before V13, and TikTok. */
+  /** The owner posts it: every post from before V13, and those planned without an account. */
   "hand",
   /** The Studio sends it at its hour. */
   "planned",

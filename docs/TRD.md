@@ -694,6 +694,11 @@ Every scene exports:
   platform can do is data in `packages/schema/src/posting.ts`, for the pages too.
   The simulated ones come with `POSTING_PLATFORMS=simulated`; the Studio does not
   start with them next to Telegram or real storage, or next to the keys of a real one.
+- **TikTok (V16-1, FR-PO-1, FR-ST-1, [ADR-M33](adr/0033-tiktok-through-buffer.md)).**
+  Only the simulator offers it. The real part stays off. Buffer will fetch the film
+  at its hour, store a hidden draft and publish that same draft. Its daily readings
+  end at 30 days. `goingOf` keeps existing hand posts with the owner even after
+  connection. Before rollback disconnect TikTok as described in ADR-M33.
 - **Real platforms (V13-9, FR-PO-1, FR-PO-8, [ADR-M23](adr/0023-real-platforms.md)).**
   `posting/real/` has one file for each, on `fetch` alone. Meta (Instagram, Facebook) and
   Google (YouTube) each switch on with their own two keys. Every fact is from the official

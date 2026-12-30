@@ -183,6 +183,8 @@ describe("taking a platform off", () => {
       { platform: "facebook", posts: 1 },
       { platform: "tiktok", posts: 1 },
     ]);
+    await world.connect("tiktok");
+    expect(await world.row("tiktok")).toMatchObject({ state: "hand" });
     // One that is not on its list, and none.
     expect(await channels().stops(world.channelId, ["youtube_shorts"])).toEqual(
       [],
@@ -193,7 +195,7 @@ describe("taking a platform off", () => {
       expect.objectContaining({ platform: "tiktok", what: "stopped" }),
     ]);
     // One by hand is nowhere: it leaves the calendar, and nobody is reminded.
-    expect(await world.row("tiktok" as PostingPlatform)).toBeUndefined();
+    expect(await world.row("tiktok")).toBeUndefined();
     const facebook = (
       await studio.calendar.act(world.videoId, {
         action: "approve",

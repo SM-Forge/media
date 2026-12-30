@@ -43,7 +43,15 @@ describe("Facebook is a platform", () => {
 });
 
 test("only YouTube gets its video early, and only it needs the bytes sent (#365)", () => {
-  expect(PostingPlatform.options).not.toContain("tiktok");
+  expect(PostingPlatform.options).toContain("tiktok");
+  expect(PLATFORM_CAN.tiktok).toMatchObject({
+    cover: null,
+    maxSeconds: 600,
+    postsPerDay: 15,
+    texts: { caption: 2200 },
+    maxHashtags: null,
+    refuses: "",
+  });
   for (const p of PostingPlatform.options) {
     expect(PLATFORM_CAN[p].early).toBe(p === "youtube_shorts");
     expect(PLATFORM_CAN[p].film === "upload").toBe(p === "youtube_shorts");
@@ -105,7 +113,7 @@ describe("what stops a platform, before its hour (FR-PO-11)", () => {
   const posts = {
     instagram: { caption: "A caption" },
     facebook: { text: "A text" },
-    tiktok: null,
+    tiktok: { caption: "A caption" },
     youtube_shorts: { title: "A title", description: "More" },
   };
   const texts = postTexts(posts, ["#a", "#b", "#c"]);

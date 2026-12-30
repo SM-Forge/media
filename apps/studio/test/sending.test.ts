@@ -97,6 +97,22 @@ test("each platform by itself: YouTube early, the others at the hour, one messag
   expect(world.told[0]).toContain("online on Instagram, Facebook, YouTube");
 });
 
+test("FR-PO-5: simulated TikTok fetches the film at its hour without a cover", async () => {
+  await begin(["tiktok"]);
+  await until(-1);
+  const tiktok = part("tiktok");
+  expect(tiktok.calls).toEqual([]);
+  await until(5);
+  expect(tiktok.online).toBe(1);
+  expect(tiktok.items).toMatchObject([
+    {
+      coverUrl: null,
+      texts: { caption: expect.stringContaining("First text") },
+    },
+  ]);
+  expect((await world.row("tiktok"))!.postedAt).not.toBeNull();
+});
+
 test("one platform that fails stops no other, and is not sent a third time", async () => {
   await begin(["instagram", "facebook"]);
   part("instagram").next("start", "film_refused");

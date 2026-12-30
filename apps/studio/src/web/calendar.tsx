@@ -1252,7 +1252,11 @@ export function CalendarPage() {
       >
         {!phone &&
           (posting.active
-            ? "Finished videos take the next free hour of their channel. TikTok stays with you."
+            ? posting.overview.data?.channels.some((c) =>
+                c.accounts.includes("tiktok"),
+              )
+              ? "Finished videos take the next free hour of their channel."
+              : "Finished videos take the next free hour of their channel. TikTok stays with you."
             : "Plan your finished videos. You post them yourself; the Studio reminds you and keeps track.")}
       </PageHead>
       <QueryState

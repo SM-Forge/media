@@ -236,8 +236,7 @@ export class ChannelDeletion {
       );
     const names = left
       .map((p) => {
-        const link =
-          p.platform !== "tiktok" && this.sending?.manage(p.platform, p.ref);
+        const link = this.sending?.manage(p.platform, p.ref);
         return `“${p.title}” on ${PLATFORM_LABELS[p.platform]}${link ? ` (${link})` : ""}`;
       })
       .join(", ");

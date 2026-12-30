@@ -29,6 +29,7 @@ export const DAY = 24 * HOUR;
 export const ALL = ["instagram", "facebook", "youtube_shorts"] as const;
 /** What a usual video has in the end. */
 const USUAL: Record<PostingPlatform, number> = {
+  tiktok: 2_000,
   instagram: 4_000,
   facebook: 800,
   youtube_shorts: 5_000,
@@ -147,6 +148,7 @@ export const CURVE = Array.from({ length: 41 }, (_, i) =>
 );
 
 const FULL: Record<PostingPlatform, Partial<PostNumbers>> = {
+  tiktok: {},
   instagram: { saves: 31, after3s: 0.55 },
   facebook: { watching: CURVE.map((v) => v * 0.9) },
   youtube_shorts: { watching: CURVE },

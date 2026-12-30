@@ -25,6 +25,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
+import { useChannelAccounts } from "./channel-accounts.js";
 import { PlatformIcon } from "./platform-icon.js";
 import { useIsSample } from "./sample.js";
 import "./platform-texts.css";
@@ -32,8 +33,7 @@ import "./platform-texts.css";
 // What each platform gets (PRD FR-PP-2, FR-PO-11): the texts of a pack below
 // each other, what stops a platform, and the owner's own words.
 
-/** The three the Studio can post to first; TikTok, which stays by hand, last. */
-const ORDER: readonly Platform[] = [...PostingPlatform.options, "tiktok"];
+const ORDER = PostingPlatform.options;
 
 type Account = ChannelAccounts["accounts"][number]["state"] | "off";
 type Fields = Record<string, string>;
@@ -266,29 +266,20 @@ function PlatformCard({
     !!draft &&
     Object.entries(draft).some(([f, text]) => text !== (stored?.[f] ?? ""));
   const empty = texts.find((t) => !t.body.trim());
+  const manualTikTok =
+    platform === "tiktok" &&
+    (post?.state === "hand" || !account || account === "off");
   const stops: Obstacle[] = post?.postedAt
     ? []
     : !listed
       ? [{ type: "off_list" }]
-      : platform === "tiktok"
-        ? // By hand, so only its text can be wrong.
-          texts.flatMap(({ field, limit, file }) =>
-            limit !== null && file.text.length > limit
-              ? [
-                  {
-                    type: "too_long" as const,
-                    field,
-                    over: file.text.length - limit,
-                  },
-                ]
-              : [],
-          )
-        : obstacles(platform, {
-            account,
-            ...filmOf(video),
-            texts,
-          });
-  if (platform === "tiktok" && listed && !now) stops.push({ type: "no_text" });
+      : obstacles(platform, {
+          // A manual TikTok post only needs its caption checked.
+          ...(manualTikTok
+            ? { account: undefined, durationMs: null }
+            : { account, ...filmOf(video) }),
+          texts,
+        });
   const wrong = texts.find((t) =>
     stops.some((o) => "field" in o && o.field === t.field),
   );
@@ -376,7 +367,7 @@ function PlatformCard({
         <State
           posted={!!post?.postedAt}
           stops={stops}
-          byHand={platform === "tiktok" || account === undefined}
+          byHand={manualTikTok || account === undefined}
         />
       </div>
       {stops.map((o) => (
@@ -480,11 +471,7 @@ export function PlatformTexts({
 }) {
   const api = useApi();
   const { channelId } = video;
-  const accounts = useQuery({
-    queryKey: ["accounts", channelId],
-    queryFn: () => api.accounts(channelId),
-    refetchInterval: 60_000,
-  });
+  const accounts = useChannelAccounts(channelId);
   const posts = useQuery({
     queryKey: ["calendar", "of", video.id],
     queryFn: () => {
@@ -493,7 +480,7 @@ export function PlatformTexts({
     },
     enabled: video.status === "done",
   });
-  const connected = accounts.data?.available ? accounts.data : undefined;
+  const connected = accounts?.available ? accounts : undefined;
   const stateOf = (p: Platform): Account | undefined =>
     connected &&
     (connected.accounts.find((a) => a.platform === p)?.state ??
@@ -503,7 +490,7 @@ export function PlatformTexts({
     posts.data?.posts.find((x) => x.videoId === video.id && x.platform === p);
   // The channel's list decides (FR-PO-12). Until it is known: what has a text.
   const listed = (p: Platform) =>
-    accounts.data?.platforms.includes(p) ?? pack.posts[p] !== undefined;
+    accounts?.platforms.includes(p) ?? pack.posts[p] !== undefined;
   const platforms = ORDER.filter((p) => listed(p) || postOn(p));
   return (
     <section className="sub pack-platforms">

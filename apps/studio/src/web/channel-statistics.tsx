@@ -197,6 +197,7 @@ function Followers({ its }: { its: ChannelNumbers }) {
     <div className="tiles">
       {PLATFORMS.map((platform) => {
         const account = its.accounts.find((a) => a.platform === platform);
+        if (platform === "tiktok" && !account) return null;
         const known = account?.followers.flatMap((f) =>
           f.followers === null ? [] : [{ at: f.at, n: f.followers }],
         );

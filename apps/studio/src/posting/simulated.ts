@@ -211,7 +211,7 @@ export class SimulatedPlatform implements PlatformPart {
     return this.answer("account", who, () => ({
       name: `Simulated ${PLATFORM_LABELS[this.platform]} ${who.externalId.split("-").at(-1)}`,
       pictureUrl: `${SITE}/${this.platform}/picture.png`,
-      followers: 100 + this.online,
+      followers: this.platform === "tiktok" ? null : 100 + this.online,
     }));
   }
 
@@ -302,9 +302,12 @@ export class SimulatedPlatform implements PlatformPart {
         shares: Math.floor(views / 100),
         saves: instagram ? Math.floor(views / 70) : null,
         averageWatchMs: 20_000,
-        // Instagram tells who swiped on at once, the others who still watches when.
+        // Instagram gives the first seconds, Facebook and YouTube a curve.
         after3s: instagram ? 0.55 : null,
-        watching: instagram ? null : [1, 0.75, 0.6, 0.5, 0.45],
+        watching:
+          instagram || this.platform === "tiktok"
+            ? null
+            : [1, 0.75, 0.6, 0.5, 0.45],
         final: age >= 2 * DAY,
       };
     });
@@ -445,7 +448,7 @@ export interface SimulatedPlatforms extends Platforms {
 }
 
 /**
- * The three platforms and their two sign-ins, on the clock they are given.
+ * The platforms and their sign-ins, on the clock they are given.
  * `byItself`: a film they want as bytes arrives without a worker, for
  * development. Nothing leads to their addresses.
  */
@@ -454,6 +457,7 @@ export function simulatedPlatforms(
   byItself = false,
 ): SimulatedPlatforms {
   const parts = {
+    tiktok: new SimulatedPlatform("tiktok", now),
     instagram: new SimulatedPlatform("instagram", now),
     facebook: new SimulatedPlatform("facebook", now),
     youtube_shorts: new SimulatedPlatform("youtube_shorts", now),
@@ -465,6 +469,7 @@ export function simulatedPlatforms(
     signIns: [
       new SimulatedSignIn([parts.instagram, parts.facebook]),
       new SimulatedSignIn([parts.youtube_shorts]),
+      new SimulatedSignIn([parts.tiktok]),
     ],
     ...(byItself && {
       receive: (upload) => parts.youtube_shorts.receive(upload),

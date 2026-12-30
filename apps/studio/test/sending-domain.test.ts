@@ -2,6 +2,7 @@ import { DEFAULT_POSTING, type PostingSettings } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import {
   nextMove,
+  PREPARE_MS,
   wanted,
   type Doing,
   type Remote,
@@ -22,6 +23,7 @@ const base: SendingPost = {
   approved: false,
   problem: null,
   early: true,
+  prepareMs: PREPARE_MS,
   remote: null,
   remoteAt: null,
   sameTexts: true,
@@ -44,7 +46,17 @@ const there = { remote: "scheduled", ...at(5 * HOUR) } as const;
 describe("what comes next", () => {
   const table: [string, Partial<SendingPost>, string][] = [
     ["YouTube gets it early", {}, "start"],
-    ["the others wait for the hour", { early: false }, "none"],
+    [
+      "TikTok waits until the hour",
+      { early: false, prepareMs: 0, ...at(1) },
+      "none",
+    ],
+    [
+      "TikTok starts at its hour",
+      { early: false, prepareMs: 0, ...at(0) },
+      "start",
+    ],
+    ["Meta waits for the hour", { early: false }, "none"],
     ["and get it shortly before", { early: false, ...at(3 * MINUTE) }, "start"],
     ["late, it still goes out", { early: false, ...at(-2 * HOUR) }, "start"],
     ["too late, the owner decides", { early: false, ...at(-4 * HOUR) }, "ask"],

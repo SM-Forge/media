@@ -38,6 +38,7 @@ const moment = (value: string) =>
 function details(p: PostingPlatform, a?: Row) {
   if (!a)
     return {
+      tiktok: "Videos go to one TikTok account.",
       instagram: "Use a professional account linked to your Facebook Page.",
       facebook: "Videos go to a Page you manage, not your personal profile.",
       youtube_shorts: "Shorts go to one YouTube channel.",
@@ -51,7 +52,7 @@ function details(p: PostingPlatform, a?: Row) {
     case "sign_in":
       return "Posts wait until you sign in again.";
     case "refused":
-      return p === "youtube_shorts"
+      return p === "youtube_shorts" || p === "tiktok"
         ? `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`
         : `${PLATFORM_LABELS[p]} does not let the Studio post here. Check two things, then try again: you need a role of your own on the Facebook Page (one that comes from a Business portfolio is not enough), and the account must not wait for you to confirm something.`;
     case "connected": {
@@ -172,7 +173,12 @@ export function AccountsPanel({
       <p role="status">Loading accounts…</p>
     );
   const { available, kind, on, accounts, aiLabel, platforms } = list.data;
-  const off = PostingPlatform.options.filter((p) => !on.includes(p));
+  const showTikTok =
+    on.includes("tiktok") || accounts.some((a) => a.platform === "tiktok");
+  const shown = PostingPlatform.options.filter(
+    (p) => p !== "tiktok" || showTikTok,
+  );
+  const off = shown.filter((p) => !on.includes(p));
   const busy = change.isPending || locked;
   const remove = accounts.find((a) => a.platform === removing);
   // It cannot be taken back with an account that is lost, or that just failed to.
@@ -201,7 +207,7 @@ export function AccountsPanel({
       </p>
       {!remove && <Problems error={change.error} />}
       <div className={compact ? "account-list compact" : "account-list"}>
-        {PostingPlatform.options.map((p) => {
+        {shown.map((p) => {
           const a = accounts.find((r) => r.platform === p);
           const state = a?.state ?? "off";
           const name = PLATFORM_LABELS[p];
@@ -283,7 +289,7 @@ export function AccountsPanel({
           );
         })}
       </div>
-      {channel.platforms.includes("tiktok") && (
+      {!showTikTok && channel.platforms.includes("tiktok") && (
         <div className="card">
           <div className="card-head">
             <PlatformIcon platform="tiktok" decorative size={18} />
@@ -301,8 +307,9 @@ export function AccountsPanel({
             <div>
               <b>Say that it is made with AI</b>
               <small>
-                On Instagram, Facebook and YouTube, with every video the Studio
-                posts. On TikTok you say it yourself.
+                {accounts.some((a) => a.platform === "tiktok")
+                  ? "With every video the Studio posts."
+                  : "On Instagram, Facebook and YouTube, with every video the Studio posts. On TikTok you say it yourself."}
               </small>
             </div>
             <button

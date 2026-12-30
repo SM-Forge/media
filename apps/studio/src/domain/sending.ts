@@ -41,6 +41,8 @@ export interface SendingPost {
   problem: PostProblem | null;
   /** The platform takes it early, moves it and gives it back. */
   early: boolean;
+  /** How long before the hour a hidden copy may be prepared. */
+  prepareMs: number;
   remote: Remote | null;
   remoteAt: number | null;
   /** The platform has the texts of now. */
@@ -65,7 +67,7 @@ type Rules = Pick<PostingSettings, "before" | "lateHours" | "paused"> & {
 };
 
 const MINUTE = 60_000;
-/** A platform that posts at the hour gets the film this long before, to prepare it. */
+/** The usual time to prepare a film. TikTok gets it only at its hour (ADR-M33). */
 export const PREPARE_MS = 4 * MINUTE;
 /** Nearer than this, the Studio publishes at the hour itself: no hour is given that may be past on arrival. */
 export const SCHEDULE_MS = 2 * MINUTE;
@@ -111,7 +113,7 @@ export function nextMove(p: SendingPost, rules: Rules, now: number): Move {
 
   switch (p.remote) {
     case null:
-      return p.early || now >= p.plannedAt - PREPARE_MS ? call("start") : none;
+      return p.early || now >= p.plannedAt - p.prepareMs ? call("start") : none;
     case "film":
       return call("look");
     case "ready":
@@ -153,7 +155,7 @@ function prepared(p: SendingPost, now: number): Move {
   if (p.plannedAt <= now) return call("publish");
   if (p.early) return p.plannedAt - now > SCHEDULE_MS ? call("schedule") : none;
   // Moved to a later hour: what it prepared may not last until then.
-  return p.plannedAt - PREPARE_MS > now ? { type: "forget" } : none;
+  return p.plannedAt - p.prepareMs > now ? { type: "forget" } : none;
 }
 
 function scheduled(p: SendingPost, now: number): Move {

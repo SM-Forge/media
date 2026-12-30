@@ -19,6 +19,7 @@ import {
   gte,
   isNotNull,
   ne,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -85,7 +86,17 @@ const postsOf = (db: Db, which: SQL) =>
         eq(postNumbers.source, SOURCE),
       ),
     )
-    .where(and(which, isNotNull(post.postedAt), ne(post.platform, "tiktok")))
+    .where(
+      and(
+        which,
+        isNotNull(post.postedAt),
+        or(
+          ne(post.platform, "tiktok"),
+          isNotNull(account.platform),
+          isNotNull(postNumbers.readAt),
+        ),
+      ),
+    )
     .orderBy(desc(post.postedAt), asc(post.videoId), asc(post.platform));
 type Row = Awaited<ReturnType<typeof postsOf>>[number];
 

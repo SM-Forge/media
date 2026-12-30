@@ -661,13 +661,15 @@ hours of the channel (§3.14).
 
 ### 3.14 Posting — Release v1.3
 
-The Studio posts finished videos by itself, through the official APIs only.
+The Studio posts finished videos through the official APIs. The only exception
+is TikTok through Buffer (owner, 2026-12-30, [ADR-M33](adr/0033-tiktok-through-buffer.md)).
 Built step by step in #364; it is switched on after the test with the real
 accounts (#374). Until then the owner posts by hand (§3.13).
 
-- **FR-PO-1** MUST: connect one Instagram account, one Facebook Page and one
-  YouTube channel per channel. TikTok stays by hand, with its text and its
-  reminder. The channel picture defaults to Instagram, then Facebook, then YouTube.
+- **FR-PO-1** MUST: connect one Instagram account, one Facebook Page, one
+  YouTube channel and one TikTok account per channel. Until TikTok is connected
+  it stays by hand, with its text and reminder. The channel picture defaults to
+  Instagram, then Facebook, then YouTube, then TikTok.
   It survives disconnection. The owner can choose a picture or letters independently
   of the video logo. An account that is lost while a platform still has a video can be
   disconnected anyway, after each video is named with its hour and where to remove it.
@@ -680,8 +682,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
   a post planned for later than that says so.
 - **FR-PO-3** MUST: give a channel posting hours, by day, in its own time zone. A
   finished video takes the next free one, on every platform of its list with an account at once;
-  two videos never share an hour. Platforms without an account, like TikTok, are then
-  planned at the same hour, by hand. Without any account nothing is planned unless the
+  two videos never share an hour. Platforms without an account are then
+  planned at the same hour, by hand. Connecting later leaves these posts by hand.
+  Without any account nothing is planned unless the
   owner asks. Changed hours leave planned videos where they are.
 - **FR-PO-4** MUST: before a video goes out, wait for the owner's yes (the
   default), or tell them some hours before and post unless they stop it, or
@@ -720,7 +723,9 @@ accounts (#374). Until then the owner posts by hand (§3.13).
 
 - **FR-ST-1** MUST: collect the numbers of the posts and the followers of the
   accounts. What a platform does not give is "not given", never zero. A post is read
-  every 3 hours for two days, daily for four weeks, then weekly and monthly, for a year. A
+  every 3 hours for two days, daily for four weeks, then weekly and monthly, for a year.
+  TikTok through Buffer is read daily for 30 days, then the last count stays.
+  Saves, followers and the retention curve are not given there. A
   post by hand counts once its link is known and the account is connected. When a platform
   is away or stops giving a number, the old one stays, with its time. Reading never gets in
   the way of posting. The numbers outlive the film, and go with the video or the channel.
@@ -860,7 +865,6 @@ owner switches it on. It replaces the switch
 
 | Non-goal                                             | Planned               |
 | ---------------------------------------------------- | --------------------- |
-| Posting to TikTok by itself                          | later, unplanned      |
 | Hints from the statistics, full auto posting         | later, unplanned      |
 | Comment-to-DM automation                             | never (external tool) |
 | Carousels, static posts, long-form, horizontal video | later, unplanned      |

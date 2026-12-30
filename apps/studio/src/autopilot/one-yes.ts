@@ -83,7 +83,7 @@ import { readStops } from "./stop.js";
 // the video, the channel's hours, posts, `settings`, `autopilot_channel`.
 
 type PostRow = typeof post.$inferSelect;
-const ORDER: readonly Platform[] = [...PostingPlatform.options, "tiktok"];
+const ORDER = PostingPlatform.options;
 const DAY = 24 * 60 * 60_000;
 
 const CHANGED =

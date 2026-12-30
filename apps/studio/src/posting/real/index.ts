@@ -57,6 +57,7 @@ export function realPlatforms(
 ): Platforms | undefined {
   if (!keys.meta && !keys.google) return undefined;
   const parts: Platforms["parts"] = {
+    tiktok: off("tiktok"),
     instagram: off("instagram"),
     facebook: off("facebook"),
     youtube_shorts: off("youtube_shorts"),

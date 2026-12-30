@@ -326,11 +326,7 @@ export class CalendarService {
         story: row.story,
         aiLabel: settingsIn(await postingOf(tx), its.channelId).aiLabel,
         manage:
-          platform === "tiktok"
-            ? null
-            : (this.sending?.manage(platform, row.ref) ??
-              its.left?.link ??
-              null),
+          this.sending?.manage(platform, row.ref) ?? its.left?.link ?? null,
       };
     });
   }

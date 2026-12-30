@@ -1,3 +1,4 @@
+import { useChannelAccounts } from "./channel-accounts.js";
 import { PlatformIcon } from "./platform-icon.js";
 import {
   PLATFORM_LABELS,
@@ -30,6 +31,7 @@ export function PackThumbnail({
   pack: PublishPackOutput;
   urls: ReturnType<typeof usePackUrls>;
 }) {
+  const accounts = useChannelAccounts(video.channelId, !!pack.posts.tiktok);
   const platforms = (Object.keys(USES) as Platform[]).filter(
     (p) => pack.posts[p],
   );
@@ -59,7 +61,12 @@ export function PackThumbnail({
                   <PlatformIcon platform={p} decorative />
                   {PLATFORM_LABELS[p]}
                 </dt>
-                <dd>{USES[p]}</dd>
+                <dd>
+                  {p === "tiktok" &&
+                  accounts?.accounts.some((a) => a.platform === p)
+                    ? "Uses a frame from the video."
+                    : USES[p]}
+                </dd>
               </div>
             ))}
           </dl>

@@ -95,7 +95,7 @@ test("only public fields cross the API, partial sign-ins and no key", async () =
   expect(
     /secret|sealed|externalId|simulated-access|pictureUrl/.test(answer.body),
   ).toBe(false);
-  await expect(api.signIn("tiktok" as "instagram", false)).rejects.toThrow(
+  await expect(api.signIn("unknown" as "instagram", false)).rejects.toThrow(
     "Invalid sign-in",
   );
 });
