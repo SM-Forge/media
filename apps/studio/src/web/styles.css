@@ -5151,6 +5151,7 @@ input[type="range"] {
   gap: 12px;
 }
 .cal-video .poster {
+  flex: none;
   width: 48px;
 }
 .cal-video > div {
