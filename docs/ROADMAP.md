@@ -55,13 +55,16 @@ in the git history; keep it out of here.
   for apps. Each one needs the owner's go before it starts.
 - **Parked by the owner:** CTA products (#125), TikTok beyond posting by hand,
   Instagram trial reels, a login for the Studio.
-- **Later:** production (M5, #46 to #50). Until then the owner's Mac is the
-  staging environment.
+- **Production** runs on the homelab since 2026-12-29 ([DEPLOY.md](DEPLOY.md));
+  the Mac's Studio is off.
 - **Waiting on the owner:** the connection test (#374), one night of the Studio
   working alone, the first real channel (#37), the presenter's look (#44), the
   final yes on the new Studio (#124).
 
-- **In review:** V15-03 (#439), V15-04 (#441), V15-05 (#442).
+- **V15, topic discovery and library:** built and merged (#437 to #447, #454);
+  V15-12, its end-to-end verification (#448), is in review. Not deployed by
+  this task. Settings, rollout and rollback: [TOPICS.md](TOPICS.md). Deploying
+  it needs the owner's yes.
 
 ## Owner checkpoints (all human input is grouped here)
 

@@ -8,6 +8,7 @@ import {
   beforeEach,
   expect,
   test,
+  vi,
 } from "vitest";
 import { Planner } from "../../src/autopilot/planner.js";
 import { runMigrations } from "../../src/db/migrate.js";
@@ -16,6 +17,7 @@ import { buildServer } from "../../src/index.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { TrendService } from "../../src/trends/service.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
+import { PHONE } from "../../src/web/phone.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { freshDatabase } from "../helpers/db.js";
 import {
@@ -101,6 +103,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await cleanup();
+  vi.unstubAllGlobals();
   sessionStorage.clear();
 });
 afterAll(async () => {
@@ -166,6 +169,33 @@ test("from a card: scheduled, locked, unlocked, moved and removed, and the page 
   await until(async () =>
     expect(await chosen()).toEqual([["Tides", "confirmed"]]),
   );
+});
+
+// V15-12 (#448): the same on a phone's layout. Sizes are test/phone's.
+test("on a phone: a card schedules and locks, and the topic's page shows it", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === PHONE,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await render(api, `/topics?channel=${id}&tab=new`);
+  await until(() => expect(button("Schedule: Tides")).toBeTruthy());
+  // A phone has one layout: the reasons are in sight, the channel is a list.
+  expect(text()).toContain("Because.");
+  expect(document.querySelector('select[aria-label="Channel"]')).toBeTruthy();
+  await click(button("Schedule: Tides"));
+  await until(() => expect(slots("Schedule").length).toBeGreaterThan(4));
+  await click(slots("Schedule").at(-1));
+  await until(async () =>
+    expect(await chosen()).toEqual([["Tides", "confirmed"]]),
+  );
+  await press("Lock");
+  await until(() => expect(inDialog("Unlock")).toBeTruthy());
+  await cleanup();
+
+  await render(api, `/topics/${id}/${ids.Tides}`);
+  await until(() => expect(text()).toContain("Locked"));
+  expect(text()).toContain("Tides");
 });
 
 test("Remove says what it does before it is pressed; the page says so after, schedules it, and Undo keeps a lock", async () => {

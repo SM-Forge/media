@@ -81,7 +81,16 @@ async function everyPage(): Promise<string[]> {
         async (r) => (await r.json()) as { posts?: { platform: string }[] },
       )
     : {};
+  // The topic library of the first channel, and one topic's own page.
+  const topic = channel
+    ? await fetch(
+        `${options.api}/api/topic-library?channelId=${channel.id}&limit=1`,
+      ).then(
+        async (r) => ((await r.json()) as { items?: { id: string }[] }).items,
+      )
+    : [];
   return [
+    ...(topic ?? []).slice(0, 1).map((t) => `/topics/${channel!.id}/${t.id}`),
     ..."/inbox /autopilot /videos /calendar /more /topics /activity /settings /settings/storage /help".split(
       " ",
     ),

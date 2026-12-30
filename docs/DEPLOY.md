@@ -80,6 +80,9 @@ Starts the version that ran before; run again, it returns. The database stays
 as it is. If the newer version changed it, the command says so and asks: the
 older version may not work with it. Then only `restore` is sure.
 
+Before going back past the topic library (V15), read
+[TOPICS.md](TOPICS.md#rollback).
+
 ## Backup and restore
 
 ```
