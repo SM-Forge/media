@@ -72,6 +72,8 @@ interface Dependencies {
   /** `TREND_SCAN_CRON`: when channels that follow the Studio are searched. */
   scanCron?: string | null;
 }
+/** What the time alone changes, as an expiry, is written down this often; a start always plans anew. */
+const LOOK_AGAIN = 3 * 3_600_000;
 /** As many as the list of the owner's ideas takes. */
 const MOST_IDEAS = 50;
 
@@ -517,7 +519,7 @@ export class Planner {
   private readonly kept = new Map<string, string>();
   /**
    * Writes down what is selected for the whole week, for the channels where a
-   * search was done, something was decided or an hour passed since. A failed
+   * search was done, something was decided or three hours passed since. A failed
    * search is none of these, so it leaves every plan as it is.
    */
   private async keep(all: readonly ChannelFacts[], now: number) {
@@ -533,7 +535,7 @@ export class Planner {
           (select max(${autopilotDecision.id}) from ${autopilotDecision} where ${autopilotDecision.channelId} = ${channel}."id" and ${notInArray(autopilotDecision.kind, ["topic_planned", "topic_unplanned"])}),
           (select max(${trendScan.completedAt}) from ${trendScan} where ${trendScan.channelId} = ${channel}."id" and ${trendScan.status} = 'done'),
           (select count(*) from ${trendTopic} where ${trendTopic.channelId} = ${channel}."id" and ${trendTopic.status} = 'new'),
-          ${String(Math.floor(now / 3_600_000))}::text)`,
+          ${String(Math.floor(now / LOOK_AGAIN))}::text)`,
       })
       .from(channel)
       .where(
@@ -548,9 +550,15 @@ export class Planner {
         await db.transaction(async (tx) => {
           if (!(await lockChannel(tx, id))) return;
           // The limits hold a start back, not a choice.
-          const { facts, slots } = await planWeek(tx, {
-            ...{ id, now, budget: UNKNOWN, cron: this.o.scanCron },
-          });
+          // Only this channel: the others are not read again for each one.
+          const { facts } = await factsOf(
+            tx,
+            id,
+            now,
+            undefined,
+            this.o.scanCron,
+          );
+          const { slots } = plan([facts], await capacity(tx, UNKNOWN, now));
           if (!facts.stopped && !facts.paused)
             await keepSelections(tx, facts, slots);
         });
