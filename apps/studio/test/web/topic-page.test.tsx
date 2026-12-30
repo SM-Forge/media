@@ -273,3 +273,231 @@ test("a topic that is not there says so", async () => {
   await render(api, url("0f9b6c1e-0000-4000-8000-000000000002"));
   await until(() => expect(text()).toContain("This topic is not here."));
 });
+
+test("used topic shows step problems, posts, sensitivity and deleted history", async () => {
+  const d = await api.topicDetail(channelId, scored, {});
+  const at = d.topic.foundAt;
+  const video = {
+    id: crypto.randomUUID(),
+    title: "Ocean currents",
+    status: "in_progress" as const,
+  };
+  const post = {
+    plannedAt: at,
+    postedAt: at,
+    state: "published",
+    link: null,
+    problem: null,
+  };
+  await render(
+    {
+      ...api,
+      topicDetail: async () => ({
+        ...d,
+        topic: {
+          ...d.topic,
+          tab: "used",
+          video,
+          eligible: false,
+          selection: null,
+          selector: "autopilot",
+        },
+        mark: {
+          subject: "Ocean currents",
+          area: "Science",
+          sensitive: "unsure",
+          reason: "Review source",
+          never: ["storms"],
+        },
+        videos: [
+          {
+            ...video,
+            createdAt: at,
+            startAt: at,
+            steps: [
+              {
+                kind: "script",
+                status: "failed",
+                version: 1,
+                stale: false,
+                updatedAt: at,
+                failure: {
+                  reason: "timeout",
+                  detail: "Script ran out of time",
+                },
+              },
+              {
+                kind: "voice",
+                status: "approved",
+                version: 1,
+                stale: true,
+                updatedAt: at,
+                failure: null,
+              },
+            ],
+            posts: [
+              {
+                ...post,
+                platform: "instagram",
+                link: "https://example.org/post",
+              },
+              { ...post, platform: "facebook" },
+              {
+                ...post,
+                platform: "youtube_shorts",
+                state: "failed",
+                postedAt: null,
+                problem: "Upload interrupted",
+              },
+            ],
+          },
+        ],
+        deletedVideos: [
+          { id: crypto.randomUUID(), createdAt: at, deletedAt: at },
+        ],
+        timeline: [
+          {
+            id: 1,
+            at,
+            kind: "step_failed",
+            actor: "worker",
+            agent: "claude",
+            videoId: video.id,
+            data: {
+              stepKind: "script",
+              attempt: 2,
+              reason: "timeout",
+              hour: at,
+              platforms: ["instagram"],
+            },
+          },
+        ],
+        timelineNext: null,
+      }),
+    },
+    url(scored),
+  );
+  await until(() => expect(text()).toContain("Script ran out of time"));
+  expect(link("Open its video")?.getAttribute("href")).toBe(
+    "/videos/" + video.id,
+  );
+  expect(link("Open the post")?.getAttribute("href")).toBe(
+    "https://example.org/post",
+  );
+  for (const label of [
+    "Upload interrupted",
+    "No link was recorded",
+    "A video made from it was deleted",
+    "Review source",
+    "storms",
+    "attempt 2",
+    "Kept for good",
+    "No, it has been used",
+  ])
+    expect(text()).toContain(label);
+});
+
+test("older decisions load separately from activity and can be retried", async () => {
+  const d = await api.topicDetail(channelId, legacy, {});
+  let attempts = 0;
+  await render(
+    {
+      ...api,
+      topicDetail: async (_channel, _topic, q) => {
+        if (!q.decisionsBefore)
+          return {
+            ...d,
+            decisions: [],
+            decisionsNext: 42,
+            timeline: [],
+            timelineNext: null,
+            archived: true,
+          };
+        expect(q.decisionsBefore).toBe(42);
+        if (++attempts === 1) throw new Error("offline");
+        return {
+          ...d,
+          decisionsNext: null,
+          decisions: [
+            {
+              id: 41,
+              at: d.topic.foundAt,
+              kind: "unknown",
+              hour: null,
+              videoId: null,
+              details: {},
+            },
+          ],
+        };
+      },
+    },
+    url(legacy),
+  );
+  await until(() => expect(button("Older decisions")).toBeTruthy());
+  expect(text()).toContain("No activity was recorded");
+  await click(button("Older decisions"));
+  await until(() => expect(text()).toContain("Could not load older decisions"));
+  await click(button("Older decisions"));
+  await until(() => expect(text()).toContain("Another version wrote it"));
+  expect(button("Older decisions")).toBeUndefined();
+  expect(attempts).toBe(2);
+});
+
+test("no estimate when the channel status is unavailable", async () => {
+  const d = await api.topicDetail(channelId, scored, {});
+  const hour = new Date(Date.now() + DAY).toISOString();
+  await render(
+    {
+      ...api,
+      topicDetail: async () => ({
+        ...d,
+        topic: {
+          ...d.topic,
+          tab: "selected",
+          selection: { actor: "owner", status: "locked", hour },
+        },
+      }),
+      autopilot: async () => {
+        throw new Error("offline");
+      },
+      autopilotWeek: async () => ({ hours: [] }) as unknown as WeekPreview,
+    },
+    url(scored),
+  );
+  await until(() =>
+    expect(text()).toContain("Autopilot status is unavailable"),
+  );
+  expect(text()).not.toContain("(estimate)");
+});
+
+test("a missing legacy video has no fabricated use date or link", async () => {
+  const d = await api.topicDetail(channelId, legacy, {});
+  await render(
+    {
+      ...api,
+      topicDetail: async () => ({
+        ...d,
+        topic: {
+          ...d.topic,
+          tab: "used",
+          daySource: "discovery",
+          eligible: false,
+          selector: null,
+          selection: null,
+          video: null,
+        },
+        mark: {
+          subject: "",
+          area: "",
+          sensitive: "none",
+          never: [],
+          reason: "",
+        },
+      }),
+    },
+    url(legacy),
+  );
+  await until(() => expect(text()).toContain("no record of its video remains"));
+  expect(text()).toContain("No time was recorded for when it was used");
+  expect(link("Open its video")).toBeFalsy();
+});
