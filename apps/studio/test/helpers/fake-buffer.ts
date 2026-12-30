@@ -92,6 +92,12 @@ export class FakeBuffer {
   networkSays: string | null = null;
   /** TikTok's own limit for the day. */
   atLimit = false;
+  /** It says yes to `publishPostNow`, and the post stays a draft. */
+  ignores = false;
+  /** The list of posts does not show the new ones yet. */
+  listBehind = false;
+  /** What was deleted there, as it was. */
+  readonly deleted: BufferPost[] = [];
   /** How often a post was told to go out. */
   sends = 0;
   /** Told of each call: before it is done, and before it is answered. */
@@ -209,6 +215,7 @@ export class FakeBuffer {
             edges: this.posts
               .filter(
                 (p) =>
+                  !this.listBehind &&
                   p.organization === organization &&
                   filter.channelIds.includes(p.channelId) &&
                   filter.status.includes(p.status),
@@ -216,6 +223,31 @@ export class FakeBuffer {
               .toReversed()
               .slice(0, 20)
               .map((p) => ({ node: this.shown(p) })),
+          },
+        });
+      }
+      case "Numbers": {
+        const { filter } = c.variables.input as {
+          filter: { channelIds: string[] };
+        };
+        return this.data({
+          posts: {
+            edges: this.online
+              .filter(
+                (p) =>
+                  p.organization === organization &&
+                  filter.channelIds.includes(p.channelId),
+              )
+              .map((p) => ({
+                node: {
+                  id: p.id,
+                  createdAt: new Date(p.createdAt).toISOString(),
+                  externalLink: p.externalLink,
+                  metricsUpdatedAt: new Date(this.now).toISOString(),
+                  metrics: [{ type: "views", value: 12 }],
+                },
+              })),
+            pageInfo: { hasNextPage: false, endCursor: null },
           },
         });
       }
@@ -267,6 +299,7 @@ export class FakeBuffer {
           return typedError("editPost", "UnauthorizedError");
         if ((input.text ?? "").length > 2200)
           return typedError("editPost", "InvalidInputError");
+        if (input.saveToDraft) post.status = "draft";
         post.text = input.text ?? post.text;
         post.isAiGenerated =
           input.metadata?.tiktok?.isAiGenerated ?? post.isAiGenerated;
@@ -283,15 +316,17 @@ export class FakeBuffer {
         if (!post) return typedError("publishPostNow", "NotFoundError");
         if (post.status === "sending" || post.status === "sent")
           return typedError("publishPostNow", "UnauthorizedError");
+        this.sends += 1;
+        if (this.ignores) return this.done("publishPostNow", post);
         post.status = "sending";
         post.sentAt = this.now + this.sendMs;
         post.error = this.networkSays;
-        this.sends += 1;
         return this.done("publishPostNow", post);
       }
       case "Delete": {
         const post = mine(input.id);
         if (!post) return failed("NOT_FOUND", quote);
+        this.deleted.push(post);
         this.posts = this.posts.filter((p) => p !== post);
         return this.data({
           deletePost: { __typename: "DeletePostSuccess", id: post.id },

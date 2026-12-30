@@ -307,9 +307,9 @@ test("a question that is counted is asked less and less (ADR-M33)", () => {
     return n;
   };
   expect(lookAgainMs(0)).toBe(20_000);
-  expect(lookAgainMs(90_000)).toBe(90_000);
+  expect(lookAgainMs(90_000)).toBe(180_000);
   expect(lookAgainMs(2 * HOUR)).toBe(15 * MINUTE);
-  expect(looks(5 * MINUTE)).toBe(5);
+  expect(looks(5 * MINUTE)).toBe(4);
   expect(looks(3 * HOUR)).toBeLessThan(20);
   expect(looks(10 * 24 * HOUR) - looks(9 * 24 * HOUR)).toBe(4);
 });

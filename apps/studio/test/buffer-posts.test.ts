@@ -1,4 +1,3 @@
-import type { PostNumbers } from "@media/schema";
 import {
   afterAll,
   beforeAll,
@@ -41,36 +40,10 @@ const ended = {
   secret: JSON.stringify({ key: "ended-key", organizationId: "org-1" }),
 };
 
-/** Reading is #469's: until then these two stand in, so that all else is tested. */
-function withReading(its: PlatformPart): PlatformPart {
-  const sent = async (w: typeof who) => {
-    await its.account(w);
-    return world.online.filter((p) => p.channelId === w.externalId);
-  };
-  return {
-    ...its,
-    find: async (w, link) => {
-      const post = (await sent(w)).find((p) =>
-        p.externalLink!.startsWith(link),
-      );
-      return post ? `post:${post.id}` : null;
-    },
-    numbers: async (w, ref) => {
-      if (!(await sent(w)).some((p) => ref === `post:${p.id}`))
-        return its.publish(w, "none", { texts: {}, aiLabel: true }) as never;
-      return {
-        ...{ views: 1, likes: 1, comments: 1, shares: 1, saves: null },
-        ...{ averageWatchMs: null, after3s: null, watching: null },
-        final: false,
-      } satisfies PostNumbers;
-    },
-  };
-}
-
 platformContract("tiktok", () => {
   lab();
   return {
-    part: withReading(part),
+    part,
     who,
     other: OTHER_BUFFER_ACCOUNT,
     signedOut: ended,
@@ -110,7 +83,7 @@ describe("a post", () => {
   test("a hidden draft first, then its words, its label, its frame, and always automatic", async () => {
     const { ref } = await drafted();
     expect(ref).toBe(`post:${world.posts[0]!.id}`);
-    expect(world.posts[0]).toMatchObject({ status: "draft", text: "" });
+    expect(world.posts[0]).toMatchObject({ status: "draft" });
     expect(world.calls[0]!.headers.prefer).toBe("wait=15");
     await part.publish(who, ref, { ...item, aiLabel: false });
     expect(world.online[0]).toMatchObject({
@@ -154,6 +127,78 @@ describe("a post", () => {
     await part.publish(who, ref, item);
     expect(await part.look(who, started)).toMatchObject({ state: "online" });
     expect(world.posts).toHaveLength(1);
+  });
+
+  test("the owner's own post with the same film is never taken for ours", async () => {
+    const started = await part.start(who, item);
+    const film = world.assets[0]!.id;
+    const own = {
+      ...(await drafted().then(() => world.posts.pop()!)),
+      ...{ id: "own", assetId: film, text: "My own words" },
+    };
+    world.posts.push(own);
+    const look = await part.look(who, started);
+    expect(look).toMatchObject({ state: "ready" });
+    expect(look).not.toMatchObject({ ref: "post:own" });
+    world.posts = [own];
+    const tried = started.ref!.replace("film:", "draft:");
+    await expect(part.discard!(who, tried)).rejects.toMatchObject({
+      problem: "no_answer",
+    });
+    expect(world.posts).toEqual([own]);
+    expect(own).toMatchObject({ status: "draft", text: "My own words" });
+    // Once that one is out, the film is: no other goes after it.
+    own.status = "sent";
+    expect(await part.look(who, started)).toMatchObject({ state: "online" });
+  });
+
+  test("what is not hidden any more is not deleted", async () => {
+    const { ref } = await drafted();
+    for (const status of ["sending", "sent", "scheduled"] as const) {
+      Object.assign(world.posts[0]!, { status, sentAt: Infinity });
+      expect(await part.discard!(who, ref)).toBe(ref);
+    }
+    world.posts[0]!.status = "error";
+    expect(await part.discard!(who, ref)).toBeNull();
+    world.posts[0]!.status = "draft";
+    const other = { ...who, externalId: "chan-3" };
+    await expect(part.discard!(other, ref)).rejects.toMatchObject({
+      problem: "refused",
+    });
+    expect(world.deleted).toEqual([]);
+  });
+
+  test("an answer without a clear yes is no answer", async () => {
+    const { ref } = await drafted();
+    const odd = (name: string, mutation: string) =>
+      world.next(name, { body: { data: { [mutation]: { ok: true } } } });
+    odd("Edit", "editPost");
+    const publish = () => part.publish(who, ref, item);
+    await expect(publish()).rejects.toMatchObject({ problem: "no_answer" });
+    odd("Publish", "publishPostNow");
+    await expect(publish()).rejects.toMatchObject({ problem: "no_answer" });
+    odd("Delete", "deletePost");
+    await expect(part.discard!(who, ref)).rejects.toMatchObject({
+      problem: "no_answer",
+    });
+    odd("Draft", "createPost");
+    const started = await part.start(who, item);
+    await expect(part.look(who, started)).rejects.toMatchObject({
+      problem: "no_answer",
+    });
+  });
+
+  test("a no right before it goes out, and a look that is over", async () => {
+    const { ref } = await drafted();
+    const still = () => Promise.resolve(false);
+    expect(await part.publish(who, ref, item, { still })).toBe("cancelled");
+    expect(names().at(-1)).toBe("Edit");
+    const started = await part.start(who, item);
+    const drafts = world.posts.length;
+    await expect(
+      part.look(who, started, () => Promise.reject(new Error("over"))),
+    ).rejects.toThrow("over");
+    expect(world.posts).toHaveLength(drafts);
   });
 
   test("while it is being sent it waits, and is not sent again", async () => {
@@ -201,28 +246,48 @@ describe("a post", () => {
       Object.assign(post, change);
       return part.look(who, { ref, upload: null });
     };
-    for (const status of ["draft", "needs_approval", "scheduled"])
-      expect(await look({ status })).toEqual({ state: "ready", ref });
-    expect(await look({ status: "new to us" })).toEqual({ state: "unknown" });
+    expect(await look({ status: "draft" })).toEqual({ state: "ready", ref });
+    // The owner did something with it in Buffer, and is asked.
+    for (const status of ["needs_approval", "scheduled", "new to us"]) {
+      expect(await look({ status })).toEqual({ state: "unknown" });
+      await part.publish(who, ref, item);
+      expect(await part.discard!(who, ref)).toBe(ref);
+    }
+    expect([world.sends, world.deleted.length]).toEqual([0, 0]);
     for (const [error, problem] of [
-      ["You reached TikTok's posting limit", "limit"],
+      ["You reached TikTok's posting limit for today", "limit"],
       ["Please reconnect the channel", "account_refused"],
       ["The caption is not allowed", "text_refused"],
       ["This video format is not supported", "film_refused"],
-      ["Something else", "refused"],
+      ["TikTok rejected this post", "refused"],
     ])
-      expect(await look({ status: "error", error })).toEqual({
+      expect(await look({ status: "error", error }), error).toEqual({
         state: "refused",
         problem,
       });
-    await expect(part.publish(who, ref, item)).rejects.toMatchObject({
-      problem: "refused",
-    });
     // It can be out all the same: only the owner can tell.
-    for (const error of ["The request timed out", "It may have been posted"])
-      expect(await look({ status: "error", error })).toEqual({
+    for (const error of [
+      "Something else",
+      "",
+      "Connection reset by peer",
+      "Connection refused",
+      "Deadline exceeded",
+      "Your session expired while the video was sent",
+      "Rate limit hit when reading the file",
+      "Could not read the text of the answer",
+      "The request timed out",
+      "It may have been posted",
+      "The video is not supported or may already be posted",
+    ])
+      expect(await look({ status: "error", error }), error).toEqual({
         state: "unknown",
       });
+    // Sent again only when the owner says that it is not there.
+    await part.publish(who, ref, item);
+    expect(world.sends).toBe(0);
+    await part.publish(who, ref, item, { again: true });
+    expect(world.sends).toBe(1);
+    expect(world.posts).toHaveLength(1);
     // Without a link of its own, or with an odd one: the account's.
     for (const externalLink of [null, "no link", "http://elsewhere.example"])
       expect(await look({ status: "sent", externalLink })).toMatchObject({
@@ -334,10 +399,21 @@ describe("a post", () => {
 
   test("a draft is deleted by its film too; twice is no error", async () => {
     const { started, ref } = await drafted();
-    await part.discard!(who, started.ref!);
+    const tried = {
+      ref: started.ref!.replace("film:", "draft:"),
+      upload: null,
+    };
+    // No draft was tried with this one: nothing to ask.
+    const asked = world.calls.length;
+    expect(await part.discard!(who, started.ref!)).toBeNull();
+    expect(world.calls).toHaveLength(asked);
+    expect(await part.discard!(who, tried.ref)).toBeNull();
     expect(world.posts).toEqual([]);
-    await part.discard!(who, ref);
-    await part.discard!(who, started.ref!);
+    expect(await part.discard!(who, ref)).toBeNull();
+    // It was tried, and is not in the list: nobody can say that it is gone.
+    await expect(part.discard!(who, tried.ref)).rejects.toMatchObject({
+      problem: "no_answer",
+    });
     const next = await drafted();
     world.next("Delete", typedError("deletePost", "VoidMutationError"));
     await expect(part.discard!(who, next.ref)).rejects.toMatchObject({

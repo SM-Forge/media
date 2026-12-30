@@ -842,8 +842,16 @@ export class Sending {
         eq(post.platform, c.platform),
       );
       const [row] = await tx.select().from(post).where(which).for("update");
-      // Another run has taken over: it looks for itself.
-      if (row?.busyKey !== c.key) return undefined;
+      // Another run has taken over: it looks for itself. Of a draft that this one
+      // made too late, only this one knows.
+      if (row?.busyKey !== c.key) {
+        if (row && this.madeAnother(c, row, answer))
+          await tx
+            .update(post)
+            .set({ story: [...row.story, line("draft_left", this.now())] })
+            .where(which);
+        return undefined;
+      }
       const settled = this.after(c, row, answer);
       await tx
         .update(post)
@@ -875,6 +883,17 @@ export class Sending {
       this.o.later?.(Math.max(wait, SECOND), () => {
         void this.withLimit(this.advanceAfter(c));
       });
+  }
+
+  /** Whether this look made or found a hidden draft that the row does not name. */
+  private madeAnother(c: Claim, row: Row, answer: Answer): boolean {
+    return (
+      this.o.platforms.parts[c.platform].discard !== undefined &&
+      answer.type === "looked" &&
+      answer.look.state === "ready" &&
+      answer.look.ref !== undefined &&
+      answer.look.ref !== row.remoteRef
+    );
   }
 
   /** The new state of the row, which the owner may have changed during the call. */

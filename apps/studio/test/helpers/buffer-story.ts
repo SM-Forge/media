@@ -35,6 +35,8 @@ export interface Fault {
   then?: (s: Studio) => Promise<unknown>;
   /** Between two runs, this long after the hour. */
   each?: (s: Studio, ms: number) => Promise<unknown>;
+  /** The runs go on until so many hours after its own. */
+  hours?: number;
   /** Before the first run. */
   first?: (buffer: FakeBuffer) => void;
 }
@@ -94,8 +96,15 @@ export function bufferStory() {
       }
     };
     let mostOnline = 0;
-    for (const ms of RUNS) {
-      vi.setSystemTime(AT + ms);
+    const last = RUNS.at(-1)!;
+    const more = Math.max(0, (fault.hours ?? 0) * HOUR - last) / (5 * MINUTE);
+    const runs = [
+      ...RUNS,
+      ...Array.from({ length: more }, (_, i) => last + (i + 1) * 5 * MINUTE),
+    ];
+    for (const ms of runs) {
+      // A fault can have let time pass.
+      vi.setSystemTime(Math.max(Date.now(), AT + ms));
       await fault.each?.(studio, ms);
       try {
         await studio.sending.run();
@@ -130,6 +139,10 @@ export function bufferStory() {
     play,
     get world() {
       return world;
+    },
+    /** The one of the story that is played. */
+    get buffer() {
+      return server.world;
     },
   };
 }
