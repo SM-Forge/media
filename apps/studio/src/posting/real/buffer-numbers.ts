@@ -165,7 +165,7 @@ export class BufferNumbers {
 
   async find(who: Who, link: string): Promise<string | null> {
     const found = await this.one(who, { ref: null, link });
-    return found && found.ref;
+    return found && `post:${found.ref}`;
   }
 
   async numbers(who: Who, ref: string): Promise<PostNumbers> {

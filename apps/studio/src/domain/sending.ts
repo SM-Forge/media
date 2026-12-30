@@ -72,6 +72,17 @@ export const PREPARE_MS = 4 * MINUTE;
 /** Nearer than this, the Studio publishes at the hour itself: no hour is given that may be past on arrival. */
 export const SCHEDULE_MS = 2 * MINUTE;
 
+const HOUR = 60 * MINUTE;
+/**
+ * Buffer counts every question, 1,000 in 30 days (ADR-M33). So each wait is twice
+ * as long as all before it: at first some seconds, then a quarter of an hour,
+ * and after six hours a few times a day.
+ */
+export const lookAgainMs = (sinceCallMs: number): number =>
+  sinceCallMs >= 6 * HOUR
+    ? 6 * HOUR
+    : Math.min(Math.max(2 * sinceCallMs, 20_000), 15 * MINUTE);
+
 const SENDS: readonly PostState[] = ["planned", "handed", "sending"];
 
 /** Whether it may go out at all, whatever the hour is. */

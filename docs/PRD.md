@@ -663,6 +663,7 @@ hours of the channel (§3.14).
 
 The Studio posts finished videos through the official APIs. The only exception
 is TikTok through Buffer (owner, 2026-12-30, [ADR-M33](adr/0033-tiktok-through-buffer.md)).
+TikTok takes no cover from there: it shows a frame of the opening words.
 Built step by step in #364; it is switched on after the test with the real
 accounts (#374). Until then the owner posts by hand (§3.13).
 

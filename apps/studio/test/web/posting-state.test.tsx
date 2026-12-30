@@ -476,3 +476,16 @@ test("the bell says what happened, and leads to that post", async () => {
     document.querySelector(`a[href="/posts/${id}/instagram"]`),
   ).toBeTruthy();
 });
+
+test("TikTok's story names the frame it shows, and a draft that Buffer kept (#468)", async () => {
+  const id = await planned(["tiktok"], -1, {
+    state: "stopped",
+    story: ["cover_failed", "draft_left"].map((what) => ({
+      at: new Date().toISOString(),
+      what: what as "draft_left",
+    })),
+  });
+  await render(api, `/posts/${id}/tiktok`);
+  await shows("it shows a frame of the opening words");
+  await shows("Buffer did not confirm that its hidden draft is deleted");
+});

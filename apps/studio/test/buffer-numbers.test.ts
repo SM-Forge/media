@@ -478,7 +478,7 @@ describe("which post", () => {
     items = items.slice(0, 3);
     items[1]!.metrics = metrics(6);
     items[1]!.metricsUpdatedAt = iso(AT);
-    expect(await tiktok.find(who, link(1))).toBe("buffer-1");
+    expect(await tiktok.find(who, link(1))).toBe("post:buffer-1");
     expect(await tiktok.find(who, link(8))).toBeNull();
     expect(await tiktok.numbers(who, "post:buffer-1")).toMatchObject({
       views: 6,

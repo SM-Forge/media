@@ -168,6 +168,8 @@ export const POST_STORY_STEPS = [
   "cover_failed",
   /** Its account was disconnected with the video still there; `hour`: when it goes online there. */
   "left_there",
+  /** Buffer kept a draft of it. Nobody sees it, and it cannot go out by itself. */
+  "draft_left",
 ] as const;
 
 /** Why a post waits for the owner, or why the Studio stopped trying. */

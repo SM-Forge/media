@@ -7,6 +7,7 @@ import {
 } from "../platform.js";
 import { BufferClient } from "./buffer.js";
 import { BufferNumbers } from "./buffer-numbers.js";
+import { bufferPosts } from "./buffer-posts.js";
 import { Facebook } from "./facebook.js";
 import type { Fetch } from "./http.js";
 import { Instagram } from "./instagram.js";
@@ -84,8 +85,13 @@ export function realPlatforms(
     const its = new BufferNumbers(buffer);
     parts.tiktok = {
       ...parts.tiktok,
+      ...bufferPosts(buffer, fetchImpl, now),
       account: (who) => buffer.account(who),
-      renew: async ({ secret }) => ({ secret, endsAt: null }),
+      // A key does not end by itself: it is only checked.
+      renew: async (who) => {
+        await buffer.account(who);
+        return { secret: who.secret, endsAt: null };
+      },
       find: its.find.bind(its),
       numbers: its.numbers.bind(its),
       numbersOfAll: its.numbersOfAll.bind(its),

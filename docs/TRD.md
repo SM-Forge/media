@@ -698,8 +698,11 @@ Every scene exports:
   V16-2 enables account connection with `TIKTOK_BUFFER=on` in production.
   `POST /api/accounts/buffer` takes a personal key or a saved account row ID.
   It returns a ready sign-in for the usual choice. Only the Studio opens the
-  sealed key and organization ID. Sending remains off; the numbers are read (below). Buffer will fetch the film
-  at its hour, store a hidden draft and publish that same draft. Its daily readings
+  sealed key and organization ID. At its hour Buffer fetches the film
+  (`posting/real/buffer-posts.ts`, V16-3), a look creates a hidden draft once the film is stored, and
+  `publish` sends that same draft, after it asked the sender once more (`still`). `PlatformPart.discard`
+  deletes a draft that is let go of. Buffer counts every question: `lookAgainMs` spaces them.
+  `test/helpers/fake-buffer.ts` is the Buffer of the tests. Its daily readings
   end at 30 days. `goingOf` keeps existing hand posts with the owner even after
   connection. Before rollback disconnect TikTok as described in ADR-M33.
 - **Real platforms (V13-9, FR-PO-1, FR-PO-8, [ADR-M23](adr/0023-real-platforms.md)).**

@@ -43,8 +43,8 @@ environment reaches the machine.
 Compose passes the switch to the Studio as `TIKTOK_BUFFER`. The Studio requires
 `DEPLOY_ENVIRONMENT=prod` (the deployment default) and `POSTING_TOKEN_KEY` to
 connect accounts. Staging sets `DEPLOY_ENVIRONMENT=staging` and blanks the
-account key. Local development has no deployment environment. Leave the switch
-off until posting and statistics are ready. Never put a Buffer key here or in
+account key. Local development has no deployment environment. The switch is
+off by default; with it on, the Studio posts and reads the numbers. Never put a Buffer key here or in
 the worker. Enter it in [Accounts](CONNECT-PLATFORMS.md#tiktok-through-buffer).
 
 ## Deploy

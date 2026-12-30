@@ -44,6 +44,7 @@ import {
   video,
 } from "../db/schema.js";
 import {
+  lookAgainMs,
   nextMove,
   PREPARE_MS,
   SCHEDULE_MS,
@@ -112,7 +113,8 @@ interface Claim extends Key {
   asked?: string;
   key: string;
   at: number;
-  call: Doing | "look";
+  /** `discard`: what is let go of and would stay there for good. Nothing depends on it. */
+  call: Doing | "look" | "discard";
   row: Row;
   wanted: boolean;
   plannedAt: Date;
@@ -126,6 +128,8 @@ type Answer =
   | { type: "looked"; look: PostLook }
   | { type: "cover"; upload: string }
   | { type: "done" }
+  /** `left`: what is there and not hidden any more. */
+  | { type: "discarded"; left: string | null }
   /** `take_back`: the platform was told, and does not show it yet. */
   | { type: "not_yet" }
   | { type: "problem"; problem: PlatformProblem; retryAt: Date | null }
@@ -384,46 +388,14 @@ export class Sending {
         told = true;
         return "again" as const;
       }
-      await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
-      const [s] = await tx
-        .select({
-          stopped: settings.postingStopped,
-          wentOnAt: settings.wentOnAt,
-        })
-        .from(settings)
-        .for("share");
-      const [a] = await tx
-        .select()
-        .from(account)
-        .where(
-          and(
-            eq(account.channelId, v.channelId),
-            eq(account.platform, k.platform),
-          ),
-        );
-      const out = await outgoing(tx, k.videoId, k.platform, rules.aiLabel);
-      // A video of the Autopilot goes out by its own rule, not by the channel's (ADR-M27).
-      const standing = (await standingsOf(tx, k.videoId, [row], now))?.get(
-        k.platform,
+      const { a, out, standing, facts, all } = await this.plan(
+        tx,
+        k,
+        { ...v, ...c! },
+        row,
+        rules,
+        now,
       );
-      const facts = this.facts(row, out, {
-        alive: v.status === "done" && !c!.archivedAt && !c!.sample,
-        clear:
-          a?.state === "connected" &&
-          (!a.closingAt || a.closingAt.getTime() < now - LEASE_MS) &&
-          !out.bad &&
-          out.broken.length === 0,
-      });
-      if (standing) facts.approved = mayGoOut(standing);
-      const all = {
-        ...rules,
-        ...(standing && { before: "yes" as const }),
-        stopped: s!.stopped,
-        wentOnAt: Math.max(
-          s!.wentOnAt?.getTime() ?? 0,
-          rules.wentOnAt?.getTime() ?? 0,
-        ),
-      };
       const move = nextMove(facts, all, now);
       const save = (change: Change, story: PostStoryLine[] = []) =>
         tx
@@ -434,12 +406,16 @@ export class Sending {
         await this.record(tx, k, news);
         told = true;
       };
+      const discards =
+        row.remoteRef !== null &&
+        a !== undefined &&
+        this.o.platforms.parts[k.platform].discard !== undefined;
       // Here nothing gets past, whoever made the video, planned it or said yes
       // (FR-AP-3). What a platform would show by itself is taken back: not `clear`.
       if (out.broken.length > 0 && isSending(row) && !isExposed(row)) {
         await save(
           {
-            ...NOTHING,
+            ...(discards ? { doing: null } : NOTHING),
             retryAt: null,
             state: "failed",
             problem: "broken_film",
@@ -458,7 +434,7 @@ export class Sending {
           await save({ doing: null, ...back });
         return "done" as const;
       }
-      if (move.type === "forget") {
+      if (move.type === "forget" && !discards) {
         await save({ ...NOTHING, ...back });
         return "again" as const;
       }
@@ -472,7 +448,8 @@ export class Sending {
       }
       // Without an account there is nobody to ask: it is told, and tried on.
       if (!a) return "done" as const;
-      if (move.call === "start" && !out.film) {
+      const next = move.type === "forget" ? "discard" : move.call;
+      if (next === "start" && !out.film) {
         await save({ ...NOTHING, state: "failed", problem: "no_film" }, [
           line("gave_up", now),
         ]);
@@ -484,11 +461,9 @@ export class Sending {
       await save({
         busyKey: key,
         busyUntil: new Date(now + LEASE_MS),
-        ...(move.call !== "look" && {
-          doing: move.call,
-          calledAt: new Date(now),
-        }),
-        ...((move.call === "publish" || (move.call === "start" && near)) && {
+        ...(next !== "look" &&
+          next !== "discard" && { doing: next, calledAt: new Date(now) }),
+        ...((next === "publish" || (next === "start" && near)) && {
           state: "sending",
         }),
       });
@@ -496,7 +471,7 @@ export class Sending {
         ...k,
         key,
         at: now,
-        call: move.call,
+        call: next,
         asked: standing?.asked,
         row,
         wanted: wanted(facts, all),
@@ -509,6 +484,63 @@ export class Sending {
     });
     if (told) await this.o.tell?.();
     return result;
+  }
+
+  /** What is wanted of a post now. Under the locks of a claim. */
+  private async plan(
+    tx: Tx,
+    k: Key,
+    v: {
+      channelId: string;
+      status: string;
+      archivedAt: Date | null;
+      sample: boolean;
+    },
+    row: Row,
+    rules: Awaited<ReturnType<typeof lockHours>>,
+    now: number,
+  ) {
+    await tx.insert(settings).values({ id: 1 }).onConflictDoNothing();
+    const [s] = await tx
+      .select({
+        stopped: settings.postingStopped,
+        wentOnAt: settings.wentOnAt,
+      })
+      .from(settings)
+      .for("share");
+    const [a] = await tx
+      .select()
+      .from(account)
+      .where(
+        and(
+          eq(account.channelId, v.channelId),
+          eq(account.platform, k.platform),
+        ),
+      );
+    const out = await outgoing(tx, k.videoId, k.platform, rules.aiLabel);
+    // A video of the Autopilot goes out by its own rule, not by the channel's (ADR-M27).
+    const standing = (await standingsOf(tx, k.videoId, [row], now))?.get(
+      k.platform,
+    );
+    const facts = this.facts(row, out, {
+      alive: v.status === "done" && !v.archivedAt && !v.sample,
+      clear:
+        a?.state === "connected" &&
+        (!a.closingAt || a.closingAt.getTime() < now - LEASE_MS) &&
+        !out.bad &&
+        out.broken.length === 0,
+    });
+    if (standing) facts.approved = mayGoOut(standing);
+    const all = {
+      ...rules,
+      ...(standing && { before: "yes" as const }),
+      stopped: s!.stopped,
+      wentOnAt: Math.max(
+        s!.wentOnAt?.getTime() ?? 0,
+        rules.wentOnAt?.getTime() ?? 0,
+      ),
+    };
+    return { a, out, standing, facts, all };
   }
 
   private facts(
@@ -597,6 +629,67 @@ export class Sending {
     });
   }
 
+  /**
+   * Between two questions of one `publish`: whether a new claim would do the same
+   * now, with the same account and the same texts, and this run is still the one
+   * that does it.
+   */
+  private stillTheSame(c: Claim): Promise<boolean> {
+    return this.o.db.transaction(async (tx) => {
+      const [v] = await tx
+        .select({ channelId: video.channelId, status: video.status })
+        .from(video)
+        .where(eq(video.id, c.videoId))
+        .for("update");
+      if (!v) return false;
+      const rules = await lockHours(tx, v.channelId);
+      const [row] = await tx
+        .select()
+        .from(post)
+        .where(and(eq(post.videoId, c.videoId), eq(post.platform, c.platform)))
+        .for("update");
+      if (row?.busyKey !== c.key) return false;
+      if (await offTheList(tx, v.channelId, c.platform)) return false;
+      const [its] = await tx
+        .select({ archivedAt: channel.archivedAt, sample: channel.sample })
+        .from(channel)
+        .where(eq(channel.id, v.channelId));
+      const now = this.now();
+      const { a, standing, facts, all } = await this.plan(
+        tx,
+        c,
+        { ...v, ...its! },
+        row,
+        rules,
+        now,
+      );
+      const move = nextMove({ ...facts, doing: null, retryAt: null }, all, now);
+      return (
+        move.type === "call" &&
+        move.call === "publish" &&
+        a?.id === c.account.id &&
+        a.sealed === c.account.sealed &&
+        standing?.asked === c.asked
+      );
+    });
+  }
+
+  /** What a look is about to make can be found again. Not when another run took over. */
+  private async keep(c: Claim, remoteRef: string): Promise<void> {
+    const kept = await this.o.db
+      .update(post)
+      .set({ remoteRef })
+      .where(
+        and(
+          eq(post.videoId, c.videoId),
+          eq(post.platform, c.platform),
+          eq(post.busyKey, c.key),
+        ),
+      )
+      .returning({ id: post.videoId });
+    if (kept.length === 0) throw new PlatformError(c.platform, "no_answer");
+  }
+
   // 2. The platform. No transaction, no lock.
 
   private async call(c: Claim): Promise<Answer> {
@@ -647,16 +740,32 @@ export class Sending {
           if (!c.row.remoteRef && !upload)
             return { type: "looked", look: { state: "gone" } };
           const its = { ref: c.row.remoteRef, upload } as Started;
-          return { type: "looked", look: await ask((w) => part.look(w, its)) };
+          return {
+            type: "looked",
+            look: await ask((w) =>
+              part.look(w, its, (kept) => this.keep(c, kept)),
+            ),
+          };
         }
+        case "discard":
+          return {
+            type: "discarded",
+            left: await ask((w) => part.discard!(w, ref)),
+          };
         case "publish":
-          await ask((w) =>
-            part.publish(w, ref, {
-              texts: c.out.texts,
-              aiLabel: c.rules.aiLabel,
-            }),
-          );
-          return { type: "done" };
+          return (await ask((w) =>
+            part.publish(
+              w,
+              ref,
+              { texts: c.out.texts, aiLabel: c.rules.aiLabel },
+              {
+                still: () => this.stillTheSame(c),
+                again: c.row.story.at(-1)?.what === "not_there",
+              },
+            ),
+          )) === "cancelled"
+            ? { type: "cancelled" }
+            : { type: "done" };
         case "schedule":
           await ask((w) =>
             part.early!.change(w, ref, {
@@ -733,8 +842,16 @@ export class Sending {
         eq(post.platform, c.platform),
       );
       const [row] = await tx.select().from(post).where(which).for("update");
-      // Another run has taken over: it looks for itself.
-      if (row?.busyKey !== c.key) return undefined;
+      // Another run has taken over: it looks for itself. Of a draft that this one
+      // made too late, only this one knows.
+      if (row?.busyKey !== c.key) {
+        if (row && this.madeAnother(c, row, answer))
+          await tx
+            .update(post)
+            .set({ story: [...row.story, line("draft_left", this.now())] })
+            .where(which);
+        return undefined;
+      }
       const settled = this.after(c, row, answer);
       await tx
         .update(post)
@@ -766,6 +883,17 @@ export class Sending {
       this.o.later?.(Math.max(wait, SECOND), () => {
         void this.withLimit(this.advanceAfter(c));
       });
+  }
+
+  /** Whether this look made or found a hidden draft that the row does not name. */
+  private madeAnother(c: Claim, row: Row, answer: Answer): boolean {
+    return (
+      this.o.platforms.parts[c.platform].discard !== undefined &&
+      answer.type === "looked" &&
+      answer.look.state === "ready" &&
+      answer.look.ref !== undefined &&
+      answer.look.ref !== row.remoteRef
+    );
   }
 
   /** The new state of the row, which the owner may have changed during the call. */
@@ -843,6 +971,29 @@ export class Sending {
       state(row.remote === "scheduled" ? "handed" : "planned");
     };
 
+    if (c.call === "discard" && answer.type !== "not_called") {
+      if (answer.type === "discarded" && answer.left !== null) {
+        // The owner planned or sent it in Buffer: it may be out, and is looked at.
+        set({
+          remote: "ready",
+          remoteRef: answer.left,
+          doing: "publish",
+          calledAt: new Date(now),
+          retryAt: null,
+        });
+        return its;
+      }
+      // Let go of either way: what is left there is hidden, and stays so.
+      set({ ...NOTHING, ...(row.state === "sending" && { state: "planned" }) });
+      if (answer.type !== "discarded") say("draft_left");
+      return its;
+    }
+    /** Where every question counts, the next one waits longer each time. */
+    const paced =
+      c.platform === "tiktok"
+        ? lookAgainMs(now - (row.calledAt ?? row.plannedAt).getTime())
+        : null;
+
     switch (answer.type) {
       case "cancelled":
         undone();
@@ -903,7 +1054,9 @@ export class Sending {
         } else if (c.call === "take_back") {
           this.takenBack(row, set, say, state);
         }
-        // After `publish` it looks at once: `doing` stays until it is seen.
+        // After `publish` it looks, at once if that costs nothing: `doing`
+        // stays until it is seen.
+        else if (paced) wait(paced);
         else set({ retryAt: null });
         break;
       case "looked": {
@@ -922,6 +1075,7 @@ export class Sending {
           overdue,
           exposed,
           owed,
+          paced,
         });
         if (answer.look.state === "online") {
           its.news.push({ type: "post_published" });
@@ -938,7 +1092,13 @@ export class Sending {
           say("no_answer");
         if (c.call === "look") {
           // Who does not answer now is asked again; after the limit, the owner is.
-          wait(MINUTE);
+          wait(paced ?? MINUTE);
+          // An allowance can be used up for days: once an hour it still sees
+          // whether the owner has to be asked.
+          if (paced && answer.retryAt)
+            wait(
+              Math.min(Math.max(answer.retryAt.getTime() - now, paced), HOUR),
+            );
           if (owed) failedOnce();
           else if (exposed) overdue();
         } else if (known) {
@@ -1020,7 +1180,7 @@ export class Sending {
         }
         {
           const long = now - (row.calledAt?.getTime() ?? 0) >= 5 * MINUTE;
-          wait(long ? MINUTE : 10 * SECOND);
+          wait(h.paced ?? (long ? MINUTE : 10 * SECOND));
           if (h.owed) {
             if (long) h.failedOnce();
           } else if (h.exposed) h.overdue();
@@ -1044,6 +1204,18 @@ export class Sending {
           set({ ...there, doing: null });
           // The owner was asked, and now it can be told: they still decide.
           if (row.state === "ask") return;
+          // Where it stays hidden after `publish`, another one is no help.
+          if (
+            h.paced &&
+            isSending(row) &&
+            !refusalOf(row.problem) &&
+            timesHidden(row) + 1 >= MAX_TRIES
+          ) {
+            h.unsure();
+            set({ doing: "publish" });
+            wait(h.paced);
+            return;
+          }
           if (row.problem === "unsure") set({ problem: null });
           state(look.state === "scheduled" ? "handed" : "planned");
           if (row.tries >= MAX_TRIES)
@@ -1130,9 +1302,12 @@ export class Sending {
           set({ doing: doing ?? "publish" });
           // It looks on, quietly: once it is seen online, nobody needs to decide.
           wait(
-            now > row.plannedAt.getTime() + 48 * HOUR ? 6 * HOUR : 15 * MINUTE,
+            h.paced ??
+              (now > row.plannedAt.getTime() + 48 * HOUR
+                ? 6 * HOUR
+                : 15 * MINUTE),
           );
-        } else wait(MINUTE);
+        } else wait(h.paced ?? MINUTE);
     }
   }
 
@@ -1445,6 +1620,7 @@ interface Hands {
   overdue: () => void;
   exposed: boolean;
   owed: boolean;
+  paced: number | null;
 }
 
 const REFUSALS: readonly PlatformProblem[] = [
@@ -1454,6 +1630,14 @@ const REFUSALS: readonly PlatformProblem[] = [
 ];
 const refusalOf = (p: PostProblem | null): PostProblem | undefined =>
   REFUSALS.find((r) => r === p);
+
+/** How often `publish` was followed by "not online", for this copy and since the owner's last word. */
+const timesHidden = ({ story }: Row): number =>
+  story
+    .slice(
+      story.findLastIndex((l) => ["sent", "not_there"].includes(l.what)) + 1,
+    )
+    .filter((l) => l.what === "not_online").length;
 
 /** Its hour there may be removed already: let go on after all, it is given again. */
 const unknownHour = (row: Row) => row.remoteTexts?.[0] ?? null;

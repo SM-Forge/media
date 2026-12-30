@@ -85,7 +85,12 @@ function told(
     left_there: at
       ? `Its account was disconnected with the video still there: ${name} publishes it ${then}, unless you remove it there`
       : `Its account was disconnected with the video still there`,
-    cover_failed: `${name} did not take the cover and shows a picture of its own`,
+    cover_failed:
+      name === PLATFORM_LABELS.tiktok
+        ? "TikTok takes no cover from us: it shows a frame of the opening words"
+        : `${name} did not take the cover and shows a picture of its own`,
+    draft_left:
+      "Buffer did not confirm that its hidden draft is deleted. It cannot go out by itself: if it is still there, you can delete it in Buffer",
   }[what];
 }
 const GOOD: readonly Line["what"][] = ["online", "posted_by_hand"];

@@ -38,6 +38,11 @@ const envelope = z.object({
   data: z.record(z.string(), z.unknown()).nullish(),
 });
 
+const typed = z.object({
+  __typename: z.string(),
+  usageLimit: z.object({ resetsAt: z.coerce.date().nullish() }).nullish(),
+});
+
 // Buffer sends a separate field for each window. Fetch joins them with commas.
 export function monthlyAllowance(headers: Headers, now: number) {
   const window = headers
@@ -68,6 +73,17 @@ function problem(code: string | undefined, retry: Date | null) {
       return new PlatformError("tiktok", "refused");
     default:
       return new PlatformError("tiktok", "no_answer");
+  }
+}
+
+/** What Buffer said, as its code or the type of its answer. Never its words. */
+export class BufferRefusal extends PlatformError {
+  constructor(
+    readonly code: string | undefined,
+    retry: Date | null,
+  ) {
+    const its = problem(code, retry);
+    super("tiktok", its.problem, its.retryAt);
   }
 }
 
@@ -104,12 +120,12 @@ export class BufferClient {
         retryAt(answer, now, retry ? retry.getTime() - now : 900000),
       );
     if (answer.status === 401) throw problem("UNAUTHORIZED", null);
-    if (answer.status === 403) throw problem("FORBIDDEN", null);
+    if (answer.status === 403) throw new BufferRefusal("FORBIDDEN", null);
     if (!isOk(answer)) throw problem(undefined, null);
     const { errors, data } = read("tiktok", envelope, answer.body);
     if (errors?.length) {
       const ext = errors[0]!.extensions;
-      throw problem(
+      throw new BufferRefusal(
         ext?.code,
         ext?.retryAfterSeconds
           ? new Date(now + ext.retryAfterSeconds * 1000)
@@ -117,9 +133,12 @@ export class BufferClient {
       );
     }
     for (const result of Object.values(data ?? {})) {
-      const type = z.object({ __typename: z.string() }).safeParse(result);
+      const type = typed.safeParse(result);
       if (type.success && type.data.__typename.endsWith("Error"))
-        throw problem(type.data.__typename, retry);
+        throw new BufferRefusal(
+          type.data.__typename,
+          type.data.usageLimit?.resetsAt ?? retry,
+        );
     }
     return { data: read("tiktok", schema, data), allowance };
   }
