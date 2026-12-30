@@ -604,6 +604,13 @@ export class Numbers {
       const age = now - postedAt!.getTime();
       const last = age >= LISTED_MS;
       const nextAt = last ? null : daily;
+      // The free plan lists the posts of 30 days: one that was read before and
+      // has left the list by now is not gone, its count is the last one.
+      if (told === "missing" && last && row.readAt) {
+        const problem = row.problem === "gone" ? row.problem : null;
+        await set(row, { nextAt, final: true, problem });
+        continue;
+      }
       if (told === "unknown") {
         await set(row, {
           nextAt: waitUntil ? daily : nextAt,

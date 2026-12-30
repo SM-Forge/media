@@ -344,6 +344,23 @@ describe("the 30 days", () => {
     expect(calls).toHaveLength(asked);
   });
 
+  test("off Buffer's list of 30 days at the end, its last count is final; one gone before stays gone", async () => {
+    const id = await out({ link: link(1) });
+    const gone = await out({ link: link(2) });
+    const more = { metricsUpdatedAt: iso(AT + HOUR), metrics: metrics(5) };
+    const item = listed(1, more);
+    listed(2, more);
+    await at(2 * HOUR);
+    items = [item];
+    await at(DAY + 2 * HOUR);
+    items = [];
+    await at(30 * DAY + 2 * HOUR);
+    const end = { numbers: { views: 5, final: true } };
+    expect(await read(id)).toMatchObject({ ...end, problem: null });
+    expect(await read(gone)).toMatchObject({ ...end, problem: "gone" });
+    expect((await row(id)).nextAt).toBeNull();
+  });
+
   test("a new count at the end is stored as final; none ever given says so", async () => {
     const id = await out({ link: link(1) });
     const silent = await out({ link: link(2) });

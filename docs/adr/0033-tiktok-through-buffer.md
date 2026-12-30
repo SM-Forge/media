@@ -54,7 +54,8 @@ one request lists all sent posts of an account, once a day, also for several cha
 - **0 is not a count where TikTok gave nothing.** Without views nothing is given yet. No time
   watched next to views is null. Reach is never used.
 - **The first reading after 30 days is the last.** It sets `final`, also when the count is the
-  same. A post without any numbers by then says that they are not told.
+  same, or when Buffer has stopped listing the post: the free plan shows 30 days.
+  A post without any numbers by then says that they are not told.
 - **A post by hand is found by the video ID in its link.** A short link has none, and following
   it would be a request to TikTok: the owner is asked for the full link. A new or corrected
   link waits for the reading of the day.

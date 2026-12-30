@@ -199,7 +199,11 @@ test("the simulated TikTok is read as Buffer is: once a day, and for the last ti
   part("tiktok").lose((await row("tiktok"))!.ref!);
   await world.db.update(postNumbers).set({ nextAt: new Date() });
   await at(32 * DAY);
-  expect((await read("tiktok")).problem).toBe("gone");
+  // Off the list by now: what was counted last stays, and nothing is wrong.
+  expect(await read("tiktok")).toMatchObject({
+    problem: null,
+    numbers: { final: true },
+  });
   expect(part("tiktok").calls).not.toContain("account");
   expect(await world.db.$count(accountFollowers)).toBe(0);
 });
