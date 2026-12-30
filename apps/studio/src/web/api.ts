@@ -26,6 +26,7 @@ import {
   WaitingForYes,
   ChannelNumbers,
   SignInAttempt,
+  type BufferSignIn,
   type AccountAction,
   type PostingPlatform,
   StorageFreed,
@@ -134,6 +135,7 @@ export class ApiError extends Error {
 export interface StudioApi {
   channels(options?: { archived?: boolean }): Promise<ChannelSummary[]>;
   accounts(id: string): Promise<ChannelAccounts>;
+  bufferSignIn(input: BufferSignIn): Promise<SignInAttempt>;
   signIn(
     platform: PostingPlatform,
     instagramOnly: boolean,
@@ -477,6 +479,11 @@ export function createApi(
         ChannelList,
       ),
     accounts: (id) => json(`${channelPath(id)}/accounts`, ChannelAccounts),
+    bufferSignIn: (input) =>
+      json("/api/accounts/buffer", SignInAttempt, {
+        ...send("POST", input),
+        redirect: "error",
+      }),
     signIn: (platform, instagramOnly) =>
       json(
         "/api/accounts/sign-in",

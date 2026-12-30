@@ -4,9 +4,11 @@ import {
   type Platform,
   type PostingPlatform,
   type ChannelAccounts,
+  type BufferSignIn,
+  type SignInAttempt,
 } from "@media/schema";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { PlatformIcon } from "./platform-icon.js";
@@ -81,6 +83,7 @@ export function AccountSignIn({
   platform,
   id,
   accounts,
+  bufferKeys,
   platforms,
   kind,
   close,
@@ -89,6 +92,7 @@ export function AccountSignIn({
   platform: PostingPlatform;
   id: string;
   accounts: ChannelAccounts["accounts"];
+  bufferKeys: ChannelAccounts["bufferKeys"];
   /** The channel's list: an account elsewhere gets nothing (FR-PO-12). */
   platforms: readonly Platform[];
   kind: ChannelAccounts["kind"];
@@ -125,7 +129,10 @@ export function AccountSignIn({
         : 2000,
     gcTime: 0,
   });
-  const attempt = now.data ?? begin.data;
+  const buffer = kind === "real" && platform === "tiktok";
+  const replacing = buffer && accounts.some((a) => a.platform === "tiktok");
+  const [checked, setChecked] = useState<SignInAttempt>();
+  const attempt = checked ?? now.data ?? begin.data;
   const step =
     asked !== "window" || !attempt || attempt.state === "waiting"
       ? asked
@@ -188,7 +195,8 @@ export function AccountSignIn({
     connect.reset();
     begin.reset();
     setNoPicture(false);
-    show("allow");
+    setChecked(undefined);
+    show(buffer ? "intro" : "allow");
   };
   return (
     <Modal
@@ -204,7 +212,17 @@ export function AccountSignIn({
         </h2>
       </div>
       <div className="modal-body">
-        {step === "intro" && (
+        {step === "intro" && buffer && (
+          <BufferForm
+            keys={bufferKeys}
+            ready={(result) => {
+              pick(0);
+              setChecked(result);
+              show("window");
+            }}
+          />
+        )}
+        {step === "intro" && !buffer && (
           <>
             <div className="actions">
               {(meta ? (["instagram", "facebook"] as const) : [platform]).map(
@@ -337,7 +355,14 @@ export function AccountSignIn({
                 <p>Without it the account is connected, and gets no videos.</p>
               </fieldset>
             )}
-            {accounts.length > 0 && (
+            {replacing && (
+              <p>
+                Choose the account for this channel. This replaces the key on
+                every channel that uses it and whose account the new key can
+                reach.
+              </p>
+            )}
+            {!buffer && accounts.length > 0 && (
               <p>
                 This replaces the accounts shown above for this channel. A
                 missing account will need another sign-in.
@@ -351,6 +376,12 @@ export function AccountSignIn({
               <p key={p}>
                 <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}{" "}
                 connected.
+              </p>
+            ))}
+            {connect.data?.unchanged?.map((name) => (
+              <p key={name}>
+                {name} kept its old key. The new key cannot reach its TikTok
+                account.
               </p>
             ))}
             {selected.missing.instagram && (
@@ -400,7 +431,7 @@ export function AccountSignIn({
             }[step]
           }
         </button>
-        {step === "intro" && (
+        {step === "intro" && !buffer && (
           <button type="button" className="btn primary" onClick={back}>
             Go to sign-in
           </button>
@@ -436,5 +467,86 @@ export function AccountSignIn({
         )}
       </div>
     </Modal>
+  );
+}
+
+// Keep the key out of React state and the mutation cache.
+function BufferForm({
+  keys,
+  ready,
+}: {
+  keys: ChannelAccounts["bufferKeys"];
+  ready: (result: SignInAttempt) => void;
+}) {
+  const api = useApi();
+  const field = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  if (location.protocol !== "https:" && !isLocal(location.hostname))
+    return <p role="alert">Open the Studio over HTTPS to connect TikTok.</p>;
+  const check = async (input: BufferSignIn) => {
+    setPending(true);
+    setError(null);
+    try {
+      ready(await api.bufferSignIn(input));
+    } catch (e) {
+      setError(e instanceof Error ? e : new Error("Could not check the key."));
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <>
+      {keys?.map(({ accountId, channel }) => (
+        <button
+          type="button"
+          className="btn"
+          key={accountId}
+          disabled={pending}
+          onClick={() => {
+            field.current!.value = "";
+            void check({ accountId });
+          }}
+        >
+          Use the key of {channel}
+        </button>
+      ))}
+      <p>
+        In{" "}
+        <a
+          href="https://publish.buffer.com/settings/api"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Buffer → Settings → API
+        </a>
+        , create a personal key for the Studio. Allow account:read, posts:read,
+        posts:write, assets:read, assets:write and insightsRead for post
+        numbers.
+      </p>
+      <label className="buffer-key">
+        Buffer API key
+        <input
+          ref={field}
+          type="password"
+          autoComplete="off"
+          maxLength={2048}
+          disabled={pending}
+        />
+      </label>
+      <button
+        type="button"
+        className="btn primary"
+        disabled={pending}
+        onClick={() => {
+          const key = field.current!.value.trim();
+          field.current!.value = "";
+          void check({ key });
+        }}
+      >
+        {pending ? "Checking…" : "Check key"}
+      </button>
+      <Problems error={error} />
+    </>
   );
 }

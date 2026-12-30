@@ -24,6 +24,7 @@ From the environment or, where `DEPLOY_SSH` is not set there, from the file
 | `DEPLOY_DNS_PROJECT_ID`                     | Secret manager project that holds the DNS keys (`prod`, `/dns`: `API_KEY`, `SECRET_API_KEY`)                             |
 | `DEPLOY_SOUNDS`                             | The sound library's folder **on the machine** (see below). Without it, films get no sound effects                        |
 | `DEPLOY_ENVIRONMENT`                        | Optional: the secret manager's environment. Default `prod`                                                               |
+| `DEPLOY_TIKTOK_BUFFER`                      | Optional. Default `off`. Set `on` only in production to connect TikTok accounts through Buffer                           |
 | `DEPLOY_WORKER_MEMORY`                      | Optional: the worker's limit. Default `4608m`                                                                            |
 | `DEPLOY_WORKER_LANES`                       | Optional. Default `off`: one job at a time, so two films take turns. `on` for a larger machine (ADR-M17)                 |
 | `DEPLOY_BRANCH`                             | Optional: `develop` for a trial. Default `main`                                                                          |
@@ -38,6 +39,13 @@ Secrets are read from Infisical when a command runs: project `media`,
 set. On a machine without a person, `INFISICAL_TOKEN` holds the token of a
 machine identity; `deploy.env` may fetch it. Nothing else of the shell's
 environment reaches the machine.
+
+Compose passes the switch to the Studio as `TIKTOK_BUFFER`. The Studio requires
+`DEPLOY_ENVIRONMENT=prod` (the deployment default) and `POSTING_TOKEN_KEY` to
+connect accounts. Staging sets `DEPLOY_ENVIRONMENT=staging` and blanks the
+account key. Local development has no deployment environment. Leave the switch
+off until posting and statistics are ready. Never put a Buffer key here or in
+the worker. Enter it in [Accounts](CONNECT-PLATFORMS.md#tiktok-through-buffer).
 
 ## Deploy
 

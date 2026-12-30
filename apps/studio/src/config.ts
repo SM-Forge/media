@@ -116,8 +116,11 @@ function realKeys(
   };
   const meta = pair("META_APP_ID", "META_APP_SECRET");
   const google = pair("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET");
-  if (!meta && !google) return undefined;
+  const buffer =
+    env.DEPLOY_ENVIRONMENT === "prod" && env.TIKTOK_BUFFER === "on";
+  if (!meta && !google && !buffer) return undefined;
   return {
+    ...(buffer && { buffer }),
     ...(meta && {
       meta: {
         appId: meta[0],
@@ -166,7 +169,7 @@ function postingPlatforms(
     throw new Error("POSTING_PLATFORMS must be simulated or not set");
   if (keys)
     throw new Error(
-      "POSTING_PLATFORMS=simulated is not set together with the keys of Meta or Google",
+      "POSTING_PLATFORMS=simulated is not set together with the keys of Meta or Google or with Buffer",
     );
   if (live)
     throw new Error(

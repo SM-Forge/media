@@ -3,11 +3,22 @@ import {
   DEFAULT_POSTING,
   PostingPlatform,
   type AccountAction,
+  type BufferSignIn,
   type ChannelAccounts,
   type Platform,
   type SignInRequest,
 } from "@media/schema";
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  ne,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+} from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
 import { recordVideoHistory } from "../trends/history.js";
 import { need } from "../api/errors.js";
@@ -142,6 +153,24 @@ export class Connections {
       .from(channelPosting)
       .where(eq(channelPosting.channelId, id));
     return {
+      ...(this.platforms?.bufferChoices &&
+        this.vault && {
+          bufferKeys: await this.db
+            .select({
+              accountId: account.id,
+              channel: channel.name,
+            })
+            .from(account)
+            .innerJoin(channel, eq(channel.id, account.channelId))
+            .where(
+              and(
+                eq(account.platform, "tiktok"),
+                ne(account.channelId, id),
+                isNull(channel.archivedAt),
+                isNull(channel.deletingAt),
+              ),
+            ),
+        }),
       available: !!this.vault && !!this.platforms,
       platforms: its?.platforms ?? [],
       kind: this.platforms?.kind ?? null,
@@ -254,8 +283,13 @@ export class Connections {
       });
       // What a platform has already carries the old one, and may be about to go out.
       await this.sending?.settle({ channelId: id });
-    } else if (input.action === "connect") await this.connect(id, input);
-    else if (input.action === "disconnect") await this.disconnect(id, input);
+    } else if (input.action === "connect") {
+      const unchanged = await this.connect(id, input);
+      return {
+        ...(await this.list(id)),
+        ...(unchanged.length && { unchanged }),
+      };
+    } else if (input.action === "disconnect") await this.disconnect(id, input);
     else await this.check(id, input.platform);
     return this.list(id);
   }
@@ -264,6 +298,17 @@ export class Connections {
     if (!this.vault || !this.signIns)
       throw new ConflictError("Accounts cannot be connected yet.");
     return this.signIns;
+  }
+
+  async bufferSignIn(input: BufferSignIn) {
+    const attempts = this.need();
+    if (!this.platforms?.bufferChoices)
+      throw new ConflictError("Buffer is off.");
+    const key =
+      "key" in input
+        ? input.key
+        : await new Accounts(this.db, this.vault).bufferKey(input.accountId);
+    return attempts.fromKey(key);
   }
 
   async signIn({ platform, instagramOnly }: SignInRequest) {
@@ -280,7 +325,9 @@ export class Connections {
   private async connect(id: string, input: Connect) {
     const taken = this.need().take(input.signIn);
     try {
-      await this.connectOne(id, input, taken);
+      const unchanged = await this.connectOne(id, input, taken);
+      if (unchanged !== undefined) this.need().forgetKeys();
+      return unchanged ?? [];
     } catch (error) {
       taken.giveBack();
       throw error;
@@ -306,9 +353,16 @@ export class Connections {
     if (add.some((p) => !selected.includes(p)))
       throw new RejectedError("Add the platforms of these accounts only.");
     await this.verify(id, Object.values(input.pictures));
-    await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const c = await editable(tx, id);
       const access = new Accounts(tx, this.vault);
+      const unchanged = signIn
+        ? undefined
+        : await access.replaceBufferKey(
+            id,
+            choice.accounts.tiktok!,
+            choices.map((c) => c.accounts.tiktok!),
+          );
       for (const p of selected) {
         await access.connect(
           id,
@@ -317,7 +371,8 @@ export class Connections {
           input.pictures[p] ?? null,
         );
       }
-      for (const p of signIn.platforms.filter((p) => choice.missing[p])) {
+      for (const p of signIn?.platforms.filter((p) => choice.missing[p]) ??
+        []) {
         await tx
           .update(account)
           .set({ state: "sign_in" })
@@ -336,6 +391,7 @@ export class Connections {
           .set({ pictureSource: first, pictureAssetId: input.pictures[first]! })
           .where(eq(channel.id, id));
       }
+      return unchanged;
     });
   }
 

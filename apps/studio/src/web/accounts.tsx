@@ -35,7 +35,7 @@ const date = (value: string) =>
   new Date(value).toLocaleDateString("en-GB", { dateStyle: "medium" });
 const moment = (value: string) =>
   `${date(value)} at ${timeOf(new Date(value))}`;
-function details(p: PostingPlatform, a?: Row) {
+function details(p: PostingPlatform, buffer: boolean, a?: Row) {
   if (!a)
     return {
       tiktok: "Videos go to one TikTok account.",
@@ -50,8 +50,10 @@ function details(p: PostingPlatform, a?: Row) {
         return `Access ends on ${moment(a.endsAt!)}. Sign in again before then: after it, posts wait.`;
       return `Access ends on ${date(a.endsAt!)}. The Studio will try to renew it automatically.`;
     case "sign_in":
+      if (buffer) return "Buffer refused the key. Paste a new key.";
       return "Posts wait until you sign in again.";
     case "refused":
+      if (buffer) return "Reconnect TikTok in Buffer, then check again.";
       return p === "youtube_shorts" || p === "tiktok"
         ? `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`
         : `${PLATFORM_LABELS[p]} does not let the Studio post here. Check two things, then try again: you need a role of your own on the Facebook Page (one that comes from a Business portfolio is not enough), and the account must not wait for you to confirm something.`;
@@ -211,6 +213,11 @@ export function AccountsPanel({
           const a = accounts.find((r) => r.platform === p);
           const state = a?.state ?? "off";
           const name = PLATFORM_LABELS[p];
+          const buffer = kind === "real" && p === "tiktok" && on.includes(p);
+          const label =
+            buffer && a && state !== "refused"
+              ? "Replace the key"
+              : action[state];
           return (
             <section className="card" key={p} aria-label={name}>
               <div className="card-head">
@@ -250,13 +257,13 @@ export function AccountsPanel({
                     </button>
                   </div>
                 )}
-                {!compact && <p>{details(p, a)}</p>}
+                {!compact && <p>{details(p, buffer, a)}</p>}
                 <div className="actions">
-                  {action[state] && (
+                  {label && (
                     <button
                       className="btn primary"
                       type="button"
-                      aria-label={`${action[state]} — ${name}`}
+                      aria-label={`${label} — ${name}`}
                       disabled={!available || !on.includes(p) || busy}
                       onClick={() =>
                         state === "refused"
@@ -264,7 +271,18 @@ export function AccountsPanel({
                           : signIn(p)
                       }
                     >
-                      {action[state]}
+                      {label}
+                    </button>
+                  )}
+                  {buffer && state === "refused" && (
+                    <button
+                      className="btn"
+                      type="button"
+                      aria-label="Replace the key — TikTok"
+                      disabled={!available || busy}
+                      onClick={() => signIn(p)}
+                    >
+                      Replace the key
                     </button>
                   )}
                   {a && (
@@ -378,10 +396,11 @@ export function AccountsPanel({
           </div>
         </section>
       )}
-      {login && (
+      {login && available && on.includes(login) && (
         <AccountSignIn
           id={id}
           platform={login}
+          bufferKeys={list.data.bufferKeys}
           accounts={accounts}
           platforms={platforms}
           kind={kind}
@@ -404,6 +423,13 @@ export function AccountsPanel({
           </div>
           <div className="modal-body">
             <p>What’s online stays online. The channel picture stays too.</p>
+            {remove.platform === "tiktok" && kind === "real" && (
+              <p>
+                This deletes the key for this channel. To revoke it everywhere,
+                open Settings → API in Buffer and revoke the key. Other channels
+                using it will need a new key.
+              </p>
+            )}
             {remove.planned > 0 ? (
               <>
                 <p>

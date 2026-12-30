@@ -456,9 +456,27 @@ export const PostNumbers = z.strictObject({
 });
 export type PostNumbers = z.infer<typeof PostNumbers>;
 
+/** Request body only. Never return validation details for this input. */
+export const BufferSignIn = z.union([
+  z.strictObject({
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2048)
+      .regex(/^[!-~]+$/),
+  }),
+  z.strictObject({ accountId: z.uuid() }),
+]);
+export type BufferSignIn = z.infer<typeof BufferSignIn>;
+
 /** Public projection only. Neither sign-in answers nor access belong here. */
 export const ChannelAccounts = z.object({
   available: z.boolean(),
+  bufferKeys: z
+    .array(z.object({ accountId: z.uuid(), channel: z.string() }))
+    .optional(),
+  unchanged: z.array(z.string()).optional(),
   /** Always shown: a simulated one posts nowhere. Null: there is none. */
   kind: z.enum(["simulated", "real"]).nullable(),
   /** Those that can be connected: Meta and Google are set up one by one. */

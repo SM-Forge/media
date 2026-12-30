@@ -5,6 +5,7 @@ import {
   type Platforms,
   type SignIn,
 } from "../platform.js";
+import { BufferClient } from "./buffer.js";
 import { Facebook } from "./facebook.js";
 import type { Fetch } from "./http.js";
 import { Instagram } from "./instagram.js";
@@ -15,6 +16,7 @@ import { google, type GoogleKeys } from "./youtube.js";
 // keys; one without them is never called.
 
 export interface RealKeys {
+  buffer?: boolean;
   meta?: MetaKeys | undefined;
   google?: GoogleKeys | undefined;
 }
@@ -55,7 +57,7 @@ export function realPlatforms(
     now = Date.now,
   }: { fetchImpl?: Fetch; now?: () => number } = {},
 ): Platforms | undefined {
-  if (!keys.meta && !keys.google) return undefined;
+  if (!keys.meta && !keys.google && !keys.buffer) return undefined;
   const parts: Platforms["parts"] = {
     tiktok: off("tiktok"),
     instagram: off("instagram"),
@@ -74,9 +76,20 @@ export function realPlatforms(
     parts.youtube_shorts = part;
     signIns.push(signIn);
   }
+  const on = signIns.flatMap((s) => s.platforms);
+  const buffer = keys.buffer && new BufferClient(fetchImpl, now);
+  if (buffer) {
+    on.push("tiktok");
+    parts.tiktok = {
+      ...parts.tiktok,
+      account: (who) => buffer.account(who),
+      renew: async ({ secret }) => ({ secret, endsAt: null }),
+    };
+  }
   return {
     kind: "real",
-    on: signIns.flatMap((s) => s.platforms),
+    on,
+    ...(buffer && { bufferChoices: buffer.choices.bind(buffer) }),
     parts,
     signIns,
   };
