@@ -127,6 +127,35 @@ test("every channel starts off, with Show me first chosen and recommended", asyn
       ).not.toBe("");
 });
 
+test("FR-AP-6: Rhythm previews a custom time and its production conflict before Save", async () => {
+  await settingsPage();
+  const rhythm = [...document.querySelectorAll("summary")].find((item) =>
+    item.textContent?.includes("Rhythm"),
+  )!;
+  await click(rhythm);
+  const make = field<HTMLSelectElement>("make");
+  expect(make.value).toBe("night");
+  expect(make.textContent).toContain("Night before at 20:00");
+  expect(make.textContent).toContain("Same day at 07:00");
+  await type(make, "custom");
+  await type(field<HTMLSelectElement>("generationDaysBefore"), "0");
+  await type(field<HTMLInputElement>("generationTime"), "22:30");
+  await until(() =>
+    expect(rhythm.parentElement?.textContent).toContain(
+      "It starts earlier to allow three hours for production.",
+    ),
+  );
+  expect(rhythm.parentElement?.textContent).toMatch(/Posting slot .*18:00/);
+  expect((await stored()).settings.make).toBe("night");
+  await click(button("Save"));
+  await until(async () =>
+    expect((await stored()).settings.make).toEqual({
+      daysBefore: 0,
+      time: "22:30",
+    }),
+  );
+});
+
 test("Full auto says that this Mac has to be awake, and that the first videos wait", async () => {
   await settingsPage();
   expect(text()).not.toContain("This Mac has to be awake at the posting hour");

@@ -176,6 +176,10 @@
   background: var(--bg-2);
   color: var(--fg);
 }
+.ap-generation-warning {
+  display: block;
+  margin-top: 4px;
+}
 .ap-set select {
   flex: none;
 }

@@ -91,7 +91,13 @@ export interface Draft {
 function reach({ settings, posting, whole }: ChannelFacts, now: number) {
   const zone = posting.timeZone;
   const week = instantOf(zone, wallClock(zone, now) + 7 * DAY);
-  if (whole || settings.make === "now" || settings.reserve > 0) return week;
+  if (
+    whole ||
+    typeof settings.make === "object" ||
+    settings.make === "now" ||
+    settings.reserve > 0
+  )
+    return week;
   // From 20:00 the evening before; or the message, moved out of the night, and the work before it.
   return Math.min(week, now + Math.max(30, posting.noticeHours + 14) * HOUR);
 }

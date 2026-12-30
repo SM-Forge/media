@@ -760,7 +760,10 @@ Every scene exports:
   `numbers_after`. `posting/numbers-read.ts` answers the pages from the database alone.
 - **Autopilot settings (V14-1, FR-AP-\*, [ADR-M24](adr/0024-autopilot-settings-and-log.md)).**
   The modes, defaults, ranges and rules are pure and in `packages/schema/src/autopilot/`;
-  `apps/studio/src/autopilot/` stores them. Its locks come after
+  `apps/studio/src/autopilot/` stores them in the existing settings JSON. The `make`
+  setting accepts `"now"`, `"night"` (20:00 the previous day), `"day"` (07:00 the
+  same day), or `{daysBefore, time}` (0–6 calendar days before posting and `HH:MM`
+  in the posting time zone). Its locks come after
   `settings` and before the queue: the channel's `autopilot_channel` row, then the row of
   `autopilot`. `logDecision` writes in the transaction of the decision.
 - **Planning (V14-5, FR-AP-6, [ADR-M28](adr/0028-planning-the-week.md)).** Once the Studio
@@ -770,8 +773,10 @@ Every scene exports:
   for the morning and the need for a yes on sensitive topics. Under
   `/api/channels/:id/autopilot`, POST `/week` takes an optional `change` and `posting`
   in the body and returns `previewWeek` (`WeekPreview`: the free hours, those that are
-  taken, the ideas and what the week needs of the AIs) without saving or starting work. POST `/pick`
-  takes `hour`, `decision`, `title` and `topicId` (null for an own idea) and runs the planner;
+  taken, the ideas and what the week needs of the AIs) without saving or starting work.
+  Each free hour includes `requestedMakeAt` (null for immediate mode), the effective
+  `makeAt`, and `earlyStarts` for production deadline, owner notice and reserve adjustments.
+  POST `/pick` takes `hour`, `decision`, `title` and `topicId` (null for an own idea) and runs the planner;
   a topic that would not be made is refused with the reason, and nothing is kept. `decision`
   is the number of the latest line of the log about that hour (null: none), without
   `topic_asked`, which decides nothing. Every view, note and Telegram button of an hour

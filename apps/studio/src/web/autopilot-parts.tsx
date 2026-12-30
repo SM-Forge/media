@@ -3,6 +3,7 @@ import {
   type AutopilotMode,
   type AutopilotOverview,
   type ChannelAutopilot,
+  type WeekHour,
 } from "@media/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -39,6 +40,40 @@ export function useAutopilot() {
 export const modeName = (mode: AutopilotMode) => AUTOPILOT_MODE_LABELS[mode];
 export const count = (n: number, word: string) =>
   `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Days and hours on the channel's clock, which is the one it posts by. */
+export function clockOf(timeZone: string) {
+  const format = (o: Intl.DateTimeFormatOptions) => {
+    const f = new Intl.DateTimeFormat("en-GB", { ...o, timeZone });
+    return (iso: string) => f.format(new Date(iso));
+  };
+  const time = format({ timeStyle: "short" });
+  const day = format({ weekday: "short", day: "numeric", month: "short" });
+  const weekday = format({ weekday: "long" });
+  return {
+    time,
+    day: (iso: string) => day(iso).replace(",", ""),
+    weekday,
+    /** `Wednesday 20:00`. */
+    moment: (iso: string) => `${weekday(iso)} ${time(iso)}`,
+  };
+}
+export type Clock = ReturnType<typeof clockOf>;
+
+const EARLY_START: Record<WeekHour["earlyStarts"][number], string> = {
+  production_deadline: "It starts earlier to allow three hours for production.",
+  owner_notice:
+    "It starts earlier to allow three hours for production before your notice.",
+  reserve: "The reserve lets it start earlier.",
+};
+
+export function earlyStartText(hour: WeekHour, clock: Clock): string[] {
+  return hour.earlyStarts.map((why, i) =>
+    i === 0 && hour.requestedMakeAt
+      ? `Selected time is ${clock.moment(hour.requestedMakeAt)}. ${EARLY_START[why]}`
+      : EARLY_START[why],
+  );
+}
 
 export function Card({
   title,

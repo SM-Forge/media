@@ -104,6 +104,31 @@ describe("the modes", () => {
   );
 });
 
+test("FR-AP-6: custom generation times round-trip with the old settings", () => {
+  const make = { daysBefore: 6, time: "07:45" };
+  const change = AutopilotChange.parse({ settings: { make } });
+  const changed = changeAutopilot(state(), change);
+  expect(
+    readAutopilotChanges(JSON.parse(JSON.stringify(changed.changes))),
+  ).toEqual({ make });
+  expect(changedFromMode("show", autopilotSettings(changed))).toEqual(["make"]);
+  expect(changeAutopilot(changed, { mode: "ask" }).changes).toEqual({});
+  for (const legacy of ["night", "day", "now"])
+    expect(readAutopilotChanges({ make: legacy })).toEqual({ make: legacy });
+  for (const invalid of [
+    { daysBefore: -1, time: "07:45" },
+    { daysBefore: 7, time: "07:45" },
+    { daysBefore: 1.5, time: "07:45" },
+    { daysBefore: 0, time: "7:45" },
+    { daysBefore: 0, time: "24:00" },
+  ]) {
+    expect(
+      AutopilotChange.safeParse({ settings: { make: invalid } }).success,
+    ).toBe(false);
+    expect(readAutopilotChanges({ make: invalid })).toEqual({ make: "now" });
+  }
+});
+
 describe("what the owner changes", () => {
   const each = AutopilotMode.options.flatMap((mode) =>
     Object.entries(other(mode)).map(([key, value]) => ({ mode, key, value })),

@@ -44,6 +44,9 @@ export async function previewWeek(
     hour: iso(slot.hour),
     decision: facts.decisions.get(slot.hour) ?? null,
     makeAt: iso(slot.makeAt),
+    requestedMakeAt:
+      slot.requestedMakeAt === null ? null : iso(slot.requestedMakeAt),
+    earlyStarts: slot.earlyStarts,
     tellAt:
       facts.settings.before === "stop" && !slot.yes ? iso(slot.notice) : null,
     yes: slot.yes,
