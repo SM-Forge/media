@@ -3211,6 +3211,10 @@ input[type="range"] {
   color: var(--fg-3);
   font-size: 12px;
 }
+.source-note span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .source-note .icon {
   position: relative;
   top: 2px;
@@ -3221,6 +3225,7 @@ input[type="range"] {
   font-weight: 500;
 }
 .topics {
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3296,6 +3301,17 @@ input[type="range"] {
 .score-high circle + circle {
   stroke: var(--accent);
 }
+/* A narrow list, whatever the window: the buttons of a topic go under its words. */
+@container (width < 700px) {
+  .topic {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .topic .actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
 .topics-compact .topic {
   align-items: center;
   padding: 8px 18px;
@@ -3306,6 +3322,22 @@ input[type="range"] {
   font-size: 12px;
 }
 
+/* A channel's name can be long: the row wraps, and so does the name. */
+.topic-channels > .segmented {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.topic-channels > .segmented button {
+  min-width: 0;
+  height: auto;
+  min-height: 24px;
+}
+.topic-channels .chan {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .topic-tabs {
   max-width: 100%;
   margin-bottom: 12px;
@@ -6463,16 +6495,7 @@ input[type="range"] {
   font-weight: 600;
 }
 
-/* A phone: the buttons of a topic go under its words. */
 @media (max-width: 600px) {
-  .topic {
-    grid-template-columns: 44px minmax(0, 1fr);
-  }
-  .topic .actions {
-    grid-column: 1 / -1;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
   .plan-buttons .btn {
     flex: 1 1 calc(50% - 8px);
     min-height: 44px;
@@ -6735,6 +6758,10 @@ input[type="range"] {
   }
 }
 /* The score keeps its circle where the title takes the rest of the row. */
+.topic-page .page-head > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .topic-page .page-head > .score {
   flex: none;
   margin-right: 12px;

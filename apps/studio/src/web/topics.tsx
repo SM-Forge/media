@@ -241,7 +241,7 @@ export function TopicsPage() {
         a day. Make a video from one, or dismiss it.
       </PageHead>
       {channels.data && channels.data.length > 0 && (
-        <div className="toolbar">
+        <div className="toolbar topic-channels">
           <ChannelSwitch
             channels={channels.data}
             value={picked}

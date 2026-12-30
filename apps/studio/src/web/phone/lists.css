@@ -260,6 +260,20 @@
 .toolbar > select {
   flex: 1;
 }
+/* Each list shows what it is set to: the search box has its own line. */
+.topic-library > .toolbar > input {
+  flex: 1 0 100%;
+}
+.topic-library > .toolbar > select {
+  flex: 1 1 130px;
+}
+/* All five states in sight, not scrolled out of it. */
+.topic-tabs > .segmented {
+  flex-wrap: wrap;
+}
+.topic-group h2 button {
+  min-height: var(--hit);
+}
 .own-idea {
   display: flex;
   align-items: center;

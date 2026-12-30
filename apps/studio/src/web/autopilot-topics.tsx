@@ -171,6 +171,7 @@ export function TopicsSheet({
   topics,
   channelId,
   at,
+  notice,
   note,
   none = "Nothing was found in the last days.",
   onOwn,
@@ -180,6 +181,8 @@ export function TopicsSheet({
   topics: readonly OfferedTopic[];
   channelId: string;
   at: HourSeen;
+  /** What a choice does at once: said before the buttons that do it. */
+  notice?: string | undefined;
   note?: string;
   /** What it says without any. */
   none?: string;
@@ -206,6 +209,7 @@ export function TopicsSheet({
         </>
       }
     >
+      {notice && <p className="hint">{notice}</p>}
       {topics.length === 0 ? (
         <p>{none}</p>
       ) : (
@@ -243,10 +247,12 @@ export function TopicsSheet({
 export function GiveSheet({
   channelId,
   at: { hour, decision },
+  notice,
   onClose,
 }: {
   channelId: string;
   at: HourSeen;
+  notice?: string | undefined;
   onClose: () => void;
 }) {
   const now = useNow(30_000);
@@ -293,6 +299,7 @@ export function GiveSheet({
         </>
       }
     >
+      {notice && <p className="hint">{notice}</p>}
       <form id={id} onSubmit={submit} noValidate>
         <label className="field">
           <span>What should it be about?</span>

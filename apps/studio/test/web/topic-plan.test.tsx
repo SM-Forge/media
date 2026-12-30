@@ -337,3 +337,51 @@ test("with the Autopilot off there is no plan to change", async () => {
   );
   expect(slots("Schedule")).toEqual([]);
 });
+
+// #462: replacing the topic of an hour that is due starts its video.
+test("replacing says beforehand when the hour is due, and only then", async () => {
+  const at = (await week()).hours.at(-1)!;
+  await api.pickTopic(id, {
+    ...{ hour: at.hour, decision: at.decision },
+    ...{ title: "Glaciers", topicId: ids.Glaciers! },
+  });
+  let makeAt = new Date(Date.now() + 3_600_000).toISOString();
+  await render(
+    {
+      ...api,
+      autopilotWeek: async (channel, draft) => {
+        const its = await api.autopilotWeek(channel, draft);
+        return { ...its, hours: its.hours.map((h) => ({ ...h, makeAt })) };
+      },
+    },
+    `/topics/${id}/${ids.Glaciers}`,
+  );
+  const open = async () => {
+    await until(() => expect(button("Manage the plan: Glaciers")).toBeTruthy());
+    await click(button("Manage the plan: Glaciers"));
+    await press("Replace");
+    await until(() => expect(button("Make it: Tides")).toBeTruthy());
+  };
+  const said = () => document.body.textContent;
+  await open();
+  expect(said()).not.toContain("This hour is due");
+  await cleanup();
+  makeAt = new Date(Date.now() - 60_000).toISOString();
+  await render(
+    {
+      ...api,
+      autopilotWeek: async (channel, draft) => {
+        const its = await api.autopilotWeek(channel, draft);
+        return { ...its, hours: its.hours.map((h) => ({ ...h, makeAt })) };
+      },
+    },
+    `/topics/${id}/${ids.Glaciers}`,
+  );
+  await open();
+  expect(said()).toContain(
+    "This hour is due: the video of the topic you choose is made at once.",
+  );
+  await click(button("My own topic"));
+  await until(() => expect(said()).toContain("What should it be about?"));
+  expect(said()).toContain("This hour is due");
+});
