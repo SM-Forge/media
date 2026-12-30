@@ -244,6 +244,9 @@ const SORTS = {
   title: { value: sql`lower(x.title) collate "C"`, type: "text" },
 } as const;
 
+const byHour = (q: TopicLibraryQuery) =>
+  q.tab === "selected" && q.sort === "day";
+
 /** `asOf` keeps one time for all pages, so windows and hours do not move between them. */
 const Cursor = z.tuple([
   z.string(),
@@ -291,7 +294,11 @@ export function librarySql(
   );
   const found = sql`select * from (${all}) x where ${filters(q)}`;
   const { g, key, label } = grouping(q.group);
-  const sort = SORTS[q.sort];
+  // Selected by day is by its planned instant: within a day of a grouping, and
+  // across all pages. Other tabs have no hour, so their days stay days.
+  const sort = byHour(q)
+    ? { value: sql`extract(epoch from x.held_at)`, type: "numeric" as const }
+    : SORTS[q.sort];
   const dir = sql.raw(q.order);
   // Days, weeks and months run like the list; names always forward.
   const dated = ["day", "week", "month"].includes(q.group);
@@ -330,7 +337,8 @@ export class TopicLibrary {
   ) {}
 
   async list(q: TopicLibraryQuery): Promise<TopicLibraryPage> {
-    const shape = `${q.group}.${q.sort}.${q.order}`;
+    // The cursor's value is of another kind by the hour.
+    const shape = `${q.group}.${q.sort}.${q.order}${byHour(q) ? ".hour" : ""}`;
     const after = readCursor(q, shape);
     let now = this.now();
     const age = after ? now.getTime() - after.asOf.getTime() : -1;

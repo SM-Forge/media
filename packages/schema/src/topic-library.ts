@@ -70,6 +70,7 @@ export const TopicLibraryQuery = z
     to: z.iso.date().optional(),
     group: TopicGroupBy.default("none"),
     /** `updated`: the latest entry of its history, else when it was found. */
+    /** `day` with `tab=selected` is by the planned instant. */
     sort: z
       .enum(["found", "updated", "day", "score", "title"])
       .default("found"),

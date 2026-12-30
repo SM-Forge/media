@@ -375,3 +375,70 @@ test("one channel's newest page is read from its index", async () => {
     if (process.env.SHOW_PLAN) console.log(JSON.stringify(rows, null, 1));
   }
 });
+
+test("selected by day is in the order of its planned hours, across pages", async () => {
+  const gamma = await makeChannel("by-hour");
+  const s = await scan(gamma, 0);
+  // Found one after the other, planned in another order, two on one day.
+  const slots: [string, string, number][] = [
+    ["found first", "2027-03-06T18:00:00Z", 90],
+    ["found second", "2027-03-07T07:00:00Z", 30],
+    ["found third", "2027-03-06T07:00:00Z", 50],
+    ["found fourth", "2027-03-06T12:00:00Z", 70],
+  ];
+  for (const [i, [title, hour, score]] of slots.entries()) {
+    const topicId = await topic(title, gamma, s, 1 - i / 10, score);
+    await db()
+      .insert(autopilotDecision)
+      .values({
+        channelId: gamma,
+        topicId,
+        kind: "topic_chosen",
+        hour: new Date(hour),
+      });
+  }
+  const paged = async (q: Record<string, unknown>) => {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await list({
+        channelId: gamma,
+        tab: "selected",
+        limit: 1,
+        ...q,
+        ...(cursor && { cursor }),
+      });
+      seen.push(...page.items.map((i) => i.title));
+      cursor = page.next;
+    } while (cursor);
+    return seen;
+  };
+  const upcoming = [
+    "found third",
+    "found fourth",
+    "found first",
+    "found second",
+  ];
+  for (const group of ["day", "none"]) {
+    expect(await paged({ group, sort: "day", order: "asc" })).toEqual(upcoming);
+    expect(await paged({ group, sort: "day", order: "desc" })).toEqual(
+      [...upcoming].reverse(),
+    );
+  }
+  expect(await paged({ sort: "score" })).toEqual([
+    "found first",
+    "found fourth",
+    "found third",
+    "found second",
+  ]);
+  // A cursor of the days is not one of the hours.
+  const all = await list({ channelId: gamma, sort: "day", limit: 1 });
+  await expect(
+    list({
+      channelId: gamma,
+      tab: "selected",
+      sort: "day",
+      cursor: all.next!,
+    }),
+  ).rejects.toThrow("invalid cursor");
+});

@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
 import { runMigrations } from "../../src/db/migrate.js";
-import { trendScan, trendTopic } from "../../src/db/schema.js";
+import { channelPosting, trendScan, trendTopic } from "../../src/db/schema.js";
 import { JobQueue } from "../../src/jobs/queue.js";
 import { JobService } from "../../src/jobs/service.js";
 import { TrendService } from "../../src/trends/service.js";
@@ -45,7 +45,10 @@ beforeAll(async () => {
   app = buildServer({ db: fresh.database.db, jobs, trends });
   api = createApi(await app.listen({ port: 0, host: "127.0.0.1" }));
 }, 60_000);
-afterEach(cleanup);
+afterEach(async () => {
+  await cleanup();
+  sessionStorage.clear();
+});
 afterAll(async () => {
   await app?.close();
   await queue?.stop();
@@ -53,6 +56,14 @@ afterAll(async () => {
 });
 
 const db = () => fresh.database.db;
+const tabButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>(".topic-tabs button")].find(
+    (b) => b.textContent!.startsWith(`${label} `),
+  );
+const tabCount = (label: string) =>
+  tabButton(label)?.querySelector("small")!.textContent;
+const titles = () =>
+  [...document.querySelectorAll(".topic h3")].map((h) => h.textContent);
 
 async function newChannel(slug: string, withSources = true) {
   return (
@@ -224,9 +235,18 @@ describe("Topics page", () => {
     await render(api, `/topics?channel=${channelId}`);
     await until(() => expect(button("Dismiss")).toBeTruthy());
     await click(button("Dismiss"));
-    await until(() => expect(text()).toContain("Dismissed"));
-    expect(document.querySelector(".topic-dismissed")!.textContent).toContain(
-      "Zellij layouts in a minute",
+    await until(() => expect(tabCount("Dismissed")).toBe("1"));
+    await click(tabButton("Dismissed"));
+    await until(() =>
+      expect(document.querySelector(".topic-dismissed")!.textContent).toContain(
+        "Zellij layouts in a minute",
+      ),
+    );
+    await click(button("Restore"));
+    await until(() => expect(tabCount("Dismissed")).toBe("0"));
+    await click(tabButton("New"));
+    await until(() =>
+      expect(document.querySelectorAll(".topic")).toHaveLength(2),
     );
     await click(button("Make a video"));
     await click(button("Start video"));
@@ -239,7 +259,7 @@ describe("Topics page", () => {
     ]);
     // Back on the list, the topic links to its video.
     await cleanup();
-    await render(api, `/topics?channel=${channelId}`);
+    await render(api, `/topics?channel=${channelId}&tab=used`);
     await until(() => expect(link("Open its video")).toBeTruthy());
     expect(link("Open its video")!.getAttribute("href")).toBe(
       `/videos/${videoId}`,
@@ -344,6 +364,108 @@ describe("channel form", () => {
     expect((await api.channel(channelId)).topicBrief).toBe(
       "Git and shell, for beginners.",
     );
+  });
+});
+
+describe("topic library", () => {
+  test("counts all tabs under the filters, clears them and keeps each tab's view", async () => {
+    const channelId = await newChannel("library");
+    await finishedScan(channelId);
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(tabCount("New")).toBe("2"));
+    expect(tabCount("Used")).toBe("0");
+    await type(field("topicSearch"), "git switch");
+    await until(() => expect(titles()).toEqual(["The new git switch flags"]));
+    expect(tabCount("New")).toBe("1");
+    await click(button("Clear filters"));
+    await until(() => expect(titles()).toHaveLength(2));
+
+    await click(document.querySelector(".topic-group h2 button"));
+    expect(titles()).toEqual([]);
+    await click(tabButton("Previous"));
+    await until(() => expect(text()).toContain("Nothing in Previous."));
+    await type(field<HTMLSelectElement>("group"), "source");
+    await click(tabButton("New"));
+    await until(() => expect(tabCount("New")).toBe("2"));
+    expect(field<HTMLSelectElement>("group").value).toBe("day");
+    expect(titles()).toEqual([]);
+    await cleanup();
+    await render(api, "/topics?tab=previous");
+    await until(() =>
+      expect(field<HTMLSelectElement>("group").value).toBe("source"),
+    );
+    expect(document.querySelector("[name=sort]")).toHaveProperty(
+      "value",
+      "day.desc",
+    );
+  });
+
+  test("score range, a wrong range and no matches", async () => {
+    const channelId = await newChannel("ranges");
+    await finishedScan(channelId);
+    await render(api, `/topics?channel=${channelId}`);
+    await until(() => expect(titles()).toHaveLength(2));
+    await click(button("Filters"));
+    await type(field("minScore"), "80");
+    await until(() => expect(titles()).toEqual(["Zellij layouts in a minute"]));
+    await type(field("maxScore"), "70");
+    await until(() => expect(alert()).toMatch(/above the highest/));
+    await type(field("maxScore"), "");
+    await type(field("minScore"), "95");
+    await until(() => expect(text()).toContain("No matches in New."));
+  });
+
+  test("says whose today a date preset counts from", async () => {
+    const channelId = await newChannel("zones");
+    await finishedScan(channelId);
+    await db()
+      .insert(channelPosting)
+      .values({ channelId, timeZone: "Pacific/Auckland" } as never);
+    const asked: (string | undefined)[] = [];
+    const spy: StudioApi = {
+      ...api,
+      topicLibrary: (q) => (asked.push(q.from), api.topicLibrary(q)),
+    };
+    await render(spy, `/topics?channel=${channelId}`);
+    await until(() => expect(titles()).toHaveLength(2));
+    await click(button("Filters"));
+    await type(field<HTMLSelectElement>("date"), "today");
+    await until(() =>
+      expect(text()).toContain(
+        "Days are counted on the channel’s posting clock (Pacific/Auckland).",
+      ),
+    );
+    const auckland = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Pacific/Auckland",
+    }).format(new Date());
+    await until(() => expect(asked.filter(Boolean)).toContain(auckland));
+    expect(asked.filter((d) => d && d !== auckland)).toEqual([]);
+    await cleanup();
+    await render(api, "/topics?channel=all");
+    await until(() => expect(button("Filters (2)")).toBeTruthy());
+    await click(button("Filters (2)"));
+    expect(text()).toContain("is this device’s date");
+  });
+
+  test("loads the next page, over all channels", async () => {
+    const channelId = await newChannel("pages");
+    const scanId = await finishedScan(channelId);
+    await db()
+      .insert(trendTopic)
+      .values(
+        Array.from({ length: 58 }, (_, i) => ({
+          ...topic(`Paged ${i}`, `https://example.org/p${i}`, 10, i + 3),
+          scanId,
+          channelId,
+        })),
+      );
+    await render(api, "/topics?channel=all");
+    await until(() => expect(button("Load more")).toBeTruthy());
+    expect(titles()).toHaveLength(50);
+    expect(button("Scan now")).toBeUndefined();
+    await click(button("Load more"));
+    await until(() => expect(titles().length).toBeGreaterThanOrEqual(60));
+    expect(button("Load more")).toBeUndefined();
   });
 });
 
