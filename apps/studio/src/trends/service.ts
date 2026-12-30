@@ -7,6 +7,7 @@ import {
   type ClaimedJob,
   type EventType,
   type StepFailure,
+  MAX_TREND_TOPICS,
   type TrendScanStatus,
   type TrendScanSummary,
   type TopicVideo,
@@ -19,14 +20,25 @@ import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import { storeMarks, toMark } from "../autopilot/topics.js";
 import type { Db } from "../db/client.js";
-import { channel, trendScan, trendTopic, video } from "../db/schema.js";
+import {
+  channel,
+  channelDiscovery,
+  channelPosting,
+  trendScan,
+  trendTopic,
+  video,
+} from "../db/schema.js";
 import {
   MAX_EXCLUDE_KEYS,
   PAST_TITLES,
   SUGGESTION_MEMORY_DAYS,
+  dailyCronTime,
+  dayIn,
+  dueSlot,
   freshTopics,
   videoKeys,
   videoTitle,
+  type ScanSlot,
 } from "../domain/index.js";
 import {
   CANCELLED,
@@ -37,9 +49,18 @@ import {
 import type { Tx } from "../pipeline/steps.js";
 import { notInSample } from "../samples/guard.js";
 import type { VideoService } from "../videos/service.js";
+import { readRules, rulesOf, searchedFor } from "./schedule.js";
 
 type ScanRow = typeof trendScan.$inferSelect;
 type TopicRow = typeof trendTopic.$inferSelect;
+type ChannelRow = typeof channel.$inferSelect;
+
+export interface ScanRun {
+  started: number;
+  /** Held by a Stop or a search that still runs, or at fault: tried again next time. */
+  skipped: number;
+  faults: unknown[];
+}
 
 export type ScanResult =
   | { status: "recorded"; scanStatus: TrendScanStatus }
@@ -47,11 +68,16 @@ export type ScanResult =
   | { status: "ignored" };
 
 export interface ScanQueue {
-  send(payload: { scanId: string }, kind: "trend_scan"): Promise<string>;
+  /** With `tx`, the job is saved with the scan or not at all. */
+  send(
+    payload: { scanId: string },
+    kind: "trend_scan",
+    options?: { tx?: Tx },
+  ): Promise<string>;
   cancel(jobId: string): Promise<void>;
 }
 
-const toSummary = (row: ScanRow): TrendScanSummary => ({
+export const toSummary = (row: ScanRow): TrendScanSummary => ({
   id: row.id,
   channelId: row.channelId,
   date: row.date,
@@ -93,68 +119,16 @@ export class TrendService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** The day a scan started now is for (UTC). */
+  /** The Studio's day (UTC), for a channel that follows its schedule. */
   today(): string {
     return this.now().toISOString().slice(0, 10);
   }
 
-  /** Starts a scan of the channel; refused while another one is unfinished. */
-  async scan(
-    channelId: string,
-    actor: Actor = "owner",
-  ): Promise<TrendScanSummary> {
-    const row = await this.db.transaction(async (tx) => {
-      const [c] = await tx
-        .select()
-        .from(channel)
-        .where(eq(channel.id, channelId))
-        .for("update");
-      if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
-      notInSample(c);
-      if (c.archivedAt)
-        throw new ConflictError("the channel is archived: restore it first");
-      // The daily search rests under a Stop; the owner's own never does. A pause
-      // of the Autopilot does not hold it: it is a setting of the channel, also
-      // of one run by hand, and starts no video (ADR-M25).
-      if (actor !== "owner") {
-        const stops = await readStops(tx, channelId);
-        if (stops.all || stops.channel)
-          throw new ConflictError("the channel is stopped");
-      }
-      if (c.topicSources.length === 0)
-        throw new ConflictError(
-          "the channel has no topic sources: add one in its settings",
-        );
-      const [active] = await tx
-        .select({ id: trendScan.id })
-        .from(trendScan)
-        .where(
-          and(
-            eq(trendScan.channelId, channelId),
-            inArray(trendScan.status, ACTIVE_SCAN),
-          ),
-        );
-      if (active)
-        throw new ConflictError("a scan of this channel is already running");
-      const input = TrendScanInput.parse({
-        channel: { name: c.name, language: c.language, brief: c.topicBrief },
-        sources: c.topicSources,
-        exclude: (await this.seenKeys(tx, channelId)).slice(
-          0,
-          MAX_EXCLUDE_KEYS,
-        ),
-        pastTitles: await this.pastTitles(tx, channelId),
-        agentOrder: c.agentOrder,
-        date: this.today(),
-        check: await toMark(tx, channelId, this.now()),
-      });
-      const [scan] = await tx
-        .insert(trendScan)
-        .values({ channelId, date: input.date, input })
-        .returning();
-      await recordEvent(tx, { type: "scan_started", actor, channelId });
-      return scan!;
-    });
+  /** The owner's scan, now; refused while another one is unfinished. */
+  async scan(channelId: string): Promise<TrendScanSummary> {
+    const row = await this.db.transaction(async (tx) =>
+      this.begin(tx, await this.lockChannel(tx, channelId), "owner"),
+    );
     try {
       await this.queue.send({ scanId: row.id }, "trend_scan");
     } catch (error) {
@@ -174,35 +148,174 @@ export class TrendService {
   }
 
   /**
-   * The daily run: one scan per live channel with topic sources and no scan
-   * for today yet. A channel that cannot be scanned is skipped, never fatal.
+   * The daily run of the Studio's schedule (`TREND_SCAN_CRON`): one scan per
+   * live channel that follows it, has topic sources and no scan for today
+   * (UTC) yet. A channel that cannot be scanned is skipped, never fatal.
    */
   async daily(): Promise<{ started: number; skipped: number }> {
-    const date = this.today();
-    const channels = await this.db
-      .select({ id: channel.id, sources: channel.topicSources })
-      .from(channel)
-      .where(and(isNull(channel.archivedAt), eq(channel.sample, false)));
-    const done = new Set(
-      (
-        await this.db
-          .select({ channelId: trendScan.channelId })
-          .from(trendScan)
-          .where(eq(trendScan.date, date))
-      ).map((r) => r.channelId),
+    const slot = { day: this.today(), at: this.now() };
+    const { started, skipped } = await this.startAll("studio", () => slot);
+    return { started, skipped };
+  }
+
+  /**
+   * At the Studio's start: the daily run it slept through today. Not for
+   * channels made since its hour, and only of a plain daily cron, since the
+   * last time of any other is not known here.
+   */
+  async catchUp(cron: string | null): Promise<ScanRun> {
+    const time = dailyCronTime(cron);
+    const now = this.now();
+    const slot = time && dueSlot({ time, timeZone: "UTC" }, now);
+    if (!slot) return { started: 0, skipped: 0, faults: [] };
+    return this.startAll("studio", (c) =>
+      c.createdAt <= slot.at ? slot : undefined,
     );
-    let started = 0;
-    let skipped = 0;
-    for (const c of channels) {
-      if (c.sources.length === 0 || done.has(c.id)) continue;
+  }
+
+  /**
+   * Every minute: the channels with a schedule of their own (V15-02) whose
+   * time has come today, on the clock of their posting zone, and that were not
+   * searched since. So a restart or a Stop only makes the day's search later.
+   */
+  scheduled(): Promise<ScanRun> {
+    return this.startAll("channel", (c) =>
+      c.rules.dailyScan ? dueSlot(c.rules, this.now()) : undefined,
+    );
+  }
+
+  private async startAll(
+    follows: "studio" | "channel",
+    slotOf: (c: {
+      createdAt: Date;
+      rules: ReturnType<typeof rulesOf>;
+    }) => ScanSlot | undefined,
+  ): Promise<ScanRun> {
+    const channels = await this.db
+      .select({
+        id: channel.id,
+        sources: channel.topicSources,
+        createdAt: channel.createdAt,
+        saved: channelDiscovery,
+        timeZone: channelPosting.timeZone,
+      })
+      .from(channel)
+      .leftJoin(channelDiscovery, eq(channelDiscovery.channelId, channel.id))
+      .leftJoin(channelPosting, eq(channelPosting.channelId, channel.id))
+      .where(and(isNull(channel.archivedAt), eq(channel.sample, false)));
+    const run: ScanRun = { started: 0, skipped: 0, faults: [] };
+    for (const { id, sources, createdAt, saved, timeZone } of channels) {
+      const rules = rulesOf(saved, timeZone);
+      if (sources.length === 0 || rules.follows !== follows) continue;
+      const slot = slotOf({ createdAt, rules });
+      if (!slot) continue;
       try {
-        await this.scan(c.id, "system");
-        started += 1;
-      } catch {
-        skipped += 1;
+        if (await searchedFor(this.db, id, slot, this.now())) continue;
+        if (await this.startSlot(id, follows, slot)) run.started += 1;
+      } catch (error) {
+        run.skipped += 1;
+        if (!(error instanceof ConflictError)) run.faults.push(error);
       }
     }
-    return { started, skipped };
+    return run;
+  }
+
+  /**
+   * The scan of one day, begun by the Studio; false when it is no longer its
+   * to begin. The channel is locked first, so of two that try only one starts
+   * it, and the job is saved with it: a fault leaves nothing, to try again.
+   */
+  private startSlot(
+    channelId: string,
+    follows: "studio" | "channel",
+    slot: ScanSlot,
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const c = await this.lockChannel(tx, channelId);
+      const rules = await readRules(tx, channelId);
+      // The owner may have changed the schedule, or searched, a moment ago.
+      if (
+        rules.follows !== follows ||
+        (follows === "channel" &&
+          (!rules.dailyScan ||
+            dueSlot(rules, this.now())?.at.getTime() !== slot.at.getTime())) ||
+        (await searchedFor(tx, channelId, slot, this.now()))
+      )
+        return false;
+      const row = await this.begin(tx, c, "system", slot.day);
+      await this.queue.send({ scanId: row.id }, "trend_scan", { tx });
+      return true;
+    });
+  }
+
+  private async lockChannel(tx: Tx, channelId: string): Promise<ChannelRow> {
+    const [c] = await tx
+      .select()
+      .from(channel)
+      .where(eq(channel.id, channelId))
+      .for("update");
+    if (!c) throw new NotFoundError(`unknown channel ${channelId}`);
+    return c;
+  }
+
+  /** Writes the scan down, its job not yet; the channel is locked. */
+  private async begin(
+    tx: Tx,
+    c: ChannelRow,
+    actor: Actor,
+    day?: string,
+  ): Promise<ScanRow> {
+    const channelId = c.id;
+    notInSample(c);
+    if (c.archivedAt)
+      throw new ConflictError("the channel is archived: restore it first");
+    // The daily search rests under a Stop; the owner's own never does. A pause
+    // of the Autopilot does not hold it: it is a setting of the channel, also
+    // of one run by hand, and starts no video (ADR-M25).
+    if (actor !== "owner") {
+      const stops = await readStops(tx, channelId);
+      if (stops.all || stops.channel)
+        throw new ConflictError("the channel is stopped");
+    }
+    if (c.topicSources.length === 0)
+      throw new ConflictError(
+        "the channel has no topic sources: add one in its settings",
+      );
+    const [active] = await tx
+      .select({ id: trendScan.id })
+      .from(trendScan)
+      .where(
+        and(
+          eq(trendScan.channelId, channelId),
+          inArray(trendScan.status, ACTIVE_SCAN),
+        ),
+      );
+    if (active)
+      throw new ConflictError("a scan of this channel is already running");
+    const rules = await readRules(tx, channelId);
+    const input = TrendScanInput.parse({
+      channel: { name: c.name, language: c.language, brief: c.topicBrief },
+      sources: c.topicSources,
+      exclude: (await this.seenKeys(tx, channelId)).slice(0, MAX_EXCLUDE_KEYS),
+      pastTitles: await this.pastTitles(tx, channelId),
+      agentOrder: c.agentOrder,
+      date:
+        day ??
+        (rules.follows === "studio"
+          ? this.today()
+          : dayIn(rules.timeZone, this.now())),
+      check: await toMark(tx, channelId, this.now()),
+      // Only when it says something: a worker before V15-02 refuses it.
+      ...(rules.resultLimit < MAX_TREND_TOPICS && {
+        resultLimit: rules.resultLimit,
+      }),
+    });
+    const [scan] = await tx
+      .insert(trendScan)
+      .values({ channelId, date: input.date, input })
+      .returning();
+    await recordEvent(tx, { type: "scan_started", actor, channelId });
+    return scan!;
   }
 
   /** queued | running | paused → running; undefined means the job is outdated (drop it). */

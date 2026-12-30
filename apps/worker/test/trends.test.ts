@@ -578,6 +578,14 @@ describe("trend_scan job", () => {
       expect(prompt).toContain(part);
   });
 
+  test("V15-02: only the channel's best, whatever the order of the answer", async () => {
+    const { scan } = await scanWith(
+      { picks: [pick(0, 50), pick(1, 85), pick(2, 60)] },
+      { resultLimit: 2 },
+    );
+    expect(scan.topics.map((t) => t.score)).toEqual([85, 60]);
+  });
+
   test("two answers about one text: neither counts", async () => {
     const { scan } = await scanWith(
       {

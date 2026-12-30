@@ -123,34 +123,36 @@ export function trendScanHandler(runners: Runners, deps: TrendDeps) {
         b.criteria.shortVideo.score - a.criteria.shortVideo.score ||
         a.candidate - b.candidate,
     );
-    const topics = ranked.map((pick): TrendTopic => {
-      const c = candidates[pick.candidate]!;
-      return {
-        source: c.source,
-        title: c.title,
-        summary: c.summary,
-        url: c.url,
-        signal: c.signal,
-        publishedAt: c.publishedAt,
-        score: weightedScore(pick.criteria),
-        scoring: {
-          version: TOPIC_SCORE_VERSION,
-          criteria: pick.criteria,
-          agent,
-        },
-        why: pick.why,
-        angle: pick.angle,
-        keys: keysOf(c),
-        // A Studio that did not ask would refuse the answer.
-        ...(input.check && {
-          mark: markOf(
-            pick.mark,
-            [c.title, c.summary, pick.why, pick.angle].join("\n"),
-            never,
-          ),
-        }),
-      };
-    });
+    const topics = ranked
+      .slice(0, input.resultLimit)
+      .map((pick): TrendTopic => {
+        const c = candidates[pick.candidate]!;
+        return {
+          source: c.source,
+          title: c.title,
+          summary: c.summary,
+          url: c.url,
+          signal: c.signal,
+          publishedAt: c.publishedAt,
+          score: weightedScore(pick.criteria),
+          scoring: {
+            version: TOPIC_SCORE_VERSION,
+            criteria: pick.criteria,
+            agent,
+          },
+          why: pick.why,
+          angle: pick.angle,
+          keys: keysOf(c),
+          // A Studio that did not ask would refuse the answer.
+          ...(input.check && {
+            mark: markOf(
+              pick.mark,
+              [c.title, c.summary, pick.why, pick.angle].join("\n"),
+              never,
+            ),
+          }),
+        };
+      });
     // Two answers about one text: neither is to be trusted.
     const marks = texts.flatMap((text, index): MarkedText[] => {
       const [its, again] = output.texts.filter((t) => t.text === index);

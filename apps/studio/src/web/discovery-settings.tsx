@@ -3,20 +3,58 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
+import { duration } from "./live.js";
 import { useUi } from "./ui.js";
 
 const NUMBERS = [
-  ["resultLimit", "Topics per search", 10],
   ["eligibleDays", "Days a topic can be chosen", 365],
   ["retentionDays", "Days unused and dismissed topics are kept", 365],
 ] as const;
 
 const CHOICES = [
-  ["dailyScan", "Search every day"],
   ["waitForSearch", "Wait for the day’s search before choosing a topic"],
   ["olderFallback", "Without a fresh topic, take an older eligible one"],
   ["lockConfirmed", "Keep a confirmed topic as it is"],
 ] as const;
+
+/** On the clock of the posting zone, which the search follows, not of this device. */
+const there = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+
+function nextText({ nextScan, timeZone, legacyCron }: ChannelDiscovery) {
+  const { state, at } = nextScan;
+  if (state === "off") return "off";
+  if (state === "no_sources") return "none, the channel has no topic sources";
+  if (state === "stopped") return "none while the Stop holds";
+  if (state === "custom")
+    return `on the Studio’s schedule (${legacyCron}, UTC)`;
+  if (state === "due")
+    return "due now; it starts within a minute, or after the one that runs";
+  return `${there(at!, timeZone)} (${timeZone})`;
+}
+
+function lastText({ lastScan: scan, timeZone }: ChannelDiscovery) {
+  if (!scan) return "none yet";
+  const began = there(scan.createdAt, timeZone);
+  if (!scan.endedAt)
+    return scan.status === "paused_usage_limit"
+      ? `began ${began}, waits for the AI limit`
+      : `began ${began}, not finished yet`;
+  const took = `took ${duration(Date.parse(scan.endedAt) - Date.parse(scan.createdAt))} with its waiting`;
+  if (scan.status === "failed")
+    return `${began}, failed (${scan.failure?.detail ?? "no detail"}), ${took}`;
+  const sources = scan.sources ?? [];
+  const ok = sources.filter((s) => s.status === "ok").length;
+  return `${began}, ${took}; kept ${scan.topics} of ${scan.candidates ?? 0} new items; ${ok} of ${sources.length} sources answered`;
+}
 
 function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
   const api = useApi();
@@ -32,6 +70,25 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
       toast({ text: "Discovery settings saved" });
     },
   });
+  const studio = draft.studioSchedule === true;
+  const number = (
+    key: "resultLimit" | (typeof NUMBERS)[number][0],
+    label: string,
+    max: number,
+  ) => (
+    <label key={key} className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        name={key}
+        required
+        min={1}
+        max={max}
+        value={Number.isNaN(draft[key]) ? "" : draft[key]}
+        onChange={(e) => set({ [key]: e.target.valueAsNumber })}
+      />
+    </label>
+  );
   return (
     <form
       onSubmit={(e) => {
@@ -40,13 +97,51 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
       }}
     >
       <p className="card-note">
-        {saved.configured
-          ? "Saved for this channel."
-          : saved.legacyCron === null
-            ? "Not set yet: the Studio’s daily search is off."
-            : `Not set yet: the channel follows the Studio’s schedule (${saved.legacyCron}, UTC).`}{" "}
-        These are stored for a coming update; searches do not follow them yet.
+        {saved.configured ? "Saved for this channel." : "Not set yet."}
       </p>
+      <h3>Used now</h3>
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            name="studioSchedule"
+            checked={studio}
+            onChange={(e) => set({ studioSchedule: e.target.checked })}
+          />{" "}
+          Follow the Studio’s schedule (
+          {saved.legacyCron === null ? "off" : `${saved.legacyCron}, UTC`})
+        </label>
+      </p>
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            name="dailyScan"
+            disabled={studio}
+            checked={draft.dailyScan}
+            onChange={(e) => set({ dailyScan: e.target.checked })}
+          />{" "}
+          Search every day
+        </label>
+      </p>
+      <label className="field">
+        <span>Search time ({saved.timeZone}, the posting zone)</span>
+        <input
+          type="time"
+          name="scanTime"
+          required
+          disabled={studio}
+          value={draft.scanTime}
+          onChange={(e) => set({ scanTime: e.target.value })}
+        />
+      </label>
+      <p className="muted">
+        If this time has passed today and there was no search yet, today’s
+        starts within a minute. A search you start yourself counts as the day’s.
+      </p>
+      {number("resultLimit", "Topics per search", 10)}
+      <h3>Stored for a coming update</h3>
+      <p className="card-note">Nothing follows these yet.</p>
       {CHOICES.map(([key, label]) => (
         <p key={key}>
           <label>
@@ -60,31 +155,7 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
           </label>
         </p>
       ))}
-      <label className="field">
-        <span>Search time ({saved.timeZone}, the posting zone)</span>
-        <input
-          type="time"
-          name="scanTime"
-          required
-          value={draft.scanTime}
-          onChange={(e) => set({ scanTime: e.target.value })}
-        />
-      </label>
-      {NUMBERS.map(([key, label, max]) => (
-        <label key={key} className="field">
-          <span>{label}</span>
-          <input
-            type="number"
-            name={key}
-            required
-            min={1}
-            max={max}
-            value={Number.isNaN(draft[key]) ? "" : draft[key]}
-            onChange={(e) => set({ [key]: e.target.valueAsNumber })}
-          />
-        </label>
-      ))}
-      <p className="muted">Topics you made a video from are kept forever.</p>
+      {NUMBERS.map(([key, label, max]) => number(key, label, max))}
       <Problems error={save.error} />
       <button type="submit" className="btn primary" disabled={save.isPending}>
         Save discovery settings
@@ -93,14 +164,18 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
   );
 }
 
-/** A channel's discovery and retention preferences (V15-01), closed until asked for. */
+/** A channel's next and last search (V15-02), and its preferences (V15-01), closed until asked for. */
 export function DiscoverySettings({ channelId }: { channelId: string }) {
   const api = useApi();
   const [open, setOpen] = useState(false);
   const saved = useQuery({
     queryKey: ["discovery", channelId],
     queryFn: () => api.discovery(channelId),
-    enabled: open,
+    // The Studio may begin a search at any minute; one that runs is soon over.
+    refetchInterval: (query) => {
+      const last = query.state.data?.lastScan;
+      return last && !last.endedAt ? 5_000 : 60_000;
+    },
   });
   return (
     <section className="card" aria-label="Discovery settings">
@@ -115,6 +190,12 @@ export function DiscoverySettings({ channelId }: { channelId: string }) {
           {open ? "Close" : "Change"}
         </button>
       </div>
+      {saved.data && (
+        <>
+          <p>Next search: {nextText(saved.data)}</p>
+          <p>Last search: {lastText(saved.data)}</p>
+        </>
+      )}
       {open && <Problems error={saved.error} />}
       {open && saved.data && (
         <DiscoveryForm key={channelId} saved={saved.data} />

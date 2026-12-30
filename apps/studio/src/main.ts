@@ -29,7 +29,7 @@ import { connect } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { JobQueue } from "./jobs/queue.js";
 import { JobService } from "./jobs/service.js";
-import { TrendService } from "./trends/service.js";
+import { TrendService, type ScanRun } from "./trends/service.js";
 import {
   Notifications,
   telegramSender,
@@ -328,6 +328,30 @@ if (process.argv[2] === "storage-setup") {
     await queue.schedule("post-reminders", REMINDER_CRON, async () => {
       await reminders.run();
     });
+  }
+  if (queue && trends) {
+    const say = (msg: string, { started, skipped, faults }: ScanRun) => {
+      // Every minute: a Stop or a search that still runs is no news.
+      if (started === 0 && faults.length === 0) return;
+      console.log(
+        JSON.stringify({
+          level: faults.length > 0 ? 40 : 30,
+          msg,
+          started,
+          skipped,
+          errors: faults.map(faultName),
+        }),
+      );
+    };
+    // What the Studio slept through; a fault here must not keep it from starting.
+    await trends.catchUp(config.trendScanCron ?? null).then(
+      (run) => say("daily trend scans, caught up", run),
+      (error: unknown) =>
+        log.warn({ error: faultName(error) }, "no trend scan was caught up"),
+    );
+    await queue.schedule("trend-channels", START_CRON, async () =>
+      say("trend scans at the channels' hours", await trends.scheduled()),
+    );
   }
   if (queue && trends && config.trendScanCron) {
     await queue.schedule("trend-daily", config.trendScanCron, async () => {

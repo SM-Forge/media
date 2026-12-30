@@ -50,3 +50,10 @@ export {
   videoKeys,
   videoTitle,
 } from "./trends.js";
+export {
+  dailyCronTime,
+  dueSlot,
+  nextSlot,
+  type ScanClock,
+  type ScanSlot,
+} from "./discovery.js";

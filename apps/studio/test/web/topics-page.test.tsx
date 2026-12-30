@@ -356,10 +356,63 @@ describe("discovery settings", () => {
     await click(button("Change"));
     const limit = () => field("resultLimit");
     await until(() => expect(limit().value).toBe("10"));
-    expect(text()).toContain("searches do not follow them yet");
+    expect(text()).toContain("Nothing follows these yet");
+    expect(text()).toContain("Next search: off");
+    expect(text()).toContain("Last search: none yet");
+    expect(field("scanTime").disabled).toBe(true);
     await type(limit(), "4");
     await click(button("Save discovery settings")!);
     await until(() => expect(text()).toContain("Saved for this channel."));
+    expect((await api.discovery(id)).preferences).toMatchObject({
+      resultLimit: 4,
+      studioSchedule: true,
+    });
+  });
+
+  test("V15-02: takes its own schedule, says the next and last search, and goes back to the Studio's", async () => {
+    const id = await newChannel("own-schedule");
+    await db()
+      .insert(trendScan)
+      .values({
+        channelId: id,
+        date: "2026-01-05",
+        status: "done",
+        input: {} as TrendScanInput,
+        candidates: 12,
+        sources: [
+          {
+            source: { type: "hacker_news" },
+            status: "ok",
+            items: 12,
+            detail: "",
+          },
+          {
+            source: { type: "youtube_search", query: "x" },
+            status: "failed",
+            items: 0,
+            detail: "no answer",
+          },
+        ],
+        createdAt: new Date("2026-01-05T05:30:00Z"),
+        completedAt: new Date("2026-01-05T05:34:05Z"),
+      });
+    await render(api, `/topics?channel=${id}`);
+    await until(() =>
+      expect(text()).toContain(
+        "took 4 min 05 s with its waiting; kept 0 of 12 new items; 1 of 2 sources answered",
+      ),
+    );
+    await click(button("Change"));
+    await until(() => expect(field("studioSchedule")).toBeTruthy());
+    await click(field("studioSchedule"));
+    await click(field("dailyScan"));
+    await type(field("resultLimit"), "4");
+    await click(button("Save discovery settings")!);
+    await until(() => expect(text()).toContain("Saved for this channel."));
+    expect(text()).not.toContain("Next search: off");
+    await click(field("studioSchedule"));
+    await click(button("Save discovery settings")!);
+    await until(() => expect(text()).toContain("Next search: off"));
     expect((await api.discovery(id)).preferences.resultLimit).toBe(4);
   });
 });
