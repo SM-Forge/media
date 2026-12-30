@@ -9,6 +9,7 @@ import {
 } from "@media/schema";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
+import { recordVideoHistory } from "../trends/history.js";
 import { need } from "../api/errors.js";
 import type { Db } from "../db/client.js";
 import {
@@ -522,6 +523,13 @@ export class Connections {
                 ],
               })
               .where(and(eq(post.videoId, r.videoId), eq(post.platform, p)));
+        if (!input.keep)
+          for (const r of back)
+            await recordVideoHistory(tx, r.videoId, {
+              kind: "post_removed",
+              actor: "owner",
+              data: { platforms: [p] },
+            });
         if (!input.keep && back.length)
           await tx.delete(post).where(
             and(

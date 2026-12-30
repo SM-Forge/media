@@ -18,6 +18,7 @@ import { readStops } from "../autopilot/stop.js";
 import { recordEvent } from "../activity/events.js";
 import { ACTIVE_SCAN, endRun, startRun } from "../activity/runs.js";
 import { storeMarks, toMark } from "../autopilot/topics.js";
+import { recordTopicHistory } from "./history.js";
 import type { Db } from "../db/client.js";
 import { channel, trendScan, trendTopic, video } from "../db/schema.js";
 import {
@@ -77,6 +78,8 @@ const toTopic = (row: TopicRow): ChannelTopic => ({
   angle: row.angle,
   status: row.status,
   videoId: row.videoId,
+  ...(row.summary !== null && { summary: row.summary }),
+  ...(row.scoring && { scoring: row.scoring }),
 });
 
 /**
@@ -259,24 +262,47 @@ export class TrendService {
           await storeMarks(tx, row.channelId, check, output.data.marks ?? []);
         const seen = new Set(await this.seenKeys(tx, row.channelId));
         const topics = freshTopics(output.data.topics, seen);
-        if (topics.length > 0)
-          await tx.insert(trendTopic).values(
-            topics.map((t) => ({
-              scanId,
-              channelId: row.channelId,
-              rank: t.rank,
-              title: t.title,
-              url: t.url,
-              source: t.source,
-              signal: t.signal,
-              publishedAt: t.publishedAt ? new Date(t.publishedAt) : null,
-              score: t.score,
-              why: t.why,
-              angle: t.angle,
-              keys: t.keys,
-              mark: t.mark && check ? { ...t.mark, asked: check.never } : null,
-            })),
-          );
+        if (topics.length > 0) {
+          const found = await tx
+            .insert(trendTopic)
+            .values(
+              topics.map((t) => ({
+                scanId,
+                channelId: row.channelId,
+                rank: t.rank,
+                title: t.title,
+                url: t.url,
+                source: t.source,
+                signal: t.signal,
+                publishedAt: t.publishedAt ? new Date(t.publishedAt) : null,
+                score: t.score,
+                why: t.why,
+                angle: t.angle,
+                keys: t.keys,
+                summary: t.summary ?? null,
+                scoring: t.scoring ?? null,
+                mark:
+                  t.mark && check ? { ...t.mark, asked: check.never } : null,
+              })),
+            )
+            .returning();
+          for (const t of found) {
+            await recordTopicHistory(tx, t.id, {
+              kind: "discovered",
+              actor: "worker",
+              data: { rank: t.rank },
+            });
+            await recordTopicHistory(tx, t.id, {
+              kind: "scored",
+              actor: "agent",
+              agent: t.scoring?.agent ?? run?.agent,
+              data: {
+                score: t.score,
+                ...(t.scoring && { scoringVersion: t.scoring.version }),
+              },
+            });
+          }
+        }
         await tx
           .update(trendScan)
           .set({
@@ -378,26 +404,30 @@ export class TrendService {
     };
   }
 
+  /** "Not this one": the topic is kept, with all its evidence, and not offered. */
   async dismiss(topicId: string): Promise<ChannelTopic> {
-    const [row] = await this.db
-      .select()
-      .from(trendTopic)
-      .where(eq(trendTopic.id, topicId));
-    if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
-    if (row.status === "used")
-      throw new ConflictError("a video was already made from this topic");
     return this.db.transaction(async (tx) => {
+      // Held, so a video that takes the topic now is not overwritten.
+      const [row] = await tx
+        .select()
+        .from(trendTopic)
+        .where(eq(trendTopic.id, topicId))
+        .for("update");
+      if (!row) throw new NotFoundError(`unknown topic ${topicId}`);
+      if (row.status === "used")
+        throw new ConflictError("a video was already made from this topic");
+      if (row.status === "dismissed") return toTopic(row);
       const [updated] = await tx
         .update(trendTopic)
         .set({ status: "dismissed" })
         .where(eq(trendTopic.id, topicId))
         .returning();
-      if (row.status !== "dismissed")
-        await recordEvent(tx, {
-          type: "topic_dismissed",
-          actor: "owner",
-          channelId: row.channelId,
-        });
+      await recordEvent(tx, {
+        type: "topic_dismissed",
+        actor: "owner",
+        channelId: row.channelId,
+        topicId,
+      });
       return toTopic(updated!);
     });
   }
@@ -417,6 +447,7 @@ export class TrendService {
           type: "topic_restored",
           actor: "owner",
           channelId: updated.channelId,
+          topicId,
         });
         return toTopic(updated);
       }

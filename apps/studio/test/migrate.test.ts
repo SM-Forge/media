@@ -55,6 +55,7 @@ const TABLES = [
   "settings",
   "step",
   "style_run",
+  "topic_history",
   "trend_scan",
   "trend_topic",
   "video",

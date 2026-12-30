@@ -27,6 +27,7 @@ import {
   exists,
 } from "drizzle-orm";
 import { recordEvent, settlePostNews } from "../activity/events.js";
+import { recordVideoHistory } from "../trends/history.js";
 import type { Db } from "../db/client.js";
 import {
   autopilotStart,
@@ -478,6 +479,13 @@ export class OneYes {
         videoId,
         hour,
         details: { title: v.title },
+      });
+      await recordVideoHistory(tx, videoId, {
+        kind: "declined",
+        actor: "owner",
+        ...(offer.hour && {
+          data: { hour: new Date(offer.hour).toISOString() },
+        }),
       });
       await settlePostNews(tx, videoId);
     });

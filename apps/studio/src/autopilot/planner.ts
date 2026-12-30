@@ -11,6 +11,7 @@ import {
   type TopicRefused,
 } from "@media/schema";
 import { recordEvent } from "../activity/events.js";
+import { recordTopicHistory } from "../trends/history.js";
 import { and, eq } from "drizzle-orm";
 import { INITIAL_COSTS, type Budget } from "../ai-limits/decision.js";
 import type { Db } from "../db/client.js";
@@ -192,6 +193,12 @@ export class Planner {
         kind: "topic_chosen",
         details: { title: pick.title, ...(seeFirst && { seeFirst: true }) },
       });
+      if (pick.topicId)
+        await recordTopicHistory(tx, pick.topicId, {
+          kind: "chosen",
+          actor: "owner",
+          data: { hour: new Date(hour).toISOString() },
+        });
       await this.madeThere(tx, { id, now, budget }, pick);
       return chosen;
     });
@@ -311,6 +318,7 @@ export class Planner {
           type: "topic_dismissed",
           actor: "owner",
           channelId: id,
+          topicId,
         });
       } else {
         const before = await lockAutopilot(tx, id);

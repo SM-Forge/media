@@ -13,6 +13,7 @@ import {
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { MayStart } from "../autopilot/start.js";
 import { recordEvent } from "../activity/events.js";
+import { recordVideoHistory } from "../trends/history.js";
 import type { Db } from "../db/client.js";
 import { stepsOf } from "../domain/index.js";
 import { exclusiveFiles } from "./delete.js";
@@ -112,6 +113,12 @@ export class VideoService {
     const locked = rows.map((r) => r.id);
     await this.pipeline.stopVideos(tx, locked);
     const files = await exclusiveFiles(tx, locked);
+    // While the topics still point at their videos.
+    for (const videoId of locked)
+      await recordVideoHistory(tx, videoId, {
+        kind: "video_deleted",
+        actor: "owner",
+      });
     await tx.delete(video).where(inArray(video.id, locked));
     for (const row of rows)
       await recordEvent(tx, {
