@@ -35,6 +35,7 @@ import { registerStepRoutes } from "./steps.js";
 import { registerStyleRoutes } from "./styles.js";
 import { registerTrendRoutes } from "./trends.js";
 import type { StyleService } from "../styles/service.js";
+import { DiscoveryService } from "../trends/preferences.js";
 import type { TrendService } from "../trends/service.js";
 import { AvatarService } from "../channels/avatars.js";
 import { BlindTestService } from "../voices/blind-tests.js";
@@ -63,6 +64,8 @@ export interface ServerDeps {
   jobs?: JobService | undefined;
   /** Trend scans (FR-TP-2); unset answers 503 on the topic routes. */
   trends?: TrendService | undefined;
+  /** `TREND_SCAN_CRON`, what a channel without discovery preferences follows; null when off. */
+  trendScanCron?: string | null;
   /** The Voice Lab (FR-VO-7); unset answers 503 on its routes. */
   voices?: VoiceService | undefined;
   /** STYLE.md from reference videos (FR-CH-5); unset answers 503 on its routes. */
@@ -275,7 +278,12 @@ export function buildServer(deps: ServerDeps = {}): FastifyInstance {
     videos,
     sending: deps.sending,
   });
-  registerTrendRoutes(app, { trends: deps.trends, videos });
+  registerTrendRoutes(app, {
+    trends: deps.trends,
+    discovery:
+      deps.db && new DiscoveryService(deps.db, deps.trendScanCron ?? null),
+    videos,
+  });
   registerStyleRoutes(app, { styles: deps.styles });
   registerVoiceRoutes(app, {
     voices: deps.voices,

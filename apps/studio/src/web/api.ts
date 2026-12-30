@@ -47,6 +47,8 @@ import {
   SearchResults,
   SystemInfo,
   TrendScanSummary,
+  ChannelDiscovery,
+  type DiscoveryPreferences,
   LastNight,
   LibraryItem,
   LibraryList,
@@ -346,6 +348,12 @@ export interface StudioApi {
   banSound(ban: SoundBan): Promise<void>;
   /** The channel's latest scan and the topics of its newest finished one (FR-TP-2). */
   topics(channelId: string): Promise<ChannelTopics>;
+  /** How a channel searches for topics and keeps them. */
+  discovery(channelId: string): Promise<ChannelDiscovery>;
+  saveDiscovery(
+    channelId: string,
+    preferences: DiscoveryPreferences,
+  ): Promise<ChannelDiscovery>;
   /** Starts a trend scan now. */
   scanTopics(channelId: string): Promise<TrendScanSummary>;
   dismissTopic(topicId: string): Promise<ChannelTopic>;
@@ -731,6 +739,14 @@ export function createApi(
       json(
         `/api/channels/${encodeURIComponent(channelId)}/topics`,
         ChannelTopics,
+      ),
+    discovery: (channelId) =>
+      json(`${channelPath(channelId)}/discovery`, ChannelDiscovery),
+    saveDiscovery: (channelId, preferences) =>
+      json(
+        `${channelPath(channelId)}/discovery`,
+        ChannelDiscovery,
+        send("PUT", preferences),
       ),
     scanTopics: (channelId) =>
       json(

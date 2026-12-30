@@ -472,6 +472,35 @@ export const trendTopic = pgTable(
   ],
 );
 
+/** How a channel searches for topics (V15-01); no row: the Studio's daily schedule and `DEFAULT_DISCOVERY`. */
+export const channelDiscovery = pgTable(
+  "channel_discovery",
+  {
+    channelId: uuid("channel_id")
+      .primaryKey()
+      .references(() => channel.id, { onDelete: "cascade" }),
+    dailyScan: boolean("daily_scan").notNull(),
+    /** HH:MM in the channel's posting zone, which `channel_posting` holds. */
+    scanTime: text("scan_time").notNull(),
+    resultLimit: smallint("result_limit").notNull(),
+    eligibleDays: smallint("eligible_days").notNull(),
+    retentionDays: smallint("retention_days").notNull(),
+    waitForSearch: boolean("wait_for_search").notNull(),
+    olderFallback: boolean("older_fallback").notNull(),
+    lockConfirmed: boolean("lock_confirmed").notNull(),
+  },
+  (t) => [
+    check(
+      "channel_discovery_result_limit",
+      sql`${t.resultLimit} between 1 and 10`,
+    ),
+    check(
+      "channel_discovery_days",
+      sql`${t.eligibleDays} between 1 and ${t.retentionDays} and ${t.retentionDays} <= 365`,
+    ),
+  ],
+);
+
 /** What the Voice Lab knows of a recording of the owner's voice (PRD FR-VO-6). */
 export const voiceSample = pgTable("voice_sample", {
   assetId: uuid("asset_id")

@@ -464,6 +464,7 @@ if (process.argv[2] === "storage-setup") {
     ping: database?.ping,
     jobs,
     trends,
+    trendScanCron: config.trendScanCron ?? null,
     voices,
     styles,
     assets,

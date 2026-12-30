@@ -346,3 +346,20 @@ describe("channel form", () => {
     );
   });
 });
+
+// V15-01: the discovery settings are changed on the Topics page.
+describe("discovery settings", () => {
+  test("shows the defaults, saves a change and keeps it", async () => {
+    const id = await newChannel("discovery");
+    await render(api, `/topics?channel=${id}`);
+    await until(() => expect(button("Change")).toBeTruthy());
+    await click(button("Change"));
+    const limit = () => field("resultLimit");
+    await until(() => expect(limit().value).toBe("10"));
+    expect(text()).toContain("searches do not follow them yet");
+    await type(limit(), "4");
+    await click(button("Save discovery settings")!);
+    await until(() => expect(text()).toContain("Saved for this channel."));
+    expect((await api.discovery(id)).preferences.resultLimit).toBe(4);
+  });
+});

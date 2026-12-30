@@ -117,7 +117,13 @@ test("on: each video in work runs every later step as it did, and the owner is t
 test("off: nothing changes for anybody, and nothing is told", async () => {
   await seed(false);
   const was = await everything();
-  await runMigrations(fresh.database);
+  // Compare exactly 0043 to 0044. Later migrations add unrelated tables.
+  const target = migrationsUpTo(44);
+  try {
+    await runMigrations(fresh.database, target);
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
   expect(await everything()).toEqual(was);
 });
 
