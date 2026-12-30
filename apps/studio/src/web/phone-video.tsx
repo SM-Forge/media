@@ -2,6 +2,7 @@ import {
   hasAgent,
   hasJob,
   latestSteps,
+  PublishPackOutput,
   readsComments,
   STEP_LABELS,
   stepsBefore,
@@ -20,6 +21,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useApi } from "./api.js";
+import { useWhoPosts, whoPosts } from "./channel-accounts.js";
 import { Problems } from "./channel-form.js";
 import { openComments, openCount } from "./comments.js";
 import { rejectedAt } from "./details.js";
@@ -231,6 +233,30 @@ function Elsewhere({ video, kind }: { video: VideoDetail; kind: StepKind }) {
   );
 }
 
+/** The pack of a video that is done: who posts it, and the way to its hour. */
+function PhoneDone({
+  video,
+  step,
+}: {
+  video: VideoDetail;
+  step: Step | undefined;
+}) {
+  const who = useWhoPosts(
+    video,
+    PublishPackOutput.safeParse(step?.output).data,
+  );
+  return (
+    <PhoneGate
+      icon="check"
+      note={`This video is done.${who ? ` ${whoPosts(who)}.` : ""}`}
+    >
+      <Link className="btn primary" to="/calendar" search={{ video: video.id }}>
+        Plan it in the calendar
+      </Link>
+    </PhoneGate>
+  );
+}
+
 /** A step that is not there yet, or that runs: what happens, and where to go meanwhile. */
 export function PhoneIdle({
   video,
@@ -267,15 +293,7 @@ export function PhoneIdle({
     );
   if (video.status === "done")
     return kind === "publish_pack" ? (
-      <PhoneGate icon="check" note="This video is done. You post it yourself.">
-        <Link
-          className="btn primary"
-          to="/calendar"
-          search={{ video: video.id }}
-        >
-          Plan it in the calendar
-        </Link>
-      </PhoneGate>
+      <PhoneDone video={video} step={step} />
     ) : (
       <PhoneGate icon="check" note="This video is done.">
         <Link

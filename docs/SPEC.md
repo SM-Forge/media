@@ -107,15 +107,15 @@ come later, at the moments listed in "When I need you".
 
 ## Then the releases
 
-| Release  | You get                                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------- |
-| **v1**   | One channel, motion graphics, the full pipeline with approvals and auto modes, EN and FR voices, Telegram |
-| **v1.1** | The avatar style, several channels, trend discovery                                                       |
-| **v1.2** | The new Studio UI, Voice Lab, avatar designer, posting calendar, onboarding                               |
-| **v1.3** | Finished videos go out by themselves on Instagram, Facebook and YouTube, and their numbers come back      |
-| **v2**   | Login, a path to selling it                                                                               |
+| Release  | You get                                                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **v1**   | One channel, motion graphics, the full pipeline with approvals and auto modes, EN and FR voices, Telegram                     |
+| **v1.1** | The avatar style, several channels, trend discovery                                                                           |
+| **v1.2** | The new Studio UI, Voice Lab, avatar designer, posting calendar, onboarding                                                   |
+| **v1.3** | Finished videos go out by themselves on Instagram, Facebook, YouTube and TikTok (through Buffer), and their numbers come back |
+| **v2**   | Login, a path to selling it                                                                                                   |
 
-**Not planned yet:** posting to TikTok by itself, comment-to-DM (ManyChat can do it),
+**Not planned yet:** comment-to-DM (ManyChat can do it),
 carousels or long videos, other users.
 
 ## The limits we work within

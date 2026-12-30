@@ -58,6 +58,8 @@ function told(
 ): string {
   const at = hour ? new Date(hour) : undefined;
   const then = at ? `${shortDay(at)}, ${timeOf(at)}` : "its hour";
+  // TikTok gets its films from Buffer, which is the one that answers (ADR-M33).
+  const taker = name === PLATFORM_LABELS.tiktok ? "Buffer" : name;
   return {
     planned: "Planned",
     moved: "Moved to another hour",
@@ -66,8 +68,8 @@ function told(
     off_list: `Stopped: the channel does not post on ${name} any more`,
     resumed: "You let it go out after all",
     not_online: `Looked on ${name}: it is not online`,
-    sent: `Sent to ${name}. Nobody can see it yet`,
-    not_arrived: `The film does not get to ${name}. The Studio goes on trying`,
+    sent: `Sent to ${taker}. Nobody can see it yet`,
+    not_arrived: `The film does not get to ${taker}. The Studio goes on trying`,
     handed: `${name} has it and publishes it ${then}`,
     changed: `${name} has the change: ${then}`,
     taken_back: `${name} gave it back`,
@@ -78,7 +80,7 @@ function told(
     gave_up: "The Studio stopped trying",
     posted_by_hand: "You said that it is online",
     left_to_owner: "Its account was disconnected: it is yours to post",
-    no_answer: `No answer from ${name}. The Studio looks first, before it sends anything`,
+    no_answer: `No answer from ${taker}. The Studio looks first, before it sends anything`,
     stuck: `${name} did not take the change. You were told`,
     not_there: "You said that it is not there: post it",
     cover_sent: "The cover is there too",

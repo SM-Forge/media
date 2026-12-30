@@ -486,9 +486,15 @@ export function accountCard(
   studioUrl: string,
 ): Card {
   const name = PLATFORM_LABELS[a.platform];
+  // TikTok is lost at Buffer, not at TikTok (ADR-M33).
+  const tiktok = a.platform === "tiktok";
   const head = {
-    sign_in: `${name} wants a new sign-in`,
-    refused: `${name} does not let the Studio post`,
+    sign_in: tiktok
+      ? "Buffer refused the key for TikTok: it needs a new one"
+      : `${name} wants a new sign-in`,
+    refused: tiktok
+      ? "Buffer cannot reach the TikTok account"
+      : `${name} does not let the Studio post`,
     well: `${name} works again`,
     gone: `${name} is not connected any more`,
   }[a.state];

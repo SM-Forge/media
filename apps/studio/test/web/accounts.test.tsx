@@ -651,3 +651,68 @@ test("FR-PO-1: reconnect a lost TikTok account in Buffer, replace a revoked key 
   await hit("Disconnect TikTok");
   expect(dialog()?.textContent).toContain("revoke the key");
 });
+
+test("the TikTok card and the AI label in each state: off, no account, connected, lost (FR-PO-1, FR-PO-9)", async () => {
+  const { id } = await api.createChannel({
+    ...NEW_CHANNEL,
+    name: "Moss",
+    slug: "moss-tiktok",
+    ctaKeyword: "MOSS",
+  });
+  const show = async (more: Partial<ChannelAccounts>) => {
+    await cleanup();
+    await render(
+      {
+        ...api,
+        accounts: async () => real({ platforms: ["tiktok"], ...more }),
+      },
+      `/channels/${id}?tab=accounts`,
+    );
+    await until(() => expect(text()).toContain("Say that it is made with AI"));
+  };
+  const card = () => document.querySelector('.card[aria-label="TikTok"]');
+  const on: ChannelAccounts["on"] = ["instagram", "facebook", "tiktok"];
+  const its = (state: "connected" | "sign_in" | "refused") => ({
+    on,
+    accounts: [
+      {
+        name: "Moss",
+        platform: "tiktok" as const,
+        state,
+        endsAt: null,
+        checkedAt: new Date().toISOString(),
+        connectedAt: new Date().toISOString(),
+        pictureAssetId: null,
+        planned: 2,
+        left: [],
+      },
+    ],
+  });
+
+  // Switched off: by hand, and nothing is promised.
+  await show({});
+  expect(card()).toBeNull();
+  expect(text()).toContain("Post by hand");
+  expect(text()).toContain("On TikTok you say it yourself.");
+
+  await show({ on });
+  expect(card()!.textContent).toContain("Not connected");
+  expect(card()!.textContent).toContain(
+    "Until it is connected you post there yourself.",
+  );
+  expect(text()).toContain(
+    "you say it yourself until an account is connected.",
+  );
+
+  await show(its("connected"));
+  expect(card()!.querySelector(".status")!.textContent).toBe("Connected");
+  expect(card()!.textContent).toContain("2 planned here.");
+  expect(text()).toContain("On Instagram, Facebook, YouTube and TikTok, with");
+  expect(text()).not.toContain("yourself");
+
+  await show(its("sign_in"));
+  expect(card()!.querySelector(".status")!.textContent).toBe("New key needed");
+  expect(card()!.textContent).toContain("so posts wait. Paste a new key.");
+  await show(its("refused"));
+  expect(card()!.textContent).toContain("Buffer cannot reach this account");
+});

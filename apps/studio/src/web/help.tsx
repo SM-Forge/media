@@ -65,7 +65,7 @@ const STEPS: Record<StepKind, { makes: string; you: string }> = {
   },
   publish_pack: {
     makes: "The cover, and a text to paste for each platform, with hashtags.",
-    you: "Approve it, then plan the post in the calendar. You post it yourself.",
+    you: "Approve it, then plan the post in the calendar. The Studio posts it where an account is connected; else you do.",
   },
 };
 

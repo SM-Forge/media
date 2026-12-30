@@ -35,6 +35,9 @@ export function asked(posts: readonly CalendarPost[], phase: PostPhase) {
 }
 /** Nothing goes, or goes again, where the channel does not post (FR-PO-12). */
 export const isListed = (p: CalendarPost) => p.obstacle?.type !== "off_list";
+/** Posted through Buffer: the owner can look there too (ADR-M33). */
+const hasTikTok = (posts: readonly CalendarPost[]) =>
+  posts.some((p) => p.platform === "tiktok");
 const isUnsure = (posts: readonly CalendarPost[]) =>
   posts.some((p) => p.problem === "unsure");
 
@@ -86,16 +89,20 @@ export function says(
   const its = asked(posts, phase);
   const online = posts.filter(isOut);
   const also = online.length ? ` It is online on ${names(online)}.` : "";
+  // Buffer has nothing of it before its hour, so it cannot be changed there.
+  const here = hasTikTok(its)
+    ? " Change it for TikTok here in the Studio, not in Buffer."
+    : "";
   switch (phase) {
     case "yes":
       return [
         "Waits for your yes",
-        `Nothing goes out before you say so. Its hour is ${on(at)}.`,
+        `Nothing goes out before you say so. Its hour is ${on(at)}.${here}`,
       ];
     case "stop":
       return [
         `Goes out at ${timeOf(at)} unless you stop it`,
-        "If you do nothing, it goes out.",
+        `If you do nothing, it goes out.${here}`,
       ];
     case "planned":
     case "handed": {
@@ -104,7 +111,7 @@ export function says(
         `Goes out ${on(at)}`,
         there.length
           ? `${names(there)} has it already and publishes it by itself. You can still stop it.`
-          : "You can stop it any time before its hour.",
+          : `You can stop it any time before its hour.${here}`,
       ];
     }
     case "sending":
@@ -130,7 +137,7 @@ export function says(
       return isUnsure(its)
         ? [
             `Is it online on ${names(its)}?`,
-            `${wasLeft(its).length > 0 ? "Its account was disconnected with the video still there, so the Studio cannot see it." : "The Studio got no clear answer."} Look there: nothing is sent again before you say so.${also}`,
+            `${wasLeft(its).length > 0 ? "Its account was disconnected with the video still there, so the Studio cannot see it." : "The Studio got no clear answer."} Look there${hasTikTok(its) ? ". For TikTok, look in Buffer too: the post may still wait there. Nothing" : ": nothing"} is sent again before you say so.${also}`,
           ]
         : late(its, at, also);
     }
@@ -247,7 +254,7 @@ export function PostButtons({
     if (
       await confirm({
         title: `It is not on ${names(settled)}?`,
-        body: `Look at the account itself, not only at a link. If it is there after all, it would be there twice.`,
+        body: `Look at the account itself, not only at a link. If it is there after all, it would be there twice.${hasTikTok(settled) ? " Look in Buffer too: what has an hour there still goes out." : ""}`,
         confirm: "It is not there: post it",
         danger: true,
       })
@@ -539,8 +546,9 @@ export function StuckNote({
       <div>
         <b>{name} may still publish it</b>
         <span>
-          It has not given it back or taken the change yet. The Studio goes on
-          trying. To be sure, do it on {name}.
+          {post.platform === "tiktok"
+            ? "It was being sent, and Buffer gives no clear answer. The Studio goes on looking. To be sure, look at the account in the TikTok app, and delete it there if it is online."
+            : `It has not given it back or taken the change yet. The Studio goes on trying. To be sure, do it on ${name}.`}
         </span>
       </div>
       <div className="actions">

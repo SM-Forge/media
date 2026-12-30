@@ -4,6 +4,7 @@ import {
   type VideoDetail,
 } from "@media/schema";
 import type { MouseEvent, ReactNode } from "react";
+import { useWhoPosts, whoPosts } from "./channel-accounts.js";
 import { Problems } from "./channel-form.js";
 import { Icon, type IconName } from "./icons.js";
 import { PackThumbnail } from "./pack-thumbnail.js";
@@ -72,6 +73,7 @@ export function PhonePack({
   urls: Urls;
 }) {
   const chosen = chosenOf(video) !== undefined;
+  const who = useWhoPosts(video, pack);
   return (
     <div className="phone-pack">
       <Problems error={urls.error} />
@@ -100,10 +102,8 @@ export function PhonePack({
               </Download>
             )}
             <PackGone urls={urls.data} />
-            {urls.data?.mp4 !== null && (
-              <p className="muted">
-                You post it yourself, with the texts below.
-              </p>
+            {urls.data?.mp4 !== null && who && (
+              <p className="muted">{whoPosts(who)}, with the texts below.</p>
             )}
           </div>
         </section>

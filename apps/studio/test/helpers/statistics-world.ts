@@ -219,7 +219,8 @@ export async function addPosted(
         averageWatchMs: 21_000,
         after3s: null,
         watching: null,
-        final: age >= 2,
+        // TikTok is counted for 30 days (ADR-M33).
+        final: platform === "tiktok" ? o.age >= 30 : age >= 2,
       };
     };
     const last = ages.at(-1);

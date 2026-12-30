@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import type { ChannelNumbers, VideoNumbers } from "@media/schema";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  PostingPlatform,
+  type ChannelNumbers,
+  type VideoNumbers,
+} from "@media/schema";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { step, video } from "../../src/db/schema.js";
@@ -163,6 +169,120 @@ test.each([
   },
 );
 
+const TIKTOK_APP = "TikTok does not give this here. See it in the TikTok app.";
+const rowOf = (name: string) =>
+  all(".numbers-table tr").find((r) => r?.startsWith(name));
+
+test("TikTok's numbers: not there yet, then what it never gives (FR-ST-1)", async () => {
+  const id = await addChannel(lab.db, "Clips", { tiktok: "connected" });
+  const fresh = await addPosted(lab.db, id, {
+    title: "Fresh",
+    age: 0.4,
+    on: ["tiktok"],
+    numbers: { tiktok: { views: null } },
+  });
+  await open(fresh);
+  await until(() => expect(title()).toBe("Too early to say"));
+  expect(all(".tile small").at(-1)).toBe("no number yet; it can take a day");
+  // It never tells where they leave, so that is not promised.
+  expect(text()).toContain("How it compares with the other videos of Clips");
+  expect(text()).not.toContain("here viewers leave");
+  await cleanup();
+
+  const videoId = await addPosted(lab.db, id, {
+    title: "A week",
+    age: 7,
+    on: ["tiktok"],
+  });
+  await open(videoId);
+  await until(() => expect(text()).toContain(TIKTOK_APP));
+  expect(text()).not.toContain("No platform has told it yet");
+  expect(text()).not.toContain("Final count");
+  expect(rowOf("Saves")).toBe("Savesnot given");
+});
+
+test("TikTok's final count beside the others, and an account lost after it", async () => {
+  const id = await addChannel(lab.db, "Final", {
+    instagram: "connected",
+    youtube_shorts: "connected",
+    tiktok: "sign_in",
+  });
+  const videoId = await addPosted(lab.db, id, {
+    title: "Old",
+    age: 40,
+    on: ["instagram", "youtube_shorts", "tiktok"],
+  });
+  await open(videoId);
+  await until(() =>
+    expect(all(".tile small").at(-1)).toBe("views · Final count at 30 days"),
+  );
+  // Of the other platforms no count is the last one.
+  expect(text().match(/Final count/g)).toHaveLength(1);
+  expect(text()).not.toContain("Buffer refused");
+  expect($(".chart")).toBeTruthy();
+  expect(text()).toContain(TIKTOK_APP);
+  expect(rowOf("Saves")).toBe("Saves31not givennot given");
+  await cleanup();
+
+  // A younger one is still to be read, so the lost account matters.
+  const young = await addPosted(lab.db, id, {
+    title: "Young",
+    age: 9,
+    on: ["tiktok"],
+  });
+  await open(young);
+  await until(() =>
+    expect($(".post-note")?.textContent).toContain(
+      "Buffer refused the key for TikTok.",
+    ),
+  );
+  expect(link("See the accounts")).toBeTruthy();
+});
+
+test("every platform has its colour in both themes, and a line of its own", () => {
+  const css = readFileSync(
+    join(__dirname, "../../src/web/statistics.css"),
+    "utf8",
+  );
+  for (const p of PostingPlatform.options) {
+    const name = /\.on-(\w+) \{\s*--on: var\(--on-(\w+)\)/g;
+    const its = [...css.matchAll(name)].find((m) => m[1] === p);
+    expect(its, p).toBeTruthy();
+    expect(css.split(`--on-${its![2]}: #`), p).toHaveLength(3);
+    // The first one is the whole line.
+    if (p !== "instagram") expect(css).toContain(`.line.on-${p} {`);
+  }
+});
+
+test("a channel with TikTok: its own tile and line, no followers and no sum", async () => {
+  const id = await addChannel(lab.db, "Four", {
+    instagram: "connected",
+    tiktok: "refused",
+  });
+  await addMany(lab.db, id, 3, { on: ["instagram", "tiktok"] });
+  await addFollowers(lab.db, id, "instagram", [100, 100]);
+  await openChannel(id);
+  await until(() => expect(text()).toContain("Views per day, last 28 days"));
+  expect(all(".tile").at(-1)).toBe("TikTok–followers not given");
+  expect(all(".chart-plot, .as-table thead tr").at(-1)).toBe(
+    "DayInstagramTikTok",
+  );
+  expect(text()).toContain("On TikTok a video counts for 30 days");
+  expect($(".post-note").textContent).toContain(
+    "Buffer cannot reach the TikTok account",
+  );
+  await cleanup();
+
+  // Without its account there is nothing of TikTok.
+  const without = await addChannel(lab.db, "Three", {
+    instagram: "connected",
+  });
+  await addMany(lab.db, without, 3, { on: ["instagram"] });
+  await openChannel(without);
+  await until(() => expect(text()).toContain("Views per day, last 28 days"));
+  expect($(".statistics").textContent).not.toContain("TikTok");
+});
+
 test("by hand: without a link, with one but no account, and not out at all", async () => {
   const id = await addChannel(lab.db, "By hand", {});
   const noLink = await addPosted(lab.db, id, {
@@ -191,6 +311,9 @@ test("by hand: without a link, with one but no account, and not out at all", asy
   await lab.db.insert(step).values({ videoId: v!.id, ...finalStep() });
   await open(v!.id);
   await until(() => expect(text()).toContain("Nothing to measure yet"));
+  await until(() =>
+    expect(text()).toContain("There is no TikTok account, so there are none"),
+  );
   await cleanup();
 
   // The live Studio of today: posts by hand, and no account.

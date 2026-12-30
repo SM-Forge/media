@@ -53,8 +53,12 @@ in the git history; keep it out of here.
   the owner (#374, steps in [CONNECT-PLATFORMS.md](CONNECT-PLATFORMS.md)); a
   talk about production; full auto; learning from the statistics; promo videos
   for apps. Each one needs the owner's go before it starts.
-- **Parked by the owner:** CTA products (#125), TikTok beyond posting by hand,
-  Instagram trial reels, a login for the Studio.
+- **TikTok through Buffer (V16, #465):** connecting, posting, numbers and pages
+  are built (#466 to #470) and tested against a stand-in for Buffer. The switch
+  is off by default. Next is #471, with the owner: switch it on, paste a key,
+  and check the first real post.
+- **Parked by the owner:** CTA products (#125), Instagram trial reels, a login
+  for the Studio.
 - **Production** runs on the homelab since 2026-12-29 ([DEPLOY.md](DEPLOY.md));
   the Mac's Studio is off.
 - **Waiting on the owner:** the connection test (#374), one night of the Studio

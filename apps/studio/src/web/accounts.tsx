@@ -38,7 +38,8 @@ const moment = (value: string) =>
 function details(p: PostingPlatform, buffer: boolean, a?: Row) {
   if (!a)
     return {
-      tiktok: "Videos go to one TikTok account.",
+      tiktok:
+        "Videos go to one TikTok account. Until it is connected you post there yourself.",
       instagram: "Use a professional account linked to your Facebook Page.",
       facebook: "Videos go to a Page you manage, not your personal profile.",
       youtube_shorts: "Shorts go to one YouTube channel.",
@@ -50,10 +51,12 @@ function details(p: PostingPlatform, buffer: boolean, a?: Row) {
         return `Access ends on ${moment(a.endsAt!)}. Sign in again before then: after it, posts wait.`;
       return `Access ends on ${date(a.endsAt!)}. The Studio will try to renew it automatically.`;
     case "sign_in":
-      if (buffer) return "Buffer refused the key. Paste a new key.";
+      if (buffer)
+        return "Buffer refused the key, so posts wait. Paste a new key.";
       return "Posts wait until you sign in again.";
     case "refused":
-      if (buffer) return "Reconnect TikTok in Buffer, then check again.";
+      if (buffer)
+        return "Buffer cannot reach this account, so posts wait. Reconnect TikTok in Buffer, then check again.";
       return p === "youtube_shorts" || p === "tiktok"
         ? `This account cannot post. Check the account on ${PLATFORM_LABELS[p]}, then try again.`
         : `${PLATFORM_LABELS[p]} does not let the Studio post here. Check two things, then try again: you need a role of your own on the Facebook Page (one that comes from a Business portfolio is not enough), and the account must not wait for you to confirm something.`;
@@ -224,7 +227,9 @@ export function AccountsPanel({
                 <PlatformIcon platform={p} decorative size={18} />
                 <h2>{name}</h2>
                 <span className={`status account-${state}`}>
-                  {status[state]}
+                  {buffer && state === "sign_in"
+                    ? "New key needed"
+                    : status[state]}
                 </span>
               </div>
               <div className="card-body">
@@ -326,8 +331,8 @@ export function AccountsPanel({
               <b>Say that it is made with AI</b>
               <small>
                 {accounts.some((a) => a.platform === "tiktok")
-                  ? "With every video the Studio posts."
-                  : "On Instagram, Facebook and YouTube, with every video the Studio posts. On TikTok you say it yourself."}
+                  ? "On Instagram, Facebook, YouTube and TikTok, with every video the Studio posts."
+                  : `On Instagram, Facebook and YouTube, with every video the Studio posts. On TikTok you say it yourself${on.includes("tiktok") ? " until an account is connected" : ""}.`}
               </small>
             </div>
             <button

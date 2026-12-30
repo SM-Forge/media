@@ -110,14 +110,18 @@ export function VideoStatistics({
           </Link>
         }
       >
-        {accounts?.accounts.some((a) => a.platform === "tiktok")
-          ? "The numbers come once the video is online. The first two days say little; after a week you can compare it."
-          : "The numbers come once the video is online on Instagram, Facebook or YouTube. The first two days say little; after a week you can compare it. TikTok does not give the Studio any."}
+        The numbers come once the video is online and its account is connected.
+        The first two days say little; after a week you can compare it.
+        {accounts?.platforms.includes("tiktok") &&
+          !accounts.accounts.some((a) => a.platform === "tiktok") &&
+          " There is no TikTok account, so there are none from there."}
       </EmptyState>
     );
   return <Numbers video={video} posts={posts} channelName={channelName} />;
 }
 
+/** TikTok is read for 30 days, and then not any more (ADR-M33). */
+const isLast = (p: Post) => p.platform === "tiktok" && !!p.numbers?.final;
 const ageOf = (p: Post, now: number) => now - Date.parse(p.postedAt);
 const listed = (names: readonly string[]) =>
   names.length < 2
@@ -223,7 +227,9 @@ function Numbers({
       </p>
       {posts.map(
         (p) =>
-          p.problem && (
+          p.problem &&
+          // An account that is lost later takes nothing from the last count.
+          (!isLast(p) || p.problem === "gone") && (
             <ProblemNote
               key={p.platform}
               platform={p.platform}
@@ -235,7 +241,10 @@ function Numbers({
           ),
       )}
       {early ? (
-        <Later channelName={channelName} />
+        <Later
+          channelName={channelName}
+          curve={posts.some((p) => p.platform !== "tiktok")}
+        />
       ) : (
         read.length > 0 && (
           <>
@@ -260,14 +269,24 @@ function tileText(post: Post, now: number): string {
       ? "no number"
       : numbers?.final
         ? "views not given"
-        : "no number yet; it can take 2 days";
-  const from = older.views ?? (problem ? readAt : null);
+        : `no number yet; it can take ${post.platform === "tiktok" ? "a day" : "2 days"}`;
+  const last = isLast(post);
+  const from = older.views ?? (problem && !last ? readAt : null);
   const views = from ? `views on ${dayOn(from)}` : "views";
-  if (compared) return `${views} · ${againstUsual(compared)}`;
+  const usual = compared ? ` · ${againstUsual(compared)}` : "";
+  if (last) return `${views}${usual} · Final count at 30 days`;
+  if (compared) return views + usual;
   return ageOf(post, now) < EARLY_MS ? `${views} so far, still moving` : views;
 }
 
-const Later = ({ channelName }: { channelName: string }) => (
+const Later = ({
+  channelName,
+  curve,
+}: {
+  channelName: string;
+  /** It is on a platform that can tell where viewers leave. */
+  curve: boolean;
+}) => (
   <Card title="What comes later">
     <ul className="stat-list">
       <li>
@@ -281,8 +300,8 @@ const Later = ({ channelName }: { channelName: string }) => (
         <Icon name="chart" size={15} />
         <div>
           <b>After about a week</b>
-          Where viewers leave, scene by scene, and how it compares with the
-          other videos of {channelName}.
+          {curve ? "Where viewers leave, scene by scene, and how" : "How"} it
+          compares with the other videos of {channelName}.
         </div>
       </li>
     </ul>
@@ -351,15 +370,21 @@ function WhereTheyLeave({
         : [];
     },
   );
+  const onTikTok = posts.some((p) => p.platform === "tiktok");
   return (
     <Card title="Where viewers leave">
-      {curves.length === 0 ? (
-        <p>
-          No platform has told it yet. Facebook and YouTube tell it, often some
-          days later; Instagram tells only the first 3 seconds.
-        </p>
-      ) : (
+      {curves.length > 0 ? (
         <Leaving film={film} curves={curves} />
+      ) : (
+        posts.some((p) => p.platform !== "tiktok") && (
+          <p>
+            No platform has told it yet. Facebook and YouTube tell it, often
+            some days later; Instagram tells only the first 3 seconds.
+          </p>
+        )
+      )}
+      {onTikTok && (
+        <p>TikTok does not give this here. See it in the TikTok app.</p>
       )}
     </Card>
   );
@@ -736,7 +761,11 @@ function Everything({
     if (value === null)
       return (
         <Nope>
-          {post.numbers!.final || post.problem ? "not given" : "not yet"}
+          {post.numbers!.final ||
+          post.problem ||
+          (post.platform === "tiktok" && field === "saves")
+            ? "not given"
+            : "not yet"}
         </Nope>
       );
     return (

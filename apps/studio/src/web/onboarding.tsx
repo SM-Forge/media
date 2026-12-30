@@ -550,7 +550,7 @@ const PAGE_STOPS = [
   [
     "/calendar",
     "The calendar",
-    "Drag a finished video onto a day. You post it yourself: the files and texts are there, and a reminder comes in time.",
+    "Drag a finished video onto a day. The Studio posts it where an account is connected. Else you do: the files and texts are there, and a reminder comes in time.",
   ],
   [
     "/voices",
@@ -614,7 +614,7 @@ const PHONE_TOUR: readonly Stop[] = [
   },
   {
     ...inBar("/calendar"),
-    text: "Plan a finished video on a day. You post it yourself: the files and texts are there, and a reminder comes in time.",
+    text: "Plan a finished video on a day. The Studio posts it where an account is connected. Else you do: the files and texts are there, and a reminder comes in time.",
   },
   {
     at: ".phone-top .bell",

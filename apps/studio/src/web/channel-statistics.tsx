@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useApi } from "./api.js";
+import { TIKTOK_LOST } from "./channel-accounts.js";
 import { LineChart } from "./chart.js";
 import {
   AsTable,
@@ -153,6 +154,8 @@ function Away({ its, channelId }: { its: ChannelNumbers; channelId: string }) {
         key={platform}
         icon="alert"
         title={
+          (platform === "tiktok" &&
+            TIKTOK_LOST[state as keyof typeof TIKTOK_LOST]) ||
           {
             sign_in: `${name} wants you to sign in again`,
             refused: `${name} wants something from the account first`,
@@ -166,7 +169,9 @@ function Away({ its, channelId }: { its: ChannelNumbers; channelId: string }) {
             params={{ channelId }}
             search={{ tab: "accounts" }}
           >
-            {state === "sign_in" ? "Sign in" : "See the accounts"}
+            {state === "sign_in" && platform !== "tiktok"
+              ? "Sign in"
+              : "See the accounts"}
           </Link>
         }
       >
@@ -208,7 +213,8 @@ function Followers({ its }: { its: ChannelNumbers }) {
         if (!account) text = "no account connected";
         else if (!last || !first)
           text =
-            account.followers.length > 0
+            // Nobody asks Buffer for them: it does not have them (ADR-M33).
+            account.followers.length > 0 || platform === "tiktok"
               ? `${who} not given`
               : `${who}: no number yet`;
         else {
@@ -322,8 +328,10 @@ function PerDay({ its }: { its: ChannelNumbers }) {
       <p className="hint">
         New views of all its videos, worked out between two readings and spread
         over the time between them. A video older than four weeks is read once a
-        week or less, so its last days are missing until then. Days in{" "}
-        {timeZone.replaceAll("_", " ")} time.
+        week or less, so its last days are missing until then.{" "}
+        {views.tiktok &&
+          "On TikTok a video counts for 30 days; later views are not in here. "}
+        Days in {timeZone.replaceAll("_", " ")} time.
       </p>
       <AsTable
         head={["Day", ...lines.map((l) => l.name)]}
