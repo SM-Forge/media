@@ -116,6 +116,12 @@ export interface PlatformPart {
   ): Promise<void>;
 
   /**
+   * Only where what `start` and `look` made stays there for good: removes it,
+   * hidden as it is. Asked twice, it is no error.
+   */
+  discard?(who: Who, ref: string): Promise<void>;
+
+  /**
    * Only with `can.cover: "upload"`: an address for the bytes of the cover of
    * a video it has. A secret, as that of `start`.
    */

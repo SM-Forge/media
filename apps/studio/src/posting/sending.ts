@@ -44,6 +44,7 @@ import {
   video,
 } from "../db/schema.js";
 import {
+  lookAgainMs,
   nextMove,
   PREPARE_MS,
   SCHEDULE_MS,
@@ -112,7 +113,8 @@ interface Claim extends Key {
   asked?: string;
   key: string;
   at: number;
-  call: Doing | "look";
+  /** `discard`: what is let go of and would stay there for good. Nothing depends on it. */
+  call: Doing | "look" | "discard";
   row: Row;
   wanted: boolean;
   plannedAt: Date;
@@ -434,12 +436,16 @@ export class Sending {
         await this.record(tx, k, news);
         told = true;
       };
+      const discards =
+        row.remoteRef !== null &&
+        a !== undefined &&
+        this.o.platforms.parts[k.platform].discard !== undefined;
       // Here nothing gets past, whoever made the video, planned it or said yes
       // (FR-AP-3). What a platform would show by itself is taken back: not `clear`.
       if (out.broken.length > 0 && isSending(row) && !isExposed(row)) {
         await save(
           {
-            ...NOTHING,
+            ...(discards ? { doing: null } : NOTHING),
             retryAt: null,
             state: "failed",
             problem: "broken_film",
@@ -458,7 +464,7 @@ export class Sending {
           await save({ doing: null, ...back });
         return "done" as const;
       }
-      if (move.type === "forget") {
+      if (move.type === "forget" && !discards) {
         await save({ ...NOTHING, ...back });
         return "again" as const;
       }
@@ -472,7 +478,8 @@ export class Sending {
       }
       // Without an account there is nobody to ask: it is told, and tried on.
       if (!a) return "done" as const;
-      if (move.call === "start" && !out.film) {
+      const next = move.type === "forget" ? "discard" : move.call;
+      if (next === "start" && !out.film) {
         await save({ ...NOTHING, state: "failed", problem: "no_film" }, [
           line("gave_up", now),
         ]);
@@ -484,11 +491,9 @@ export class Sending {
       await save({
         busyKey: key,
         busyUntil: new Date(now + LEASE_MS),
-        ...(move.call !== "look" && {
-          doing: move.call,
-          calledAt: new Date(now),
-        }),
-        ...((move.call === "publish" || (move.call === "start" && near)) && {
+        ...(next !== "look" &&
+          next !== "discard" && { doing: next, calledAt: new Date(now) }),
+        ...((next === "publish" || (next === "start" && near)) && {
           state: "sending",
         }),
       });
@@ -496,7 +501,7 @@ export class Sending {
         ...k,
         key,
         at: now,
-        call: move.call,
+        call: next,
         asked: standing?.asked,
         row,
         wanted: wanted(facts, all),
@@ -649,6 +654,9 @@ export class Sending {
           const its = { ref: c.row.remoteRef, upload } as Started;
           return { type: "looked", look: await ask((w) => part.look(w, its)) };
         }
+        case "discard":
+          await ask((w) => part.discard!(w, ref));
+          return { type: "done" };
         case "publish":
           await ask((w) =>
             part.publish(w, ref, {
@@ -843,6 +851,18 @@ export class Sending {
       state(row.remote === "scheduled" ? "handed" : "planned");
     };
 
+    // Let go of either way: what is left there is hidden, and stays so.
+    if (c.call === "discard" && answer.type !== "not_called") {
+      set({ ...NOTHING, ...(row.state === "sending" && { state: "planned" }) });
+      if (answer.type !== "done") say("draft_left");
+      return its;
+    }
+    /** Where every question counts, the next one waits longer each time. */
+    const paced =
+      c.platform === "tiktok"
+        ? lookAgainMs(now - (row.calledAt ?? row.plannedAt).getTime())
+        : null;
+
     switch (answer.type) {
       case "cancelled":
         undone();
@@ -903,7 +923,9 @@ export class Sending {
         } else if (c.call === "take_back") {
           this.takenBack(row, set, say, state);
         }
-        // After `publish` it looks at once: `doing` stays until it is seen.
+        // After `publish` it looks, at once if that costs nothing: `doing`
+        // stays until it is seen.
+        else if (paced) wait(paced);
         else set({ retryAt: null });
         break;
       case "looked": {
@@ -922,6 +944,7 @@ export class Sending {
           overdue,
           exposed,
           owed,
+          paced,
         });
         if (answer.look.state === "online") {
           its.news.push({ type: "post_published" });
@@ -938,7 +961,13 @@ export class Sending {
           say("no_answer");
         if (c.call === "look") {
           // Who does not answer now is asked again; after the limit, the owner is.
-          wait(MINUTE);
+          wait(paced ?? MINUTE);
+          // An allowance can be used up for days: once an hour it still sees
+          // whether the owner has to be asked.
+          if (paced && answer.retryAt)
+            wait(
+              Math.min(Math.max(answer.retryAt.getTime() - now, paced), HOUR),
+            );
           if (owed) failedOnce();
           else if (exposed) overdue();
         } else if (known) {
@@ -1020,7 +1049,7 @@ export class Sending {
         }
         {
           const long = now - (row.calledAt?.getTime() ?? 0) >= 5 * MINUTE;
-          wait(long ? MINUTE : 10 * SECOND);
+          wait(h.paced ?? (long ? MINUTE : 10 * SECOND));
           if (h.owed) {
             if (long) h.failedOnce();
           } else if (h.exposed) h.overdue();
@@ -1130,9 +1159,12 @@ export class Sending {
           set({ doing: doing ?? "publish" });
           // It looks on, quietly: once it is seen online, nobody needs to decide.
           wait(
-            now > row.plannedAt.getTime() + 48 * HOUR ? 6 * HOUR : 15 * MINUTE,
+            h.paced ??
+              (now > row.plannedAt.getTime() + 48 * HOUR
+                ? 6 * HOUR
+                : 15 * MINUTE),
           );
-        } else wait(MINUTE);
+        } else wait(h.paced ?? MINUTE);
     }
   }
 
@@ -1445,6 +1477,7 @@ interface Hands {
   overdue: () => void;
   exposed: boolean;
   owed: boolean;
+  paced: number | null;
 }
 
 const REFUSALS: readonly PlatformProblem[] = [

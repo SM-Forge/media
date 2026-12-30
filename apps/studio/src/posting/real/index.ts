@@ -6,6 +6,7 @@ import {
   type SignIn,
 } from "../platform.js";
 import { BufferClient } from "./buffer.js";
+import { bufferPosts } from "./buffer-posts.js";
 import { Facebook } from "./facebook.js";
 import type { Fetch } from "./http.js";
 import { Instagram } from "./instagram.js";
@@ -82,8 +83,13 @@ export function realPlatforms(
     on.push("tiktok");
     parts.tiktok = {
       ...parts.tiktok,
+      ...bufferPosts(buffer, fetchImpl, now),
       account: (who) => buffer.account(who),
-      renew: async ({ secret }) => ({ secret, endsAt: null }),
+      // A key does not end by itself: it is only checked.
+      renew: async (who) => {
+        await buffer.account(who);
+        return { secret: who.secret, endsAt: null };
+      },
     };
   }
   return {

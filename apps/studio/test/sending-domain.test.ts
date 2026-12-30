@@ -1,6 +1,7 @@
 import { DEFAULT_POSTING, type PostingSettings } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import {
+  lookAgainMs,
   nextMove,
   PREPARE_MS,
   wanted,
@@ -297,4 +298,18 @@ describe("what comes next", () => {
               }
     expect(n).toBe(2 * 5 * 6 * 5 * 2 * 10);
   });
+});
+
+test("a question that is counted is asked less and less (ADR-M33)", () => {
+  const looks = (until: number) => {
+    let n = 0;
+    for (let at = 0; at < until; at += lookAgainMs(at)) n += 1;
+    return n;
+  };
+  expect(lookAgainMs(0)).toBe(20_000);
+  expect(lookAgainMs(90_000)).toBe(90_000);
+  expect(lookAgainMs(2 * HOUR)).toBe(15 * MINUTE);
+  expect(looks(5 * MINUTE)).toBe(5);
+  expect(looks(3 * HOUR)).toBeLessThan(20);
+  expect(looks(10 * 24 * HOUR) - looks(9 * 24 * HOUR)).toBe(4);
 });
