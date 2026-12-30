@@ -312,7 +312,9 @@ describe("search", () => {
     await until(() => expect(option("Zellij")).toBeTruthy());
     await click(option("Zellij"));
     await until(() =>
-      expect(location()).toBe(`/topics?channel=${seed.devShorts.id}`),
+      expect(location()).toMatch(
+        new RegExp(`^/topics/${seed.devShorts.id}/[0-9a-f-]{36}$`),
+      ),
     );
     await search("straight");
     await until(() => expect(option("Every video")).toBeTruthy());

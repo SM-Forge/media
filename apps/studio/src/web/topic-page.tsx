@@ -26,6 +26,7 @@ import {
 } from "./labels.js";
 import { moment } from "./live.js";
 import { QueryState } from "./status.js";
+import { MakingEstimate } from "./topic-estimate.js";
 import { useTopicActions } from "./topic-actions.js";
 import { Score, shortDay } from "./topic-card.js";
 import { readView, TAB_LABELS } from "./topic-view.js";
@@ -348,15 +349,21 @@ function Status({ data }: { data: TopicDetail }) {
         : topic.tab === "used" || topic.tab === "selected"
           ? "Not recorded"
           : null;
-  const making = video
-    ? video.startAt
-      ? moment(video.startAt)
-      : topic.selection
-        ? "It already has its video"
-        : null
-    : topic.selection
-      ? "No time set yet"
-      : null;
+  const making = video ? (
+    video.startAt ? (
+      moment(video.startAt)
+    ) : topic.selection ? (
+      "It already has its video"
+    ) : null
+  ) : topic.selection ? (
+    <MakingEstimate
+      topic={{
+        id: topic.id,
+        channelId: topic.channelId,
+        hour: topic.selection.hour,
+      }}
+    />
+  ) : null;
   return (
     <Section title="Status and schedule">
       <Facts

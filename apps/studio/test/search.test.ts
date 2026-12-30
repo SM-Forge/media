@@ -112,6 +112,11 @@ beforeAll(async () => {
   const of = (scanId: string) => ({ scanId, channelId: seed.devShorts.id });
   await db.insert(trendTopic).values([
     { ...topic("Zellij last week", 90), ...of(old) },
+    {
+      ...topic("Zellij long ago", 99, 3),
+      ...of(old),
+      createdAt: new Date("2020-01-01"),
+    },
     { ...topic("Zellij layouts", 70), ...of(latest) },
     { ...topic("Zellij plugins", 80, 2), ...of(latest) },
   ]);
@@ -166,14 +171,15 @@ describe("GET /api/search", () => {
     expect((await search("\\\\")).videos).toEqual([]);
   });
 
-  test("finds the topics the Topics page shows, best first, by their why and angle too", async () => {
+  test("finds every retained topic, of earlier searches too, by its why and angle as well", async () => {
     const titles = async (q: string) =>
       (await search(q)).topics.map((t) => t.title);
     expect(await titles("zellij")).toEqual([
+      "Zellij last week",
       "Zellij plugins",
       "Zellij layouts",
     ]);
-    expect(await titles("layout file crowd")).toHaveLength(2);
+    expect(await titles("layout file crowd")).toHaveLength(3);
   });
 
   test("refuses a query that is too short or unknown", async () => {

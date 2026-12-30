@@ -69,6 +69,8 @@ export const WeekHour = z.strictObject({
   /** The owner chooses: the topic, or whether a sensitive one is made. */
   ask: z.boolean(),
   topic: z.string().nullable(),
+  /** Of `topic`; null: there is none, or it is the owner's own idea. */
+  topicId: Id.nullable(),
   /** The owner chose this topic for this hour. */
   chosen: z.boolean(),
   /** As it is stored; null: nothing was selected yet, and `topic` is only what the plan would take now. */

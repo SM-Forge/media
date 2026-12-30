@@ -5,7 +5,7 @@ export { AUTOPILOT_SETTING_NAMES } from "./decisions/settings.js";
 export * from "./log.js";
 export * from "./overview.js";
 export * from "./one-yes.js";
-export { HourEmpty } from "./decisions/plan.js";
+export { HOUR_EMPTY_LABELS, HourEmpty } from "./decisions/plan.js";
 export {
   SELECTION_REPLACED_LABELS,
   SelectionReplaced,

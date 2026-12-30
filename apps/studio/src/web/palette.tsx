@@ -179,7 +179,7 @@ export function CommandPalette({
       group: "In topics",
       icon: "radar" as const,
       text: t.title,
-      detail: `${names.get(t.channelId) ?? ""}, score ${t.score}`,
+      detail: `${t.channelName}, score ${t.score}`,
       found: true,
       run: () =>
         navigate({

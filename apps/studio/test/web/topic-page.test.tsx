@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
-import { topicKeys, type TopicScoring } from "@media/schema";
+import {
+  topicKeys,
+  type TopicScoring,
+  type WeekHour,
+  type WeekPreview,
+} from "@media/schema";
 import type { FastifyInstance } from "fastify";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { buildServer } from "../../src/index.js";
 import { runMigrations } from "../../src/db/migrate.js";
+import { autopilotDecision } from "../../src/db/autopilot.js";
 import { trendScan, trendTopic } from "../../src/db/schema.js";
 import { recordTopicHistory } from "../../src/trends/history.js";
 import { JobQueue } from "../../src/jobs/queue.js";
@@ -27,6 +33,7 @@ import {
 
 // V15-09 (#445): one topic's own page.
 
+const DAY = 86_400_000;
 let fresh: Awaited<ReturnType<typeof freshDatabase>>;
 let queue: JobQueue;
 let app: FastifyInstance;
@@ -168,6 +175,82 @@ test("an older topic says what is missing, and command search opens it", async (
   await until(() => expect(hit()).toBeTruthy());
   await click(hit()!);
   await until(() => expect(location()).toBe(url(scored)));
+});
+
+test("the making time is an estimate, only of the same hour and topic", async () => {
+  const hour = new Date(Date.now() + 2 * DAY).toISOString();
+  const makeAt = new Date(Date.now() + DAY).toISOString();
+  await fresh.database.db.insert(autopilotDecision).values({
+    channelId,
+    topicId: scored,
+    kind: "topic_chosen",
+    hour: new Date(hour),
+  });
+  const line = (topicId: string, at = hour): WeekHour => ({
+    hour: at,
+    decision: null,
+    makeAt,
+    requestedMakeAt: null,
+    earlyStarts: [],
+    tellAt: null,
+    yes: false,
+    yesWhy: null,
+    ask: false,
+    topic: "A topic",
+    topicId,
+    chosen: true,
+    selection: null,
+    searchAt: null,
+    warnings: ["search_failed"],
+    options: [],
+    reason: null,
+    latest: makeAt,
+    empty: null,
+  });
+  const shows = async (hours: WeekHour[] | null, expected: string) => {
+    const preview = { timeZone: "UTC", held: null, hours } as WeekPreview;
+    await render(
+      {
+        ...api,
+        autopilotWeek: async () => {
+          if (!hours) throw new Error("no preview");
+          return preview;
+        },
+      },
+      url(scored),
+    );
+    await until(() => expect(text()).toContain(expected));
+  };
+  await shows([line(scored)], "(estimate)");
+  expect(text()).toContain("The latest search failed.");
+  expect(text()).toContain("Autopilot is off for this channel.");
+  await cleanup();
+  await shows([line(legacy)], "does not plan this topic");
+  expect(text()).not.toContain("(estimate)");
+  await cleanup();
+  await shows([line(scored, makeAt)], "no free slot at this posting hour");
+  await cleanup();
+  await shows(null, "the week preview is unavailable");
+});
+
+test("command search finds a previous topic and opens it", async () => {
+  await fresh.database.db.insert(trendScan).values({
+    channelId,
+    date: new Date().toISOString().slice(0, 10),
+    status: "done",
+    input: {} as never,
+    createdAt: new Date(Date.now() + 1000),
+  });
+  await render(api, "/topics");
+  await press("k", { ctrlKey: true });
+  await type(document.querySelector('[role="combobox"]')!, "Legacy top");
+  const hit = () =>
+    [...document.querySelectorAll('[role="option"]')].find((o) =>
+      o.textContent!.includes("Legacy topic"),
+    );
+  await until(() => expect(hit()?.textContent).toContain("Channel page"));
+  await click(hit()!);
+  await until(() => expect(location()).toBe(url(legacy)));
 });
 
 test("a topic that is not there says so", async () => {

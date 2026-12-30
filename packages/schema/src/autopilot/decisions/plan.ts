@@ -19,6 +19,8 @@ const EMPTY = {
   paused: "The channel is paused.",
   owner: "You left it empty.",
 } as const;
+export const HOUR_EMPTY_LABELS: Readonly<Record<keyof typeof EMPTY, string>> =
+  EMPTY;
 export const HourEmpty = z.enum(Object.keys(EMPTY) as [keyof typeof EMPTY]);
 
 export const planDecisions = {

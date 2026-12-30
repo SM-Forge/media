@@ -57,6 +57,7 @@ export async function previewWeek(
     yesWhy: yesWhy(facts, slot),
     ask: slot.ask,
     topic: slot.topic?.title ?? null,
+    topicId: slot.topic?.topicId ?? null,
     chosen: isChosen(facts, slot),
     selection: facts.selections.get(slot.hour) ?? null,
     searchAt: slot.searchAt === null ? null : iso(slot.searchAt),

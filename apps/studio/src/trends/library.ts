@@ -173,11 +173,19 @@ function toItem(r: Row): Omit<TopicLibraryItem, "group"> {
   };
 }
 
+/** What a topic is searched in, here and in command search. */
+export const topicText = (
+  title: SQL,
+  angle: SQL,
+  why: SQL,
+  source: SQL,
+): SQL => sql`concat_ws(' ', ${title}, ${angle}, ${why},
+  ${source} ->> 'type', replace(${source} ->> 'type', '_', ' '),
+  ${source} ->> 'query', ${source} ->> 'url', ${source} ->> 'language')`;
+
 function filters(q: TopicLibraryQuery): SQL {
   const words = q.q ? searchWords(q.q) : [];
-  const text = sql`concat_ws(' ', x.title, x.angle, x.why,
-    x.source ->> 'type', replace(x.source ->> 'type', '_', ' '),
-    x.source ->> 'query', x.source ->> 'url', x.source ->> 'language')`;
+  const text = topicText(sql`x.title`, sql`x.angle`, sql`x.why`, sql`x.source`);
   return (
     and(
       sql`x.visible`,

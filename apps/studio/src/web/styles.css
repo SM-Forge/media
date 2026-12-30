@@ -6626,6 +6626,10 @@ input[type="range"] {
 .facts dd {
   margin: 0;
 }
+.estimate-note {
+  display: block;
+  color: var(--fg-3);
+}
 .criteria,
 .topic-log,
 .topic-steps,
