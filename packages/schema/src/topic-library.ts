@@ -73,7 +73,10 @@ export const TopicLibraryQuery = z
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     group: TopicGroupBy.default("none"),
-    sort: z.enum(["found", "day", "score", "title"]).default("found"),
+    /** `updated`: the latest entry of its history, else when it was found. */
+    sort: z
+      .enum(["found", "updated", "day", "score", "title"])
+      .default("found"),
     order: z.enum(["asc", "desc"]).default("desc"),
     limit: z.coerce.number().int().min(1).max(100).default(50),
     /** The `next` of the page before, with the same `group`, `sort` and `order`. */
@@ -99,9 +102,19 @@ export const TopicLibraryItem = z.strictObject({
   score: z.number().int(),
   why: z.string(),
   angle: z.string(),
+  /** How much attention it got, as its source said it. */
+  signal: z.string(),
   tab: TopicTab,
   day: z.iso.date(),
+  /**
+   * What `day` is the day of. `discovery`: a used or dismissed topic whose
+   * video or dismissal has no record, so `day` is when it was found. Show it
+   * as that, never as the day it was made or dismissed.
+   */
+  daySource: z.enum(["selection", "video", "dismissal", "search", "discovery"]),
   foundAt: z.iso.datetime(),
+  /** The latest entry of its history; `foundAt` without one. */
+  updatedAt: z.iso.datetime(),
   /** New, and fresh or selected: the Autopilot may still make it. */
   eligible: z.boolean(),
   /** Only in `selected`: the next posting hour that holds it. */
@@ -141,6 +154,18 @@ export const TopicLibraryPage = z.strictObject({
 export type TopicLibraryPage = z.infer<typeof TopicLibraryPage>;
 
 const Time = z.iso.datetime().nullable();
+const Before = z.coerce.number().int().min(1).optional();
+
+/** What `GET /api/channels/:id/topics/:topicId` takes, to read on past the caps. */
+export const TopicDetailQuery = z.strictObject({
+  /** `timelineNext` of the answer before. */
+  timelineBefore: Before,
+  timelineLimit: z.coerce.number().int().min(1).max(1000).default(1000),
+  /** `decisionsNext` of the answer before. */
+  decisionsBefore: Before,
+  decisionsLimit: z.coerce.number().int().min(1).max(200).default(200),
+});
+export type TopicDetailQuery = z.infer<typeof TopicDetailQuery>;
 
 /** `GET /api/channels/:id/topics/:topicId`: also of an archived topic. */
 export const TopicDetail = z.strictObject({
@@ -162,7 +187,7 @@ export const TopicDetail = z.strictObject({
     candidates: z.number().int().nullable(),
     sources: z.array(TrendSourceReport).nullable(),
   }),
-  /** Newest first, at most 1000. */
+  /** Newest first, at most `timelineLimit`. */
   timeline: z.array(
     z.strictObject({
       id: z.number().int(),
@@ -174,7 +199,9 @@ export const TopicDetail = z.strictObject({
       data: z.record(z.string(), z.unknown()),
     }),
   ),
-  /** The Autopilot's lines that name it, newest first, at most 200. */
+  /** Where older entries begin; null when there are none. */
+  timelineNext: z.number().int().nullable(),
+  /** The Autopilot's lines that name it, newest first, at most `decisionsLimit`. */
   decisions: z.array(
     z.strictObject({
       id: z.number().int(),
@@ -184,6 +211,7 @@ export const TopicDetail = z.strictObject({
       videoId: Id.nullable(),
     }),
   ),
+  decisionsNext: z.number().int().nullable(),
   /** The videos made from it that still exist, and their posts. */
   videos: z.array(
     z.strictObject({

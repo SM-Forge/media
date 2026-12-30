@@ -35,16 +35,28 @@ export const heldActor: SQL = sql`case held.kind
   when 'topic_chosen' then ${is<Selector>("owner")}
 end`;
 
+const chosenByOwner: SQL = sql`exists (
+  select 1 from autopilot_decision c
+  where c.topic_id = ${trendTopic}."id" and c.kind = 'topic_chosen'
+)`;
+
 /**
  * Who picked a used topic: the Autopilot when it began the video and the owner
- * never chose the topic; else the owner. Null once the video is deleted.
+ * never chose the topic; else the owner. Once the video is deleted, its history
+ * says who made it (`system` is the Autopilot); null when it says nothing, or
+ * two videos say different things.
  */
 export const usedActor: SQL = sql`case
-  when ${trendTopic}."video_id" is null then null
+  when ${trendTopic}."video_id" is null then (
+    select case
+      when bool_and(h.actor = 'owner') then ${is<Selector>("owner")}
+      when bool_and(h.actor = 'system') then
+        case when ${chosenByOwner} then ${is<Selector>("owner")} else ${is<Selector>("autopilot")} end
+    end
+    from topic_history h
+    where h.topic_id = ${trendTopic}."id" and h.kind = 'video_created'
+  )
   when exists (select 1 from autopilot_start a where a.video_id = ${trendTopic}."video_id")
-    and not exists (
-      select 1 from autopilot_decision c
-      where c.topic_id = ${trendTopic}."id" and c.kind = 'topic_chosen'
-    ) then ${is<Selector>("autopilot")}
+    and not ${chosenByOwner} then ${is<Selector>("autopilot")}
   else ${is<Selector>("owner")}
 end`;

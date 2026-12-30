@@ -3,6 +3,7 @@ import {
   TopicLibraryPage,
   TopicLibraryQuery,
 } from "@media/schema";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { buildServer } from "../src/api/server.js";
 import { autopilotDecision } from "../src/db/autopilot.js";
@@ -15,7 +16,7 @@ import {
   trendTopic,
   video,
 } from "../src/db/schema.js";
-import { TopicLibrary } from "../src/trends/library.js";
+import { librarySql, TopicLibrary } from "../src/trends/library.js";
 import { recordTopicHistory } from "../src/trends/history.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
@@ -201,7 +202,7 @@ test("every grouping and sort pages through all topics once, in one order", asyn
     "none",
   ];
   for (const group of groups)
-    for (const sort of ["found", "day", "score", "title"])
+    for (const sort of ["found", "updated", "day", "score", "title"])
       for (const order of ["asc", "desc"]) {
         const q = { group, sort, order };
         const whole = await list(q);
@@ -251,4 +252,125 @@ test("detail: also archived, only in its channel, and no sealed fields", async (
   );
   expect((await app.inject("/api/topic-library?from=x")).statusCode).toBe(422);
   await app.close();
+});
+
+test("signal, last change, and a day that is only the finding", async () => {
+  const gamma = await makeChannel("gamma");
+  const run = await scan(gamma, 0);
+  await topic("lost", gamma, run, 5, 10, { status: "used" });
+  await topic("unsaid", gamma, run, 4, 10, { status: "dismissed" });
+  await topic("said", gamma, run, 3, 10, { status: "dismissed" });
+  await topic("by itself", gamma, run, 2, 10, { status: "used" });
+  await topic("chosen", gamma, run, 1, 10, { status: "used" });
+  await topic("mixed", gamma, run, 6, 10, { status: "used" });
+  const note = (
+    title: string,
+    kind: "video_created" | "dismissed",
+    actor: "owner" | "system",
+  ) => recordTopicHistory(db(), ids[title]!, { kind, actor });
+  await note("said", "dismissed", "owner");
+  await note("by itself", "video_created", "system");
+  await note("chosen", "video_created", "system");
+  await note("mixed", "video_created", "system");
+  await note("mixed", "video_created", "owner");
+  await db()
+    .insert(autopilotDecision)
+    .values({
+      channelId: gamma,
+      topicId: ids.chosen!,
+      kind: "topic_chosen",
+      hour: ago(1),
+    });
+  const { items } = await list({ channelId: gamma, sort: "updated" });
+  const by = Object.fromEntries(items.map((i) => [i.title, i]));
+  expect(by.lost).toMatchObject({
+    signal: "s",
+    daySource: "discovery",
+    selector: null,
+    updatedAt: by.lost!.foundAt,
+  });
+  expect(by.unsaid!.daySource).toBe("discovery");
+  expect(by.said!.daySource).toBe("dismissal");
+  expect(by["by itself"]).toMatchObject({
+    daySource: "video",
+    selector: "autopilot",
+  });
+  expect(by.chosen!.selector).toBe("owner");
+  expect(by.mixed!.selector).toBeNull();
+  // History is written with the database's clock, long before these findings.
+  expect(items.map((i) => i.title)).toEqual(
+    ["chosen", "lost", "unsaid", "mixed", "by itself", "said"].sort((a, b) =>
+      by[b]!.updatedAt.localeCompare(by[a]!.updatedAt),
+    ),
+  );
+});
+
+test("a capped timeline and decisions say where they go on", async () => {
+  const id = ids.asked!;
+  for (const kind of ["discovered", "scored", "restored"] as const)
+    await recordTopicHistory(db(), id, { kind, actor: "owner" });
+  await db()
+    .insert(autopilotDecision)
+    .values({
+      channelId: beta,
+      topicId: id,
+      kind: "topic_asked",
+      hour: ago(1),
+    });
+  const first = await library.detail(beta, id, {
+    timelineLimit: 2,
+    decisionsLimit: 1,
+  });
+  const rest = await library.detail(beta, id, {
+    timelineLimit: 2,
+    decisionsLimit: 1,
+    timelineBefore: first.timelineNext!,
+    decisionsBefore: first.decisionsNext!,
+  });
+  expect([...first.timeline, ...rest.timeline].map((e) => e.kind)).toEqual([
+    "restored",
+    "scored",
+    "discovered",
+  ]);
+  expect(rest.timelineNext).toBeNull();
+  expect(first.decisions).toHaveLength(1);
+  expect(rest.decisions).toHaveLength(1);
+  expect(rest.decisions[0]!.id).toBeLessThan(first.decisions[0]!.id);
+  expect(rest.decisionsNext).toBeNull();
+});
+
+test("one channel's newest page is read from its index", async () => {
+  const big = await makeChannel("big");
+  const others = await makeChannel("others");
+  for (const id of [big, others]) {
+    const run = await scan(id, 0);
+    await db().execute(sql`
+      insert into trend_topic (scan_id, channel_id, rank, title, url, source,
+        signal, score, why, angle, keys, created_at)
+      select ${run}::uuid, ${id}::uuid, n, 't' || n, 'u', '{"type":"hacker_news"}',
+        's', 50, 'w', 'a', '{}', ${NOW.toISOString()}::timestamptz - n * interval '10 minutes'
+      from generate_series(1, 3000) n`);
+  }
+  await db().execute(sql`analyze`);
+  const q = TopicLibraryQuery.parse({ channelId: big });
+  const first = await list({ channelId: big });
+  const next = JSON.parse(
+    Buffer.from(first.next!, "base64url").toString(),
+  ) as string[];
+  const after = { asOf: NOW, g: next[2]!, k: next[3]!, id: next[4]! };
+  for (const at of [undefined, after]) {
+    const { rows } = await db().execute(
+      sql`explain (analyze, format json) ${librarySql(q, NOW, at).page}`,
+    );
+    const plan = JSON.stringify(rows);
+    expect(plan).toContain("trend_topic_channel_idx");
+    expect(plan).not.toMatch(/"Seq Scan","[^}]*"Relation Name":"trend_topic"/);
+    const scanned =
+      /"Index Name":"trend_topic_channel_idx"[^}]*?"Actual Rows":([\d.]+)/.exec(
+        plan,
+      );
+    // Only about a page of the channel's 3000 is read.
+    expect(Number(scanned![1])).toBeLessThan(200);
+    if (process.env.SHOW_PLAN) console.log(JSON.stringify(rows, null, 1));
+  }
 });

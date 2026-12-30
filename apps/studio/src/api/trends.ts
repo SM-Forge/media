@@ -1,6 +1,7 @@
 import {
   DiscoveryPreferences,
   Id,
+  TopicDetailQuery,
   TopicLibraryQuery,
   TopicVideo,
 } from "@media/schema";
@@ -51,7 +52,11 @@ export function registerTrendRoutes(
       const { id, topicId } = request.params;
       if (!Id.safeParse(topicId).success)
         throw new NotFoundError(`unknown topic ${topicId}`);
-      return library().detail(id, topicId);
+      return library().detail(
+        id,
+        topicId,
+        parse(TopicDetailQuery, request.query, "invalid request"),
+      );
     },
   );
 

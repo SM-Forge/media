@@ -1,4 +1,5 @@
 import {
+  TopicDetailQuery,
   TopicTab,
   searchWords,
   type SelectionStatus,
@@ -10,7 +11,7 @@ import {
   type TopicSource,
   type VideoStatus,
 } from "@media/schema";
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { has } from "../api/search.js";
 import type { Db } from "../db/client.js";
@@ -19,6 +20,7 @@ import {
   channel,
   channelPosting,
   post,
+  topicHistory,
   trendScan,
   trendTopic,
   video,
@@ -40,9 +42,12 @@ type Row = {
   score: number;
   why: string;
   angle: string;
+  signal: string;
   tab: TopicTab;
   day: string;
+  day_source: TopicLibraryItem["daySource"];
   found_at: string;
+  updated_iso: string;
   eligible: boolean;
   visible: boolean;
   selection_status: SelectionStatus | null;
@@ -66,33 +71,32 @@ function topicsAt(now: Date, where: SQL | undefined): SQL {
   const last = (kind: "video_created" | "dismissed") =>
     sql`(select max(h.at) from topic_history h where h.topic_id = ${t}."id" and h.kind = ${kind})`;
   return sql`
-    select b.*, to_char(b.on_day, 'YYYY-MM-DD') as day from (
+    select b.*, to_char(b.on_day, 'YYYY-MM-DD') as day,
+      ${iso(sql`b.updated_at`)} as updated_iso from (
       select a.*,
         case a.tab
           when 'selected' then (a.held_at at time zone a.zone)::date
-          when 'used' then (a.used_at at time zone a.zone)::date
-          when 'dismissed' then (a.dismissed_at at time zone a.zone)::date
+          when 'used' then (coalesce(a.used_at, a.created_at) at time zone a.zone)::date
+          when 'dismissed' then (coalesce(a.dismissed_at, a.created_at) at time zone a.zone)::date
           else a.scan_date
         end as on_day,
+        case
+          when a.tab = 'selected' then 'selection'
+          when a.tab = 'used' and a.used_at is not null then 'video'
+          when a.tab = 'dismissed' and a.dismissed_at is not null then 'dismissal'
+          when a.tab in ('used', 'dismissed') then 'discovery'
+          else 'search'
+        end as day_source,
         case a.tab when 'selected' then a.held_status end as selection_status,
         case a.tab when 'selected' then ${iso(sql`a.held_at`)} end as selection_hour,
         case a.tab when 'selected' then a.held_actor when 'used' then a.used_actor end as selector
       from (
         select ${t}."id", ${t}."channel_id", ${channel.name} as channel_name,
           ${t}."title", ${t}."url", ${t}."source", ${t}."score"::int as score,
-          ${t}."why", ${t}."angle", ${t}."created_at",
+          ${t}."why", ${t}."angle", ${t}."signal", ${t}."created_at",
+          once.updated_at,
           ${iso(sql`${t}."created_at"`)} as found_at,
-          case
-            when ${t}."status" = 'used' then 'used'
-            when ${t}."status" = 'dismissed' then 'dismissed'
-            when ${topicSelected(now)} then 'selected'
-            when ${t}."scan_id" = (
-              select s.id from trend_scan s
-              where s.channel_id = ${t}."channel_id" and s.status = 'done'
-              order by s.created_at desc, s.id desc limit 1
-            ) then 'new'
-            else 'previous'
-          end as tab,
+          placed.tab,
           ${topicEligible(now)} as eligible,
           ${topicVisible(now)} as visible,
           ${zone} as zone,
@@ -100,8 +104,7 @@ function topicsAt(now: Date, where: SQL | undefined): SQL {
           held.hour as held_at,
           ${heldStatus} as held_status,
           ${heldActor} as held_actor,
-          coalesce(${video.createdAt}, ${last("video_created")}, ${t}."created_at") as used_at,
-          coalesce(${last("dismissed")}, ${t}."created_at") as dismissed_at,
+          once.used_at, once.dismissed_at,
           ${usedActor} as used_actor,
           ${video.id} as video_id, ${video.title} as video_title, ${video.status} as video_status
         from ${trendTopic}
@@ -110,6 +113,26 @@ function topicsAt(now: Date, where: SQL | undefined): SQL {
         left join ${channelPosting} on ${channelPosting.channelId} = ${t}."channel_id"
         left join ${video} on ${video.id} = ${t}."video_id"
         ${heldJoin(now)}
+        -- Each worked out once per row: offset 0 keeps Postgres from copying
+        -- the subquery into every place that reads it, and the order stays.
+        cross join lateral (select case
+          when ${t}."status" = 'used' then 'used'
+          when ${t}."status" = 'dismissed' then 'dismissed'
+          when ${topicSelected(now)} then 'selected'
+          when ${t}."scan_id" = (
+            select s.id from trend_scan s
+            where s.channel_id = ${t}."channel_id" and s.status = 'done'
+            order by s.created_at desc, s.id desc limit 1
+          ) then 'new'
+          else 'previous'
+        end as tab offset 0) placed
+        cross join lateral (select
+          coalesce((
+            select max(h.at) from topic_history h where h.topic_id = ${t}."id"
+          ), ${t}."created_at") as updated_at,
+          coalesce(${video.createdAt}, ${last("video_created")}) as used_at,
+          ${last("dismissed")} as dismissed_at
+          offset 0) once
         ${where ? sql`where ${where}` : sql``}
       ) a
     ) b`;
@@ -126,9 +149,12 @@ function toItem(r: Row): Omit<TopicLibraryItem, "group"> {
     score: r.score,
     why: r.why,
     angle: r.angle,
+    signal: r.signal,
     tab: r.tab,
     day: r.day,
+    daySource: r.day_source,
     foundAt: r.found_at,
+    updatedAt: r.updated_iso,
     eligible: r.eligible,
     selection: r.selection_status && {
       status: r.selection_status,
@@ -210,7 +236,9 @@ function grouping(group: TopicLibraryQuery["group"]): {
 }
 
 const SORTS = {
-  found: { value: sql`extract(epoch from x.created_at)`, type: "numeric" },
+  // The column itself, so the page can be read in the index's order.
+  found: { value: sql`x.created_at`, type: "timestamptz" },
+  updated: { value: sql`extract(epoch from x.updated_at)`, type: "numeric" },
   day: { value: sql`(x.on_day - date '2000-01-01')`, type: "numeric" },
   score: { value: sql`x.score`, type: "numeric" },
   title: { value: sql`lower(x.title) collate "C"`, type: "text" },
@@ -226,6 +254,12 @@ const Cursor = z.tuple([
 ]);
 const CURSOR_HOLDS_MS = 3_600_000;
 
+const CURSOR_VALUE = {
+  numeric: /^-?\d+(\.\d+)?$/,
+  timestamptz: /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?[+-]\d\d(:\d\d)?$/,
+  text: /^/,
+};
+
 function readCursor(q: TopicLibraryQuery, shape: string) {
   if (!q.cursor) return undefined;
   let value: unknown;
@@ -238,11 +272,55 @@ function readCursor(q: TopicLibraryQuery, shape: string) {
   if (
     !read.success ||
     read.data[0] !== shape ||
-    (q.sort !== "title" && !/^-?\d+(\.\d+)?$/.test(read.data[3]))
+    !CURSOR_VALUE[SORTS[q.sort].type].test(read.data[3])
   )
     throw new RejectedError("invalid cursor", []);
   const [, asOf, g, k, id] = read.data;
   return { asOf: new Date(asOf), g, k, id };
+}
+
+/** The queries of one page; `page` is the one the index must serve. */
+export function librarySql(
+  q: TopicLibraryQuery,
+  now: Date,
+  after?: ReturnType<typeof readCursor>,
+) {
+  const all = topicsAt(
+    now,
+    q.channelId ? eq(trendTopic.channelId, q.channelId) : undefined,
+  );
+  const found = sql`select * from (${all}) x where ${filters(q)}`;
+  const { g, key, label } = grouping(q.group);
+  const sort = SORTS[q.sort];
+  const dir = sql.raw(q.order);
+  // Days, weeks and months run like the list; names always forward.
+  const dated = ["day", "week", "month"].includes(q.group);
+  const gDir = sql.raw(dated ? q.order : "asc");
+  const keyed = sql`
+      select x.*, (${g}) collate "C" as g, ${key} as gkey, ${label} as label,
+        ${sort.value} as k
+      from (${found}) x
+      ${q.tab ? sql`where x.tab = ${q.tab}` : sql``}`;
+  const past = (dir: boolean) => sql.raw(dir ? ">" : "<");
+  const up = q.order === "asc";
+  // Without grouping `g` is one value: left out, the index's order serves.
+  const grouped = q.group !== "none";
+  let seek = sql``;
+  if (after) {
+    const k = sql`${after.k}::${sql.raw(sort.type)}`;
+    const within = sql`(y.k ${past(up)} ${k}
+        or (y.k = ${k} and y.id ${past(up)} ${after.id}::uuid))`;
+    seek = grouped
+      ? sql`where y.g ${past(!dated || up)} ${after.g}
+            or (y.g = ${after.g} and ${within})`
+      : // The first condition bounds an index scan; the second is exact.
+        sql`where y.k ${sql.raw(up ? ">=" : "<=")} ${k} and ${within}`;
+  }
+  const page = sql`
+      select y.*, y.k::text as k from (${keyed}) y ${seek}
+      order by ${grouped ? sql`y.g ${gDir},` : sql``} y.k ${dir}, y.id ${dir}
+      limit ${q.limit + 1}`;
+  return { found, keyed, page, gDir };
 }
 
 export class TopicLibrary {
@@ -258,38 +336,12 @@ export class TopicLibrary {
     const age = after ? now.getTime() - after.asOf.getTime() : -1;
     if (age >= 0 && age < CURSOR_HOLDS_MS) now = after!.asOf;
 
-    const all = topicsAt(
-      now,
-      q.channelId ? eq(trendTopic.channelId, q.channelId) : undefined,
-    );
-    const found = sql`select * from (${all}) x where ${filters(q)}`;
-    const { g, key, label } = grouping(q.group);
-    const sort = SORTS[q.sort];
-    const dir = sql.raw(q.order);
-    // Days, weeks and months run like the list; names always forward.
-    const dated = ["day", "week", "month"].includes(q.group);
-    const gDir = sql.raw(dated ? q.order : "asc");
-    const keyed = sql`
-      select x.*, (${g}) collate "C" as g, ${key} as gkey, ${label} as label,
-        ${sort.value} as k
-      from (${found}) x
-      ${q.tab ? sql`where x.tab = ${q.tab}` : sql``}`;
-    const past = (dir: boolean) => sql.raw(dir ? ">" : "<");
-    const up = q.order === "asc";
-    const seek = after
-      ? sql`where y.g ${past(!dated || up)} ${after.g}
-          or (y.g = ${after.g} and (y.k ${past(up)} ${after.k}::${sql.raw(sort.type)}
-            or (y.k = ${after.k}::${sql.raw(sort.type)} and y.id ${past(up)} ${after.id}::uuid)))`
-      : sql``;
-
+    const { found, keyed, page: pageQuery, gDir } = librarySql(q, now, after);
     return this.db.transaction(
       async (tx) => {
         const rows = async <T>(query: SQL) =>
           (await tx.execute(query)).rows as T[];
-        const page = await rows<Row & { gkey: string }>(sql`
-          select y.*, y.k::text as k from (${keyed}) y ${seek}
-          order by y.g ${gDir}, y.k ${dir}, y.id ${dir}
-          limit ${q.limit + 1}`);
+        const page = await rows<Row & { gkey: string }>(pageQuery);
         const counted = await rows<{ tab: TopicTab; n: number }>(
           sql`select x.tab, count(*)::int as n from (${found}) x group by x.tab`,
         );
@@ -332,9 +384,13 @@ export class TopicLibrary {
   }
 
   /** One topic of this channel with all that is known of it, archived or not. */
-  async detail(channelId: string, topicId: string): Promise<TopicDetail> {
+  async detail(
+    channelId: string,
+    topicId: string,
+    q: TopicDetailQuery = TopicDetailQuery.parse({}),
+  ): Promise<TopicDetail> {
     return this.db.transaction(
-      async (tx) => this.read(tx, channelId, topicId),
+      async (tx) => this.read(tx, channelId, topicId, q),
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
   }
@@ -343,6 +399,7 @@ export class TopicLibrary {
     tx: Tx,
     channelId: string,
     topicId: string,
+    q: TopicDetailQuery,
   ): Promise<TopicDetail> {
     const mine = and(
       eq(trendTopic.id, topicId),
@@ -356,10 +413,11 @@ export class TopicLibrary {
     if (!found) throw new NotFoundError(`unknown topic ${topicId}`);
     const { t, s } = found;
     const [row] = (await tx.execute(topicsAt(this.now(), mine))).rows as Row[];
-    const { entries } = await topicTimeline(tx, {
+    const { entries, next } = await topicTimeline(tx, {
       channelId,
       topicId,
-      limit: 1000,
+      before: q.timelineBefore,
+      limit: q.timelineLimit,
     });
     const d = autopilotDecision;
     const decisions = await tx
@@ -371,12 +429,23 @@ export class TopicLibrary {
         videoId: d.videoId,
       })
       .from(d)
-      .where(and(eq(d.topicId, topicId), eq(d.channelId, channelId)))
+      .where(
+        and(
+          eq(d.topicId, topicId),
+          eq(d.channelId, channelId),
+          q.decisionsBefore ? lt(d.id, q.decisionsBefore) : undefined,
+        ),
+      )
       .orderBy(desc(d.id))
-      .limit(200);
+      .limit(q.decisionsLimit + 1);
+    // From the whole history, not only the entries of this answer.
+    const past = await tx
+      .selectDistinct({ id: topicHistory.videoId })
+      .from(topicHistory)
+      .where(eq(topicHistory.topicId, topicId));
     const ids = [
       ...new Set(
-        [t.videoId, ...entries.map((e) => e.videoId)].filter((v) => v !== null),
+        [t.videoId, ...past.map((h) => h.id)].filter((v) => v !== null),
       ),
     ];
     const videos = ids.length
@@ -441,7 +510,12 @@ export class TopicLibrary {
         videoId: e.videoId,
         data: e.data,
       })),
-      decisions: decisions.map((x) => ({
+      timelineNext: next,
+      decisionsNext:
+        decisions.length > q.decisionsLimit
+          ? decisions[q.decisionsLimit - 1]!.id
+          : null,
+      decisions: decisions.slice(0, q.decisionsLimit).map((x) => ({
         ...x,
         at: x.at.toISOString(),
         hour: time(x.hour),
