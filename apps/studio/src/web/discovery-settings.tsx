@@ -82,9 +82,9 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
   const save = useMutation({
     mutationFn: () => api.saveDiscovery(saved.channelId, draft),
     onSuccess: (next) => {
-      queryClient.setQueryData(["discovery", saved.channelId], next);
       setDraft(next.preferences);
       setOwn(next.own ?? ownOf(next.preferences));
+      queryClient.setQueryData(["discovery", saved.channelId], next);
       toast({ text: "Discovery settings saved" });
     },
   });
