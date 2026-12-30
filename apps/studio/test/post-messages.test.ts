@@ -570,6 +570,18 @@ describe("the messages", () => {
     expect(head()).toBe("Instagram is not connected any more");
   });
 
+  test("TikTok is lost at Buffer, and the message says so", async () => {
+    await begin(["tiktok"]);
+    await world.db.update(account).set({ state: "sign_in" });
+    await minute();
+    expect(world.told[0]).toContain(
+      "Buffer refused the key for TikTok: it needs a new one\nDev Shorts",
+    );
+    await world.db.update(account).set({ state: "refused" });
+    await minute();
+    expect(head()).toBe("Buffer cannot reach the TikTok account");
+  });
+
   test("an access that ends: said once, two days before, with the posts after it", async () => {
     await begin(["youtube_shorts"], { before: "yes" });
     const ends = (at: number, more = {}) =>

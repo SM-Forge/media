@@ -489,3 +489,45 @@ test("TikTok's story names the frame it shows, and a draft that Buffer kept (#46
   await shows("it shows a frame of the opening words");
   await shows("Buffer did not confirm that its hidden draft is deleted");
 });
+
+test("a planned TikTok post is changed in the Studio, and a question names Buffer (FR-PO-5, FR-PO-6)", async () => {
+  await lab.db.update(channel).set({ platforms: ["tiktok"] });
+  const id = await planned(["tiktok"], 5);
+  await render(api, `/posts/${id}/tiktok`);
+  await shows("Change it for TikTok here in the Studio, not in Buffer.");
+  await lab.db.update(post).set({
+    state: "ask",
+    problem: "unsure",
+    plannedAt: new Date(Date.now() - HOUR),
+    story: ["sent", "no_answer"].map((what) => ({
+      at: new Date().toISOString(),
+      what: what as "sent",
+    })),
+  });
+  await cleanup();
+  await render(api, `/posts/${id}/tiktok`);
+  await shows("Is it online on TikTok?");
+  await shows("Sent to Buffer. Nobody can see it yet");
+  expect(text()).toContain("No answer from Buffer.");
+  expect(text()).toContain(
+    "no clear answer from Buffer. Look there, and in Buffer whether it still waits to go out: nothing is sent again",
+  );
+  await press("It is not there: post it");
+  await until(() =>
+    expect(dialog()?.textContent).toContain(
+      "what has an hour there still goes",
+    ),
+  );
+  await press("Cancel");
+});
+
+test("a TikTok post that was sent when the Stop came: where to look", async () => {
+  await lab.db.update(channel).set({ platforms: ["tiktok"] });
+  const id = await planned(["tiktok"], -1, {
+    state: "stopped",
+    stuckAt: new Date(),
+  });
+  await render(api, `/posts/${id}/tiktok`);
+  await shows("TikTok may still publish it");
+  expect(text()).toContain("look at the account in the TikTok app, and delete");
+});

@@ -7,6 +7,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { shortDay } from "./calendar-week.js";
+import { TIKTOK_LOST } from "./channel-accounts.js";
 import { Stroke } from "./chart.js";
 import { Icon, type IconName } from "./icons.js";
 import { PlatformIcon } from "./platform-icon.js";
@@ -184,6 +185,7 @@ const PROBLEMS: Record<NumbersProblem, (name: string) => string> = {
 };
 /** TikTok is read through Buffer, which lists the posts of the account (ADR-M33). */
 const TIKTOK: Partial<typeof PROBLEMS> = {
+  sign_in: () => `${TIKTOK_LOST.sign_in}.`,
   not_found: () =>
     "Buffer lists no post at the link you gave. Paste the full link, with /video/ and a number in it: a short one (vm.tiktok.com) cannot be matched. A new post can take a day.",
   gone: () => "Buffer does not list this TikTok post any more.",
@@ -214,7 +216,10 @@ export function ProblemNote({
   videoId: string;
 }) {
   const name = nameOf(platform);
-  const [text, where] = FIXES[problem] ?? [];
+  const [text, where] =
+    // Its key is replaced there: TikTok has no sign-in.
+    FIXES[platform === "tiktok" && problem === "sign_in" ? "off" : problem] ??
+    [];
   return (
     <StatNote
       title={((platform === "tiktok" && TIKTOK[problem]) || PROBLEMS[problem])(

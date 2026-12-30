@@ -396,7 +396,61 @@ test("on a phone the same cards, and TikTok stays by hand", async () => {
   expect(card("TikTok").textContent).toContain("You post it");
   await type(area("tiktok-caption"), "x".repeat(2200));
   expect(alert()).toContain("The caption is 17 characters too long.");
-  expect(text()).toContain("Every post says that it is made with AI.");
+  expect(text()).toContain(
+    "Every post of the Studio says that it is made with AI.",
+  );
+  expect(text()).toContain(
+    "The Studio posts it on Instagram and YouTube Shorts, and you post it on TikTok, with the texts below.",
+  );
+});
+
+describe("who posts it, with TikTok in each state (FR-PO-1, FR-PO-3)", () => {
+  beforeEach(() => {
+    accounts.platforms = ["instagram", "tiktok"];
+    video.steps = [
+      ...video.steps.slice(0, 2),
+      pack(1, { tiktok: { caption: "Short." } }),
+    ];
+  });
+  const files = () => document.querySelector(".pack")!.textContent;
+
+  test("connected: the Studio posts both", async () => {
+    accounts.on.push("tiktok");
+    accounts.accounts.push(account("tiktok"));
+    await open();
+    await until(() =>
+      expect(files()).toContain("The Studio posts it (plan it"),
+    );
+    expect(card("TikTok").textContent).toContain("Ready");
+    expect(text()).not.toContain("You post it");
+  });
+  test("a post that was the owner's before the account stays theirs", async () => {
+    accounts.on.push("tiktok");
+    accounts.accounts.push(account("tiktok"));
+    posted = ["tiktok"];
+    await open();
+    await until(() => expect(files()).toContain("and you post it on TikTok"));
+  });
+  test("no account at all: by hand, as before", async () => {
+    accounts.available = false;
+    accounts.accounts = [];
+    await render(api, `/videos/${video.id}?step=publish_pack`);
+    await until(() => expect(files()).toContain("You post it yourself (plan"));
+    expect(card("TikTok").textContent).toContain("You post it");
+  });
+  test.each([
+    ["sign_in", "Buffer refused the key for TikTok."],
+    ["refused", "Buffer cannot reach the TikTok account."],
+  ] as const)("the account is lost: %s", async (state, says) => {
+    accounts.on.push("tiktok");
+    accounts.accounts.push(account("tiktok", state));
+    await open();
+    await until(() => expect(card("TikTok").textContent).toContain(says));
+    expect(card("TikTok").textContent).toContain("Not ready");
+    expect(
+      card("TikTok").querySelector('a[aria-label="See the accounts: TikTok"]'),
+    ).toBeTruthy();
+  });
 });
 
 test("FR-PO-11: a connected TikTok checks the film as well as the caption", async () => {

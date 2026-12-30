@@ -7,6 +7,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ApiError, useApi } from "./api.js";
+import { useWhoPosts, whoPosts } from "./channel-accounts.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { usePhone } from "./phone.js";
@@ -143,6 +144,7 @@ export function PublishPack({
   const pack = PublishPackOutput.safeParse(step.output).data;
   const urls = usePackUrls(video, pack && { step, output: pack });
   const phone = usePhone();
+  const who = useWhoPosts(video, pack);
   if (!pack) return null;
   if (phone)
     return (
@@ -194,18 +196,23 @@ export function PublishPack({
           <PackGone urls={urls.data} />
           {urls.data?.zip && <OldZip video={video} step={step} pack={pack} />}
           <p className="muted">
-            You post it yourself
-            {video.status === "done" && urls.data?.mp4 !== null && (
+            {who && (
               <>
-                {" "}
-                (
-                <Link to="/calendar" search={{ video: video.id }}>
-                  plan it in the calendar
-                </Link>
-                )
+                {whoPosts(who)}
+                {video.status === "done" && urls.data?.mp4 !== null && (
+                  <>
+                    {" "}
+                    (
+                    <Link to="/calendar" search={{ video: video.id }}>
+                      plan it in the calendar
+                    </Link>
+                    )
+                  </>
+                )}
+                .{" "}
               </>
             )}
-            . The pack is a zip with the {chosen ? "thumbnail" : "cover"}, the
+            The pack is a zip with the {chosen ? "thumbnail" : "cover"}, the
             texts and the hashtags; the MP4 is on its own.
           </p>
         </section>

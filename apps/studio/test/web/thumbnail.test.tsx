@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  type ChannelAccounts,
   STEP_KINDS,
   type Calendar,
   type GateAction,
@@ -911,6 +912,34 @@ describe("on a phone", () => {
 describe("the chosen one elsewhere", () => {
   const image = (selector: string) =>
     document.querySelector(`${selector} img`)?.getAttribute("src");
+
+  test("TikTok shows a frame of the film where the Studio posts it; by hand the owner adds it", async () => {
+    at({});
+    const posts = { ...PACK.posts, tiktok: { caption: "A thousand emus." } };
+    video.steps.push(
+      step("publish_pack", { ...waiting, output: { ...PACK, posts } }),
+    );
+    const none = await lab.api.accounts(made.channelId);
+    for (const [accounts, says] of [
+      [[], "Add it by hand when you post."],
+      [[{ platform: "tiktok" }], "TikTok shows a frame of the film."],
+    ] as const) {
+      api.accounts = async () =>
+        ({
+          ...none,
+          available: true,
+          platforms: ["instagram", "tiktok"],
+          accounts,
+        }) as unknown as ChannelAccounts;
+      await open("?step=publish_pack");
+      await until(() =>
+        expect(
+          document.querySelector(".pack-thumbnail dl")?.textContent,
+        ).toContain(`TikTok${says}`),
+      );
+      await cleanup();
+    }
+  });
 
   test("the pack shows it, and gives it as JPEG and PNG", async () => {
     at({});

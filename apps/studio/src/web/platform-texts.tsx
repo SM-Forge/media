@@ -18,14 +18,18 @@ import {
   type Step,
   type VideoDetail,
 } from "@media/schema";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { useCopy } from "./copy.js";
 import { Icon } from "./icons.js";
-import { useChannelAccounts } from "./channel-accounts.js";
+import {
+  TIKTOK_LOST,
+  useChannelAccounts,
+  useVideoPosts,
+} from "./channel-accounts.js";
 import { PlatformIcon } from "./platform-icon.js";
 import { useIsSample } from "./sample.js";
 import "./platform-texts.css";
@@ -123,6 +127,8 @@ export function wordsOf(o: Obstacle, name: string): string {
     case "off_list":
       return `This channel does not post on ${name}: it is not on its list of platforms.`;
     case "account":
+      if (name === PLATFORM_LABELS.tiktok && o.state !== "off")
+        return `${TIKTOK_LOST[o.state]}.`;
       return {
         off: `No ${name} account is connected.`,
         sign_in: `${name} wants you to sign in again.`,
@@ -301,18 +307,24 @@ function PlatformCard({
   };
 
   const fix = (o: Obstacle): ReactNode => {
-    if (o.type === "account")
+    if (o.type === "account") {
+      // Its key is replaced there, or the account is checked again.
+      const label =
+        platform === "tiktok" && o.state !== "off"
+          ? "See the accounts"
+          : FIX[o.state];
       return (
         <Link
           className="btn sm"
           to="/channels/$channelId"
           params={{ channelId: video.channelId }}
           search={{ tab: "accounts" }}
-          aria-label={`${FIX[o.state]}: ${name}`}
+          aria-label={`${label}: ${name}`}
         >
-          {FIX[o.state]}
+          {label}
         </Link>
       );
+    }
     if (o.type === "off_list")
       return (
         <Link
@@ -469,25 +481,16 @@ export function PlatformTexts({
   step: Step;
   pack: PublishPackOutput;
 }) {
-  const api = useApi();
   const { channelId } = video;
   const accounts = useChannelAccounts(channelId);
-  const posts = useQuery({
-    queryKey: ["calendar", "of", video.id],
-    queryFn: () => {
-      const now = new Date().toISOString();
-      return api.calendar({ from: now, to: now, videoId: video.id });
-    },
-    enabled: video.status === "done",
-  });
+  const posts = useVideoPosts(video);
   const connected = accounts?.available ? accounts : undefined;
   const stateOf = (p: Platform): Account | undefined =>
     connected &&
     (connected.accounts.find((a) => a.platform === p)?.state ??
       // One the Studio cannot connect is posted by hand, as without any.
       (connected.on.some((o) => o === p) ? "off" : undefined));
-  const postOn = (p: Platform) =>
-    posts.data?.posts.find((x) => x.videoId === video.id && x.platform === p);
+  const postOn = (p: Platform) => posts?.find((x) => x.platform === p);
   // The channel's list decides (FR-PO-12). Until it is known: what has a text.
   const listed = (p: Platform) =>
     accounts?.platforms.includes(p) ?? pack.posts[p] !== undefined;
@@ -513,8 +516,8 @@ export function PlatformTexts({
           <>
             {" "}
             {connected.aiLabel
-              ? "Every post says that it is made with AI."
-              : "The posts do not say that they are made with AI."}{" "}
+              ? "Every post of the Studio says that it is made with AI."
+              : "The posts of the Studio do not say that they are made with AI."}{" "}
             <Link
               to="/channels/$channelId"
               params={{ channelId }}
