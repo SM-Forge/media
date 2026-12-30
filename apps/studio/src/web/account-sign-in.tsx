@@ -42,6 +42,7 @@ function simulatedPicture(platform: PostingPlatform, choice: number) {
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = {
+    tiktok: "#222222",
     instagram: "#812750",
     facebook: "#195499",
     youtube_shorts: "#a53826",
@@ -95,8 +96,12 @@ export function AccountSignIn({
   saved: (value: ChannelAccounts) => void;
 }) {
   const api = useApi();
-  const meta = platform !== "youtube_shorts";
-  const company = meta ? "Facebook" : "Google";
+  const meta = platform === "instagram" || platform === "facebook";
+  const company = meta
+    ? "Facebook"
+    : platform === "tiktok"
+      ? "TikTok"
+      : "Google";
   const [instagramOnly, setOnly] = useState(false);
   const [choice, pick] = useState(0);
   const [asked, show] = useState<
@@ -169,9 +174,11 @@ export function AccountSignIn({
   });
   const pending = connect.isPending || begin.isPending;
   const title = {
-    intro: meta ? "Connect Instagram and Facebook" : "Connect YouTube Shorts",
-    allow: meta ? "Facebook sign-in" : "Google sign-in",
-    window: meta ? "Facebook sign-in" : "Google sign-in",
+    intro: meta
+      ? "Connect Instagram and Facebook"
+      : `Connect ${PLATFORM_LABELS[platform]}`,
+    allow: `${company} sign-in`,
+    window: `${company} sign-in`,
     pick: meta && !instagramOnly ? "Which Page?" : "Which account?",
     cancel: "Nothing was connected",
     failed: "Sign-in failed",
@@ -200,17 +207,18 @@ export function AccountSignIn({
         {step === "intro" && (
           <>
             <div className="actions">
-              {(meta
-                ? (["instagram", "facebook"] as const)
-                : (["youtube_shorts"] as const)
-              ).map((p) => (
-                <PlatformIcon platform={p} key={p} size={26} />
-              ))}
+              {(meta ? (["instagram", "facebook"] as const) : [platform]).map(
+                (p) => (
+                  <PlatformIcon platform={p} key={p} size={26} />
+                ),
+              )}
             </div>
             <p>
               {meta
                 ? "One sign-in connects both. Link a professional Instagram account to a Facebook Page you manage."
-                : "Choose the Google account that owns your YouTube channel."}
+                : platform === "tiktok"
+                  ? "Choose a simulated TikTok account."
+                  : "Choose the Google account that owns your YouTube channel."}
             </p>
             <p>
               Allow the Studio to post videos and read their numbers. It never

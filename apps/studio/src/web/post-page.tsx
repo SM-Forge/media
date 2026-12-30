@@ -191,7 +191,7 @@ function Outgoing({
             The texts could not be loaded.
           </p>
         )}
-        {post.platform !== "tiktok" && (
+        {(post.platform !== "tiktok" || post.state !== "hand") && (
           <p className="hint">
             {aiLabel
               ? "Marked as made with AI."
@@ -366,17 +366,20 @@ export function PostPage() {
                 />
               )}
               <div className="actions">
-                {post.postedAt && platform !== "tiktok" && (
-                  <Link
-                    className="btn sm"
-                    to="/videos/$videoId"
-                    params={{ videoId }}
-                    search={{ view: "statistics" }}
-                  >
-                    <Icon name="chart" size={13} />
-                    See its statistics
-                  </Link>
-                )}
+                {post.postedAt &&
+                  (platform !== "tiktok" ||
+                    post.state !== "hand" ||
+                    its?.accounts.includes(platform)) && (
+                    <Link
+                      className="btn sm"
+                      to="/videos/$videoId"
+                      params={{ videoId }}
+                      search={{ view: "statistics" }}
+                    >
+                      <Icon name="chart" size={13} />
+                      See its statistics
+                    </Link>
+                  )}
                 {post.link && (
                   <a
                     className="btn sm"

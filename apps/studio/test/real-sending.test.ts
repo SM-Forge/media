@@ -18,6 +18,8 @@ import { AT, MINUTE, postingWorld } from "./helpers/posting-world.js";
 const server = new FakeServer();
 let platforms: FakePlatforms;
 let world: Awaited<ReturnType<typeof postingWorld>>;
+const RealPlatform = PostingPlatform.exclude(["tiktok"]);
+const real = RealPlatform.options;
 const ACCOUNTS = {
   instagram: { externalId: "801", secret: "page-access-1" },
   facebook: { externalId: "901", secret: "page-access-1" },
@@ -34,7 +36,7 @@ beforeAll(async () => {
         { fetchImpl: server.fetch(platforms) },
       )!;
     },
-    account: (p) => ACCOUNTS[p],
+    account: (p) => ACCOUNTS[RealPlatform.parse(p)],
   });
 });
 afterAll(async () => {
@@ -81,10 +83,10 @@ async function story(more: number[] = []) {
 }
 
 test("one post on each platform, at its hour, with its words, its cover and its link", async () => {
-  await world.begin(PostingPlatform.options);
+  await world.begin(real);
   await world.draw();
   await story();
-  for (const p of PostingPlatform.options) {
+  for (const p of real) {
     expect(online[p](), p).toBe(1);
     const row = await world.row(p);
     expect(row!.postedAt!.getTime() - AT, p).toBeLessThan(2 * MINUTE);
@@ -102,7 +104,7 @@ test("one post on each platform, at its hour, with its words, its cover and its 
   expect(platforms.tubes[0]!.cover).toBe(1);
 });
 
-test.each(PostingPlatform.options)(
+test.each(real)(
   "%s: whichever answer gets lost, never two posts",
   async (p) => {
     await world.begin([p]);
@@ -128,11 +130,11 @@ test.each(PostingPlatform.options)(
 );
 
 test("an access that ended: nothing goes out, and the account asks for a new sign-in", async () => {
-  await world.begin(PostingPlatform.options);
+  await world.begin(real);
   platforms.graphTokens.clear();
   platforms.refreshTokens.clear();
   await story();
-  for (const p of PostingPlatform.options) expect(online[p]()).toBe(0);
+  for (const p of real) expect(online[p]()).toBe(0);
   const rows = await world.db
     .select()
     .from(account)

@@ -160,6 +160,20 @@ describe("where a finished video goes", () => {
     });
   });
 
+  test("FR-PO-3: an existing hand post takes precedence over a later account", () => {
+    const video = {
+      platforms: all,
+      accounts: new Map([["tiktok", "connected"]] as const),
+      durationMs: 1,
+      texts: [...texts, text("tiktok", "caption")],
+    };
+    expect(whatGoes(video).studio).toEqual(["tiktok"]);
+    expect(whatGoes({ ...video, byHand: ["tiktok"] })).toEqual({
+      studio: [],
+      hand: ["instagram", "youtube_shorts", "tiktok"],
+      stopped: [],
+    });
+  });
   test("what stops one platform does not stop the others", () => {
     expect(
       whatGoes({

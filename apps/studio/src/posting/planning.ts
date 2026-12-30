@@ -254,6 +254,11 @@ export async function goingOf(
     .where(
       inArray(account.channelId, [...new Set(videos.map((v) => v.channelId))]),
     );
+  // Connecting an account later never transfers an existing hand post.
+  const byHand = await db
+    .select({ videoId: post.videoId, platform: post.platform })
+    .from(post)
+    .where(and(inArray(post.videoId, videoIds), eq(post.state, "hand")));
   const made = accounts.length
     ? await db
         .selectDistinctOn([step.videoId, step.kind], {
@@ -288,6 +293,9 @@ export async function goingOf(
         {
           platforms: v.platforms,
           ...whatGoes({
+            byHand: byHand
+              .filter((p) => p.videoId === v.id)
+              .map((p) => p.platform),
             platforms: v.platforms,
             accounts: new Map(
               accounts

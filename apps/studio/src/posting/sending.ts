@@ -480,7 +480,7 @@ export class Sending {
         return "done" as const;
       }
       const key = randomUUID();
-      const near = now >= row.plannedAt.getTime() - PREPARE_MS;
+      const near = now >= facts.plannedAt - facts.prepareMs;
       await save({
         busyKey: key,
         busyUntil: new Date(now + LEASE_MS),
@@ -524,6 +524,7 @@ export class Sending {
       approved: row.approvedAt !== null,
       problem: row.problem,
       early: can.early,
+      prepareMs: row.platform === "tiktok" ? 0 : PREPARE_MS,
       remote: row.remote,
       remoteAt: row.remoteAt?.getTime() ?? null,
       sameTexts: row.remoteTexts?.slice(1) === out.hash.slice(1),

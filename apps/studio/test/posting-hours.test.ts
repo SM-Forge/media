@@ -36,6 +36,7 @@ import { JobQueue } from "../src/jobs/queue.js";
 import { JobService } from "../src/jobs/service.js";
 import { PipelineService } from "../src/pipeline/service.js";
 import { Connections } from "../src/posting/connections.js";
+import { goingOf } from "../src/posting/planning.js";
 import { freshDatabase } from "./helpers/db.js";
 import { channelInput } from "./helpers/fixtures.js";
 
@@ -306,6 +307,26 @@ describe("a finished video", () => {
     await db().insert(post).values(row(b, "stopped"));
   });
 
+  test("FR-PO-3: connecting TikTok affects new videos only, even after moving the old one", async () => {
+    await setHours();
+    await connect(["instagram"]);
+    const one = await finished("One");
+    await connect(["tiktok"]);
+    expect((await goingOf(db(), [one])).get(one)).toMatchObject({
+      studio: ["instagram"],
+      hand: ["tiktok"],
+    });
+    const [first, second] = nextHours(2);
+    await plan(one, ["tiktok"], second!);
+    expect(await brief(one)).toEqual([
+      ["instagram", "planned", first],
+      ["tiktok", "hand", second],
+    ]);
+    const two = await finished("Two");
+    expect(await postsOf(two)).toContainEqual(
+      expect.objectContaining({ platform: "tiktok", state: "planned" }),
+    );
+  });
   test("without an account nothing is planned, until the owner asks", async () => {
     await setHours();
     const id = await finished("One");

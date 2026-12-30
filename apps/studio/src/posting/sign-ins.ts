@@ -74,7 +74,7 @@ export class SignIns {
       back,
       verifier,
       signIn,
-      instagramOnly: instagramOnly && platform !== "youtube_shorts",
+      instagramOnly: instagramOnly && signIn.platforms.includes("instagram"),
       until: this.now() + LIVES_MS,
       state: "waiting",
       url: signIn.url({

@@ -75,7 +75,7 @@ export function hoursBetween(
 export interface Going {
   /** Ready to go out by the Studio. */
   studio: PostingPlatform[];
-  /** TikTok, and the channel's platforms without an account. */
+  /** Posts planned by hand and platforms without an account. */
   hand: Platform[];
   /** An account is there, and this is in the way. */
   stopped: { platform: PostingPlatform; what: Obstacle }[];
@@ -88,6 +88,7 @@ export interface Going {
 export function whatGoes(video: {
   /** The channel's. */
   platforms: readonly Platform[];
+  byHand?: readonly Platform[];
   accounts: ReadonlyMap<Platform, AccountState>;
   durationMs: number | null;
   /** The film is broken (V14-7). */
@@ -98,7 +99,7 @@ export function whatGoes(video: {
   for (const platform of PostingPlatform.options) {
     if (!video.platforms.includes(platform)) continue;
     const account = video.accounts.get(platform);
-    if (!account) {
+    if (!account || video.byHand?.includes(platform)) {
       going.hand.push(platform);
       continue;
     }
@@ -106,6 +107,5 @@ export function whatGoes(video: {
     if (what) going.stopped.push({ platform, what });
     else going.studio.push(platform);
   }
-  if (video.platforms.includes("tiktok")) going.hand.push("tiktok");
   return going;
 }

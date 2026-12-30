@@ -21,6 +21,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { useChannelAccounts } from "./channel-accounts.js";
 import { useApi } from "./api.js";
 import { useAssetUrl } from "./assets.js";
 import { LineChart } from "./chart.js";
@@ -71,6 +72,10 @@ export function VideoStatistics({
     refetchInterval: NUMBERS_REFRESH_MS,
     enabled: !sample,
   });
+  const accounts = useChannelAccounts(
+    video.channelId,
+    !sample && numbers.data?.length === 0,
+  );
   if (sample)
     return (
       <EmptyState icon="chart" title="No numbers in the sample">
@@ -105,9 +110,9 @@ export function VideoStatistics({
           </Link>
         }
       >
-        The numbers come once the video is online on Instagram, Facebook or
-        YouTube. The first two days say little; after a week you can compare it.
-        TikTok does not give the Studio any.
+        {accounts?.accounts.some((a) => a.platform === "tiktok")
+          ? "The numbers come once the video is online. The first two days say little; after a week you can compare it."
+          : "The numbers come once the video is online on Instagram, Facebook or YouTube. The first two days say little; after a week you can compare it. TikTok does not give the Studio any."}
       </EmptyState>
     );
   return <Numbers video={video} posts={posts} channelName={channelName} />;
@@ -200,6 +205,7 @@ function Numbers({
       <div className="tiles">
         {PLATFORMS.map((platform) => {
           const post = posts.find((p) => p.platform === platform);
+          if (platform === "tiktok" && !post) return null;
           return (
             <Tile
               key={platform}

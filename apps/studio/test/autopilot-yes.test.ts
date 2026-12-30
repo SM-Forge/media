@@ -370,6 +370,22 @@ describe("one yes", () => {
   });
 });
 
+test("FR-AP-5: a late TikTok connection leaves the hand post with the owner", async () => {
+  await begin({ before: "nothing" });
+  await db()
+    .update(channel)
+    .set({ platforms: [...ON, "tiktok"] })
+    .where(eq(channel.id, world.channelId));
+  use(await finished());
+  expect(await row("tiktok")).toMatchObject({ state: "hand" });
+  await world.connect("tiktok");
+  expect(
+    (await offer()).platforms.filter((p) => p.platform === "tiktok"),
+  ).toMatchObject([{ by: "hand" }]);
+  await run(...AROUND);
+  expect(await row("tiktok")).toMatchObject({ state: "hand", postedAt: null });
+  expect(world.platforms.parts.tiktok.online).toBe(0);
+});
 describe("Full auto", () => {
   const FULL = { before: "stop" as const };
 

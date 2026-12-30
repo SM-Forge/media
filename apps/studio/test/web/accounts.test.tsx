@@ -96,7 +96,7 @@ const canvas = () => {
 test("cancel, try again, partial Meta access, both accounts, picture choice and disconnect", async () => {
   canvas();
   const id = await open("sign-in");
-  expect(button("Connect — TikTok")).toBeUndefined();
+  expect(button("Connect — TikTok")?.disabled).toBe(false);
   await hit("Connect — Instagram");
   await hit("Go to sign-in");
   await hit("Cancel sign-in");
@@ -147,6 +147,16 @@ test("cancel, try again, partial Meta access, both accounts, picture choice and 
   expect(document.querySelector(".channel-mark img")).toBeTruthy();
 });
 
+test("TikTok has its own simulated sign-in (FR-PO-1)", async () => {
+  canvas();
+  await open("short-clips");
+  await hit("Connect — TikTok");
+  expect(text()).toContain("Choose a simulated TikTok account.");
+  await hit("Go to sign-in");
+  await hit("Allow");
+  await hit("Use this one");
+  await until(() => expect(text()).toContain("TikTok connected."));
+});
 test("phone wizard can finish with YouTube, with no second channel created", async () => {
   canvas();
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -376,7 +386,9 @@ test("a real sign-in happens in the company's window, and the page goes on by it
   );
   await waitFor("Connect — Instagram");
   expect(text()).toContain("for everybody to see");
-  expect(text()).toContain("Not set up yet: YouTube Shorts");
+  expect(button("Connect — TikTok")).toBeUndefined();
+  expect(text()).toContain("Not set up yet: YouTube Shorts.");
+  expect(text()).toContain("Post by hand");
   expect(button("Connect — YouTube Shorts")?.disabled).toBe(true);
   const start = async () => {
     await hit("Continue");

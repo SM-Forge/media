@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ChannelNumbers,
   VideoNumbers,
-  type PostingPlatform,
+  PostingPlatform,
   type PostNumbers,
 } from "@media/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -576,7 +576,7 @@ describe("runs", () => {
       log: { warn },
     });
     await broken.run();
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(PostingPlatform.options.length);
   });
 });
 

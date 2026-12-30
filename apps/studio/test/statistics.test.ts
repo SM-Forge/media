@@ -63,6 +63,34 @@ test("a new video is compared at its own age, on each platform by itself", async
   expect(all.hours).toHaveLength(3);
 });
 
+test("FR-ST-1: TikTok stays out until connected, and readings survive disconnect", async () => {
+  const id = await addChannel(db, "Clips", {});
+  const hand = await addPosted(db, id, {
+    title: "By hand",
+    age: 1,
+    on: ["tiktok"],
+    link: null,
+  });
+  expect(await numbersOfVideo(db, hand)).toEqual([]);
+  expect((await numbersOfChannel(db, id)).posts).toEqual([]);
+  const other = await addChannel(db, "More clips", { tiktok: "connected" });
+  const out = await addPosted(db, other, {
+    title: "Out",
+    age: 3,
+    on: ["tiktok"],
+  });
+  const before = await numbersOfVideo(db, out);
+  expect(before).toMatchObject([
+    {
+      platform: "tiktok",
+      numbers: { views: 1200, saves: null, watching: null },
+    },
+  ]);
+  await db.delete(account).where(eq(account.channelId, other));
+  expect(await numbersOfVideo(db, out)).toMatchObject([
+    { platform: "tiktok", problem: "off", numbers: before[0]!.numbers },
+  ]);
+});
 test("the days add up to what the posts have", async () => {
   const id = await addChannel(db, "Adds up");
   await addPosted(db, id, { title: "One", age: 9, on: ["facebook"] });

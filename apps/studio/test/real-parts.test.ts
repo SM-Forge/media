@@ -932,6 +932,7 @@ describe("what is switched on", () => {
     expect(realPlatforms({ meta: APP })!.on).toEqual(["instagram", "facebook"]);
     const all: [PlatformPart, Who][] = [
       [only.parts.facebook, FB],
+      [only.parts.tiktok, FB],
       [realPlatforms({ meta: APP })!.parts.youtube_shorts, YT],
     ];
     for (const [part, who] of all) {
