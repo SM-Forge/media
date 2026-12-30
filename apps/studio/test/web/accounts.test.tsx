@@ -607,3 +607,44 @@ test("FR-UI-12: phone connects TikTok by key or saved row and names channels lef
   await hit("Use this one");
   await until(() => expect(text()).toContain("Snow kept its old key"));
 });
+
+test("FR-PO-1: reconnect a lost TikTok account in Buffer, replace a revoked key in the Studio", async () => {
+  const { id } = await api.createChannel({
+    ...NEW_CHANNEL,
+    name: "Fern",
+    slug: "fern-buffer",
+    ctaKeyword: "GROW",
+  });
+  const list = (state: "refused" | "sign_in") =>
+    real({
+      on: ["tiktok"],
+      accounts: [
+        {
+          name: "Fern",
+          platform: "tiktok",
+          state,
+          endsAt: null,
+          checkedAt: new Date().toISOString(),
+          connectedAt: new Date().toISOString(),
+          pictureAssetId: null,
+          planned: 0,
+          left: [],
+        },
+      ],
+    });
+  await render(
+    {
+      ...api,
+      accounts: async () => list("refused"),
+      changeAccounts: async () => list("sign_in"),
+    },
+    `/channels/${id}?tab=accounts`,
+  );
+  await waitFor("Check again — TikTok");
+  expect(text()).toContain("Reconnect TikTok in Buffer");
+  await hit("Check again — TikTok");
+  await waitFor("Replace the key — TikTok");
+  expect(text()).toContain("Paste a new key");
+  await hit("Disconnect TikTok");
+  expect(dialog()?.textContent).toContain("revoke the key");
+});
