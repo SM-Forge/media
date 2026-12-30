@@ -13,7 +13,12 @@ const RING = 2 * Math.PI * 20;
 export function Score({ score }: { score: number }) {
   const strength = score >= 80 ? "high" : score >= 65 ? "fair" : "low";
   return (
-    <div className={`score score-${strength}`} title="Score out of 100">
+    <div
+      className={`score score-${strength}`}
+      role="img"
+      aria-label={`Score ${score} out of 100`}
+      title="Score out of 100"
+    >
       <svg viewBox="0 0 44 44" aria-hidden="true">
         <circle cx="22" cy="22" r="20" />
         <circle

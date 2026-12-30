@@ -223,6 +223,11 @@ function Controls({
       : at.reason === "account"
         ? HOUR_EMPTY_LABELS.account
         : null;
+  // A replacement for an hour that is due does not wait.
+  const atOnce =
+    !week.held && Date.parse(at.makeAt) <= now
+      ? "This hour is due: the video of the topic you choose is made at once."
+      : undefined;
   return (
     <>
       <p className="plan-state">
@@ -423,6 +428,7 @@ function Controls({
           none="Nothing else is good enough now. Give it a topic of your own."
           channelId={channelId}
           at={at}
+          notice={atOnce}
           note={`For ${day(at)}.`}
           onOwn={() => setStep("own")}
           onClose={() => setStep(undefined)}
@@ -432,6 +438,7 @@ function Controls({
         <GiveSheet
           channelId={channelId}
           at={at}
+          notice={atOnce}
           onClose={() => setStep(undefined)}
         />
       )}

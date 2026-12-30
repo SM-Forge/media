@@ -8,7 +8,7 @@
 //     [--pages /inbox,/videos] [--sizes 360,390,430] [--themes dark,light]
 //     [--height 420: what an open keyboard leaves]
 //     [--tap ".phone-bar .new,#other"] [--in ".phone-top,.phone-bar"]
-//     [--each] [--skip /calendar,/videos/] [--only sideways,small,zooms,tiny]
+//     [--each] [--skip /calendar,/videos/] [--only sideways,squeezed,small,zooms,tiny]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
 //
 // Without --pages it opens every page: each tab of a channel, a voice of each
@@ -195,6 +195,8 @@ const LOOK = (inside: string) => `(() => {
       ...all.filter((e) => scrolls(e) && !e.matches(".segmented")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
       ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !unscaledAvatar(e)).map((e) => "outside: " + name(e)),
     ],
+    // Topics (#462): a list, a title or a tab that no longer shows what it is.
+    squeezed: all.filter((e) => e.matches(".topic h3, .topic-library select") ? e.getBoundingClientRect().width < 120 : e.matches(".topic-tabs button") && (e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1 || e.getBoundingClientRect().left < e.parentElement.getBoundingClientRect().left - 1)).map((e) => name(e) + " " + px(e)),
     small: targets.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => name(e) + " " + px(e)),
     zooms: all.filter((e) => e.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=range])") && font(e) < 16).map(name),
     tiny: all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && font(e) < 12).map((e) => name(e) + " " + font(e)),
