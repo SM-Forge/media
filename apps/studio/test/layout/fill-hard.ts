@@ -16,6 +16,7 @@ import {
   blindTest,
   channel,
   channelPosting,
+  event,
   libraryItem,
   post,
   step,
@@ -519,5 +520,11 @@ export async function fillWeek({ api, db }: Lab): Promise<{
   }
   // Without a date.
   for (let n = 10; n < 18; n += 1) await finished(n);
+  await db.insert(event).values(
+    [[...on], [on[2]]].map((platforms) => ({
+      ...{ type: "post_published" as const, actor: "system" as const },
+      ...{ channelId: by.id, at: new Date(NOW), data: { platforms } },
+    })),
+  );
   return { warned, hours: `/channels/${by.id}?tab=posting` };
 }

@@ -108,10 +108,14 @@
   gap: 4px;
   vertical-align: middle;
 }
+/* The name stands on the line of the words around it, the icon at its middle. */
 .platform-name {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
+}
+.platform-name > .icon {
+  align-self: center;
 }
 .channel-platforms {
   color: var(--fg-2);
@@ -135,10 +139,6 @@
     flex-wrap: wrap;
     overflow: visible;
   }
-}
-.channel-text .icon {
-  margin-right: 4px;
-  vertical-align: middle;
 }
 .account-stays {
   padding: 12px 14px;

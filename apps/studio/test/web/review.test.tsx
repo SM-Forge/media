@@ -695,8 +695,13 @@ test("a failed step says why, and is retried", async () => {
   // Nothing to compare: said, and never the other version as something lost.
   expect(details()).toContain("This version is not made yet.");
   await work((await research(id)).id, brief);
-  await until(() =>
-    expect(details()).toContain("Version 1 made nothing, so there is nothing"),
+  // Changed behind the page's back: it sees it with its next refresh.
+  await until(
+    () =>
+      expect(details()).toContain(
+        "Version 1 made nothing, so there is nothing",
+      ),
+    REFRESH_MS + 5_000,
   );
   await api.gate((await research(id)).id, {
     action: "regenerate",
@@ -709,8 +714,9 @@ test("a failed step says why, and is retried", async () => {
       failure: { reason: "timeout", detail: "too long" },
     })
     .where(eq(step.id, (await research(id)).id));
-  await until(() =>
-    expect(details()).toContain("This version made nothing, so there is"),
+  await until(
+    () => expect(details()).toContain("This version made nothing, so there is"),
+    REFRESH_MS + 5_000,
   );
   expect(document.querySelector(".diff")).toBeNull();
 });

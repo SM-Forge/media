@@ -437,14 +437,18 @@ export function EventList({
                   </span>
                   <span className="event-text">
                     <span>
-                      {e.data.platforms?.map((p) => (
-                        <PlatformIcon
-                          key={p}
-                          platform={p}
-                          decorative
-                          size={13}
-                        />
-                      ))}
+                      {!!e.data.platforms?.length && (
+                        <span className="event-platforms">
+                          {e.data.platforms.map((p) => (
+                            <PlatformIcon
+                              key={p}
+                              platform={p}
+                              decorative
+                              size={13}
+                            />
+                          ))}
+                        </span>
+                      )}
                       {sentence(e, words)}
                       {(e.stepVersion ?? 1) > 1 && (
                         <span className="muted"> (v{e.stepVersion})</span>

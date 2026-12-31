@@ -124,6 +124,8 @@ test("cancel, try again, partial Meta access, both accounts, picture choice and 
   await hit("Allow");
   await hit("Use this one");
   await until(() => expect(text()).toContain("Instagram connected."));
+  // Fault 47: one part, so that the icon never stands on a line without its name.
+  expect(document.querySelector(".platform-name svg")).not.toBeNull();
   await press("Escape");
   await hit("Use Facebook");
   await until(async () =>

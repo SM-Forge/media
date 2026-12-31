@@ -8,6 +8,8 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 /** Seconds on GitHub's runner (median of 8 runs, 2026-12-28), for files above 8 s. */
 const SECONDS: Record<string, number> = {
+  // 2026-12-31: every page in every window. It took as long as the longest one below.
+  "apps/studio/test/layout/layout.test.ts": 170,
   "packages/scenes/test/snapshots-1.test.ts": 130,
   "packages/scenes/test/snapshots-2.test.ts": 130,
   "packages/scenes/test/snapshots-3.test.ts": 130,
@@ -24,7 +26,6 @@ const SECONDS: Record<string, number> = {
   "apps/studio/test/sending-left-instagram.test.ts": 86,
   "apps/studio/test/sending.test.ts": 77,
   "packages/scenes/test/clear.test.ts": 75,
-  "apps/studio/test/layout/layout.test.ts": 72,
   "apps/studio/test/autopilot-yes-acts.test.ts": 71,
   "apps/studio/test/autopilot-planner-weeks.test.ts": 67,
   "apps/studio/test/web/review.test.tsx": 59,

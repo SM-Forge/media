@@ -91,7 +91,7 @@ jobs:
   image-media-studio:
     needs: changes
     if: needs.changes.outputs.media-studio == 'true'
-    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
+    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@e4d06949f2d1495f6bfb63fc311ce2980e5a58cd # v1.0.8
     with:
       {
         service-name: media-studio,
@@ -104,7 +104,7 @@ jobs:
   image-media-worker:
     needs: changes
     if: needs.changes.outputs.media-worker == 'true'
-    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@29daebb1f33951ba1b421456bfb8d59313d5005e # v1.0.7
+    uses: SM-Forge/deployment-workflows/.github/workflows/build-image.yml@e4d06949f2d1495f6bfb63fc311ce2980e5a58cd # v1.0.8
     with:
       {
         service-name: media-worker,
