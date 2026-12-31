@@ -102,36 +102,36 @@ export function PhoneSteps({
             >
               <Icon name="info" size={22} />
             </button>
+            <nav className="phone-steps" aria-label="Steps">
+              {stepsOf(video).map((k) => {
+                const its = versions.get(k)?.[0];
+                const status = its && stepState(video, its);
+                const says = status ? STEP_STATE_LABELS[status] : "Not started";
+                return (
+                  <Link
+                    key={k}
+                    to="/videos/$videoId"
+                    params={{ videoId: video.id }}
+                    search={{ step: k }}
+                    className={`step-${status ?? "none"}`}
+                    aria-label={`${STEP_LABELS[k]}: ${says}`}
+                    aria-current={k === kind ? "step" : undefined}
+                  >
+                    <span className="node">
+                      <Icon name={STEP_ICONS[k]} size={16} />
+                      {status === "approved" && (
+                        <i className="tick">
+                          <Icon name="check" size={9} />
+                        </i>
+                      )}
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
           </>,
           top,
         )}
-      <nav className="phone-steps" aria-label="Steps">
-        {stepsOf(video).map((k) => {
-          const its = versions.get(k)?.[0];
-          const status = its && stepState(video, its);
-          const says = status ? STEP_STATE_LABELS[status] : "Not started";
-          return (
-            <Link
-              key={k}
-              to="/videos/$videoId"
-              params={{ videoId: video.id }}
-              search={{ step: k }}
-              className={`step-${status ?? "none"}`}
-              aria-label={`${STEP_LABELS[k]}: ${says}`}
-              aria-current={k === kind ? "step" : undefined}
-            >
-              <span className="node">
-                <Icon name={STEP_ICONS[k]} size={16} />
-                {status === "approved" && (
-                  <i className="tick">
-                    <Icon name="check" size={9} />
-                  </i>
-                )}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
     </>
   );
 }

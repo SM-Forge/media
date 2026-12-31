@@ -133,7 +133,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-@media (width < 768px) {
+@media (--phone) {
   .space-video {
     flex-wrap: wrap;
   }

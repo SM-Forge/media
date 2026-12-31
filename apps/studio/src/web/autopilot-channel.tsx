@@ -224,7 +224,7 @@ export function AutopilotChannelPage() {
             overview.isFetching ||
             posting.overview.isFetching
           }
-          shape="channel"
+          shape="form"
           error={channel.error ?? overview.error ?? posting.overview.error}
           retry={() => {
             void channel.refetch();

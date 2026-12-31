@@ -1,0 +1,58 @@
+/* A page that loads, in the shape it has on a phone (../skeleton.tsx). */
+/* Inline, a grey block says its height: a field is taller here. */
+.sk-field {
+  height: 48px !important;
+}
+.skeleton .topic > .actions {
+  display: flex;
+}
+/* The row of steps is in the bar at the top, which has it only with the video. */
+.sk-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-around;
+  height: 48px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.skeleton .review > .stage-body {
+  flex: 1;
+  gap: 26px;
+  overflow: hidden;
+}
+.sk-part {
+  flex: none;
+  gap: 12px;
+}
+.skeleton .review {
+  flex: 1;
+  min-width: 0;
+}
+.lab > .sk-rail {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 53px;
+  padding: 0 16px;
+}
+.sk-lab {
+  display: grid;
+  gap: 12px;
+  padding: 8px 16px;
+}
+.sk-lab > .avatar-screen {
+  width: auto;
+  max-width: none;
+  height: 240px;
+  margin-inline: -16px;
+  border-radius: 0;
+}
+[data-shape="player"],
+[data-shape="player"] > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}

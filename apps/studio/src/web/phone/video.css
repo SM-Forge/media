@@ -4,12 +4,11 @@
 /* ── The top: the title with its step under it, then the 8 steps ── */
 .phone-top:has(> .phone-step) {
   display: grid;
-  grid-template-rows: auto auto;
-  align-content: center;
+  grid-template-rows: 27px 25px 48px;
+  height: calc(100px + var(--safe-top));
   grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit);
   gap: 0 4px;
   padding-right: 4px;
-  border-bottom: 0;
 }
 .phone-top:has(> .phone-step) > .btn {
   grid-row: 1 / 3;
@@ -23,6 +22,7 @@
 }
 .phone-top:has(> .phone-step) > b {
   grid-area: 1 / 2;
+  align-self: end;
   font-size: 15px;
   line-height: 20px;
   /* The step has the second line of the bar. */
@@ -46,10 +46,9 @@
 }
 .phone-steps {
   display: flex;
-  flex: none;
+  grid-area: 3 / 1 / auto / -1;
   height: 48px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-1);
+  margin-inline: -4px;
 }
 .phone-steps a {
   position: relative;
@@ -565,7 +564,7 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
 
 /* ── The film ── */
 /* As large as the screen lets it: the stage does not scroll, the film shrinks. */
-.stage-body:has(> .phone-film) {
+.stage-body:has(> .phone-film, > [data-shape="player"]) {
   display: flex;
   flex-direction: column;
   padding: 10px 12px 4px;
@@ -688,22 +687,22 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
   inset: 0;
   background: #000000;
 }
-.full .film-row {
+.phone-film.full .film-row {
   align-items: center;
 }
-.full .screen {
+.phone-film.full .screen {
   height: min(100cqh, 100cqw * 16 / 9);
   border-radius: 0;
   box-shadow: none;
 }
-.full .film-line {
+.phone-film.full .film-line {
   position: absolute;
   inset: auto 0 0;
   padding: 26px 14px calc(8px + var(--safe-bottom));
   background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
   color: #ffffff;
 }
-.full .film-line .play {
+.phone-film.full .film-line .play {
   background: #ffffff;
   color: #000000;
 }

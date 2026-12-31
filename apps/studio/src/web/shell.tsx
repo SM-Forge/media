@@ -35,7 +35,7 @@ import {
 } from "./onboarding.js";
 import { PAGES, useDocumentTitle } from "./pages.js";
 import { CommandPalette } from "./palette.js";
-import { usePhone } from "./phone.js";
+import { usePhone, useSamePlace } from "./phone.js";
 import { PhoneBar, PhoneTop } from "./phone-bars.js";
 import { useRemembered } from "./player.js";
 import { InboxCount, WorkerState } from "./studio-state.js";
@@ -315,6 +315,7 @@ export function Layout() {
   /** The tour shows the menu, so it is wide while the tour lasts. */
   const [touring, setTouring] = useState(false);
   const phone = usePhone();
+  useSamePlace();
   const collapsed = !phone && !sidebar && !touring;
   const { pathname } = useLocation();
   const here: { channelId?: string; videoId?: string } = useParams({

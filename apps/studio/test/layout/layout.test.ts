@@ -14,8 +14,8 @@ import {
 import { fillHard, fillWeek, LONG_NAME, NOW } from "./fill-hard.js";
 import { fillStates } from "./fill-states.js";
 
-// #481: every page, with hard content, in the windows people have: phones, one
-// of them on its side, tablets and computers, also low ones. known.json has the
+// #481: every page, with hard content, in the windows people have: phones, also
+// on their side, tablets and computers, also low ones. known.json has the
 // faults of today; it can only get shorter:
 //
 //   LAYOUT_WRITE=1 CHROME=<path> npx vitest run --project studio layout.test
@@ -25,11 +25,12 @@ import { fillStates } from "./fill-states.js";
 // what check.ts needs to look at one page, again and again.
 
 const file = (name: string) => fileURLToPath(new URL(name, import.meta.url));
-const SIZES = [
-  ...["360x640", "390x844", "844x390"],
-  ...["768x1024", "1024x768", "1180x820"],
+const PHONES = ["360x640", "390x844", "844x390", "667x375"];
+const COMPUTERS = [
+  ...["768x1024", "1024x768", "1180x820", "844x390@mouse"],
   ...["1280x720", "1366x650", "1440x900", "1920x1080"],
 ];
+const SIZES = [...PHONES, ...COMPUTERS];
 
 /** `view` says nothing to the page: it gives the grid lines of its own on the list. */
 const GRID = ["/videos?view=grid", "/videos?view=grid&show=in_progress"];
@@ -110,15 +111,17 @@ there(
     );
     // The browser remembers the grid, no address opens it. A phone has only that.
     const grid = await look(
-      ...["--pages", GRID.join(","), "--sizes", SIZES.slice(2).join(",")],
+      ...["--pages", GRID.join(","), "--sizes", COMPUTERS.join(",")],
       ...["--tap", '[aria-label="Layout"] button:last-child'],
     );
     if (process.env.LAYOUT_WRITE) return;
     const said = all.said + grid.said;
     // Every page was opened: also each one that is on the list.
-    const looks = [...said.matchAll(/^[✓✗] (\/\S*) \d+x\d+ dark$/gm)];
+    const looks = [
+      ...said.matchAll(/^[✓✗] (\/\S*) \d+x\d+(?:@mouse)? dark$/gm),
+    ];
     expect(looks).toHaveLength(
-      63 * SIZES.length + GRID.length * (SIZES.length - 2),
+      63 * SIZES.length + GRID.length * COMPUTERS.length,
     );
     const opened = new Set(
       looks.map(([, page]) =>
@@ -133,6 +136,143 @@ there(
     ).toEqual([]);
     const wrong = said.split("\n").filter((line) => !line.startsWith("✓"));
     expect([all.code, grid.code], wrong.join("\n")).toEqual([0, 0]);
+  },
+);
+
+// #500. A phone is a phone however it is held; a low window is not one.
+there(
+  "a phone on its side keeps the phone's page and leaves room to read; a tablet and a low window keep theirs",
+  { timeout: 60_000 },
+  async () => {
+    const steps = pages.filter((p) => /[?]step=/.test(p));
+    const script = steps.find((p) => p.endsWith("step=script"))!;
+    const look = (page: string, sizes: string, holds: string, tap = "") =>
+      studio.look(
+        ...["--pages", page, "--sizes", sizes, "--holds", holds],
+        ...["--themes", "dark", "--now", NOW, "--only", "holds"],
+        ...(tap ? ["--tap", tap] : []),
+      );
+    const said = await Promise.all([
+      // The banner of the sample goes when the owner removes it.
+      look(
+        script,
+        "844x390,667x375",
+        `(() => {
+          const high = (e) => document.querySelector(e)?.getBoundingClientRect().height ?? 0;
+          return !document.querySelector(".sidebar") && !!document.querySelector(".phone-top .phone-steps") &&
+            high(".stage-body") + high(".sample-banner") >= 260;
+        })()`,
+      ),
+      // Its keyboard leaves about 170 px: the box still has a field in sight.
+      look(
+        "/inbox",
+        "844x170,667x170",
+        boxStays("body.clientHeight >= 60"),
+        ".phone-bar .new",
+      ),
+      studio.look(
+        ...["--pages", [...steps, "/inbox", "/videos", "/calendar"].join(",")],
+        ...["--sizes", "844x390", "--themes", "dark", "--now", NOW],
+        ...["--only", "small,zooms,tiny"],
+      ),
+      studio.look(
+        ...["--pages", script, "--themes", "dark", "--only", "holds"],
+        ...["--sizes", "844x390@mouse,1024x768@tablet,1024x400@tablet"],
+        ...["--holds", `!!document.querySelector(".sidebar")`],
+        ...["--now", NOW],
+      ),
+    ]);
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(7 + steps.length + 3);
+    expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
+  },
+);
+
+there(
+  "turning a phone keeps the words that are typed, the open box and the place",
+  { timeout: 60_000 },
+  async () => {
+    const step = (kind: string) =>
+      pages.find((p) => p.endsWith(`step=${kind}`))!;
+    const typed = `[...document.querySelectorAll(".modal textarea")].some((e) => e.value === "half a sentence")`;
+    // What is at the top before the turn; its first line may be above it.
+    const top = (part: string, far: number) => `(() => {
+      window.part = document.querySelector("${part}");
+      // An iPhone does not keep the place by itself, as Chrome would.
+      part.style.overflowAnchor = "none";
+      part.scrollTop = ${far};
+      const { left, top, width } = part.getBoundingClientRect();
+      const it = document.elementFromPoint(left + width / 4, top + 72);
+      window.first = it.closest("li") ?? it;
+    })()`;
+    const same = `(() => {
+      const [part, it] = [window.part, window.first].map((e) => e.getBoundingClientRect());
+      // Upright a page can end before that comes to the top.
+      const end = window.part.scrollTop + window.part.clientHeight >= window.part.scrollHeight - 2;
+      return (it.top <= part.top + 80 || (end && it.bottom <= part.bottom)) && it.bottom >= part.top + 60;
+    })()`;
+    const turn = (page: string, how: string[]) =>
+      ["390x844", "844x390"].map((size, i, both) =>
+        studio.look(
+          ...["--pages", page, "--sizes", size, "--turn", both[1 - i]!],
+          ...["--themes", "dark", "--now", NOW, "--only", "holds", ...how],
+        ),
+      );
+    const said = [
+      ...(await Promise.all([
+        ...turn(step("preview"), [
+          "--tap",
+          "[aria-label^=Comments],.comment-new,.modal textarea:=half a sentence",
+          // The same film, so one that plays goes on.
+          ...["--before", `window.film = document.querySelector(".screen")`],
+          ...["--holds", `${typed} && window.film.isConnected`],
+        ]),
+        ...turn("/inbox", [
+          ...["--tap", ".phone-bar .new,.modal textarea:=half a sentence"],
+          ...["--holds", typed],
+        ]),
+      ])),
+      ...(await Promise.all([
+        ...turn("/videos", ["--before", top("main", 1500), "--holds", same]),
+        ...turn(step("storyboard"), [
+          ...["--before", top(".stage-body", 420), "--holds", same],
+        ]),
+      ])),
+    ];
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(8);
+  },
+);
+
+there(
+  "a page that loads has the shape of a phone's page",
+  { timeout: 60_000 },
+  async () => {
+    // One page of each shape in skeleton.tsx.
+    const each = [
+      ..."/inbox /videos /calendar /topics /activity /channels /settings".split(
+        " ",
+      ),
+      ...["/library?kind=font", "/voices", "/voices/blind-test", "/avatars"],
+      ...["tab=voice", "step=script", "step=preview", "/yes"].map((end) =>
+        pages.find((p) => p.endsWith(end))!,
+      ),
+      pages.find((p) => p.startsWith("/posts/"))!,
+    ];
+    const { said, code } = await studio.look(
+      ...["--loading", "--pages", each.join(","), "--now", NOW],
+      ...["--sizes", "390x844,844x390", "--themes", "dark"],
+      ...["--only", "sideways,layout,holds"],
+      // As wide as the page that comes, and without a computer's panels.
+      "--holds",
+      `!!document.querySelector("main .skeleton") && [...document.querySelectorAll("main .skeleton")].every((e) => {
+        const wide = document.querySelector("main").clientWidth;
+        return [...e.lastElementChild.children].some((c) => c.getBoundingClientRect().width >= wide * 0.75) &&
+          ![...e.querySelectorAll(".rail:not(.sk-rail), .details")].some((c) => c.checkVisibility());
+      })`,
+    );
+    expect(said.match(/✓/g), said).toHaveLength(each.length * 2);
+    expect(code, said).toBe(0);
   },
 );
 
@@ -952,7 +1092,9 @@ there(
       document.querySelector(".toast button")?.click();
       return withSetup && withoutSetup;
     })()`;
-    await inboxHolds("1366x650,1280x720", holds);
+    // One after the other: each hides the checklist, which its browser remembers
+    // for every tab, so a second one could open without it.
+    for (const size of ["1366x650", "1280x720"]) await inboxHolds(size, holds);
   },
 );
 

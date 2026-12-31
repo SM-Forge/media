@@ -72,7 +72,7 @@ export function PostingTab({
     return (
       <QueryState
         pending={posting.overview.isPending}
-        shape="channel"
+        shape="form"
         error={posting.overview.error}
         retry={posting.overview.refetch}
       />

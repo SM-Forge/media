@@ -1364,7 +1364,7 @@ export function CalendarPage() {
       </PageHead>
       <QueryState
         pending={!loaded}
-        shape={list ? "activity" : "calendar"}
+        shape={list ? "days" : "calendar"}
         error={calendar.error ?? channels.error}
         retry={() => {
           void calendar.refetch();

@@ -445,7 +445,7 @@
 }
 
 /* Beside the menu there is no room for two columns, nor for three modes in words. */
-@media (768px <= width < 1100px) {
+@media (--computer) and (width < 1100px) {
   .ap-cols {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -456,7 +456,7 @@
     padding: 12px;
   }
 }
-@media (width < 768px) {
+@media (--phone) {
   .ap-cols,
   .ap-modes {
     grid-template-columns: minmax(0, 1fr);

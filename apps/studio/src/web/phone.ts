@@ -1,18 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { FOLDS, PHONE } from "./phone-media.js";
 
-/**
- * What "a phone" is, said once (PRD FR-UI-12): a window under 768 px wide. A
- * tablet and a computer keep the computer layout. phone/index.css asks the
- * same question for every phone rule, and phone.test.tsx compares the two.
- */
-export const PHONE = "(width < 768px)";
-
-/**
- * Where the panels at the sides fold (FR-UI-13): the menu (236), both panels
- * (252 and 320) and a middle that can be read need 1280 px. The menu counts as
- * open, so that closing it moves no panel.
- */
-export const FOLDS = "(768px <= width < 1280px)";
+export { FOLDS, PHONE };
 
 function windowIs(media: string) {
   const query = () =>
@@ -79,6 +68,74 @@ export function useKeyboardRoom(): void {
     return () => {
       view.removeEventListener("resize", resized);
       view.removeEventListener("scroll", fit);
+    };
+  }, []);
+}
+
+const TURN_MS = 400;
+
+/**
+ * Turning a phone makes every line longer or shorter, so the same distance
+ * from the top is another place. This keeps what was at the top of each part
+ * that scrolls (the page, a step, a sheet) at its top.
+ */
+export function useSamePlace(): void {
+  useEffect(() => {
+    /** Per part: what stands at its top, and how much of it is above that. */
+    const places = new Map<Element, { at: Element; above: number }>();
+    let width = window.innerWidth;
+    /** While it turns, the frame, its sides and what measures itself come one after the other. */
+    let turning = 0;
+    /** Just under the top edge, or under a bar that stays there. */
+    const edge = (part: Element) => part.getBoundingClientRect().top + 72;
+    const stands = (e: Element, line: number) => {
+      const { top, bottom } = e.getBoundingClientRect();
+      return top <= line && bottom >= line;
+    };
+    const scrolled = ({ target: part }: Event) => {
+      if (!(part instanceof Element) || !isPhone()) return;
+      // A turn scrolls too, also before it says so.
+      if (turning || window.innerWidth !== width) return;
+      const { left, width: wide } = part.getBoundingClientRect();
+      const line = edge(part);
+      let at = document.elementFromPoint(left + wide / 4, line);
+      // A link that covers its card answers for it, and can be further down.
+      while (at && at !== part && !stands(at, line)) at = at.parentElement;
+      if (part.scrollTop === 0 || !at || at === part || !part.contains(at))
+        return void places.delete(part);
+      const { top, height } = at.getBoundingClientRect();
+      places.set(part, { at, above: (line - top) / (height || 1) });
+    };
+    const back = () => {
+      for (const [part, { at, above }] of places) {
+        if (!part.isConnected || !part.contains(at)) {
+          places.delete(part);
+          continue;
+        }
+        const { top, height } = at.getBoundingClientRect();
+        part.scrollTop += top + above * height - edge(part);
+      }
+    };
+    const resized = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      cancelAnimationFrame(turning);
+      const end = performance.now() + TURN_MS;
+      const hold = () => {
+        if (isPhone()) back();
+        turning = performance.now() < end ? requestAnimationFrame(hold) : 0;
+      };
+      hold();
+    };
+    document.addEventListener("scroll", scrolled, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", resized);
+    return () => {
+      document.removeEventListener("scroll", scrolled, { capture: true });
+      window.removeEventListener("resize", resized);
+      cancelAnimationFrame(turning);
     };
   }, []);
 }

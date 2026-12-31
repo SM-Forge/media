@@ -148,6 +148,7 @@ const isGone = (error: unknown) =>
 export function VideoPage() {
   const api = useApi();
   const { videoId } = route.useParams();
+  const { step } = route.useSearch();
   const video = useQuery({
     queryKey: ["video", videoId],
     queryFn: () => api.video(videoId),
@@ -173,7 +174,7 @@ export function VideoPage() {
   return (
     <QueryState
       pending={video.isPending}
-      shape="review"
+      shape={step === "preview" || step === "final" ? "film" : "review"}
       error={video.error}
       retry={video.refetch}
     />
@@ -435,7 +436,7 @@ function Review({ video }: { video: VideoDetail }) {
           {!statistics && <FilesGone video={video} />}
           {statistics ? (
             <div className="stage-body">
-              <Suspense fallback={<Skeleton shape="settings" />}>
+              <Suspense fallback={<Skeleton shape="statistics" />}>
                 <VideoStatistics
                   video={video}
                   channelName={channel.data?.name ?? "this channel"}

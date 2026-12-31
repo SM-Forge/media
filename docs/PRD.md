@@ -631,9 +631,12 @@ closely, except where this file says otherwise.
 - **FR-UI-11** MUST: behave as a well-made site: icons, a manifest, a title and
   breadcrumbs for every page, one `h1` per page, and a 404 for a missing file.
   It is private, so every answer tells search engines not to index it.
-- **FR-UI-12** MUST (owner decision, 2026-12-27): work on a phone, a window
-  under 768 px wide. Wider windows keep the computer layout; what a tablet
-  does instead is in FR-UI-13.
+- **FR-UI-12** MUST (owner decision, 2026-12-27): work on a phone: a window
+  under 768 px wide, or a screen under 600 px on its shorter side that a finger
+  points at, however it is held (owner decision, 2026-12-31). Other windows keep
+  the computer layout, also low ones; what a tablet does instead is in FR-UI-13.
+  - Turning the phone keeps what is typed, what is open and the place on the page.
+    On its side the bars are lower, and a video's steps stand beside its title.
   - A bar at the bottom, in the owner's order: Inbox and Autopilot with their
     counts, New in the middle as the main button, Calendar, More. The one Stop (FR-AP-3) is
     at the top of every page. More opens the other pages, the theme, the worker's state and help. The bar is
@@ -644,11 +647,12 @@ closely, except where this file says otherwise.
     edited by hand.
   - Nothing scrolls the page sideways. Buttons are 44 px or more, fields 16 px
     or more, and no key hints show. Only a video's nine steps with the
-    thumbnail step share the width: 43 px each at 390 px, 40 px at 360 px.
+    thumbnail step share the width: 43 px each at 390 px, 40 px at 360 px, and
+    38 px beside the title on the side of a phone under 768 px long.
 - **FR-UI-13** MUST (owner decision, 2026-12-31): work on a tablet, every width
   from 768 px up, and in a low computer window such as 1366 × 650.
-  - The windows every page is looked at in, beside the phone's 360 × 640, 390 × 844
-    and 844 × 390: 768 × 1024, 1024 × 768, 1180 × 820, 1280 × 720, 1366 × 650,
+  - The windows every page is looked at in, beside the phone's 360 × 640, 390 × 844,
+    844 × 390 and 667 × 375: 844 × 390 with a mouse, 768 × 1024, 1024 × 768, 1180 × 820, 1280 × 720, 1366 × 650,
     1440 × 900 and 1920 × 1080.
   - The title, the main button and Stop are always in reach. When room runs out,
     side panels fold, buttons go to the next line and columns leave.
