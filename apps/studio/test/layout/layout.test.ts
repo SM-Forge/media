@@ -1,8 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { check, chrome, openStudio, there } from "../phone/browser.js";
-import { fillHard, NOW } from "./fill-hard.js";
+import {
+  check,
+  chrome,
+  openStudio,
+  there,
+  type Lab,
+} from "../phone/browser.js";
+import { fillHard, nameVoices, NOW, LONG_NAME } from "./fill-hard.js";
 
 // #481: every page, with hard content, in the windows people have: phones, one
 // of them on its side, tablets and computers, also low ones. known.json has the
@@ -27,11 +33,14 @@ const GRID = ["/videos?view=grid", "/videos?view=grid&show=in_progress"];
 let studio: Awaited<ReturnType<typeof openStudio>>;
 let pages: string[];
 let byHand: string;
+let topic: string;
+let lab: Lab;
 
 beforeAll(async () => {
   if (!chrome) return;
-  studio = await openStudio(async (lab) => {
-    ({ pages, byHand } = await fillHard(lab));
+  studio = await openStudio(async (made) => {
+    lab = made;
+    ({ pages, byHand, topic } = await fillHard(lab));
   });
 }, 60_000);
 afterAll(async () => {
@@ -107,13 +116,90 @@ there(
   },
 );
 
+// #487. What no finding says: words can be read and still be too narrow, and
+// two things that belong together can stand apart.
+there(
+  "text beside a button keeps 240 px, and a score stands beside its title",
+  { timeout: 60_000 },
+  async () => {
+    const channel = pages.find((p) => p.startsWith("/channels/"))!;
+    const holds = `(() => {
+      const at = (e) => e.getBoundingClientRect();
+      const texts = ".page-head-text, .setting > div:not(.segmented), .help-words dd";
+      const score = document.querySelector(".page-head > .score");
+      const title = document.querySelector(".page-head h1");
+      // A switch or a status is small enough to stay beside them.
+      return [...document.querySelectorAll(texts)].every(
+        (e) => at(e).width >= 240 || e.parentElement.querySelector(":scope > :is(.switch, .status)"),
+      ) && (!score || (at(title).left - at(score).right <= 16 && at(title).top < at(score).bottom));
+    })()`;
+    const { said, code } = await studio.look(
+      ...["--pages", ["/settings", "/help", topic, channel].join(",")],
+      ...["--sizes", "360,390,768,1024,1440", "--themes", "dark"],
+      ...["--now", NOW, "--only", "holds", "--holds", holds],
+    );
+    expect(said.match(/✓/g), said).toHaveLength(20);
+    expect(code, said).toBe(0);
+  },
+);
+
+// After the look at all pages: these names would be on many of them.
+there(
+  "a long name stays inside its button: a voice, a saved view",
+  { timeout: 60_000 },
+  async () => {
+    const voices = await nameVoices(lab);
+    const look = (...args: string[]) =>
+      studio.look("--themes", "dark", "--now", NOW, ...args);
+    const inside = (
+      these: string,
+    ) => `[...document.querySelectorAll("${these}")]
+      .filter((e) => e.checkVisibility())
+      .every((e) => {
+        const box = e.parentElement.closest(".card, .views, .page");
+        return e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1 &&
+          e.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
+      })`;
+    const save = `.view-add,[name=viewName]:=${LONG_NAME},.confirm .primary`;
+    const said = await Promise.all([
+      look(
+        ...["--pages", voices.join(","), "--sizes", "390,768,1024,1440"],
+        ...["--in", ".page", "--only", "outside,cut,holds"],
+        ...["--holds", inside(".page :is(.btn, .choices button, .listen)")],
+      ),
+      ...[
+        ["768,1440", save],
+        ["390", `[aria-label=Filters],${save}`],
+      ].map(([sizes, tap]) =>
+        look(
+          ...["--pages", "/videos?q=command", "--sizes", sizes!, "--tap", tap!],
+          ...["--in", ".views", "--only", "outside,cut,holds"],
+          ...[
+            "--holds",
+            `!!document.querySelector(".view-mine") && ${inside(".view-mine button")}`,
+          ],
+        ),
+      ),
+    ]);
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(11);
+    expect(
+      said.map((s) => s.code),
+      all,
+    ).toEqual([0, 0, 0]);
+  },
+);
+
 test.runIf(process.env.LAYOUT_HOLD)(
   "it stays open for whoever repairs a page",
   { timeout: 7_200_000 },
   async () => {
     const hold = process.env.LAYOUT_HOLD!;
     const args = [...studio.args, "--now", NOW];
-    writeFileSync(hold, JSON.stringify({ args, pages, byHand }, null, 2));
+    writeFileSync(
+      hold,
+      JSON.stringify({ args, pages, byHand, topic }, null, 2),
+    );
     while (existsSync(hold)) await new Promise((r) => setTimeout(r, 500));
   },
 );

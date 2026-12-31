@@ -130,20 +130,17 @@ kbd,
 }
 /* The buttons go under the title. */
 .page-head {
-  flex-wrap: wrap;
   gap: 14px 12px;
   margin-bottom: 16px;
 }
-.page-head > div:not(.actions, .channel-mark) {
-  flex: 1;
-  min-width: 0;
+.page-head-text {
+  flex-basis: 0;
 }
 .page-head h1 {
   font-size: 26px;
   letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
 }
-.page-head > .channel-mark {
+.page-head > :is(.channel-mark, .score) {
   margin-right: 0;
 }
 .page-head > .actions {
@@ -161,9 +158,8 @@ kbd,
   max-width: 100%;
 }
 .view {
-  height: auto;
   min-height: var(--hit);
-  padding: 0 15px;
+  padding: 3px 15px;
   border-radius: 22px;
   font-size: 14px;
 }
@@ -174,16 +170,17 @@ kbd,
 }
 
 /* ── Buttons ── */
+.btn {
+  width: fit-content;
+  max-width: 100%;
+}
 .btn,
 .btn.sm {
-  max-width: 100%;
-  height: auto;
   min-height: var(--hit);
   padding: 8px 15px;
   border-radius: 9px;
   font-size: 15px;
   line-height: 1.2;
-  white-space: normal;
 }
 .btn.sm {
   padding-inline: 12px;

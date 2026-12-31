@@ -570,12 +570,19 @@ main {
   margin: 0 auto;
   padding: 28px 32px 64px;
 }
+/* The buttons stand beside the title, and go below it when it would keep less
+   than 240 px (DESIGN.md, L4). */
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
+  gap: 14px 24px;
   margin-bottom: 22px;
+}
+.page-head-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .page-head h1 {
   margin: 0;
@@ -590,8 +597,13 @@ main {
   margin: 6px 0 0;
   color: var(--fg-2);
 }
-.page-head .actions {
+:is(.page-head, .card-head) .actions {
+  min-width: 0;
+}
+/* What stands before the title belongs to it. */
+.page-head > :is(.channel-mark, .score) {
   flex: none;
+  margin-right: -10px;
 }
 .channel-mark {
   display: grid;
@@ -599,14 +611,10 @@ main {
   place-items: center;
   width: 40px;
   height: 40px;
-  margin-right: -10px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-3);
   font-size: 16px;
   font-weight: 700;
-}
-.channel-mark + div {
-  flex: 1;
 }
 .page
   :is(p, li, td)
@@ -640,22 +648,27 @@ main {
 }
 
 /* ── Controls ── */
+/* A button is one line high, and as wide as its words. One with a long name
+   stops at the width of its box and takes more lines (DESIGN.md, L3). A row or
+   a table never squeezes it to a few letters: hence not fit-content. */
 .btn {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  width: fit-content;
-  height: 30px;
-  padding: 0 11px;
+  width: max-content;
+  max-width: max(100%, 160px);
+  min-height: 30px;
+  padding: 4px 11px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-2);
   background: var(--bg-3);
   color: var(--fg);
   font-size: 12.5px;
   font-weight: 500;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
   transition:
     background 0.12s,
     border-color 0.12s;
@@ -698,8 +711,8 @@ main {
   color: #ffffff;
 }
 .btn.sm {
-  height: 26px;
-  padding: 0 9px;
+  min-height: 26px;
+  padding: 3px 9px;
   font-size: 12px;
 }
 .btn.icon-only {
@@ -1304,6 +1317,7 @@ td:last-child:has(.btn) {
 }
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 44px;
@@ -2926,13 +2940,15 @@ input[type="range"] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
-  padding: 0 11px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 3px 11px;
   border: 1px solid var(--line-2);
   border-radius: 13px;
   background: transparent;
   color: var(--fg-2);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .view:hover {
   background: rgb(var(--ink) / 0.04);
@@ -2949,6 +2965,7 @@ input[type="range"] {
 .view-mine {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
 }
 .segmented button:has(.icon) {
   padding: 0 7px;
@@ -3689,8 +3706,11 @@ input[type="range"] {
 .settings .card {
   margin-bottom: 16px;
 }
+/* The control goes below the words, to the same side, when they would keep less
+   than 240 px. A switch or a status is small enough to stay. */
 .setting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   padding: 16px;
@@ -3702,8 +3722,15 @@ input[type="range"] {
   flex: none;
   color: var(--fg-3);
 }
+.setting:has(> :is(.switch, .status)) {
+  flex-wrap: nowrap;
+}
 .setting > div:not(.segmented) {
-  flex: 1;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.setting:not(.agent-work) > div ~ * {
+  margin-left: auto;
 }
 .setting :is(b, small) {
   display: block;
@@ -3726,7 +3753,6 @@ input[type="range"] {
 }
 /* The two choices line up from row to row; on a phone they go below the words. */
 .agent-work {
-  flex-wrap: wrap;
   gap: 8px;
   padding-block: 12px;
 }
@@ -4059,6 +4085,11 @@ input[type="range"] {
   background: var(--bg-1);
   text-align: left;
 }
+/* The names of saved voices; the lab has fixed words in a pane that can be too
+   narrow for any. */
+.choices:not(.lab *) b {
+  overflow-wrap: anywhere;
+}
 .lab .stage-body .inline {
   margin-top: 12px;
   color: var(--fg-2);
@@ -4254,10 +4285,12 @@ input[type="range"] {
 }
 .blind-who {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 4px;
   width: 96px;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* ── Channels ── */
@@ -4370,6 +4403,11 @@ input[type="range"] {
 }
 .tabs i.wrong {
   background: var(--red);
+}
+/* One column that its content cannot widen. A card with columns of its own keeps
+   them, in whatever file they are. */
+:where(.card-body) {
+  grid-template-columns: minmax(0, 1fr);
 }
 .card-body {
   display: grid;
@@ -5300,9 +5338,6 @@ input[type="range"] {
   top: 0;
 }
 /* A long line wraps: it never makes the card wider than its column, which cuts it off. */
-.cal-side .card-body {
-  grid-template-columns: minmax(0, 1fr);
-}
 .cal-side h3 {
   margin: 0 0 8px;
   color: var(--fg-2);
@@ -5731,18 +5766,20 @@ input[type="range"] {
   padding: 6px 16px;
 }
 .help-words div {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
   padding: 9px 0;
 }
 .help-words div + div {
   border-top: 1px solid var(--line);
 }
 .help-words dt {
+  flex: 0 0 150px;
   font-weight: 550;
 }
 .help-words dd {
+  flex: 1 1 240px;
   margin: 0;
   color: var(--fg-2);
 }
@@ -6429,8 +6466,8 @@ input[type="range"] {
   color: var(--red);
 }
 .next .btn {
-  height: 36px;
-  padding: 0 16px;
+  min-height: 36px;
+  padding: 4px 16px;
   font-size: 13.5px;
 }
 .next-top {
@@ -6781,9 +6818,6 @@ input[type="range"] {
 .topic-back {
   margin-bottom: 8px;
 }
-.topic-page .page-head h1 {
-  overflow-wrap: anywhere;
-}
 .topic-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
@@ -6930,22 +6964,10 @@ input[type="range"] {
   .topic-columns > div:last-child {
     order: -1;
   }
-  .topic-page .page-head {
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 600px) {
   .facts > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
-}
-/* The score keeps its circle where the title takes the rest of the row. */
-.topic-page .page-head > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.topic-page .page-head > .score {
-  flex: none;
-  margin-right: 12px;
 }
