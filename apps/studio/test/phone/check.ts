@@ -178,6 +178,7 @@ const server = createServer(async (request, answer) => {
       .writeHead(200, { "content-type": TYPES[extname(file)] ?? "" })
       .end(body);
   } catch {
+    refused.add(`nothing: ${request.url}`);
     if (!answer.headersSent) answer.writeHead(404);
     answer.end();
   }
@@ -510,10 +511,10 @@ async function look(todo: Look[]): Promise<number> {
   };
   /** Until nothing loads and the page says the same three times in a row; a
       drawing may move on. */
-  const settled = async () => {
+  const settled = async (page: string) => {
     let before = "";
     for (let same = 0, i = 0; same < 3; i++) {
-      if (i === 100) throw new Error("The page never came to rest");
+      if (i === 100) throw new Error(`${page} never came to rest`);
       await sleep(120);
       const now = await run<string>(
         `document.querySelector("h1") && !document.querySelector(".skeleton") && !window.asking && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
@@ -575,7 +576,7 @@ async function look(todo: Look[]): Promise<number> {
       continue;
     }
     await tell("Page.navigate", { url: at + page });
-    await settled();
+    await settled(page);
     await run(probe);
     // The signs of keys come from the system's own fonts, each with its width.
     if (options.known)
@@ -596,7 +597,7 @@ async function look(todo: Look[]): Promise<number> {
         })()`,
       );
       if (!there) throw new Error(`${page} has no ${selector}`);
-      await settled();
+      await settled(page);
       if (options.each) await inspect(next, `, after ${step}`);
     }
     await inspect(next);

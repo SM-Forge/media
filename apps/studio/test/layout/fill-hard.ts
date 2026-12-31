@@ -162,8 +162,9 @@ export async function fillHard(real: Lab): Promise<Hard> {
   }
   const running = await stopAt(ids[0]!, "script", "running", WORD);
   const failed = await stopAt(ids[1]!, "storyboard", "failed", TITLE);
-  pages.push(`/videos/${running}?step=script`);
-  pages.push(`/videos/${failed}?step=storyboard`);
+  // `as` says nothing to the page: it gives them lines of their own on the list.
+  pages.push(`/videos/${running}?step=script&as=running`);
+  pages.push(`/videos/${failed}?step=storyboard&as=failed`);
   for (const [i, channelId] of ids.entries()) {
     const id = await addPosted(db, channelId, {
       title: `${TITLE} ${i ? "Linux" : "a Mac"}`,

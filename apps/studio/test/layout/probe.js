@@ -266,7 +266,8 @@ globalThis.layoutMeasure = (root = document.body) => {
     if (box !== document.scrollingElement && !scrolls(css(box).overflowY))
       continue;
     const was = box.scrollTop;
-    for (let top = 0, i = 0; top < most && i < 12; i++) {
+    for (let top = 0, i = 0; top < most; i++) {
+      if (i === 80) throw new Error("Too long to read to its end");
       top = Math.min(most, top + room * 0.8);
       box.scrollTo({ top, behavior: "instant" });
       press();
