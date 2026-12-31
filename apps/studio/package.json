@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "check:phone": "node --experimental-strip-types test/phone/check.ts",
+    "check:css": "node test/layout/css-rules.js src/web --known test/layout/known-css.json",
     "db:generate": "npm run build -w @media/schema && drizzle-kit generate",
     "db:check": "npm run build -w @media/schema && drizzle-kit check",
     "dev:web": "vite"

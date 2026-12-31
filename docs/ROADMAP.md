@@ -57,6 +57,11 @@ in the git history; keep it out of here.
   are built (#466 to #470) and tested against a stand-in for Buffer. The switch
   is off by default. Next is #471, with the owner: switch it on, paste a key,
   and check the first real post.
+- **The Studio whole at every size (V17, #481):** the audit of 2026-12-31 found
+  54 layout faults, and the owner said yes to repairing all of them. First the
+  safety net: the browser check (#482) and the design rules (#483). Then the
+  repairs, in three releases. Tablet repairs wait for the owner's yes on a
+  clickable prototype.
 - **Parked by the owner:** CTA products (#125), Instagram trial reels, a login
   for the Studio.
 - **Production** runs on the homelab since 2026-12-29 ([DEPLOY.md](DEPLOY.md));

@@ -1,0 +1,83 @@
+{
+  "accounts.css": {
+    "breakpoint": 1
+  },
+  "autopilot-channel.css": {
+    "side-panel": 1,
+    "font-size": 7,
+    "breakpoint": 1
+  },
+  "autopilot.css": {
+    "side-panel": 1,
+    "font-size": 4,
+    "breakpoint": 1
+  },
+  "one-yes.css": {
+    "colour": 1,
+    "font-size": 1
+  },
+  "phone/calendar.css": {
+    "font-size": 1
+  },
+  "phone/frame.css": {
+    "nowrap-alone": 1,
+    "font-size": 4
+  },
+  "phone/lists.css": {
+    "font-size": 3,
+    "nowrap-alone": 1,
+    "grid-1fr": 1
+  },
+  "phone/other-pages.css": {
+    "grid-1fr": 2,
+    "font-size": 4
+  },
+  "phone/pack-storyboard.css": {
+    "colour": 3
+  },
+  "phone/sheet.css": {
+    "colour": 1,
+    "font-size": 2
+  },
+  "phone/statistics.css": {
+    "font-size": 2
+  },
+  "phone/video.css": {
+    "nowrap-alone": 3,
+    "font-size": 5,
+    "grid-1fr": 1,
+    "colour": 9,
+    "z-index": 1
+  },
+  "platform-texts.css": {
+    "grid-1fr": 2
+  },
+  "posting.css": {
+    "font-size": 4,
+    "grid-1fr": 2,
+    "breakpoint": 2
+  },
+  "statistics.css": {
+    "font-size": 6,
+    "nowrap-alone": 1,
+    "side-panel": 1,
+    "colour": 1
+  },
+  "storage.css": {
+    "nowrap-alone": 1
+  },
+  "styles.css": {
+    "font-size": 78,
+    "z-index": 4,
+    "grid-1fr": 26,
+    "side-panel": 10,
+    "nowrap-alone": 11,
+    "colour": 36,
+    "breakpoint": 10
+  },
+  "thumbnail.css": {
+    "colour": 8,
+    "nowrap-alone": 1,
+    "font-size": 2
+  }
+}
