@@ -3044,13 +3044,88 @@ input[type="range"] {
   position: absolute;
   inset: 0;
 }
+/* The title keeps its place: the other columns have a width, wrap inside it,
+   and leave one after the other when the room gets small. */
+.video-list {
+  container-type: inline-size;
+}
 .videos {
+  table-layout: fixed;
   margin-bottom: 0;
   border-bottom-right-radius: 0;
   border-bottom-left-radius: 0;
 }
-.videos td {
-  white-space: nowrap;
+.videos .v-channel {
+  width: 164px;
+}
+.videos .v-steps {
+  width: 152px;
+}
+.videos .v-status {
+  width: 180px;
+}
+.videos .v-length {
+  width: 72px;
+}
+.videos .v-created {
+  width: 104px;
+}
+.videos .v-bin {
+  width: 54px;
+}
+@container (width < 980px) {
+  .videos .v-steps {
+    display: none;
+  }
+}
+@container (width < 840px) {
+  .videos :is(.v-length, .v-created) {
+    display: none;
+  }
+}
+@container (width < 680px) {
+  .videos .v-channel {
+    display: none;
+  }
+  .videos .v-status {
+    width: 150px;
+  }
+}
+/* Its channel, below the title once that column is gone. */
+.vtitle .chan {
+  max-width: 100%;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+@container (width >= 680px) {
+  .vtitle .chan {
+    display: none;
+  }
+}
+.v-channel .chan {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 2px 7px;
+  white-space: normal;
+}
+.v-channel .chan-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.v-channel .channel-platforms {
+  grid-column: 2;
+}
+:where(.videos, .vcard) .status {
+  height: auto;
+  min-height: 20px;
+  padding-block: 2px;
+  line-height: 1.35;
+  white-space: normal;
+}
+:where(.videos, .vcard) .status::before {
+  flex: none;
 }
 .videos .modal {
   white-space: normal;
@@ -3060,8 +3135,16 @@ input[type="range"] {
 }
 .videos .delete-video {
   position: relative;
-  margin-left: 8px;
-  vertical-align: middle;
+}
+/* A tablet: as large as a finger. */
+@media (any-pointer: coarse) {
+  :is(.videos, .vcard-foot) .delete-video {
+    width: 44px;
+    height: 44px;
+  }
+  .videos .v-bin {
+    width: 72px;
+  }
 }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .videos tr:not(:hover, :focus-within) .delete-video {
@@ -3077,11 +3160,16 @@ input[type="range"] {
   display: grid;
   gap: 2px;
   min-width: 0;
-  max-width: 330px;
 }
 .vtitle :is(a, small) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.vtitle small {
+  -webkit-line-clamp: 1;
 }
 .vtitle small,
 .vcard small {
@@ -3098,6 +3186,7 @@ input[type="range"] {
 }
 .vcard {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   justify-items: start;
   gap: 7px;
@@ -3109,11 +3198,16 @@ input[type="range"] {
 .vcard:hover .poster {
   box-shadow: 0 0 0 1px var(--line-3);
 }
+.vcard :is(.cover-link, small) {
+  overflow-wrap: anywhere;
+}
 .vcard .cover-link {
   line-height: 1.35;
 }
 .vcard-foot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   position: relative;
   pointer-events: none;
   justify-self: stretch;
@@ -3122,9 +3216,15 @@ input[type="range"] {
   color: var(--fg-2);
   font-size: 12px;
 }
-/* Centre the button on the 4px track without adding a row. */
-.vcard-foot:has(.delete-video) .track {
-  margin-right: 32px;
+.vcard-foot .chan {
+  grid-column: 1 / -1;
+}
+/* A row of its own, with the steps at its left when there are any. */
+.vcard-foot .delete-video {
+  grid-column: 2;
+}
+.vcard-foot:has(.delete-video) {
+  row-gap: 0;
 }
 .chan-name {
   overflow: hidden;
@@ -3132,12 +3232,6 @@ input[type="range"] {
 }
 .vcard-foot :is(.delete-video, .overlay) {
   pointer-events: auto;
-}
-.vcard-foot .delete-video {
-  position: absolute;
-  right: 0;
-  bottom: 2px;
-  transform: translateY(50%);
 }
 .vcard-foot .track {
   min-width: 0;
@@ -6503,6 +6597,10 @@ input[type="range"] {
 }
 .status + .change-start {
   margin-left: 10px;
+}
+.v-status .change-start {
+  display: flex;
+  margin: 6px 0 0;
 }
 .gate-note b {
   font-weight: 600;

@@ -21,6 +21,9 @@ const SIZES = [
   ...["1280x720", "1366x650", "1440x900", "1920x1080"],
 ];
 
+/** `view` says nothing to the page: it gives the grid lines of its own on the list. */
+const GRID = ["/videos?view=grid", "/videos?view=grid&show=in_progress"];
+
 let studio: Awaited<ReturnType<typeof openStudio>>;
 let pages: string[];
 
@@ -52,16 +55,28 @@ there(
   "no page has a fault that is not known, in any window",
   { timeout: 240_000 },
   async () => {
-    const { said, code } = await studio.look(
+    const look = (...what: string[]) =>
+      studio.look(
+        ...what,
+        ...["--now", NOW, "--themes", "dark", "--only", "sideways,layout"],
+        ...["--known", file("known.json")],
+        ...(process.env.LAYOUT_WRITE ? ["--write"] : []),
+      );
+    const all = await look(
       ...["--also", pages.join(","), "--sizes", SIZES.join(",")],
-      ...["--now", NOW, "--themes", "dark", "--only", "sideways,layout"],
-      ...["--known", file("known.json")],
-      ...(process.env.LAYOUT_WRITE ? ["--write"] : []),
+    );
+    // The browser remembers the grid, no address opens it. A phone has only that.
+    const grid = await look(
+      ...["--pages", GRID.join(","), "--sizes", SIZES.slice(2).join(",")],
+      ...["--tap", '[aria-label="Layout"] button:last-child'],
     );
     if (process.env.LAYOUT_WRITE) return;
+    const said = all.said + grid.said;
     // Every page was opened: also each one that is on the list.
     const looks = [...said.matchAll(/^[✓✗] (\/\S*) \d+x\d+ dark$/gm)];
-    expect(looks).toHaveLength(61 * SIZES.length);
+    expect(looks).toHaveLength(
+      61 * SIZES.length + GRID.length * (SIZES.length - 2),
+    );
     const opened = new Set(
       looks.map(([, page]) =>
         page!.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id"),
@@ -74,7 +89,7 @@ there(
       Object.keys(known).filter((page) => page !== "menu" && !opened.has(page)),
     ).toEqual([]);
     const wrong = said.split("\n").filter((line) => !line.startsWith("✓"));
-    expect(code, wrong.join("\n")).toBe(0);
+    expect([all.code, grid.code], wrong.join("\n")).toEqual([0, 0]);
   },
 );
 

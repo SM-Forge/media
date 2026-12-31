@@ -82,7 +82,9 @@ export function ChannelTag({
   return (
     <span className="chan">
       <i style={{ background: channel?.palette.accent }} />
-      <span className="chan-name">{channel?.name ?? "…"}</span>
+      <span className="chan-name" title={channel?.name}>
+        {channel?.name ?? "…"}
+      </span>
       <span className="channel-platforms">
         {channel?.platforms.map((p) => (
           <PlatformIcon key={p} platform={p} size={12} />
