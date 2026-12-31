@@ -610,7 +610,7 @@ there(
           page("step=script"),
           `const radios = all(".hook-edit [type=radio]");
           return radios.length > 1 && radios.every((e) => {
-            const [button, round] = [at(e), at(e.closest("label"))];
+            const [button, round] = [at(e), at(e.closest("label") ?? e)];
             return button.width === 22 && button.height === 22 && button.left >= 12 &&
               round.width >= 44 && round.height >= 44 &&
               at(e.closest(".hook-edit").querySelector("textarea, input:not([type])")).left - button.right >= 8;
