@@ -39,9 +39,6 @@
     "sideways: outside: .avatar-screen>div": "768x1024",
     "sideways: outside: aside.details": "768x1024"
   },
-  "/calendar": {
-    "overprint: time.mono": "360x640"
-  },
   "/inbox": {
     "strip: span.title": "1024x768=5 1180x820=5 360x640=3 768x1024=5 844x390=5"
   },
