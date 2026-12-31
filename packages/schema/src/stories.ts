@@ -21,6 +21,20 @@ export const SECTION_KINDS = [
 ] as const;
 export type SectionKind = (typeof SECTION_KINDS)[number];
 
+/** What the owner reads for each. */
+export const SECTION_LABELS: Record<SectionKind, string> = {
+  hook: "Hook",
+  context: "Context",
+  event: "What happens",
+  point: "Point",
+  doubt: "The doubt",
+  proof: "The proof",
+  turn: "The turn",
+  reveal: "The answer",
+  outcome: "Outcome",
+  cta: "Call to action",
+};
+
 /** What each kind between the hook and the call to action is for. */
 export const SECTION_ROLES = {
   context: "what the viewer must know, or believes, for the rest to matter",

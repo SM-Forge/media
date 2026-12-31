@@ -12,6 +12,7 @@
 //     [--each] [--skip /calendar,/videos/] [--only sideways,squeezed,small,zooms,tiny]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
 //     [--known <list of known faults> [--write]] [--now <time: the page's clock>]
+//     [--still: for who asked their device for less motion]
 //     [--guide docs/design-guide.html] [--loading: no answer comes]
 //     [--turn 844x390 [--before "<what runs in the page just before>"]]
 //
@@ -61,6 +62,7 @@ const { values: options } = parseArgs({
     known: { type: "string", default: "" },
     now: { type: "string", default: "" },
     write: { type: "boolean", default: false },
+    still: { type: "boolean", default: false },
     guide: { type: "string", default: "" },
     loading: { type: "boolean", default: false },
     turn: { type: "string", default: "" },
@@ -617,7 +619,12 @@ async function look(todo: Look[]): Promise<number> {
     const touch = await put(size);
     // The Studio follows the system, so each tab can have its own theme.
     await tell("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-color-scheme", value: theme }],
+      features: [
+        { name: "prefers-color-scheme", value: theme },
+        ...(options.still
+          ? [{ name: "prefers-reduced-motion", value: "reduce" }]
+          : []),
+      ],
     });
     if (options.guide) {
       problems += await guide(tell, run, Number(size.split("x")[0]));

@@ -11,6 +11,7 @@ import {
   type TopicCriteria,
   type TopicDetail,
   type VideoStatus,
+  type StepKind,
 } from "@media/schema";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -21,7 +22,9 @@ import { Icon } from "./icons.js";
 import {
   AGENT_LABELS,
   sourceName,
-  STEP_STATUS_LABELS,
+  STEP_STATE_LABELS,
+  stepState,
+  type StepState,
   whyFailed,
 } from "./labels.js";
 import { moment } from "./live.js";
@@ -225,6 +228,14 @@ function Scoring({ data }: { data: TopicDetail }) {
   );
 }
 
+function StepStatus({ kind, state }: { kind: StepKind; state: StepState }) {
+  return (
+    <span className={`status status-${state}`}>
+      {STEP_LABELS[kind]}: {STEP_STATE_LABELS[state]}
+    </span>
+  );
+}
+
 function Videos({ data }: { data: TopicDetail }) {
   if (data.videos.length === 0 && data.deletedVideos.length === 0)
     return (
@@ -256,12 +267,10 @@ function Videos({ data }: { data: TopicDetail }) {
             <ul className="topic-steps" aria-label={`Steps of ${v.title}`}>
               {v.steps.map((s) => (
                 <li key={s.kind}>
-                  <span
-                    className={`status status-${s.stale ? "stale" : s.status}`}
-                  >
-                    {STEP_LABELS[s.kind]}:{" "}
-                    {STEP_STATUS_LABELS[s.stale ? "stale" : s.status]}
-                  </span>
+                  <StepStatus
+                    kind={s.kind}
+                    state={s.stale ? "stale" : stepState(v, s)}
+                  />
                   {s.failure && (
                     <p className="error">
                       {STEP_LABELS[s.kind]} failed:{" "}

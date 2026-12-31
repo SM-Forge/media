@@ -1850,7 +1850,8 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   border-color: var(--blue);
   color: var(--blue);
 }
-.step-failed .node {
+.step-failed .node,
+.step-rejected .node {
   border-color: var(--red);
   color: var(--red);
 }
@@ -2121,13 +2122,23 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   line-height: 1.55;
 }
 .diff {
+  max-height: 320px;
+  margin: 8px 0 0;
   padding: 8px 0;
-  font-size: 11px;
-  white-space: pre-wrap;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+  font-size: 12px;
+  line-height: 1.5;
+  list-style: none;
 }
-.diff span {
-  display: block;
-  padding: 0 10px;
+.diff li {
+  padding: 2px 10px 2px 24px;
+  text-indent: -14px;
+}
+.diff .diff-same {
+  color: var(--fg-3);
 }
 /* Translucent tints read on light and dark backgrounds alike. */
 .diff-add {
@@ -2464,18 +2475,58 @@ label.hook:has(input:enabled):hover {
   font-family: var(--mono);
   font-size: 10px;
 }
+.lane:not(.ruler) > div {
+  display: flex;
+  padding-block: 7px;
+}
 .clip {
-  position: absolute;
-  top: 7px;
-  bottom: 7px;
-  padding: 5px 6px;
+  padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line-2);
+  border: 0;
   border-radius: 5px;
+  /* A line inside: a border would take the room of a number. */
+  box-shadow: inset 0 0 0 1px var(--line-2);
   background: var(--bg-4);
+  color: inherit;
+  font: inherit;
   font-size: 11px;
+  text-align: left;
+  container-type: inline-size;
+}
+.clip:hover,
+.clip:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.clip > span {
+  display: flex;
+  gap: 4px;
+  padding: 0 6px;
+}
+.clip-name {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.clip b {
+  color: var(--fg-3);
+  font-weight: 500;
+}
+/* Too short for its name: the number says which one it is. */
+@container (width < 72px) {
+  .clip > span {
+    padding: 0;
+    justify-content: center;
+    letter-spacing: -0.05em;
+  }
+  .clip b {
+    color: inherit;
+  }
+  .clip-name {
+    display: none;
+  }
+}
+.lanes-name {
+  margin: 8px 0 0;
 }
 .scene-table small {
   display: block;
@@ -3195,7 +3246,7 @@ input[type="range"] {
   background: var(--blue);
   animation: pulse 1.4s ease-in-out infinite;
 }
-.track .track-failed {
+.track :is(.track-failed, .track-rejected) {
   background: var(--red);
 }
 .track .track-paused_usage_limit {
@@ -6559,6 +6610,10 @@ input[type="range"] {
   }
   .toon :is(.t-out, .t-in, .t-bubble) {
     animation-delay: -6s !important;
+  }
+  /* The shapes of the mouth take turns on one spot: one of them stays. */
+  .toon .t-lip + .t-lip {
+    display: none;
   }
 }
 

@@ -12,6 +12,7 @@ import {
   type Lab,
 } from "../phone/browser.js";
 import { fillHard, fillWeek, LONG_NAME, NOW } from "./fill-hard.js";
+import { fillStates } from "./fill-states.js";
 
 // #481: every page, with hard content, in the windows people have: phones, also
 // on their side, tablets and computers, also low ones. known.json has the
@@ -195,13 +196,14 @@ there(
       pages.find((p) => p.endsWith(`step=${kind}`))!;
     const typed = `[...document.querySelectorAll(".modal textarea")].some((e) => e.value === "half a sentence")`;
     // What is at the top before the turn; its first line may be above it.
-    const top = (part: string) => `(() => {
+    const top = (part: string, far: number) => `(() => {
       window.part = document.querySelector("${part}");
       // An iPhone does not keep the place by itself, as Chrome would.
       part.style.overflowAnchor = "none";
-      part.scrollTop = 420;
+      part.scrollTop = ${far};
       const { left, top, width } = part.getBoundingClientRect();
-      window.first = document.elementFromPoint(left + width / 4, top + 72);
+      const it = document.elementFromPoint(left + width / 4, top + 72);
+      window.first = it.closest("li") ?? it;
     })()`;
     const same = `(() => {
       const [part, it] = [window.part, window.first].map((e) => e.getBoundingClientRect());
@@ -221,7 +223,9 @@ there(
         ...turn(step("preview"), [
           "--tap",
           "[aria-label^=Comments],.comment-new,.modal textarea:=half a sentence",
-          ...["--holds", typed],
+          // The same film, so one that plays goes on.
+          ...["--before", `window.film = document.querySelector(".screen")`],
+          ...["--holds", `${typed} && window.film.isConnected`],
         ]),
         ...turn("/inbox", [
           ...["--tap", ".phone-bar .new,.modal textarea:=half a sentence"],
@@ -229,9 +233,9 @@ there(
         ]),
       ])),
       ...(await Promise.all([
-        ...turn("/videos", ["--before", top("main"), "--holds", same]),
+        ...turn("/videos", ["--before", top("main", 1500), "--holds", same]),
         ...turn(step("storyboard"), [
-          ...["--before", top(".stage-body"), "--holds", same],
+          ...["--before", top(".stage-body", 420), "--holds", same],
         ]),
       ])),
     ];
@@ -1017,16 +1021,85 @@ there(
   },
 );
 
+// #506. After the look at all pages: these would be rows in many lists.
+there(
+  "a video's details: short scenes keep a number, one mouth stands still, notes have room",
+  { timeout: 60_000 },
+  async () => {
+    const { again, failed, rejected, mouth } = await fillStates(lab);
+    const pack = pages.find((p) => p.endsWith("step=publish_pack"))!;
+    const look = (
+      page: string,
+      sizes: string,
+      holds: string,
+      ...more: string[]
+    ) =>
+      studio.look(
+        ...["--pages", page, "--sizes", sizes, "--themes", "dark"],
+        ...["--now", NOW, "--only", "sideways,layout,holds"],
+        ...["--holds", holds, ...more],
+      );
+    const said = await Promise.all([
+      look(
+        [again, failed, rejected].join(","),
+        "768x1024,1440x900",
+        `(async () => {
+          const at = (e) => e.getBoundingClientRect();
+          const clips = [...document.querySelectorAll(".clip")];
+          const short = clips.filter((e) => !e.querySelector(".clip-name").checkVisibility());
+          if (!clips.length) return !!document.querySelector(".making");
+          short.at(-1)?.focus();
+          await new Promise((done) => setTimeout(done, 100));
+          const name = document.querySelector(".lanes-name").textContent;
+          return clips.every((e) => at(e.querySelector("b")).left >= at(e).left && at(e.querySelector("b")).right <= at(e).right) &&
+            (!short.length || name === short.at(-1).getAttribute("aria-label"));
+        })()`,
+      ),
+      look(
+        mouth,
+        "390x844,1440x900",
+        `[...document.querySelectorAll(".t-lip")].filter((e) => getComputedStyle(e).display !== "none" && getComputedStyle(e).opacity > 0).length === 1`,
+        "--still",
+      ),
+      look(
+        pack,
+        "390x844,768x1024,1024x768,1280x720,1440x900",
+        // Made-up content has no files: the picture is put there.
+        `(() => {
+          const at = (e) => e.getBoundingClientRect();
+          const body = document.querySelector(".pack-thumbnail .card-body");
+          if (!body.querySelector("img")) body.prepend(document.createElement("img"));
+          return [...body.querySelectorAll("dl > div")].every((row) => {
+            const [name, note] = row.children;
+            const icon = at(name.querySelector("svg")), words = document.createRange();
+            words.selectNodeContents(name.firstElementChild.lastChild);
+            const text = at(words);
+            return (at(note).width >= 240 || at(note).top >= at(name).bottom - 1) && at(note).width >= 180 &&
+              text.left - icon.right >= 5 && Math.abs(icon.top + icon.bottom - text.top - text.bottom) <= 4;
+          });
+        })()`,
+      ),
+    ]);
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(13);
+    expect(
+      said.map((s) => s.code),
+      all,
+    ).toEqual([0, 0, 0]);
+  },
+);
+
 test.runIf(process.env.LAYOUT_HOLD)(
   "it stays open for whoever repairs a page",
   { timeout: 7_200_000 },
   async () => {
     const hold = process.env.LAYOUT_HOLD!;
     const args = [...studio.args, "--now", NOW];
+    const states = await fillStates(lab);
     writeFileSync(
       hold,
       JSON.stringify(
-        { args, pages, byHand, topic, voices, ...(await fullWeek()) },
+        { args, pages, byHand, topic, voices, states, ...(await fullWeek()) },
         null,
         2,
       ),

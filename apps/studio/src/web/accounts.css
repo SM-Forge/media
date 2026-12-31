@@ -108,6 +108,11 @@
   gap: 4px;
   vertical-align: middle;
 }
+.platform-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .channel-platforms {
   color: var(--fg-2);
 }

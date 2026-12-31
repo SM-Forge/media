@@ -1,6 +1,7 @@
 import {
   effectiveMode,
   ThumbnailOutput,
+  VoiceInput,
   type Channel,
   type DiffLine,
   type Mode,
@@ -14,9 +15,10 @@ import type { ReactNode } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { pretty } from "./editors.js";
-import { STEP_STATUS_LABELS } from "./labels.js";
+import { STEP_STATE_LABELS, stepState } from "./labels.js";
 import { moment } from "./live.js";
 import { Facts } from "./step-views.js";
+import { useVoiceName } from "./video-voice.js";
 
 // The right side of the review page: why the step is as it is, what changed,
 // its versions and what the agent was given (PRD FR-PL-3, FR-PL-7, FR-PL-8).
@@ -38,7 +40,7 @@ export function withoutDrawings(input: unknown): unknown {
 /** The video was rejected at this step: at its gate, or because it failed. */
 export const rejectedAt = (video: VideoDetail, latest: Step) =>
   video.status === "rejected" &&
-  (latest.status === "waiting_owner" || latest.status === "failed");
+  ["rejected", "failed"].includes(stepState(video, latest));
 
 /** FR-PL-4: the mode a step runs in, and who decided it. */
 export function modeOf(
@@ -72,10 +74,10 @@ function rationaleOf(s: Step): string | null {
 }
 
 /** A gate that a newer version closed is not waiting any more. */
-export const versionStatus = (s: Step, latest: boolean) =>
+export const versionStatus = (video: VideoDetail, s: Step, latest: boolean) =>
   !latest && s.status === "waiting_owner"
     ? "Replaced"
-    : STEP_STATUS_LABELS[s.status];
+    : STEP_STATE_LABELS[stepState(video, s)];
 
 const CONTEXT = 1;
 /** Only the lines that changed, with the one around them. */
@@ -90,35 +92,80 @@ export function changedLines(lines: readonly DiffLine[]): (DiffLine | null)[] {
   );
 }
 
-function Changes({ step }: { step: Step }) {
+const SIGNS = { add: ["+", "New: "], remove: ["−", "Gone: "], same: ["", ""] };
+
+/** Why two versions have nothing to compare; null when both made something. */
+function nothingToCompare(step: Step, before: Step): string | null {
+  if (step.output === null)
+    return step.status === "failed"
+      ? "This version made nothing, so there is nothing to compare."
+      : "This version is not made yet. What changed is shown here once it is.";
+  return before.output === null
+    ? `Version ${before.version} made nothing, so there is nothing to compare.`
+    : null;
+}
+
+/** FR-PL-7: what is new in this version, in words. */
+function Changes({ step, before }: { step: Step; before: Step }) {
+  const nothing = nothingToCompare(step, before);
+  return (
+    <Section title={`Changes since v${before.version}`}>
+      {nothing ? <p>{nothing}</p> : <Difference step={step} before={before} />}
+    </Section>
+  );
+}
+
+function Difference({ step, before }: { step: Step; before: Step }) {
   const api = useApi();
+  const nameOf = useVoiceName();
   const diff = useQuery({
     queryKey: ["diff", step.id],
     queryFn: () => api.stepDiff(step.id),
   });
   if (diff.error) return <Problems error={diff.error} />;
-  if (!diff.data?.previousVersion) return null;
-  const lines = changedLines(diff.data.lines);
+  if (!diff.data) return null;
+  if (!diff.data.lines)
+    return (
+      <p>
+        One of the two versions has an older form, so they cannot be compared.
+      </p>
+    );
+  // Who speaks is in what the step was given, and only this page knows the name.
+  const [was, is] = [before, step].map(({ input }) => {
+    const asked = VoiceInput.safeParse(input).data;
+    return asked && `Voice: ${nameOf(asked.voice, asked.language)}`;
+  });
+  const lines = [
+    ...(was && is && was !== is
+      ? [
+          { op: "remove" as const, text: was },
+          { op: "add" as const, text: is },
+        ]
+      : []),
+    ...changedLines(diff.data.lines),
+  ];
+  if (lines.length === 0)
+    return (
+      <p>
+        {JSON.stringify(step.output) === JSON.stringify(before.output)
+          ? "Nothing changed."
+          : "Nothing you can read changed: only a file or a small detail."}
+      </p>
+    );
   return (
-    <Section title={`Changes since v${diff.data.previousVersion}`}>
-      {lines.length === 0 ? (
-        <p>Nothing changed.</p>
-      ) : (
-        <pre className="diff">
-          {lines.map((l, i) =>
-            l ? (
-              <span key={i} className={`diff-${l.op}`}>
-                {l.op === "add" ? "+ " : l.op === "remove" ? "− " : "  "}
-                {l.text.trim()}
-                {"\n"}
-              </span>
-            ) : (
-              <span key={i}>{"…\n"}</span>
-            ),
-          )}
-        </pre>
-      )}
-    </Section>
+    <ul className="diff">
+      {lines.map((l, i) => {
+        if (!l) return <li key={i}>…</li>;
+        const [sign, says] = SIGNS[l.op];
+        return (
+          <li key={i} className={`diff-${l.op}`}>
+            {sign && <span aria-hidden="true">{sign} </span>}
+            {says && <span className="sr-only">{says}</span>}
+            {l.text}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -144,6 +191,7 @@ export function Details({
   mode: { mode: Mode; from: string } | null;
 }) {
   const rationale = rationaleOf(step);
+  const before = versions.find((v) => v.version === step.version - 1);
   // There the comment is the reason it was rejected.
   const asked =
     step.id === versions[0]?.id && rejectedAt(video, step)
@@ -164,7 +212,7 @@ export function Details({
       <Section title="Run">
         <Facts
           rows={[
-            ["Status", versionStatus(step, step === versions[0])],
+            ["Status", versionStatus(video, step, step === versions[0])],
             ...(mode
               ? [
                   ["Mode", `${MODE_LABELS[mode.mode]} (${mode.from})`] as [
@@ -177,7 +225,7 @@ export function Details({
           ]}
         />
       </Section>
-      {step.version > 1 && <Changes step={step} />}
+      {before && <Changes step={step} before={before} />}
       <Section title="Versions">
         <ol className="versions">
           {versions.map((v, i) => (
@@ -193,7 +241,7 @@ export function Details({
               >
                 <span className="mono">v{v.version}</span>
                 <span>
-                  {versionStatus(v, i === 0)}
+                  {versionStatus(video, v, i === 0)}
                   {v.comment && <small>{v.comment}</small>}
                 </span>
                 <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>

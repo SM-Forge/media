@@ -278,11 +278,8 @@ describe("edit", () => {
       ).json(),
     );
     expect(diff.previousVersion).toBe(1);
-    expect(diff.lines.filter((l) => l.op !== "same")).toEqual([
-      { op: "remove", text: '  "avoid": [],' },
-      { op: "add", text: '  "avoid": [' },
-      { op: "add", text: '    "Do not promise speed."' },
-      { op: "add", text: "  ]," },
+    expect(diff.lines!.filter((l) => l.op !== "same")).toEqual([
+      { op: "add", text: "Do not say: Do not promise speed." },
     ]);
     const first = StepDiff.parse(
       (

@@ -143,10 +143,14 @@ export const DiffLine = z.strictObject({
 });
 export type DiffLine = z.infer<typeof DiffLine>;
 
-/** `GET /api/steps/:id/diff`: this version's output against the previous version's. */
+/**
+ * `GET /api/steps/:id/diff`: this version's output against the previous
+ * version's, in words. `lines` is null when one of the two cannot be read: it
+ * made nothing, or it has an older form.
+ */
 export const StepDiff = z.strictObject({
   previousVersion: z.number().int().min(1).nullable(),
-  lines: z.array(DiffLine),
+  lines: z.array(DiffLine).nullable(),
 });
 export type StepDiff = z.infer<typeof StepDiff>;
 

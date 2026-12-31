@@ -42,18 +42,19 @@ A colour never speaks alone: a word or an icon says the same.
 
 ## 2. Parts: use these, don't build another
 
-| Need                               | Part                                                                                                                                         |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Title of a page with its buttons   | `PageHead` (`ui.tsx`)                                                                                                                        |
-| A form or a task in a box          | `Sheet` (`sheet.tsx`): head and buttons stay, the content scrolls                                                                            |
-| Why a form was refused             | `Problems` for the Studio's answer, `Refusal` for the form's own (`refusal.tsx`): they do all that L8 asks                                   |
-| A yes or no before something final | `useUi().confirm` (`ui.tsx`)                                                                                                                 |
-| A few choices in sight             | `Segmented` (`ui.tsx`)                                                                                                                       |
-| Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that                            |
-| The calendar: a list, or a week    | `useFit` (`calendar-room.ts`) says which one has the room; the list is `DayList` (`phone-calendar.tsx`)                                      |
-| Loading, empty, error              | `QueryState` (`status.tsx`), `Skeleton` (`skeleton.tsx`), `EmptyState` (`ui.tsx`)                                                            |
-| A platform                         | `PlatformIcon` (`platform-icon.tsx`)                                                                                                         |
-| Phone or not                       | `usePhone()` (`phone.ts`) for other markup; `phone/*.css` or `@media (--phone)` for other looks. `phone-media.ts` alone says what a phone is |
+| Need                               | Part                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Title of a page with its buttons   | `PageHead` (`ui.tsx`)                                                                                                |
+| A form or a task in a box          | `Sheet` (`sheet.tsx`): head and buttons stay, the content scrolls                                                    |
+| Why a form was refused             | `Problems` for the Studio's answer, `Refusal` for the form's own (`refusal.tsx`): they do all that L8 asks           |
+| A yes or no before something final | `useUi().confirm` (`ui.tsx`)                                                                                         |
+| A few choices in sight             | `Segmented` (`ui.tsx`)                                                                                               |
+| Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that    |
+| The calendar: a list, or a week    | `useFit` (`calendar-room.ts`) says which one has the room; the list is `DayList` (`phone-calendar.tsx`)              |
+| Loading, empty, error              | `QueryState` (`status.tsx`), `Skeleton` (`skeleton.tsx`), `EmptyState` (`ui.tsx`)                                    |
+| A platform                         | `PlatformIcon`, or `PlatformName` with its name beside it (`platform-icon.tsx`)                                      |
+| The status of a step               | `stepState` and `STEP_STATE_LABELS` (`labels.ts`), never `step.status` itself                                        |
+| Phone or not                       | `usePhone()` for other markup, `phone/*.css` or `@media (--phone)` for other looks; `phone-media.ts` says what it is |
 
 The files are in [apps/studio/src/web](../apps/studio/src/web). A part that does not fit is repaired in its own file, so that every page gets the repair. No copy with a small difference.
 

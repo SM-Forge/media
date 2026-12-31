@@ -88,16 +88,23 @@ export function useSamePlace(): void {
     let turning = 0;
     /** Just under the top edge, or under a bar that stays there. */
     const edge = (part: Element) => part.getBoundingClientRect().top + 72;
+    const stands = (e: Element, line: number) => {
+      const { top, bottom } = e.getBoundingClientRect();
+      return top <= line && bottom >= line;
+    };
     const scrolled = ({ target: part }: Event) => {
       if (!(part instanceof Element) || !isPhone()) return;
       // A turn scrolls too, also before it says so.
       if (turning || window.innerWidth !== width) return;
       const { left, width: wide } = part.getBoundingClientRect();
-      const at = document.elementFromPoint(left + wide / 4, edge(part));
+      const line = edge(part);
+      let at = document.elementFromPoint(left + wide / 4, line);
+      // A link that covers its card answers for it, and can be further down.
+      while (at && at !== part && !stands(at, line)) at = at.parentElement;
       if (part.scrollTop === 0 || !at || at === part || !part.contains(at))
         return void places.delete(part);
       const { top, height } = at.getBoundingClientRect();
-      places.set(part, { at, above: (edge(part) - top) / (height || 1) });
+      places.set(part, { at, above: (line - top) / (height || 1) });
     };
     const back = () => {
       for (const [part, { at, above }] of places) {

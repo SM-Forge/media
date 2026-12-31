@@ -130,6 +130,31 @@ describe("the list", () => {
     expect(row(2).textContent).toContain("0:42");
   });
 
+  test("a rejected video waits for nobody: not in its marks, its status or the counts", async () => {
+    const { db } = fresh.database;
+    const its = eq(video.id, seed.videos[0]!.id);
+    await db.update(video).set({ status: "rejected" }).where(its);
+    try {
+      await render(api, "/videos");
+      await until(() => expect(titles()).toEqual(ALL));
+      const row = document.querySelectorAll("tbody tr")[3]!;
+      expect(row.querySelector(".status")!.textContent).toBe("Rejected");
+      expect(
+        [...row.querySelectorAll(".track i")].map((i) => [
+          i.className,
+          i.getAttribute("title"),
+        ]),
+      ).toEqual([
+        ["track-approved", "Topic: approved"],
+        ["track-rejected", "Script: rejected"],
+      ]);
+      expect(show("Needs you")!.textContent).toBe("Needs you 0");
+      expect(document.querySelector('[aria-label$="need you"]')).toBeNull();
+    } finally {
+      await db.update(video).set({ status: "in_progress" }).where(its);
+    }
+  });
+
   test("filters by state, with the counts, and sorts; the address keeps both", async () => {
     await render(api, "/videos");
     await until(() => expect(titles()).toEqual(ALL));
