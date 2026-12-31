@@ -867,8 +867,9 @@ there(
       // Beside its words, a field has an arrow or a cross.
       const whole = (e, text) => {
         const its = getComputedStyle(e);
-        pen.font = its.font;
-        return pen.measureText(text).width + 16 <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
+        // Not "font": it is empty as soon as one of its parts is not the usual one.
+        pen.font = its.fontWeight + " " + its.fontSize + " " + its.fontFamily;
+        return pen.measureText(text).width + (e.matches("select") ? 20 : 16) <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
       };
       const hint = document.querySelector("[name=topicSearch]");
       const menus = all(".topic-library > .toolbar > select");
@@ -912,7 +913,7 @@ there(
       );
     const filters = "[aria-controls=topic-filters]";
     const said = await Promise.all([
-      look("/topics", "360,390,768,1024,1440", words, filters),
+      look("/topics", "360,375,390,768,1024,1440", words, filters),
       look("/channels", "390,768,1024,1440", beside(".channel-text p svg", 10)),
       look(
         "/activity",
@@ -922,7 +923,7 @@ there(
       look("/library?kind=scene", "1440", scene),
     ]);
     const all = said.map((s) => s.said).join("\n");
-    expect(all.match(/✓/g), all).toHaveLength(12);
+    expect(all.match(/✓/g), all).toHaveLength(13);
     expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
   },
 );
