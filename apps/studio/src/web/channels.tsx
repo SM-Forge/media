@@ -1,6 +1,5 @@
-import { PlatformIcon } from "./platform-icon.js";
+import { PlatformName } from "./platform-icon.js";
 import {
-  PLATFORM_LABELS,
   VIDEO_LIST_LIMIT,
   type ChannelSummary,
   type VideoSummary,
@@ -183,8 +182,7 @@ function ChannelCard({
             {c.platforms.map((p, i) => (
               <span key={p}>
                 {i > 0 && " · "}
-                <PlatformIcon platform={p} decorative />
-                {PLATFORM_LABELS[p]}
+                <PlatformName platform={p} />
               </span>
             ))}
           </span>

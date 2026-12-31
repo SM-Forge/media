@@ -761,11 +761,7 @@ there(
     const filters = "[aria-controls=topic-filters]";
     const said = await Promise.all([
       look("/topics", "360,390,768,1024,1440", words, filters),
-      look(
-        "/channels",
-        "390,768,1024,1440",
-        beside(".channel-text p svg", 10),
-      ),
+      look("/channels", "390,768,1024,1440", beside(".channel-text p svg", 10)),
       look(
         "/activity",
         "390,1440",

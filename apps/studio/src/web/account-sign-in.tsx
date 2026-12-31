@@ -11,7 +11,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, useRef } from "react";
 import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
-import { PlatformIcon } from "./platform-icon.js";
+import { PlatformIcon, PlatformName } from "./platform-icon.js";
 import { Modal } from "./ui.js";
 
 const isLocal = (name: string) => ["localhost", "127.0.0.1"].includes(name);
@@ -376,8 +376,7 @@ export function AccountSignIn({
           <>
             {selected.profiles.map(({ platform: p }) => (
               <p key={p}>
-                <PlatformIcon platform={p} decorative /> {PLATFORM_LABELS[p]}{" "}
-                connected.
+                <PlatformName platform={p} /> connected.
               </p>
             ))}
             {connect.data?.unchanged?.map((name) => (
