@@ -175,6 +175,56 @@ there(
   },
 );
 
+// #497. No finding says that Approve stands alone, or that it can be pressed
+// while a panel hides what it approves.
+there(
+  "a video's step keeps its room, its buttons and its film; a panel over it covers Approve too",
+  { timeout: 60_000 },
+  async () => {
+    const steps = pages.filter((p) => /[?]step=/.test(p));
+    const film = steps.filter((p) => /=(preview|final)$/.test(p));
+    const free = `(e) => {
+      const r = e.getBoundingClientRect();
+      return e.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+    }`;
+    const heads = `["Steps", "Details"].every((name) => free(document.querySelector('.stage-head [aria-label="' + name + '"]')))`;
+    const whole = `(() => {
+      const free = ${free}, at = (e) => e.getBoundingClientRect();
+      const body = at(document.querySelector(".stage-body"));
+      const gate = [...document.querySelectorAll(".gatebar .btn")];
+      const main = gate.find((b) => b.matches(".primary"));
+      const beside = document.querySelector(".player-wrap > :last-child");
+      return body.width >= 470 && body.height >= 300 && gate.every(free) && ${heads} &&
+        (!main || gate.some((b) => b !== main && Math.abs(at(b).top - at(main).top) < 2)) &&
+        (!beside || (at(beside).width >= 200 && at(beside).right <= body.right &&
+          at(beside).left >= at(document.querySelector(".monitor")).right));
+    })()`;
+    const covered = `(() => {
+      const free = ${free};
+      return !!document.querySelector(".overlay.panel") && ${heads} &&
+        ![...document.querySelectorAll(".gatebar .btn")].some(free);
+    })()`;
+    const look = (which: string[], sizes: string, holds: string, tap = "") =>
+      studio.look(
+        ...["--pages", which.join(","), "--sizes", sizes, "--themes", "dark"],
+        ...["--now", NOW, "--only", `holds${tap && ",sideways,layout"}`],
+        ...["--holds", holds, ...(tap ? ["--tap", tap] : [])],
+      );
+    const said = [
+      await look(steps, "768x1024,1024x768,1280x720,1366x1024", whole),
+      ...(await Promise.all(
+        ["Steps", "Details"].map((name) =>
+          look(film, "768x1024,1024x768", covered, `[aria-label=${name}].btn`),
+        ),
+      )),
+    ];
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(steps.length * 4 + 8);
+    expect(steps).toHaveLength(10);
+  },
+);
+
+// After the look at all pages: these names would be on many of them.
 there(
   "a long name stays inside its button: a voice, a saved view",
   { timeout: 60_000 },
