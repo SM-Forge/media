@@ -191,8 +191,11 @@ describe("Topics page", () => {
     expect(external.getAttribute("href")).toBe("https://example.org/zellij");
     expect(external.getAttribute("rel")).toBe("noopener noreferrer");
     expect(external.getAttribute("target")).toBe("_blank");
-    expect(document.querySelector(".scanbar")!.textContent).toContain(
-      "61 new items scored",
+    // The last search is asked for on its own, and may come after the topics.
+    await until(() =>
+      expect(document.querySelector(".scanbar")?.textContent).toContain(
+        "61 new items scored",
+      ),
     );
     expect(
       [...document.querySelectorAll(".sources li")].map((li) => li.textContent),
