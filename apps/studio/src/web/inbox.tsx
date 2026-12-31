@@ -224,7 +224,11 @@ function WaitingRow({
       <Poster video={video} palette={channel?.palette} />
       <span className="row-text">
         <b>
-          <Link to="/videos/$videoId" params={{ videoId: video.id }}>
+          <Link
+            to="/videos/$videoId"
+            params={{ videoId: video.id }}
+            title={video.title}
+          >
             {video.title}
           </Link>
         </b>
@@ -288,6 +292,7 @@ function StyleRow({ channel }: { channel: ChannelSummary }) {
             to="/channels/$channelId"
             params={{ channelId: channel.id }}
             search={{ tab: "references" }}
+            title={channel.name}
           >
             The style of {channel.name}
           </Link>
@@ -303,7 +308,11 @@ function StyleRow({ channel }: { channel: ChannelSummary }) {
 function JobTitle({ job }: { job: ActiveJob }) {
   if (job.videoId)
     return (
-      <Link to="/videos/$videoId" params={{ videoId: job.videoId }}>
+      <Link
+        to="/videos/$videoId"
+        params={{ videoId: job.videoId }}
+        title={job.videoTitle ?? undefined}
+      >
         {job.videoTitle}
       </Link>
     );
@@ -313,13 +322,18 @@ function JobTitle({ job }: { job: ActiveJob }) {
         to="/channels/$channelId"
         params={{ channelId: job.channelId! }}
         search={{ tab: "references" }}
+        title={job.channelName ?? undefined}
       >
         STYLE.md for {job.channelName}
       </Link>
     );
   if (job.channelId)
     return (
-      <Link to="/topics" search={{ channel: job.channelId }}>
+      <Link
+        to="/topics"
+        search={{ channel: job.channelId }}
+        title={job.channelName ?? undefined}
+      >
         Topics for {job.channelName}
       </Link>
     );
@@ -448,7 +462,11 @@ function BeingMade({
               />
               <span className="row-text">
                 <b>
-                  <Link to="/videos/$videoId" params={{ videoId: v.id }}>
+                  <Link
+                    to="/videos/$videoId"
+                    params={{ videoId: v.id }}
+                    title={v.title}
+                  >
                     {v.title}
                   </Link>
                 </b>
@@ -523,7 +541,9 @@ function Recent({ channelId }: { channelId: string | undefined }) {
               <i className={toneOf(e)} />
               <span className="event-text">
                 <span>{sentence(e, words)}</span>
-                <small>{e.videoTitle ?? e.channelName}</small>
+                <small title={e.videoTitle ?? e.channelName ?? undefined}>
+                  {e.videoTitle ?? e.channelName}
+                </small>
               </span>
               <time dateTime={e.at}>{shortMoment(e.at)}</time>
             </EventLink>

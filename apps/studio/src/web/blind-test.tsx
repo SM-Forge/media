@@ -171,7 +171,7 @@ function Setup({
                   onChange={() => toggle(o.key)}
                 />
                 <span className="row-text">
-                  <b>{o.name}</b>
+                  <b title={o.name}>{o.name}</b>
                   <small>{o.about}</small>
                 </span>
               </label>
@@ -304,7 +304,9 @@ function Earlier() {
               params={{ testId: t.id }}
             >
               <span className="row-text">
-                <b>{t.state === "done" ? verdict(t) : "Not finished"}</b>
+                <b title={t.state === "done" ? verdict(t) : undefined}>
+                  {t.state === "done" ? verdict(t) : "Not finished"}
+                </b>
                 <small>
                   {t.state === "done"
                     ? score(t)
@@ -603,7 +605,9 @@ function Result({ test }: { test: BlindTest }) {
                         label={`${name}, sentence ${i + 1}`}
                         onClick={() => play(sound, r.sounds![side])}
                       />
-                      <small>{name}</small>
+                      <small className="two-lines" title={name}>
+                        {name}
+                      </small>
                     </span>
                   );
                 })}

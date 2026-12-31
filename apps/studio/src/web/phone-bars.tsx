@@ -76,7 +76,9 @@ export function PhoneTop() {
           >
             <Icon name="chevronLeft" size={22} />
           </button>
-          <b>{title}</b>
+          <b className="two-lines" title={title}>
+            {title}
+          </b>
         </>
       )}
       <StopIcon />

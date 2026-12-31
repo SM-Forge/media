@@ -487,7 +487,9 @@ export function FreeHour({
         {timeOf(at)}
       </time>
       <span>Free</span>
-      <small>{channel?.name}</small>
+      <small className="two-lines" title={channel?.name}>
+        {channel?.name}
+      </small>
     </button>
   );
 }

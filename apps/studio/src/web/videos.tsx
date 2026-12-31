@@ -63,7 +63,7 @@ interface ListProps {
 function VideoLink({ video }: { video: VideoSummary }) {
   return (
     <Link
-      className="cover-link"
+      className="cover-link two-lines"
       to="/videos/$videoId"
       params={{ videoId: video.id }}
       title={video.title}
@@ -112,7 +112,12 @@ function VideoTable({ videos, channels, lines }: ListProps) {
                     <Poster video={v} palette={channel?.palette} />
                     <div>
                       <VideoLink video={v} />
-                      <small>{line ? `“${line}”` : topicLabel(v.topic)}</small>
+                      <small
+                        className="two-lines"
+                        title={line ?? topicLabel(v.topic)}
+                      >
+                        {line ? `“${line}”` : topicLabel(v.topic)}
+                      </small>
                       {/* Where its column has no room. */}
                       <ChannelTag channel={channel} />
                     </div>

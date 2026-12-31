@@ -74,11 +74,11 @@ two. (6, 13, 16, 28, 38, 52) _Finding: cut, outside; CSS: nowrap-alone_
 row do it at every size, without a breakpoint. (17, 26, 34, 35, 36, 39, 40, 46) _Finding: strip_
 
 **L5. A title is always readable.** In a list it is the last thing to shrink and never under 160 px. Two lines first, then "…", with the whole
-text in `title`. Limit by lines (`-webkit-line-clamp`), never by a height in pixels. Try two titles that differ only at the end.
+text in `title`. The class `two-lines` does it, and only that one. Limit by lines, never by a height in pixels. Try two titles that differ only at the end.
 (4, 29, 33, 43, 45) _Finding: gone, unnamed, halfline_
 
-**L6. Whatever a person types can be one word of 60 letters.** `overflow-wrap: anywhere` on names, titles, topics, file names, addresses and
-errors. (21, 22) _Finding: cut, outside_
+**L6. Whatever a person types can be one word of 60 letters.** The page has `overflow-wrap: anywhere`, so it breaks everywhere by itself. Our own
+short words stay whole: a new label in a tight row joins the list under "Our own words" in `styles.css`. (21, 22) _Finding: cut, outside_
 
 **L7. A table scrolls in its own box, or becomes a list when its room is under 640 px.** The first column (what it is) and the last (what one can
 do) stay in sight. (7, 14, 15) _Finding: cut, outside, overprint_

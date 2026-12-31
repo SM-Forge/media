@@ -56,11 +56,9 @@ kbd,
 .phone-top > b {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   font-weight: 600;
   letter-spacing: -0.015em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
 }
 .phone-top .bell .count {
   top: 2px;
