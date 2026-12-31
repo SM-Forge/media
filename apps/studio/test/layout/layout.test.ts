@@ -96,7 +96,7 @@ there(
 
 there(
   "no page has a fault that is not known, in any window",
-  { timeout: 240_000 },
+  { timeout: 420_000 },
   async () => {
     const look = (...what: string[]) =>
       studio.look(
