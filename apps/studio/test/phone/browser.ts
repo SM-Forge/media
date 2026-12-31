@@ -23,8 +23,19 @@ export const there: TestAPI = test.skipIf(
 ) as TestAPI;
 const run = promisify(execFile);
 
-/** What check.ts says, and the code it ends with. */
-export const check = (...args: string[]) =>
+/** The browser never opened its first tab, so no page was looked at yet. */
+const NOT_UP = "Target.createTarget: Chrome did not answer";
+
+/** What check.ts says, and the code it ends with. A busy machine now and then
+    does not get its browser up in time: that one starts once more. */
+export const check = async (...args: string[]) => {
+  const first = await checkOnce(args);
+  return first.code !== 0 && first.said.includes(NOT_UP)
+    ? checkOnce(args)
+    : first;
+};
+
+const checkOnce = (args: string[]) =>
   run(
     process.execPath,
     [

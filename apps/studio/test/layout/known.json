@@ -3,21 +3,10 @@
     "sideways: .main>main": "768x1024 844x390",
     "sideways: outside: .toolbar>label": "768x1024 844x390"
   },
-  "/calendar": {
-    "overprint: .day>span": "1180x820",
-    "sideways: div.week": "1024x768 768x1024 844x390",
-    "sideways: outside: section.day": "768x1024=3 844x390=2",
-    "strip: .free-hour>small": "1180x820=0-5 1280x720=0-5",
-    "strip: .post-card>b": "1024x768=5 1180x820=9 1280x720=6-9 1366x650=5 1440x900=5 768x1024=5 844x390=5",
-    "strip: .post-card>small": "1024x768=2-5 1180x820=7 1280x720=5-7 1366x650=2-5 1440x900=2-5 768x1024=2-5 844x390=2-5"
-  },
   "/inbox": {
     "strip: span.title": "1024x768=5 1180x820=5 360x640=3 768x1024=5 844x390=5"
   },
   "/more": {
     "strip: span.title": "1024x768=5 1180x820=5 768x1024=5 844x390=5"
-  },
-  "/videos/:id?step=publish_pack": {
-    "strip: .card-body>dd": "1280x720=1-2"
   }
 }

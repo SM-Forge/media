@@ -222,15 +222,15 @@ test("the phone lists finished videos above days and shows the previous seven on
   const { container } = await render(api, "/calendar");
   await until(() => expect(button(`Plan ${ready.title}`)).toBeTruthy());
   const free = container.querySelector(".phone-cal-ready")!;
-  const days = container.querySelector(".phone-cal-days")!;
+  const days = container.querySelector(".cal-days")!;
   expect(free.compareDocumentPosition(days)).toBe(
     Node.DOCUMENT_POSITION_FOLLOWING,
   );
-  expect(days.querySelectorAll(".phone-cal-day")).toHaveLength(14);
+  expect(days.querySelectorAll(".cal-day")).toHaveLength(14);
   expect(container.querySelector(".week")).toBeNull();
   expect(postCard(due.title)).toBeUndefined();
   await click(button("The last 7 days"));
-  expect(days.querySelectorAll(".phone-cal-day")).toHaveLength(21);
+  expect(days.querySelectorAll(".cal-day")).toHaveLength(21);
   expect(postCard(due.title)?.getAttribute("draggable")).toBe("false");
   await click(button("Hide the last 7 days"));
   expect(postCard(due.title)).toBeUndefined();

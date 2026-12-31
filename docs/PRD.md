@@ -659,6 +659,12 @@ closely, except where this file says otherwise.
     covers the step's buttons too: nobody approves what they cannot see. The
     step's mode is in the Details panel. From 1280 px the panels stand beside
     the page, and stay as the owner left them.
+  - The calendar goes by its own room (owner decision, 2026-12-31). Under 900 px
+    the week is the phone's list by day, from today on, with the days before it
+    behind a button; from 900 px on it has its seven days side by side. The
+    chosen post opens as a dialog, and stands beside the week where that leaves
+    the seven days their 900 px. What is dragged onto a day there is planned
+    in the list with the day's own button, or moved in the post's dialog.
   - Voices and Avatars have the same panels on a tablet. Who speaks, the test
     sentence, the sliders and Save are on the page itself, and so are the
     avatar, Save and Approve. While the look changes in its panel, the avatar
