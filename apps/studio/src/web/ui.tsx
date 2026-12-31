@@ -377,7 +377,7 @@ export function PageHead({
   return (
     <div className="page-head">
       {mark}
-      <div>
+      <div className="page-head-text">
         <h1>
           {title}
           {note && <span className="muted"> {note}</span>}

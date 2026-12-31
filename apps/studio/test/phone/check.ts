@@ -8,6 +8,7 @@
 //     [--pages /inbox,/videos] [--also /more pages] [--sizes 360,390,430] [--themes dark,light]
 //     [--height 420: what an open keyboard leaves]
 //     [--tap ".phone-bar .new,#other"] [--in ".phone-top,.phone-bar"]
+//     [--holds "<an expression that must be true in the page>"]
 //     [--each] [--skip /calendar,/videos/] [--only sideways,squeezed,small,zooms,tiny]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
 //     [--known <list of known faults> [--write]] [--now <time: the page's clock>]
@@ -17,7 +18,8 @@
 // kind, an avatar and the newest video too, as the Studio it reads has them.
 // --tap clicks each selector in turn before it looks, and `selector:=text`
 // types; --each looks after each of them too. --skip leaves out the pages that
-// begin so. --in looks only inside those; --only counts only those faults, and
+// begin so. --holds asks the page what no finding says, such as how far two things
+// are apart. --in looks only inside those; --only counts only those faults, and
 // "layout" stands for all that ../layout/probe.js finds. A size is a width, or
 // a window like 1366x650. With --known, only a fault that is not on that list
 // counts, and one on it that is gone; --write makes the list anew. --guide looks
@@ -50,6 +52,7 @@ const { values: options } = parseArgs({
     in: { type: "string", default: "" },
     only: { type: "string", default: "" },
     skip: { type: "string", default: "" },
+    holds: { type: "string", default: "" },
     each: { type: "boolean", default: false },
     shots: { type: "string", default: "" },
     known: { type: "string", default: "" },
@@ -546,6 +549,8 @@ async function look(todo: Look[]): Promise<number> {
       if (fresh.length)
         found[finding] = [...new Set(fresh.map((f) => f.where))];
     }
+    if (options.holds && !(await run<boolean>(options.holds)))
+      found.holds = ["not true here"];
     const count = Object.values(found).flat().length;
     problems += count;
     console.log(
