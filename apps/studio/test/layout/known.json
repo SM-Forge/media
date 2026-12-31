@@ -12,13 +12,7 @@
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/autopilot/:id/week": {
-    "cut: .card-body>p": "1180x820 1280x720 1366x650 1440x900 1920x1080",
-    "cut: button.btn.primary": "1180x820 1280x720 1366x650 1440x900 1920x1080",
     "gone: .crumbs>span": "768x1024",
-    "outside: .card-body>p": "1180x820 1280x720",
-    "outside: button.btn.primary": "1180x820 1280x720",
-    "sideways: outside: .card-body>p": "1180x820 1280x720",
-    "sideways: outside: div.ap-buttons": "1180x820 1280x720",
     "unnamed: .crumbs>a": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
     "unnamed: .crumbs>span": "844x390"
   },
@@ -84,78 +78,52 @@
     "sideways: outside: a.cover-link": "1024x768 360x640 390x844"
   },
   "/channels/:id?tab=accounts": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=avatar": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=basics": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=brand": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=pipeline": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=posting": {
     "cut: button.switch": "360x640=0-1",
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=references": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=sources": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=statistics": {
-    "sideways: .main>main": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "sideways: outside: .page-head>div": "768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 1180x820 1280x720 768x1024 844x390",
     "unnamed: .against>b": "1180x820 1280x720=0-1 768x1024",
     "unnamed: .crumbs>span": "768x1024 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=style": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=videos": {
-    "sideways: .main>main": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "sideways: outside: .page-head>div": "768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 1180x820 1280x720 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=voice": {
-    "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
   },
@@ -202,7 +170,6 @@
     "unnamed: .event-text>small": "1024x768=2 1180x820=2 1280x720=2 1366x650=2 1440x900=2 1920x1080=2"
   },
   "/posts/:id/facebook": {
-    "sideways: .main>main": "360x640 390x844",
     "unnamed: .crumbs>a": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
     "unnamed: .crumbs>span": "1024x768 1180x820 1280x720 768x1024 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
@@ -211,9 +178,6 @@
     "unnamed: .crumbs>a": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
     "unnamed: .crumbs>span": "1024x768 1180x820 1280x720 768x1024 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
-  },
-  "/settings": {
-    "strip: .setting>small": "360x640 390x844"
   },
   "/topics": {
     "cut: .topic-text>a": "768x1024",

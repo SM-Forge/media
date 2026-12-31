@@ -4085,7 +4085,9 @@ input[type="range"] {
   background: var(--bg-1);
   text-align: left;
 }
-.choices b {
+/* The names of saved voices; the lab has fixed words in a pane that can be too
+   narrow for any. */
+.choices:not(.lab *) b {
   overflow-wrap: anywhere;
 }
 .lab .stage-body .inline {
