@@ -30,7 +30,7 @@ export function Bar({
           </p>
         )}
       </div>
-      {children}
+      <div className="gate-acts">{children}</div>
     </div>
   );
 }

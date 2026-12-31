@@ -214,6 +214,7 @@ export function Modal({
   className = "",
   light = false,
   popover = false,
+  panel = false,
   onClose,
   children,
 }: {
@@ -225,10 +226,13 @@ export function Modal({
   light?: boolean;
   /** At the top right, under the bar, instead of over the whole page. */
   popover?: boolean;
+  /** Over the part of the page it stands in, at its side (side-panels.tsx). */
+  panel?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const pressedOutside = useRef(false);
   const phone = usePhone();
   const pull = usePull(box, onClose);
   useKeyboardRoom();
@@ -270,15 +274,19 @@ export function Modal({
       if (before instanceof HTMLElement && before.isConnected) before.focus();
     };
   }, [before]);
+  const kind = panel ? " panel" : popover && !phone ? " popover" : "";
   return (
     <div
-      className={popover && !phone ? "overlay popover" : "overlay"}
+      className={`overlay${kind}`}
       onMouseDown={(e) => {
-        if (light && !phone && e.target === e.currentTarget) onClose();
+        pressedOutside.current = e.target === e.currentTarget;
+        if (light && !phone && !panel && pressedOutside.current) onClose();
       }}
       // A finger: at the end of the tap, or the page under it gets the rest.
+      // Beside a panel that may be Approve. Text marked from inside it is no tap.
       onClick={(e) => {
-        if (light && phone && e.target === e.currentTarget) onClose();
+        const tap = phone || (panel && pressedOutside.current);
+        if (light && tap && e.target === e.currentTarget) onClose();
       }}
     >
       <div

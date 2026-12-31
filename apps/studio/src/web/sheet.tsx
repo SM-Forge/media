@@ -39,6 +39,7 @@ export function Sheet({
   actions,
   className = "",
   light = true,
+  panel = false,
   onClose,
   children,
 }: {
@@ -48,6 +49,8 @@ export function Sheet({
   className?: string;
   /** A tap outside closes it: off where that would lose typed text. */
   light?: boolean;
+  /** At the side of the page, not over all of it (side-panels.tsx). */
+  panel?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -57,6 +60,7 @@ export function Sheet({
       labelledBy={id}
       className={`sheet ${className}`}
       light={light}
+      panel={panel}
       onClose={onClose}
     >
       <SheetHead id={id} onClose={onClose}>

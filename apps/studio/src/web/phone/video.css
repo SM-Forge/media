@@ -161,6 +161,10 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
   font-size: 17px;
   font-weight: 600;
 }
+/* A film that still loads: what is beside it comes below. */
+.player-wrap {
+  grid-template-columns: minmax(0, 1fr);
+}
 /* The form of an edit has the older bar. */
 .gatebar {
   padding: 9px 12px calc(10px + var(--safe-bottom));

@@ -27,7 +27,7 @@ import {
 import { EXAMPLE_DRAWING } from "@media/scenes";
 import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
-import { PHONE } from "../../src/web/phone.js";
+import { FOLDS, PHONE } from "../../src/web/phone.js";
 import { sceneName, sceneText } from "../../src/web/step-views.js";
 import { thumbnailOutput } from "../helpers/thumbnail.js";
 import { startLab } from "../helpers/lab.js";
@@ -47,7 +47,8 @@ import {
   until,
 } from "./harness.js";
 
-// V12-84 (PRD FR-UI-12): the page of a video on a phone. The Studio around it
+// V12-84 (PRD FR-UI-12): the page of a video on a phone, and at the end on a
+// tablet and a computer (V17-10, FR-UI-13). The Studio around it
 // is a real one; the tests say what the video is, and write down what the owner
 // decides. Sizes and sideways scroll are measured by test/phone/check.ts.
 
@@ -134,6 +135,8 @@ let others: VideoSummary[];
 let did: [string, GateAction | string][];
 let api: StudioApi;
 let turn: (phone: boolean) => void;
+/** Makes the window this wide. */
+let resize: (width: number) => void;
 
 beforeAll(async () => {
   lab = await startLab();
@@ -213,14 +216,18 @@ const comment = (atMs: number, words: string) => ({
 });
 
 beforeEach(() => {
-  let phone = true;
+  let width = 390;
   const listeners = new Set<() => void>();
-  turn = (to) => {
-    phone = to;
+  resize = (to) => {
+    width = to;
     for (const listener of listeners) listener();
   };
+  turn = (phone) => resize(phone ? 390 : 1440);
+  localStorage.clear();
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === PHONE && phone,
+    matches:
+      (query === PHONE && width < 768) ||
+      (query === FOLDS && width >= 768 && width < 1280),
     addEventListener: (_: string, l: () => void) => listeners.add(l),
     removeEventListener: (_: string, l: () => void) => listeners.delete(l),
   }));
@@ -1144,4 +1151,239 @@ test("A deleted video replaces stale detail even with a cached result", async ()
   );
   await until(() => expect(heading()).toContain("deleted"));
   expect(bar()).toBeNull();
+});
+
+describe("every step on a tablet and a computer (FR-UI-13)", () => {
+  const FOLDED = [768, 1024];
+  const GATES = STEP_KINDS.filter((kind) => kind !== "topic");
+  /** Words of what each step made: what one approves must be there to read. */
+  const MADE: Partial<Record<StepKind, string>> = {
+    research: "Typed 30 times a day.",
+    script: "Choose the hook",
+    storyboard: "Scenes",
+    voice: "Words",
+    preview: "Now playing",
+    final: "Nothing moves.",
+    thumbnail: "Agent's tip",
+    publish_pack: "Three aliases.",
+  };
+  const stage = () => document.querySelector(".stage-body");
+  const gate = () => document.querySelector(".gatebar");
+  const shows = (kind: StepKind) =>
+    until(() => {
+      expect(stage()?.textContent).toContain(MADE[kind]);
+      expect(gate()?.textContent).toContain("Your turn");
+    });
+  const openAt = async (
+    width: number,
+    kind: StepKind,
+    over: Partial<Step> = {},
+  ) => {
+    await cleanup();
+    did = [];
+    const picture = (n: number) => FILE.slice(0, -1) + n;
+    at(kind, {
+      status: "waiting_owner",
+      ...(kind === "thumbnail" && {
+        output: thumbnailOutput([1, 2, 3].map(picture), [4, 5, 6].map(picture)),
+      }),
+      ...over,
+    });
+    resize(width);
+    await render(api, `/videos/${made.id}?step=${kind}`);
+    await until(() => expect(stage()?.textContent).toBeTruthy());
+  };
+  const inGate = (words: string) =>
+    [...gate()!.querySelectorAll("button")].find((b) =>
+      b.textContent!.startsWith(words),
+    );
+  const pressed = () =>
+    ["Steps", "Details"].map((name) =>
+      button(name)?.getAttribute("aria-pressed"),
+    );
+  /** As a finger or a mouse does it. */
+  const tap = async (element: Element) => {
+    await act(async () => {
+      element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await click(element);
+  };
+
+  describe.each([...FOLDED, 1280])("%i px", (width) => {
+    test("each step is approved with what it made on screen", async () => {
+      for (const kind of GATES) {
+        await openAt(width, kind);
+        await shows(kind);
+        expect(dialog(), kind).toBeNull();
+        await click(inGate("Approve"));
+        await until(() =>
+          expect(did, kind).toEqual([[stepId(kind), { action: "approve" }]]),
+        );
+      }
+    }, 30_000);
+
+    test("each step is sent back", async () => {
+      const sent: string[] = [];
+      api.thumbnail = async (id, action) => {
+        did.push([id, action.action]);
+        return video;
+      };
+      for (const kind of GATES) {
+        await openAt(width, kind);
+        await shows(kind);
+        const again =
+          { voice: "Speak it", preview: "Redo", final: "Render it" }[
+            kind as string
+          ] ?? (kind === "thumbnail" ? "Make it again" : "Regenerate");
+        await click(inGate(again));
+        if (kind === "voice") {
+          // Another voice speaks it, or the same one again.
+          expect(dialog()?.textContent).toContain("Who speaks this video?");
+          continue;
+        }
+        // A final has no agent to tell anything.
+        const words =
+          document.querySelector<HTMLTextAreaElement>("[name=comment]");
+        if (words) await type(words, "Shorter");
+        await click(inGate(words ? "Send" : "Yes, make it again"));
+        await until(() => expect(did, kind).toHaveLength(1));
+        const [[id, action]] = did as [[string, GateAction | string]];
+        expect(id).toBe(stepId(kind));
+        sent.push(typeof action === "string" ? action : action.action);
+      }
+      expect(sent.filter((a) => a !== "others")).toHaveLength(6);
+      expect(new Set(sent)).toEqual(new Set(["regenerate", "others"]));
+    }, 30_000);
+
+    test("each step is rejected, and then says so", async () => {
+      for (const kind of GATES) {
+        await openAt(width, kind);
+        await shows(kind);
+        await click(inGate("Reject"));
+        await click(button("Yes, reject it"));
+        await until(() =>
+          expect(did, kind).toEqual([
+            [stepId(kind), { action: "reject", reason: null }],
+          ]),
+        );
+        await until(() =>
+          expect(gate()?.textContent, kind).toContain("You rejected"),
+        );
+        expect(pressed()).toEqual(
+          width < 1280 ? ["false", "false"] : ["true", "true"],
+        );
+      }
+    }, 30_000);
+  });
+
+  test.each(FOLDED)(
+    "at %i px both panels are closed at first, for each state",
+    async (width) => {
+      for (const over of [
+        {},
+        making,
+        { status: "failed", output: null } as const,
+        { status: "approved" } as const,
+      ]) {
+        await openAt(width, "script", over);
+        expect(pressed()).toEqual(["false", "false"]);
+        expect(document.querySelector(".rail, .details")).toBeNull();
+      }
+    },
+  );
+
+  test("while a panel is open nothing can be approved; Escape, its button, Close and a tap outside close it", async () => {
+    await openAt(1024, "script");
+    await shows("script");
+    const veil = () => document.querySelector(".overlay.panel");
+    // Under the veil, which lies over the step and its bar and not over the head.
+    const opens = async (name: string) => {
+      button(name)!.focus();
+      await click(button(name));
+      expect(dialog()?.textContent).toContain(name);
+      expect(veil()!.parentElement!.contains(gate())).toBe(true);
+      expect(veil()!.parentElement!.contains(button("Details")!)).toBe(false);
+      // The focus is in the panel.
+      expect(dialog()!.contains(document.activeElement)).toBe(true);
+      await press("Enter", { metaKey: true });
+      expect(did).toEqual([]);
+    };
+    const closed = (name: string) => {
+      expect(veil()).toBeNull();
+      expect(document.activeElement).toBe(button(name));
+    };
+    await opens("Details");
+    await press("Escape");
+    closed("Details");
+    await opens("Steps");
+    await click(button("Steps"));
+    closed("Steps");
+    await opens("Details");
+    await click(dialog()!.querySelector('[aria-label="Close"]'));
+    closed("Details");
+    await opens("Steps");
+    await tap(veil()!);
+    closed("Steps");
+    // Text marked from inside the panel to outside it is not a tap.
+    await opens("Details");
+    await act(async () => {
+      dialog()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await click(veil());
+    expect(pressed()).toEqual(["false", "true"]);
+    // One at a time.
+    await click(button("Steps"));
+    expect(pressed()).toEqual(["true", "false"]);
+    await press("Escape");
+    await press("Enter", { metaKey: true });
+    await until(() => expect(did).toHaveLength(1));
+  });
+
+  test("the panel of the steps opens another step, and is closed there", async () => {
+    await openAt(768, "script");
+    await click(button("Steps"));
+    const to = (name: string) =>
+      [...document.querySelectorAll(".rail .step")].find(
+        (s) => s.querySelector("b")?.textContent === name,
+      );
+    await click(to("Research"));
+    await until(() => expect(location()).toContain("step=research"));
+    expect(pressed()).toEqual(["false", "false"]);
+    // The one that is open already, too.
+    await click(button("Steps"));
+    await click(to("Research"));
+    await until(() => expect(dialog()).toBeNull());
+  });
+
+  test("the mode of the step is in the panel of the details", async () => {
+    await openAt(768, "script");
+    const mode = () => document.querySelector('[aria-label^="Mode of"]');
+    expect(mode()).toBeNull();
+    await click(button("Details"));
+    expect(dialog()!.contains(mode())).toBe(true);
+    await act(async () => resize(1280));
+    expect(document.querySelector(".stage-head")!.contains(mode())).toBe(true);
+  });
+
+  test("a computer remembers its panels, and a tablet changes nothing about that", async () => {
+    await openAt(1280, "script");
+    expect(pressed()).toEqual(["true", "true"]);
+    await click(button("Details"));
+    expect(pressed()).toEqual(["true", "false"]);
+    // The window gets narrower while the owner types: the words stay.
+    await click(inGate("Regenerate"));
+    await type(field<HTMLTextAreaElement>("comment")!, "Shorter");
+    await act(async () => resize(1024));
+    expect(field<HTMLTextAreaElement>("comment")!.value).toBe("Shorter");
+    expect(pressed()).toEqual(["false", "false"]);
+    await click(button("Steps"));
+    await act(async () => resize(1280));
+    expect(pressed()).toEqual(["true", "false"]);
+    expect(dialog()).toBeNull();
+    // And it does not come back by itself.
+    await act(async () => resize(1024));
+    expect(pressed()).toEqual(["false", "false"]);
+    await openAt(1440, "script");
+    expect(pressed()).toEqual(["true", "false"]);
+  });
 });
