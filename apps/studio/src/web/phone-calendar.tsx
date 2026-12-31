@@ -73,53 +73,61 @@ export function PhoneReadyList({
   );
 }
 
-export function PhoneDays({
-  start,
+/** The calendar as a list: on a phone, and wherever seven days have no room side by side. */
+export function DayList({
+  days,
+  earlier,
+  more,
+  less,
   today,
   videos,
   onPlan,
   onToday,
   postsOn,
 }: {
-  start: Date;
+  days: readonly Date[];
+  /** Behind a button, so that the list begins with today. */
+  earlier: readonly Date[];
+  /** What that button says, closed and open. */
+  more: string;
+  less: string;
   today: Date;
   videos: readonly Ready[];
   onPlan: (video: Ready, day: Date) => void;
-  onToday: () => void;
+  /** Back to today; absent where it is in the list, or the page has another way. */
+  onToday?: () => void;
   postsOn: (day: Date) => ReactNode;
 }) {
-  const [earlier, setEarlier] = useState(false);
+  const [open, setOpen] = useState(false);
   const [pickDay, setPickDay] = useState<Date>();
-  const first = earlier ? -7 : 0;
-  const isCurrent = dayOf(start) === dayOf(today);
   return (
-    <section className="phone-cal-days" aria-label="Day by day">
-      <header className="phone-cal-days-head">
+    <section className="cal-days" aria-label="Day by day">
+      <header className="cal-days-head">
         <h2>Day by day</h2>
         <div className="actions">
-          {!isCurrent && (
+          {onToday && (
             <button type="button" className="btn ghost" onClick={onToday}>
               Go to today
             </button>
           )}
-          <button
-            type="button"
-            className="btn ghost"
-            aria-expanded={earlier}
-            onClick={() => setEarlier(!earlier)}
-          >
-            {earlier ? "Hide the last 7 days" : "The last 7 days"}
-          </button>
+          {earlier.length > 0 && (
+            <button
+              type="button"
+              className="btn ghost"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? less : more}
+            </button>
+          )}
         </div>
       </header>
-      {Array.from({ length: 14 - first }, (_, i) =>
-        addDays(start, first + i),
-      ).map((date, index) => {
+      {[...(open ? earlier : []), ...days].map((date, index) => {
         const day = dayOf(date);
         const isToday = day === dayOf(today);
         return (
           <section
-            className={`phone-cal-day${isToday ? " today" : ""}`}
+            className={`cal-day${isToday ? " today" : ""}`}
             key={day}
             aria-label={shortDay(date)}
           >

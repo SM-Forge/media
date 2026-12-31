@@ -1,0 +1,136 @@
+/* The calendar as a list by day: on a phone, and where seven days have no room
+   side by side (FR-UI-12, FR-UI-13). */
+.cal-days {
+  margin-top: 14px;
+  container-type: inline-size;
+}
+.cal-days-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+  margin-bottom: 4px;
+}
+.cal-days-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.cal-days-head .actions {
+  flex-wrap: wrap;
+}
+.cal-day {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.cal-day > header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+}
+.cal-day > header .btn {
+  width: 44px;
+  height: 44px;
+}
+.cal-day > header time {
+  color: var(--fg-2);
+  font-size: 22px;
+  text-align: center;
+}
+.cal-day.today > header time,
+.cal-day.today > header small {
+  color: var(--accent-text);
+}
+.cal-day h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  margin: 0;
+  font-size: 15px;
+}
+.cal-day h3 small {
+  color: var(--fg-2);
+}
+.cal-day .post-card {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-height: 60px;
+  margin-block: 4px;
+  padding: 8px 11px;
+}
+/* The picture has a size of its own, and the words keep their places beside it. */
+.cal-day .post-card:has(> img) {
+  grid-template-columns: 36px 44px minmax(0, 1fr) auto;
+  /* What the picture is higher than the words goes to the title. */
+  grid-template-rows: 1fr auto auto;
+}
+.cal-day .post-card > img {
+  grid-area: 1 / 1 / span 3;
+  width: 36px;
+  height: 64px;
+}
+.cal-day .post-card > b {
+  grid-column: -3 / -1;
+  grid-row: 1;
+  font-size: 14px;
+}
+.cal-day .post-card > small {
+  display: none;
+}
+.cal-day .post-card-top {
+  display: contents;
+}
+.cal-day .post-card-top time {
+  grid-column: -4;
+  grid-row: 1 / span 3;
+  font-size: 12px;
+}
+.cal-day .platforms {
+  grid-column: -3;
+  grid-row: 3;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cal-day .platforms svg {
+  width: 15px;
+  height: 15px;
+}
+.cal-day .post-card .status {
+  grid-column: -2;
+  grid-row: 3;
+  height: auto;
+  min-height: 20px;
+  font-size: 12px;
+  white-space: normal;
+}
+.cal-day .free-hour {
+  grid-template-columns: 44px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-block: 4px;
+  padding: 6px 11px;
+  font-size: 14px;
+}
+.cal-day .free-hour time {
+  font-size: 12px;
+}
+.cal-day .free-hour small {
+  grid-column: auto;
+  font-size: 13px;
+  text-align: right;
+}
+/* With room, a card says its channel too. */
+@container (width >= 440px) {
+  .cal-day .post-card > small {
+    display: -webkit-box;
+    grid-column: -3 / -1;
+    grid-row: 2;
+    font-size: 12px;
+  }
+}
