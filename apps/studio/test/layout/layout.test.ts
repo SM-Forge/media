@@ -621,6 +621,9 @@ there(
     ];
     const all = said.map((s) => s.said).join("\n");
     expect(all.match(/✓/g), all).toHaveLength(15);
+    expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
+  },
+);
 
 // #499. A week with every kind of post is news in the inbox: after the pages.
 let filled: ReturnType<typeof fillWeek> | undefined;
