@@ -492,6 +492,11 @@ async function guide(tell: Tell, run: Run, width: number) {
   return wrong;
 }
 
+/** What is still to come: a grey block, and an avatar, whose drawing is loaded
+    after the page and may take longer than the page needs to rest. */
+const COMING =
+  ".skeleton, .sk, :is(.avatar-screen, .avatar-face, .avatar-pick):not(:has(svg))";
+
 /** One tab: it takes the next page until none is left. */
 async function look(todo: Look[]): Promise<number> {
   const { targetId } = await send("Target.createTarget", {
@@ -525,7 +530,7 @@ async function look(todo: Look[]): Promise<number> {
       if (i === 100) throw new Error(`${page} never came to rest`);
       await sleep(120);
       const now = await run<string>(
-        `document.querySelector("h1") && !document.querySelector(".skeleton") && !window.asking && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
+        `document.querySelector("h1") && !document.querySelector(${JSON.stringify(COMING)}) && !window.asking && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
       );
       same = now && now === before ? same + 1 : 0;
       before = now;

@@ -435,6 +435,7 @@ function Lane({
               type="button"
               className="clip"
               aria-label={name}
+              title={name}
               style={{
                 flex: `${s.endMs - s.startMs} 1 0`,
                 // Two digits, as long as all of them have a place.

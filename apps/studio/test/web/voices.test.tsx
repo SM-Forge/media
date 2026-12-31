@@ -6,10 +6,12 @@ import {
   afterEach,
   beforeAll,
   beforeEach,
+  describe,
   expect,
   test,
   vi,
 } from "vitest";
+import { act } from "react";
 import { voiceTake } from "../../src/db/schema.js";
 import type { StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
@@ -31,6 +33,7 @@ import {
   text,
   type,
   until,
+  windowOf,
 } from "./harness.js";
 
 // V12-07b in the browser: the owner clones their voice or picks an AI voice,
@@ -454,4 +457,127 @@ test("ADR-M31: a Linux worker offers Aiden in the Lab but cannot take a clone", 
   await click(button("Choose an AI voice"));
   await until(() => expect(button("Play Aiden")).toBeTruthy());
   expect(button("My voice")).toBeFalsy();
+});
+
+// V17-11 (#498, FR-UI-13): on a tablet the two panels open over the page.
+describe("on a tablet and a computer", () => {
+  const stage = () => document.querySelector(".stage-body")!;
+  const panel = () => document.querySelector(".overlay.panel");
+  const inRail = (name: string) =>
+    [...document.querySelectorAll(".voice-link")].find((a) =>
+      a.textContent!.startsWith(name),
+    );
+  const pickSpeaker = (name: string) =>
+    click(
+      [...stage().querySelectorAll(".voice-cards button")].find((b) =>
+        b.textContent!.startsWith(name),
+      ),
+    );
+
+  test.each([768, 1024, 1280])(
+    "at %i px a voice is made, saved and changed",
+    async (width) => {
+      windowOf(width);
+      await render(api, "/voices/new");
+      await until(() => expect(button("Play Emma")).toBeTruthy());
+      expect(dialog()).toBeNull();
+      // Who speaks, the sentence and Save need no panel; nor do the sliders.
+      await pickSpeaker("Emma");
+      await type(field<HTMLTextAreaElement>("testLine"), "Rebase first.");
+      expect(stage().contains(field("warmth"))).toBe(width < 1280);
+      await type(field("warmth"), "2");
+      await click(button("Make a take"));
+      expect(await speak()).toMatchObject({
+        text: "Rebase first.",
+        voice: { voice: "bf_emma", settings: { warmth: 2 } },
+      });
+      await until(() => expect(button("Play Take 1")).toBeTruthy());
+
+      const name = `Emma at ${width}`;
+      await click(button("Save this voice"));
+      await type(field("voiceName"), name);
+      await click(button("Save"));
+      await until(() => expect(button("Use on a channel")).toBeTruthy());
+      await type(field("clarity"), "1");
+      await click(button("Save as v2"));
+      await until(() => expect(text()).toContain(`${name} v2 is saved`));
+      const saved = (await api.voices()).find((v) => v.name === name)!;
+      expect(saved.versions.map((v) => v.config)).toMatchObject([
+        { voice: "bf_emma", settings: { warmth: 2, clarity: 1 } },
+        { voice: "bf_emma", settings: { warmth: 2 } },
+      ]);
+
+      // The rest is there too: an older version, and the other voices.
+      if (width < 1280) await click(button("More settings"));
+      await click(button("Open version 1"));
+      expect(panel()).toBeNull();
+      expect(field("clarity").value).toBe("0");
+      if (width < 1280) await click(button("Your voices"));
+      await click(inRail(name));
+      expect(panel()).toBeNull();
+    },
+  );
+
+  test("nothing typed or moved is lost when a panel closes or the window crosses 1280 px", async () => {
+    const resize = windowOf(1024);
+    await render(api, "/voices/new");
+    await until(() => expect(button("Play Emma")).toBeTruthy());
+    await type(field("speed"), "1.2");
+    await click(button("Show all 29 English voices"));
+    await click(button("More settings"));
+    // Under the head, so that Save stays in reach.
+    expect(panel()!.parentElement!.contains(button("Save this voice")!)).toBe(
+      false,
+    );
+    await type(field("word"), "kubectl");
+    await type(field("say"), "cube");
+    await press("Escape");
+    expect(panel()).toBeNull();
+    const kept = () => {
+      expect(field("word").value).toBe("kubectl");
+      expect(field("say").value).toBe("cube");
+      expect(field("speed").value).toBe("1.2");
+      expect(button("Show fewer")).toBeTruthy();
+    };
+    await click(button("More settings"));
+    kept();
+    for (const width of [1280, 1024, 1440]) {
+      await act(async () => resize(width));
+      expect(panel()).toBeNull();
+      if (width < 1280) await click(button("More settings"));
+      kept();
+    }
+    await click(button("Add"));
+    expect(text()).toContain("kubectl");
+    expect(field("word").value).toBe("");
+    // A computer keeps its panels, and needs no button for them.
+    expect(button("More settings")).toBeUndefined();
+    expect(document.querySelectorAll(".lab > aside")).toHaveLength(2);
+  });
+
+  test.each([768, 1024])(
+    "at %i px my voice is saved from an uploaded sample, and Rename leaves the panel",
+    async (width) => {
+      windowOf(width);
+      await render(api, "/voices/new");
+      await until(() => expect(button("Your voices")).toBeTruthy());
+      await click(button("Your voices"));
+      await click(inRail("New from my voice"));
+      await until(() => expect(button("Record")).toBeTruthy());
+      expect(panel()).toBeNull();
+      await choose(field("sample"), recording());
+      await until(() =>
+        expect(button("Save this voice")!.disabled).toBe(false),
+      );
+      await click(button("Save this voice"));
+      await type(field("voiceName"), `Mine at ${width}`);
+      await click(button("Save"));
+      await until(() => expect(button("Use on a channel")).toBeTruthy());
+      await click(button("More settings"));
+      await click(button("Rename"));
+      expect(panel()).toBeNull();
+      expect(field("voiceName").value).toBe(`Mine at ${width}`);
+      await click(button("Cancel"));
+    },
+  );
 });

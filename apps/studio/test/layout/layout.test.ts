@@ -225,6 +225,74 @@ there(
   },
 );
 
+// #498. No finding says that what a voice is made with is off the page, that a
+// panel hides the avatar it changes, or that a sentence is cut.
+there(
+  "a tablet has the parts of Voices and Avatars in sight, and a blind test shows whole sentences and names",
+  { timeout: 60_000 },
+  async () => {
+    const avatar = pages.find((p) => p.startsWith("/avatars/"))!;
+    const at = "const at = (e) => e.getBoundingClientRect();";
+    const whole = `(e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1`;
+    const look = (which: string, sizes: string, holds: string, tap = "") =>
+      studio.look(
+        ...["--pages", which, "--sizes", sizes, "--themes", "dark"],
+        ...["--now", NOW, "--holds", `(() => { ${at} ${holds} })()`],
+        ...["--only", `holds${tap && ",sideways,layout"}`],
+        ...["--known", file("known.json"), ...(tap ? ["--tap", tap] : [])],
+      );
+    const said = await Promise.all([
+      look(
+        "/voices/new,/voices/new?from=clone",
+        "768x1024,1024x768,1180x820",
+        `const body = at(document.querySelector(".stage-body"));
+        return body.width >= 470 && !document.querySelector(".overlay") &&
+          [".stage-head .primary", ".stage-body textarea", ".stage-body [name=warmth]", ".stage-body [name=speed]"].every((one) => {
+            const box = at(document.querySelector(one));
+            return box.width > 90 && box.left >= body.left && box.right <= body.right;
+          });`,
+      ),
+      look(
+        avatar,
+        "768x1024,1024x768",
+        `const screen = at(document.querySelector(".avatar-screen"));
+        const ratio = screen.width / screen.height;
+        return screen.width >= 160 && ratio > 1 && ratio < 1.3 &&
+          screen.right <= at(document.querySelector(".overlay.panel > .modal")).left;`,
+        "[aria-label=Look].btn",
+      ),
+      ...["More settings", "Your voices"].map((name) =>
+        look(
+          "/voices/new",
+          "768x1024",
+          `return at(document.querySelector(".overlay.panel > .modal")).width === 320;`,
+          `[aria-label="${name}"].btn`,
+        ),
+      ),
+      look(
+        "/voices/blind-test",
+        "360,390,768,1440",
+        `const menu = document.querySelector("[name=moreVoices]");
+        menu.options[1].text = "${LONG_NAME} ".repeat(3);
+        const lines = [...document.querySelectorAll(".blind-lines textarea")];
+        return at(menu).right <= at(menu.closest(".card")).right - 12 &&
+          lines.length === 4 && lines.every(${whole}) &&
+          (innerWidth < 1440 || lines.every((line) => at(line).height < 36));`,
+      ),
+      look(
+        voices[1]!,
+        "360,390,768,1440",
+        `const names = [...document.querySelectorAll(".blind-who small")];
+        return names.length === 2 && names.every((e) =>
+          at(e).width >= 200 && at(e).height <= 60 && (${whole})(e));`,
+      ),
+    ]);
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(18);
+    expect(said.map((s) => s.code)).toEqual(said.map(() => 0));
+  },
+);
+
 // After the look at all pages: these names would be on many of them.
 there(
   "a long name stays inside its button: a voice, a saved view",

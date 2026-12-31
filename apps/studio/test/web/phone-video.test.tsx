@@ -46,6 +46,7 @@ import {
   text,
   type,
   until,
+  windowOf,
 } from "./harness.js";
 
 // V12-84 (PRD FR-UI-12): the page of a video on a phone, and at the end on a
@@ -217,21 +218,9 @@ const comment = (atMs: number, words: string) => ({
 });
 
 beforeEach(() => {
-  let width = 390;
-  const listeners = new Set<() => void>();
-  resize = (to) => {
-    width = to;
-    for (const listener of listeners) listener();
-  };
+  resize = windowOf(390);
   turn = (phone) => resize(phone ? 390 : 1440);
   localStorage.clear();
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches:
-      (query === PHONE && width < 768) ||
-      (query === FOLDS && width >= 768 && width < 1280),
-    addEventListener: (_: string, l: () => void) => listeners.add(l),
-    removeEventListener: (_: string, l: () => void) => listeners.delete(l),
-  }));
   others = [];
   did = [];
   api = {

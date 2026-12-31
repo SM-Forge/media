@@ -5,9 +5,10 @@ import {
 } from "@tanstack/react-router";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import type { StudioApi } from "../../src/web/api.js";
 import { App } from "../../src/web/app.js";
+import { FOLDS, PHONE } from "../../src/web/phone.js";
 
 // DOM helpers for the page tests (jsdom): render the app on a memory history,
 // wait for the network, and act like a user.
@@ -28,6 +29,25 @@ if (!("fonts" in document))
     configurable: true,
     value: new Set(),
   });
+
+/** Makes the window this wide until `vi.unstubAllGlobals`; the answer changes it. */
+export function windowOf(width: number): (to: number) => void {
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return (
+        (query === PHONE && width < 768) ||
+        (query === FOLDS && width >= 768 && width < 1280)
+      );
+    },
+    addEventListener: (_: string, l: () => void) => listeners.add(l),
+    removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+  }));
+  return (to) => {
+    width = to;
+    for (const listener of listeners) listener();
+  };
+}
 
 export interface Page {
   container: HTMLElement;

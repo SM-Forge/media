@@ -23,6 +23,7 @@ import { useKeys } from "./keys.js";
 import { moment, useLinuxVoices } from "./live.js";
 import { Rail } from "./phone-rail.js";
 import { Sheet } from "./sheet.js";
+import { PanelButton, PanelOver, useSidePanels } from "./side-panels.js";
 import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import { player, usePlaying } from "./take-player.js";
@@ -39,7 +40,7 @@ import {
   withVoice,
   type Draft,
 } from "./voice-draft.js";
-import { VoiceSettingsPanel } from "./voice-settings.js";
+import { Pronunciation, VoiceSliders } from "./voice-settings.js";
 import { WhoSpeaks } from "./voice-speaker.js";
 import { takeKey, TakeList, TryLine, useTakes } from "./voice-takes.js";
 
@@ -250,6 +251,16 @@ function Lab({
   /** The takes made before the voice has a name. */
   const [unsaved, setUnsaved] = useState<string[]>([]);
   const [dialog, setDialog] = useState<"save" | "rename" | "use" | null>(null);
+  /** How to say a word, typed and not added yet. */
+  const [word, setWord] = useState({ word: "", say: "" });
+  const panels = useSidePanels(
+    { left: "voices-list", right: "voices-settings" },
+    voice?.id ?? "new",
+  );
+  const ask = (which: "save" | "rename" | "use") => {
+    panels.close();
+    setDialog(which);
+  };
   const [line, setLine] = useLine(draft.language);
   const allTakes = useTakes().data ?? [];
   const title = voice?.name ?? "New voice";
@@ -377,7 +388,7 @@ function Lab({
     if (voice) save.mutate(voice.name);
     else {
       save.reset();
-      setDialog("save");
+      ask("save");
     }
   };
   const rename = useMutation({
@@ -415,13 +426,109 @@ function Lab({
   useKeys({ "mod+enter": makeTake, "mod+s": startSaving });
 
   const version = current ?? opened;
+  const rail = <VoiceRail voice={voice} onOpen={panels.close} />;
+  const sliders = (
+    <VoiceSliders
+      draft={draft}
+      change={change}
+      canMake={canMake}
+      onAnother={() => {
+        const next = {
+          ...draft,
+          settings: {
+            ...draft.settings,
+            seed: ((draft.settings.seed ?? 0) + 1) % 10_000,
+          },
+        };
+        setDraft(next);
+        make.mutate(next);
+      }}
+    />
+  );
+  const rest = (
+    <>
+      <Pronunciation
+        draft={draft}
+        change={change}
+        typed={word}
+        onTyped={setWord}
+      />
+      {voice && (
+        <>
+          <section>
+            <h3>Versions</h3>
+            <Versions
+              voice={voice}
+              current={current}
+              onOpen={(v) => {
+                panels.close();
+                setOpened(v);
+                setDraft(withVoice(draft, v.config));
+              }}
+            />
+            <p className="hint">
+              A version never changes. Finished videos keep the voice they had.
+            </p>
+          </section>
+          <section>
+            <h3>This voice</h3>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  rename.reset();
+                  ask("rename");
+                }}
+              >
+                <Icon name="pencil" size={12} />
+                Rename
+              </button>
+              {voice.channels.length === 0 && (
+                <button
+                  type="button"
+                  className="btn sm danger"
+                  disabled={remove.isPending}
+                  onClick={() => void askToDelete()}
+                >
+                  <Icon name="trash" size={12} />
+                  Delete the voice
+                </button>
+              )}
+            </div>
+            {voice.channels.length > 0 && (
+              <p className="hint">
+                To delete it, first give{" "}
+                {voice.channels.map((c) => c.name).join(", ")} another voice.
+              </p>
+            )}
+          </section>
+        </>
+      )}
+    </>
+  );
   return (
-    <div className="review lab">
-      <VoiceRail voice={voice} />
+    <div className={panels.folds ? "review lab panels-over" : "review lab"}>
+      {!panels.folds && rail}
       <section className="stage" aria-labelledby="stage-title">
         <header className="stage-head">
+          {panels.folds && (
+            <>
+              <h1 className="sr-only">Voices</h1>
+              <PanelButton
+                panels={panels}
+                side="left"
+                name="Your voices"
+                hint="Show or hide your voices"
+              />
+            </>
+          )}
           <div className="lab-title">
-            <h2 id="stage-title" title={title}>
+            <h2
+              id="stage-title"
+              className={panels.folds ? "two-lines" : undefined}
+              title={title}
+            >
               {title}
             </h2>
             <small title={speakerLine(config, language)}>
@@ -430,6 +537,14 @@ function Lab({
               {voice && dirty && " · unsaved changes"}
             </small>
           </div>
+          {panels.folds && (
+            <PanelButton
+              panels={panels}
+              side="right"
+              name="More settings"
+              hint="Pronunciation, and what a saved voice has"
+            />
+          )}
           <div className="actions">
             <Link className="btn ghost sm" to="/voices/blind-test">
               Blind test
@@ -450,7 +565,7 @@ function Lab({
                 type="button"
                 className="btn sm primary"
                 disabled={!ready}
-                onClick={() => setDialog("use")}
+                onClick={() => ask("use")}
               >
                 <Icon name="broadcast" size={13} />
                 Use on a channel
@@ -470,100 +585,47 @@ function Lab({
             )}
           </div>
         </header>
-        <div className="stage-body">
-          <WhoSpeaks
-            draft={draft}
-            change={change}
-            takes={allTakes}
-            languageFixed={voice !== undefined}
-          />
-          <TryLine
-            draft={draft}
-            line={line}
-            onLine={setLine}
-            ready={ready}
-            disabled={!canMake}
-            onMake={makeTake}
-          />
-          <TakeList
-            takes={takes}
-            line={line}
-            config={config}
-            distance={distance}
-            onUse={(take) => setDraft(withVoice(draft, take.voice))}
+        <div className="stage-rest">
+          <div className="stage-body">
+            <WhoSpeaks
+              draft={draft}
+              change={change}
+              takes={allTakes}
+              languageFixed={voice !== undefined}
+            />
+            <TryLine
+              draft={draft}
+              line={line}
+              onLine={setLine}
+              ready={ready}
+              disabled={!canMake}
+              onMake={makeTake}
+            />
+            {panels.folds && <div className="lab-sliders">{sliders}</div>}
+            <TakeList
+              takes={takes}
+              line={line}
+              config={config}
+              distance={distance}
+              onUse={(take) => setDraft(withVoice(draft, take.voice))}
+            />
+          </div>
+          <PanelOver
+            panels={panels}
+            left={{ name: "Your voices", content: rail }}
+            right={{
+              name: "More settings",
+              content: <div className="details">{rest}</div>,
+            }}
           />
         </div>
       </section>
-      <aside className="details" aria-label="Settings">
-        <VoiceSettingsPanel
-          draft={draft}
-          change={change}
-          canMake={canMake}
-          onAnother={() => {
-            const next = {
-              ...draft,
-              settings: {
-                ...draft.settings,
-                seed: ((draft.settings.seed ?? 0) + 1) % 10_000,
-              },
-            };
-            setDraft(next);
-            make.mutate(next);
-          }}
-        />
-        {voice && (
-          <>
-            <section>
-              <h3>Versions</h3>
-              <Versions
-                voice={voice}
-                current={current}
-                onOpen={(v) => {
-                  setOpened(v);
-                  setDraft(withVoice(draft, v.config));
-                }}
-              />
-              <p className="hint">
-                A version never changes. Finished videos keep the voice they
-                had.
-              </p>
-            </section>
-            <section>
-              <h3>This voice</h3>
-              <div className="actions">
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => {
-                    rename.reset();
-                    setDialog("rename");
-                  }}
-                >
-                  <Icon name="pencil" size={12} />
-                  Rename
-                </button>
-                {voice.channels.length === 0 && (
-                  <button
-                    type="button"
-                    className="btn sm danger"
-                    disabled={remove.isPending}
-                    onClick={() => void askToDelete()}
-                  >
-                    <Icon name="trash" size={12} />
-                    Delete the voice
-                  </button>
-                )}
-              </div>
-              {voice.channels.length > 0 && (
-                <p className="hint">
-                  To delete it, first give{" "}
-                  {voice.channels.map((c) => c.name).join(", ")} another voice.
-                </p>
-              )}
-            </section>
-          </>
-        )}
-      </aside>
+      {!panels.folds && (
+        <aside className="details" aria-label="Settings">
+          {sliders}
+          {rest}
+        </aside>
+      )}
       {dialog === "save" && (
         <NameDialog
           title="Save this voice"
@@ -597,7 +659,13 @@ function Lab({
   );
 }
 
-function VoiceRail({ voice }: { voice: Voice | undefined }) {
+function VoiceRail({
+  voice,
+  onOpen,
+}: {
+  voice: Voice | undefined;
+  onOpen: () => void;
+}) {
   const voices = useVoices().data ?? [];
   const own = useOwnVoices();
   const linux = useLinuxVoices();
@@ -611,6 +679,7 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
         {voices.map((v) => (
           <li key={v.id}>
             <Link
+              onClick={onOpen}
               to="/voices/$voiceId"
               params={{ voiceId: v.id }}
               className={`voice-link${v.id === voice?.id ? " on" : ""}`}
@@ -629,7 +698,12 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
           </li>
         ))}
         <li>
-          <Link to="/voices/new" search={{}} className="voice-link new">
+          <Link
+            onClick={onOpen}
+            to="/voices/new"
+            search={{}}
+            className="voice-link new"
+          >
             <VoiceIcon />
             <span>
               <b>New from an AI voice</b>
@@ -640,6 +714,7 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
         {!linux && (
           <li>
             <Link
+              onClick={onOpen}
               to="/voices/new"
               search={{ from: "clone" }}
               className="voice-link new"
@@ -660,6 +735,7 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
             {own.map((c) => (
               <li key={c.id}>
                 <Link
+                  onClick={onOpen}
                   to="/voices/new"
                   search={{ channel: c.id }}
                   className="voice-link new"
