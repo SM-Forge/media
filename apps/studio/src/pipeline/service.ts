@@ -71,7 +71,7 @@ import {
   latestSteps,
   lineDiff,
   needsJob,
-  outputText,
+  outputWords,
   stepsBefore,
   stepsOf,
   thumbnailFits,
@@ -873,11 +873,12 @@ export class PipelineService {
           eq(step.version, row.version - 1),
         ),
       );
+    if (!previous) return { previousVersion: null, lines: [] };
+    const before = outputWords(row.kind, previous.output);
+    const now = outputWords(row.kind, row.output);
     return {
-      previousVersion: previous?.version ?? null,
-      lines: previous
-        ? lineDiff(outputText(previous.output), outputText(row.output))
-        : [],
+      previousVersion: previous.version,
+      lines: before === null || now === null ? null : lineDiff(before, now),
     };
   }
 

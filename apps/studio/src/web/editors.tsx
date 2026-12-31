@@ -3,18 +3,14 @@ import {
   ScriptOutput,
   type GateAction,
   type Step,
+  SECTION_LABELS,
 } from "@media/schema";
 import { useId, useState, type ReactNode } from "react";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { VisualGrid } from "./visuals.js";
-import {
-  RepeatChecks,
-  ScriptChecks,
-  SECTION_LABELS,
-  withHook,
-} from "./step-views.js";
+import { RepeatChecks, ScriptChecks, withHook } from "./step-views.js";
 
 // FR-PL-3 "edit": the script and the research as forms, any step as JSON. The
 // Studio checks what is saved against the step's rules, whichever was used.

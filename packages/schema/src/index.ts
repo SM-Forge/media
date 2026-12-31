@@ -10,6 +10,7 @@ export * from "./steps.js";
 export * from "./storage.js";
 export * from "./figures.js";
 export * from "./stories.js";
+export * from "./scene-words.js";
 export * from "./visuals.js";
 export * from "./cues.js";
 export * from "./looks.js";

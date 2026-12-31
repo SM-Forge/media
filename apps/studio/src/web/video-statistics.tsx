@@ -9,6 +9,7 @@ import {
   type PostNumbers,
   type VideoDetail,
   type VideoNumbers,
+  sceneName,
 } from "@media/schema";
 import { resolveScene } from "@media/scenes";
 import { useQuery } from "@tanstack/react-query";
@@ -47,7 +48,6 @@ import {
   times,
 } from "./statistics-parts.js";
 import { QueryState } from "./status.js";
-import { sceneName } from "./step-views.js";
 import { EmptyState } from "./ui.js";
 
 // How a video does (PRD FR-ST-2): one sentence first, then where its viewers

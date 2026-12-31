@@ -6,12 +6,27 @@ import {
   type StepFailure,
   type StepKind,
   type TopicSource,
+  type VideoDetail,
 } from "@media/schema";
 import type { IconName } from "./icons.js";
 
 // The words every page uses for the same thing.
 
-export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
+/**
+ * What a step is to the owner. Rejecting a video ends the video, and the row of
+ * the step that waited stays as it was: it waits for nobody any more (L17). So
+ * whatever shows or asks a step's status takes it from `stepState`.
+ */
+export type StepState = Step["status"] | "rejected";
+export const stepState = (
+  video: Pick<VideoDetail, "status">,
+  step: Pick<Step, "status">,
+): StepState =>
+  video.status === "rejected" && step.status === "waiting_owner"
+    ? "rejected"
+    : step.status;
+
+export const STEP_STATE_LABELS: Record<StepState, string> = {
   pending: "Pending",
   running: "Running",
   waiting_owner: "Waiting for you",
@@ -19,6 +34,7 @@ export const STEP_STATUS_LABELS: Record<Step["status"], string> = {
   failed: "Failed",
   paused_usage_limit: "Paused (usage limit)",
   stale: "Stale",
+  rejected: "Rejected",
 };
 
 export const FAILURE_LABELS: Record<StepFailure["reason"], string> = {

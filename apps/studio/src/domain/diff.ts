@@ -47,22 +47,3 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   for (; j < b.length; j += 1) out.push({ op: "add", text: b[j]! });
   return out;
 }
-
-/** Sorts object keys at every level, so equal values print the same (jsonb does not keep key order). */
-function sorted(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sorted);
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort((a, b) => a.localeCompare(b))
-        .map((k) => [k, sorted((value as Record<string, unknown>)[k])]),
-    );
-  return value;
-}
-
-/** The text a step output is diffed as: indented JSON with sorted keys. */
-export function outputText(output: unknown): string {
-  return output === null || output === undefined
-    ? ""
-    : JSON.stringify(sorted(output), null, 2);
-}
