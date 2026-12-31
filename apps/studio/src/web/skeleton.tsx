@@ -234,7 +234,7 @@ const SHAPES = {
             </div>
           ))}
         </div>
-        <div className="card">
+        <div className="card cal-side">
           <Fields n={3} />
         </div>
       </div>

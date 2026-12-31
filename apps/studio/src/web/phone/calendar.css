@@ -1,4 +1,4 @@
-/* The calendar as a list (FR-UI-12). */
+/* The calendar on a phone (FR-UI-12); its days are in ../day-list.css. */
 .phone-cal h2 {
   margin: 0;
   font-size: 15px;
@@ -41,91 +41,6 @@
 .phone-cal-ready .poster {
   width: 44px;
 }
-.phone-cal-days {
-  margin-top: 14px;
-}
-.phone-cal-days-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  column-gap: 8px;
-  margin-bottom: 4px;
-}
-.phone-cal-days-head .actions {
-  flex-wrap: wrap;
-}
-.phone-cal-day {
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-.phone-cal-day > header {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: var(--hit);
-  gap: 10px;
-}
-.phone-cal-day > header time {
-  color: var(--fg-2);
-  font-size: 21px;
-  text-align: center;
-}
-.phone-cal-day.today > header time,
-.phone-cal-day.today > header small {
-  color: var(--accent-text);
-}
-.phone-cal-day h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 8px;
-  margin: 0;
-  font-size: 15px;
-}
-.phone-cal-day h3 small {
-  color: var(--fg-2);
-}
-.phone-cal-day .post-card {
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 8px;
-  width: 100%;
-  min-height: 60px;
-  margin-block: 4px;
-  padding: 8px 11px;
-}
-.phone-cal-day .post-card > b {
-  grid-column: 2 / -1;
-  grid-row: 1;
-  font-size: 14px;
-}
-.phone-cal-day .post-card > small {
-  display: none;
-}
-.phone-cal-day .post-card-top {
-  display: contents;
-}
-.phone-cal-day .post-card-top time {
-  grid-area: 1 / 1 / span 2;
-  font-size: 12px;
-}
-.phone-cal-day .platforms {
-  grid-area: 2 / 2;
-  gap: 5px;
-}
-.phone-cal-day .platforms svg {
-  width: 15px;
-  height: 15px;
-}
-.phone-cal-day .post-card .status {
-  grid-area: 2 / 3;
-  height: auto;
-  min-height: 20px;
-  font-size: 12px;
-  white-space: normal;
-}
-
 /* The planning and posting sheets use the same keyboard and scroll frame. */
 .phone-cal-sheet .modal-body {
   display: grid;

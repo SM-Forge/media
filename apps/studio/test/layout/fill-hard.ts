@@ -10,9 +10,12 @@ import {
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { vi } from "vitest";
 import {
+  account,
+  asset,
   autopilotStart,
   blindTest,
   channel,
+  channelPosting,
   libraryItem,
   post,
   step,
@@ -398,4 +401,123 @@ export async function fillHard(real: Lab): Promise<Hard> {
     topic: `/topics/${one!.channelId}/${one!.id}`,
     voices,
   };
+}
+
+/** A week with every kind of post the calendar knows, some with a thumbnail,
+    and more finished videos than fit. After the look at all pages: they are
+    news in the inbox too. */
+export async function fillWeek({ api, db }: Lab): Promise<{
+  /** Its panel has a warning: the access ends before its hour. */
+  warned: string;
+  /** The hours of a channel that has some. */
+  hours: string;
+}> {
+  const by = (await api.channels()).find((c) => c.slug === "hard-2")!;
+  // Any file: this Studio's clock is not the store's, so no page gets a picture,
+  // only the room for it.
+  const [spare] = await db
+    .select()
+    .from(asset)
+    .where(eq(asset.kind, "reference"))
+    .limit(1);
+  const film = async (videoId: string) => {
+    const id = randomUUID();
+    await db.insert(asset).values({
+      ...{ ...spare!, id, kind: "final", videoId },
+      objectKey: `60d/${id}`,
+      sha256: id.replaceAll("-", "").repeat(2),
+    });
+    return id;
+  };
+  const on = ["instagram", "facebook", "youtube_shorts"] as const;
+  await db
+    .insert(channelPosting)
+    .values({
+      channelId: by.id,
+      hours: [{ time: "21:00", days: [1, 2, 3, 4, 5, 6, 7] }],
+      timeZone: "Europe/Paris",
+      before: "yes",
+    })
+    .onConflictDoNothing();
+  await db
+    .insert(account)
+    .values(
+      on.map((platform) => ({
+        ...{ channelId: by.id, platform, externalId: platform },
+        ...{ name: LONG_NAME, sealed: "" },
+        connectedAt: new Date(NOW),
+        checkedAt: new Date(NOW),
+        // Before the last posts of the week: their panel has a warning.
+        endsAt: new Date(Date.parse(NOW) + 40 * HOUR),
+      })),
+    )
+    .onConflictDoNothing();
+  const finished = async (n: number) => {
+    const [v] = await db
+      .insert(video)
+      .values({
+        channelId: by.id,
+        title: n % 2 ? `${TITLE} kind ${n}` : `${WORD} ${n}`,
+        topic: { type: "text", text: TITLE },
+        status: "done",
+        createdAt: new Date(Date.parse(NOW) - n * HOUR),
+      })
+      .returning();
+    const final = await film(v!.id);
+    await db.insert(step).values(
+      STEP_KINDS.map((kind) => ({
+        ...{ videoId: v!.id, kind, version: 1 },
+        status: "approved" as const,
+        input: {},
+        output:
+          kind === "final"
+            ? { durationMs: 40_000, videoAssetId: final }
+            : kind === "thumbnail"
+              ? thumbnailOutput(spare!.id, spare!.id)
+              : kind === "publish_pack"
+                ? {
+                    coverTitle: WORD,
+                    posts: {
+                      instagram: { caption: TITLE },
+                      facebook: { text: TITLE },
+                      tiktok: { caption: TITLE },
+                      youtube_shorts: { title: "Ports", description: TITLE },
+                    },
+                    hashtags: ["#git", "#devtips", "#terminal"],
+                    ctaKeyword: null,
+                    coverAssetId: randomUUID(),
+                    zipAssetId: randomUUID(),
+                  }
+                : null,
+      })),
+    );
+    return v!.id;
+  };
+  const kinds: [hours: number, its: Partial<typeof post.$inferInsert>][] = [
+    [-50, { state: "sending", postedAt: new Date(NOW) }],
+    [-26, { state: "failed", problem: "film_refused" }],
+    [-2, { state: "ask", problem: "unsure" }],
+    [0.5, { state: "planned", approvedAt: new Date(NOW) }],
+    [1, { state: "stopped" }],
+    [-0.1, { state: "sending" }],
+    [30, { state: "planned" }],
+    [54, { state: "planned" }],
+    [78, { state: "hand" }],
+    [102, { state: "planned" }],
+  ];
+  let warned = "";
+  for (const [n, [hours, its]] of kinds.entries()) {
+    const videoId = await finished(n);
+    if (hours === 54) warned = `/calendar?video=${videoId}&platform=instagram`;
+    await db.insert(post).values(
+      on.map((platform) => ({
+        ...{ videoId, platform, channelId: by.id },
+        plannedAt: new Date(Date.parse(NOW) + hours * HOUR),
+        ...its,
+      })),
+    );
+  }
+  // Without a date.
+  for (let n = 10; n < 18; n += 1) await finished(n);
+  return { warned, hours: `/channels/${by.id}?tab=posting` };
 }

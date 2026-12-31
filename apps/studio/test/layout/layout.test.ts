@@ -11,7 +11,7 @@ import {
   there,
   type Lab,
 } from "../phone/browser.js";
-import { fillHard, LONG_NAME, NOW } from "./fill-hard.js";
+import { fillHard, fillWeek, LONG_NAME, NOW } from "./fill-hard.js";
 
 // #481: every page, with hard content, in the windows people have: phones, one
 // of them on its side, tablets and computers, also low ones. known.json has the
@@ -510,6 +510,86 @@ there(
   },
 );
 
+// #499. A week with every kind of post is news in the inbox: after the pages.
+let filled: ReturnType<typeof fillWeek> | undefined;
+const fullWeek = () => (filled ??= fillWeek(lab));
+
+there(
+  "a full week is whole at every size: a list or seven days, today in sight, a small picture",
+  { timeout: 60_000 },
+  async () => {
+    const { warned, hours } = await fullWeek();
+    const by = `const at = (e) => e.getBoundingClientRect();
+      const all = (these) => [...document.querySelectorAll(these)];
+      const today = document.querySelector(":is(.day, .cal-day).today > header");`;
+    const inSight = "at(today).top >= 0 && at(today).bottom <= innerHeight";
+    // The kinds: posted, by hand, failed, not ready, stopped, a yes, a free hour.
+    const kinds = `[".posted", ".planned.by-hand", ".failed", ".blocked", ".stopped", ".yes", ".due"]
+      .every((kind) => document.querySelector(".post-card" + kind)) && !!document.querySelector(".free-hour")`;
+    const list = `(async () => { ${by}
+      if (all(".week").length || !(${inSight})) return false;
+      document.querySelector(".cal-days-head [aria-expanded=false]").click();
+      await new Promise((done) => setTimeout(done, 100));
+      const cards = all(".cal-day .post-card");
+      return all(".cal-day").length === 7 && ${kinds} &&
+        cards.every((e) => at(e).width >= 440 && at(e).height < 130);
+    })()`;
+    const week = `(() => { ${by}
+      const room = at(document.querySelector(".week"));
+      return ${inSight} && all(".day").length === 7 && ${kinds} && !all(".cal-side").length &&
+        all(".day").every((e) => at(e).width >= 128 && at(e).right <= room.right + 1);
+    })()`;
+    const phone = `(() => { ${by}
+      const pictures = all(".cal-day .post-card > img");
+      return pictures.length > 2 && pictures.every((e) => at(e).width === 36 && at(e).height === 64) &&
+        all(".cal-day .post-card").every((e) => {
+          const [icons, status] = [".platforms", ".status"].map((part) => at(e.querySelector(part)));
+          return at(e).height < 130 && (icons.right <= status.left || icons.bottom <= status.top);
+        });
+    })()`;
+    // 32: a warning, whose button may stand beside it. 31: the days of an hour. 41: a picture.
+    const note = `all(".post-note > div:not(.actions)").some((e) => at(e).width >= 226)`;
+    const dialog = `(() => { ${by}
+      const box = document.querySelector(".modal.cal-post");
+      return !!box && at(box).bottom <= innerHeight && !!box.querySelector(".post-says") && ${note};
+    })()`;
+    const beside = `(() => { ${by}
+      return !document.querySelector(".modal") && at(document.querySelector(".cal-side")).width === 320 && ${note} &&
+        all(".day").every((e) => at(e).width >= 128);
+    })()`;
+    const parts = `(() => { ${by}
+      const days = all(".days").map((e) => [...e.children]);
+      const poster = document.querySelector(".post-out > .poster");
+      return days.every((its) => its.every((e) => at(e).width >= 36)) &&
+        (poster ? at(poster).width === 88 : days.length > 0);
+    })()`;
+    const look = (page: string, sizes: string, holds: string, tap = "") =>
+      studio.look(
+        ...["--pages", page, "--sizes", sizes, "--themes", "dark"],
+        ...["--now", NOW, "--only", "sideways,layout,holds"],
+        ...["--holds", holds, ...(tap ? ["--tap", tap] : [])],
+      );
+    const menu = '.topbar [aria-label="Menu"]';
+    const post = pages.find((p) => p.startsWith("/posts/"))!;
+    const said = [
+      ...(await Promise.all([
+        look("/calendar", "768x1024,1024x768,1180x820", list),
+        look("/calendar", "1024x768,1180x820", week, menu),
+        look("/calendar", "1280x720,1440x900", week),
+        look("/calendar", "360x640,390x844", phone),
+      ])),
+      ...(await Promise.all([
+        look(warned, "768x1024,1024x768,1440x900", dialog),
+        look(warned, "1920x1080", beside),
+        look(`${hours},${post}`, "390x844,768x1024,1180x820", parts),
+      ])),
+    ];
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(19);
+    expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
+  },
+);
+
 // #487. These tests change the channels: they come last.
 async function inboxHolds(sizes: string, holds: string) {
   const { said, code } = await studio.look(
@@ -693,7 +773,11 @@ test.runIf(process.env.LAYOUT_HOLD)(
     const args = [...studio.args, "--now", NOW];
     writeFileSync(
       hold,
-      JSON.stringify({ args, pages, byHand, topic, voices }, null, 2),
+      JSON.stringify(
+        { args, pages, byHand, topic, voices, ...(await fullWeek()) },
+        null,
+        2,
+      ),
     );
     while (existsSync(hold)) await new Promise((r) => setTimeout(r, 500));
   },
