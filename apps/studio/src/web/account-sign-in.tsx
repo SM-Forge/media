@@ -307,9 +307,11 @@ export function AccountSignIn({
                   onChange={() => pick(i)}
                 />
                 <b>{o.name}</b>{" "}
-                {o.profiles
-                  .map(({ platform: p }) => PLATFORM_LABELS[p])
-                  .join(" and ")}
+                <span>
+                  {o.profiles
+                    .map(({ platform: p }) => PLATFORM_LABELS[p])
+                    .join(" and ")}
+                </span>
               </label>
             ))}
             {!selected && (

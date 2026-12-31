@@ -510,6 +510,121 @@ there(
   },
 );
 
+// #505. Words that break can be whole and still not be readable, a menu says
+// nothing about a name it cuts, and a radio button may be as large as a field.
+there(
+  "a phone shows long names, big numbers and each field of the settings whole",
+  { timeout: 60_000 },
+  async () => {
+    const page = (end: string) => pages.find((p) => p.endsWith(end))!;
+    const channel = page("tab=videos").split("?")[0]!;
+    const look = (which: string, holds: string, tap = "", sizes = "360,390") =>
+      studio.look(
+        ...["--pages", which, "--sizes", sizes, "--themes", "dark"],
+        ...["--now", NOW, "--only", "sideways,layout,holds"],
+        ...["--known", file("known.json"), ...(tap ? ["--tap", tap] : [])],
+        "--holds",
+        `(() => {
+          const at = (e) => e.getBoundingClientRect();
+          const all = (these) => [...document.querySelectorAll(these)];
+          const line = (e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 8))).size === 1;
+          };
+          // As wide as its longest name asks.
+          const whole = (menu) => {
+            const [has, was] = [at(menu).width, menu.style.cssText];
+            menu.style.cssText = "flex: none; width: max-content; max-width: none";
+            const asks = at(menu).width;
+            menu.style.cssText = was;
+            return has >= asks - 1;
+          };
+          ${holds}
+        })()`,
+      );
+    // Side by side, but not all: each is a browser of its own.
+    const said = [
+      ...(await Promise.all([
+        look(
+          page("/yes"),
+          // A name that cannot break, whatever it is made of.
+          `const tag = document.querySelector(".yes-page .page-head-text");
+          const name = tag.appendChild(document.createElement("b"));
+          name.textContent = "${LONG_NAME}";
+          name.style.whiteSpace = "nowrap";
+          const { left, right } = at(document.querySelector(".yes-page > .card"));
+          name.remove();
+          return left >= 12 && right <= innerWidth - 12;`,
+        ),
+        look(
+          page("view=statistics"),
+          `const tiles = all(".tile").filter((tile) => tile.querySelector("b:not(.none)"));
+          return tiles.length > 0 && tiles.every((tile) => {
+            const [number, words] = [tile.querySelector("b"), tile.querySelector("small")];
+            number.textContent = "99,999,999";
+            const [a, b] = [at(number), at(words)];
+            return line(number) && number.scrollWidth <= number.clientWidth &&
+              (b.left >= a.right || b.top >= a.bottom) && b.width >= 80;
+          });`,
+        ),
+        look(
+          "/settings",
+          `const rows = all(".agent-work");
+          return rows.length > 5 && rows.every((row) => {
+            const [model, effort] = row.querySelectorAll("select");
+            return whole(model) && whole(effort) && at(model).top === at(effort).top &&
+              at(model).top >= at(row.querySelector("small")).bottom;
+          });`,
+          "section[aria-label=Models] .segmented button:last-child",
+          "360,390,768",
+        ),
+      ])),
+      ...(await Promise.all([
+        look(
+          `${channel}?tab=basics,${channel}?tab=brand`,
+          `const fields = all(".field-pair > .field");
+          const style = document.querySelector("[name=captionStyle]");
+          return fields.length === 2 && fields.every((e) => at(e).width >= 240) &&
+            (!style || whole(style));`,
+        ),
+        look(
+          `${channel}?tab=sources`,
+          `const fields = all(".source-list input");
+          const tab = document.querySelector(".tabs a[aria-current]");
+          return fields.length === 2 && fields.every((e) => at(e).width >= 240) &&
+            !!tab.querySelector("i") && line(tab.firstChild) &&
+            // The dialog of a real sign-in: nobody can sign in here.
+            (() => {
+              const box = document.querySelector("#root").appendChild(document.createElement("div"));
+              box.className = "account-dialog modal";
+              box.innerHTML = '<div class="modal-body"><label><input type="radio"><b>${LONG_NAME}</b> <span>Instagram and Facebook</span></label></div>';
+              const [name, what] = [box.querySelector("b"), box.querySelector("span")].map(at);
+              box.remove();
+              return name.width >= 200 && what.width >= 200 && what.top >= name.bottom;
+            })();`,
+          // A search, a feed and a front page.
+          ".view-add:nth-child(4),.view-add:last-child,.view-add:first-child",
+        ),
+        look(
+          page("step=script"),
+          `const radios = all(".hook-edit [type=radio]");
+          return radios.length > 1 && radios.every((e) => {
+            const [button, round] = [at(e), at(e.closest("label"))];
+            return button.width === 22 && button.height === 22 && button.left >= 12 &&
+              round.width >= 44 && round.height >= 44 &&
+              at(e.closest(".hook-edit").querySelector("textarea, input:not([type])")).left - button.right >= 8;
+          });`,
+          ".phone-gate .change,.phone-rows li:nth-child(2) button",
+        ),
+      ])),
+    ];
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(15);
+    expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
+  },
+);
+
 // #487. These tests change the channels: they come last.
 async function inboxHolds(sizes: string, holds: string) {
   const { said, code } = await studio.look(

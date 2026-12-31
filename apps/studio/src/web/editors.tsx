@@ -99,13 +99,15 @@ function ScriptForm({
         <legend>Hooks: the first words people hear</legend>
         {value.hooks.map((h, i) => (
           <div key={i} className="hook-edit">
-            <input
-              type="radio"
-              name="hook"
-              aria-label={`Open with hook ${i + 1}`}
-              checked={value.chosenHook === i}
-              onChange={() => set({ ...value, chosenHook: i })}
-            />
+            <label className="hook-pick">
+              <input
+                type="radio"
+                name="hook"
+                aria-label={`Open with hook ${i + 1}`}
+                checked={value.chosenHook === i}
+                onChange={() => set({ ...value, chosenHook: i })}
+              />
+            </label>
             <Text
               label={`Hook ${i + 1}`}
               name={`hooks.${i}.text`}
