@@ -2526,7 +2526,8 @@ label.hook:has(input:enabled):hover {
   gap: 12px;
   align-items: center;
 }
-.hook-edit > input {
+.hook-pick {
+  display: grid;
   margin-top: 22px;
 }
 .fact-edit {
@@ -3885,7 +3886,7 @@ input[type="range"] {
   flex: 1 1 240px;
   min-width: 0;
 }
-.setting:not(.agent-work) > div ~ * {
+.setting > div ~ * {
   margin-left: auto;
 }
 .setting :is(b, small) {
@@ -3907,7 +3908,7 @@ input[type="range"] {
 .settings .card-head > .segmented {
   margin-left: auto;
 }
-/* The two choices line up from row to row; on a phone they go below the words. */
+/* The two choices line up from row to row, and go below the words together. */
 .agent-work {
   gap: 8px;
   padding-block: 12px;
@@ -3915,13 +3916,15 @@ input[type="range"] {
 .setting.agent-work > div {
   flex: 1 1 260px;
 }
-.agent-work > select {
-  flex: none;
+.agent-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.agent-work > select:nth-of-type(1) {
+.agent-picks > select {
   width: 150px;
 }
-.agent-work > select:nth-of-type(2) {
+.agent-picks > select + select {
   width: 112px;
 }
 .storage {
@@ -4674,9 +4677,10 @@ input[type="range"] {
 .input[aria-invalid="true"] {
   border-color: var(--red);
 }
+/* Two fields side by side, where each can show what is in it. */
 .field-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   align-items: start;
   gap: 14px;
 }

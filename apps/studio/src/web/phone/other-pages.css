@@ -286,16 +286,27 @@
 .tabs a[aria-current]::after {
   display: none;
 }
+/* In the corner, so that the name keeps its line. */
+.tabs i {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
 .palette small,
 .order .mono,
 .source-list li > div small {
   font-size: 12.5px;
 }
+/* A source with something to fill in has it below its name, over the whole row. */
 .source-list li {
   flex-wrap: wrap;
 }
 .source-list li > div {
   flex-basis: 60%;
+}
+.source-list li > :is(input, .field) {
+  order: 1;
+  flex: 1 0 100%;
 }
 .savebar {
   bottom: 8px;
@@ -355,6 +366,23 @@
 }
 .setting:has(> .segmented) > div:not(.segmented) {
   flex-basis: 60%;
+}
+/* The whole row, and each menu as wide as its longest name asks. */
+.agent-picks {
+  flex: 1 0 100%;
+}
+.agent-picks > .input {
+  flex: 1 1 auto;
+  width: auto;
+}
+/* A page to choose: what it is for goes under its name. */
+.account-dialog label:has(> b) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+}
+.account-dialog label > b ~ span {
+  grid-column: 2;
 }
 .setting small,
 .legend,

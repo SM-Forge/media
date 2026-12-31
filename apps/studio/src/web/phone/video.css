@@ -491,9 +491,6 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
   margin-bottom: 14px;
   font-size: 14px;
 }
-.hook-edit > input {
-  margin-top: 26px;
-}
 .making h3 {
   font-size: 17px;
 }
@@ -757,7 +754,8 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
   font-size: 13px;
 }
 
-/* ── Under a finger: the voices to choose from, and the hook in the editor ── */
+/* ── Under a finger: the voices to choose from, and the hook in the editor. The
+   button keeps its size, and what is around it answers too ── */
 .listen {
   width: 44px;
   height: 44px;
@@ -768,8 +766,9 @@ body:has(.phone-steps):not(:has(.overlay)) .toasts {
 .hook-edit {
   gap: 4px;
 }
-.hook-edit > input {
-  width: 44px;
-  height: 44px;
-  margin-left: -11px;
+.hook-pick {
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  margin: 26px 0 0 -11px;
 }

@@ -115,34 +115,36 @@ export function Agents({ choices }: { choices: AgentChoices }) {
                   `. Recommended: ${usualName}, ${EFFORT_NAMES[usual.effort].toLowerCase()}`}
               </small>
             </div>
-            <select
-              className="input"
-              name={`model-${work}`}
-              aria-label={`${title}: model`}
-              value={model}
-              disabled={save.isPending}
-              onChange={(e) => pick(work, { model: e.target.value })}
-            >
-              {AGENT_MODELS[agent].map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className="input"
-              name={`effort-${work}`}
-              aria-label={`${title}: effort`}
-              value={effort}
-              disabled={save.isPending}
-              onChange={(e) => pick(work, { effort: e.target.value })}
-            >
-              {EFFORTS.map((e) => (
-                <option key={e} value={e}>
-                  {EFFORT_NAMES[e]}
-                </option>
-              ))}
-            </select>
+            <span className="agent-picks">
+              <select
+                className="input"
+                name={`model-${work}`}
+                aria-label={`${title}: model`}
+                value={model}
+                disabled={save.isPending}
+                onChange={(e) => pick(work, { model: e.target.value })}
+              >
+                {AGENT_MODELS[agent].map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                name={`effort-${work}`}
+                aria-label={`${title}: effort`}
+                value={effort}
+                disabled={save.isPending}
+                onChange={(e) => pick(work, { effort: e.target.value })}
+              >
+                {EFFORTS.map((e) => (
+                  <option key={e} value={e}>
+                    {EFFORT_NAMES[e]}
+                  </option>
+                ))}
+              </select>
+            </span>
           </div>
         );
       })}
