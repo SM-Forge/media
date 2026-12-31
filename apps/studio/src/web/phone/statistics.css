@@ -4,14 +4,25 @@
   gap: 8px;
 }
 .tile {
-  grid-template-columns: 112px 74px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   padding: 12px 14px;
 }
+/* The numbers stand under each other. One from a million up takes more room, and
+   its words go below when they would keep too little. */
+.tile > .key {
+  flex: 0 0 112px;
+}
 .tile > b {
+  flex: none;
+  min-width: 74px;
   font-size: 21px;
   text-align: right;
+}
+.tile > small {
+  flex: 1 1 88px;
 }
 .verdict h2 {
   font-size: 21px;

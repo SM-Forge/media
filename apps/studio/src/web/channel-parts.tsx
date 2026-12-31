@@ -31,6 +31,7 @@ import {
 } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { AGENT_LABELS, SOURCE_LABELS, STEP_ICONS } from "./labels.js";
+import { usePhone } from "./phone.js";
 import { Refusal } from "./refusal.js";
 import { QueryState } from "./status.js";
 import { Segmented } from "./ui.js";
@@ -226,11 +227,22 @@ export function PaletteFields(props: PartProps) {
 export function LettersFields(props: PartProps) {
   const { kit, setBrand } = brandOf(props);
   const { problem } = props;
+  const phone = usePhone();
+  // A phone's menu has room for the name only: what it means stands below it.
+  const about = CAPTION_STYLE_LABELS[kit.captionStyle];
+  const label = (style: string) => {
+    const whole = CAPTION_STYLE_LABELS[style] ?? style;
+    return phone ? whole.split(":")[0] : whole;
+  };
   return (
     <>
       <Field
         label="Caption style"
-        hint="How the spoken words show on the video."
+        hint={
+          phone && about
+            ? `${about}.`
+            : "How the spoken words show on the video."
+        }
       >
         <select
           name="captionStyle"
@@ -244,7 +256,7 @@ export function LettersFields(props: PartProps) {
           )}
           {Object.keys(CAPTION_STYLES).map((style) => (
             <option key={style} value={style}>
-              {CAPTION_STYLE_LABELS[style] ?? style}
+              {label(style)}
             </option>
           ))}
         </select>

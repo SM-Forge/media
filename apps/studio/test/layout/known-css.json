@@ -65,7 +65,7 @@
   "styles.css": {
     "font-size": 78,
     "z-index": 4,
-    "grid-1fr": 23,
+    "grid-1fr": 22,
     "side-panel": 8,
     "nowrap-alone": 8,
     "colour": 36,

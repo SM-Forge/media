@@ -112,6 +112,11 @@ test("cancel, try again, partial Meta access, both accounts, picture choice and 
   await hit("Back");
   await hit("Allow");
   await waitFor("Use this one");
+  // A phone puts what a page is for below its name (#505): each is a part of its own.
+  const [page] = document.querySelectorAll(".account-dialog label:has(> b)");
+  expect(page?.querySelector(":scope > b ~ span")?.textContent).toMatch(
+    /^(Instagram|Facebook)( and Facebook)?$/,
+  );
   await click(document.querySelectorAll('[name="profile"]')[1]);
   await hit("Use this one");
   await until(() => expect(text()).toContain("Instagram is missing"));
