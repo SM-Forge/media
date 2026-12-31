@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { expect, vi } from "vitest";
 import type { StudioApi } from "../../src/web/api.js";
 import { App } from "../../src/web/app.js";
+import { REFRESH_MS } from "../../src/web/live.js";
 import { FOLDS, PHONE } from "../../src/web/phone.js";
 
 // DOM helpers for the page tests (jsdom): render the app on a memory history,
@@ -94,7 +95,8 @@ export async function cleanup(): Promise<void> {
 /** Retries `check` until it passes, letting React and the network run in between. */
 export async function until(
   check: () => void,
-  timeoutMs = 5_000,
+  // A page asks for news every REFRESH_MS: with only that, a slow machine misses it.
+  timeoutMs = 2 * REFRESH_MS,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
