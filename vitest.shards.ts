@@ -1,7 +1,7 @@
 import { relative } from "node:path";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
-// How CI spreads the test files over its runners (`vitest --shard=1/6`), and in
+// How CI spreads the test files over its runners (`vitest --shard=1/10`), and in
 // which order one runner takes them. Vitest's own way splits by the number of
 // files, but eleven of them take half of the time. Every file is in exactly one
 // part, also a new one that has no number here: it counts as `USUAL`.
