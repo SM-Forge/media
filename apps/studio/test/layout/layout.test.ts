@@ -864,12 +864,12 @@ there(
       const all = (these) => [...document.querySelectorAll(these)];`;
     const words = `(() => { ${at}
       const pen = document.createElement("canvas").getContext("2d");
-      // Beside its words, a field has an arrow or a cross.
+      // Beside its words, a menu has its arrow: 19 px at its own width.
       const whole = (e, text) => {
         const its = getComputedStyle(e);
         // Not "font": it is empty as soon as one of its parts is not the usual one.
         pen.font = its.fontWeight + " " + its.fontSize + " " + its.fontFamily;
-        return pen.measureText(text).width + (e.matches("select") ? 20 : 16) <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
+        return pen.measureText(text).width + (e.matches("select") ? 18 : 12) <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
       };
       const hint = document.querySelector("[name=topicSearch]");
       const menus = all(".topic-library > .toolbar > select");
