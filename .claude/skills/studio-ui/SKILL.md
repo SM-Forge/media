@@ -17,7 +17,8 @@ The rules are in [docs/DESIGN.md](../../../docs/DESIGN.md). Read part 1 and 2 on
 
 ## While writing CSS
 
-- `minmax(0, 1fr)`, `min-width: 0`, `flex-wrap: wrap`, `overflow-wrap: anywhere`: the four that prevent most faults.
+- `minmax(0, 1fr)`, `min-width: 0`, `flex-wrap: wrap`, and `overflow-wrap: anywhere` on what a person types: the four that prevent most faults.
+  Never `anywhere` on our own labels and numbers: it breaks them (L6).
 - Text beside a button: `flex: 1 1 240px` on the text.
 - A side panel: only inside `@container (width >= …)`, and with a button that opens it when folded.
 - A long title: the class `two-lines`, and `title` with all of it.

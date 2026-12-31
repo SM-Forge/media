@@ -99,8 +99,9 @@ body {
   font-feature-settings: "tnum";
   -webkit-font-smoothing: antialiased;
   /* What a person types can be one long word: it breaks inside its box, on every
-     page (DESIGN.md, L6). */
-  overflow-wrap: anywhere;
+     page (DESIGN.md, L6). Not "anywhere": that tells a row that each text may be
+     one letter wide, and it breaks words that had room. */
+  overflow-wrap: break-word;
 }
 button,
 input,
@@ -128,8 +129,30 @@ main:focus-visible,
 ::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
+/* A sentence, a title and a name can hold that long word, and their box must not
+   grow with it. A new place for a name in a row joins this list (L6). */
+:where(
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  dd,
+  .against,
+  .channel-text,
+  .chrow,
+  .event-text,
+  .hooks,
+  .post-note,
+  .post-pause,
+  .stat-list,
+  .thumb-one,
+  .versions
+) {
+  overflow-wrap: anywhere;
+}
 /* Our own words are short: a tight row does not break them, and a table keeps
-   whole words in its columns. */
+   whole words in its columns. Also where they stand in one of those. */
 :where(
   table,
   dt,
@@ -886,11 +909,17 @@ legend {
   margin-bottom: 16px;
   color: var(--fg-2);
 }
+/* A menu is as wide as its longest choice, and that can be a title. */
+.toolbar > *,
+.toolbar .input {
+  max-width: 100%;
+}
 .toolbar .input {
   min-width: 120px;
 }
-.toolbar > .actions {
-  margin-left: auto;
+/* At the right of the others, and at the left on a line of their own. */
+.toolbar > :has(+ .actions) {
+  margin-right: auto;
 }
 
 /* ── Tables and statuses ── */
@@ -5407,9 +5436,6 @@ input[type="range"] {
   gap: 8px;
   color: var(--fg-2);
   font-size: 12px;
-}
-.cal-page .toolbar > .actions:first-child {
-  margin-left: 0;
 }
 .week-label {
   padding: 0 6px;

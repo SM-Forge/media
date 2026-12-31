@@ -21,7 +21,7 @@
 // --tap clicks each selector in turn before it looks, and `selector:=text`
 // types; --each looks after each of them too. --skip leaves out the pages that
 // begin so. --holds asks the page what no finding says, such as how far two things
-// are apart. --in looks only inside those; --only counts only those faults, and
+// are apart; words instead of true say what is wrong. --in looks only inside those; --only counts only those faults, and
 // "layout" stands for all that ../layout/probe.js finds. A size is a width, or
 // a window like 1366x650. A narrow one is a phone, and so is a low one: with a
 // finger, on a screen of that size. 844x390@mouse is a low window on a computer
@@ -600,8 +600,9 @@ async function look(todo: Look[]): Promise<number> {
       if (fresh.length)
         found[finding] = [...new Set(fresh.map((f) => f.where))];
     }
-    if (options.holds && !(await run<boolean>(options.holds)))
-      found.holds = ["not true here"];
+    const held = options.holds ? await run<unknown>(options.holds) : true;
+    if (!held || typeof held === "string")
+      found.holds = [typeof held === "string" ? held : "not true here"];
     const count = Object.values(found).flat().length;
     problems += count;
     console.log(

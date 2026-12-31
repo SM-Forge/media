@@ -260,6 +260,15 @@
   padding-right: 4px;
   text-overflow: ellipsis;
 }
+.topic-library {
+  container-type: inline-size;
+}
+/* On a small phone half of the row is too little for "Awaiting approval". */
+@container (width < 355px) {
+  .topic-filters label:has([name="selectionStatus"]) {
+    grid-column: 1 / -1;
+  }
+}
 /* All five states in sight, not scrolled out of it. */
 .topic-tabs > .segmented {
   flex-wrap: wrap;
@@ -414,9 +423,6 @@
 .recent .event,
 .notifications .event {
   padding-inline: 14px;
-}
-.event-text {
-  overflow-wrap: anywhere;
 }
 .event-text small {
   font-size: 13px;

@@ -35,8 +35,8 @@ const SIZES = [...PHONES, ...COMPUTERS];
 /** `view` says nothing to the page: it gives the grid lines of its own on the list. */
 const GRID = ["/videos?view=grid", "/videos?view=grid&show=in_progress"];
 
-// #488. What no finding says: a short word of ours broken over two lines, and
-// a title that is cut and has the rest of it nowhere, or leaves the phone's
+// #488. What no finding says: a short word of ours or a number (#524) broken
+// over two lines, and a title that is cut and has the rest of it nowhere, or leaves the phone's
 // bar. A scene opens under a finger.
 const WORDS_HOLD = String.raw`(() => {
   const seen = [...document.querySelectorAll("#root *")].filter(
@@ -44,21 +44,21 @@ const WORDS_HOLD = String.raw`(() => {
   );
   const range = document.createRange();
   const broken = (n) =>
-    [...n.data.matchAll(/(?<=^|[\s“"(])\p{L}{2,12}(?=$|[\s.,:;…”")])/gu)].some((m) => {
+    [...n.data.matchAll(/(?<=^|[\s“"(])(\p{L}{2,12}|\d+([.,]\d+)*%?)(?=$|[\s.,:;…”")])/gu)].filter((m) => {
       range.setStart(n, m.index);
       range.setEnd(n, m.index + m[0].length);
       return new Set([...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top / 4))).size > 1;
     });
   const texts = (e) => [...e.childNodes].filter((n) => n.nodeType === 3);
   const title = (e) => getComputedStyle(e).webkitLineClamp !== "none";
-  const words = seen.every((e) => title(e) || !texts(e).some(broken));
+  const words = seen.filter((e) => !title(e)).flatMap(texts).flatMap(broken).map(([word]) => word);
   const titles = seen.every(
     // Without any room, "gone" says it.
     (e) => !title(e) || e.clientWidth < 24 || e.scrollHeight <= e.clientHeight + 3 ||
       e.closest("[title], summary"),
   );
   const bar = [...document.querySelectorAll(".phone-top > *")].every((e) => e.getBoundingClientRect().top >= 0);
-  return words && titles && bar;
+  return words.length ? "in pieces: " + words.join(", ") : titles && bar;
 })()`;
 
 let studio: Awaited<ReturnType<typeof openStudio>>;
@@ -708,6 +708,9 @@ there(
             return line(number) && number.scrollWidth <= number.clientWidth &&
               (b.left >= a.right || b.top >= a.bottom) && b.width >= 80;
           });`,
+          "",
+          // The narrowest computer with four tiles in a row, or two.
+          "360,390,1010,1050",
         ),
         look(
           "/settings",
@@ -761,7 +764,7 @@ there(
       ])),
     ];
     const all = said.map((s) => s.said).join("\n");
-    expect(all.match(/✓/g), all).toHaveLength(15);
+    expect(all.match(/✓/g), all).toHaveLength(17);
     expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
   },
 );
@@ -774,7 +777,7 @@ there(
   "a full week is whole at every size: a list or seven days, today in sight, a small picture",
   { timeout: 60_000 },
   async () => {
-    const { warned, hours } = await fullWeek();
+    const { warned, asked, failed, hours } = await fullWeek();
     const by = `const at = (e) => e.getBoundingClientRect();
       const all = (these) => [...document.querySelectorAll(these)];
       const today = document.querySelector(":is(.day, .cal-day).today > header");`;
@@ -787,7 +790,10 @@ there(
       document.querySelector(".cal-days-head [aria-expanded=false]").click();
       await new Promise((done) => setTimeout(done, 100));
       const cards = all(".cal-day .post-card");
-      return all(".cal-day").length === 7 && ${kinds} &&
+      // The menu of the channels: at the left when nothing is beside it (#524).
+      const menu = at(document.querySelector(".toolbar [name=channel]"));
+      const beside = all(".toolbar > *").some((e) => !e.querySelector("[name=channel]") && at(e).bottom > menu.top);
+      return (beside || menu.left < at(document.querySelector(".toolbar")).left + 1) && all(".cal-day").length === 7 && ${kinds} &&
         cards.every((e) => at(e).width >= 440 && at(e).height < 130);
     })()`;
     const week = `(() => { ${by}
@@ -838,10 +844,11 @@ there(
         look(warned, "768x1024,1024x768,1440x900", dialog),
         look(warned, "1920x1080", beside),
         look(`${hours},${post}`, "390x844,768x1024,1180x820", parts),
+        look(`${asked},${failed}`, "360x640,390x844", WORDS_HOLD),
       ])),
     ];
     const all = said.map((s) => s.said).join("\n");
-    expect(all.match(/✓/g), all).toHaveLength(19);
+    expect(all.match(/✓/g), all).toHaveLength(23);
     expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
   },
 );
@@ -857,11 +864,12 @@ there(
       const all = (these) => [...document.querySelectorAll(these)];`;
     const words = `(() => { ${at}
       const pen = document.createElement("canvas").getContext("2d");
-      // Beside its words, a field has an arrow or a cross.
+      // Beside its words, a menu has its arrow: 19 px at its own width.
       const whole = (e, text) => {
         const its = getComputedStyle(e);
-        pen.font = its.font;
-        return pen.measureText(text).width + 16 <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
+        // Not "font": it is empty as soon as one of its parts is not the usual one.
+        pen.font = its.fontWeight + " " + its.fontSize + " " + its.fontFamily;
+        return pen.measureText(text).width + (e.matches("select") ? 18 : 12) <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
       };
       const hint = document.querySelector("[name=topicSearch]");
       const menus = all(".topic-library > .toolbar > select");
@@ -872,8 +880,7 @@ there(
         main.length > 0 && main.every((e) =>
           e.clientHeight <= 44 && [...e.parentElement.children].some((b) => b !== e && Math.abs(at(b).top - at(e).top) < 2)) &&
         fields.length > 10 && fields.every((e) => at(e).right <= at(e.parentElement).right + 1) &&
-        // The smallest phone cuts one of them, with "…".
-        (innerWidth < 390 || all(".topic-filters select").every((e) => [...e.options].every((o) => whole(e, o.text))));
+        all(".topic-filters select").every((e) => [...e.options].every((o) => whole(e, o.text)));
     })()`;
     const beside = (icons: string, least: number) => `(() => { ${at}
       const icons = all("${icons}");
@@ -906,7 +913,7 @@ there(
       );
     const filters = "[aria-controls=topic-filters]";
     const said = await Promise.all([
-      look("/topics", "360,390,768,1024,1440", words, filters),
+      look("/topics", "360,375,390,768,1024,1440", words, filters),
       look("/channels", "390,768,1024,1440", beside(".channel-text p svg", 10)),
       look(
         "/activity",
@@ -916,7 +923,7 @@ there(
       look("/library?kind=scene", "1440", scene),
     ]);
     const all = said.map((s) => s.said).join("\n");
-    expect(all.match(/✓/g), all).toHaveLength(12);
+    expect(all.match(/✓/g), all).toHaveLength(13);
     expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
   },
 );
@@ -1128,7 +1135,10 @@ there(
           short.at(-1)?.focus();
           await new Promise((done) => setTimeout(done, 100));
           const name = document.querySelector(".lanes-name").textContent;
-          return clips.every((e) => at(e.querySelector("b")).left >= at(e).left && at(e.querySelector("b")).right <= at(e).right) &&
+          const ruler = at(document.querySelector(".ruler > div"));
+          const marks = [...document.querySelectorAll(".ruler div span")];
+          return marks.length > 5 && marks.every((e) => at(e).right <= ruler.right && at(e).bottom <= ruler.bottom) &&
+            clips.every((e) => at(e.querySelector("b")).left >= at(e).left && at(e.querySelector("b")).right <= at(e).right) &&
             (!short.length || name === short.at(-1).getAttribute("aria-label"));
         })()`,
       ),

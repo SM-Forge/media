@@ -314,6 +314,15 @@ export async function fillHard(real: Lab): Promise<Hard> {
       age: 9 + i,
       times: 1_234,
       on: ["instagram", "tiktok", "facebook", "youtube_shorts"],
+      // Eight digits on each platform, the widest there are.
+      ...(i === 0 && {
+        numbers: {
+          instagram: { views: 45_010_872 },
+          tiktok: { views: 12_483_920 },
+          facebook: { views: 20_948_066 },
+          youtube_shorts: { views: 38_400_688 },
+        },
+      }),
     });
     if (i === 0) pages.push(`/videos/${id}?view=statistics`);
   }
@@ -410,6 +419,10 @@ export async function fillHard(real: Lab): Promise<Hard> {
 export async function fillWeek({ api, db }: Lab): Promise<{
   /** Its panel has a warning: the access ends before its hour. */
   warned: string;
+  /** Nobody knows whether it is online: each platform has a status and a button. */
+  asked: string;
+  /** The same of one that failed. */
+  failed: string;
   /** The hours of a channel that has some. */
   hours: string;
 }> {
@@ -507,9 +520,14 @@ export async function fillWeek({ api, db }: Lab): Promise<{
     [102, { state: "planned" }],
   ];
   let warned = "";
+  let asked = "";
+  let failed = "";
   for (const [n, [hours, its]] of kinds.entries()) {
     const videoId = await finished(n);
-    if (hours === 54) warned = `/calendar?video=${videoId}&platform=instagram`;
+    const panel = `/calendar?video=${videoId}&platform=instagram`;
+    if (hours === 54) warned = panel;
+    if (its.state === "ask") asked = panel;
+    if (its.state === "failed") failed = panel;
     await db.insert(post).values(
       on.map((platform) => ({
         ...{ videoId, platform, channelId: by.id },
@@ -526,5 +544,5 @@ export async function fillWeek({ api, db }: Lab): Promise<{
       ...{ channelId: by.id, at: new Date(NOW), data: { platforms } },
     })),
   );
-  return { warned, hours: `/channels/${by.id}?tab=posting` };
+  return { warned, asked, failed, hours: `/channels/${by.id}?tab=posting` };
 }

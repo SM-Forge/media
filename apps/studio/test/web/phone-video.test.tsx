@@ -448,6 +448,7 @@ describe("the steps", () => {
 });
 
 test("a rejected video: no step waits, also not the one beside it (L17)", async () => {
+  others = [other("publish_pack")];
   at(
     "voice",
     { status: "waiting_owner", comment: "Off topic." },
@@ -464,6 +465,12 @@ test("a rejected video: no step waits, also not the one beside it (L17)", async 
   ]);
   expect(text()).toContain("You rejected this video");
   expect(document.body.innerHTML).not.toMatch(/waiting for you/i);
+  // The way on is to another video, and says so.
+  await until(() => expect(choices()).toEqual(["Next video: check the posts"]));
+  const [on] = document.querySelectorAll<HTMLElement>(".phone-gate a");
+  expect(on!.getAttribute("href")).toBe(
+    `/videos/${others[0]!.id}?step=publish_pack`,
+  );
 });
 
 describe("the bar", () => {
@@ -489,8 +496,8 @@ describe("the bar", () => {
     expect(dialog()!.textContent).toContain("The other video");
     await click(inSheet("Stay here"));
     expect(dialog()).toBeNull();
-    expect(choices()).toEqual(["Change…", "Next: watch the video"]);
-    await click(inBar("Next: watch the video"));
+    expect(choices()).toEqual(["Change…", "Next video: watch the video"]);
+    await click(inBar("Next video: watch the video"));
     expect(location()).toBe(`/videos/${others[0]!.id}?step=final`);
   });
 
@@ -644,7 +651,9 @@ describe("a step nobody has to approve now says what to do", () => {
         "Nothing to do now. You get a message when it waits.",
       ),
     );
-    await until(() => expect(choices()).toEqual(["Next: check the posts"]));
+    await until(() =>
+      expect(choices()).toEqual(["Next video: check the posts"]),
+    );
     await cleanup();
     at("storyboard", { ...making, status: "paused_usage_limit" });
     await open();
