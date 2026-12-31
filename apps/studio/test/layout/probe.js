@@ -6,11 +6,17 @@
 // The finding names are the ones of DESIGN.md, part 3. It scrolls each box to
 // its end and back, and changes nothing else.
 
-// Without a class of its own, an element is told by the box it is in.
+// Without a class of its own, an element is told by the box it is in. The shared
+// rule for titles says nothing about where one is.
 globalThis.layoutKind = (e) => {
   const own =
     typeof e.className === "string"
-      ? e.className.trim().split(/\s+/).slice(0, 2).join(".")
+      ? e.className
+          .trim()
+          .split(/\s+/)
+          .filter((name) => name !== "two-lines")
+          .slice(0, 2)
+          .join(".")
       : "";
   if (own) return `${e.tagName.toLowerCase()}.${own}`;
   const box = e.parentElement?.closest("[class]");
