@@ -21,6 +21,7 @@ import {
 } from "./gate.js";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
+import { stepState } from "./labels.js";
 import { explain, Making } from "./making.js";
 import { usePhone } from "./phone.js";
 import {
@@ -240,7 +241,7 @@ export function ThumbnailStage({
         ? main(`Use option ${number} of v${step.version}`, choose)
         : null,
     );
-  else if (sample && step.status === "waiting_owner")
+  else if (sample && stepState(video, step) === "waiting_owner")
     foot = bar(
       "info",
       "A sample: in your own videos you choose one here, change its words, or ask for others.",

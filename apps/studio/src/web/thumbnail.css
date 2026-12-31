@@ -425,34 +425,38 @@ label.thumb-cell:has(:focus-visible) {
   margin-top: 0;
 }
 .pack-thumbnail .card-body {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 18px;
 }
 .pack-thumbnail img {
   display: block;
-  width: 100%;
+  flex: none;
+  width: 190px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
 .pack-thumbnail .card-body > div {
-  grid-column: 2;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 .pack-thumbnail dl {
   margin: 0 0 14px;
 }
 .pack-thumbnail dl > div {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
 }
 .pack-thumbnail dt {
-  flex: none;
-  width: 118px;
+  flex: 0 0 118px;
   font-weight: 550;
 }
 .pack-thumbnail dd {
+  flex: 1 1 240px;
   margin: 0;
   color: var(--fg-2);
 }

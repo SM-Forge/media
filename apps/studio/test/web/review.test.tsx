@@ -620,7 +620,10 @@ test("regenerate needs a comment; the new version shows what changed, and the ol
   await render(api, `/videos/${id}`);
   await until(() => expect(stage()).toContain("Researchv2Waiting for you"));
   await until(() => expect(details()).toContain("Changes since v1"));
-  expect(details()).toContain('+ "Do not shame beginners."');
+  await until(() =>
+    expect(details()).toContain("+ New: Do not say: Do not shame beginners."),
+  );
+  expect(document.querySelector(".diff")!.textContent).not.toMatch(/[{}"]/);
   expect(details()).toContain("You asked for this versionMention beginners.");
   expect(versions()).toEqual([
     expect.stringContaining("v2Waiting for youMention beginners."),
@@ -658,6 +661,12 @@ test("reject asks first, and ends the video with its reason", async () => {
   expect(button("Approve")).toBeFalsy();
   expect(details()).not.toContain("You asked for this version");
   expect((await api.video(id)).status).toBe("rejected");
+  // The step stays as it was, and yet nothing waits (L17).
+  expect((await latest(id, "research")).status).toBe("waiting_owner");
+  expect(stage()).toContain("Researchv1Rejected");
+  expect(rail()[1]).toBe("Research/Rejected/Manual");
+  expect(railLink("Research")!.className).toContain("step-rejected");
+  expect(text()).not.toMatch(/waiting for you/i);
   await click(railLink("Voice"));
   await until(() => expect(text()).toContain("This step never started"));
 });
@@ -683,7 +692,27 @@ test("a failed step says why, and is retried", async () => {
   expect(text()).toContain("facts.0.source: a source is an http(s) URL");
   await click(button("Retry"));
   await until(() => expect(stage()).toContain("Researchv2Running"));
+  // Nothing to compare: said, and never the other version as something lost.
+  expect(details()).toContain("This version is not made yet.");
   await work((await research(id)).id, brief);
+  await until(() =>
+    expect(details()).toContain("Version 1 made nothing, so there is nothing"),
+  );
+  await api.gate((await research(id)).id, {
+    action: "regenerate",
+    comment: "Again.",
+  });
+  await fresh.database.db
+    .update(step)
+    .set({
+      status: "failed",
+      failure: { reason: "timeout", detail: "too long" },
+    })
+    .where(eq(step.id, (await research(id)).id));
+  await until(() =>
+    expect(details()).toContain("This version made nothing, so there is"),
+  );
+  expect(document.querySelector(".diff")).toBeNull();
 });
 
 test("a video whose step failed can be discarded", async () => {
@@ -888,6 +917,18 @@ test("the storyboard shows its scenes on a timeline, and the scenes it asks for 
   await until(() => expect(stage()).toContain("Storyboardv1Waiting for you"));
   expect(document.querySelectorAll(".scene-table tbody tr")).toHaveLength(12);
   expect(document.querySelectorAll(".lane .clip").length).toBeGreaterThan(12);
+  // A short one has room for its number only: its name is on it for a screen
+  // reader, and under the lines for who points at it or reaches it.
+  const clip = document.querySelectorAll<HTMLButtonElement>(".lane .clip");
+  const cta = [...clip].at(-1)!;
+  expect(cta.querySelector("b")!.textContent).toBe("12");
+  expect(cta.getAttribute("aria-label")).toBe("Scene 12: Cta end, 4.4 s");
+  const named = () => document.querySelector(".lanes-name")!.textContent;
+  expect(named()).toContain("Point at a part");
+  cta.focus();
+  await until(() => expect(named()).toBe("Scene 12: Cta end, 4.4 s"));
+  await click(clip[0]);
+  await until(() => expect(named()).toMatch(/^Part 1: Hook, /));
   expect(text()).toContain("Scene requests");
   expect(text()).toContain(
     "An animated git log graph that draws commits and branches as the voice names them. Closest: Code snippet",

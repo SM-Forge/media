@@ -8,8 +8,5 @@
   },
   "/more": {
     "strip: span.title": "1024x768=5 1180x820=5 768x1024=5 844x390=5"
-  },
-  "/videos/:id?step=publish_pack": {
-    "strip: .card-body>dd": "1280x720=1-2"
   }
 }

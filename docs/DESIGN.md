@@ -52,7 +52,8 @@ A colour never speaks alone: a word or an icon says the same.
 | Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that  |
 | The calendar: a list, or a week    | `useFit` (`calendar-room.ts`) says which one has the room; the list is `DayList` (`phone-calendar.tsx`)            |
 | Loading, empty, error              | `QueryState` (`status.tsx`), `Skeleton` (`skeleton.tsx`), `EmptyState` (`ui.tsx`)                                  |
-| A platform                         | `PlatformIcon` (`platform-icon.tsx`)                                                                               |
+| A platform                         | `PlatformIcon`, or `PlatformName` with its name beside it (`platform-icon.tsx`)                                    |
+| The status of a step               | `stepState` and `STEP_STATE_LABELS` (`labels.ts`), never `step.status` itself                                      |
 | Phone or not                       | `usePhone()` (`phone.ts`) for other markup; `phone/*.css` for other looks. Nothing else asks whether it is a phone |
 
 The files are in [apps/studio/src/web](../apps/studio/src/web). A part that does not fit is repaired in its own file, so that every page gets the repair. No copy with a small difference.

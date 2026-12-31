@@ -36,7 +36,7 @@ import {
 import { Icon, type IconName } from "./icons.js";
 import { ASKS, urgent } from "./inbox.js";
 import { workersState } from "./jobs.js";
-import { STEP_ICONS, STEP_STATUS_LABELS } from "./labels.js";
+import { STEP_ICONS, STEP_STATE_LABELS, stepState } from "./labels.js";
 import { REFRESH_MS, useNow, useStatus } from "./live.js";
 import { HourDialog, useStartActions } from "./make-tonight.js";
 import { Sheet } from "./sheet.js";
@@ -90,7 +90,7 @@ export function PhoneSteps({
                 {rejected
                   ? "Rejected"
                   : step
-                    ? STEP_STATUS_LABELS[step.status]
+                    ? STEP_STATE_LABELS[step.status]
                     : "Not started"}
               </span>
             </span>
@@ -107,8 +107,9 @@ export function PhoneSteps({
         )}
       <nav className="phone-steps" aria-label="Steps">
         {stepsOf(video).map((k) => {
-          const status = versions.get(k)?.[0]?.status;
-          const says = status ? STEP_STATUS_LABELS[status] : "Not started";
+          const its = versions.get(k)?.[0];
+          const status = its && stepState(video, its);
+          const says = status ? STEP_STATE_LABELS[status] : "Not started";
           return (
             <Link
               key={k}
@@ -609,7 +610,7 @@ export function BackSheet({
               key={s.id}
               icon={STEP_ICONS[s.kind]}
               title={STEP_LABELS[s.kind]}
-              note={`${STEP_STATUS_LABELS[s.status]} · v${s.version}`}
+              note={`${STEP_STATE_LABELS[s.status]} · v${s.version}`}
               onClick={() => (s.kind === "voice" ? onVoice?.() : setStep(s))}
             />
           ))}
