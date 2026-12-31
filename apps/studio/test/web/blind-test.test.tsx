@@ -182,9 +182,16 @@ test("the owner picks voices and sentences, votes, and uses the winner", async (
   // Two are enough.
   expect(field("voice-af_heart").disabled).toBe(true);
   for (const n of [4, 3]) await click(button(`Remove sentence ${n}`));
-  await type(field("sentence-0"), "Squash, then push.");
+  // A pasted break does not split it, and the box is as tall as all of it.
+  await type(field<HTMLTextAreaElement>("sentence-0"), "Squash,\n  then push.");
+  expect(field<HTMLTextAreaElement>("sentence-0").value).toBe(
+    "Squash, then push.",
+  );
+  expect(
+    field<HTMLTextAreaElement>("sentence-0").parentElement!.dataset.text,
+  ).toBe("Squash, then push.");
   await click(button("Add a sentence"));
-  await type(field("sentence-2"), "Rebase first.");
+  await type(field<HTMLTextAreaElement>("sentence-2"), "Rebase first.");
   expect(text()).toContain("about 1 min");
   await click(button("Start, 3 rounds"));
   await until(() => expect(heading()).toBe("Which one sounds better?"));

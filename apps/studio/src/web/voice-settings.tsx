@@ -4,17 +4,18 @@ import {
   VOICE_RANGES,
   type VoiceSettings,
 } from "@media/schema";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "./icons.js";
 import { Slider } from "./ui.js";
 import { configOf, SHOWN, type Draft } from "./voice-draft.js";
 
 // The settings of the Voice Lab (PRD FR-VO-7), by how soon a change is heard.
-// Only the ones the voice really has.
+// Only the ones the voice really has. On a tablet the sliders stand in the page
+// and the words in a panel, so each part comes by itself.
 
 type Sliding = keyof typeof SHOWN;
 
-export function VoiceSettingsPanel({
+export function VoiceSliders({
   draft,
   change,
   canMake,
@@ -127,10 +128,32 @@ export function VoiceSettingsPanel({
           </p>
         )}
       </Group>
+    </>
+  );
+}
+
+export type Word = NonNullable<VoiceSettings["words"]>[number];
+
+export function Pronunciation({
+  draft: { settings },
+  change,
+  typed,
+  onTyped,
+}: {
+  draft: Draft;
+  change: (part: Partial<Draft>) => void;
+  /** Not added yet. The page keeps it: a panel that closes must not lose it. */
+  typed: Word;
+  onTyped: (typed: Word) => void;
+}) {
+  return (
+    <>
       <Group title="Pronunciation" heard="next take">
         <Words
           words={settings.words ?? []}
-          onChange={(words) => set({ words })}
+          onChange={(words) => change({ settings: { ...settings, words } })}
+          typed={typed}
+          onTyped={onTyped}
         />
       </Group>
       <p className="hint details-note">
@@ -159,17 +182,17 @@ function Group({
   );
 }
 
-type Word = NonNullable<VoiceSettings["words"]>[number];
-
 function Words({
   words,
   onChange,
+  typed,
+  onTyped,
 }: {
   words: Word[];
   onChange: (words: Word[]) => void;
+  typed: Word;
+  onTyped: (typed: Word) => void;
 }) {
-  const [word, setWord] = useState("");
-  const [say, setSay] = useState("");
   const others = (w: string) =>
     words.filter((x) => x.word.toLowerCase() !== w.toLowerCase());
   return (
@@ -196,11 +219,10 @@ function Words({
         className="say-new"
         onSubmit={(e) => {
           e.preventDefault();
-          const added = { word: word.trim(), say: say.trim() };
+          const added = { word: typed.word.trim(), say: typed.say.trim() };
           if (!added.word || !added.say) return;
           onChange([...others(added.word), added]);
-          setWord("");
-          setSay("");
+          onTyped({ word: "", say: "" });
         }}
       >
         <input
@@ -209,8 +231,8 @@ function Words({
           aria-label="Word"
           placeholder="kubectl"
           maxLength={40}
-          value={word}
-          onChange={(e) => setWord(e.target.value)}
+          value={typed.word}
+          onChange={(e) => onTyped({ ...typed, word: e.target.value })}
         />
         <input
           className="input"
@@ -218,8 +240,8 @@ function Words({
           aria-label="Say it like"
           placeholder="cube control"
           maxLength={80}
-          value={say}
-          onChange={(e) => setSay(e.target.value)}
+          value={typed.say}
+          onChange={(e) => onTyped({ ...typed, say: e.target.value })}
         />
         <button type="submit" className="btn sm">
           Add
