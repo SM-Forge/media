@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import {
   afterAll,
@@ -179,6 +180,59 @@ describe("the list", () => {
     );
     await click(button("List"));
     expect(document.querySelector("table")).toBeTruthy();
+  });
+
+  test("the whole title is on its link, and the channel also below it", async () => {
+    await render(api, "/videos");
+    await until(() => expect(titles()).toEqual(ALL));
+    const row = document.querySelectorAll("tbody tr")[3]!;
+    expect(row.querySelector(".cover-link")!.getAttribute("title")).toBe(
+      "Git rebase",
+    );
+    const names = [...row.querySelectorAll(".chan-name")];
+    expect(names.map((n) => n.getAttribute("title"))).toEqual([
+      "Dev Shorts",
+      "Dev Shorts",
+    ]);
+    // Each cell has a head, also the bin's.
+    expect(row.children).toHaveLength(document.querySelectorAll("th").length);
+  });
+
+  test("the bin of the list and of the grid asks before it deletes", async () => {
+    const [extra] = await fresh.database.db
+      .insert(video)
+      .values({
+        channelId: seed.devShorts.id,
+        title: "Not this one",
+        topic: { type: "text", text: "A test" },
+      })
+      .returning();
+    const deleted: string[] = [];
+    const deleteVideo = async (id: string) => {
+      await fresh.database.db.delete(video).where(eq(video.id, id));
+      deleted.push(id);
+    };
+    const bin = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[aria-label="Delete “Not this one”"]',
+      );
+    await render({ ...api, deleteVideo }, "/videos");
+    await until(() => expect(bin()).toBeTruthy());
+    for (const layout of ["List", "Grid"]) {
+      await click(button(layout));
+      expect(
+        bin()!.closest(layout === "List" ? "td.v-bin" : ".vcard-foot"),
+      ).toBeTruthy();
+      await click(bin());
+      expect(dialog()!.textContent).toContain("Delete “Not this one”?");
+      await click(button("Cancel"));
+      expect(dialog()).toBeNull();
+      expect(deleted).toEqual([]);
+    }
+    await click(bin());
+    await click(button("Delete video"));
+    await until(() => expect(titles()).toEqual(ALL));
+    expect(deleted).toEqual([extra!.id]);
   });
 
   test("pages through a long list, and starts again when the filter changes", async () => {

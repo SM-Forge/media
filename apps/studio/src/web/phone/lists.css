@@ -232,12 +232,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 22px 14px;
 }
-.vcard {
-  grid-template-columns: minmax(0, 1fr);
-}
 .vcard .cover-link {
   font-size: 14px;
-  overflow-wrap: anywhere;
 }
 .vcard .change-start {
   position: relative;
@@ -251,9 +247,6 @@
 }
 .vcard-foot {
   max-width: 100%;
-}
-.vcard-foot:has(.delete-video) .track {
-  margin-right: calc(var(--hit) + 4px);
 }
 
 /* ── Topics: a card for each ── */

@@ -5,8 +5,7 @@
   },
   "/autopilot": {
     "outside: span.chan-name": "1180x820=3 1280x720=3 1366x650=2 360x640=3 390x844=3",
-    "sideways: outside: span.chan": "1180x820=3 1280x720=3 1366x650=3 1440x900=3 360x640=3 390x844=3",
-    "unnamed: span.chan-name": "1180x820 360x640 390x844 768x1024 844x390"
+    "sideways: outside: span.chan": "1180x820=3 1280x720=3 1366x650=3 1440x900=3 360x640=3 390x844=3"
   },
   "/autopilot/:id": {
     "unnamed: .crumbs>span": "768x1024 844x390",
@@ -156,8 +155,7 @@
     "sideways: outside: .page-head>div": "768x1024 844x390",
     "sideways: outside: div.actions": "1024x768 1180x820 1280x720 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024 844x390",
-    "unnamed: .phone-top>b": "360x640 390x844",
-    "unnamed: span.chan-name": "1024x768=11 1180x820=11 1280x720=11 1366x650=11 1440x900=11 1920x1080=11 360x640=12 390x844=12 768x1024=11 844x390=11"
+    "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=voice": {
     "sideways: .main>main": "1024x768 768x1024 844x390",
@@ -189,7 +187,6 @@
     "sideways: outside: .row-text>small": "360x640 390x844",
     "strip: span.title": "1024x768=5 1180x820=5 360x640=3 768x1024=5 844x390=5",
     "unnamed: .event-text>small": "1024x768=2 1180x820=2 1280x720=2 1366x650=2 1440x900=2 1920x1080=2",
-    "unnamed: span.chan-name": "1024x768=2 1180x820=2 1280x720 1366x650 1440x900 1920x1080 360x640=2 390x844=2 768x1024=2 844x390=2",
     "unreachable: .row-text>a": "360x640=5 390x844=5"
   },
   "/library?kind=sfx": {
@@ -215,8 +212,7 @@
     "sideways: outside: .event-text>span": "1024x768 1180x820 1280x720 1366x650",
     "sideways: outside: .row-text>a": "1024x768=1-7 1180x820 1280x720 1366x650 1440x900 768x1024=8 844x390=8",
     "strip: span.title": "1024x768=5 1180x820=5 768x1024=5 844x390=5",
-    "unnamed: .event-text>small": "1024x768=2 1180x820=2 1280x720=2 1366x650=2 1440x900=2 1920x1080=2",
-    "unnamed: span.chan-name": "1024x768=2 1180x820=2 1280x720 1366x650 1440x900 1920x1080 768x1024=2 844x390=2"
+    "unnamed: .event-text>small": "1024x768=2 1180x820=2 1280x720=2 1366x650=2 1440x900=2 1920x1080=2"
   },
   "/posts/:id/facebook": {
     "sideways: .main>main": "360x640 390x844",
@@ -244,13 +240,6 @@
   "/topics?channel=all": {
     "cut: .topic-text>a": "768x1024",
     "overprint: .topic-text>a": "1024x768"
-  },
-  "/videos": {
-    "gone: .vtitle>small": "1024x768=12 1180x820=12 1280x720=12 1366x650=12 1440x900=12 1920x1080=12 768x1024=12 844x390=12",
-    "gone: a.cover-link": "1024x768=12 1180x820=12 1280x720=12 1366x650=12 1440x900=12 1920x1080=12 768x1024=12 844x390=12",
-    "sideways: .main>main": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "sideways: outside: table.videos": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "unnamed: span.chan-name": "360x640=12 390x844=12"
   },
   "/videos/:id": {
     "covered: button.btn.ghost": "768x1024=2 844x390",
@@ -534,13 +523,6 @@
     "unnamed: .crumbs>a": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
     "unnamed: .crumbs>span": "1024x768 1180x820 1280x720 1366x650 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
-  },
-  "/videos?view=grid": {
-    "gone: .vtitle>small": "1024x768=12 1180x820=12 1280x720=12 1366x650=12 1440x900=12 1920x1080=12 768x1024=12 844x390=12",
-    "gone: a.cover-link": "1024x768=12 1180x820=12 1280x720=12 1366x650=12 1440x900=12 1920x1080=12 768x1024=12 844x390=12",
-    "sideways: .main>main": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "sideways: outside: table.videos": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "unnamed: span.chan-name": "360x640=12 390x844=12"
   },
   "/voices/:id": {
     "covered: a.btn.ghost": "768x1024 844x390",

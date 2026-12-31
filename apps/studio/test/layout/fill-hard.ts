@@ -162,6 +162,14 @@ export async function fillHard(real: Lab): Promise<Hard> {
   }
   const running = await stopAt(ids[0]!, "script", "running", WORD);
   const failed = await stopAt(ids[1]!, "storyboard", "failed", TITLE);
+  // One that waits for its hour: no step yet, and a button beside its status.
+  // Its title is short: the long ones are in the inbox often enough.
+  await db.insert(video).values({
+    channelId: ids[2]!,
+    title: "Made at night",
+    topic: { type: "text", text: TITLE },
+    startAt: new Date(Date.now() + 9 * HOUR),
+  });
   // `as` says nothing to the page: it gives them lines of their own on the list.
   pages.push(`/videos/${running}?step=script&as=running`);
   pages.push(`/videos/${failed}?step=storyboard&as=failed`);
@@ -225,7 +233,7 @@ export async function fillHard(real: Lab): Promise<Hard> {
     `/channels/${ids[1]}?tab=videos`,
   );
   pages.push(
-    "/videos?view=grid",
+    "/videos?show=needs_you",
     "/topics?channel=all",
     "/channels?archived=true",
   );

@@ -66,6 +66,7 @@ function VideoLink({ video }: { video: VideoSummary }) {
       className="cover-link"
       to="/videos/$videoId"
       params={{ videoId: video.id }}
+      title={video.title}
     >
       {video.title}
     </Link>
@@ -74,57 +75,76 @@ function VideoLink({ video }: { video: VideoSummary }) {
 
 function VideoTable({ videos, channels, lines }: ListProps) {
   return (
-    <table className="videos">
-      <thead>
-        <tr>
-          <th scope="col">Video</th>
-          <th scope="col">Channel</th>
-          <th scope="col">Steps</th>
-          <th scope="col">Status</th>
-          <th scope="col">Length</th>
-          <th scope="col">Created</th>
-        </tr>
-      </thead>
-      <tbody>
-        {videos.map((v) => {
-          const channel = channels.get(v.channelId);
-          const state = videoState(v);
-          const line = lines?.get(v.id);
-          return (
-            <tr key={v.id}>
-              <td>
-                <div className="vtitle">
-                  <Poster video={v} palette={channel?.palette} />
-                  <div>
-                    <VideoLink video={v} />
-                    <small>{line ? `“${line}”` : topicLabel(v.topic)}</small>
+    <div className="video-list">
+      <table className="videos">
+        <thead>
+          <tr>
+            <th scope="col">Video</th>
+            <th scope="col" className="v-channel">
+              Channel
+            </th>
+            <th scope="col" className="v-steps">
+              Steps
+            </th>
+            <th scope="col" className="v-status">
+              Status
+            </th>
+            <th scope="col" className="v-length">
+              Length
+            </th>
+            <th scope="col" className="v-created">
+              Created
+            </th>
+            <th scope="col" className="v-bin">
+              <span className="sr-only">Delete</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {videos.map((v) => {
+            const channel = channels.get(v.channelId);
+            const state = videoState(v);
+            const line = lines?.get(v.id);
+            return (
+              <tr key={v.id}>
+                <td>
+                  <div className="vtitle">
+                    <Poster video={v} palette={channel?.palette} />
+                    <div>
+                      <VideoLink video={v} />
+                      <small>{line ? `“${line}”` : topicLabel(v.topic)}</small>
+                      {/* Where its column has no room. */}
+                      <ChannelTag channel={channel} />
+                    </div>
                   </div>
-                </div>
-              </td>
-              <td>
-                <ChannelTag channel={channel} />
-              </td>
-              <td>
-                <Track video={v} />
-              </td>
-              <td>
-                <span className={`status status-${state.tone}`}>
-                  {state.text}
-                </span>
-                {waitsForItsHour(v) && <ChangeStart video={v} />}
-              </td>
-              <td className="mono muted">
-                {v.durationMs !== null && videoLength(v.durationMs)}
-              </td>
-              <td className="muted">
-                <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>
-                {!channel?.sample && <DeleteVideo video={v} />}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+                </td>
+                <td className="v-channel">
+                  <ChannelTag channel={channel} />
+                </td>
+                <td className="v-steps">
+                  <Track video={v} />
+                </td>
+                <td className="v-status">
+                  <span className={`status status-${state.tone}`}>
+                    {state.text}
+                  </span>
+                  {waitsForItsHour(v) && <ChangeStart video={v} />}
+                </td>
+                <td className="v-length mono muted">
+                  {v.durationMs !== null && videoLength(v.durationMs)}
+                </td>
+                <td className="v-created muted">
+                  <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>
+                </td>
+                <td className="v-bin">
+                  {!channel?.sample && <DeleteVideo video={v} />}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
