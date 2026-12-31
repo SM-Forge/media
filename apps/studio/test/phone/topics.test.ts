@@ -1,39 +1,24 @@
-import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { build } from "vite";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect } from "vitest";
 import { trendScan, trendTopic } from "../../src/db/schema.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
-import { startLab } from "../helpers/lab.js";
+import { chrome, openStudio, there, type Lab } from "./browser.js";
 
 // #462: Topics from a small phone to a desktop, with the longest words it can
 // meet, in a real browser (check.ts), since jsdom has no layout.
 
-const chrome =
-  process.env.CHROME ??
-  ["/usr/bin/google-chrome"].find((path) => existsSync(path));
-const run = promisify(execFile);
 const LONG = "Donaudampfschifffahrtsgesellschaftskapitaensmuetze";
 
-let lab: Awaited<ReturnType<typeof startLab>>;
-let web: string;
+let studio: Awaited<ReturnType<typeof openStudio>>;
 let list: string;
 let one: string;
+const look = (...args: string[]) => studio.look("--themes", "dark", ...args);
 
 beforeAll(async () => {
-  if (!chrome) return;
-  web = mkdtempSync(join(tmpdir(), "media-topics-"));
-  lab = await startLab();
-  await build({
-    root: fileURLToPath(new URL("../..", import.meta.url)),
-    logLevel: "error",
-    build: { outDir: web, emptyOutDir: true },
-  });
+  if (chrome) studio = await openStudio(fill);
+}, 60_000);
+afterAll(() => studio?.close());
+
+async function fill(lab: Lab) {
   const { api, db } = lab;
   const channels = [];
   for (const [i, name] of [LONG, "Short"].entries())
@@ -71,30 +56,7 @@ beforeAll(async () => {
     .returning();
   list = `/topics?channel=${channelId}`;
   one = `/topics/${channelId}/${topic!.id}`;
-}, 60_000);
-afterAll(async () => {
-  if (web) rmSync(web, { recursive: true, force: true });
-  await lab?.stop();
-});
-
-async function look(...args: string[]) {
-  const { port } = lab.app.server.address() as AddressInfo;
-  return run(process.execPath, [
-    "--experimental-strip-types",
-    fileURLToPath(new URL("check.ts", import.meta.url)),
-    ...["--chrome", chrome!, "--web", web, "--themes", "dark"],
-    ...["--api", `http://127.0.0.1:${port}`],
-    ...args,
-  ]).then(
-    ({ stdout }) => ({ code: 0, said: stdout }),
-    (error: { code: number; stdout: string; stderr: string }) => ({
-      code: error.code,
-      said: error.stdout + error.stderr,
-    }),
-  );
 }
-
-const there = test.skipIf(!chrome && !process.env.CI);
 
 there(
   "nothing of Topics is wider than the window or squeezed to nothing",

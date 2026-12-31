@@ -1,0 +1,210 @@
+import { randomUUID } from "node:crypto";
+import { STEP_KINDS, type StepKind } from "@media/schema";
+import { eq, sql } from "drizzle-orm";
+import { vi } from "vitest";
+import { channel, post, step, video } from "../../src/db/schema.js";
+import { NEW_CHANNEL } from "../../src/web/channel-form.js";
+import { addPosted } from "../helpers/statistics-world.js";
+import { thumbnailOutput } from "../helpers/thumbnail.js";
+import type { Lab } from "../phone/browser.js";
+import { fill } from "../phone/fill.js";
+
+// What a page has to survive (docs/DESIGN.md), on top of what the phone's test
+// has: four channels, names of 60 letters and one of them without a space, two
+// titles that differ at the end only, numbers of seven digits, all platforms,
+// and a video at each step.
+
+const WORD = "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunt";
+const NAMES = [
+  "Everything about terminals, shells and the tools around them",
+  WORD,
+  "Git, step by step, for people who are afraid of losing work",
+];
+const TITLE =
+  "The command that shows which program listens on a port and how to stop it without a restart on";
+const HOUR = 3_600_000;
+
+export interface Hard {
+  /** Pages that `check.ts` does not find by itself. */
+  pages: string[];
+}
+
+/** The clock of this Studio and of its pages: a Wednesday, before noon. What is
+    late, and in which week a post is, must not depend on the day of the test. */
+export const NOW = "2025-06-11T09:00:00Z";
+const stop = () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+};
+/** The store refuses a signature that is not of today. */
+const today = async <T>(work: () => Promise<T>): Promise<T> => {
+  vi.useRealTimers();
+  try {
+    return await work();
+  } finally {
+    stop();
+  }
+};
+
+/** Postgres has a clock of its own: what it dated itself, it dated today. */
+async function redate({ db }: Lab) {
+  const { rows } = await db.execute<{ t: string; c: string }>(
+    sql`select table_name t, column_name c from information_schema.columns
+        where table_schema = 'public' and data_type = 'timestamp with time zone'`,
+  );
+  for (const { t, c } of rows) {
+    const [table, column] = [sql.identifier(t), sql.identifier(c)];
+    await db.execute(
+      sql`update ${table} set ${column} = ${column} - (now() - ${NOW}::timestamptz)
+          where ${column} > '2026-01-01'`,
+    );
+  }
+}
+
+export async function fillHard(real: Lab): Promise<Hard> {
+  stop();
+  const lab: Lab = {
+    ...real,
+    api: {
+      ...real.api,
+      uploadAsset: (...all) => today(() => real.api.uploadAsset(...all)),
+    },
+    speak: () => today(real.speak),
+  };
+  const { api, db } = lab;
+  await fill(lab);
+  const ids: string[] = [];
+  for (const [i, name] of NAMES.entries())
+    ids.push(
+      (
+        await api.createChannel({
+          ...NEW_CHANNEL,
+          slug: `hard-${i}`,
+          name,
+          platforms: ["instagram", "tiktok", "facebook", "youtube_shorts"],
+          ctaKeyword: "INTERNATIONALISATION",
+        })
+      ).id,
+    );
+  // The sample's finished video has an output for each step that has one here.
+  const [done] = await db
+    .select({ id: video.id })
+    .from(video)
+    .innerJoin(channel, eq(channel.id, video.channelId))
+    .where(eq(video.status, "done"))
+    .innerJoin(step, eq(step.videoId, video.id))
+    .orderBy(video.createdAt)
+    .limit(1);
+  const made = await db.select().from(step).where(eq(step.videoId, done!.id));
+  const picture = randomUUID;
+  const outputs = new Map<StepKind, { input: unknown; output: unknown }>([
+    [
+      "thumbnail",
+      {
+        input: {},
+        output: thumbnailOutput(
+          [picture(), picture(), picture()],
+          [picture(), picture(), picture()],
+        ),
+      },
+    ],
+    ...made.map((s) => [s.kind, { input: s.input, output: s.output }] as const),
+  ]);
+  const pages: string[] = [];
+  /** A video whose steps before `at` are approved, and `at` is as `status` says. */
+  const stopAt = async (
+    channelId: string,
+    at: StepKind,
+    status: "waiting_owner" | "running" | "failed",
+    title: string,
+  ) => {
+    const [v] = await db
+      .insert(video)
+      .values({ channelId, title, topic: { type: "text", text: title } })
+      .returning();
+    const kinds = STEP_KINDS.slice(0, STEP_KINDS.indexOf(at) + 1);
+    await db.insert(step).values(
+      kinds.map((kind) => ({
+        videoId: v!.id,
+        kind,
+        version: 1,
+        status:
+          kind === at || (at === "voice" && kind === "storyboard")
+            ? status
+            : ("approved" as const),
+        input: outputs.get(kind)?.input ?? {},
+        output:
+          kind === at && status !== "waiting_owner"
+            ? null
+            : (outputs.get(kind)?.output ?? null),
+        ...(kind === at &&
+          status === "failed" && {
+            failure: { reason: "invalid_output" as const, detail: WORD },
+          }),
+      })),
+    );
+    return v!.id;
+  };
+  for (const [i, kind] of STEP_KINDS.slice(1).entries()) {
+    const id = await stopAt(
+      ids[i % ids.length]!,
+      kind,
+      "waiting_owner",
+      `${TITLE} ${kind === "voice" ? "Linux" : `a Mac, part ${i}`}`,
+    );
+    pages.push(`/videos/${id}?step=${kind}`);
+  }
+  const running = await stopAt(ids[0]!, "script", "running", WORD);
+  const failed = await stopAt(ids[1]!, "storyboard", "failed", TITLE);
+  pages.push(`/videos/${running}?step=script`);
+  pages.push(`/videos/${failed}?step=storyboard`);
+  for (const [i, channelId] of ids.entries()) {
+    const id = await addPosted(db, channelId, {
+      title: `${TITLE} ${i ? "Linux" : "a Mac"}`,
+      age: 9 + i,
+      times: 1_234,
+      on: ["instagram", "tiktok", "facebook", "youtube_shorts"],
+    });
+    if (i === 0) pages.push(`/videos/${id}?view=statistics`);
+  }
+  // A week with posts by hand, on every platform, some of them late.
+  for (const [i, hours] of [-30, -6, 5, 29, 53].entries()) {
+    const [v] = await db
+      .insert(video)
+      .values({
+        channelId: ids[i % ids.length]!,
+        title: `${TITLE} day ${i}`,
+        topic: { type: "text", text: TITLE },
+        status: "done",
+      })
+      .returning();
+    await db.insert(post).values(
+      (["instagram", "tiktok", "facebook", "youtube_shorts"] as const).map(
+        (platform) => ({
+          videoId: v!.id,
+          platform,
+          plannedAt: new Date(Date.now() + hours * HOUR),
+        }),
+      ),
+    );
+    if (i === 2) pages.push(`/videos/${v!.id}/yes`, `/posts/${v!.id}/tiktok`);
+  }
+  // Sample channels wear an avatar.
+  const wearing = (await api.channels()).find(
+    (c) => c.slug === "sample-terminal-tips",
+  );
+  if (wearing) pages.push(`/avatars/${wearing.id}`);
+  pages.push(
+    `/channels/${ids[1]}?tab=statistics`,
+    `/channels/${ids[1]}?tab=videos`,
+  );
+  pages.push(
+    "/videos?view=grid",
+    "/topics?channel=all",
+    "/channels?archived=true",
+  );
+  // The queue would go by the clock of Postgres, and nothing is made any more.
+  await today(() => lab.queue.stop());
+  await redate(lab);
+  return { pages };
+}

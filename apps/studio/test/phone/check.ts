@@ -5,29 +5,36 @@
 //
 //   npm run build && npm run check:phone -w @media/studio -- \
 //     --chrome <path to Chrome> [--api http://127.0.0.1:8080]
-//     [--pages /inbox,/videos] [--sizes 360,390,430] [--themes dark,light]
+//     [--pages /inbox,/videos] [--also /more pages] [--sizes 360,390,430] [--themes dark,light]
 //     [--height 420: what an open keyboard leaves]
 //     [--tap ".phone-bar .new,#other"] [--in ".phone-top,.phone-bar"]
 //     [--each] [--skip /calendar,/videos/] [--only sideways,squeezed,small,zooms,tiny]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
+//     [--known <list of known faults> [--write]] [--now <time: the page's clock>]
+//     [--guide docs/design-guide.html]
 //
 // Without --pages it opens every page: each tab of a channel, a voice of each
 // kind, an avatar and the newest video too, as the Studio it reads has them.
 // --tap clicks each selector in turn before it looks, and `selector:=text`
 // types; --each looks after each of them too. --skip leaves out the pages that
-// begin so. --in looks only inside those; --only counts only those faults. Chrome
+// begin so. --in looks only inside those; --only counts only those faults, and
+// "layout" stands for all that ../layout/probe.js finds. A size is a width, or
+// a window like 1366x650. With --known, only a fault that is not on that list
+// counts, and one on it that is gone; --write makes the list anew. --guide looks
+// at the right and wrong examples of the guide instead of the Studio. Chrome
 // can also come from CHROME; `npx remotion browser ensure` gets one.
 //
 // It ends with 0 when all is well, 1 when it found something, and 2 when it
 // could not look. pages.test.ts runs it in CI, on made-up content.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve } from "node:path";
 import { Readable, type Writable } from "node:stream";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const { values: options } = parseArgs({
@@ -35,6 +42,7 @@ const { values: options } = parseArgs({
     api: { type: "string", default: "http://127.0.0.1:8080" },
     chrome: { type: "string", default: process.env.CHROME ?? "" },
     pages: { type: "string", default: "" },
+    also: { type: "string", default: "" },
     sizes: { type: "string", default: "360,390,430" },
     themes: { type: "string", default: "dark,light" },
     height: { type: "string", default: "844" },
@@ -44,6 +52,10 @@ const { values: options } = parseArgs({
     skip: { type: "string", default: "" },
     each: { type: "boolean", default: false },
     shots: { type: "string", default: "" },
+    known: { type: "string", default: "" },
+    now: { type: "string", default: "" },
+    write: { type: "boolean", default: false },
+    guide: { type: "string", default: "" },
     web: {
       type: "string",
       default: fileURLToPath(new URL("../../dist/web", import.meta.url)),
@@ -51,6 +63,13 @@ const { values: options } = parseArgs({
   },
 });
 const list = (value: string) => value.split(",").filter(Boolean);
+const only = list(options.only);
+const probe = await readFile(
+  new URL("../layout/probe.js", import.meta.url),
+  "utf8",
+);
+/** The faults seen, each with the windows it was seen in (--known). */
+const faults = new Map<string, Set<string>>();
 if (!options.chrome) throw new Error("Say where Chrome is: --chrome <path>");
 
 /** Every page there is, with something of the Studio on those that show one thing. */
@@ -161,7 +180,8 @@ const server = createServer(async (request, answer) => {
   }
 });
 
-/** Runs in the page. `.segmented` may scroll inside itself: that is its design.
+/** Runs in the page. `.segmented` may scroll inside itself: that is its design,
+    and so may code where there is a mouse.
     A film and the still of a scene cut what leaves their frame. */
 const LOOK = (inside: string) => `(() => {
   const within = ${JSON.stringify(inside)};
@@ -173,11 +193,7 @@ const LOOK = (inside: string) => `(() => {
   };
   const asked = (e) => !within || e.closest(within);
   const all = [root, ...root.querySelectorAll("*")].filter((e) => seen(e) && asked(e) && !e.closest("svg *"));
-  const name = (e) => {
-    const c = typeof e.className === "string" ? e.className.trim().split(/\\s+/).slice(0, 2).join(".") : "";
-    const w = (e.getAttribute("aria-label") ?? e.textContent).trim().slice(0, 24);
-    return e.tagName.toLowerCase() + (c && "." + c) + (w ? ' "' + w + '"' : "");
-  };
+  const name = layoutName;
   const px = (e) => Math.round(e.getBoundingClientRect().width) + "x" + Math.round(e.getBoundingClientRect().height);
   const font = (e) => parseFloat(getComputedStyle(e).fontSize);
   // A link that covers its whole row is as large as the row.
@@ -201,7 +217,7 @@ const LOOK = (inside: string) => `(() => {
   const found = {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
-      ...all.filter((e) => scrolls(e) && !e.matches(".segmented")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
+      ...all.filter((e) => scrolls(e) && !e.matches(wide < 768 ? ".segmented" : ".segmented, pre")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
       ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !unscaledAvatar(e)).map((e) => "outside: " + name(e)),
     ],
     // Topics (#462): a list, a title or a tab that no longer shows what it is.
@@ -210,8 +226,34 @@ const LOOK = (inside: string) => `(() => {
     zooms: all.filter((e) => e.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=range])") && font(e) < 16).map(name),
     tiny: all.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && font(e) < 12).map((e) => name(e) + " " + font(e)),
   };
-  const only = ${JSON.stringify(list(options.only))};
-  return Object.fromEntries(Object.entries(found).filter(([k]) => !only.length || only.includes(k)).map(([k, v]) => [k, [...new Set(v)]]).filter(([, v]) => v.length));
+  const only = ${JSON.stringify(only)};
+  const layout = Object.keys(layoutProbe.finds);
+  const probed = within ? {} : layoutProbe(root);
+  const wanted = (k) => !only.length || only.includes(k) || (only.includes("layout") && layout.includes(k));
+  return Object.fromEntries(Object.entries({ ...found, ...probed }).filter(([k]) => wanted(k)).map(([k, v]) => [k, [...new Set(v)]]).filter(([, v]) => v.length));
+})()`;
+
+/** In every page: how many requests are not answered yet; and with --now, its
+    clock starts at that moment, in one time zone. */
+const WATCH = `(() => {
+  window.asking = 0;
+  const ask = window.fetch;
+  window.fetch = (...all) => {
+    window.asking++;
+    const got = ask(...all);
+    // Until its last byte is here, and React had a moment to show it.
+    got.then((r) => r.clone().arrayBuffer()).catch(() => undefined)
+      .finally(() => setTimeout(() => window.asking--, 50));
+    return got;
+  };
+  const start = ${options.now ? Date.parse(options.now) : 0}, real = Date, from = real.now();
+  if (start) {
+    const now = () => start + real.now() - from;
+    window.Date = class extends real {
+      constructor(...all) { if (all.length) super(...all); else super(now()); }
+      static now() { return now(); }
+    };
+  }
 })()`;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -275,8 +317,115 @@ const send = (method: string, params: object = {}, sessionId?: string) =>
 
 interface Look {
   page: string;
-  width: number;
+  size: string;
   theme: string;
+}
+
+type Tell = (
+  method: string,
+  params?: object,
+) => Promise<Record<string, unknown>>;
+type Run = <T>(expression: string) => Promise<T>;
+
+/** By page and element, the windows it is seen in. The menu is a page of its own. */
+type Known = Record<string, Record<string, string>>;
+const known: Known =
+  options.known && existsSync(options.known)
+    ? (JSON.parse(await readFile(options.known, "utf8")) as Known)
+    : {};
+/** The page without what is made up anew in every run. */
+const pattern = (page: string) =>
+  page.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id");
+
+const has = (list: Known, page: string, key: string, size: string) =>
+  Boolean(list[page]?.[key]?.split(" ").includes(size));
+
+/** Notes a fault, and says whether the list does not have it. The words and the
+    sizes in it differ from run to run; the element does not. */
+function note(page: string, size: string, finding: string, where: string) {
+  const said = `${finding}: ${where.replace(/ ".*?"(?= |$)/gs, "").replace(/ [\d.]+(px|>.*)?(, \d+ lines)?$/, "")}`;
+  const at = said.includes(": menu ") ? "menu" : pattern(page);
+  const key = said.replace(": menu ", ": ");
+  const id = `${at}\n${key}`;
+  if (!faults.has(id)) faults.set(id, new Set());
+  faults.get(id)!.add(size);
+  return !options.write && !has(known, at, key, size);
+}
+
+/** Known faults that this run looked for and did not see: off the list. */
+async function compare(looked: Set<string>) {
+  const now: Known = {};
+  for (const [id, sizes] of [...faults].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const [page, key] = id.split("\n") as [string, string];
+    (now[page] ??= {})[key] = [...sizes].sort().join(" ");
+  }
+  if (options.write) {
+    await writeFile(options.known, JSON.stringify(now, null, 2) + "\n");
+    return 0;
+  }
+  let gone = 0;
+  for (const [page, found] of Object.entries(known))
+    for (const [key, sizes] of Object.entries(found))
+      for (const size of sizes.split(" "))
+        if (looked.has(`${page} ${size}`) && !has(now, page, key, size)) {
+          gone++;
+          console.log(
+            `✗ repaired, take it off the list: ${page} ${size} ${key}`,
+          );
+        }
+  return gone;
+}
+
+/** The guide's examples: each wrong one has its fault, each right one has none,
+    and neither has the guide itself. */
+async function guide(tell: Tell, run: Run, width: number) {
+  await tell("Page.navigate", {
+    url: pathToFileURL(resolve(options.guide)).href,
+  });
+  const ready = `document.readyState === "complete" && document.querySelectorAll(".ex").length > 0`;
+  for (let i = 0; i < 80 && !(await run(ready)); i++) await sleep(100);
+  await run(
+    `Promise.all([...document.fonts].map((f) => f.load())).then(() => 1)`,
+  );
+  await run(probe);
+  type Example = {
+    finding: string;
+    expect: string;
+    title: string;
+    found: object;
+  };
+  const examples = await run<Example[]>(
+    `[...document.querySelectorAll(".ex")].map((e) => {
+      e.scrollIntoView({ block: "center" });
+      return { ...e.dataset, title: e.closest("article").querySelector("h3").textContent, found: layoutProbe(e) };
+    })`,
+  );
+  // The page around them; and a button outside, which no example can have.
+  const [self, outside] = await run<[object, object]>(
+    `(() => {
+      for (const e of document.querySelectorAll('[data-expect="wrong"]')) e.dataset.layoutOk = "wrong on purpose";
+      scrollTo(0, 0);
+      const self = layoutProbe(), b = document.createElement("button");
+      b.textContent = "Make a video";
+      b.style.cssText = "position:absolute;top:0;left:calc(100vw - 40px);width:120px";
+      document.body.append(b);
+      return [self, layoutProbe()];
+    })()`,
+  );
+  let wrong = 0;
+  for (const { finding, expect, title, found } of [
+    ...examples,
+    { finding: "outside", expect: "wrong", title: "outside", found: outside },
+    { finding: "", expect: "right", title: "the guide", found: self },
+  ]) {
+    const ok =
+      expect === "wrong" ? finding in found : !Object.keys(found).length;
+    if (!ok) wrong++;
+    console.log(
+      `${ok ? "✓" : "✗"} ${width} ${expect} ${finding}: ${title}${ok ? "" : ` ${JSON.stringify(found)}`}`,
+    );
+  }
+  return wrong;
 }
 
 /** One tab: it takes the next page until none is left. */
@@ -311,7 +460,7 @@ async function look(todo: Look[]): Promise<number> {
     for (let same = 0, i = 0; same < 3 && i < 60; i++) {
       await sleep(120);
       const now = await run<string>(
-        `document.querySelector("h1") && !document.querySelector(".skeleton") && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
+        `document.querySelector("h1") && !document.querySelector(".skeleton") && !window.asking && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
       );
       same = now && now === before ? same + 1 : 0;
       before = now;
@@ -319,14 +468,24 @@ async function look(todo: Look[]): Promise<number> {
   };
   await tell("Page.enable");
   await tell("Emulation.setFocusEmulationEnabled", { enabled: true });
-  // Not a first visit: the welcome would cover the page.
+  // Not a first visit: the welcome would cover the page. And nothing is kept of
+  // the page this tab showed before.
   await tell("Page.addScriptToEvaluateOnNewDocument", {
-    source: `localStorage.setItem("onboarded", "1")`,
+    source: `localStorage.setItem("onboarded", "1"); sessionStorage.clear(); ${WATCH}`,
   });
+  if (options.now)
+    await tell("Emulation.setTimezoneOverride", { timezoneId: "Europe/Paris" });
   let problems = 0;
   /** What is wrong with what is in sight. */
-  const inspect = async (what: string) => {
+  const inspect = async ({ page, size, theme }: Look, after = "") => {
+    const what = `${page} ${size} ${theme}${after}`;
     const found = await run<Record<string, string[]>>(LOOK(options.in));
+    if (options.known)
+      for (const [finding, where] of Object.entries(found)) {
+        const fresh = where.filter((e) => note(page, size, finding, e));
+        if (fresh.length) found[finding] = fresh;
+        else delete found[finding];
+      }
     const count = Object.values(found).flat().length;
     problems += count;
     console.log(
@@ -340,12 +499,14 @@ async function look(todo: Look[]): Promise<number> {
     );
   };
   for (let next = todo.shift(); next; next = todo.shift()) {
-    const { page, width, theme } = next;
-    const mobile = width < 768;
+    const { page, size, theme } = next;
+    const [width = 0, height] = size.split("x").map(Number);
+    // A window as low as this is a phone that lies on its side.
+    const mobile = width < 768 || (height ?? 900) < 500;
     await tell("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     await tell("Emulation.setDeviceMetricsOverride", {
       width,
-      height: mobile ? Number(options.height) : 900,
+      height: height ?? (mobile ? Number(options.height) : 900),
       deviceScaleFactor: mobile ? 2 : 1,
       mobile,
     });
@@ -353,8 +514,13 @@ async function look(todo: Look[]): Promise<number> {
     await tell("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: theme }],
     });
+    if (options.guide) {
+      problems += await guide(tell, run, width);
+      continue;
+    }
     await tell("Page.navigate", { url: at + page });
     await settled();
+    await run(probe);
     for (const step of list(options.tap)) {
       const [selector, typed] = step.split(":=");
       const there = await run<boolean>(
@@ -370,13 +536,12 @@ async function look(todo: Look[]): Promise<number> {
       );
       if (!there) throw new Error(`${page} has no ${selector}`);
       await settled();
-      if (options.each)
-        await inspect(`${page} ${width} ${theme}, after ${step}`);
+      if (options.each) await inspect(next, `, after ${step}`);
     }
-    await inspect(`${page} ${width} ${theme}`);
+    await inspect(next);
     if (options.shots) {
       const { data } = await tell("Page.captureScreenshot", { format: "png" });
-      const file = `${page.replace(/[^a-z0-9]+/gi, "-").slice(1)}-${width}-${theme}.png`;
+      const file = `${page.replace(/[^a-z0-9]+/gi, "-").slice(1)}-${size}-${theme}.png`;
       await writeFile(
         join(options.shots, file),
         Buffer.from(data as string, "base64"),
@@ -387,15 +552,19 @@ async function look(todo: Look[]): Promise<number> {
 }
 
 try {
-  const pages = list(options.pages);
+  const pages = options.guide ? [options.guide] : list(options.pages);
   if (pages.length === 0) pages.push(...(await everyPage()));
+  pages.push(...list(options.also));
   const kept = pages.filter(
     (page) => !list(options.skip).some((start) => page.startsWith(start)),
   );
   const todo = list(options.themes).flatMap((theme) =>
-    list(options.sizes).flatMap((width) =>
-      kept.map((page) => ({ page, width: Number(width), theme })),
+    list(options.sizes).flatMap((size) =>
+      kept.map((page) => ({ page, size, theme })),
     ),
+  );
+  const looked = new Set(
+    todo.flatMap((l) => [`${pattern(l.page)} ${l.size}`, `menu ${l.size}`]),
   );
   // Eight tabs side by side: every page, size and theme within a minute.
   const counts = await Promise.race([
@@ -404,7 +573,8 @@ try {
     ),
     fell,
   ]);
-  if (counts.some(Boolean)) process.exitCode = 1;
+  const gone = options.known ? await compare(looked) : 0;
+  if (gone || counts.some(Boolean)) process.exitCode = 1;
 } catch (error) {
   console.error(error);
   process.exitCode = 2;

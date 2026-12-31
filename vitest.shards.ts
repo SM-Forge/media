@@ -24,6 +24,7 @@ const SECONDS: Record<string, number> = {
   "apps/studio/test/sending-left-instagram.test.ts": 86,
   "apps/studio/test/sending.test.ts": 77,
   "packages/scenes/test/clear.test.ts": 75,
+  "apps/studio/test/layout/layout.test.ts": 72,
   "apps/studio/test/autopilot-yes-acts.test.ts": 71,
   "apps/studio/test/autopilot-planner-weeks.test.ts": 67,
   "apps/studio/test/web/review.test.tsx": 59,
