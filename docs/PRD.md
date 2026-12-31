@@ -644,6 +644,17 @@ closely, except where this file says otherwise.
   - Nothing scrolls the page sideways. Buttons are 44 px or more, fields 16 px
     or more, and no key hints show. Only a video's nine steps with the
     thumbnail step share the width: 43 px each at 390 px, 40 px at 360 px.
+- **FR-UI-13** MUST (owner decision, 2026-12-31): work on a tablet, every width
+  from 768 px up, and in a low computer window such as 1366 × 650.
+  - The windows every page is looked at in, beside the phone's 360 × 640, 390 × 844
+    and 844 × 390: 768 × 1024, 1024 × 768, 1180 × 820, 1280 × 720, 1366 × 650,
+    1440 × 900 and 1920 × 1080.
+  - The title, the main button and Stop are always in reach. When room runs out,
+    side panels fold, buttons go to the next line and columns leave.
+  - Nothing scrolls the page sideways, nothing is cut, covered or printed over
+    something else, and a dialog keeps its title, its Close and its buttons in
+    sight.
+  - The layout rules are in [DESIGN.md](DESIGN.md).
 
 ### 3.13 Calendar — Release v1.2
 
@@ -882,15 +893,15 @@ owner switches it on. It replaces the switch
 
 ## 7. Releases
 
-| Release | Requirements in scope                                                                                                                                                                                                                                                                                                                    |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                                                                   |
-| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                                                                               |
-| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                                |
-| v1.2    | FR-CH-4 to FR-CH-6, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
-| v1.3    | `FR-PO-*`, `FR-ST-*` (#364)                                                                                                                                                                                                                                                                                                              |
-| v1.4    | `FR-AP-*` (#395)                                                                                                                                                                                                                                                                                                                         |
-| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                  |
+| Release | Requirements in scope                                                                                                                                                                                                                                                                                                                                                                        |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 0 | None. Feasibility tests only (TRD §12)                                                                                                                                                                                                                                                                                                                                                       |
+| v1      | FR-CH-_, FR-LIB-_, FR-PL-_, FR-TP-1, FR-TP-3, FR-RS-1, FR-SC-_, FR-SB-_, FR-VO-_ (FR-VO-4 after Phase 0), FR-RD-*, FR-PP-1, FR-NT-1; not the items marked v1.1 or v1.2. One channel in use                                                                                                                                                                                                   |
+| v1.1    | FR-TP-2, FR-AV-*, several channels in use                                                                                                                                                                                                                                                                                                                                                    |
+| v1.2    | FR-CH-4 to FR-CH-6, FR-PL-9 to FR-PL-11, FR-VO-6 to FR-VO-11, FR-NT-2, FR-AV-3, `FR-SD-*`, `FR-UI-*` (FR-UI-12, the phone layout, since 2026-12-27; FR-UI-13, the other window sizes, since 2026-12-31), `FR-CA-*`. The quality pass is agreed step by step in #134: a step that changes a requirement updates it here. CTA products (#125) come after it, still to be scoped with the owner |
+| v1.3    | `FR-PO-*`, `FR-ST-*` (#364)                                                                                                                                                                                                                                                                                                                                                                  |
+| v1.4    | `FR-AP-*` (#395)                                                                                                                                                                                                                                                                                                                                                                             |
+| v2      | The non-goals marked v2                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## 8. Success metrics
 
