@@ -292,6 +292,8 @@ const boxStays = (first = "true") => `(() => {
     return stays();
   });
 })()`;
+const APART = `free(document.querySelector(".toast")) &&
+  (at(document.querySelector(".toast")).bottom <= at(box).top || at(document.querySelector(".toast")).top >= at(box).bottom)`;
 const REFUSED = `document.activeElement.matches(".refusal[role=alert]") && free(document.activeElement)`;
 
 there(
@@ -337,7 +339,7 @@ there(
           byHand,
           "390x480",
           ".cal-platforms input",
-          `(() => { ${BOX} return free(document.querySelector(".toast")) && stays(); })()`,
+          `(() => { ${BOX} return ${APART} && stays(); })()`,
           "holds",
         ),
       ])),
@@ -346,7 +348,7 @@ there(
           byHand,
           "768x600,1024x600",
           `.cal-platforms input,${newVideo}`,
-          boxStays(`free(document.querySelector(".toast"))`),
+          boxStays(APART),
         ),
         look(
           "/videos?q=command",

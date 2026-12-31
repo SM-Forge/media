@@ -101,7 +101,7 @@ function fieldOf(form: Element, path: Issue["path"]): Element | null {
 
 /** Shows what the Studio rejected: at its field where there is one, else in a list. */
 export function Problems({ error }: { error: Error | null }) {
-  const box = useRef<HTMLSpanElement>(null);
+  const box = useRef<HTMLParagraphElement>(null);
   const [fields, setFields] = useState<(Element | null)[]>([]);
   const issues = error instanceof ApiError ? error.issues : [];
   // After each drawing: a field can leave with its tab, and come back.
@@ -116,7 +116,7 @@ export function Problems({ error }: { error: Error | null }) {
   const others = issues.filter((_, n) => !fields[n]);
   return (
     <Refusal as="div">
-      <span ref={box}>{error.message}</span>
+      <p ref={box}>{error.message}</p>
       {others.length > 0 && (
         <ul>
           {others.map((i, n) => (
