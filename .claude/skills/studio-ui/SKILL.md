@@ -26,13 +26,15 @@ The rules are in [docs/DESIGN.md](../../../docs/DESIGN.md). Read part 1 and 2 on
 
 ## Before the PR
 
-Both browser runs need a Chrome (`npx remotion browser ensure` gets one) and the local services (`docker compose up -d --wait`).
+Both browser runs need a Chrome (`npx remotion browser ensure` gets one). The layout test starts its own database and store in Docker.
+To look at one page again and again, keep its Studio open: `LAYOUT_HOLD=<file>` with the command of step 2 writes there what
+`check:phone` needs (`--web`, `--api`, `--now`) and the pages with hard content. Delete the file to end it.
 
 1. `npm run check:css -w @media/studio`
 2. The layout test, on the hard content of DESIGN.md, part 4, in every window:
    `npm run build && CHROME=<path> npx vitest run --project studio layout.test`. After a repair, add `LAYOUT_WRITE=1` once, to
    take the repaired faults off `apps/studio/test/layout/known.json`. Never to let a new one through.
-3. Pictures of the changed pages, from a running development Studio:
+3. Pictures of the changed pages, from that Studio, or a running development one:
    `npm run check:phone -w @media/studio -- --chrome <path> --only sideways,layout --pages <the pages> --sizes 390x844,768x1024,1440x900 --shots <folder outside the repo>`
 4. Open the pictures at 390, 768 and 1440, in both themes, at a size where the words can be read. Not a reduced sheet.
 5. Do the task once by hand: open, fill, get refused, correct, save. At 390 and at 768.
