@@ -660,7 +660,7 @@ async function look(todo: Look[]): Promise<number> {
       if (options.each) await inspect(next, `, after ${step}`);
     }
     if (options.turn) {
-      if (options.before) await run(options.before);
+      if (options.before) await run(`{ ${options.before} }; undefined`);
       await sleep(100);
       await put(options.turn);
       await settled(page);
