@@ -68,8 +68,6 @@ const probe = await readFile(
   new URL("../layout/probe.js", import.meta.url),
   "utf8",
 );
-/** The faults seen, each with the windows it was seen in (--known). */
-const faults = new Map<string, Set<string>>();
 if (!options.chrome) throw new Error("Say where Chrome is: --chrome <path>");
 
 /** Every page there is, with something of the Studio on those that show one thing. */
@@ -150,6 +148,8 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webmanifest": "application/json",
 };
+/** What the Studio could not answer: its page showed an error, not itself. */
+const refused = new Set<string>();
 const server = createServer(async (request, answer) => {
   try {
     if (request.method !== "GET") {
@@ -159,6 +159,9 @@ const server = createServer(async (request, answer) => {
     const path = new URL(request.url!, "http://here").pathname;
     if (path.startsWith("/api/")) {
       const got = await fetch(options.api + request.url);
+      // Made-up content has no files, and the pages say so.
+      if (got.status >= 400 && !path.startsWith("/api/assets/"))
+        refused.add(`${got.status} ${request.url}`);
       answer.writeHead(got.status, {
         "content-type": got.headers.get("content-type") ?? "text/plain",
       });
@@ -217,8 +220,8 @@ const LOOK = (inside: string) => `(() => {
   const found = {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
-      ...all.filter((e) => scrolls(e) && !e.matches(wide < 768 ? ".segmented" : ".segmented, pre")).map((e) => name(e) + " " + e.scrollWidth + ">" + e.clientWidth),
-      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !unscaledAvatar(e)).map((e) => "outside: " + name(e)),
+      ...all.filter((e) => scrolls(e) && !e.matches(wide < 768 ? ".segmented" : ".segmented, pre")).map((e) => ({ where: name(e) + " " + e.scrollWidth + ">" + e.clientWidth, by: e.scrollWidth - e.clientWidth - 1 })),
+      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !unscaledAvatar(e)).map((e) => ({ where: "outside: " + name(e), by: Math.max(e.getBoundingClientRect().right - wide, -e.getBoundingClientRect().left) - 1 })),
     ],
     // Topics (#462): a list, a title or a tab that no longer shows what it is.
     squeezed: all.filter((e) => e.matches(".topic h3, .topic-library select") ? e.getBoundingClientRect().width < 120 : e.matches(".topic-tabs button") && (e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1 || e.getBoundingClientRect().left < e.parentElement.getBoundingClientRect().left - 1)).map((e) => name(e) + " " + px(e)),
@@ -228,9 +231,9 @@ const LOOK = (inside: string) => `(() => {
   };
   const only = ${JSON.stringify(only)};
   const layout = Object.keys(layoutProbe.finds);
-  const probed = within ? {} : layoutProbe(root);
+  const probed = within ? {} : layoutMeasure(root);
   const wanted = (k) => !only.length || only.includes(k) || (only.includes("layout") && layout.includes(k));
-  return Object.fromEntries(Object.entries({ ...found, ...probed }).filter(([k]) => wanted(k)).map(([k, v]) => [k, [...new Set(v)]]).filter(([, v]) => v.length));
+  return Object.fromEntries(Object.entries({ ...found, ...probed }).filter(([k]) => wanted(k)).map(([k, v]) => [k, v.map((f) => (typeof f === "string" ? { where: f, by: 100 } : f))]).filter(([, v]) => v.length));
 })()`;
 
 /** In every page: how many requests are not answered yet; and with --now, its
@@ -269,6 +272,8 @@ const chrome = spawn(
     "--no-first-run",
     "--mute-audio",
     "--hide-scrollbars",
+    // Letters as wide as they are, not as this machine rounds them.
+    "--font-render-hinting=none",
     // The tabs cover each other, and each must go on drawing.
     "--disable-backgrounding-occluded-windows",
     "--disable-renderer-backgrounding",
@@ -327,52 +332,102 @@ type Tell = (
 ) => Promise<Record<string, unknown>>;
 type Run = <T>(expression: string) => Promise<T>;
 
-/** By page and element, the windows it is seen in. The menu is a page of its own. */
+/** By page and element, the windows it is seen in, and how many of them: `=2`,
+    or `=1-3` when two are so near their limit that another machine may see them
+    or not. The menu is a page of its own. */
 type Known = Record<string, Record<string, string>>;
 const known: Known =
   options.known && existsSync(options.known)
     ? (JSON.parse(await readFile(options.known, "utf8")) as Known)
     : {};
+interface Fault {
+  where: string;
+  by: number;
+}
+/** Seen for certain, and seen at all. */
+type Count = [sure: number, all: number];
+const NEAR = 4;
+/** What was seen: `page\nkey\nsize`. */
+const faults = new Map<string, Count>();
+const NONE: Count = [0, 0];
+
 /** The page without what is made up anew in every run. */
 const pattern = (page: string) =>
   page.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id");
 
-const has = (list: Known, page: string, key: string, size: string) =>
-  Boolean(list[page]?.[key]?.split(" ").includes(size));
+function countOf(list: Known, page: string, key: string, size: string): Count {
+  for (const entry of list[page]?.[key]?.split(" ") ?? []) {
+    const [at, count = "1"] = entry.split("=");
+    const [sure, all = sure] = count.split("-").map(Number);
+    if (at === size) return [sure!, all!];
+  }
+  return NONE;
+}
 
-/** Notes a fault, and says whether the list does not have it. The words and the
-    sizes in it differ from run to run; the element does not. */
-function note(page: string, size: string, finding: string, where: string) {
-  const said = `${finding}: ${where.replace(/ ".*?"(?= |$)/gs, "").replace(/ [\d.]+(px|>.*)?(, \d+ lines)?$/, "")}`;
-  const at = said.includes(": menu ") ? "menu" : pattern(page);
-  const key = said.replace(": menu ", ": ");
-  const id = `${at}\n${key}`;
-  if (!faults.has(id)) faults.set(id, new Set());
-  faults.get(id)!.add(size);
-  return !options.write && !has(known, at, key, size);
+/** Notes the faults of one look, and gives back those that are not on the list.
+    The words and the sizes in them differ from run to run; the element does not. */
+function note({ page, size }: Look, finding: string, seen: Fault[]): Fault[] {
+  const groups = new Map<string, Fault[]>();
+  for (const fault of seen) {
+    const said = `${finding}: ${fault.where.replace(/ ".*?"(?= |$)/gs, "").replace(/ [\d.]+(px|>.*)?(, \d+ lines)?$/, "")}`;
+    // Which text it lies on, or what covers it, is a matter of a few pixels.
+    const key = said.replace(/ (on|by|in) .*$/, "");
+    groups.set(key, [...(groups.get(key) ?? []), fault]);
+  }
+  return [...groups].flatMap(([said, group]) => {
+    const at = said.includes(": menu ") ? "menu" : pattern(page);
+    const key = said.replace(": menu ", ": ");
+    const id = [at, key, size].join("\n");
+    const count: Count = [
+      group.filter((f) => f.by > NEAR).length,
+      group.length,
+    ];
+    // Every page has the menu, and it is nowhere worse than on the worst.
+    const was = faults.get(id) ?? NONE;
+    faults.set(id, [Math.max(was[0], count[0]), Math.max(was[1], count[1])]);
+    const most = countOf(known, at, key, size)[1];
+    return !options.write && count[0] > most ? group : [];
+  });
 }
 
 /** Known faults that this run looked for and did not see: off the list. */
 async function compare(looked: Set<string>) {
-  const now: Known = {};
-  for (const [id, sizes] of [...faults].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const [page, key] = id.split("\n") as [string, string];
-    (now[page] ??= {})[key] = [...sizes].sort().join(" ");
-  }
   if (options.write) {
+    const next = new Map<string, string>();
+    for (const [page, found] of Object.entries(known))
+      for (const [key, sizes] of Object.entries(found))
+        for (const entry of sizes.split(" ")) {
+          const size = entry.split("=")[0]!;
+          if (!looked.has(`${page} ${size}`))
+            next.set([page, key, size].join("\n"), entry);
+        }
+    for (const [id, [sure, all]] of faults) {
+      const [page, , size] = id.split("\n") as [string, string, string];
+      const count =
+        sure === all ? (all === 1 ? "" : `=${all}`) : `=${sure}-${all}`;
+      if (looked.has(`${page} ${size}`)) next.set(id, size + count);
+    }
+    const now: Known = {};
+    for (const [id, entry] of [...next].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const [page, key] = id.split("\n") as [string, string];
+      const found = (now[page] ??= {});
+      found[key] = found[key] ? `${found[key]} ${entry}` : entry;
+    }
     await writeFile(options.known, JSON.stringify(now, null, 2) + "\n");
     return 0;
   }
   let gone = 0;
   for (const [page, found] of Object.entries(known))
     for (const [key, sizes] of Object.entries(found))
-      for (const size of sizes.split(" "))
-        if (looked.has(`${page} ${size}`) && !has(now, page, key, size)) {
-          gone++;
-          console.log(
-            `✗ repaired, take it off the list: ${page} ${size} ${key}`,
-          );
-        }
+      for (const size of sizes.split(" ").map((s) => s.split("=")[0]!)) {
+        const least = countOf(known, page, key, size)[0];
+        const now = faults.get([page, key, size].join("\n"))?.[1] ?? 0;
+        if (!looked.has(`${page} ${size}`) || now >= least) continue;
+        gone++;
+        console.log(
+          `✗ repaired, take it off the list: ${page} ${size} ${key} (${now} of ${least} left)`,
+        );
+      }
   return gone;
 }
 
@@ -457,7 +512,8 @@ async function look(todo: Look[]): Promise<number> {
       drawing may move on. */
   const settled = async () => {
     let before = "";
-    for (let same = 0, i = 0; same < 3 && i < 60; i++) {
+    for (let same = 0, i = 0; same < 3; i++) {
+      if (i === 100) throw new Error("The page never came to rest");
       await sleep(120);
       const now = await run<string>(
         `document.querySelector("h1") && !document.querySelector(".skeleton") && !window.asking && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1) ? document.querySelectorAll("*").length + " " + document.body.textContent.length : ""`,
@@ -477,15 +533,15 @@ async function look(todo: Look[]): Promise<number> {
     await tell("Emulation.setTimezoneOverride", { timezoneId: "Europe/Paris" });
   let problems = 0;
   /** What is wrong with what is in sight. */
-  const inspect = async ({ page, size, theme }: Look, after = "") => {
-    const what = `${page} ${size} ${theme}${after}`;
-    const found = await run<Record<string, string[]>>(LOOK(options.in));
-    if (options.known)
-      for (const [finding, where] of Object.entries(found)) {
-        const fresh = where.filter((e) => note(page, size, finding, e));
-        if (fresh.length) found[finding] = fresh;
-        else delete found[finding];
-      }
+  const inspect = async (at: Look, after = "") => {
+    const what = `${at.page} ${at.size} ${at.theme}${after}`;
+    const seen = await run<Record<string, Fault[]>>(LOOK(options.in));
+    const found: Record<string, string[]> = {};
+    for (const [finding, faults] of Object.entries(seen)) {
+      const fresh = options.known ? note(at, finding, faults) : faults;
+      if (fresh.length)
+        found[finding] = [...new Set(fresh.map((f) => f.where))];
+    }
     const count = Object.values(found).flat().length;
     problems += count;
     console.log(
@@ -521,6 +577,11 @@ async function look(todo: Look[]): Promise<number> {
     await tell("Page.navigate", { url: at + page });
     await settled();
     await run(probe);
+    // The signs of keys come from the system's own fonts, each with its width.
+    if (options.known)
+      await run(
+        `document.head.insertAdjacentHTML("beforeend", "<style>kbd { display: inline-block; contain: size; width: 28px; height: 16px }</style>")`,
+      );
     for (const step of list(options.tap)) {
       const [selector, typed] = step.split(":=");
       const there = await run<boolean>(
@@ -564,7 +625,11 @@ try {
     ),
   );
   const looked = new Set(
-    todo.flatMap((l) => [`${pattern(l.page)} ${l.size}`, `menu ${l.size}`]),
+    todo.flatMap((l) => [
+      `${pattern(l.page)} ${l.size}`,
+      // The menu's faults come from all pages together.
+      ...(options.pages ? [] : [`menu ${l.size}`]),
+    ]),
   );
   // Eight tabs side by side: every page, size and theme within a minute.
   const counts = await Promise.race([
@@ -573,6 +638,8 @@ try {
     ),
     fell,
   ]);
+  for (const what of refused) console.log(`✗ the Studio answered ${what}`);
+  if (refused.size) process.exitCode = 1;
   const gone = options.known ? await compare(looked) : 0;
   if (gone || counts.some(Boolean)) process.exitCode = 1;
 } catch (error) {

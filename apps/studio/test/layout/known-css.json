@@ -67,7 +67,7 @@
     "nowrap-alone": 1
   },
   "styles.css": {
-    "font-size": 76,
+    "font-size": 78,
     "z-index": 4,
     "grid-1fr": 26,
     "side-panel": 10,

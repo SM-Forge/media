@@ -40,10 +40,7 @@ const RULES = {
 };
 
 /** Rules with their line, and the at-rules around them. */
-function* parse(text) {
-  const clean = text.replace(/\/\*[\s\S]*?\*\//g, (c) =>
-    c.replace(/[^\n]/g, " "),
-  );
+function* parse(clean) {
   const stack = [];
   let start = 0,
     line = 1,
@@ -79,7 +76,11 @@ function* parse(text) {
     }
   }
 }
-function* look(text) {
+function* look(css) {
+  // Without its comments, and each line where it was.
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, (c) =>
+    c.replace(/[^\n]/g, " "),
+  );
   for (const { selector, line, body, around } of parse(text)) {
     const say = (rule, what) => ({
       rule,
@@ -88,45 +89,59 @@ function* look(text) {
     });
     const tokens = /^(:root|\[data-theme)/.test(selector);
     for (const [, prop, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
-      const v = value.replace(/\s+/g, " ").trim();
-      if (/^grid-template(-columns)?$/.test(prop)) {
+      const v = value
+        .replace(/\s+/g, " ")
+        .replace(/!important/, "")
+        .trim();
+      if (/^grid(-template)?(-columns)?$/.test(prop)) {
+        // `rows / columns`: only the columns.
+        const columns = v.split("/").at(-1);
         if (
-          /(^|\s)[\d.]*1?fr\b/.test(
-            v.replace(/minmax\([^()]*(\([^()]*\)[^()]*)*\)/g, ""),
+          /(^|[\s,(])[\d.]*1?fr\b/.test(
+            columns.replace(/minmax\((?!auto)[^()]*(\([^()]*\)[^()]*)*\)/g, ""),
           )
         )
           yield say("grid-1fr", `${prop}: ${v}`);
         const fixed = [
-          ...v
+          ...columns
             .replace(/repeat\(.*?\)\)?|minmax\([^)]*\)/g, "")
             .matchAll(/(\d+)px/g),
         ].some(([, n]) => Number(n) >= 200);
-        if (fixed && !around.some((a) => /@(container|media)/.test(a)))
+        if (fixed && !around.some((a) => /@(container|media).*width/.test(a)))
           yield say("side-panel", `${prop}: ${v}`);
       }
       if (
         prop === "white-space" &&
         v === "nowrap" &&
-        !/text-overflow|overflow(-x)?\s*:\s*(auto|scroll)|clip-path/.test(body)
+        !/text-overflow[^}]*overflow(-x)?\s*:|overflow(-x)?\s*:[^}]*text-overflow|overflow(-x)?\s*:\s*(auto|scroll)|clip-path/.test(
+          body,
+        )
       )
         yield say("nowrap-alone", v);
       if (
         !tokens &&
         !prop.startsWith("--") &&
-        /#[0-9a-f]{3,8}\b|\brgba?\(\s*\d/i.test(v) &&
+        /#[0-9a-f]{3,8}\b|\b(rgb|hsl)a?\(\s*\d|(^|[\s,(])(white|black)\b/i.test(
+          v,
+        ) &&
         !/url\(/.test(v)
       )
         yield say("colour", `${prop}: ${v.slice(0, 60)}`);
-      if (prop === "font-size") {
-        const m = /^([\d.]+)px$/.exec(v);
+      if (prop === "font-size" || prop === "font") {
+        const m = /(?:^|\s)([\d.]+)px/.exec(v);
         if (m && !SIZES.includes(m[1])) yield say("font-size", v);
       }
       if (prop === "z-index" && Number(v) > 9) yield say("z-index", v);
     }
   }
   for (const m of text.matchAll(/@media[^{]*/g))
-    for (const [, n] of m[0].matchAll(/(\d+)px/g))
-      if (/width/.test(m[0]) && !["767", "768", "1279", "1280"].includes(n))
+    // Each condition on the width; what is asked of the height is another matter.
+    for (const [, part] of m[0].matchAll(/\(([^()]*width[^()]*)\)/g))
+      if (
+        [...part.matchAll(/([\d.]+)px/g)].some(
+          ([, n]) => ![767, 768, 1279, 1280].includes(Math.trunc(Number(n))),
+        )
+      )
         yield {
           rule: "breakpoint",
           line: text.slice(0, m.index).split("\n").length,
@@ -155,7 +170,7 @@ else
     );
 if (values.known && values.write) {
   writeFileSync(values.known, JSON.stringify(now, null, 2) + "\n");
-} else if (values.known) {
+} else if (values.known && !values.list) {
   const before = JSON.parse(readFileSync(values.known, "utf8"));
   for (const file of new Set([...Object.keys(before), ...Object.keys(now)]))
     for (const [rule, why] of Object.entries(RULES)) {

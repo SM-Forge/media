@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { check, chrome, openStudio, there } from "../phone/browser.js";
@@ -59,6 +59,20 @@ there(
       ...(process.env.LAYOUT_WRITE ? ["--write"] : []),
     );
     if (process.env.LAYOUT_WRITE) return;
+    // Every page was opened: also each one that is on the list.
+    const looks = [...said.matchAll(/^[✓✗] (\/\S*) \d+x\d+ dark$/gm)];
+    expect(looks).toHaveLength(61 * SIZES.length);
+    const opened = new Set(
+      looks.map(([, page]) =>
+        page!.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id"),
+      ),
+    );
+    const known = JSON.parse(
+      readFileSync(file("known.json"), "utf8"),
+    ) as object;
+    expect(
+      Object.keys(known).filter((page) => page !== "menu" && !opened.has(page)),
+    ).toEqual([]);
     const wrong = said.split("\n").filter((line) => !line.startsWith("✓"));
     expect(code, wrong.join("\n")).toBe(0);
   },

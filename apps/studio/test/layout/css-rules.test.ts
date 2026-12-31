@@ -46,7 +46,14 @@ test.each([
   ["@media (width < 900px) { a { margin: 0 } }", ["breakpoint: 1"]],
   ["@media (width < 768px) { a { margin: 0 } }", []],
   ["a { z-index: 50 } b { z-index: 2 }", ["z-index: 1"]],
-  ["/* a { z-index: 50 } */", []],
+  ["/* a { z-index: 50 } @media (width < 900px) */", []],
+  ["a { z-index: 50 !important }", ["z-index: 1"]],
+  ["a { grid-template-columns: minmax(auto, 1fr) }", ["grid-1fr: 1"]],
+  ["a { grid-template: auto 1fr / minmax(0, 1fr) }", []],
+  ["a { font: 500 13.5px/1.4 var(--font) }", ["font-size: 1"]],
+  ["a { color: white; background: hsl(0 0% 0%) }", ["colour: 2"]],
+  ["a { white-space: nowrap; text-overflow: ellipsis }", ["nowrap-alone: 1"]],
+  ["@media (width >= 768px) and (height < 500px) { a { margin: 0 } }", []],
 ])("%s", (css, rules) => {
   expect(broken(css)).toEqual(rules);
 });

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { STEP_KINDS, type StepKind } from "@media/schema";
 import { eq, sql } from "drizzle-orm";
 import { vi } from "vitest";
-import { channel, post, step, video } from "../../src/db/schema.js";
+import {
+  autopilotStart,
+  channel,
+  post,
+  step,
+  video,
+} from "../../src/db/schema.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { addPosted } from "../helpers/statistics-world.js";
 import { thumbnailOutput } from "../helpers/thumbnail.js";
@@ -167,6 +173,25 @@ export async function fillHard(real: Lab): Promise<Hard> {
     });
     if (i === 0) pages.push(`/videos/${id}?view=statistics`);
   }
+  // One that the Autopilot made: one yes for all its posts.
+  const byItself = await stopAt(
+    ids[0]!,
+    "publish_pack",
+    "waiting_owner",
+    TITLE,
+  );
+  await db.update(video).set({ status: "done" }).where(eq(video.id, byItself));
+  await db
+    .update(step)
+    .set({ status: "approved" })
+    .where(eq(step.videoId, byItself));
+  await db.insert(autopilotStart).values({
+    channelId: ids[0]!,
+    videoId: byItself,
+    startedAt: new Date(),
+    hour: new Date(Date.now() + 9 * HOUR),
+  });
+  pages.push(`/videos/${byItself}/yes`);
   // A week with posts by hand, on every platform, some of them late.
   for (const [i, hours] of [-30, -6, 5, 29, 53].entries()) {
     const [v] = await db
@@ -187,7 +212,7 @@ export async function fillHard(real: Lab): Promise<Hard> {
         }),
       ),
     );
-    if (i === 2) pages.push(`/videos/${v!.id}/yes`, `/posts/${v!.id}/tiktok`);
+    if (i === 2) pages.push(`/posts/${v!.id}/tiktok`);
   }
   // Sample channels wear an avatar.
   const wearing = (await api.channels()).find(
