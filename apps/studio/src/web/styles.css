@@ -98,6 +98,9 @@ body {
   letter-spacing: -0.006em;
   font-feature-settings: "tnum";
   -webkit-font-smoothing: antialiased;
+  /* What a person types can be one long word: it breaks inside its box, on every
+     page (DESIGN.md, L6). */
+  overflow-wrap: anywhere;
 }
 button,
 input,
@@ -124,6 +127,23 @@ main:focus-visible,
 }
 ::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* Our own words are short: a tight row does not break them, and a table keeps
+   whole words in its columns. */
+:where(
+  table,
+  dt,
+  time,
+  .status,
+  .key,
+  kbd,
+  .today-mark,
+  .day > header,
+  .free-hour,
+  .days,
+  .segmented
+) {
+  overflow-wrap: normal;
 }
 h1,
 h2,
@@ -527,9 +547,10 @@ code {
   flex: none;
   align-items: center;
 }
-.crumbs li:last-child {
+/* The names share what room there is: none of them leaves. */
+.crumbs li:nth-child(n + 3) {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 80px;
 }
 .crumbs li + li::before {
   content: "";
@@ -908,9 +929,16 @@ td:last-child:has(.btn) {
 .folds .t-bin {
   width: 58px;
 }
-.two-lines {
+/* A title or a name in a list: two lines, then "…", and all of it in `title`
+   (DESIGN.md, L5). */
+.two-lines,
+.row-text b:not(:has(a)),
+.row-text b > a,
+.finished .title {
   display: -webkit-box;
   overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -1196,7 +1224,7 @@ td:last-child:has(.btn) {
   width: 440px;
 }
 .confirm .modal-body {
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
 }
 .confirm p {
   margin-top: 6px;
@@ -1238,16 +1266,11 @@ td:last-child:has(.btn) {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 36px;
-  padding: 0 10px;
+  min-height: 36px;
+  padding: 6px 10px;
   border-radius: var(--r-2);
   color: var(--fg-2);
   cursor: pointer;
-}
-.command-it > :is(span, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .command-it > small {
   flex: none;
@@ -1356,15 +1379,13 @@ a.row:hover {
 .row-text {
   display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
 .row-text b {
-  overflow: hidden;
   font-size: 13.5px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .row-text b a:hover {
   text-decoration: underline;
@@ -1791,6 +1812,13 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+/* On a tablet its panels can leave it no room at all: one letter a line would be
+   endless there. */
+@media (768px <= width < 1280px) {
+  .stage {
+    overflow-wrap: normal;
+  }
 }
 .stage-head {
   display: flex;
@@ -2902,7 +2930,7 @@ input[type="range"] {
 }
 .shortcut-groups {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 24px;
   padding: 16px 18px 20px;
 }
@@ -3004,7 +3032,7 @@ input[type="range"] {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  white-space: nowrap;
+  max-width: 100%;
 }
 .chan i {
   flex: none;
@@ -3068,7 +3096,7 @@ input[type="range"] {
 .poster-title {
   position: absolute;
   inset: 13% 8% auto;
-  max-height: 26%;
+  display: -webkit-box;
   color: var(--p-fg);
   font-size: 9.5cqw;
   font-weight: 700;
@@ -3076,6 +3104,10 @@ input[type="range"] {
   line-height: 1.12;
   text-align: center;
   overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  /* What fits above the card, at every size. */
+  -webkit-line-clamp: 4;
 }
 .poster-card {
   position: absolute;
@@ -3194,19 +3226,12 @@ input[type="range"] {
     display: none;
   }
 }
-.v-channel .chan {
+:is(.v-channel, .vcard-foot) .chan {
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr);
   gap: 2px 7px;
-  white-space: normal;
 }
-.v-channel .chan-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-.v-channel .channel-platforms {
+:is(.v-channel, .vcard-foot) .channel-platforms {
   grid-column: 2;
 }
 :where(.videos, .vcard) .status {
@@ -3253,15 +3278,14 @@ input[type="range"] {
   gap: 2px;
   min-width: 0;
 }
-.vtitle :is(a, small) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
 .vtitle small {
   -webkit-line-clamp: 1;
+}
+/* A finger can't hover to tell two titles apart that differ only at the end. */
+@media (any-pointer: coarse) {
+  .vtitle a {
+    display: block;
+  }
 }
 .vtitle small,
 .vcard small {
@@ -3290,10 +3314,9 @@ input[type="range"] {
 .vcard:hover .poster {
   box-shadow: 0 0 0 1px var(--line-3);
 }
-.vcard :is(.cover-link, small) {
-  overflow-wrap: anywhere;
-}
+/* All of it: there is room below a card. */
 .vcard .cover-link {
+  display: block;
   line-height: 1.35;
 }
 .vcard-foot {
@@ -3317,10 +3340,6 @@ input[type="range"] {
 }
 .vcard-foot:has(.delete-video) {
   row-gap: 0;
-}
-.chan-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .vcard-foot :is(.delete-video, .overlay) {
   pointer-events: auto;
@@ -3519,10 +3538,6 @@ input[type="range"] {
   min-width: 0;
   height: auto;
   min-height: 24px;
-}
-.topic-channels .chan {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .topic-tabs {
   max-width: 100%;
@@ -3848,11 +3863,7 @@ input[type="range"] {
   min-width: 0;
 }
 .voice-link b {
-  display: block;
-  overflow: hidden;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .voice-link.new b {
   color: var(--fg-2);
@@ -4038,11 +4049,15 @@ input[type="range"] {
 .samples {
   overflow: hidden;
 }
+.sample-new > .row-text {
+  flex-basis: 160px;
+}
 .samples .warn {
   color: var(--orange);
 }
 .sample-new {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 12px 16px;
@@ -4280,15 +4295,16 @@ input[type="range"] {
   justify-content: center;
   width: 100%;
 }
+/* The sentence to judge by: all of it. */
 .blind-round .row-text b {
-  white-space: normal;
+  display: block;
 }
 .blind-who {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 4px;
-  width: 96px;
+  width: 112px;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -5038,10 +5054,7 @@ input[type="range"] {
   font-size: 12px;
 }
 .reference-chips span {
-  overflow: hidden;
   max-width: 220px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .reference-chips button {
   display: grid;
@@ -5141,11 +5154,8 @@ input[type="range"] {
   font-weight: 500;
 }
 .cal-due div span {
-  overflow: hidden;
   color: var(--fg-2);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .cal-ready {
   margin-bottom: 16px;
@@ -5196,11 +5206,8 @@ input[type="range"] {
   text-align: left;
 }
 .cal-ready li b {
-  overflow: hidden;
   font-size: 12.5px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .cal-ready li small,
 .post-card small {
@@ -5297,14 +5304,9 @@ input[type="range"] {
   cursor: grab;
 }
 .post-card > b {
-  display: -webkit-box;
-  overflow: hidden;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.3;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .post-card .status {
   max-width: 100%;
@@ -6472,8 +6474,9 @@ input[type="range"] {
 }
 .next-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   color: var(--fg-3);
   font-size: 12.5px;
 }
@@ -6642,12 +6645,6 @@ input[type="range"] {
 .finished .poster {
   margin-bottom: 8px;
 }
-.finished .title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .calm {
   display: grid;
   justify-items: center;
@@ -6732,10 +6729,6 @@ input[type="range"] {
 .night .card-head .muted {
   margin-left: auto;
 }
-.night .row-text b {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .night video {
   display: block;
   width: min(280px, calc(100% - 32px));
@@ -6804,7 +6797,7 @@ input[type="range"] {
   min-width: 2ch;
   font-variant-numeric: tabular-nums;
 }
-.top-topics li :is(span, small) {
+.top-topics li small {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

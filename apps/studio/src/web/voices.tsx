@@ -420,8 +420,10 @@ function Lab({
       <section className="stage" aria-labelledby="stage-title">
         <header className="stage-head">
           <div className="lab-title">
-            <h2 id="stage-title">{title}</h2>
-            <small>
+            <h2 id="stage-title" title={title}>
+              {title}
+            </h2>
+            <small title={speakerLine(config, language)}>
               {speakerLine(config, language)}
               {version && ` · v${version.version}`}
               {voice && dirty && " · unsaved changes"}
@@ -614,7 +616,9 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
             >
               <VoiceIcon source={v.versions[0]!.config.source} />
               <span>
-                <b>{v.name}</b>
+                <b className="two-lines" title={v.name}>
+                  {v.name}
+                </b>
                 <small>
                   {v.language.toUpperCase()} · v{v.versions[0]!.version} ·{" "}
                   {v.channels.map((c) => c.name).join(", ") || "not used yet"}
@@ -661,7 +665,9 @@ function VoiceRail({ voice }: { voice: Voice | undefined }) {
                 >
                   <VoiceIcon />
                   <span>
-                    <b>The voice of {c.name}</b>
+                    <b className="two-lines" title={c.name}>
+                      The voice of {c.name}
+                    </b>
                     <small>{c.language.toUpperCase()} · tune it, save it</small>
                   </span>
                 </Link>
@@ -840,7 +846,7 @@ export function UseDialog({
             return (
               <li key={c.id} className="row">
                 <span className="row-text">
-                  <b>{c.name}</b>
+                  <b title={c.name}>{c.name}</b>
                   {used !== undefined && used !== version.version && (
                     <small>It has v{used} now</small>
                   )}

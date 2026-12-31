@@ -1,14 +1,9 @@
 /* Inbox, Videos, Topics and New video (#333), and Activity. */
 
-/* ── Rows: a title has two lines before it is cut ── */
+/* ── Rows ── */
 .row-text b {
-  display: -webkit-box;
   font-size: 15px;
   line-height: 1.3;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .row-text small {
   font-size: 13px;
@@ -370,12 +365,6 @@
 .top-topics li button {
   min-height: var(--hit);
   padding-block: 8px;
-}
-.top-topics li span {
-  display: -webkit-box;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .top-head > :is(a, button) {
   display: inline-flex;

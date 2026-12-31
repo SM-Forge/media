@@ -255,10 +255,7 @@
 }
 .free-hour small {
   grid-column: 1 / -1;
-  overflow: hidden;
   font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .free-hour:hover,
 .free-hour.over {

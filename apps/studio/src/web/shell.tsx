@@ -196,7 +196,7 @@ function VideoChannel({ videoId }: { videoId: string }) {
   const channel = channels.data?.find((c) => c.id === video?.channelId);
   return channel ? (
     <li>
-      <Link to="/videos" search={{ channel: channel.id }}>
+      <Link to="/videos" search={{ channel: channel.id }} title={channel.name}>
         {channel.name}
       </Link>
     </li>
@@ -217,6 +217,7 @@ function AutopilotOf({ channelId }: { channelId: string }) {
         to="/autopilot/$channelId"
         params={{ channelId }}
         activeOptions={{ exact: true }}
+        title={channel.name}
       >
         {channel.name}
       </Link>
@@ -262,7 +263,9 @@ function Breadcrumbs({ title }: { title: string }) {
           </li>
         )}
         <li>
-          <span aria-current="page">{title}</span>
+          <span aria-current="page" title={title}>
+            {title}
+          </span>
         </li>
       </ol>
     </nav>

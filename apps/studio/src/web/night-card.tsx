@@ -81,7 +81,7 @@ function Row({
       <div className="row">
         <Poster video={video} palette={channel?.palette} />
         <span className="row-text">
-          <b>{video.title}</b>
+          <b title={video.title}>{video.title}</b>
           <small>
             {channel && `${channel.name} · `}
             {finished ? (

@@ -411,7 +411,9 @@ function Against({ its }: { its: ChannelNumbers }) {
               search={{ view: "statistics" }}
             >
               <span>
-                <b>{v.title}</b>
+                <b className="two-lines" title={v.title}>
+                  {v.title}
+                </b>
                 <small>
                   {dayOn(v.postedAt)} · after {v.days.join(" and ")} days
                 </small>

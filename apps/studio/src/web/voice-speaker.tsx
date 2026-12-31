@@ -327,7 +327,7 @@ function Sample({
     <li className="row">
       <PlayButton sound={sound} label={name} onClick={() => play(sound, id)} />
       <span className="row-text">
-        <b>{name}</b>
+        <b title={name}>{name}</b>
         <small className={quality && quality !== "clean" ? "warn" : undefined}>
           {[
             durationMs && duration(durationMs),
