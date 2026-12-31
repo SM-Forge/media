@@ -87,7 +87,7 @@ export function VideoStatistics({
     return (
       <QueryState
         pending={numbers.isPending}
-        shape="settings"
+        shape="statistics"
         error={numbers.error}
         retry={numbers.refetch}
       />

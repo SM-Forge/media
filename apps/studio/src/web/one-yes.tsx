@@ -516,7 +516,7 @@ export function OneYesPage() {
         <PageHead title="One yes" />
         <QueryState
           pending={!error}
-          shape="settings"
+          shape="yes"
           error={error}
           retry={() => void refetch()}
         />

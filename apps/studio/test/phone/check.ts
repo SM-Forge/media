@@ -12,7 +12,8 @@
 //     [--each] [--skip /calendar,/videos/] [--only sideways,squeezed,small,zooms,tiny]
 //     [--shots <folder outside the repo>] [--web <another dist/web>]
 //     [--known <list of known faults> [--write]] [--now <time: the page's clock>]
-//     [--guide docs/design-guide.html]
+//     [--guide docs/design-guide.html] [--loading: no answer comes]
+//     [--turn 844x390 [--before "<what runs in the page just before>"]]
 //
 // Without --pages it opens every page: each tab of a channel, a voice of each
 // kind, an avatar and the newest video too, as the Studio it reads has them.
@@ -21,7 +22,9 @@
 // begin so. --holds asks the page what no finding says, such as how far two things
 // are apart. --in looks only inside those; --only counts only those faults, and
 // "layout" stands for all that ../layout/probe.js finds. A size is a width, or
-// a window like 1366x650. With --known, only a fault that is not on that list
+// a window like 1366x650. A narrow one is a phone, and so is a low one: with a
+// finger, on a screen of that size. 844x390@mouse is a low window on a computer
+// instead, and 1024x400@tablet a tablet with its keyboard open. With --known, only a fault that is not on that list
 // counts, and one on it that is gone; --write makes the list anew. --guide looks
 // at the right and wrong examples of the guide instead of the Studio. Chrome
 // can also come from CHROME; `npx remotion browser ensure` gets one.
@@ -59,6 +62,9 @@ const { values: options } = parseArgs({
     now: { type: "string", default: "" },
     write: { type: "boolean", default: false },
     guide: { type: "string", default: "" },
+    loading: { type: "boolean", default: false },
+    turn: { type: "string", default: "" },
+    before: { type: "string", default: "" },
     web: {
       type: "string",
       default: fileURLToPath(new URL("../../dist/web", import.meta.url)),
@@ -227,7 +233,7 @@ const LOOK = (inside: string) => `(() => {
   const found = {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
-      ...all.filter((e) => scrolls(e) && !e.matches('${SCROLLS}' + (wide < 768 ? "" : ", pre"))).map((e) => ({ where: name(e) + " " + e.scrollWidth + ">" + e.clientWidth, by: e.scrollWidth - e.clientWidth - 1 })),
+      ...all.filter((e) => scrolls(e) && !e.matches('${SCROLLS}' + (matchMedia("(pointer: coarse)").matches ? "" : ", pre"))).map((e) => ({ where: name(e) + " " + e.scrollWidth + ">" + e.clientWidth, by: e.scrollWidth - e.clientWidth - 1 })),
       ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !e.matches(".table-scroll *") && !unscaledAvatar(e)).map((e) => ({ where: "outside: " + name(e), by: Math.max(e.getBoundingClientRect().right - wide, -e.getBoundingClientRect().left) - 1 })),
     ],
     // Topics (#462): a list, a title or a tab that no longer shows what it is.
@@ -249,6 +255,8 @@ const WATCH = `(() => {
   window.asking = 0;
   const ask = window.fetch;
   window.fetch = (...all) => {
+    // Never an answer: the page stays as it is while it loads.
+    if (${options.loading}) return new Promise(() => undefined);
     window.asking++;
     const got = ask(...all);
     // Until its last byte is here, and React had a moment to show it.
@@ -523,6 +531,17 @@ async function look(todo: Look[]): Promise<number> {
   /** Until nothing loads and the page says the same three times in a row; a
       drawing may move on. */
   const settled = async (page: string) => {
+    if (options.loading) {
+      const waits = `document.querySelector(".skeleton") && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === 1)`;
+      // A page that waits for nothing, such as More, has none.
+      for (let i = 0; i < 20 && !(await run<boolean>(waits)); i++)
+        await sleep(100);
+      // Nobody hears the grey blocks, but here they are what one looks at.
+      await run(
+        `document.querySelectorAll(".skeleton [aria-hidden]").forEach((e) => e.removeAttribute("aria-hidden"))`,
+      );
+      return;
+    }
     let before = "";
     for (let same = 0, i = 0; same < 3; i++) {
       if (i === 100) throw new Error(`${page} never came to rest`);
@@ -543,6 +562,31 @@ async function look(todo: Look[]): Promise<number> {
   });
   if (options.now)
     await tell("Emulation.setTimezoneOverride", { timezoneId: "Europe/Paris" });
+  /** Makes the window so, and says whether a finger points in it. */
+  const put = async (size: string) => {
+    const [window = "", as] = size.split("@");
+    const [width = 0, height] = window.split("x").map(Number);
+    // Unless it says what it is: a window as low as this is a phone on its side.
+    const phone = !as && (width < 768 || (height ?? 900) < 500);
+    const touch = phone || as === "tablet";
+    const high = height ?? (phone ? Number(options.height) : 900);
+    await tell("Emulation.setTouchEmulationEnabled", { enabled: touch });
+    await tell("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: high,
+      deviceScaleFactor: phone ? 2 : 1,
+      mobile: touch,
+      // The window is all of a phone's screen, and a part of any other.
+      screenWidth: phone ? width : Math.max(width, touch ? 1024 : 1920),
+      screenHeight: phone ? high : Math.max(high, touch ? 768 : 1080),
+    });
+    // On its side a phone of today has its camera left or right of the page.
+    const side = phone && width >= 800 ? 47 : 0;
+    await tell("Emulation.setSafeAreaInsetsOverride", {
+      insets: { left: side, right: side, bottom: side && 21 },
+    });
+    return touch;
+  };
   let problems = 0;
   /** What is wrong with what is in sight. */
   const inspect = async (at: Look, after = "") => {
@@ -570,25 +614,20 @@ async function look(todo: Look[]): Promise<number> {
   };
   for (let next = todo.shift(); next; next = todo.shift()) {
     const { page, size, theme } = next;
-    const [width = 0, height] = size.split("x").map(Number);
-    // A window as low as this is a phone that lies on its side.
-    const mobile = width < 768 || (height ?? 900) < 500;
-    await tell("Emulation.setTouchEmulationEnabled", { enabled: mobile });
-    await tell("Emulation.setDeviceMetricsOverride", {
-      width,
-      height: height ?? (mobile ? Number(options.height) : 900),
-      deviceScaleFactor: mobile ? 2 : 1,
-      mobile,
-    });
+    const touch = await put(size);
     // The Studio follows the system, so each tab can have its own theme.
     await tell("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: theme }],
     });
     if (options.guide) {
-      problems += await guide(tell, run, width);
+      problems += await guide(tell, run, Number(size.split("x")[0]));
       continue;
     }
     await tell("Page.navigate", { url: at + page });
+    if (
+      (await run<boolean>(`matchMedia("(pointer: coarse)").matches`)) !== touch
+    )
+      throw new Error(`${size} has the wrong pointer`);
     await settled(page);
     await run(probe);
     // The signs of keys come from the system's own fonts, each with its width.
@@ -613,7 +652,13 @@ async function look(todo: Look[]): Promise<number> {
       await settled(page);
       if (options.each) await inspect(next, `, after ${step}`);
     }
-    await inspect(next);
+    if (options.turn) {
+      if (options.before) await run(options.before);
+      await sleep(100);
+      await put(options.turn);
+      await settled(page);
+    }
+    await inspect(next, options.turn && `, turned to ${options.turn}`);
     if (options.shots) {
       const { data } = await tell("Page.captureScreenshot", { format: "png" });
       const file = `${page.replace(/[^a-z0-9]+/gi, "-").slice(1)}-${size}-${theme}.png`;

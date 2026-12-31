@@ -113,6 +113,7 @@ export function AvatarsPage() {
         replace
       />
     );
+  if (channels.isPending) return <LoadingPage title="Avatars" shape="avatar" />;
   return (
     <section>
       <PageHead title="Avatars">

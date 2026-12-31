@@ -511,7 +511,7 @@
   }
 }
 
-@media (width < 768px) {
+@media (--phone) {
   .post-story li {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;

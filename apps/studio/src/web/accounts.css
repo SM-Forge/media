@@ -125,7 +125,7 @@
     font-size: 12px;
   }
 }
-@media (min-width: 768px) {
+@media (--computer) {
   nav.tabs {
     flex-wrap: wrap;
     overflow: visible;

@@ -265,7 +265,7 @@ export function PostPage() {
         <PageHead title="Post" />
         <QueryState
           pending={!story.error && !posting.overview.error}
-          shape="settings"
+          shape="post"
           error={story.error ?? posting.overview.error}
           retry={() => {
             void story.refetch();

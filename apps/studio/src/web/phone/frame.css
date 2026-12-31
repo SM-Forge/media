@@ -5,6 +5,9 @@
   /* The phone's own bars: the clock at the top, the line at the bottom. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* On its side the camera is left or right of the page. */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 /* The browser's bars come and go: dvh is what is in sight now. */
 html,
@@ -12,9 +15,10 @@ body,
 #root {
   height: 100dvh;
 }
-/* The two bars and the sheets leave the room themselves. */
+/* The two bars and the sheets leave the room themselves; at the sides the
+   whole frame does. */
 #root {
-  padding-block: 0;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
 }
 html {
   overscroll-behavior: none;
@@ -43,14 +47,14 @@ kbd,
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
   height: calc(52px + var(--safe-top));
   padding: var(--safe-top) 6px 0 16px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-1);
 }
 .phone-top:has(> .btn:first-child) {
-  gap: 4px;
+  column-gap: 4px;
   padding-left: 4px;
 }
 .phone-top > b {

@@ -3,6 +3,7 @@ import {
   PRODUCT_DESCRIPTION,
   PRODUCT_NAME,
 } from "../../packages/schema/src/product.js";
+import { phoneMedia } from "./src/web/phone-media.js";
 
 /** What the browser needs to install the Studio as an app. */
 const MANIFEST = {
@@ -46,6 +47,7 @@ export default defineConfig({
       },
     },
   ],
+  css: { postcss: { plugins: [phoneMedia] } },
   oxc: { jsx: { runtime: "automatic" } },
   build: {
     outDir: "dist/web",

@@ -20,7 +20,8 @@ import { JobQueue } from "../../src/jobs/queue.js";
 import { JobService } from "../../src/jobs/service.js";
 import { createApi, type StudioApi } from "../../src/web/api.js";
 import { PAGES } from "../../src/web/pages.js";
-import { PHONE } from "../../src/web/phone.js";
+import { FOLDS, PHONE } from "../../src/web/phone.js";
+import { named } from "../../src/web/phone-media.js";
 import { Sheet } from "../../src/web/sheet.js";
 import { setTheme, themeChoice } from "../../src/web/theme.js";
 import { seedCatalog } from "../helpers/catalog.js";
@@ -93,15 +94,34 @@ test("the CSS and the hook mean the same phone", () => {
   const folder = join(import.meta.dirname, "../../src/web/phone");
   const index = readFileSync(join(folder, "index.css"), "utf8");
   const imports = [...index.matchAll(/@import "\.\/(.+)" (.+);/g)];
-  expect(new Set(imports.map(([, , query]) => query))).toEqual(
-    new Set([PHONE]),
+  expect(imports.map(([, file, query]) => [file, query])).toEqual(
+    imports.map(([, file]) => [
+      file,
+      file === "sideways.css" ? "(--sideways)" : "(--phone)",
+    ]),
   );
+  expect(named("(--phone) and (height < 500px)")).toBe(
+    `${PHONE} and (height < 500px)`,
+  );
+  expect(named("(--folds)")).toBe(FOLDS);
+  expect(() => named("(--fone)")).toThrow();
   // Every file of the folder is in, so none can reach the computer layout.
   expect(imports.map(([, file]) => file).sort()).toEqual(
     readdirSync(folder)
       .filter((f) => f !== "index.css")
       .sort(),
   );
+  // No other style sheet says for itself what a phone is.
+  const web = join(folder, "..");
+  for (const file of readdirSync(web, { recursive: true }).map(String)) {
+    if (!file.endsWith(".css")) continue;
+    const css = readFileSync(join(web, file), "utf8");
+    expect(
+      css.match(/@media[^{]*(?:76[78]|device-|pointer: coarse\) and)[^{]*/g) ??
+        [],
+      file,
+    ).toEqual(file.endsWith("sideways.css") ? ["@media (width < 768px) "] : []);
+  }
 });
 
 describe("the bottom bar", () => {
@@ -189,6 +209,39 @@ test("More has the search, the theme, the worker and help", async () => {
   expect(dialog()!.textContent).not.toContain("Collapse the menu");
   await click(dialog()!.querySelector('[aria-label="Close"]'));
   expect(dialog()).toBeNull();
+});
+
+test("a page that loads has a phone's own shape", async () => {
+  // Nothing answers until the page was looked at.
+  let stop: () => void;
+  let stopped: Promise<never>;
+  const slow = new Proxy(api, { get: () => () => stopped });
+  const id = "0199a000-0000-7000-8000-000000000000";
+  for (const [path, looksLike] of [
+    ["/inbox", ".inbox-phone .next"],
+    ["/videos", ".search-row + .views + .grid-v"],
+    ["/calendar", ".cal-day"],
+    [`/channels/${id}`, ".tabs > :nth-child(12)"],
+    [`/videos/${id}`, ".sk-steps + .stage-body + .phone-gate"],
+    [`/videos/${id}?step=preview`, ".stage-body > .phone-film"],
+    ["/topics", ".topic > .actions"],
+    ["/voices", ".sk-rail + .lab-title"],
+    ["/avatars", ".avatar-screen"],
+  ] as const) {
+    stopped = new Promise((_, reject) => {
+      stop = () => reject(new Error("stopped"));
+    });
+    await render(slow, path);
+    await until(() =>
+      expect(
+        document.querySelector(`main .skeleton ${looksLike}`),
+        path,
+      ).toBeTruthy(),
+    );
+    expect(document.querySelector(".skeleton :is(aside, .toolbar)")).toBeNull();
+    stop!();
+    await cleanup();
+  }
 });
 
 test("a computer keeps its layout, also when the window changes", async () => {

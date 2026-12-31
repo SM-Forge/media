@@ -109,13 +109,13 @@
   margin: 0;
 }
 /* Beside the steps on a tablet the words need the width more than the cover. */
-@media (768px <= width < 1280px) {
+@media (--folds) {
   .pack:not(.alone) {
     grid-template-columns: 110px minmax(0, 1fr);
     gap: 18px;
   }
 }
-@media (max-width: 767px) {
+@media (--phone) {
   .pack-platforms > p > a {
     display: inline-flex;
     align-items: center;

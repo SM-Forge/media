@@ -1132,6 +1132,10 @@ td:last-child:has(.btn) {
 .sk-gap {
   margin-top: 12px;
 }
+.sk-grow {
+  flex: 1;
+  min-width: 0;
+}
 .sk-inline,
 .sk-row,
 .sk-list > div {
@@ -1694,7 +1698,7 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   min-height: 0;
 }
 /* Where the panels fold (phone.ts), also while the page loads. */
-@media (768px <= width < 1280px) {
+@media (--folds) {
   .review {
     grid-template-columns: minmax(0, 1fr);
   }

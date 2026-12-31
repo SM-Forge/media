@@ -1,0 +1,242 @@
+/* A phone on its side: about 390 px high, and less with the browser's bars. The
+   same page as upright; the bars are lower, and what stood above each other
+   stands beside each other where that leaves more to read. */
+
+/* ── The bars: 44 px each, one line ── */
+.phone-top {
+  height: calc(44px + var(--safe-top));
+}
+.phone-bar {
+  /* 44 for a finger, and the line above it. */
+  height: calc(45px + var(--safe-bottom));
+}
+.phone-bar > * {
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.tab-icon {
+  width: 40px;
+}
+.tab-icon .count {
+  top: -2px;
+}
+.page {
+  padding-block: 12px 20px;
+}
+.page-head {
+  margin-bottom: 12px;
+}
+.page-head h1 {
+  font-size: 22px;
+}
+/* Beside the title, unless that would keep less than it needs (L4). */
+.page-head-text {
+  flex-basis: 300px;
+}
+.page-head > .actions {
+  flex: 0 1 auto;
+}
+.sample-banner {
+  padding-block: 0;
+}
+/* Beside the title, which then keeps the page free for the messages too. */
+.toasts {
+  top: calc(var(--safe-top) + 48px);
+  right: calc(var(--safe-right) + 12px);
+  left: auto;
+  width: 400px;
+}
+
+/* ── A video: the title, its steps and the details on one line ── */
+.phone-top:has(> .phone-step) {
+  grid-template-rows: 23px 21px;
+  grid-template-columns: var(--hit) minmax(0, 1fr) auto var(--hit);
+  height: calc(44px + var(--safe-top));
+}
+.phone-top > .phone-steps {
+  grid-area: 1 / 3 / 3;
+  height: 44px;
+  margin: 0;
+}
+.phone-steps a {
+  flex: none;
+  width: var(--hit);
+  min-width: 0;
+}
+.phone-steps a + a::before {
+  top: 21px;
+}
+.phone-steps .node {
+  margin-top: 0;
+}
+.phone-top > .phone-details {
+  grid-column: 4;
+}
+/* The smallest phones: the title keeps its room, and the step its name. What
+   its status says, the line beside the buttons says too. */
+@media (width < 768px) {
+  .phone-steps a {
+    width: 38px;
+  }
+  .phone-step .status {
+    display: none;
+  }
+}
+.sk-steps {
+  display: none;
+}
+/* Its title would cover what one reads. */
+.sub > h3 {
+  position: static;
+}
+body:has(.phone-steps):not(:has(.overlay)) .toasts {
+  top: calc(var(--safe-top) + 48px);
+}
+.stage-body {
+  padding-block: 12px;
+}
+/* What to do stands beside the buttons, also with a film. */
+.phone-gate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 6px calc(6px + var(--safe-bottom));
+}
+.phone-gate > :is(p, ul, .error),
+.stage:has(.phone-film) .phone-gate > p {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  max-height: 44px;
+  margin: 0;
+}
+.phone-gate > div:last-child {
+  flex: none;
+  max-width: 65%;
+}
+.skeleton .phone-gate > div:last-child {
+  width: 210px;
+}
+.phone-gate .btn,
+.gatebar > .btn {
+  min-height: var(--hit);
+}
+.gatebar {
+  padding-block: 6px calc(6px + var(--safe-bottom));
+}
+.gatebar .gate-note {
+  flex: 1 1 200px;
+  max-height: 44px;
+  overflow: auto;
+}
+.gatebar > .btn.primary {
+  flex: 0 1 auto;
+}
+
+/* ── The film at the left, as high as the step; the rest beside it ── */
+.stage-body:has(> .phone-film, > [data-shape="player"]) {
+  padding-block: 8px;
+}
+.phone-film:not(.full) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+}
+.phone-film:not(.full) > .film-row {
+  display: contents;
+}
+.phone-film:not(.full) .screen {
+  grid-row: 1 / 3;
+  height: 100%;
+  min-height: 0;
+}
+.film-rail {
+  flex-flow: row wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+}
+.film-rail .btn:first-child {
+  margin-bottom: 0;
+}
+.phone-take {
+  top: -12px;
+  margin-top: -12px;
+}
+
+/* ── The sheets: as wide as one reads, and nearly as high as the screen ── */
+.overlay {
+  container: sheet / size;
+  padding: calc(var(--safe-top) + max(8px, var(--messages, 0px) + 4px))
+    var(--safe-right) 0 var(--safe-left);
+}
+.modal:not(.tour-pop) {
+  max-width: 640px;
+  border-radius: 16px 16px 0 0;
+}
+.modal > :is(.card-head, .modal-head) {
+  min-height: 48px;
+  padding-top: 4px;
+}
+.notifications .card-head .icon-only {
+  top: 4px;
+}
+.modal:not(.tour-pop) .modal-foot {
+  padding-block: 8px calc(8px + var(--safe-bottom));
+}
+.modal-foot > .btn {
+  min-height: var(--hit);
+}
+/* The keyboard is open: the field one types in needs what is left. */
+@container sheet (height < 260px) {
+  .modal:not(.tour-pop) .modal-foot {
+    padding-block: 2px;
+  }
+  .modal > :is(.card-head, .modal-head) {
+    min-height: 44px;
+    padding-top: 0;
+  }
+}
+@media (height < 260px) {
+  .phone-bar {
+    display: none;
+  }
+}
+
+/* ── Pictures: more in a row, so that one is not higher than the screen ── */
+.grid-v,
+.scenes {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.finished {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.finished > :nth-child(4),
+.finished > :nth-child(5) {
+  display: list-item;
+}
+.channel-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tabs {
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+}
+.thumb-one .thumb-frame {
+  width: min(290px, 70dvh * 9 / 16);
+}
+.avatar-lab .avatar-screen,
+.sk-lab > .avatar-screen {
+  height: 200px;
+}
+:is(.next, .calm) .actions {
+  display: flex;
+  width: auto;
+}
+:is(.next, .calm) .actions .btn {
+  width: auto;
+  min-height: var(--hit);
+}

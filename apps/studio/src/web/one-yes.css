@@ -166,7 +166,7 @@
   font-size: 13px;
 }
 
-@media (width < 768px) {
+@media (--phone) {
   .need .actions {
     grid-column: 1 / -1;
   }

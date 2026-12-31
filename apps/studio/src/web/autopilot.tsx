@@ -876,6 +876,7 @@ export function AutopilotPage() {
         </PageHead>
         <QueryState
           pending={!error}
+          shape="library"
           error={error}
           retry={() => {
             for (const q of [overview, day, channels]) void q.refetch();

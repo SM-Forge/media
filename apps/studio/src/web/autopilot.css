@@ -303,7 +303,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (width < 768px) {
+@media (--phone) {
   .log small,
   .need-text p {
     font-size: 13px;
