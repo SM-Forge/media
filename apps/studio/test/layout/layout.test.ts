@@ -706,6 +706,81 @@ there(
   },
 );
 
+// #507. No finding says that a menu cuts its choice, that a hint is cut, that
+// an icon lost its name, or that a rule of the page is in a scene.
+there(
+  "Topics shows whole words, an icon stays beside its name, and a scene keeps its colours",
+  { timeout: 60_000 },
+  async () => {
+    await fullWeek();
+    const at = `const at = (e) => e.getBoundingClientRect();
+      const all = (these) => [...document.querySelectorAll(these)];`;
+    const words = `(() => { ${at}
+      const pen = document.createElement("canvas").getContext("2d");
+      // Beside its words, a field has an arrow or a cross.
+      const whole = (e, text) => {
+        const its = getComputedStyle(e);
+        pen.font = its.font;
+        return pen.measureText(text).width + 16 <= e.clientWidth - parseFloat(its.paddingLeft) - parseFloat(its.paddingRight);
+      };
+      const hint = document.querySelector("[name=topicSearch]");
+      const menus = all(".topic-library > .toolbar > select");
+      const main = all(".topic > .actions > .primary");
+      const fields = all(".topic-filters label > *");
+      return whole(hint, hint.placeholder) &&
+        menus.length === 2 && menus.every((e) => [...e.options].every((o) => whole(e, o.text))) &&
+        main.length > 0 && main.every((e) =>
+          e.clientHeight <= 44 && [...e.parentElement.children].some((b) => b !== e && Math.abs(at(b).top - at(e).top) < 2)) &&
+        fields.length > 10 && fields.every((e) => at(e).right <= at(e.parentElement).right + 1) &&
+        // The smallest phone cuts one of them, with "…".
+        (innerWidth < 390 || all(".topic-filters select").every((e) => [...e.options].every((o) => whole(e, o.text))));
+    })()`;
+    const beside = (icons: string, least: number) => `(() => { ${at}
+      const icons = all("${icons}");
+      return icons.length >= ${least} && icons.every((icon) => {
+        const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        texts.currentNode = icon;
+        const word = document.createRange();
+        word.setStart(texts.nextNode(), 0);
+        word.setEnd(texts.currentNode, 1);
+        const gap = at(word).left - at(icon).right;
+        // The dot between two names is on their line.
+        const dot = icon.closest(".platform-name")?.previousSibling;
+        const mark = document.createRange();
+        if (dot) mark.selectNode(dot);
+        const off = dot ? Math.abs(at(mark).bottom - at(word).bottom) : 0;
+        return gap >= 5 && gap <= 8 && (off < 1 || off > 12) && at(word).top < at(icon).bottom && at(word).bottom > at(icon).top;
+      });
+    })()`;
+    const scene = `(() => {
+      const code = document.querySelector(".scene-still pre");
+      const its = code && getComputedStyle(code);
+      return !!its && its.backgroundColor === "rgba(0, 0, 0, 0)" && its.borderTopWidth === "0px";
+    })()`;
+    const look = (page: string, sizes: string, holds: string, tap = "") =>
+      studio.look(
+        ...["--pages", page, "--sizes", sizes, "--now", NOW],
+        ...["--themes", page.startsWith("/library") ? "light" : "dark"],
+        ...["--only", "sideways,layout,holds", "--holds", holds],
+        ...["--known", file("known.json"), ...(tap ? ["--tap", tap] : [])],
+      );
+    const filters = "[aria-controls=topic-filters]";
+    const said = await Promise.all([
+      look("/topics", "360,390,768,1024,1440", words, filters),
+      look("/channels", "390,768,1024,1440", beside(".channel-text p svg", 10)),
+      look(
+        "/activity",
+        "390,1440",
+        beside(".event-text span > svg:last-child", 2),
+      ),
+      look("/library?kind=scene", "1440", scene),
+    ]);
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(12);
+    expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
+  },
+);
+
 // #487. These tests change the channels: they come last.
 async function inboxHolds(sizes: string, holds: string) {
   const { said, code } = await studio.look(
