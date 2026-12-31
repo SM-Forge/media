@@ -54,6 +54,10 @@ export default async function setup(project: TestProject) {
       "-p",
       "127.0.0.1::5432",
       POSTGRES,
+      // Its data is thrown away: it never waits until the disk has it.
+      ...["fsync", "synchronous_commit", "full_page_writes"].flatMap(
+        (safety) => ["-c", `${safety}=off`],
+      ),
     );
     started.push(id);
     await until(() => {
