@@ -27,6 +27,8 @@ import {
   type Storyboard,
   type VideoDetail,
   type Visual,
+  sceneName,
+  sceneText,
 } from "@media/schema";
 import { Player, type PlayerRef } from "@remotion/player";
 import { useQuery } from "@tanstack/react-query";
@@ -64,7 +66,7 @@ import {
 import { downloadName } from "./publish-pack.js";
 import { Skeleton } from "./skeleton.js";
 import { SoundList, type Sounds } from "./sounds.js";
-import { Facts, sceneName, sceneText } from "./step-views.js";
+import { Facts } from "./step-views.js";
 import { useAssetUrl, useAssetUrls } from "./assets.js";
 
 // Loaded only at the preview and the final, in their own chunk: Remotion and

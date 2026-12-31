@@ -48,7 +48,13 @@ import {
 import { Bar, Reject } from "./gate-bar.js";
 import { Icon, type IconName } from "./icons.js";
 import { useKeys } from "./keys.js";
-import { AGENT_LABELS, STEP_ICONS, STEP_STATUS_LABELS } from "./labels.js";
+import {
+  AGENT_LABELS,
+  STEP_ICONS,
+  STEP_STATE_LABELS,
+  stepState,
+  type StepState,
+} from "./labels.js";
 import { moment, REFRESH_MS } from "./live.js";
 import { hasFace, Making, StepFace } from "./making.js";
 import { usePhone } from "./phone.js";
@@ -115,11 +121,12 @@ const VIDEO_STATUS_LABELS: Record<VideoDetail["status"], string> = {
   rejected: "Rejected",
 };
 
-const STATUS_ICONS: Partial<Record<Step["status"], IconName>> = {
+const STATUS_ICONS: Partial<Record<StepState, IconName>> = {
   approved: "check",
   waiting_owner: "hand",
   running: "refresh",
   failed: "x",
+  rejected: "x",
   paused_usage_limit: "clock",
 };
 
@@ -388,8 +395,8 @@ function Review({ video }: { video: VideoDetail }) {
             {step && !statistics && (
               <>
                 <span className="mono muted">v{step.version}</span>
-                <span className={`status status-${step.status}`}>
-                  {STEP_STATUS_LABELS[step.status]}
+                <span className={`status status-${stepState(video, step)}`}>
+                  {STEP_STATE_LABELS[stepState(video, step)]}
                 </span>
               </>
             )}
@@ -583,14 +590,14 @@ function RailStep({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const status = step?.status ?? "none";
-  const says = step ? STEP_STATUS_LABELS[step.status] : "Not started";
+  const state = step && stepState(video, step);
+  const says = state ? STEP_STATE_LABELS[state] : "Not started";
   return (
     <Link
       to="/videos/$videoId"
       params={{ videoId: video.id }}
       search={{ step: kind }}
-      className={`step step-${status}${selected ? " on" : ""}`}
+      className={`step step-${state ?? "none"}${selected ? " on" : ""}`}
       aria-current={selected ? "step" : undefined}
       title={`${STEP_LABELS[kind]}: ${says}`}
       onClick={onOpen}
@@ -600,7 +607,7 @@ function RailStep({
           <StepFace step={step} channel={channel} />
         ) : (
           <Icon
-            name={(step && STATUS_ICONS[step.status]) ?? STEP_ICONS[kind]}
+            name={(state && STATUS_ICONS[state]) ?? STEP_ICONS[kind]}
             size={11}
           />
         )}
@@ -906,7 +913,7 @@ function Stage({
         </button>
       </Bar>
     );
-  else if (sample && step.status === "waiting_owner")
+  else if (sample && stepState(video, step) === "waiting_owner")
     bar = (
       <Bar
         icon="info"
@@ -1211,7 +1218,7 @@ function PhoneStageBar({
         </button>
       </PhoneGate>
     );
-  if (sample && step.status === "waiting_owner")
+  if (sample && stepState(video, step) === "waiting_owner")
     return (
       <PhoneGate
         icon="info"

@@ -314,7 +314,17 @@ test("used topic shows step problems, posts, sensitivity and deleted history", a
             ...video,
             createdAt: at,
             startAt: at,
+            // So its research, which stopped at its gate, waits for nobody.
+            status: "rejected",
             steps: [
+              {
+                kind: "research",
+                status: "waiting_owner",
+                version: 1,
+                stale: false,
+                updatedAt: at,
+                failure: null,
+              },
               {
                 kind: "script",
                 status: "failed",
@@ -385,6 +395,7 @@ test("used topic shows step problems, posts, sensitivity and deleted history", a
     "https://example.org/post",
   );
   for (const label of [
+    "Research: Rejected",
     "Upload interrupted",
     "No link was recorded",
     "A video made from it was deleted",

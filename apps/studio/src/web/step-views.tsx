@@ -1,11 +1,13 @@
 import {
-  CUE_KEYS,
   ENDING_STYLES,
   HOOKS,
   numbersIn,
   repeatIssues,
   type ResearchBrief,
   sourceDoubt,
+  sceneName,
+  sceneText,
+  SECTION_LABELS,
   type SourceCheck,
   SCRIPT_LIMITS,
   ScriptInput,
@@ -16,7 +18,6 @@ import {
   type StoryboardOutput,
   STORIES,
   type TopicOutput,
-  VISUAL_KEYS,
   VOICE_TARGETS,
   VoiceInput,
   type VoiceOutput,
@@ -24,7 +25,7 @@ import {
   wordCount,
   WORDS_PER_SECOND,
 } from "@media/schema";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useAssetUrl } from "./assets.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
@@ -34,7 +35,7 @@ import { PhoneVoice } from "./phone-voice.js";
 import { useMedia, type Playback } from "./playback.js";
 import { useVoiceName } from "./video-voice.js";
 import { LeftOut, VisualGrid } from "./visuals.js";
-import { placed, Scrub, Transport, Words, type Segment } from "./player.js";
+import { Scrub, Transport, Words, type Segment } from "./player.js";
 
 // What each step made, for reading at its gate (PRD FR-PL-3).
 
@@ -320,22 +321,6 @@ export function ScriptChecks({
   );
 }
 
-export const SECTION_LABELS: Record<
-  ScriptOutput["sections"][number]["kind"],
-  string
-> = {
-  hook: "Hook",
-  context: "Context",
-  event: "What happens",
-  point: "Point",
-  doubt: "The doubt",
-  proof: "The proof",
-  turn: "The turn",
-  reveal: "The answer",
-  outcome: "Outcome",
-  cta: "Call to action",
-};
-
 export function ScriptView({
   script,
   input,
@@ -424,56 +409,47 @@ export function ScriptView({
 
 /* ── Storyboard ── */
 
-/** `icon-callout@2` → `Icon callout` */
-export function sceneName(ref: string): string {
-  const name = ref.split("@")[0]!.replaceAll("-", " ");
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
-/** The parts of a scene's data that say when or how, not what is on screen. */
-const NOT_SEEN = new Set<string>([
-  ...CUE_KEYS,
-  ...VISUAL_KEYS,
-  ...["style", "how", "end", "keep", "mark", "part", "icon", "traveller"],
-  ...["from", "which", "winner", "pose", "expression", "language"],
-  ...["instead", "drawing"],
-]);
-
-/** Every text a scene shows, in order; a drawing, what it was asked to show. */
-export function sceneText(props: unknown, key = ""): string {
-  if (typeof props === "string")
-    return NOT_SEEN.has(key) || /^#[\da-f]{3,8}$/i.test(props) ? "" : props;
-  if (typeof props !== "object" || props === null) return "";
-  if (key === "instead" || key === "drawing") return "";
-  return Object.entries(props)
-    .map(([k, v]) => sceneText(v, Array.isArray(props) ? key : k))
-    .filter(Boolean)
-    .join(" · ");
-}
-
+/** One line of the timeline. A short part has room for its number only; its name comes under the lines. */
 function Lane({
   label,
+  one,
   segments,
-  durationMs,
+  onLook,
 }: {
   label: string;
+  /** What one of them is called. */
+  one: string;
   segments: readonly Segment[];
-  durationMs: number;
+  onLook: (name: string) => void;
 }) {
   return (
     <div className="lane">
       <span>{label}</span>
       <div>
-        {segments.map((s, i) => (
-          <span
-            key={i}
-            className="clip"
-            title={`${s.label}, ${seconds(s.endMs - s.startMs)}`}
-            style={placed(s, durationMs)}
-          >
-            {s.label}
-          </span>
-        ))}
+        {segments.map((s, i) => {
+          const name = `${one} ${i + 1}: ${s.label}, ${seconds(s.endMs - s.startMs)}`;
+          const look = () => onLook(name);
+          return (
+            <button
+              key={i}
+              type="button"
+              className="clip"
+              aria-label={name}
+              style={{
+                flex: `${s.endMs - s.startMs} 1 0`,
+                // Two digits, as long as all of them have a place.
+                minWidth: `min(16px, ${100 / segments.length}%)`,
+              }}
+              onPointerEnter={look}
+              onFocus={look}
+              onClick={look}
+            >
+              <span>
+                <b>{i + 1}</b> <span className="clip-name">{s.label}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -489,6 +465,8 @@ export function StoryboardView({
   input: unknown;
 }) {
   const phone = usePhone();
+  /** The part of the timeline the owner points at. */
+  const [looked, setLooked] = useState<string | null>(null);
   const { plan, sceneRequests } = output;
   const script = StoryboardInput.safeParse(input).data?.script;
   const section = (i: number) => {
@@ -564,9 +542,18 @@ export function StoryboardView({
             ))}
           </div>
         </div>
-        <Lane label="Script" segments={sections} durationMs={at} />
-        <Lane label="Scenes" segments={scenes} durationMs={at} />
+        <Lane
+          label="Script"
+          one="Part"
+          segments={sections}
+          onLook={setLooked}
+        />
+        <Lane label="Scenes" one="Scene" segments={scenes} onLook={setLooked} />
       </div>
+      {/* A screen reader has each name already, on its part. */}
+      <p className="muted lanes-name" aria-hidden="true">
+        {looked ?? "Point at a part, or tap it, to read its name here."}
+      </p>
       <h3>
         Scenes <span className="muted">{plan.scenes.length}</span>
       </h3>
@@ -585,7 +572,7 @@ export function StoryboardView({
             <tr key={s.id}>
               <td className="mono">{timecode(scenes[i]!.startMs)}</td>
               <td>
-                {scenes[i]!.label}
+                <span className="mono muted">{i + 1}</span> {scenes[i]!.label}
                 {s.presenter && (
                   <small>
                     {" "}

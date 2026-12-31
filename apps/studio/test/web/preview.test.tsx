@@ -6,10 +6,10 @@ import {
   type ScriptOutput,
   type Step,
   type VideoDetail,
+  sceneText,
 } from "@media/schema";
 import { describe, expect, test } from "vitest";
 import { composeFor } from "../../src/web/preview.js";
-import { sceneText } from "../../src/web/step-views.js";
 
 // V1-19: what the preview gate composes (ADR-M10).
 const fixture = (name: string) =>

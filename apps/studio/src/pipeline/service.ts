@@ -71,7 +71,7 @@ import {
   latestSteps,
   lineDiff,
   needsJob,
-  outputText,
+  outputWords,
   stepsBefore,
   stepsOf,
   thumbnailFits,
@@ -198,7 +198,9 @@ export class PipelineService {
       )
         await this.jobs.stopPictures(tx, row.videoId);
       // The owner decides now. Another thumbnail or text says nothing about the film.
-      if (!COVER_STEPS.includes(row.kind)) await clearCheck(tx, row.videoId);
+      // A rejected video has none to wait for.
+      if (action.action === "reject" || !COVER_STEPS.includes(row.kind))
+        await clearCheck(tx, row.videoId);
       switch (action.action) {
         case "approve":
           notBroken(row);
@@ -873,11 +875,12 @@ export class PipelineService {
           eq(step.version, row.version - 1),
         ),
       );
+    if (!previous) return { previousVersion: null, lines: [] };
+    const before = outputWords(row.kind, previous.output);
+    const now = outputWords(row.kind, row.output);
     return {
-      previousVersion: previous?.version ?? null,
-      lines: previous
-        ? lineDiff(outputText(previous.output), outputText(row.output))
-        : [],
+      previousVersion: previous.version,
+      lines: before === null || now === null ? null : lineDiff(before, now),
     };
   }
 

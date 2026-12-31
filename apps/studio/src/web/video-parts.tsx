@@ -8,7 +8,7 @@ import {
 } from "@media/schema";
 import type { CSSProperties } from "react";
 import { useAssetUrl } from "./assets.js";
-import { STEP_STATUS_LABELS } from "./labels.js";
+import { STEP_STATE_LABELS, stepState } from "./labels.js";
 import { startsShort } from "./start-hour.js";
 import { thumbnailOf } from "./thumbnail-video.js";
 import { bothWait } from "./video-filter.js";
@@ -54,7 +54,7 @@ export function videoState(v: VideoSummary): { tone: string; text: string } {
         ? "stopped"
         : status === "paused_usage_limit"
           ? "paused"
-          : STEP_STATUS_LABELS[status].toLowerCase();
+          : STEP_STATE_LABELS[status].toLowerCase();
   return { tone: status, text: `${STEP_LABELS[kind]}: ${at}` };
 }
 
@@ -63,13 +63,16 @@ export function Track({ video }: { video: VideoSummary }) {
   if (video.steps.length === 0) return null;
   return (
     <span className={`track track-${video.status}`}>
-      {video.steps.map((s) => (
-        <i
-          key={s.kind}
-          className={`track-${s.status}`}
-          title={`${STEP_LABELS[s.kind]}: ${STEP_STATUS_LABELS[s.status].toLowerCase()}`}
-        />
-      ))}
+      {video.steps.map((s) => {
+        const state = stepState(video, s);
+        return (
+          <i
+            key={s.kind}
+            className={`track-${state}`}
+            title={`${STEP_LABELS[s.kind]}: ${STEP_STATE_LABELS[state].toLowerCase()}`}
+          />
+        );
+      })}
     </span>
   );
 }

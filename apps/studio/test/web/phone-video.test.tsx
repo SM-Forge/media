@@ -12,6 +12,8 @@ import {
   type VideoDetail,
   type VideoSummary,
   wordsDuring,
+  sceneName,
+  sceneText,
 } from "@media/schema";
 import { act } from "react";
 import {
@@ -28,7 +30,6 @@ import { EXAMPLE_DRAWING } from "@media/scenes";
 import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import { FOLDS, PHONE } from "../../src/web/phone.js";
-import { sceneName, sceneText } from "../../src/web/step-views.js";
 import { thumbnailOutput } from "../helpers/thumbnail.js";
 import { startLab } from "../helpers/lab.js";
 import {
@@ -455,6 +456,25 @@ describe("the steps", () => {
     await click(inSheet("Change the voice"));
     await until(() => expect(title()).toBe("Who speaks this video?"));
   });
+});
+
+test("a rejected video: no step waits, also not the one beside it (L17)", async () => {
+  at(
+    "voice",
+    { status: "waiting_owner", comment: "Off topic." },
+    { status: "rejected" },
+  );
+  video.steps.find((s) => s.kind === "storyboard")!.status = "waiting_owner";
+  await open();
+  const icons = [...document.querySelectorAll(".phone-steps a")];
+  expect(
+    icons.slice(3, 5).map((a) => [a.getAttribute("aria-label"), a.className]),
+  ).toEqual([
+    ["Storyboard: Rejected", expect.stringContaining("step-rejected")],
+    ["Voice: Rejected", expect.stringContaining("step-rejected")],
+  ]);
+  expect(text()).toContain("You rejected this video");
+  expect(document.body.innerHTML).not.toMatch(/waiting for you/i);
 });
 
 describe("the bar", () => {

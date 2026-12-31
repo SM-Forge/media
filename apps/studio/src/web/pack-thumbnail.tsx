@@ -1,7 +1,6 @@
 import { useWhoPosts } from "./channel-accounts.js";
-import { PlatformIcon } from "./platform-icon.js";
+import { PlatformName } from "./platform-icon.js";
 import {
-  PLATFORM_LABELS,
   type Platform,
   type PublishPackOutput,
   type VideoDetail,
@@ -58,8 +57,7 @@ export function PackThumbnail({
             {platforms.map((p) => (
               <div key={p}>
                 <dt>
-                  <PlatformIcon platform={p} decorative />
-                  {PLATFORM_LABELS[p]}
+                  <PlatformName platform={p} />
                 </dt>
                 <dd>
                   {p === "tiktok" && who?.studio.includes(p)
