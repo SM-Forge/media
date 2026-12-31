@@ -26,7 +26,7 @@ import {
 } from "vitest";
 import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
-import { PHONE } from "../../src/web/phone.js";
+import { FOLDS, PHONE } from "../../src/web/phone.js";
 import { startLab } from "../helpers/lab.js";
 import {
   alert,
@@ -192,11 +192,12 @@ const waiting = { status: "waiting_owner" } as const;
 const running = { status: "running", output: null } as const;
 
 let phone: boolean;
+let tablet: boolean;
 beforeEach(() => {
   phone = false;
-  vi.stubGlobal("innerWidth", 1440);
+  tablet = false;
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === PHONE && phone,
+    matches: (query === PHONE && phone) || (query === FOLDS && tablet),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
@@ -299,7 +300,7 @@ const of = (version = 1) => stepId("thumbnail", version);
 
 describe("three options wait", () => {
   test("at 800 px the options have room and either panel can open", async () => {
-    vi.stubGlobal("innerWidth", 800);
+    tablet = true;
     at(waiting);
     await open();
     const panels = () =>

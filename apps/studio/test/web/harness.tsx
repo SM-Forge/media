@@ -17,6 +17,10 @@ import { App } from "../../src/web/app.js";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has no layout: the router's scroll restoration has nothing to scroll.
 window.scrollTo = () => undefined;
+// Its window is as wide as a tablet, and stays so: these pages are a computer's,
+// unless a test says otherwise.
+window.matchMedia = (media) =>
+  Object.assign(new EventTarget(), { matches: false, media }) as MediaQueryList;
 // No fonts either: the scenes ask for theirs.
 globalThis.FontFace ??= class {} as unknown as typeof FontFace;
 if (!("fonts" in document))

@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { asLibraryConfig, STEP_KINDS, type StepKind } from "@media/schema";
-import { eq, isNotNull, sql } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import {
+  asLibraryConfig,
+  narration,
+  type ScriptOutput,
+  STEP_KINDS,
+  type StepKind,
+} from "@media/schema";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { vi } from "vitest";
 import {
   autopilotStart,
@@ -11,6 +18,7 @@ import {
   step,
   trendTopic,
   video,
+  videoComment,
   voice,
   voiceVersion,
 } from "../../src/db/schema.js";
@@ -36,6 +44,15 @@ const NAMES = [
 const TITLE =
   "The command that shows which program listens on a port and how to stop it without a restart on";
 const HOUR = 3_600_000;
+
+/** What the worker's tests make. */
+const fixture = (name: string): unknown =>
+  JSON.parse(
+    readFileSync(
+      new URL(`../../../worker/test/fixtures/${name}.json`, import.meta.url),
+      "utf8",
+    ),
+  );
 
 export interface Hard {
   /** Pages that `check.ts` does not find by itself. */
@@ -162,6 +179,59 @@ export async function fillHard(real: Lab): Promise<Hard> {
     ],
     ...made.map((s) => [s.kind, { input: s.input, output: s.output }] as const),
   ]);
+  // The sample's film has no files and no words. A preview and a final that play
+  // need them: only then is there a film on the page, and something beside it.
+  const file = await lab.api.uploadAsset(
+    "reference",
+    new Blob(["a film"], { type: "video/mp4" }),
+  );
+  const said = fixture("script/en-script") as ScriptOutput;
+  const plan = fixture("storyboard/plan") as { plan: { channelId: string } };
+  const words = narration(said)
+    .split(" ")
+    .map((text, i) => ({
+      ...{ text, highlight: false },
+      ...{ startMs: i * 330, endMs: i * 330 + 310 },
+    }));
+  const take = { durationMs: words.length * 330, integratedLufs: -14 };
+  const filmed: typeof outputs = new Map([
+    ...outputs,
+    [
+      "storyboard",
+      {
+        input: {
+          ...{ channelId: plan.plan.channelId, language: "en", script: said },
+          ...{ styleMd: "", captionStyle: "pop", comment: null },
+          agentOrder: ["claude-cli"],
+        },
+        output: plan,
+      },
+    ],
+    [
+      "voice",
+      {
+        input: {},
+        output: { ...take, audioAssetId: file, longestGapMs: 300, words },
+      },
+    ],
+    [
+      "preview",
+      { input: {}, output: { storyboardStepVersion: 1, voiceStepVersion: 1 } },
+    ],
+    [
+      "final",
+      {
+        input: {},
+        output: {
+          ...{ ...take, videoAssetId: file, truePeakDb: -1.4 },
+          checks: {
+            ran: ["picture"],
+            findings: [{ check: "picture", atMs: 5_000, what: TITLE }],
+          },
+        },
+      },
+    ],
+  ]);
   const pages: string[] = [];
   let byHand = "";
   /** A video whose steps before `at` are approved, and `at` is as `status` says. */
@@ -170,6 +240,7 @@ export async function fillHard(real: Lab): Promise<Hard> {
     at: StepKind,
     status: "waiting_owner" | "running" | "failed",
     title: string,
+    made = outputs,
   ) => {
     const [v] = await db
       .insert(video)
@@ -185,11 +256,11 @@ export async function fillHard(real: Lab): Promise<Hard> {
           kind === at || (at === "voice" && kind === "storyboard")
             ? status
             : ("approved" as const),
-        input: outputs.get(kind)?.input ?? {},
+        input: made.get(kind)?.input ?? {},
         output:
           kind === at && status !== "waiting_owner"
             ? null
-            : (outputs.get(kind)?.output ?? null),
+            : (made.get(kind)?.output ?? null),
         ...(kind === at &&
           status === "failed" && {
             failure: { reason: "invalid_output" as const, detail: WORD },
@@ -204,7 +275,20 @@ export async function fillHard(real: Lab): Promise<Hard> {
       kind,
       "waiting_owner",
       `${TITLE} ${kind === "voice" ? "Linux" : `a Mac, part ${i}`}`,
+      kind === "preview" || kind === "final" ? filmed : outputs,
     );
+    if (kind === "preview" || kind === "final") {
+      const [at] = await db
+        .select({ id: step.id })
+        .from(step)
+        .where(and(eq(step.videoId, id), eq(step.kind, kind)));
+      await db.insert(videoComment).values(
+        [TITLE, WORD].map((text, n) => ({
+          ...{ videoId: id, stepId: at!.id, atMs: 5_100 + n * 9_000, text },
+          context: { scene: null, words: "" },
+        })),
+      );
+    }
     pages.push(`/videos/${id}?step=${kind}`);
   }
   const running = await stopAt(ids[0]!, "script", "running", WORD);

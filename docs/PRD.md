@@ -632,7 +632,8 @@ closely, except where this file says otherwise.
   breadcrumbs for every page, one `h1` per page, and a 404 for a missing file.
   It is private, so every answer tells search engines not to index it.
 - **FR-UI-12** MUST (owner decision, 2026-12-27): work on a phone, a window
-  under 768 px wide. The computer layout does not change.
+  under 768 px wide. Wider windows keep the computer layout; what a tablet
+  does instead is in FR-UI-13.
   - A bar at the bottom, in the owner's order: Inbox and Autopilot with their
     counts, New in the middle as the main button, Calendar, More. The one Stop (FR-AP-3) is
     at the top of every page. More opens the other pages, the theme, the worker's state and help. The bar is
@@ -651,6 +652,13 @@ closely, except where this file says otherwise.
     1440 × 900 and 1920 × 1080.
   - The title, the main button and Stop are always in reach. When room runs out,
     side panels fold, buttons go to the next line and columns leave.
+  - On a tablet, a window from 768 to under 1280 px, the two side panels of a
+    video's step open over the page, one at a time, each behind its button in
+    the row above the step (owner decision, 2026-12-31). Both are closed when a
+    page opens. Escape, the button and a tap outside close them. An open panel
+    covers the step's buttons too: nobody approves what they cannot see. The
+    step's mode is in the Details panel. From 1280 px the panels stand beside
+    the page, and stay as the owner left them.
   - Nothing scrolls the page sideways, nothing is cut, covered or printed over
     something else, and a dialog keeps its title, its Close and its buttons in
     sight.

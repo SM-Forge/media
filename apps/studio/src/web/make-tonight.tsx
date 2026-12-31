@@ -253,34 +253,47 @@ export function WaitingBar({ video }: { video: Waiting }) {
   const { pending, now, discard } = useStartActions(video);
   const at = startsWhen(new Date(video.startAt!), new Date(useNow()));
   return (
-    <div className="gatebar">
-      <div className="gate-note">
-        <p>
-          <Icon name="clock" size={14} />
-          <span>
-            <b>It starts {at}.</b> It is made without stops. Only the finished
-            video waits for you.
-          </span>
-        </p>
+    <>
+      <div className="gatebar">
+        <div className="gate-note">
+          <p>
+            <Icon name="clock" size={14} />
+            <span>
+              <b>It starts {at}.</b> It is made without stops. Only the finished
+              video waits for you.
+            </span>
+          </p>
+        </div>
+        <div className="gate-acts">
+          <button
+            type="button"
+            className="btn ghost danger"
+            disabled={pending}
+            onClick={() => void discard()}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setChanging(true)}
+          >
+            Change the hour
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={pending}
+            onClick={now}
+          >
+            Start now
+          </button>
+        </div>
       </div>
-      <button
-        type="button"
-        className="btn ghost danger"
-        disabled={pending}
-        onClick={() => void discard()}
-      >
-        Discard
-      </button>
-      <button type="button" className="btn" onClick={() => setChanging(true)}>
-        Change the hour
-      </button>
-      <button type="button" className="btn" disabled={pending} onClick={now}>
-        Start now
-      </button>
       {changing && (
         <HourDialog video={video} onClose={() => setChanging(false)} />
       )}
-    </div>
+    </>
   );
 }
 

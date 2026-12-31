@@ -1653,6 +1653,64 @@ main > .page:has(> :is(.review, .skeleton.full)) {
 .rail-closed :is(.rail-foot, .rail-head p, .step-name, .step-mode) {
   display: none;
 }
+/* What is under the head of a step: a box of its own only where a panel lies over it. */
+.stage-rest {
+  display: contents;
+}
+.panels-over .stage-rest {
+  display: flex;
+  position: relative;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Where the panels fold (phone.ts), also while the page loads. Voices and Avatars (`.lab`) keep their old panels until V17-11. */
+@media (768px <= width < 1280px) {
+  .review:not(.lab) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .skeleton .review:not(.lab) > :is(.rail, .details) {
+    display: none;
+  }
+}
+.overlay.panel {
+  position: absolute;
+  z-index: 5;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+}
+.overlay.panel:has(> .right) {
+  justify-content: flex-end;
+}
+/* A strip of the page stays in sight, to tap on. */
+.overlay.panel > .modal {
+  width: 320px;
+  max-width: calc(100% - 64px);
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--bg-1);
+}
+.overlay.panel .card-head {
+  flex: none;
+}
+.overlay.panel .modal-body {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+}
+.overlay.panel :is(.rail, .details) {
+  border: 0;
+  overflow: visible;
+}
+.overlay.panel .modal-body :is(.step, .version, .btn) {
+  text-decoration: none;
+}
+.overlay.panel .step {
+  min-height: 44px;
+}
 .review h3 {
   margin: 26px 0 10px;
 }
@@ -1800,6 +1858,7 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   gap: 12px;
 }
 .rail-foot dt {
+  flex: none;
   color: var(--fg-3);
 }
 .rail-foot dd {
@@ -1819,10 +1878,10 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   min-width: 0;
   min-height: 0;
 }
-/* On a tablet its panels can leave it no room at all: one letter a line would be
-   endless there. */
+/* On a tablet the panels of Voices and Avatars can leave it no room at all: one
+   letter a line would be endless there. Until they fold too (V17-11). */
 @media (768px <= width < 1280px) {
-  .stage {
+  .lab .stage {
     overflow-wrap: normal;
   }
 }
@@ -1834,6 +1893,21 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   height: 50px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
+}
+/* A long status takes a second line rather than the button of the details. */
+.review:not(.lab) .stage-head {
+  position: relative;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 50px;
+  padding-block: 6px;
+}
+.panels-over :is(.stage-head, .gatebar) .btn {
+  min-height: 40px;
+}
+.panels-over .stage-head .btn[aria-pressed="true"] {
+  border-color: var(--fg-3);
+  background: rgb(var(--ink) / 0.1);
 }
 .stage-head h2 {
   margin: 0;
@@ -1907,8 +1981,34 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
+  container-type: inline-size;
   border-top: 1px solid var(--line);
   background: var(--bg-1);
+}
+/* The buttons stay together: beside the note, or below it. */
+.gate-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.gate-acts:empty {
+  display: none;
+}
+/* Too narrow for four in a row: two and two, so that Approve is never alone. */
+@container (width < 600px) {
+  .gate-acts:has(> :nth-child(4)) {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gate-acts:has(> :nth-child(4)) > .btn {
+    width: 100%;
+    max-width: none;
+  }
+  .gate-acts:has(> :nth-child(4)) > .danger {
+    border-color: var(--line-2);
+  }
 }
 .gatebar :is(p, ul) {
   margin: 0;
@@ -2414,20 +2514,15 @@ label.hook:has(input:enabled):hover {
 
 /* ── The player: preview, final and voice ── */
 .player-wrap {
+  /* As tall as the window allows; and it leaves the column beside it 200 px. */
+  --screen-height: clamp(360px, 100vh - 330px, 760px);
   display: grid;
-  grid-template-columns: auto minmax(190px, 1fr);
+  grid-template-columns:
+    minmax(200px, max(320px, var(--screen-height) * 9 / 16))
+    minmax(200px, 1fr);
   gap: 20px;
   max-width: 960px;
   margin: 0 auto;
-}
-@media (max-width: 900px) {
-  .player-wrap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .player-wrap > .monitor {
-    position: static;
-    width: 100%;
-  }
 }
 /*
  * What plays stays still while the rest scrolls, and the title of each
@@ -2467,21 +2562,24 @@ label.hook:has(input:enabled):hover {
   margin-top: 24px;
 }
 .monitor {
-  --screen-height: clamp(360px, 100vh - 330px, 760px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-content: start;
-  width: max(320px, var(--screen-height) * 9 / 16);
+  min-width: 0;
 }
 .screen {
   position: relative;
-  height: var(--screen-height);
   aspect-ratio: 9 / 16;
   margin: 0 auto;
   overflow: hidden;
   border-radius: 10px;
   background: #000000;
   box-shadow: 0 0 0 1px var(--line-2);
+}
+.monitor .screen {
+  width: 100%;
+  max-width: calc(var(--screen-height) * 9 / 16);
 }
 .screen video {
   display: block;
@@ -2702,6 +2800,7 @@ label.hook:has(input:enabled):hover {
   flex-wrap: wrap;
 }
 .monitor .transport .actions {
+  flex-wrap: wrap;
   justify-content: space-between;
   width: 100%;
 }

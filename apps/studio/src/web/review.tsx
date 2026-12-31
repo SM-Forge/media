@@ -65,9 +65,9 @@ import {
   PhoneSteps,
 } from "./phone-video.js";
 import { Playback } from "./playback.js";
-import { useRemembered } from "./player.js";
 import { PublishPack } from "./publish-pack.js";
 import { useIsSample } from "./sample.js";
+import { PanelButton, PanelOver, useSidePanels } from "./side-panels.js";
 import { Skeleton } from "./skeleton.js";
 import { Sheet } from "./sheet.js";
 import { useSounds, type Sounds } from "./sounds.js";
@@ -173,28 +173,6 @@ export function VideoPage() {
   );
 }
 
-// The sidebar and both panels together take 808 px. Leave the options
-// visible on a tablet without changing the saved desktop preferences.
-function useReviewPanels(thumbnail: boolean) {
-  const [rail, toggleRail] = useRemembered("review-steps", true);
-  const [details, toggleDetails] = useRemembered("review-details", true);
-  const [panel, setPanel] = useState<"rail" | "details" | null>(null);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 1280);
-  useEffect(() => {
-    const resize = () => setNarrow(window.innerWidth < 1280);
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  if (!thumbnail || !narrow)
-    return { rail, toggleRail, details, toggleDetails };
-  return {
-    rail: panel === "rail",
-    details: panel === "details",
-    toggleRail: () => setPanel(panel === "rail" ? null : "rail"),
-    toggleDetails: () => setPanel(panel === "details" ? null : "details"),
-  };
-}
-
 function Review({ video }: { video: VideoDetail }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -234,14 +212,15 @@ function Review({ video }: { video: VideoDetail }) {
   /** How it does, once it is finished (FR-ST-2): beside the steps, not one of them. */
   const statistics = search.view === "statistics" && video.status === "done";
   const kind = search.step ?? (statistics ? "publish_pack" : at);
-  const { rail, toggleRail, details, toggleDetails } = useReviewPanels(
-    kind === "thumbnail" || kind === "publish_pack",
-  );
   const all = versions.get(kind)!;
   const latest = all[0];
   const step = all.find((s) => s.version === search.v) ?? latest;
   // Another version, or another step, closes them.
-  const onScreen = step?.id ?? kind;
+  const onScreen = statistics ? "statistics" : (step?.id ?? kind);
+  const panels = useSidePanels(
+    { left: "review-steps", right: "review-details" },
+    onScreen,
+  );
   const openDetails = () => setReading(onScreen);
   const mode = (k: StepKind) =>
     k === "topic" ? null : modeOf(video, k, channel.data);
@@ -264,8 +243,8 @@ function Review({ video }: { video: VideoDetail }) {
   useKeys({
     j: () => move(1),
     k: () => move(-1),
-    "\\": toggleRail,
-    "]": phone ? openDetails : toggleDetails,
+    "\\": panels.toggle.left,
+    "]": phone ? openDetails : panels.toggle.right,
   });
 
   const modeSwitch = video.status === "in_progress" &&
@@ -279,6 +258,7 @@ function Review({ video }: { video: VideoDetail }) {
         changeVoice &&
         (() => {
           setReading(null);
+          panels.close();
           changeVoice();
         })
       }
@@ -288,71 +268,94 @@ function Review({ video }: { video: VideoDetail }) {
     <Details video={video} step={step} versions={all} mode={mode(kind)} />
   );
 
-  return (
-    <div
-      className={
-        phone
-          ? "review"
-          : `review${rail ? "" : " rail-closed"}${details ? "" : " details-closed"}`
-      }
-    >
-      {!phone && (
-        <aside className="rail" aria-label="Steps">
-          <div className="rail-head">
-            <h1>{video.title}</h1>
-            <p>
-              {channel.data && (
-                <Link
-                  to="/channels/$channelId"
-                  params={{ channelId: video.channelId }}
-                >
-                  {channel.data.name}
-                </Link>
-              )}
-              {toStart ? (
-                <span className="status status-pending">
-                  {startsShort(new Date(video.startAt!), new Date())}
-                </span>
-              ) : (
-                <span className={`status status-${video.status}`}>
-                  {VIDEO_STATUS_LABELS[video.status]}
-                </span>
-              )}
-            </p>
-          </div>
-          <ol className="steps">
-            {shown.map((k) => (
-              <li key={k}>
-                <RailStep
-                  video={video}
-                  kind={k}
-                  step={versions.get(k)![0]}
-                  channel={channel.data}
-                  mode={mode(k)?.mode}
-                  selected={!statistics && k === kind}
-                />
-              </li>
-            ))}
-          </ol>
-          {video.status === "done" && (
+  const steps = (
+    <>
+      <div className="rail-head">
+        <h1>{video.title}</h1>
+        <p>
+          {channel.data && (
             <Link
-              to="/videos/$videoId"
-              params={{ videoId: video.id }}
-              search={{ view: "statistics" }}
-              className={`step after-steps${statistics ? " on" : ""}`}
-              aria-current={statistics ? "page" : undefined}
-              title="Statistics"
+              to="/channels/$channelId"
+              params={{ channelId: video.channelId }}
             >
-              <span className="node">
-                <Icon name="chart" size={12} />
-              </span>
-              <span className="step-name">
-                <b>Statistics</b>
-                <small>How it does</small>
-              </span>
+              {channel.data.name}
             </Link>
           )}
-          {foot}
+          {toStart ? (
+            <span className="status status-pending">
+              {startsShort(new Date(video.startAt!), new Date())}
+            </span>
+          ) : (
+            <span className={`status status-${video.status}`}>
+              {VIDEO_STATUS_LABELS[video.status]}
+            </span>
+          )}
+        </p>
+      </div>
+      <ol className="steps">
+        {shown.map((k) => (
+          <li key={k}>
+            <RailStep
+              video={video}
+              kind={k}
+              step={versions.get(k)![0]}
+              channel={channel.data}
+              mode={mode(k)?.mode}
+              selected={!statistics && k === kind}
+              onOpen={panels.close}
+            />
+          </li>
+        ))}
+      </ol>
+      {video.status === "done" && (
+        <Link
+          to="/videos/$videoId"
+          params={{ videoId: video.id }}
+          search={{ view: "statistics" }}
+          className={`step after-steps${statistics ? " on" : ""}`}
+          aria-current={statistics ? "page" : undefined}
+          title="Statistics"
+          onClick={panels.close}
+        >
+          <span className="node">
+            <Icon name="chart" size={12} />
+          </span>
+          <span className="step-name">
+            <b>Statistics</b>
+            <small>How it does</small>
+          </span>
+        </Link>
+      )}
+      {foot}
+    </>
+  );
+  const about = (
+    <>
+      {panels.folds && modeSwitch && (
+        <section>
+          <h3>Mode of this step</h3>
+          {modeSwitch}
+        </section>
+      )}
+      {!statistics && read}
+      <FilesSection video={video} />
+      {!sample && (
+        <section>
+          <DeleteVideo video={video} detail />
+        </section>
+      )}
+    </>
+  );
+  const beside = !phone && !panels.folds;
+  const closed = `${panels.open.left ? "" : " rail-closed"}${panels.open.right ? "" : " details-closed"}`;
+
+  return (
+    <div
+      className={`review${panels.folds ? " panels-over" : ""}${beside ? closed : ""}`}
+    >
+      {beside && (
+        <aside className="rail" aria-label="Steps">
+          {steps}
         </aside>
       )}
       <section
@@ -372,16 +375,13 @@ function Review({ video }: { video: VideoDetail }) {
           />
         ) : (
           <header className="stage-head">
-            <button
-              type="button"
-              className="btn ghost sm icon-only"
-              aria-label="Steps"
-              aria-pressed={rail}
-              title="Show or hide the steps (\)"
-              onClick={toggleRail}
-            >
-              <Icon name="panelLeft" />
-            </button>
+            <PanelButton
+              panels={panels}
+              side="left"
+              name="Steps"
+              hint="Show or hide the steps (\)"
+            />
+            {panels.folds && <h1 className="sr-only">{video.title}</h1>}
             <h2 id="stage-title">
               {statistics ? "Statistics" : STEP_LABELS[kind]}
             </h2>
@@ -394,108 +394,121 @@ function Review({ video }: { video: VideoDetail }) {
               </>
             )}
             <div className="actions">
-              {modeSwitch}
-              <button
-                type="button"
-                className="btn ghost sm icon-only"
-                aria-label="Details"
-                aria-pressed={details}
-                title="Show or hide the details (])"
-                onClick={toggleDetails}
-              >
-                <Icon name="panelRight" />
-              </button>
+              {!panels.folds && modeSwitch}
+              <PanelButton
+                panels={panels}
+                side="right"
+                name="Details"
+                hint="Show or hide the details (])"
+              />
             </div>
           </header>
         )}
-        {phone && video.status === "done" && kind === "publish_pack" && (
-          <nav className="segmented pack-or-numbers" aria-label="This video">
-            <Link
-              to="/videos/$videoId"
-              params={{ videoId: video.id }}
-              search={{ step: "publish_pack" }}
-              aria-current={statistics ? undefined : "page"}
-            >
-              Posts
-            </Link>
-            <Link
-              to="/videos/$videoId"
-              params={{ videoId: video.id }}
-              search={{ view: "statistics" }}
-              aria-current={statistics ? "page" : undefined}
-            >
-              Statistics
-            </Link>
-          </nav>
-        )}
-        {!statistics && <FilesGone video={video} />}
-        {statistics ? (
-          <div className="stage-body">
-            <Suspense fallback={<Skeleton shape="settings" />}>
-              <VideoStatistics
-                video={video}
-                channelName={channel.data?.name ?? "this channel"}
-                sample={sample}
-              />
-            </Suspense>
-          </div>
-        ) : step?.kind === "thumbnail" ? (
-          <ThumbnailStage
-            key={step.id}
-            video={video}
-            step={step}
-            latest={latest!}
-            channel={channel.data}
-            auto={mode(kind)?.mode === "auto"}
-            sample={sample}
-            onDone={() => show(undefined)}
-            onApproved={(title) => {
-              setApproved({ kind, title });
-              show(kind);
+        <div className="stage-rest">
+          {phone && video.status === "done" && kind === "publish_pack" && (
+            <nav className="segmented pack-or-numbers" aria-label="This video">
+              <Link
+                to="/videos/$videoId"
+                params={{ videoId: video.id }}
+                search={{ step: "publish_pack" }}
+                aria-current={statistics ? undefined : "page"}
+              >
+                Posts
+              </Link>
+              <Link
+                to="/videos/$videoId"
+                params={{ videoId: video.id }}
+                search={{ view: "statistics" }}
+                aria-current={statistics ? "page" : undefined}
+              >
+                Statistics
+              </Link>
+            </nav>
+          )}
+          {!statistics && <FilesGone video={video} />}
+          {statistics ? (
+            <div className="stage-body">
+              <Suspense fallback={<Skeleton shape="settings" />}>
+                <VideoStatistics
+                  video={video}
+                  channelName={channel.data?.name ?? "this channel"}
+                  sample={sample}
+                />
+              </Suspense>
+            </div>
+          ) : step?.kind === "thumbnail" ? (
+            <ThumbnailStage
+              key={step.id}
+              video={video}
+              step={step}
+              latest={latest!}
+              channel={channel.data}
+              auto={mode(kind)?.mode === "auto"}
+              sample={sample}
+              onDone={() => show(undefined)}
+              onApproved={(title) => {
+                setApproved({ kind, title });
+                show(kind);
+              }}
+              onShow={show}
+              onVoice={changeVoice}
+            />
+          ) : step ? (
+            <Stage
+              // A new step or version starts without the last one's edits.
+              key={step.id}
+              video={video}
+              step={step}
+              latest={latest!}
+              channel={channel.data}
+              channelError={channel.error}
+              auto={mode(kind)?.mode === "auto"}
+              besideAuto={mode(besideOf(kind) ?? kind)?.mode === "auto"}
+              playback={playback}
+              sample={sample}
+              onDone={() => show(undefined)}
+              onApproved={(title) => {
+                // On a phone the page stays, and a sheet says what is next.
+                setApproved({ kind, title });
+                show(kind);
+              }}
+              onShow={show}
+              onVoice={changeVoice}
+            />
+          ) : (
+            <NotStarted
+              video={video}
+              kind={kind}
+              mode={mode(kind)?.mode}
+              channel={channel.data}
+              onVoice={changeVoice}
+            />
+          )}
+          {phone && !step && !toStart && (
+            <PhoneIdle
+              video={video}
+              kind={kind}
+              auto={mode(kind)?.mode === "auto"}
+            />
+          )}
+          {toStart &&
+            (phone ? (
+              <PhoneStart video={video} />
+            ) : (
+              <WaitingBar video={video} />
+            ))}
+          <PanelOver
+            panels={panels}
+            left={{
+              name: "Steps",
+              content: <div className="rail">{steps}</div>,
             }}
-            onShow={show}
-            onVoice={changeVoice}
-          />
-        ) : step ? (
-          <Stage
-            // A new step or version starts without the last one's edits.
-            key={step.id}
-            video={video}
-            step={step}
-            latest={latest!}
-            channel={channel.data}
-            channelError={channel.error}
-            auto={mode(kind)?.mode === "auto"}
-            besideAuto={mode(besideOf(kind) ?? kind)?.mode === "auto"}
-            playback={playback}
-            sample={sample}
-            onDone={() => show(undefined)}
-            onApproved={(title) => {
-              // On a phone the page stays, and a sheet says what is next.
-              setApproved({ kind, title });
-              show(kind);
+            right={{
+              name: "Details",
+              content: <div className="details">{about}</div>,
             }}
-            onShow={show}
-            onVoice={changeVoice}
           />
-        ) : (
-          <NotStarted
-            video={video}
-            kind={kind}
-            mode={mode(kind)?.mode}
-            channel={channel.data}
-            onVoice={changeVoice}
-          />
-        )}
-        {phone && !step && !toStart && (
-          <PhoneIdle
-            video={video}
-            kind={kind}
-            auto={mode(kind)?.mode === "auto"}
-          />
-        )}
-        {toStart &&
-          (phone ? <PhoneStart video={video} /> : <WaitingBar video={video} />)}
+        </div>
       </section>
       {choosingVoice && channel.data && (
         <VoiceChoice
@@ -505,15 +518,9 @@ function Review({ video }: { video: VideoDetail }) {
           onSpeaking={() => show("voice")}
         />
       )}
-      {!phone && (
+      {beside && (
         <aside className="details" aria-label="Details">
-          {!statistics && read}
-          <FilesSection video={video} />
-          {!sample && (
-            <section>
-              <DeleteVideo video={video} detail />
-            </section>
-          )}
+          {about}
         </aside>
       )}
       {phone && reading === onScreen && (
@@ -566,6 +573,7 @@ function RailStep({
   channel,
   mode,
   selected,
+  onOpen,
 }: {
   video: VideoDetail;
   kind: StepKind;
@@ -573,6 +581,7 @@ function RailStep({
   channel: Channel | undefined;
   mode: Mode | undefined;
   selected: boolean;
+  onOpen: () => void;
 }) {
   const status = step?.status ?? "none";
   const says = step ? STEP_STATUS_LABELS[step.status] : "Not started";
@@ -584,6 +593,7 @@ function RailStep({
       className={`step step-${status}${selected ? " on" : ""}`}
       aria-current={selected ? "step" : undefined}
       title={`${STEP_LABELS[kind]}: ${says}`}
+      onClick={onOpen}
     >
       <span className="node">
         {step && hasFace(step) ? (

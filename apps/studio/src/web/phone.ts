@@ -7,25 +7,41 @@ import { useEffect, useSyncExternalStore } from "react";
  */
 export const PHONE = "(width < 768px)";
 
-const query = () =>
-  typeof window.matchMedia === "function"
-    ? window.matchMedia(PHONE)
-    : undefined;
+/**
+ * Where the panels at the sides fold (FR-UI-13): the menu (236), both panels
+ * (252 and 320) and a middle that can be read need 1280 px. The menu counts as
+ * open, so that closing it moves no panel.
+ */
+export const FOLDS = "(768px <= width < 1280px)";
+
+function windowIs(media: string) {
+  const query = () =>
+    typeof window.matchMedia === "function"
+      ? window.matchMedia(media)
+      : undefined;
+  return {
+    now: () => query()?.matches ?? false,
+    subscribe: (listener: () => void) => {
+      const asked = query();
+      asked?.addEventListener?.("change", listener);
+      return () => asked?.removeEventListener?.("change", listener);
+    },
+  };
+}
+const phone = windowIs(PHONE);
+const folds = windowIs(FOLDS);
 
 /** For an event handler; a component uses `usePhone`. */
-export const isPhone = () => query()?.matches ?? false;
-
-function subscribe(listener: () => void): () => void {
-  const media = query();
-  media?.addEventListener?.("change", listener);
-  return () => media?.removeEventListener?.("change", listener);
-}
+export const isPhone = phone.now;
 
 /**
  * For the few places where a phone needs other markup. What only looks
  * different belongs in phone/*.css.
  */
-export const usePhone = () => useSyncExternalStore(subscribe, isPhone);
+export const usePhone = () => useSyncExternalStore(phone.subscribe, isPhone);
+
+/** Whether the side panels open over the page: side-panels.tsx asks. */
+export const useFolds = () => useSyncExternalStore(folds.subscribe, folds.now);
 
 /** Less than this is a bar of the browser, not a keyboard. */
 const KEYBOARD = 120;
