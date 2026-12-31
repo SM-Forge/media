@@ -568,25 +568,8 @@
     "unnamed: .voice-link>b": "1024x768=6-7 1180x820=6-7 1280x720=6-7 1366x650=6-7 1440x900=6-7 1920x1080=6-7 768x1024=6-7 844x390=6-7"
   },
   "menu": {
-    "halfline: .active>span": "844x390",
-    "halfline: .auto-row>b": "844x390",
-    "halfline: .auto-row>small": "844x390",
-    "halfline: .btn>span": "1366x650=3 844x390=3",
-    "halfline: .nav-label>span": "844x390",
-    "halfline: .nav>span": "844x390=2",
-    "halfline: .setup-widget>b": "844x390",
-    "halfline: .setup-widget>small": "844x390",
-    "halfline: .worker-state>span": "844x390",
     "unnamed: .active>span": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
     "unnamed: .here>span": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
-    "unnamed: span": "1024x768=4 1180x820=4 1280x720=4 1366x650=4 1440x900=4 1920x1080=4 768x1024=4 844x390=4",
-    "unreachable: .nav>a": "844x390=2",
-    "unreachable: a.active": "844x390",
-    "unreachable: a.btn.ghost": "1280x720=0-1 1366x650 844x390=2",
-    "unreachable: a.worker-state": "844x390",
-    "unreachable: a.worker-state.active": "844x390",
-    "unreachable: button.btn.danger": "1366x650 844x390",
-    "unreachable: button.btn.ghost": "1280x720=0-1 1366x650 844x390",
-    "unreachable: button.setup-widget": "844x390"
+    "unnamed: span": "1024x768=4 1180x820=4 1280x720=4 1366x650=4 1440x900=4 1920x1080=4 768x1024=4 844x390=4"
   }
 }

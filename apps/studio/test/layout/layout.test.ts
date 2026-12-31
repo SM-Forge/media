@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { channel, step, video } from "../../src/db/schema.js";
+import { NEW_CHANNEL } from "../../src/web/channel-form.js";
 import {
   check,
   chrome,
@@ -187,6 +190,180 @@ there(
       said.map((s) => s.code),
       all,
     ).toEqual([0, 0, 0]);
+  },
+);
+
+async function inboxHolds(sizes: string, holds: string) {
+  const { said, code } = await studio.look(
+    "--pages",
+    "/inbox",
+    "--sizes",
+    sizes,
+    "--now",
+    NOW,
+    "--themes",
+    "dark",
+    "--only",
+    "holds",
+    "--holds",
+    holds,
+  );
+  expect(code, said).toBe(0);
+  expect(said.match(/✓/g), said).toHaveLength(sizes.split(",").length);
+}
+
+async function archiveSamples() {
+  await lab.db
+    .update(channel)
+    .set({ archivedAt: new Date(NOW) })
+    .where(eq(channel.sample, true));
+}
+
+async function fillNight() {
+  const [first] = await lab.api.channels();
+  const title =
+    "How to find which program is listening on a port and stop it without restarting the computer";
+  const startAt = new Date("2025-06-11T00:00:00Z");
+  const [made] = await lab.db
+    .insert(video)
+    .values({
+      channelId: first!.id,
+      title,
+      topic: { type: "text", text: title },
+      startAt,
+      startedAt: startAt,
+    })
+    .returning();
+  await lab.db.insert(step).values({
+    videoId: made!.id,
+    kind: "script",
+    version: 1,
+    status: "failed",
+    input: {},
+    failure: { reason: "invalid_output", detail: "Missing script" },
+  });
+}
+
+there(
+  "the Inbox channel filter becomes a select when the buttons do not fit",
+  { timeout: 60_000 },
+  async () => {
+    await archiveSamples();
+    await inboxHolds(
+      "390x844,768x1024,1024x768,1180x820",
+      `(async () => {
+      const head = document.querySelector(".inbox-head");
+      const select = head.querySelector('select[aria-label="Channel"]');
+      const buttons = head.querySelector('.segmented[aria-label="Channel"]');
+      if (!select || select.options.length !== 5 ||
+          buttons?.checkVisibility({ visibilityProperty: true }) ||
+          select.getBoundingClientRect().right > head.getBoundingClientRect().right) return false;
+      const chosen = select.options[1].value;
+      select.value = chosen;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      for (let i = 0; i < 10; i++) {
+        if (new URLSearchParams(location.search).get("channel") === chosen) return true;
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return false;
+    })()`,
+    );
+    const live = await lab.api.channels();
+    for (const [i, c] of live.entries()) {
+      await lab.db
+        .update(channel)
+        .set({ name: `Channel ${i + 1}` })
+        .where(eq(channel.id, c.id));
+    }
+    await inboxHolds(
+      "1024x768",
+      `(async () => {
+      const group = document.querySelector('.inbox-head .segmented[aria-label="Channel"]');
+      const buttons = group?.querySelectorAll("button");
+      if (!group?.checkVisibility({ visibilityProperty: true }) || buttons.length !== 5) return false;
+      buttons[1].click();
+      const head = group.closest(".inbox-head");
+      head.style.maxWidth = "200px";
+      for (let i = 0; i < 10; i++) {
+        const select = head.querySelector("select");
+        if (select?.selectedIndex === 1) return true;
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return false;
+    })()`,
+    );
+  },
+);
+
+there(
+  "Made last night puts the actions beneath a title that needs the room",
+  { timeout: 60_000 },
+  async () => {
+    await fillNight();
+    const holds = `(() => {
+      const row = document.querySelector('.night[aria-label="Made last night"] .row');
+      if (!row) return false;
+      const text = row.querySelector(".row-text").getBoundingClientRect();
+      const actions = row.querySelector(".actions").getBoundingClientRect();
+      return text.width >= 240 && actions.top >= text.bottom - 1;
+    })()`;
+    await inboxHolds("1024x768", holds);
+  },
+);
+
+there(
+  "the menu scrolls and Stop stays in sight in a low window",
+  { timeout: 60_000 },
+  async () => {
+    for (let i = 0; i < 16; i++) {
+      await lab.api.createChannel({
+        ...NEW_CHANNEL,
+        name: `Extra channel ${i + 1}`,
+        slug: `extra-channel-${i + 1}`,
+        ctaKeyword: "EXTRA",
+      });
+    }
+    const holds = `(async () => {
+      const side = document.querySelector(".sidebar");
+      const links = [...side.querySelectorAll(".nav-channels a")];
+      const last = links.at(-1);
+      const stop = side.querySelector("button.foot-stop[title='Stop everything']");
+      const menu = document.querySelector('.topbar [aria-label="Menu"]');
+      const setup = side.querySelector(".setup-widget");
+      if (links.length < 20 || !setup || !stop) return false;
+      const inSight = (e) => {
+        const { top, bottom, left, right } = e.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight && e.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      };
+      const scrolls = () => {
+        let scroller = last.parentElement;
+        while (scroller !== side && getComputedStyle(scroller).overflowY !== "auto")
+          scroller = scroller.parentElement;
+        scroller.scrollTop = 0;
+        if (!inSight(stop) || inSight(last)) return false;
+        last.scrollIntoView({ block: "nearest", behavior: "instant" });
+        return scroller.scrollTop > 0 && inSight(last) && inSight(stop);
+      };
+      const both = async () => {
+        if (menu.getAttribute("aria-pressed") === "false") menu.click();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (!scrolls()) return false;
+        menu.click();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return menu.getAttribute("aria-pressed") === "false" && scrolls();
+      };
+      const withSetup = await both();
+      setup.click();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const hide = document.querySelector(".setup-pop .modal-foot button");
+      if (!hide || !inSight(hide)) return false;
+      hide.click();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const withoutSetup = !side.querySelector(".setup-widget") && await both();
+      document.querySelector(".toast button")?.click();
+      return withSetup && withoutSetup;
+    })()`;
+    await inboxHolds("1366x650,1280x720", holds);
   },
 );
 

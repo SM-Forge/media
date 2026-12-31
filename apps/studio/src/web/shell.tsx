@@ -95,67 +95,71 @@ function Sidebar({
         </span>
         <b>{PRODUCT_NAME}</b>
       </Link>
-      <button
-        type="button"
-        className="search-trigger"
-        onClick={onSearch}
-        {...hint("Search or run a command (⌘K)")}
-      >
-        <Icon name="search" size={13} />
-        <span>Search or run…</span>
-        <kbd>⌘K</kbd>
-      </button>
-      <nav className="nav" aria-label="Main">
-        {PAGES.map((p) => (
-          <Link
-            key={p.to}
-            to={p.to}
-            search={{}}
-            // A channel has its own entry below, so its page lights up that one.
-            activeOptions={{
-              exact: p.to === "/channels",
-              includeSearch: false,
-            }}
-            {...hint(p.label)}
-          >
-            <Icon name={p.icon} />
-            <span>{p.label}</span>
-            {p.to === "/inbox" && <InboxCount />}
-            {p.to === "/autopilot" && <AutopilotEntry />}
-          </Link>
-        ))}
-      </nav>
-      <div className="nav-label">
-        <span>Your channels</span>
-        <Link
-          to="/channels/new"
-          className="btn ghost sm icon-only"
-          aria-label="New channel"
-          title="New channel"
+      <div className="sidebar-nav">
+        <button
+          type="button"
+          className="search-trigger"
+          onClick={onSearch}
+          {...hint("Search or run a command (⌘K)")}
         >
-          <Icon name="plus" size={13} />
-        </Link>
-      </div>
-      <nav className="nav nav-channels" aria-label="Your channels">
-        {channels.data?.map((c) => (
+          <Icon name="search" size={13} />
+          <span>Search or run…</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <nav className="nav" aria-label="Main">
+          {PAGES.map((p) => (
+            <Link
+              key={p.to}
+              to={p.to}
+              search={{}}
+              // A channel has its own entry below, so its page lights up that one.
+              activeOptions={{
+                exact: p.to === "/channels",
+                includeSearch: false,
+              }}
+              {...hint(p.label)}
+            >
+              <Icon name={p.icon} />
+              <span>{p.label}</span>
+              {p.to === "/inbox" && <InboxCount />}
+              {p.to === "/autopilot" && <AutopilotEntry />}
+            </Link>
+          ))}
+        </nav>
+        <div className="nav-label">
+          <span>Your channels</span>
           <Link
-            key={c.id}
-            to="/channels/$channelId"
-            params={{ channelId: c.id }}
-            className={pathname.startsWith(`/autopilot/${c.id}`) ? "here" : ""}
-            {...hint(c.name)}
+            to="/channels/new"
+            className="btn ghost sm icon-only"
+            aria-label="New channel"
+            title="New channel"
           >
-            <span className="initial" aria-hidden="true">
-              <ChannelPicture id={c.pictureAssetId} name={c.name} />
-            </span>
-            <span>{c.name}</span>
-            <span className="lang">{c.language}</span>
+            <Icon name="plus" size={13} />
           </Link>
-        ))}
-        {channels.data?.length === 0 && (
-          <p className="muted">Create one to start making videos.</p>
-        )}
-      </nav>
+        </div>
+        <nav className="nav nav-channels" aria-label="Your channels">
+          {channels.data?.map((c) => (
+            <Link
+              key={c.id}
+              to="/channels/$channelId"
+              params={{ channelId: c.id }}
+              className={
+                pathname.startsWith(`/autopilot/${c.id}`) ? "here" : ""
+              }
+              {...hint(c.name)}
+            >
+              <span className="initial" aria-hidden="true">
+                <ChannelPicture id={c.pictureAssetId} name={c.name} />
+              </span>
+              <span>{c.name}</span>
+              <span className="lang">{c.language}</span>
+            </Link>
+          ))}
+          {channels.data?.length === 0 && (
+            <p className="muted">Create one to start making videos.</p>
+          )}
+        </nav>
+      </div>
       <div className="sidebar-foot">
         <SetupWidget />
         <WorkerState />
