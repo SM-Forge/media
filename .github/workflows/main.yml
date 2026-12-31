@@ -39,7 +39,7 @@ jobs:
           ' | tee -a "$GITHUB_OUTPUT"
 
   # The steps of the shared node-verify action, side by side: `static`, the
-  # tests in six parts, and `verify`, where the parts come together.
+  # tests in ten parts, and `verify`, where the parts come together.
   static:
     runs-on: ubuntu-26.04
     steps:
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
-      matrix: { part: [1, 2, 3, 4, 5, 6] }
+      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -65,7 +65,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - env: { PART: "${{ matrix.part }}" }
         run: >
-          npx vitest run --shard="$PART/6" --coverage --coverage.reporter=json-summary
+          npx vitest run --shard="$PART/10" --coverage --coverage.reporter=json-summary
           --reporter=default --reporter=blob --outputFile.blob="blobs/part-$PART.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -86,9 +86,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: "tests-*", merge-multiple: true, path: blobs }
-      - name: Merge the six parts and check the coverage
+      - name: Merge the ten parts and check the coverage
         run: |
-          [ "$(find blobs -name 'part-*.json' | wc -l)" -eq 6 ] || { echo "::error::a part of the tests is missing"; exit 1; }
+          [ "$(find blobs -name 'part-*.json' | wc -l)" -eq 10 ] || { echo "::error::a part of the tests is missing"; exit 1; }
           npx vitest run --merge-reports=blobs --coverage --reporter=dot
           PCT=$(node -p "require('./coverage/coverage-summary.json').total.lines.pct")
           echo "Line coverage: $PCT% (threshold 70%)"
