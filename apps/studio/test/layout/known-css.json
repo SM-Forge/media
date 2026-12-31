@@ -29,8 +29,8 @@
     "grid-1fr": 1
   },
   "phone/other-pages.css": {
-    "grid-1fr": 2,
-    "font-size": 4
+    "grid-1fr": 1,
+    "font-size": 3
   },
   "phone/pack-storyboard.css": {
     "colour": 3

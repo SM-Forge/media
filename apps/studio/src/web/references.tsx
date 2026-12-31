@@ -223,32 +223,34 @@ export function ReferencesTab({
           </div>
         </div>
         {count > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>Reference</th>
-                <th>Length</th>
-                <th>Speech</th>
-                <th title="Cuts, transitions and new screens">Changes</th>
-                <th>First word</th>
-                <th>Loudness</th>
-                <th>
-                  <span className="sr-only">Remove</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {references.map((r) => (
-                <ReferenceRow
-                  key={r.id}
-                  reference={r}
-                  number={(run?.referenceIds.indexOf(r.id) ?? -1) + 1}
-                  busy={active && run.referenceIds.includes(r.id)}
-                  onRemoved={refresh}
-                />
-              ))}
-            </tbody>
-          </table>
+          <div className="table-room">
+            <table className="folds">
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Length</th>
+                  <th>Speech</th>
+                  <th title="Cuts, transitions and new screens">Changes</th>
+                  <th>First word</th>
+                  <th>Loudness</th>
+                  <th className="t-bin">
+                    <span className="sr-only">Remove</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {references.map((r) => (
+                  <ReferenceRow
+                    key={r.id}
+                    reference={r}
+                    number={(run?.referenceIds.indexOf(r.id) ?? -1) + 1}
+                    busy={active && run.referenceIds.includes(r.id)}
+                    onRemoved={refresh}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {!active && (
           <div className="card-body">
@@ -352,17 +354,19 @@ function ReferenceRow({
           </span>
         </span>
       </td>
-      <td className="mono">{m ? duration(m.durationS * 1000) : NONE}</td>
-      <td className="mono">
+      <td className="mono" data-label="Length">
+        {m ? duration(m.durationS * 1000) : NONE}
+      </td>
+      <td className="mono" data-label="Speech">
         {m && m.wordsPerMinute > 0 ? `${m.wordsPerMinute} wpm` : NONE}
       </td>
-      <td className="mono">
+      <td className="mono" data-label="Changes">
         {m ? `${Math.round(m.changesPerMinute)}/min` : NONE}
       </td>
-      <td className="mono">
+      <td className="mono" data-label="First word">
         {m && m.firstWordS !== null ? `${m.firstWordS.toFixed(1)} s` : NONE}
       </td>
-      <td className="mono">
+      <td className="mono" data-label="Loudness">
         {m && m.integratedLufs !== null
           ? `${Math.round(m.integratedLufs)} LUFS`
           : NONE}

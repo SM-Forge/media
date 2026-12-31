@@ -242,7 +242,8 @@
   border-radius: var(--r-2);
 }
 .phone-cal-post .cal-platforms label {
-  flex-basis: 100%;
+  /* Beside it only the button that takes the platform off. */
+  flex-basis: calc(100% - var(--hit) - 6px);
   white-space: normal;
 }
 .phone-cal-post .cal-link .input {

@@ -629,6 +629,19 @@ function PostPanel({
         <ul className="cal-platforms">
           {posts.map((p) => {
             const name = PLATFORM_LABELS[p.platform];
+            const several = !p.postedAt && posts.length > 1;
+            const takeOff = (
+              <button
+                type="button"
+                className="btn ghost sm icon-only"
+                aria-label={`Do not post on ${name}`}
+                title="Not on this platform"
+                disabled={plan.isPending}
+                onClick={() => move([p.platform], null)}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            );
             return (
               <li key={p.platform} className={p.postedAt ? "out" : undefined}>
                 <label>
@@ -648,6 +661,8 @@ function PostPanel({
                   <PlatformIcon platform={p.platform} decorative />
                   <b>{name}</b>
                 </label>
+                {/* On a phone the texts to copy have the row below. */}
+                {phone && several && takeOff}
                 {files.texts
                   .filter((t) => t.platform === p.platform)
                   .map((t) => (
@@ -657,7 +672,7 @@ function PostPanel({
                       text={t.file.text}
                     />
                   ))}
-                {!phone && !p.postedAt && posts.length > 1 && (
+                {!phone && several && (
                   <>
                     <button
                       type="button"
@@ -671,16 +686,7 @@ function PostPanel({
                     >
                       <Icon name="clock" size={12} />
                     </button>
-                    <button
-                      type="button"
-                      className="btn ghost sm icon-only"
-                      aria-label={`Do not post on ${name}`}
-                      title="Not on this platform"
-                      disabled={plan.isPending}
-                      onClick={() => move([p.platform], null)}
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
+                    {takeOff}
                   </>
                 )}
                 {own === p.platform && !p.postedAt && (

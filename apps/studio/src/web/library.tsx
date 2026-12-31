@@ -278,80 +278,89 @@ function Items({
         ? "replaced by the channel’s own"
         : "older version";
   return (
-    <table className="library">
-      <thead>
-        <tr>
-          <th scope="col">Key</th>
-          <th scope="col">Version</th>
-          <th scope="col">For</th>
-          <th scope="col">Details</th>
-          <th scope="col">Licence</th>
-          <th scope="col">Source</th>
-          <th scope="col">
-            <span className="sr-only">Actions</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((i) => {
-          const why = unused(i);
-          const sound = soundOf(i);
-          return (
-            <tr key={i.id} className={why && "unused"}>
-              <td>
-                {sound ? (
-                  <span title={i.key}>{sound.title}</span>
-                ) : (
-                  <span className="mono">{i.key}</span>
-                )}
-                {sound?.banned && (
-                  <small className="sound-banned">
-                    <span>Never again</span>
-                    <button
-                      type="button"
-                      className="btn ghost sm"
-                      aria-label={`Allow again: ${sound.title}`}
-                      onClick={() => onAllow(i, sound)}
-                    >
-                      Allow again
-                    </button>
+    <div className="table-room">
+      <table className="library folds">
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col" className="l-for">
+              For
+            </th>
+            <th scope="col" className="l-licence">
+              Licence and source
+            </th>
+            <th scope="col" className="t-bin">
+              <span className="sr-only">Delete</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((i) => {
+            const why = unused(i);
+            const sound = soundOf(i);
+            const about = [i.assetId && "File", details(i)]
+              .filter(Boolean)
+              .join(", ");
+            return (
+              <tr key={i.id} className={why && "unused"}>
+                <td>
+                  {sound ? (
+                    <span title={i.key}>{sound.title}</span>
+                  ) : (
+                    <span className="mono">{i.key}</span>
+                  )}
+                  <small className="muted">
+                    {[`Version ${i.version}`, why].filter(Boolean).join(", ")}
                   </small>
-                )}
-                {why && <small className="muted">{why}</small>}
-              </td>
-              <td className="mono">{i.version}</td>
-              <td>
-                <span className={`chip scope-${i.scope}`}>
-                  {i.channelId
-                    ? (channels.get(i.channelId) ?? "One channel")
-                    : "Every channel"}
-                </span>
-              </td>
-              <td className="muted details-cell" title={details(i)}>
-                {[i.assetId && "File", details(i)].filter(Boolean).join(", ")}
-              </td>
-              <td className="details-cell" title={licenceLabel(i.licence)}>
-                {licenceLabel(i.licence)}
-              </td>
-              <td className="muted details-cell" title={i.source}>
-                {i.source}
-              </td>
-              <td>
-                <button
-                  type="button"
-                  className="btn ghost sm icon-only"
-                  aria-label={`Delete ${i.key}, version ${i.version}`}
-                  title="Delete"
-                  onClick={() => onDelete(i)}
-                >
-                  <Icon name="trash" size={13} />
-                </button>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+                  {sound?.banned && (
+                    <small className="sound-banned">
+                      <span>Never again</span>
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        aria-label={`Allow again: ${sound.title}`}
+                        onClick={() => onAllow(i, sound)}
+                      >
+                        Allow again
+                      </button>
+                    </small>
+                  )}
+                  {about && (
+                    <small className="muted two-lines" title={about}>
+                      {about}
+                    </small>
+                  )}
+                </td>
+                <td>
+                  <span className={`chip scope-${i.scope}`}>
+                    {i.channelId
+                      ? (channels.get(i.channelId) ?? "One channel")
+                      : "Every channel"}
+                  </span>
+                </td>
+                <td>
+                  {licenceLabel(i.licence)}
+                  <small className="muted two-lines" title={i.source}>
+                    {i.source}
+                  </small>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn ghost sm icon-only"
+                    aria-label={`Delete ${i.key}, version ${i.version}`}
+                    title="Delete"
+                    onClick={() => onDelete(i)}
+                  >
+                    <Icon name="trash" size={13} />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

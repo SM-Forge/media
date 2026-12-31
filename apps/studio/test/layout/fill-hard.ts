@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import {
   autopilotStart,
   channel,
+  libraryItem,
   post,
   step,
   video,
@@ -33,6 +34,8 @@ const HOUR = 3_600_000;
 export interface Hard {
   /** Pages that `check.ts` does not find by itself. */
   pages: string[];
+  /** A post by hand on four platforms, open in the calendar. */
+  byHand: string;
 }
 
 /** The clock of this Studio and of its pages: a Wednesday, before noon. What is
@@ -117,6 +120,7 @@ export async function fillHard(real: Lab): Promise<Hard> {
     ...made.map((s) => [s.kind, { input: s.input, output: s.output }] as const),
   ]);
   const pages: string[] = [];
+  let byHand = "";
   /** A video whose steps before `at` are approved, and `at` is as `status` says. */
   const stopAt = async (
     channelId: string,
@@ -221,7 +225,10 @@ export async function fillHard(real: Lab): Promise<Hard> {
         }),
       ),
     );
-    if (i === 2) pages.push(`/posts/${v!.id}/tiktok`);
+    if (i === 2) {
+      pages.push(`/posts/${v!.id}/tiktok`);
+      byHand = `/calendar?video=${v!.id}&platform=tiktok`;
+    }
   }
   // Sample channels wear an avatar.
   const wearing = (await api.channels()).find(
@@ -237,8 +244,23 @@ export async function fillHard(real: Lab): Promise<Hard> {
     "/topics?channel=all",
     "/channels?archived=true",
   );
+  // The library: an item of every channel, and one channel's own instead of it.
+  // Not through the API: it would say so in the inbox.
+  await db.insert(libraryItem).values(
+    [null, ids[1]!].map((channelId) => ({
+      scope: channelId ? ("channel" as const) : ("global" as const),
+      channelId,
+      kind: "font" as const,
+      key: WORD.toLowerCase(),
+      version: 1,
+      meta: { family: TITLE, about: WORD },
+      licence: "OFL-1.1",
+      source: `https://example.org/${WORD}/${WORD}`,
+    })),
+  );
+  pages.push(`/library?kind=font&channel=${ids[1]}`);
   // The queue would go by the clock of Postgres, and nothing is made any more.
   await today(() => lab.queue.stop());
   await redate(lab);
-  return { pages };
+  return { pages, byHand };
 }

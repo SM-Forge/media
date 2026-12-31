@@ -805,6 +805,7 @@ function Everything({
   return (
     <Card title="Everything the platforms say">
       <NumbersTable
+        label="Everything the platforms say"
         head={[
           <span key="" className="sr-only">
             What
