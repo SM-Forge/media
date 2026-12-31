@@ -22,6 +22,7 @@ import { Icon } from "./icons.js";
 import { useKeys } from "./keys.js";
 import { moment, useLinuxVoices } from "./live.js";
 import { Rail } from "./phone-rail.js";
+import { Sheet } from "./sheet.js";
 import { PanelButton, PanelOver, useSidePanels } from "./side-panels.js";
 import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
@@ -827,14 +828,34 @@ function NameDialog({
   const id = useId();
   const [name, setName] = useState(initial);
   return (
-    <Modal labelledBy={id} onClose={onClose}>
+    <Sheet
+      title={title}
+      className="narrow"
+      light={false}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form={id}
+            className="btn primary"
+            disabled={pending || name.trim() === ""}
+          >
+            {submit}
+          </button>
+        </>
+      }
+    >
       <form
+        id={id}
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit(name.trim());
         }}
       >
-        <h2 id={id}>{title}</h2>
         <label className="field">
           <span>Name</span>
           <input
@@ -847,20 +868,8 @@ function NameDialog({
           />
         </label>
         <Problems error={error} />
-        <div className="actions">
-          <button
-            type="submit"
-            className="btn primary"
-            disabled={pending || name.trim() === ""}
-          >
-            {submit}
-          </button>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 

@@ -30,6 +30,7 @@ import {
 import { PlatformIcon } from "./platform-icon.js";
 import { wordsOf } from "./platform-texts.js";
 import { phaseIn, type Posting } from "./posting.js";
+import { Refusal } from "./refusal.js";
 import { SheetHead } from "./sheet.js";
 import { Modal } from "./ui.js";
 import { Poster } from "./video-parts.js";
@@ -170,6 +171,7 @@ export function MoveForm({
           className="input"
           type="date"
           aria-label="Day"
+          aria-invalid={past || undefined}
           min={dayOf(new Date(now))}
           value={day}
           onChange={(e) => {
@@ -181,6 +183,7 @@ export function MoveForm({
           className="input"
           type="time"
           aria-label="Time"
+          aria-invalid={past || undefined}
           value={time}
           onChange={(e) => {
             setPast(false);
@@ -189,9 +192,7 @@ export function MoveForm({
         />
       </div>
       {past && (
-        <p className="error" role="alert">
-          Choose a day and a time that are still to come.
-        </p>
+        <Refusal>Choose a day and a time that are still to come.</Refusal>
       )}
       <div className="actions">
         <button

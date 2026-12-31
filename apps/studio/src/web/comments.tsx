@@ -82,7 +82,7 @@ function CommentForm({
     e.preventDefault();
   };
   return (
-    <div className="comment-form" onKeyDown={onKeyDown}>
+    <div className="comment-form" data-sends onKeyDown={onKeyDown}>
       <label className="field prose">
         <span>{label}</span>
         <textarea

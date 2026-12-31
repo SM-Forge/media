@@ -16,7 +16,7 @@ import {
   useBlocker,
   useNavigate,
 } from "@tanstack/react-router";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import {
   changedKeys,
@@ -57,6 +57,7 @@ import { ChannelStatistics } from "./channel-statistics.js";
 import { ReferencesTab } from "./references.js";
 import { useKeys } from "./keys.js";
 import { REFRESH_MS } from "./live.js";
+import { sending } from "./refusal.js";
 import { StoppedPosts, stopsQuestion } from "./stopped-posts.js";
 import { useIsSample } from "./sample.js";
 import { useShell } from "./shell.js";
@@ -197,12 +198,14 @@ function Editor({ channel }: { channel: Channel }) {
         void queryClient.invalidateQueries({ queryKey: [key] });
     },
   });
+  const page = useRef<HTMLElement>(null);
   const trySave = () => {
     if (!dirty || uploading || save.isPending) return;
     const [first] = problems.keys();
     if (first === undefined)
       return save.mutate({ from: saved.platforms, change: platforms });
     setTried(true);
+    sending(page.current);
     if (!wrong.has(tab)) open(tabOfPath(first));
   };
   useKeys({ "mod+s": trySave });
@@ -246,7 +249,7 @@ function Editor({ channel }: { channel: Channel }) {
   };
   const { palette } = saved.brandKit;
   return (
-    <section>
+    <section ref={page} data-sends>
       <PageHead
         title={saved.name}
         note={archivedAt ? "(archived)" : undefined}

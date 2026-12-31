@@ -6,6 +6,7 @@ import { shortDay, timeOf } from "./calendar-week.js";
 import { Problems } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { PostingNotes, usePosting, videos, type Posting } from "./posting.js";
+import { Refusal } from "./refusal.js";
 import { QueryState } from "./status.js";
 import { useUi } from "./ui.js";
 
@@ -214,7 +215,9 @@ function PostingForm({
                         onChange={(e) => setHour(i, { time: e.target.value })}
                       />
                       <div
-                        className="days"
+                        className={
+                          tried && h.days.length === 0 ? "days wrong" : "days"
+                        }
                         role="group"
                         aria-label={`Days at ${h.time || "this hour"}`}
                       >
@@ -255,9 +258,7 @@ function PostingForm({
                 </p>
               )}
               {tried && wrong && (
-                <p className="error" role="alert">
-                  Give every hour a time and at least one day.
-                </p>
+                <Refusal>Give every hour a time and at least one day.</Refusal>
               )}
               <div className="actions">
                 <button
