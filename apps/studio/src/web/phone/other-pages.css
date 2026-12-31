@@ -368,12 +368,10 @@
 .library .sound-banned {
   font-size: 13px;
 }
-/* A long sentence above the two voices, whole. */
-.blind-round {
-  flex-wrap: wrap;
-}
-.blind-round > .row-text {
-  flex: 1 0 100%;
+
+/* As large as the field in front of it (frame.css). */
+.blind-line {
+  font-size: 16px;
 }
 
 /* ── Deleting a channel ── */

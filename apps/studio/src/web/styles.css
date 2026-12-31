@@ -1637,7 +1637,7 @@ main > .page:has(> :is(.review, .skeleton.full)) {
 .review {
   display: grid;
   flex: 1;
-  grid-template-columns: 252px minmax(0, 1fr) 320px;
+  grid-template-columns: var(--rail, 252px) minmax(0, 1fr) 320px;
   min-height: 0;
 }
 .review.rail-closed {
@@ -1664,12 +1664,12 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   flex-direction: column;
   min-height: 0;
 }
-/* Where the panels fold (phone.ts), also while the page loads. Voices and Avatars (`.lab`) keep their old panels until V17-11. */
+/* Where the panels fold (phone.ts), also while the page loads. */
 @media (768px <= width < 1280px) {
-  .review:not(.lab) {
+  .review {
     grid-template-columns: minmax(0, 1fr);
   }
-  .skeleton .review:not(.lab) > :is(.rail, .details) {
+  .skeleton .review > :is(.rail, .details) {
     display: none;
   }
 }
@@ -1705,11 +1705,17 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   border: 0;
   overflow: visible;
 }
-.overlay.panel .modal-body :is(.step, .version, .btn) {
+.overlay.panel .modal-body :is(.step, .version, .voice-link, .btn) {
   text-decoration: none;
 }
-.overlay.panel .step {
+.overlay.panel :is(.step, .voice-link, .version) {
   min-height: 44px;
+}
+.overlay.panel .say-new {
+  gap: 6px;
+}
+.overlay.panel .rail-label {
+  margin: 8px 16px 0;
 }
 .review h3 {
   margin: 26px 0 10px;
@@ -1878,29 +1884,17 @@ main > .page:has(> :is(.review, .skeleton.full)) {
   min-width: 0;
   min-height: 0;
 }
-/* On a tablet the panels of Voices and Avatars can leave it no room at all: one
-   letter a line would be endless there. Until they fold too (V17-11). */
-@media (768px <= width < 1280px) {
-  .lab .stage {
-    overflow-wrap: normal;
-  }
-}
 .stage-head {
   display: flex;
   flex: none;
   align-items: center;
   gap: 10px;
-  height: 50px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
-}
-/* A long status takes a second line rather than the button of the details. */
-.review:not(.lab) .stage-head {
   position: relative;
+  /* A long status takes a second line rather than the button of the details. */
   flex-wrap: wrap;
-  height: auto;
   min-height: 50px;
-  padding-block: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
 }
 .panels-over :is(.stage-head, .gatebar) .btn {
   min-height: 40px;
@@ -3943,7 +3937,7 @@ input[type="range"] {
 
 /* ── Voices ── */
 .lab {
-  grid-template-columns: 264px minmax(0, 1fr) 320px;
+  --rail: 264px;
 }
 .lab .rail-head p {
   color: var(--fg-3);
@@ -4012,16 +4006,47 @@ input[type="range"] {
   line-height: 1.5;
 }
 .lab .stage-head {
-  height: 58px;
+  min-height: 58px;
 }
 .lab-title {
+  flex: 1 1 0;
   min-width: 0;
+}
+/* Its buttons go below it before it gets too short to read. */
+.panels-over .lab-title {
+  flex-basis: 200px;
+}
+.lab .stage-head > .actions {
+  flex-wrap: wrap;
+}
+.rail-about {
+  margin: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* On a tablet the sliders stand in the page, not in a panel. */
+.lab-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 24px;
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
 }
 .lab-title :is(h2, small) {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lab-title .two-lines {
+  display: -webkit-box;
+  white-space: normal;
 }
 .lab .lab-step {
   display: flex;
@@ -4205,9 +4230,8 @@ input[type="range"] {
   background: var(--bg-1);
   text-align: left;
 }
-/* The names of saved voices; the lab has fixed words in a pane that can be too
-   narrow for any. */
-.choices:not(.lab *) b {
+/* The names of saved voices. */
+.choices b {
   overflow-wrap: anywhere;
 }
 .lab .stage-body .inline {
@@ -4351,6 +4375,10 @@ input[type="range"] {
 .blind .card-head .muted {
   margin-left: auto;
 }
+/* A menu is as wide as its longest name; that may be wider than the card. */
+.blind-more > select {
+  max-width: 100%;
+}
 .blind-more {
   padding: 12px 16px;
   border-top: 1px dashed var(--line-2);
@@ -4367,9 +4395,31 @@ input[type="range"] {
   align-items: center;
   gap: 8px;
 }
-.blind-lines input {
+.blind-line {
+  display: grid;
   flex: 1;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The same text behind the field makes the box as tall as the text is. */
+.blind-line::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
+}
+.blind-line > textarea,
+.blind-line::after {
+  grid-area: 1 / 1;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  font: inherit;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.blind-line > textarea {
+  overflow: hidden;
+  resize: none;
 }
 .ab {
   display: grid;
@@ -4404,14 +4454,22 @@ input[type="range"] {
 .blind-round .row-text b {
   display: block;
 }
+.blind-round {
+  flex-wrap: wrap;
+}
+.blind-round > .row-text {
+  flex: 1 0 100%;
+}
+/* The two voices share a line where each name has room, whole. */
 .blind-who {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  gap: 4px;
-  width: 112px;
-  text-align: center;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.blind-who > small {
+  min-width: 0;
 }
 
 /* ── Channels ── */
@@ -4947,6 +5005,19 @@ input[type="range"] {
   border-radius: var(--r-3);
   box-shadow: 0 0 0 1px var(--line-2);
   overflow: hidden;
+}
+/* While its look changes in the panel the avatar stands beside it, in full
+   light and as far down as one has scrolled. The panel is 320 px wide. */
+.avatar-lab .stage-rest:has(> .overlay > .right) .avatar-screen {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: auto;
+  margin-right: 320px;
+  aspect-ratio: 8 / 7;
+}
+.avatar-lab .overlay.panel:has(> .right) {
+  background: none;
 }
 .avatar-labels {
   position: absolute;

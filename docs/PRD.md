@@ -659,6 +659,10 @@ closely, except where this file says otherwise.
     covers the step's buttons too: nobody approves what they cannot see. The
     step's mode is in the Details panel. From 1280 px the panels stand beside
     the page, and stay as the owner left them.
+  - Voices and Avatars have the same panels on a tablet. Who speaks, the test
+    sentence, the sliders and Save are on the page itself, and so are the
+    avatar, Save and Approve. While the look changes in its panel, the avatar
+    stands beside it. From 1280 px both panels always stand beside the page.
   - Nothing scrolls the page sideways, nothing is cut, covered or printed over
     something else, and a dialog keeps its title, its Close and its buttons in
     sight.

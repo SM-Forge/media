@@ -209,17 +209,26 @@ function Setup({
         <ol className="blind-lines">
           {lines.map((line, i) => (
             <li key={i}>
-              <input
-                className="input"
-                name={`sentence-${i}`}
-                aria-label={`Sentence ${i + 1}`}
-                lang={language}
-                maxLength={TEST_TEXT_MAX_LENGTH}
-                value={line}
-                onChange={(e) =>
-                  setLines(lines.map((l, n) => (n === i ? e.target.value : l)))
-                }
-              />
+              {/* As tall as its text: styles.css puts the text behind it. */}
+              <span className="blind-line" data-text={line}>
+                <textarea
+                  className="input"
+                  name={`sentence-${i}`}
+                  aria-label={`Sentence ${i + 1}`}
+                  lang={language}
+                  rows={1}
+                  maxLength={TEST_TEXT_MAX_LENGTH}
+                  value={line}
+                  // A sentence stays one line, also a pasted one.
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                  onChange={(e) => {
+                    const text = e.target.value.replace(/\s*\n\s*/g, " ");
+                    setLines(lines.map((l, n) => (n === i ? text : l)));
+                  }}
+                />
+              </span>
               <button
                 type="button"
                 className="btn ghost sm icon-only"
@@ -605,9 +614,7 @@ function Result({ test }: { test: BlindTest }) {
                         label={`${name}, sentence ${i + 1}`}
                         onClick={() => play(sound, r.sounds![side])}
                       />
-                      <small className="two-lines" title={name}>
-                        {name}
-                      </small>
+                      <small>{name}</small>
                     </span>
                   );
                 })}
