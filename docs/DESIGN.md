@@ -81,8 +81,10 @@ row do it at every size, without a breakpoint. (17, 26, 34, 35, 36, 39, 40, 46) 
 text in `title`. The class `two-lines` does it, and only that one. Limit by lines, never by a height in pixels. Try two titles that differ only at the end.
 (4, 29, 33, 43, 45) _Finding: gone, unnamed, halfline_
 
-**L6. Whatever a person types can be one word of 60 letters.** The page has `overflow-wrap: anywhere`, so it breaks everywhere by itself. Our own
-short words stay whole: a new label in a tight row joins the list under "Our own words" in `styles.css`. (21, 22) _Finding: cut, outside_
+**L6. Whatever a person types can be one word of 60 letters.** The page has `overflow-wrap: break-word`: such a word breaks, and a short word
+or a number stays whole, because its box is never narrower than it. `anywhere` lets a box be one letter wide. Only what holds the words of a person
+has it: sentences, titles, and the names in the list under "A sentence" in `styles.css`, which a new place for a name joins. (21, 22) _Finding: cut,
+outside; short words and numbers by `WORDS_HOLD` of the layout test_
 
 **L7. A table scrolls in its own box, or becomes a list when its room is under 640 px.** The first column (what it is) and the last (what one can
 do) stay in sight. (7, 14, 15) _Finding: cut, outside, overprint_

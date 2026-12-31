@@ -457,6 +457,8 @@ function Lane({
 }
 
 const RULER_MS = 5_000;
+/** What the words of a mark need of the narrowest ruler: the last mark may have less. */
+const MARK_ROOM = 0.08;
 
 export function StoryboardView({
   output,
@@ -536,11 +538,17 @@ export function StoryboardView({
         <div className="lane ruler" aria-hidden="true">
           <span />
           <div>
-            {Array.from({ length: Math.ceil(at / RULER_MS) }, (_, i) => (
-              <span key={i} style={{ left: `${((i * RULER_MS) / at) * 100}%` }}>
-                {(i * RULER_MS) / 1000} s
-              </span>
-            ))}
+            {Array.from(
+              { length: Math.ceil((at * (1 - MARK_ROOM)) / RULER_MS) },
+              (_, i) => (
+                <span
+                  key={i}
+                  style={{ left: `${((i * RULER_MS) / at) * 100}%` }}
+                >
+                  {(i * RULER_MS) / 1000} s
+                </span>
+              ),
+            )}
           </div>
         </div>
         <Lane

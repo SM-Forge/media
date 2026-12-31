@@ -228,7 +228,8 @@ function Elsewhere({ video, kind }: { video: VideoDetail; kind: StepKind }) {
       search={{ step: next.kind }}
     >
       {next.other
-        ? `Next: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}`
+        ? // Under "You rejected this video", only "Next" would be a step of it.
+          `Next video: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}`
         : `Go to the ${nameOf(next.kind)}`}
     </Link>
   );
