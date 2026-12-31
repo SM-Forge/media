@@ -743,7 +743,13 @@ there(
         const word = document.createRange();
         word.setStart(texts.nextNode(), 0);
         word.setEnd(texts.currentNode, 1);
-        return at(word).left - at(icon).right >= 5 && at(word).top < at(icon).bottom && at(word).bottom > at(icon).top;
+        const gap = at(word).left - at(icon).right;
+        // The dot between two names is on their line.
+        const dot = icon.closest(".platform-name")?.previousSibling;
+        const mark = document.createRange();
+        if (dot) mark.selectNode(dot);
+        const off = dot ? Math.abs(at(mark).bottom - at(word).bottom) : 0;
+        return gap >= 5 && gap <= 8 && (off < 1 || off > 12) && at(word).top < at(icon).bottom && at(word).bottom > at(icon).top;
       });
     })()`;
     const scene = `(() => {
