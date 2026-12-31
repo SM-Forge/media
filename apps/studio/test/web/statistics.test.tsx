@@ -101,6 +101,10 @@ test("enough videos: a video against its usual, scene by scene, with the keyboar
   expect($(".big-number").textContent).toContain("About this channel’s usual");
   const saves = all(".numbers-table tr").find((r) => r?.startsWith("Saves"));
   expect(saves).toBe("Saves31not givennot given");
+  // On a phone it scrolls in a box of its own, that the keyboard reaches (L7).
+  const box = $('[aria-label="Everything the platforms say"]');
+  expect(box.matches('.table-scroll[tabindex="0"]')).toBe(true);
+  expect(box.querySelector(".numbers-table")).toBeTruthy();
 });
 
 test("too early: nothing is claimed", async () => {

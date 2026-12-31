@@ -26,11 +26,12 @@ const GRID = ["/videos?view=grid", "/videos?view=grid&show=in_progress"];
 
 let studio: Awaited<ReturnType<typeof openStudio>>;
 let pages: string[];
+let byHand: string;
 
 beforeAll(async () => {
   if (!chrome) return;
   studio = await openStudio(async (lab) => {
-    ({ pages } = await fillHard(lab));
+    ({ pages, byHand } = await fillHard(lab));
   });
 }, 60_000);
 afterAll(async () => {
@@ -75,7 +76,7 @@ there(
     // Every page was opened: also each one that is on the list.
     const looks = [...said.matchAll(/^[✓✗] (\/\S*) \d+x\d+ dark$/gm)];
     expect(looks).toHaveLength(
-      61 * SIZES.length + GRID.length * (SIZES.length - 2),
+      62 * SIZES.length + GRID.length * (SIZES.length - 2),
     );
     const opened = new Set(
       looks.map(([, page]) =>
@@ -93,13 +94,26 @@ there(
   },
 );
 
+there(
+  "a post by hand on a phone: each button is whole, and as large as a finger",
+  { timeout: 60_000 },
+  async () => {
+    const { said, code } = await studio.look(
+      ...["--pages", byHand, "--sizes", "360x640,390x844", "--now", NOW],
+      ...["--themes", "dark", "--only", "sideways,layout,small"],
+    );
+    expect(said.match(/✓/g), said).toHaveLength(2);
+    expect(code, said).toBe(0);
+  },
+);
+
 test.runIf(process.env.LAYOUT_HOLD)(
   "it stays open for whoever repairs a page",
   { timeout: 7_200_000 },
   async () => {
     const hold = process.env.LAYOUT_HOLD!;
     const args = [...studio.args, "--now", NOW];
-    writeFileSync(hold, JSON.stringify({ args, pages }, null, 2));
+    writeFileSync(hold, JSON.stringify({ args, pages, byHand }, null, 2));
     while (existsSync(hold)) await new Promise((r) => setTimeout(r, 500));
   },
 );

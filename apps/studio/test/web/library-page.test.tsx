@@ -91,13 +91,16 @@ afterAll(async () => {
   await fresh?.drop();
 });
 
-/** Key, version, whom it is for, and licence. */
+/** The item with its version and details, whom it is for, and its licence with its source. */
 const rows = () =>
   [...document.querySelectorAll("tbody tr")].map((tr) => {
-    const cells = [...tr.querySelectorAll("td")].map((td) => td.textContent);
-    return [cells[0], cells[1], cells[2], cells[4]];
+    // One word for each line of a cell.
+    const said = (e: Element) =>
+      [...e.childNodes].map((n) => n.textContent).join(" | ");
+    return [...tr.querySelectorAll("td")].slice(0, -1).map(said);
   });
-const OWN = "Made by the owner";
+const OWN = "Made by the owner | owner";
+const REPLACED = "replaced by the channel’s own";
 
 test("opens on the scenes, drawn as the default brand or as the channel", async () => {
   await render(api, "/channels");
@@ -126,16 +129,16 @@ test("global items, then what a channel sees, with what it does not use marked",
   await render(api, "/library?kind=prompt");
   await until(() =>
     expect(rows()).toEqual([
-      ["hook", "2", "Every channel", OWN],
-      ["hookolder version", "1", "Every channel", OWN],
+      ["hook | Version 2", "Every channel", OWN],
+      ["hook | Version 1, older version", "Every channel", OWN],
     ]),
   );
   await type(field<HTMLSelectElement>("channel"), channelId);
   await until(() =>
     expect(rows()).toEqual([
-      ["hook", "1", "Lib Page", OWN],
-      ["hookreplaced by the channel’s own", "2", "Every channel", OWN],
-      ["hookreplaced by the channel’s own", "1", "Every channel", OWN],
+      ["hook | Version 1", "Lib Page", OWN],
+      [`hook | Version 2, ${REPLACED}`, "Every channel", OWN],
+      [`hook | Version 1, ${REPLACED}`, "Every channel", OWN],
     ]),
   );
   expect(location()).toBe(`/library?kind=prompt&channel=${channelId}`);
@@ -161,11 +164,14 @@ test("adds a channel music item with its file, and shows it", async () => {
   await click(button("Add the item"));
   await until(() =>
     expect(rows()).toEqual([
-      ["lofi", "1", "Lib Page", "Pixabay Content License"],
+      [
+        'lofi | Version 1 | File, bpm: 90, tags: ["calm"]',
+        "Lib Page",
+        "Pixabay Content License | https://example.org/lofi",
+      ],
     ]),
   );
   expect(dialog()).toBeNull();
-  expect(text()).toContain('File, bpm: 90, tags: ["calm"]');
   const [lofi] = await api.library({ channelId, kind: "music" });
   expect(lofi).toMatchObject({
     scope: "channel",
@@ -212,7 +218,7 @@ test("deletes an item after a confirmation", async () => {
   await click(del());
   await click(button("Delete the item"));
   await until(() =>
-    expect(rows()).toEqual([["hook", "2", "Every channel", OWN]]),
+    expect(rows()).toEqual([["hook | Version 2", "Every channel", OWN]]),
   );
   expect(text()).toContain("The item is deleted");
 });

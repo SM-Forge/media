@@ -126,41 +126,44 @@ export const AsTable = ({
   <details className="as-table">
     <summary>Show as a table</summary>
     {note && <p className="hint">{note}</p>}
-    {/* It scrolls: so the keyboard must reach it. */}
-    <div className="table-scroll" tabIndex={0} role="group" aria-label="Table">
-      <NumbersTable head={head} rows={rows} />
-    </div>
+    <NumbersTable label="Table" head={head} rows={rows} />
   </details>
 );
 
+/** In a box of its own, where the names stay and the numbers scroll. */
 export const NumbersTable = ({
+  label,
   head,
   rows,
 }: {
+  label: string;
   head: readonly ReactNode[];
   rows: readonly (readonly ReactNode[])[];
 }) => (
-  <table className="numbers-table">
-    <thead>
-      <tr>
-        {head.map((h, i) => (
-          <th key={i} scope="col">
-            {h}
-          </th>
-        ))}
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map(([about, ...cells], i) => (
-        <tr key={i}>
-          <th scope="row">{about}</th>
-          {cells.map((c, k) => (
-            <td key={k}>{c}</td>
+  // It scrolls: so the keyboard must reach it.
+  <div className="table-scroll" tabIndex={0} role="group" aria-label={label}>
+    <table className="numbers-table">
+      <thead>
+        <tr>
+          {head.map((h, i) => (
+            <th key={i} scope="col">
+              {h}
+            </th>
           ))}
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {rows.map(([about, ...cells], i) => (
+          <tr key={i}>
+            <th scope="row">{about}</th>
+            {cells.map((c, k) => (
+              <td key={k}>{c}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 );
 
 /** Why a post is not read now. Its old numbers stay. */

@@ -218,10 +218,19 @@
 .statistics .as-table[open] summary {
   list-style-type: disclosure-open;
 }
+/* The shade at its right end says that there is more. Its cover moves with the
+   numbers, and lies on it once they are at their end. */
 .table-scroll {
+  overflow: auto;
+  background:
+    linear-gradient(to left, var(--bg-1) 50%, transparent) right / 48px 100%
+      no-repeat local,
+    linear-gradient(to left, rgb(var(--ink) / 0.18), transparent) right / 24px
+      100% no-repeat scroll;
+}
+.as-table .table-scroll {
   max-height: 280px;
   margin-top: 10px;
-  overflow: auto;
 }
 .numbers-table {
   margin: 0;
@@ -236,7 +245,10 @@
   text-align: right;
 }
 .numbers-table :is(td, th):first-child {
+  position: sticky;
+  left: 0;
   padding-left: 0;
+  background: var(--bg-1);
 }
 .numbers-table tbody th {
   color: var(--fg-2);

@@ -9,6 +9,7 @@ import {
   beforeEach,
   expect,
   test,
+  vi,
 } from "vitest";
 import { asset, channel, post, step, video } from "../../src/db/schema.js";
 import { PostReminders } from "../../src/index.js";
@@ -21,6 +22,7 @@ import {
   shortDay,
   timeOf,
 } from "../../src/web/calendar-week.js";
+import { PHONE } from "../../src/web/phone.js";
 import { channelInput } from "../helpers/fixtures.js";
 import { startLab } from "../helpers/lab.js";
 import {
@@ -28,6 +30,7 @@ import {
   button,
   cleanup,
   click,
+  dialog,
   field,
   link,
   location,
@@ -52,7 +55,10 @@ beforeEach(async () => {
   await lab.db.delete(video);
   await lab.db.delete(channel);
 });
-afterEach(cleanup);
+afterEach(async () => {
+  await cleanup();
+  vi.unstubAllGlobals();
+});
 
 const DAY = 24 * 60 * 60_000;
 async function newChannel(name = "Dev Shorts") {
@@ -327,6 +333,32 @@ test("a platform has its own time, leaves, and comes back", async () => {
   );
   await pressReady(() => button("Do not post on Instagram"));
   await until(async () => expect(await posts(id)).toHaveLength(1));
+});
+
+test("on a phone, one platform is taken off a post by hand, and the others stay (#492)", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === PHONE,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const c = await newChannel();
+  const three = ["instagram", "tiktok", "youtube_shorts"] as const;
+  await lab.db.update(channel).set({ platforms: [...three] });
+  const id = await finished(c, "Three places");
+  const at = new Date(`${dayOf(addDays(new Date(), 1))}T18:30`);
+  await plan(id, [...three], at);
+  await render(api, `/calendar?video=${id}&platform=tiktok`);
+  await until(() => expect(dialog()).toBeTruthy());
+  const on = async () => (await posts(id)).map((p) => p.platform).sort();
+  await pressReady(() => button("Do not post on TikTok"));
+  await until(async () =>
+    expect(await on()).toEqual(["instagram", "youtube_shorts"]),
+  );
+  await pressReady(() => button("Undo"));
+  await until(async () => expect(await on()).toEqual(three));
+  expect(new Set((await posts(id)).map((p) => +new Date(p.plannedAt)))).toEqual(
+    new Set([+at]),
+  );
 });
 
 test("one channel at a time, and the first videos of a long list", async () => {

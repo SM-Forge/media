@@ -184,8 +184,11 @@ const server = createServer(async (request, answer) => {
   }
 });
 
+/** What may scroll sideways inside itself, and nothing else. */
+const SCROLLS = '.segmented, .table-scroll[tabindex="0"]';
 /** Runs in the page. `.segmented` may scroll inside itself: that is its design,
-    and so may code where there is a mouse.
+    and so may code where there is a mouse, and the box of a table of numbers
+    (L7), as long as the keyboard reaches it. The box itself must be in sight.
     A film and the still of a scene cut what leaves their frame. */
 const LOOK = (inside: string) => `(() => {
   const within = ${JSON.stringify(inside)};
@@ -221,8 +224,8 @@ const LOOK = (inside: string) => `(() => {
   const found = {
     sideways: [
       ...(document.scrollingElement.scrollWidth > wide ? ["the page, " + document.scrollingElement.scrollWidth] : []),
-      ...all.filter((e) => scrolls(e) && !e.matches(wide < 768 ? ".segmented" : ".segmented, pre")).map((e) => ({ where: name(e) + " " + e.scrollWidth + ">" + e.clientWidth, by: e.scrollWidth - e.clientWidth - 1 })),
-      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !unscaledAvatar(e)).map((e) => ({ where: "outside: " + name(e), by: Math.max(e.getBoundingClientRect().right - wide, -e.getBoundingClientRect().left) - 1 })),
+      ...all.filter((e) => scrolls(e) && !e.matches('${SCROLLS}' + (wide < 768 ? "" : ", pre"))).map((e) => ({ where: name(e) + " " + e.scrollWidth + ">" + e.clientWidth, by: e.scrollWidth - e.clientWidth - 1 })),
+      ...all.filter((e) => off(e) && !off(e.parentElement) && !e.closest(".segmented, .screen, .scene-still") && !e.matches(".table-scroll *") && !unscaledAvatar(e)).map((e) => ({ where: "outside: " + name(e), by: Math.max(e.getBoundingClientRect().right - wide, -e.getBoundingClientRect().left) - 1 })),
     ],
     // Topics (#462): a list, a title or a tab that no longer shows what it is.
     squeezed: all.filter((e) => e.matches(".topic h3, .topic-library select") ? e.getBoundingClientRect().width < 120 : e.matches(".topic-tabs button") && (e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1 || e.getBoundingClientRect().left < e.parentElement.getBoundingClientRect().left - 1)).map((e) => name(e) + " " + px(e)),

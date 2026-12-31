@@ -75,7 +75,7 @@ function VideoLink({ video }: { video: VideoSummary }) {
 
 function VideoTable({ videos, channels, lines }: ListProps) {
   return (
-    <div className="video-list">
+    <div className="table-room">
       <table className="videos">
         <thead>
           <tr>

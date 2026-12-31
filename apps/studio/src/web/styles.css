@@ -881,6 +881,84 @@ tbody tr:hover td {
 td:last-child:has(.btn) {
   text-align: right;
 }
+/* Its columns go by the room of the table, not by the window. */
+.table-room {
+  container-type: inline-size;
+}
+/* Where it has little room, a row is one thing and its cells are its lines. */
+.folds {
+  table-layout: fixed;
+}
+.folds td {
+  overflow-wrap: anywhere;
+}
+.folds .t-bin {
+  width: 58px;
+}
+.two-lines {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+@container (width < 640px) {
+  .folds,
+  .folds td {
+    display: block;
+  }
+  .folds thead {
+    display: none;
+  }
+  .folds tbody {
+    display: grid;
+  }
+  .folds tr {
+    display: grid;
+    position: relative;
+    gap: 6px 12px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .folds tr:last-child {
+    border-bottom: 0;
+  }
+  .folds td {
+    padding: 0;
+    border: 0;
+  }
+  .folds tr:hover td {
+    background: none;
+  }
+  .folds td:first-child {
+    grid-column: 1 / -1;
+    padding: 0 44px 0 0;
+  }
+  .folds td:last-child {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+  }
+  .folds [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--fg-3);
+    font-family: var(--font);
+    font-size: 12px;
+  }
+  .folds .two-lines {
+    display: block;
+  }
+}
+/* A tablet: as large as a finger. */
+@media (any-pointer: coarse) {
+  .folds .icon-only {
+    width: 44px;
+    height: 44px;
+  }
+  .folds .t-bin {
+    width: 72px;
+  }
+}
 .status {
   --tone: var(--fg-2);
   display: inline-flex;
@@ -3046,9 +3124,6 @@ input[type="range"] {
 }
 /* The title keeps its place: the other columns have a width, wrap inside it,
    and leave one after the other when the room gets small. */
-.video-list {
-  container-type: inline-size;
-}
 .videos {
   table-layout: fixed;
   margin-bottom: 0;
@@ -3538,36 +3613,27 @@ input[type="range"] {
 .unused td:first-child .mono {
   text-decoration: line-through;
 }
-.library {
-  table-layout: fixed;
+.library .l-for {
+  width: 150px;
 }
-.library th:nth-child(1) {
-  width: 23%;
+.library .l-licence {
+  width: 200px;
 }
-.library th:nth-child(2) {
-  width: 10%;
-}
-.library th:nth-child(3) {
-  width: 18%;
-}
-.library th:last-child {
-  width: 58px;
-}
-.library td:nth-child(3) {
-  overflow: hidden;
+.library .chip {
+  height: auto;
+  min-height: 20px;
+  white-space: normal;
 }
 .library td > small {
-  display: block;
+  margin-top: 2px;
   font-size: 11.5px;
+}
+.library td > small:not(.two-lines, .sound-banned) {
+  display: block;
 }
 .scope-channel {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   color: var(--accent-text);
-}
-.details-cell {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .scenes {
   display: grid;
@@ -4845,8 +4911,18 @@ input[type="range"] {
   border-width: 0 0 1px;
   border-radius: 0;
 }
-.references :is(th, td):first-child {
-  padding-left: 16px;
+.references th:not(:first-child, .t-bin) {
+  width: 86px;
+}
+@container (width >= 640px) {
+  .references :is(th, td):first-child {
+    padding-left: 16px;
+  }
+}
+@container (width < 640px) {
+  .references tr {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
 }
 .reference-name {
   display: flex;
@@ -4862,11 +4938,7 @@ input[type="range"] {
   min-width: 0;
 }
 .reference-name b {
-  overflow: hidden;
-  max-width: 300px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .reference-name small {
   color: var(--fg-3);

@@ -230,86 +230,17 @@
   font-size: 13px;
 }
 
-/* ── Tables as cards: a row is one thing, its columns are its lines ── */
-:is(.library, .references table) {
-  display: block;
+.library {
   border: 0;
 }
-:is(.library, .references table) thead {
-  display: none;
-}
-:is(.library, .references table) tbody {
-  display: grid;
-}
-:is(.library, .references table) tr {
-  position: relative;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-:is(.library, .references table) td {
-  height: auto;
-  padding: 0;
-  border: 0;
-  overflow-wrap: anywhere;
-}
-:is(.library, .references table) td:first-child {
-  padding-right: 52px;
+.folds td:first-child {
   font-weight: 500;
 }
-:is(.library, .references table) td:last-child {
-  position: absolute;
-  top: 6px;
-  right: 0;
-}
-.library tr,
 .library td {
-  display: block;
-}
-.library td:not(:first-child, :last-child) {
-  margin-top: 4px;
   font-size: 13px;
-  white-space: normal;
 }
-.library td:nth-child(2)::before {
-  content: "Version ";
-}
-.references table tr {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
-  padding-inline: 14px;
-}
-.references table td:first-child {
-  grid-column: 1 / 3;
-  padding-left: 0;
-}
-.references table td:last-child {
-  right: 6px;
-}
-.references table td:not(:first-child, :last-child)::before {
-  display: block;
-  color: var(--fg-3);
-  font-family: var(--font);
-  font-size: 12.5px;
-}
-.references td:nth-child(2)::before {
-  content: "Length";
-}
-.references td:nth-child(3)::before {
-  content: "Speech";
-}
-.references td:nth-child(4)::before {
-  content: "Changes";
-}
-.references td:nth-child(5)::before {
-  content: "First word";
-}
-.references td:nth-child(6)::before {
-  content: "Loudness";
-}
-.reference-name b {
-  max-width: none;
-  white-space: normal;
+.library td:first-child {
+  font-size: inherit;
 }
 .reference-name small,
 .dropzone small,
@@ -436,12 +367,6 @@
 .take > .mono {
   flex: 1;
   text-align: left;
-}
-table.library tr {
-  padding-inline: 14px;
-}
-table.library td:last-child {
-  right: 4px;
 }
 .library .sound-banned {
   font-size: 13px;
