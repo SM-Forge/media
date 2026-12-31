@@ -782,7 +782,7 @@ function AgainBar(props: AgainProps) {
   const { fields, send } = useAgain(props);
   useKeys({ "mod+enter": send, escape: props.onCancel });
   return (
-    <div className="gatebar regenerate thumb-again">
+    <div className="gatebar regenerate thumb-again" data-sends>
       {fields}
       <Problems error={props.error} />
       <div className="actions">

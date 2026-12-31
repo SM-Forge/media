@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { useApi } from "./api.js";
 import { isGone } from "./channel-gone.js";
 import { Icon } from "./icons.js";
+import { Refusal } from "./refusal.js";
 import { Sheet } from "./sheet.js";
 import { QueryState } from "./status.js";
 import { size } from "./storage-parts.js";
@@ -191,11 +192,7 @@ function DeleteSheet({
               this page.
             </p>
           )}
-          {remove.error && (
-            <p role="alert" className="error">
-              {remove.error.message}
-            </p>
-          )}
+          {remove.error && <Refusal>{remove.error.message}</Refusal>}
         </form>
       )}
     </Sheet>

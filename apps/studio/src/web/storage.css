@@ -122,6 +122,9 @@
   flex: none;
   margin-top: 3px;
 }
+.files-section > p {
+  margin: 0 0 10px;
+}
 .files-actions {
   display: flex;
   flex-wrap: wrap;

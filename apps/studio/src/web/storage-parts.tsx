@@ -133,7 +133,7 @@ export function FilesSection({ video }: { video: VideoDetail }) {
   if (!files) return null;
   const { film, bytes } = files;
   return (
-    <section>
+    <section className="files-section">
       <h3>Files</h3>
       <p>
         {bytes === 0 ? "Nothing stored" : `${size(bytes)} stored`}

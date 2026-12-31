@@ -84,6 +84,9 @@
   font-size: 12px;
   font-weight: 500;
 }
+.days.wrong button {
+  border-color: var(--red);
+}
 .days button:hover {
   border-color: var(--line-3);
 }

@@ -8,7 +8,7 @@
   height: var(--view-height, 100%);
   align-items: flex-end;
   /* What stays free above is wide enough for a finger: a tap there closes it. */
-  padding: calc(var(--safe-top) + 52px) 0 0;
+  padding: calc(var(--safe-top) + max(52px, var(--messages, 0px) + 4px)) 0 0;
 }
 .modal:not(.tour-pop) {
   width: 100%;
@@ -17,10 +17,6 @@
   box-shadow:
     0 0 0 1px var(--line-2),
     0 -16px 48px -12px rgb(0 0 0 / 0.4);
-  overscroll-behavior: contain;
-  /* A field that gets the focus stays clear of the title and the buttons. */
-  scroll-padding: 70px 0 96px;
-  scrollbar-width: none;
   animation: sheet-up 0.26s var(--ease);
 }
 @keyframes sheet-up {
@@ -29,12 +25,12 @@
     transform: translateY(60%);
   }
 }
-/* The title and the buttons stay in sight while the content scrolls. */
+.modal,
+.modal-body {
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
 .modal > :is(.card-head, .modal-head) {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  flex: none;
   min-height: 62px;
   padding: 12px 6px 0 18px;
   border-bottom: 0;
@@ -64,19 +60,11 @@
 .modal-body h2 {
   font-size: 19px;
 }
-.modal:not(.tour-pop) .modal-body {
-  padding: 18px;
-}
 .modal > .card-head + .modal-body {
   padding-top: 4px;
 }
 .modal:not(.tour-pop) .modal-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  flex: none;
   padding: 10px 14px calc(12px + var(--safe-bottom));
-  background: var(--bg-pop);
 }
 .modal-foot > .btn {
   min-height: 52px;

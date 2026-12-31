@@ -31,6 +31,7 @@ import {
 } from "./channel-form.js";
 import { Icon } from "./icons.js";
 import { AGENT_LABELS, SOURCE_LABELS, STEP_ICONS } from "./labels.js";
+import { Refusal } from "./refusal.js";
 import { QueryState } from "./status.js";
 import { Segmented } from "./ui.js";
 import { lazyPart } from "./update.js";
@@ -65,7 +66,7 @@ export function Field({
       <span>{label}</span>
       {children}
       {problem ? (
-        <small className="error">{problem}</small>
+        <Refusal as="small">{problem}</Refusal>
       ) : (
         hint && <small>{hint}</small>
       )}
@@ -131,7 +132,7 @@ export function BasicsFields({
           ))}
         </div>
         {problem("platforms") ? (
-          <small className="error">{problem("platforms")}</small>
+          <Refusal as="small">{problem("platforms")}</Refusal>
         ) : (
           <small>Text stays clear of what each app draws over a video.</small>
         )}
@@ -699,7 +700,7 @@ function SourceField({
           )
         }
       />
-      {problem && <small className="error">{problem}</small>}
+      {problem && <Refusal as="small">{problem}</Refusal>}
     </span>
   );
 }

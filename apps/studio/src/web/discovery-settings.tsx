@@ -113,12 +113,13 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
   );
   return (
     <form
+      className="discovery-form"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
     >
-      <p className="card-note">
+      <p className="muted">
         {saved.configured ? "Saved for this channel." : "Not set yet."}
       </p>
       <h3>Used now</h3>
@@ -163,7 +164,7 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
       </p>
       {number("resultLimit", "Topics per search", 10)}
       <h3>Topic ages</h3>
-      <p className="card-note">
+      <p className="muted">
         Counted from the day a topic was found. An older one is not chosen
         automatically, and you can still make its video while it is shown. After
         the second number it is hidden, not deleted: a larger number shows it
@@ -171,7 +172,7 @@ function DiscoveryForm({ saved }: { saved: ChannelDiscovery }) {
       </p>
       {NUMBERS.map(([key, label, max]) => number(key, label, max))}
       <h3>Choosing a topic</h3>
-      <p className="card-note">
+      <p className="muted">
         What the Autopilot does with these topics for a posting hour.
       </p>
       {CHOICES.map(([key, label]) => (
@@ -221,15 +222,19 @@ export function DiscoverySettings({ channelId }: { channelId: string }) {
           {open ? "Close" : "Change"}
         </button>
       </div>
-      {saved.data && (
-        <>
-          <p>Next search: {nextText(saved.data)}</p>
-          <p>Last search: {lastText(saved.data)}</p>
-        </>
-      )}
-      {open && <Problems error={saved.error} />}
-      {open && saved.data && (
-        <DiscoveryForm key={channelId} saved={saved.data} />
+      {(saved.data ?? (open && saved.error)) && (
+        <div className="card-body">
+          {saved.data && (
+            <>
+              <p>Next search: {nextText(saved.data)}</p>
+              <p>Last search: {lastText(saved.data)}</p>
+            </>
+          )}
+          {open && <Problems error={saved.error} />}
+          {open && saved.data && (
+            <DiscoveryForm key={channelId} saved={saved.data} />
+          )}
+        </div>
       )}
     </section>
   );

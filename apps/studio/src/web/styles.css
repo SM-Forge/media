@@ -1173,7 +1173,8 @@ td:last-child:has(.btn) {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 12vh 20px 20px;
+  /* Above the messages (`useMessageRoom` in ui.tsx), which lie at the bottom. */
+  padding: 12vh 20px calc(20px + var(--messages, 0px));
   white-space: normal;
   background: var(--scrim);
   animation: fade 0.12s ease-out;
@@ -1190,13 +1191,49 @@ td:last-child:has(.btn) {
   box-shadow: var(--shadow-pop);
   animation: rise 0.16s var(--ease);
 }
-.modal form {
+/* The title and the buttons stay, what is between them scrolls (L8). */
+.modal > form {
+  display: flex;
+  flex-direction: column;
   gap: 0;
+  min-height: 0;
 }
 .modal-body {
+  --pad: 18px;
   display: grid;
   gap: 14px;
-  padding: 18px;
+  min-height: 0;
+  padding: var(--pad);
+  overflow: auto;
+  /* What gets the focus stays clear of the title. */
+  scroll-padding: 56px 0 var(--pad);
+}
+.modal :is(.card-head, .modal-head, .wizard-steps, .modal-foot) {
+  flex: none;
+}
+/* A box without a `modal-body` scrolls as a whole, and so does one in a very low window. */
+.modal > .card-head {
+  flex-wrap: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-pop);
+}
+.modal .modal-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--bg-pop);
+}
+/* A title inside what scrolls. */
+.modal-body > h2:first-child,
+.confirm .modal-body h2 {
+  position: sticky;
+  top: calc(-1 * var(--pad));
+  z-index: 1;
+  margin: calc(-1 * var(--pad)) 0 -8px;
+  padding: var(--pad) 0 8px;
+  background: var(--bg-pop);
 }
 .modal-body :is(h2, p) {
   margin: 0;
@@ -1214,19 +1251,13 @@ td:last-child:has(.btn) {
 .voice-choice {
   width: 680px;
 }
-/* The voices scroll; the button and what it does stay in sight. */
-.voice-choice .modal-body {
-  min-height: 0;
-  overflow: auto;
-}
 .voice-choice .modal-foot {
-  flex: none;
   align-items: center;
 }
 .voice-choice .gate-note p {
   margin: 0;
 }
-.confirm {
+:is(.confirm, .hour-dialog, .sheet.narrow) {
   width: 440px;
 }
 .confirm .modal-body {
@@ -1309,6 +1340,10 @@ td:last-child:has(.btn) {
   display: grid;
   gap: 8px;
   width: 372px;
+}
+/* Over a dialog only the newest: more would leave it no room. */
+body:has(.overlay:not(.panel)) .toast:not(:last-child) {
+  display: none;
 }
 .toast {
   display: flex;
@@ -1568,18 +1603,12 @@ progress::-webkit-progress-value {
 }
 .overlay.popover {
   justify-content: flex-end;
-  padding: 50px 14px 20px;
+  padding: 50px 14px calc(20px + var(--messages, 0px));
   background: none;
 }
 .notifications {
   width: 400px;
   max-height: min(620px, 100%);
-}
-.notifications .card-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg-pop);
 }
 
 @keyframes fade {
@@ -3373,6 +3402,15 @@ input[type="range"] {
 }
 
 /* ── Topics ── */
+.topic-library + .card {
+  margin-top: 16px;
+}
+.discovery-form :is(h3, p) {
+  margin: 0;
+}
+.scan-jobs {
+  margin-bottom: 14px;
+}
 .scanbar {
   display: flex;
   flex-wrap: wrap;
@@ -4470,7 +4508,8 @@ input[type="range"] {
   color: var(--red);
 }
 .field.wrong > input,
-.field > [aria-invalid="true"] {
+.field > [aria-invalid="true"],
+.input[aria-invalid="true"] {
   border-color: var(--red);
 }
 .field-pair {
@@ -4734,16 +4773,13 @@ input[type="range"] {
 .wizard .modal-body {
   align-content: start;
   gap: 18px;
-  min-height: 300px;
+  min-height: min(300px, 35vh);
 }
 .wizard .modal-body:focus {
   outline: none;
 }
 .wizard .modal-foot {
-  position: sticky;
-  bottom: 0;
   align-items: center;
-  background: var(--bg-pop);
 }
 .wizard .modal-foot .muted {
   margin-left: auto;
@@ -5579,7 +5615,7 @@ input[type="range"] {
   width: 620px;
 }
 .welcome .modal-body {
-  padding: 28px 30px 24px;
+  --pad: 28px;
 }
 .welcome h2 {
   font-size: 20px;
@@ -6689,9 +6725,6 @@ input[type="range"] {
 }
 
 /* ── A video at a set hour ── */
-.hour-dialog {
-  width: 440px;
-}
 .hour-dialog .modal-foot {
   flex-wrap: wrap;
 }
@@ -6909,6 +6942,9 @@ input[type="range"] {
 }
 .plan-step {
   margin-top: 16px;
+}
+.plan-step > p + .btn {
+  margin-top: 12px;
 }
 .plan-step h3 {
   margin: 0 0 6px;

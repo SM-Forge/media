@@ -1340,7 +1340,7 @@ function Regenerate({
       </Bar>
     );
   return (
-    <div className="gatebar regenerate">
+    <div className="gatebar regenerate" data-sends>
       <label className="field prose">
         <span>
           What should change in{" "}

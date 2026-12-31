@@ -146,7 +146,7 @@ function Sidebar({
               className={
                 pathname.startsWith(`/autopilot/${c.id}`) ? "here" : ""
               }
-              {...hint(c.name)}
+              title={c.name}
             >
               <span className="initial" aria-hidden="true">
                 <ChannelPicture id={c.pictureAssetId} name={c.name} />

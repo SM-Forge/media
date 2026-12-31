@@ -19,6 +19,7 @@ import { dayOf, longDay } from "./calendar-week.js";
 import { Icon } from "./icons.js";
 import { useNow } from "./live.js";
 import { dayAndTime, useWaitingForYes } from "./one-yes.js";
+import { Refusal } from "./refusal.js";
 import { Sheet } from "./sheet.js";
 import { useUi } from "./ui.js";
 import { ChannelTag } from "./video-parts.js";
@@ -310,19 +311,13 @@ export function GiveSheet({
             maxLength={200}
             placeholder="For example: Why the sky is dark at night"
             value={title}
-            aria-invalid={missing}
-            aria-describedby={missing ? `${id}-e` : undefined}
             onChange={(e) => {
               setTitle(e.target.value);
               setMissing(false);
             }}
           />
+          {missing && <Refusal as="small">Write a topic first.</Refusal>}
         </label>
-        {missing && (
-          <p className="error" id={`${id}-e`} role="alert">
-            Write a topic first.
-          </p>
-        )}
       </form>
     </Sheet>
   );
