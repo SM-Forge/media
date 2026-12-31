@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fullLook, type AvatarLook, type ChannelInput } from "@media/schema";
+import { act } from "react";
 import {
   afterAll,
   afterEach,
@@ -26,6 +27,7 @@ import {
   text,
   type,
   until,
+  windowOf,
 } from "./harness.js";
 
 // V12-09 in the browser (PRD FR-AV-3): the owner designs the presenter of a
@@ -302,3 +304,54 @@ test("a surprise is another person, drawn the same way", () => {
   }
   expect(outfits.size).toBe(3);
 });
+
+// V17-11 (#498, FR-UI-13): on a tablet the look opens over the page.
+test.each([768, 1024, 1280])(
+  "at %i px a look is changed, saved and approved",
+  async (width) => {
+    const c = await newChannel(`at-${width}`);
+    const resize = windowOf(width);
+    const panel = () => document.querySelector(".overlay.panel");
+    await render(api, `/avatars/${c.id}`);
+    await until(() => expect(presenters()).toHaveLength(1));
+    // Closed at first: the avatar and Save are what one sees.
+    expect(dialog()).toBeNull();
+    expect(button("Save as v1")).toBeTruthy();
+    if (width < 1280) {
+      expect(document.querySelector(".rail, .details")).toBeNull();
+      await click(button("Look"));
+      // The avatar and Save stay outside the panel.
+      expect(panel()!.contains(presenters()[0]!)).toBe(false);
+      expect(panel()!.parentElement!.contains(button("Save as v1")!)).toBe(
+        false,
+      );
+    } else expect(button("Look")).toBeUndefined();
+    await click(button("Skin: Deep brown"));
+    await type(field("movement"), "10");
+    if (width < 1280) {
+      await press("Escape");
+      expect(panel()).toBeNull();
+    }
+    // Over the line and back: the look stays.
+    await act(async () => resize(width < 1280 ? 1280 : 1024));
+    await act(async () => resize(width));
+    await click(button("Save as v1"));
+    await until(() =>
+      expect(text()).toContain("v1 · Waiting for your approval"),
+    );
+    await click(button("Approve this look"));
+    await until(() => expect(text()).toContain("v1 · In use"));
+    const { avatar } = await api.channel(c.id);
+    expect(avatar!.look).toMatchObject({ skin: "#5f3a26", movement: 10 });
+
+    if (width < 1280) await click(button("Look"));
+    await click(button("Open version 1"));
+    if (width < 1280) await click(button("Avatars"));
+    await click(
+      [...document.querySelectorAll(".voice-link")].find((a) =>
+        a.textContent!.includes(c.name),
+      ),
+    );
+    expect(panel()).toBeNull();
+  },
+);

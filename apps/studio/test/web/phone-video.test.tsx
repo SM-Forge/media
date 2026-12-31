@@ -27,7 +27,6 @@ import {
 import { EXAMPLE_DRAWING } from "@media/scenes";
 import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
-import { FOLDS, PHONE } from "../../src/web/phone.js";
 import { sceneName, sceneText } from "../../src/web/step-views.js";
 import { thumbnailOutput } from "../helpers/thumbnail.js";
 import { startLab } from "../helpers/lab.js";
@@ -45,6 +44,7 @@ import {
   text,
   type,
   until,
+  windowOf,
 } from "./harness.js";
 
 // V12-84 (PRD FR-UI-12): the page of a video on a phone, and at the end on a
@@ -216,21 +216,9 @@ const comment = (atMs: number, words: string) => ({
 });
 
 beforeEach(() => {
-  let width = 390;
-  const listeners = new Set<() => void>();
-  resize = (to) => {
-    width = to;
-    for (const listener of listeners) listener();
-  };
+  resize = windowOf(390);
   turn = (phone) => resize(phone ? 390 : 1440);
   localStorage.clear();
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches:
-      (query === PHONE && width < 768) ||
-      (query === FOLDS && width >= 768 && width < 1280),
-    addEventListener: (_: string, l: () => void) => listeners.add(l),
-    removeEventListener: (_: string, l: () => void) => listeners.delete(l),
-  }));
   others = [];
   did = [];
   api = {

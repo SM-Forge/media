@@ -58,6 +58,7 @@ import { useKeys } from "./keys.js";
 import { moment } from "./live.js";
 import { FPS } from "./playback.js";
 import { Rail } from "./phone-rail.js";
+import { PanelButton, PanelOver, useSidePanels } from "./side-panels.js";
 import { LoadingPage } from "./skeleton.js";
 import { QueryState } from "./status.js";
 import {
@@ -213,6 +214,10 @@ function Designer({
   const [draft, setDraft] = useState(latest?.avatar ?? first);
   const [compared, setCompared] = useState<number | null>(null);
   const [backdrop, setBackdrop] = useBackdrop();
+  const panels = useSidePanels(
+    { left: "avatars-list", right: "avatars-look" },
+    channel.id,
+  );
   usePageHead(channel.name);
 
   const current = versionLike(history, draft);
@@ -293,21 +298,105 @@ function Designer({
     },
   });
 
+  const rail = <AvatarRail channelId={channel.id} onOpen={panels.close} />;
+  const settings = (
+    <>
+      <LookSettings
+        look={draft.look}
+        palette={channel.brandKit.palette}
+        set={setLook}
+      />
+      <section>
+        <h3>On screen</h3>
+        <Segmented
+          label="On screen"
+          value={draft.presence}
+          options={[
+            ["always", "Whole video"],
+            ["scenes", "Some scenes"],
+          ]}
+          onChange={(presence) => setDraft({ ...draft, presence })}
+        />
+        <p className="hint">
+          {draft.presence === "always"
+            ? "It presents from start to end, below the scenes."
+            : "The storyboard chooses the scenes it appears in."}
+        </p>
+        <BrandPreview
+          draft={{ brandKit: channel.brandKit, avatar: draft }}
+          avatar
+        />
+      </section>
+      {versions.length > 0 && (
+        <section>
+          <h3>Versions</h3>
+          <ol className="versions">
+            {versions.map((v) => (
+              <li key={v.version}>
+                <button
+                  type="button"
+                  className={v === current ? "version on" : "version"}
+                  aria-current={v === current || undefined}
+                  aria-label={`Open version ${v.version}`}
+                  onClick={() => {
+                    panels.close();
+                    setDraft(v.avatar);
+                  }}
+                >
+                  <span className="mono">v{v.version}</span>
+                  <span>{versionState(history, v)}</span>
+                  <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="hint">
+            {inUse === null &&
+              "The avatar is off: approving a version turns it on. "}
+            A version never changes. Finished videos keep the look they had.
+          </p>
+        </section>
+      )}
+    </>
+  );
   return (
     <div
-      className="review lab avatar-lab"
+      className={`review lab avatar-lab${panels.folds ? " panels-over" : ""}`}
       data-backdrop={backdrop}
       style={channelColour(channel.brandKit.palette.bg)}
     >
-      <AvatarRail channelId={channel.id} />
+      {!panels.folds && rail}
       <section className="stage" aria-labelledby="stage-title">
         <header className="stage-head">
+          {panels.folds && (
+            <>
+              <h1 className="sr-only">Avatars</h1>
+              <PanelButton
+                panels={panels}
+                side="left"
+                name="Avatars"
+                hint="Show or hide the channels"
+              />
+            </>
+          )}
           <div className="lab-title">
-            <h2 id="stage-title" title={channel.name}>
+            <h2
+              id="stage-title"
+              className={panels.folds ? "two-lines" : undefined}
+              title={channel.name}
+            >
               {channel.name}
             </h2>
             <small title={about}>{about}</small>
           </div>
+          {panels.folds && (
+            <PanelButton
+              panels={panels}
+              side="right"
+              name="Look"
+              hint="Show or hide how it looks, and its versions"
+            />
+          )}
           <div className="actions">
             {versions.length > (current ? 1 : 0) && (
               <select
@@ -364,75 +453,41 @@ function Designer({
             )}
           </div>
         </header>
-        <AvatarStage
-          look={draft.look}
-          label={current ? `v${current.version}` : "Your changes"}
-          beside={beside}
-          backdrop={backdrop}
-          onBackdrop={setBackdrop}
-          onSurprise={() => setDraft(surprise(draft, newSeed()))}
-        />
+        <div className="stage-rest">
+          <AvatarStage
+            look={draft.look}
+            label={current ? `v${current.version}` : "Your changes"}
+            beside={beside}
+            backdrop={backdrop}
+            onBackdrop={setBackdrop}
+            onSurprise={() => setDraft(surprise(draft, newSeed()))}
+          />
+          <PanelOver
+            panels={panels}
+            left={{ name: "Avatars", content: rail }}
+            right={{
+              name: "Look",
+              content: <div className="details">{settings}</div>,
+            }}
+          />
+        </div>
       </section>
-      <aside className="details" aria-label="Look">
-        <LookSettings
-          look={draft.look}
-          palette={channel.brandKit.palette}
-          set={setLook}
-        />
-        <section>
-          <h3>On screen</h3>
-          <Segmented
-            label="On screen"
-            value={draft.presence}
-            options={[
-              ["always", "Whole video"],
-              ["scenes", "Some scenes"],
-            ]}
-            onChange={(presence) => setDraft({ ...draft, presence })}
-          />
-          <p className="hint">
-            {draft.presence === "always"
-              ? "It presents from start to end, below the scenes."
-              : "The storyboard chooses the scenes it appears in."}
-          </p>
-          <BrandPreview
-            draft={{ brandKit: channel.brandKit, avatar: draft }}
-            avatar
-          />
-        </section>
-        {versions.length > 0 && (
-          <section>
-            <h3>Versions</h3>
-            <ol className="versions">
-              {versions.map((v) => (
-                <li key={v.version}>
-                  <button
-                    type="button"
-                    className={v === current ? "version on" : "version"}
-                    aria-current={v === current || undefined}
-                    aria-label={`Open version ${v.version}`}
-                    onClick={() => setDraft(v.avatar)}
-                  >
-                    <span className="mono">v{v.version}</span>
-                    <span>{versionState(history, v)}</span>
-                    <time dateTime={v.createdAt}>{moment(v.createdAt)}</time>
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <p className="hint">
-              {inUse === null &&
-                "The avatar is off: approving a version turns it on. "}
-              A version never changes. Finished videos keep the look they had.
-            </p>
-          </section>
-        )}
-      </aside>
+      {!panels.folds && (
+        <aside className="details" aria-label="Look">
+          {settings}
+        </aside>
+      )}
     </div>
   );
 }
 
-function AvatarRail({ channelId }: { channelId: string }) {
+function AvatarRail({
+  channelId,
+  onOpen,
+}: {
+  channelId: string;
+  onOpen: () => void;
+}) {
   const channels = useChannels().data ?? [];
   const avatars = useAvatars().data;
   return (
@@ -451,6 +506,7 @@ function AvatarRail({ channelId }: { channelId: string }) {
           return (
             <li key={c.id}>
               <Link
+                onClick={onOpen}
                 to="/avatars/$channelId"
                 params={{ channelId: c.id }}
                 className={`voice-link${c.id === channelId ? " on" : ""}`}

@@ -665,6 +665,10 @@ closely, except where this file says otherwise.
     chosen post opens as a dialog, and stands beside the week where that leaves
     the seven days their 900 px. What is dragged onto a day there is planned
     in the list with the day's own button, or moved in the post's dialog.
+  - Voices and Avatars have the same panels on a tablet. Who speaks, the test
+    sentence, the sliders and Save are on the page itself, and so are the
+    avatar, Save and Approve. While the look changes in its panel, the avatar
+    stands beside it. From 1280 px both panels always stand beside the page.
   - Nothing scrolls the page sideways, nothing is cut, covered or printed over
     something else, and a dialog keeps its title, its Close and its buttons in
     sight.
