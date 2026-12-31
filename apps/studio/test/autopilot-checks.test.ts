@@ -775,20 +775,6 @@ describe("a repair is held like anything the Autopilot begins (ADR-M25)", () => 
     expect(await repairs.run()).toEqual([]);
   });
 
-  test("rejected at its thumbnail: the final asks for nothing any more", async () => {
-    const id = await ready();
-    const cover = latest(await player.detail(id), "thumbnail");
-    await db()
-      .update(step)
-      .set({ status: "waiting_owner" })
-      .where(eq(step.id, cover.id));
-    const no = await gate(cover.id, { action: "reject", reason: "No." });
-    expect(no.statusCode, no.body).toBe(200);
-    expect(await repairs.run()).toEqual([]);
-    expect(gates()).toEqual([]);
-    expect(await its(id)).toMatchObject({ state: null });
-  });
-
   test("something else went wrong: it stays due, and is told", async () => {
     const id = await ready();
     const problems: string[] = [];

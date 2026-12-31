@@ -198,9 +198,7 @@ export class PipelineService {
       )
         await this.jobs.stopPictures(tx, row.videoId);
       // The owner decides now. Another thumbnail or text says nothing about the film.
-      // A rejected video has none to wait for.
-      if (action.action === "reject" || !COVER_STEPS.includes(row.kind))
-        await clearCheck(tx, row.videoId);
+      if (!COVER_STEPS.includes(row.kind)) await clearCheck(tx, row.videoId);
       switch (action.action) {
         case "approve":
           notBroken(row);
