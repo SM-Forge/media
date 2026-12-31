@@ -10,6 +10,7 @@ import { useApi } from "./api.js";
 import { Problems } from "./channel-form.js";
 import { StartFields, startedText, useStartChoice } from "./make-tonight.js";
 import { isPhone, usePhone } from "./phone.js";
+import { Refusal } from "./refusal.js";
 import { SheetHead } from "./sheet.js";
 import { QueryState } from "./status.js";
 import { TopTopics } from "./top-topics.js";
@@ -270,7 +271,6 @@ export function NewVideo({
                 placeholder={
                   type === "app" ? "https://github.com/you/your-app" : undefined
                 }
-                aria-invalid={refused !== null}
                 onChange={(e) => {
                   ownSubject();
                   setValue(e.target.value);
@@ -283,6 +283,7 @@ export function NewVideo({
                 The research reads it on the web, so it has to be public.
               </small>
             )}
+            {refused && <Refusal as="small">{refused}</Refusal>}
           </label>
           <label className="field">
             <span>Working title</span>
@@ -295,11 +296,6 @@ export function NewVideo({
             />
           </label>
           <StartFields choice={choice} />
-          {refused && (
-            <p role="alert" className="error">
-              {refused}
-            </p>
-          )}
           <Problems error={start.error} />
         </div>
         <div className="modal-foot new-video-foot">

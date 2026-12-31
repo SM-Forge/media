@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import {
 } from "react";
 import { Icon, type IconName } from "./icons.js";
 import { isPhone, useKeyboardRoom, usePhone } from "./phone.js";
+import { useSending } from "./refusal.js";
 
 // What every page shares (PRD FR-UI-2, FR-UI-8): the page head, the empty
 // state, dialogs, the confirmation and the messages with their undo.
@@ -62,6 +64,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   >(null);
   const [title, setPageTitle] = useState("");
   const lastId = useRef(0);
+  const stack = useMessageRoom();
+  useSending();
 
   const close = useCallback(
     (id: number) => setMessages((all) => all.filter((m) => m.id !== id)),
@@ -94,7 +98,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       <PageTitleContext.Provider value={title}>
         {children}
       </PageTitleContext.Provider>
-      <div className="toasts">
+      <div className="toasts" ref={stack}>
         {messages.map((m) => (
           <Toast key={m.id} message={m} onClose={() => close(m.id)} />
         ))}
@@ -102,6 +106,23 @@ export function UiProvider({ children }: { children: ReactNode }) {
       {question && <ConfirmDialog {...question} />}
     </UiContext.Provider>
   );
+}
+
+/** How high the messages are: a dialog leaves them that room, so that none lies over it (L13). */
+function useMessageRoom() {
+  const stack = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = stack.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const { style } = document.documentElement;
+    const seen = new ResizeObserver(() => {
+      const high = box.offsetHeight;
+      style.setProperty("--messages", `${high && high + 8}px`);
+    });
+    seen.observe(box);
+    return () => seen.disconnect();
+  }, []);
+  return stack;
 }
 
 function Toast({

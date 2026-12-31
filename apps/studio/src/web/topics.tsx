@@ -289,9 +289,13 @@ export function TopicsPage() {
       {topics.data && (
         <>
           <ScanState scan={latest} />
-          {scans.map((j) => (
-            <JobLine key={j.scanId} job={j} />
-          ))}
+          {scans.length > 0 && (
+            <div className="scan-jobs">
+              {scans.map((j) => (
+                <JobLine key={j.scanId} job={j} />
+              ))}
+            </div>
+          )}
         </>
       )}
       {phone && channelId && <OwnIdea channelId={channelId} />}

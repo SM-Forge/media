@@ -46,6 +46,7 @@ A colour never speaks alone: a word or an icon says the same.
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Title of a page with its buttons   | `PageHead` (`ui.tsx`)                                                                                              |
 | A form or a task in a box          | `Sheet` (`sheet.tsx`): head and buttons stay, the content scrolls                                                  |
+| Why a form was refused             | `Problems` for the Studio's answer, `Refusal` for the form's own (`refusal.tsx`): they do all that L8 asks         |
 | A yes or no before something final | `useUi().confirm` (`ui.tsx`)                                                                                       |
 | A few choices in sight             | `Segmented` (`ui.tsx`)                                                                                             |
 | Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that  |
@@ -85,7 +86,7 @@ short words stay whole: a new label in a tight row joins the list under "Our own
 do) stay in sight. (7, 14, 15) _Finding: cut, outside, overprint_
 
 **L8. A dialog keeps its title, its Close and its buttons in sight.** Use `Sheet`. After a refusal the reason is scrolled into view,
-gets the focus and stands beside the field it is about. (23, 48) _Finding: unreachable; the refusal by eye_
+gets the focus and stands beside the field it is about, which is marked: `Refusal` and `Problems` do it. (23, 48) _Finding: unreachable; the refusal by eye_
 
 **L9. Every action exists at every size.** Hiding a button on a phone needs another way to do the same, named in the PR. Two things one can press
 never overlap. (8, 25) _Finding: covered; a missing action by a test_
@@ -99,7 +100,7 @@ never overlap. (8, 25) _Finding: covered; a missing action by a test_
 stay on one line. A picture has a size of its own in every layout. Things that belong together stand together.
 (10, 37, 41, 42, 47, 50) _Finding: flush, glued; the rest by eye_
 
-**L13. A message never covers what is needed next:** the title, the Close or the main button of an open form. (53) _Finding: covered_
+**L13. A message never covers what is needed next:** the title, the Close or the main button of an open form. A dialog leaves the messages their room (`--messages`), and shows the newest only. (53) _Finding: covered_
 
 **L14. The phone layout is for a phone, however it is held.** Turning it keeps the layout, the place on the page and the typed text. A loading
 page has the shape of the page that comes. (11, 49) _By eye and by a test_

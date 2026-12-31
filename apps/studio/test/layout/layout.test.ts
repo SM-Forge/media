@@ -64,6 +64,7 @@ let pages: string[];
 let byHand: string;
 let topic: string;
 let voices: string[];
+let voice: string;
 let lab: Lab;
 
 beforeAll(async () => {
@@ -71,6 +72,7 @@ beforeAll(async () => {
   studio = await openStudio(async (made) => {
     lab = made;
     ({ pages, byHand, topic, voices } = await fillHard(lab));
+    voice = `/voices/${(await lab.api.voices())[0]!.id}`;
   });
 }, 60_000);
 afterAll(async () => {
@@ -238,7 +240,7 @@ there(
         return e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1 &&
           e.getBoundingClientRect().right <= box.getBoundingClientRect().right + 1;
       })`;
-    const save = `.view-add,[name=viewName]:=${LONG_NAME},.confirm .primary`;
+    const save = `.view-add,[name=viewName]:=${LONG_NAME},.modal .primary`;
     const said = await Promise.all([
       look(
         ...["--pages", voices.join(","), "--sizes", "390,768,1024,1440"],
@@ -317,6 +319,126 @@ there(
       said.map((s) => s.code),
       all,
     ).toEqual([0, 0, 0]);
+  },
+);
+
+// #489. A box is no page of its own, and no finding knows a refusal. The pages
+// here can only read, so whatever is sent is refused.
+const BOX = `const at = (e) => e.getBoundingClientRect();
+  const free = (e) => {
+    const { top, bottom, left, right } = at(e);
+    return top >= 0 && bottom <= innerHeight &&
+      e.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+  };
+  const box = [...document.querySelectorAll(".modal")].at(-1);
+  const body = box.querySelector(".modal-body");
+  const stays = () => ["h2", "[aria-label=Close]", ".modal-foot .btn"]
+    .flatMap((part) => [...box.querySelectorAll(part)]).every(free);`;
+const boxStays = (first = "true") => `(() => {
+  ${BOX}
+  if (!(${first}) || box.querySelectorAll(".modal-foot .btn").length < 2) return false;
+  return [0, 1e5].every((y) => {
+    body.scrollTop = y;
+    return stays();
+  });
+})()`;
+const APART = `free(document.querySelector(".toast")) &&
+  (at(document.querySelector(".toast")).bottom <= at(box).top || at(document.querySelector(".toast")).top >= at(box).bottom)`;
+const REFUSED = `document.activeElement.matches(".refusal[role=alert]") && free(document.activeElement)`;
+
+there(
+  "a box keeps its title and buttons, shows why it refused, and no message lies on it",
+  { timeout: 60_000 },
+  async () => {
+    const look = (
+      page: string,
+      sizes: string,
+      tap: string,
+      holds: string,
+      only = "sideways,cut,flush,holds",
+    ) =>
+      studio.look(
+        ...["--pages", page, "--sizes", sizes, "--tap", tap],
+        ...["--themes", "dark", "--now", NOW, "--only", only],
+        ...["--holds", holds],
+      );
+    const newVideo = ".topbar .actions .btn:last-child";
+    const channel = pages.find((p) => p.endsWith("tab=videos"))!;
+    // Side by side, but not all: each is a browser of its own.
+    const said = [
+      ...(await Promise.all([
+        look(
+          "/library?kind=font",
+          "390x640,768x600,1366x650",
+          ".page-head .actions .btn,.modal .primary",
+          boxStays(REFUSED),
+        ),
+        look(
+          "/library?kind=font",
+          "768x600,1280x720",
+          `${newVideo},.modal .primary`,
+          boxStays(REFUSED),
+        ),
+        look(
+          channel,
+          "390x640,768x600,1366x650",
+          ".page-head .btn.danger",
+          boxStays(),
+        ),
+        look(
+          byHand,
+          "390x480",
+          ".cal-platforms input",
+          `(() => { ${BOX} return ${APART} && stays(); })()`,
+          "holds",
+        ),
+      ])),
+      ...(await Promise.all([
+        look(
+          byHand,
+          "768x600,1024x600",
+          `.cal-platforms input,${newVideo}`,
+          boxStays(APART),
+        ),
+        look(
+          "/videos?q=command",
+          "768x1024,1440x900",
+          ".view-add",
+          boxStays(
+            `at(box.querySelector("input")).width >= at(box).width - 40`,
+          ),
+        ),
+        look(
+          "/topics",
+          "390x844,1440x900",
+          "section[aria-label='Discovery settings'] .btn",
+          // What needs a job or a plan is put there: the room is the CSS's.
+          `(() => {
+            const gap = (html, above, below) => {
+              const it = document.querySelector(".page").appendChild(document.createElement("div"));
+              it.innerHTML = html;
+              const [a, b] = [above, below].map((e) => it.querySelector(e).getBoundingClientRect());
+              it.remove();
+              return b.top - a.bottom;
+            };
+            return !!document.querySelector(".discovery-form") &&
+              gap('<div class="modal"><div class="modal-body"><form class="move-form"><p>a</p><i>b</i></form></div></div>', "form p", "i") >= 8 &&
+              gap('<section class="plan-step"><h3>a</h3><p>b</p><button class="btn">c</button></section>', "p", "button") >= 8 &&
+              gap('<div class="scan-jobs"><div class="job">a</div></div><p style="margin: 0">b</p>', ".job", "p") >= 8 &&
+              gap('<section class="files-section"><p>a</p><a>b</a></section>', "p", "a") >= 8;
+          })()`,
+        ),
+        look(
+          voice,
+          "390x844,1280x720",
+          ".details section:last-child .actions .btn",
+          boxStays(),
+        ),
+      ])),
+    ];
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(17);
+    expect(new Set(said.map((s) => s.code)), all).toEqual(new Set([0]));
   },
 );
 

@@ -15,9 +15,10 @@ import { ChangeStart } from "./make-tonight.js";
 import { usePhone } from "./phone.js";
 import { useRemembered } from "./player.js";
 import { TYPING_MS, useSearch } from "./search.js";
+import { Sheet } from "./sheet.js";
 import { useShell } from "./shell.js";
 import { QueryState } from "./status.js";
-import { EmptyState, Modal, PageHead, Segmented, useUi } from "./ui.js";
+import { EmptyState, PageHead, Segmented, useUi } from "./ui.js";
 import {
   keepViews,
   sameFilter,
@@ -195,44 +196,49 @@ function SaveView({
   const id = useId();
   const [name, setName] = useState(suggestion);
   return (
-    <Modal labelledBy={id} className="confirm" light onClose={onClose}>
-      <form
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          if (name.trim()) onSave(name.trim());
-        }}
-      >
-        <div className="modal-body">
-          <h2 id={id}>Save this view</h2>
-          <p className="muted">
-            It keeps the filter, the channel, the order and the search, in this
-            browser.
-          </p>
-          <label className="field">
-            <span>Name</span>
-            <input
-              name="viewName"
-              data-autofocus
-              maxLength={60}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-        </div>
-        <div className="modal-foot">
+    <Sheet
+      title="Save this view"
+      className="narrow"
+      onClose={onClose}
+      actions={
+        <>
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
           <button
             type="submit"
+            form={id}
             className="btn primary"
             disabled={name.trim() === ""}
           >
             Save the view
           </button>
-        </div>
+        </>
+      }
+    >
+      <form
+        id={id}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (name.trim()) onSave(name.trim());
+        }}
+      >
+        <p className="muted">
+          It keeps the filter, the channel, the order and the search, in this
+          browser.
+        </p>
+        <label className="field">
+          <span>Name</span>
+          <input
+            name="viewName"
+            data-autofocus
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
