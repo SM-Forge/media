@@ -16,9 +16,6 @@
     "colour": 1,
     "font-size": 1
   },
-  "phone/calendar.css": {
-    "font-size": 1
-  },
   "phone/frame.css": {
     "nowrap-alone": 1,
     "font-size": 4
@@ -54,8 +51,7 @@
   },
   "posting.css": {
     "font-size": 4,
-    "grid-1fr": 2,
-    "breakpoint": 2
+    "breakpoint": 1
   },
   "statistics.css": {
     "font-size": 6,
@@ -69,11 +65,11 @@
   "styles.css": {
     "font-size": 78,
     "z-index": 4,
-    "grid-1fr": 24,
-    "side-panel": 10,
+    "grid-1fr": 23,
+    "side-panel": 9,
     "nowrap-alone": 8,
     "colour": 36,
-    "breakpoint": 8
+    "breakpoint": 7
   },
   "thumbnail.css": {
     "colour": 8,

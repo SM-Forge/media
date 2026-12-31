@@ -5492,8 +5492,14 @@ input[type="range"] {
   font-size: 12px;
   font-weight: 500;
 }
-:is(.cal-side, .cal-post) .downloads {
+:is(.cal-side, .cal-post) :is(.downloads, .post-note) {
   margin: 0;
+}
+.cal-post .status {
+  justify-self: start;
+}
+.cal-post .btn {
+  text-decoration: none;
 }
 .cal-video {
   display: flex;

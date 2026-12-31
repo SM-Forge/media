@@ -248,6 +248,15 @@ globalThis.layoutMeasure = (root = document.body) => {
       else add("covered", e, by, " by " + kind(top));
     }
   };
+  // What shows of a text: its scroller hides the rest, so that is printed on nothing.
+  const showing = (e, { left, right, top, bottom }) => {
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      if (!scrolls(css(p).overflowY)) continue;
+      const b = rect(p);
+      [top, bottom] = [Math.max(top, b.top), Math.min(bottom, b.bottom)];
+    }
+    return { left, right, top, bottom, height: bottom - top };
+  };
   // Two texts printed on each other.
   const overlap = () => {
     const boxes = texts
@@ -256,6 +265,7 @@ globalThis.layoutMeasure = (root = document.body) => {
       .filter(
         ({ e, r }) => !away(e, r.left + r.width / 2, r.top + r.height / 2),
       )
+      .map(({ e, r }) => ({ e, r: showing(e, r) }))
       .sort((a, b) => a.r.top - b.r.top);
     for (let i = 0; i < boxes.length; i++)
       for (let j = i + 1; j < boxes.length; j++) {

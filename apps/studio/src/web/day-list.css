@@ -66,6 +66,8 @@
 /* The picture has a size of its own, and the words keep their places beside it. */
 .cal-day .post-card:has(> img) {
   grid-template-columns: 36px 44px minmax(0, 1fr) auto;
+  /* What the picture is higher than the words goes to the title. */
+  grid-template-rows: 1fr auto auto;
 }
 .cal-day .post-card > img {
   grid-area: 1 / 1 / span 3;
