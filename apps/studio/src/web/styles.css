@@ -4408,6 +4408,7 @@ input[type="range"] {
 .blind-line > textarea,
 .blind-line::after {
   grid-area: 1 / 1;
+  box-sizing: border-box;
   height: auto;
   min-height: 32px;
   padding: 6px 10px;

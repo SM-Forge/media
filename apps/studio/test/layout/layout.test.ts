@@ -273,7 +273,8 @@ there(
         menu.options[1].text = "${LONG_NAME} ".repeat(3);
         const lines = [...document.querySelectorAll(".blind-lines textarea")];
         return at(menu).right <= at(menu.closest(".card")).right - 12 &&
-          lines.length === 4 && lines.every(${whole});`,
+          lines.length === 4 && lines.every(${whole}) &&
+          (innerWidth < 1440 || lines.every((line) => at(line).height < 36));`,
       ),
       look(
         voices[1]!,
