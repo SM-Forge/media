@@ -1092,7 +1092,9 @@ there(
       document.querySelector(".toast button")?.click();
       return withSetup && withoutSetup;
     })()`;
-    await inboxHolds("1366x650,1280x720", holds);
+    // One after the other: each hides the checklist, which its browser remembers
+    // for every tab, so a second one could open without it.
+    for (const size of ["1366x650", "1280x720"]) await inboxHolds(size, holds);
   },
 );
 
