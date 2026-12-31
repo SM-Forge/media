@@ -2,12 +2,11 @@
    same page as upright; the bars are lower, and what stood above each other
    stands beside each other where that leaves more to read. */
 
-/* ── The bars: 44 px each, one line ── */
+/* ── The bars: one line, 44 px for a finger and the line at their edge ── */
 .phone-top {
-  height: calc(44px + var(--safe-top));
+  height: calc(45px + var(--safe-top));
 }
 .phone-bar {
-  /* 44 for a finger, and the line above it. */
   height: calc(45px + var(--safe-bottom));
 }
 .phone-bar > * {
@@ -54,7 +53,7 @@
 .phone-top:has(> .phone-step) {
   grid-template-rows: 23px 21px;
   grid-template-columns: var(--hit) minmax(0, 1fr) auto var(--hit);
-  height: calc(44px + var(--safe-top));
+  height: calc(45px + var(--safe-top));
 }
 .phone-top > .phone-steps {
   grid-area: 1 / 3 / 3;
