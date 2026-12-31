@@ -121,9 +121,7 @@
     "unnamed: .phone-top>b": "360x640 390x844"
   },
   "/channels/:id?tab=references": {
-    "cut: button.btn.ghost": "768x1024=3",
     "sideways: .main>main": "1024x768 768x1024 844x390",
-    "sideways: outside: .card>table": "768x1024",
     "sideways: outside: div.actions": "1024x768 768x1024 844x390",
     "unnamed: .crumbs>span": "768x1024",
     "unnamed: .phone-top>b": "360x640 390x844"
@@ -136,10 +134,8 @@
   },
   "/channels/:id?tab=statistics": {
     "sideways: .main>main": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "sideways: div.table-scroll": "360x640 390x844=0-1",
     "sideways: outside: .page-head>div": "768x1024 844x390",
     "sideways: outside: div.actions": "1024x768 1180x820 1280x720 768x1024 844x390",
-    "sideways: outside: table.numbers-table": "360x640=0-1",
     "unnamed: .against>b": "1180x820 1280x720=0-1 768x1024",
     "unnamed: .crumbs>span": "768x1024 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
@@ -188,15 +184,6 @@
     "strip: span.title": "1024x768=5 1180x820=5 360x640=3 768x1024=5 844x390=5",
     "unnamed: .event-text>small": "1024x768=2 1180x820=2 1280x720=2 1366x650=2 1440x900=2 1920x1080=2",
     "unreachable: .row-text>a": "360x640=5 390x844=5"
-  },
-  "/library?kind=sfx": {
-    "cut: span.chip.scope-global": "1024x768 768x1024 844x390",
-    "gone: .library>th": "768x1024=0-3",
-    "gone: td.details-cell": "768x1024=0-1",
-    "gone: td.muted.details-cell": "768x1024=0-1",
-    "overprint: .library>th": "768x1024=3 844x390=0-2",
-    "sideways: .main>main": "768x1024",
-    "sideways: outside: .library>span": "768x1024"
   },
   "/more": {
     "cut: .event-text>span": "1024x768=2 1180x820=2 1280x720=2 1366x650=2 1440x900=2 1920x1080=2",
@@ -517,9 +504,6 @@
     "gone: .crumbs>span": "768x1024",
     "overprint: .tile>b": "360x640=3 390x844=3",
     "sideways: aside.rail": "1280x720 1366x650 1440x900 1920x1080",
-    "sideways: div.stage-body": "1180x820 360x640 390x844",
-    "sideways: outside: p.hint": "1180x820 360x640 390x844",
-    "sideways: outside: table.numbers-table": "1180x820 360x640 390x844",
     "unnamed: .crumbs>a": "1024x768 1180x820 1280x720 1366x650 1440x900 1920x1080 768x1024 844x390",
     "unnamed: .crumbs>span": "1024x768 1180x820 1280x720 1366x650 844x390",
     "unnamed: .phone-top>b": "360x640 390x844"
