@@ -222,7 +222,8 @@ code {
   font-size: 11.5px;
   letter-spacing: 0;
 }
-pre {
+/* The page's own box, never one in a film: a scene keeps its own colours. */
+pre:not(:where(.__remotion-player *)) {
   max-height: 480px;
   overflow: auto;
   margin: 0 0 14px;
@@ -1569,6 +1570,12 @@ progress::-webkit-progress-value {
   gap: 1px;
   min-width: 0;
   color: var(--fg);
+}
+.event-platforms {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 6px;
+  vertical-align: middle;
 }
 .event-text small,
 .event time {
@@ -3682,6 +3689,10 @@ input[type="range"] {
   margin-bottom: 12px;
   overflow-x: auto;
 }
+/* As wide as its hint, in the size of its own letters. */
+.topic-library > .toolbar > input {
+  flex: 0 1 20em;
+}
 .topic-filters {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -3691,6 +3702,7 @@ input[type="range"] {
 }
 .topic-filters label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
   color: var(--fg-3);
