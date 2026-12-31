@@ -42,18 +42,18 @@ A colour never speaks alone: a word or an icon says the same.
 
 ## 2. Parts: use these, don't build another
 
-| Need                               | Part                                                                                                               |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Title of a page with its buttons   | `PageHead` (`ui.tsx`)                                                                                              |
-| A form or a task in a box          | `Sheet` (`sheet.tsx`): head and buttons stay, the content scrolls                                                  |
-| Why a form was refused             | `Problems` for the Studio's answer, `Refusal` for the form's own (`refusal.tsx`): they do all that L8 asks         |
-| A yes or no before something final | `useUi().confirm` (`ui.tsx`)                                                                                       |
-| A few choices in sight             | `Segmented` (`ui.tsx`)                                                                                             |
-| Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that  |
-| The calendar: a list, or a week    | `useFit` (`calendar-room.ts`) says which one has the room; the list is `DayList` (`phone-calendar.tsx`)            |
-| Loading, empty, error              | `QueryState` (`status.tsx`), `Skeleton` (`skeleton.tsx`), `EmptyState` (`ui.tsx`)                                  |
-| A platform                         | `PlatformIcon` (`platform-icon.tsx`)                                                                               |
-| Phone or not                       | `usePhone()` (`phone.ts`) for other markup; `phone/*.css` for other looks. Nothing else asks whether it is a phone |
+| Need                               | Part                                                                                                                                         |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Title of a page with its buttons   | `PageHead` (`ui.tsx`)                                                                                                                        |
+| A form or a task in a box          | `Sheet` (`sheet.tsx`): head and buttons stay, the content scrolls                                                                            |
+| Why a form was refused             | `Problems` for the Studio's answer, `Refusal` for the form's own (`refusal.tsx`): they do all that L8 asks                                   |
+| A yes or no before something final | `useUi().confirm` (`ui.tsx`)                                                                                                                 |
+| A few choices in sight             | `Segmented` (`ui.tsx`)                                                                                                                       |
+| Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that                            |
+| The calendar: a list, or a week    | `useFit` (`calendar-room.ts`) says which one has the room; the list is `DayList` (`phone-calendar.tsx`)                                      |
+| Loading, empty, error              | `QueryState` (`status.tsx`), `Skeleton` (`skeleton.tsx`), `EmptyState` (`ui.tsx`)                                                            |
+| A platform                         | `PlatformIcon` (`platform-icon.tsx`)                                                                                                         |
+| Phone or not                       | `usePhone()` (`phone.ts`) for other markup; `phone/*.css` or `@media (--phone)` for other looks. `phone-media.ts` alone says what a phone is |
 
 The files are in [apps/studio/src/web](../apps/studio/src/web). A part that does not fit is repaired in its own file, so that every page gets the repair. No copy with a small difference.
 
@@ -103,8 +103,9 @@ stay on one line. A picture has a size of its own in every layout. Things that b
 
 **L13. A message never covers what is needed next:** the title, the Close or the main button of an open form. A dialog leaves the messages their room (`--messages`), and shows the newest only. (53) _Finding: covered_
 
-**L14. The phone layout is for a phone, however it is held.** Turning it keeps the layout, the place on the page and the typed text. A loading
-page has the shape of the page that comes. (11, 49) _By eye and by a test_
+**L14. The phone layout is for a phone, however it is held.** Turning it keeps the layout, the place on the page and the typed text. On its side
+(`phone/sideways.css`) bars take 45 px at most, and what stood above each other stands side by side. A loading page has the shape of the page that
+comes: a part with other markup on a phone has another shape there too (`skeleton.tsx`). (11, 49) _By a test (`--turn`, `--loading`); the shape by eye_
 
 **L15. Both themes, always.** Look at each new page in dark and light. (30) _CSS: colour; the rest by eye_
 
@@ -115,8 +116,8 @@ overprint, with reduced motion on_
 
 ## 4. The sizes and the hard content
 
-**Windows:** 360 × 640, 390 × 844, 844 × 390, 768 × 1024, 1024 × 768, 1180 × 820, 1280 × 720, 1366 × 650, 1440 × 900, 1920 × 1080.
-Two window widths may appear in CSS: 768 (phone or not) and 1280. Everything else asks its own room with `@container`.
+**Windows:** 360 × 640, 390 × 844, 844 × 390, 667 × 375, 844 × 390 with a mouse (`844x390@mouse`), 768 × 1024, 1024 × 768, 1180 × 820, 1280 × 720, 1366 × 650, 1440 × 900, 1920 × 1080.
+CSS asks for a window by its name, from `phone-media.ts`: `(--phone)`, `(--computer)`, `(--folds)` (768 to 1280) and `(--sideways)`. Everything else asks its own room with `@container`.
 
 **Content** that every page must survive, all at once:
 

@@ -72,6 +72,8 @@ export function useKeyboardRoom(): void {
   }, []);
 }
 
+const TURN_MS = 400;
+
 /**
  * Turning a phone makes every line longer or shorter, so the same distance
  * from the top is another place. This keeps what was at the top of each part
@@ -82,14 +84,16 @@ export function useSamePlace(): void {
     /** Per part: what stands at its top, and how much of it is above that. */
     const places = new Map<Element, { at: Element; above: number }>();
     let width = window.innerWidth;
+    /** While it turns, the frame, its sides and what measures itself come one after the other. */
+    let turning = 0;
     /** Just under the top edge, or under a bar that stays there. */
     const edge = (part: Element) => part.getBoundingClientRect().top + 72;
     const scrolled = ({ target: part }: Event) => {
       if (!(part instanceof Element) || !isPhone()) return;
-      // A turn scrolls too, before it says so.
-      if (window.innerWidth !== width) return;
+      // A turn scrolls too, also before it says so.
+      if (turning || window.innerWidth !== width) return;
       const { left, width: wide } = part.getBoundingClientRect();
-      const at = document.elementFromPoint(left + wide / 2, edge(part));
+      const at = document.elementFromPoint(left + wide / 4, edge(part));
       if (part.scrollTop === 0 || !at || at === part || !part.contains(at))
         return void places.delete(part);
       const { top, height } = at.getBoundingClientRect();
@@ -107,12 +111,14 @@ export function useSamePlace(): void {
     };
     const resized = () => {
       if (window.innerWidth === width) return;
-      if (isPhone()) back();
-      // Once more, when what measures itself has done so.
-      requestAnimationFrame(() => {
+      width = window.innerWidth;
+      cancelAnimationFrame(turning);
+      const end = performance.now() + TURN_MS;
+      const hold = () => {
         if (isPhone()) back();
-        width = window.innerWidth;
-      });
+        turning = performance.now() < end ? requestAnimationFrame(hold) : 0;
+      };
+      hold();
     };
     document.addEventListener("scroll", scrolled, {
       capture: true,
@@ -122,6 +128,7 @@ export function useSamePlace(): void {
     return () => {
       document.removeEventListener("scroll", scrolled, { capture: true });
       window.removeEventListener("resize", resized);
+      cancelAnimationFrame(turning);
     };
   }, []);
 }

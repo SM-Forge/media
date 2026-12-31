@@ -197,9 +197,11 @@ there(
     // What is at the top before the turn; its first line may be above it.
     const top = (part: string) => `(() => {
       window.part = document.querySelector("${part}");
+      // An iPhone does not keep the place by itself, as Chrome would.
+      part.style.overflowAnchor = "none";
       part.scrollTop = 420;
       const { left, top, width } = part.getBoundingClientRect();
-      window.first = document.elementFromPoint(left + width / 2, top + 72);
+      window.first = document.elementFromPoint(left + width / 4, top + 72);
     })()`;
     const same = `(() => {
       const [part, it] = [window.part, window.first].map((e) => e.getBoundingClientRect());
@@ -242,19 +244,30 @@ there(
   "a page that loads has the shape of a phone's page",
   { timeout: 60_000 },
   async () => {
+    // One page of each shape in skeleton.tsx.
+    const each = [
+      ..."/inbox /videos /calendar /topics /activity /channels /settings".split(
+        " ",
+      ),
+      ...["/library?kind=font", "/voices", "/voices/blind-test", "/avatars"],
+      ...["tab=voice", "step=script", "step=preview", "/yes"].map((end) =>
+        pages.find((p) => p.endsWith(end))!,
+      ),
+      pages.find((p) => p.startsWith("/posts/"))!,
+    ];
     const { said, code } = await studio.look(
-      ...["--loading", "--also", pages.join(","), "--now", NOW],
+      ...["--loading", "--pages", each.join(","), "--now", NOW],
       ...["--sizes", "390x844,844x390", "--themes", "dark"],
       ...["--only", "sideways,layout,holds"],
       // As wide as the page that comes, and without a computer's panels.
       "--holds",
-      `[...document.querySelectorAll("main .skeleton")].every((e) => {
+      `!!document.querySelector("main .skeleton") && [...document.querySelectorAll("main .skeleton")].every((e) => {
         const wide = document.querySelector("main").clientWidth;
         return [...e.lastElementChild.children].some((c) => c.getBoundingClientRect().width >= wide * 0.75) &&
           ![...e.querySelectorAll(".rail:not(.sk-rail), .details")].some((c) => c.checkVisibility());
       })`,
     );
-    expect(said.match(/✓/g), said).toHaveLength(126);
+    expect(said.match(/✓/g), said).toHaveLength(each.length * 2);
     expect(code, said).toBe(0);
   },
 );

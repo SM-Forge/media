@@ -1,13 +1,13 @@
 {
   "/activity": {
-    "sideways: .main>main": "768x1024 844x390",
-    "sideways: outside: .toolbar>label": "768x1024 844x390"
+    "sideways: .main>main": "768x1024 844x390@mouse",
+    "sideways: outside: .toolbar>label": "768x1024 844x390@mouse"
   },
   "/inbox": {
-    "strip: span.title": "1024x768=5 1180x820=5 360x640=3 768x1024=5 844x390=5"
+    "strip: span.title": "1024x768=5 1180x820=5 360x640=3 768x1024=5 844x390@mouse=5"
   },
   "/more": {
-    "strip: span.title": "1024x768=5 1180x820=5 768x1024=5 844x390=5"
+    "strip: span.title": "1024x768=5 1180x820=5 768x1024=5 844x390@mouse=5"
   },
   "/videos/:id?step=publish_pack": {
     "strip: .card-body>dd": "1280x720=1-2"

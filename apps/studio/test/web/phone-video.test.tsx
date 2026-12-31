@@ -314,7 +314,8 @@ const open = async (search = "") => {
   await render(api, `/videos/${made.id}${search}`);
   await until(() => expect(bar()).toBeTruthy());
 };
-const bar = () => document.querySelector(".phone-gate");
+/** Not the grey one of a page that still loads. */
+const bar = () => document.querySelector(".phone-gate:not(.skeleton *)");
 const note = () => bar()!.querySelector("p")?.textContent;
 /** The buttons and links of the bar. */
 const choices = () =>
