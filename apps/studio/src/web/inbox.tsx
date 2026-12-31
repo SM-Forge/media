@@ -11,7 +11,7 @@ import type {
 import { STEP_KINDS, STEP_LABELS, waitsForItsHour } from "@media/schema";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useApi } from "./api.js";
 import { EventLink, sentence } from "./events.js";
 import { Icon } from "./icons.js";
@@ -47,7 +47,7 @@ const LATEST = 5;
 const QUEUED = 3;
 /** On a phone what follows must stay in reach: the rest is behind "Show all". */
 const ON_A_PHONE = 5;
-/** With more channels than this, their names no longer fit side by side. */
+/** A short list can be shown as buttons if there is room. */
 const SIDE_BY_SIDE = 4;
 
 /** What a step asks of the owner: the button, the row's word, what is there and what to do. */
@@ -703,6 +703,22 @@ function ChannelFilter({
 }) {
   const navigate = useNavigate();
   const phone = usePhone();
+  const buttons = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(false);
+  const canUseButtons =
+    !phone && channels.length >= 2 && channels.length <= SIDE_BY_SIDE;
+  useLayoutEffect(() => {
+    const row = buttons.current;
+    const head = row?.parentElement;
+    if (!row || !head) return;
+    const fit = () => setFits(row.offsetWidth <= head.clientWidth);
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    observer.observe(head);
+    return () => observer.disconnect();
+  }, [canUseButtons]);
   if (channels.length < 2) return null;
   const options = [
     ["", "All channels"] as const,
@@ -710,29 +726,39 @@ function ChannelFilter({
   ];
   const pick = (channel: string) =>
     void navigate({ to: "/inbox", search: channel ? { channel } : {} });
-  if (!phone && channels.length <= SIDE_BY_SIDE)
-    return (
-      <Segmented
-        label="Channel"
-        value={value ?? ""}
-        options={options}
-        onChange={pick}
-      />
-    );
+  const showButtons = canUseButtons && fits;
   return (
-    <select
-      className="input"
-      name="channel"
-      aria-label="Channel"
-      value={value ?? ""}
-      onChange={(e) => pick(e.target.value)}
-    >
-      {options.map(([id, name]) => (
-        <option key={id} value={id}>
-          {name}
-        </option>
-      ))}
-    </select>
+    <>
+      {canUseButtons && (
+        <div
+          ref={buttons}
+          className="inbox-channel-buttons"
+          aria-hidden={showButtons ? undefined : true}
+        >
+          <Segmented
+            label="Channel"
+            value={value ?? ""}
+            options={options}
+            onChange={pick}
+          />
+        </div>
+      )}
+      {!showButtons && (
+        <select
+          className="input"
+          name="channel"
+          aria-label="Channel"
+          value={value ?? ""}
+          onChange={(e) => pick(e.target.value)}
+        >
+          {options.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
   );
 }
 

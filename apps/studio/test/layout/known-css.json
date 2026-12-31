@@ -69,11 +69,11 @@
   "styles.css": {
     "font-size": 78,
     "z-index": 4,
-    "grid-1fr": 24,
+    "grid-1fr": 26,
     "side-panel": 10,
-    "nowrap-alone": 8,
+    "nowrap-alone": 9,
     "colour": 36,
-    "breakpoint": 10
+    "breakpoint": 9
   },
   "thumbnail.css": {
     "colour": 8,

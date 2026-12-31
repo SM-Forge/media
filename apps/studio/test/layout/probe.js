@@ -135,6 +135,16 @@ globalThis.layoutMeasure = (root = document.body) => {
     }
     return false;
   };
+  // Hit testing can round a scroll clip to a different pixel from its DOM rect.
+  // At its edge, check whether scrolling can bring the control into view.
+  const atScrollEdge = (e, top, y) => {
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      if (!scrolls(css(p).overflowY) || p.contains(top)) continue;
+      const b = rect(p);
+      if (y - b.top < 1 || b.bottom - y < 1) return true;
+    }
+    return false;
+  };
   const ellipsis = (e) =>
     css(e).textOverflow === "ellipsis" && hides(css(e).overflowX);
   const clamped = (e) => css(e).webkitLineClamp !== "none";
@@ -233,7 +243,8 @@ globalThis.layoutMeasure = (root = document.body) => {
       }
       const step = Math.min(6, r.width / 4);
       const by = over(x - step) && over(x + step) ? 10 : 0;
-      if (under(e, top)) underBar.set(e, { top, by });
+      if (under(e, top) || atScrollEdge(e, top, y))
+        underBar.set(e, { top, by });
       else add("covered", e, by, " by " + kind(top));
     }
   };
