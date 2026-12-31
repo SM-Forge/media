@@ -29,7 +29,6 @@ import {
 import { EXAMPLE_DRAWING } from "@media/scenes";
 import { ApiError, type StudioApi } from "../../src/web/api.js";
 import { NEW_CHANNEL } from "../../src/web/channel-form.js";
-import { FOLDS, PHONE } from "../../src/web/phone.js";
 import { thumbnailOutput } from "../helpers/thumbnail.js";
 import { startLab } from "../helpers/lab.js";
 import {
