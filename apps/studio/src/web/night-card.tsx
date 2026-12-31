@@ -80,63 +80,65 @@ function Row({
     <li>
       <div className="row">
         <Poster video={video} palette={channel?.palette} />
-        <span className="row-text">
-          <b>{video.title}</b>
-          <small>
-            {channel && `${channel.name} · `}
-            {finished ? (
+        <div className="night-row-content">
+          <span className="row-text">
+            <b>{video.title}</b>
+            <small>
+              {channel && `${channel.name} · `}
+              {finished ? (
+                <>
+                  {decide ? "Finished" : "Approved"}
+                  {video.durationMs !== null &&
+                    `, ${videoLength(video.durationMs)}`}
+                </>
+              ) : failed ? (
+                <span className={stopped ? undefined : "failed"}>
+                  {stopped
+                    ? `You stopped the ${name}`
+                    : `The ${name} did not work`}
+                </span>
+              ) : (
+                underWay(video)
+              )}
+            </small>
+            {failed && step.failure && !stopped && (
+              <small>{explain(step.failure, step.cause)}</small>
+            )}
+          </span>
+          <span className="actions">
+            {finished && (
               <>
-                {decide ? "Finished" : "Approved"}
-                {video.durationMs !== null &&
-                  `, ${videoLength(video.durationMs)}`}
+                <button
+                  type="button"
+                  className="btn sm"
+                  aria-expanded={playing}
+                  aria-label={`${playing ? "Close" : "Play"} ${video.title}`}
+                  onClick={() => setPlaying(!playing)}
+                >
+                  <Icon name={playing ? "x" : "play"} size={12} />
+                  {playing ? "Close" : "Play"}
+                </button>
+                {decide ? open("Check and approve", true) : open("Open", false)}
               </>
-            ) : failed ? (
-              <span className={stopped ? undefined : "failed"}>
-                {stopped
-                  ? `You stopped the ${name}`
-                  : `The ${name} did not work`}
-              </span>
-            ) : (
-              underWay(video)
             )}
-          </small>
-          {failed && step.failure && !stopped && (
-            <small>{explain(step.failure, step.cause)}</small>
-          )}
-        </span>
-        <span className="actions">
-          {finished && (
-            <>
-              <button
-                type="button"
-                className="btn sm"
-                aria-expanded={playing}
-                aria-label={`${playing ? "Close" : "Play"} ${video.title}`}
-                onClick={() => setPlaying(!playing)}
-              >
-                <Icon name={playing ? "x" : "play"} size={12} />
-                {playing ? "Close" : "Play"}
-              </button>
-              {decide ? open("Check and approve", true) : open("Open", false)}
-            </>
-          )}
-          {failed && (
-            <>
-              {open("See what happened", !!step.cause)}
-              <RetryStep
-                step={step}
-                title={video.title}
-                className={step.cause ? "btn sm" : "btn sm primary"}
-              />
-            </>
-          )}
-          {!finished &&
-            !failed &&
-            open(
-              step?.status === "waiting_owner" ? "Check it" : "Open",
-              step?.status === "waiting_owner",
+            {failed && (
+              <>
+                {open("See what happened", !!step.cause)}
+                <RetryStep
+                  step={step}
+                  title={video.title}
+                  className={step.cause ? "btn sm" : "btn sm primary"}
+                />
+              </>
             )}
-        </span>
+            {!finished &&
+              !failed &&
+              open(
+                step?.status === "waiting_owner" ? "Check it" : "Open",
+                step?.status === "waiting_owner",
+              )}
+          </span>
+        </div>
       </div>
       {playing && <Film video={video} />}
     </li>
