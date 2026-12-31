@@ -101,16 +101,6 @@
   width: auto;
   min-height: var(--hit);
 }
-.post-card:has(> img) {
-  grid-template-columns: 74px minmax(0, 1fr);
-  column-gap: 12px;
-}
-.post-card:has(> img) > :not(img) {
-  grid-column: 2;
-}
-.post-card > img {
-  grid-row: 1 / span 5;
-}
 /* Two ways on, each on one line. */
 .thumb-stage ~ .phone-gate .btn {
   flex: 1 1 auto;

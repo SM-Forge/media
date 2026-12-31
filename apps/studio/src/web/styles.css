@@ -5356,13 +5356,13 @@ input[type="range"] {
   font-size: 11px;
 }
 .cal-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
   gap: 16px;
 }
 .week {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   min-height: 460px;
   border: 1px solid var(--line);
@@ -5409,7 +5409,7 @@ input[type="range"] {
 .day > div {
   display: grid;
   gap: 6px;
-  padding: 8px;
+  padding: 8px 4px;
 }
 .post-card {
   position: relative;
@@ -5417,7 +5417,7 @@ input[type="range"] {
   justify-items: start;
   gap: 5px;
   min-width: 0;
-  padding: 8px 7px 8px 9px;
+  padding: 8px 6px 8px 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-2);
   background: var(--bg-2);
@@ -5476,18 +5476,23 @@ input[type="range"] {
 .platforms .out {
   color: var(--green);
 }
+/* calendar-room.ts says from which room on it is there. */
 .cal-side {
   position: sticky;
   top: 0;
+  flex: 0 0 320px;
+}
+[data-fit="week"] .cal-side {
+  display: none;
 }
 /* A long line wraps: it never makes the card wider than its column, which cuts it off. */
-.cal-side h3 {
+:is(.cal-side, .cal-post) h3 {
   margin: 0 0 8px;
   color: var(--fg-2);
   font-size: 12px;
   font-weight: 500;
 }
-.cal-side .downloads {
+:is(.cal-side, .cal-post) .downloads {
   margin: 0;
 }
 .cal-video {
@@ -5510,7 +5515,7 @@ input[type="range"] {
 }
 .cal-when {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
 }
 .cal-when .input {
@@ -5571,15 +5576,6 @@ input[type="range"] {
   text-align: start;
   white-space: normal;
 }
-@media (max-width: 1100px) {
-  .cal-cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .cal-side {
-    position: static;
-  }
-}
-
 /* ── Onboarding: the welcome, the tour, the checklist, the sample ── */
 .sample-banner {
   display: flex;

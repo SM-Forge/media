@@ -50,6 +50,7 @@ A colour never speaks alone: a word or an icon says the same.
 | A yes or no before something final | `useUi().confirm` (`ui.tsx`)                                                                                       |
 | A few choices in sight             | `Segmented` (`ui.tsx`)                                                                                             |
 | Panels at the sides of a page      | `useSidePanels`, `PanelButton`, `PanelOver` (`side-panels.tsx`): beside the page from 1280 px, over it below that  |
+| The calendar: a list, or a week    | `useFit` (`calendar-room.ts`) says which one has the room; the list is `DayList` (`phone-calendar.tsx`)            |
 | Loading, empty, error              | `QueryState` (`status.tsx`), `Skeleton` (`skeleton.tsx`), `EmptyState` (`ui.tsx`)                                  |
 | A platform                         | `PlatformIcon` (`platform-icon.tsx`)                                                                               |
 | Phone or not                       | `usePhone()` (`phone.ts`) for other markup; `phone/*.css` for other looks. Nothing else asks whether it is a phone |

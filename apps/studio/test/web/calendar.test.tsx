@@ -436,3 +436,131 @@ test("an error says so, and the address is checked", async () => {
   ).toEqual({ week: "2026-12-21", video: "v" });
   expect(calendarSearch({ week: "soon", platform: "tiktok" })).toEqual({});
 });
+
+// #499: what the calendar shows goes by its own room. jsdom has no layout: the test says how wide the page is.
+let room = 0;
+const width = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  "offsetWidth",
+)!;
+async function roomOf(
+  px: number,
+  run: (resize: (px: number) => Promise<void>) => Promise<void>,
+) {
+  const watching = new Set<() => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly seen: () => void) {}
+      observe() {
+        watching.add(this.seen);
+      }
+      disconnect() {
+        watching.delete(this.seen);
+      }
+    },
+  );
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.matches(".cal-page") ? room : 0;
+    },
+  });
+  room = px;
+  try {
+    await run(async (px) => {
+      room = px;
+      await act(async () => watching.forEach((seen) => seen()));
+    });
+  } finally {
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", width);
+  }
+}
+
+test("in a narrow page the week is a list: a video is planned on a day, on a free day and moved, without a drag (FR-UI-13, L9)", async () => {
+  const c = await newChannel();
+  const id = await finished(c, "Git stash");
+  const other = await finished(c, "Ctrl+A");
+  const monday = addDays(mondayOf(new Date()), 7);
+  const thursday = addDays(monday, 3);
+  const inList = (d: Date) =>
+    document.querySelector(`.cal-day[aria-label="${shortDay(d)}"]`);
+  await roomOf(724, async () => {
+    await render(api, "/calendar");
+    // This week begins with today, and the days before it are one press away.
+    const today = new Date();
+    await until(() => expect(inList(today)).toBeTruthy());
+    expect(document.querySelector(".week")).toBeNull();
+    const gone = (today.getDay() + 6) % 7;
+    expect(document.querySelectorAll(".cal-day")).toHaveLength(7 - gone);
+    if (gone) await click(button("Earlier this week: 0 posts"));
+    expect(document.querySelectorAll(".cal-day")).toHaveLength(7);
+    expect(dialog(), "no panel, and no dialog yet").toBeNull();
+
+    await click(button("Next week"));
+    await until(() => expect(inList(thursday)).toBeTruthy());
+    expect(document.querySelectorAll(".cal-day")).toHaveLength(7);
+    await click(button(`Plan a video on ${shortDay(thursday)}`));
+    await click(
+      [...dialog()!.querySelectorAll("button")].find((b) =>
+        b.textContent!.includes("Git stash"),
+      ),
+    );
+    await until(() => expect(button("Plan it")).toBeTruthy());
+    expect(labelled("Day").value).toBe(dayOf(thursday));
+    await pressReady(() => button("Plan it"));
+    // It closes, and the week stays.
+    await until(() => expect(dialog()).toBeNull());
+    await until(() =>
+      expect(inList(thursday)!.textContent).toContain("Git stash"),
+    );
+    expect(await posts(id)).toHaveLength(2);
+
+    // To another day: in the dialog of the post.
+    await click(inList(thursday)!.querySelector(".post-card"));
+    await until(() => expect(labelled("Day")).toBeTruthy());
+    expect(dialog()!.textContent).toContain("Git stash");
+    await type(labelled("Day"), dayOf(monday));
+    await pressReady(() => button("Move it"));
+    await until(() =>
+      expect(inList(monday)!.textContent).toContain("Git stash"),
+    );
+    expect(dialog()).toBeNull();
+
+    await pressReady(() => button("Plan Ctrl+A on the next free day"));
+    await until(async () => expect(await posts(other)).toHaveLength(2));
+    expect(dialog()).toBeNull();
+  });
+});
+
+test("the chosen post is a dialog while seven days have no room beside it, and stays open when the width changes", async () => {
+  const c = await newChannel();
+  const id = await finished(c, "Git stash");
+  const at = new Date(`${dayOf(addDays(mondayOf(new Date()), 7))}T18:30`);
+  await plan(id, ["instagram"], at);
+  await roomOf(900, async (resize) => {
+    await render(api, `/calendar?week=${dayOf(at)}`);
+    await until(() => expect(day(at)?.textContent).toContain("Git stash"));
+    expect(side()).toBeNull();
+    expect(dialog()).toBeNull();
+    // Dragged, as on a computer, no dialog opens over the week.
+    const friday = addDays(at, 4);
+    await dragTo(document.querySelector(".post-card")!, day(friday));
+    await until(() => expect(day(friday).textContent).toContain("Git stash"));
+    expect(dialog()).toBeNull();
+
+    await click(document.querySelector(".post-card"));
+    await until(() => expect(dialog()?.textContent).toContain("Git stash"));
+    await resize(899);
+    expect(document.querySelector(".week")).toBeNull();
+    expect(dialog()?.textContent).toContain("Git stash");
+    await resize(1236);
+    expect(day(friday)).toBeTruthy();
+    expect(dialog()).toBeNull();
+    expect(side().textContent).toContain("Git stash");
+    await resize(1235);
+    await click(button("Close"));
+    await until(() => expect(dialog()).toBeNull());
+    expect(location()).not.toContain("video=");
+  });
+});

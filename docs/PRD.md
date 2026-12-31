@@ -659,6 +659,12 @@ closely, except where this file says otherwise.
     covers the step's buttons too: nobody approves what they cannot see. The
     step's mode is in the Details panel. From 1280 px the panels stand beside
     the page, and stay as the owner left them.
+  - The calendar goes by its own room (owner decision, 2026-12-31). Under 900 px
+    the week is the phone's list by day, from today on, with the days before it
+    behind a button; from 900 px on it has its seven days side by side. The
+    chosen post opens as a dialog, and stands beside the week where that leaves
+    the seven days their 900 px. What is dragged onto a day there is planned
+    in the list with the day's own button, or moved in the post's dialog.
   - Nothing scrolls the page sideways, nothing is cut, covered or printed over
     something else, and a dialog keeps its title, its Close and its buttons in
     sight.
