@@ -8,6 +8,9 @@
 # at /sounds, and `claude`, which the server installs into a volume at
 # /opt/claude from the lock the image holds (see test/smoke/README.md).
 # Multi-arch bases pinned by digest (Renovate bumps them).
+# The image gets its name only when all checks on main passed. If that run failed,
+# the runs after it that change only the Studio make none, and a release refuses
+# ("Missing image"): run the failed part again, or change something here.
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 WORKDIR /app
 COPY . .
