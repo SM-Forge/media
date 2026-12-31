@@ -20,7 +20,7 @@ The rules are in [docs/DESIGN.md](../../../docs/DESIGN.md). Read part 1 and 2 on
 - `minmax(0, 1fr)`, `min-width: 0`, `flex-wrap: wrap`, `overflow-wrap: anywhere`: the four that prevent most faults.
 - Text beside a button: `flex: 1 1 240px` on the text.
 - A side panel: only inside `@container (width >= …)`, and with a button that opens it when folded.
-- A long title: two lines with `-webkit-line-clamp: 2`, and `title`.
+- A long title: the class `two-lines`, and `title` with all of it.
 - Tokens only. Sizes only from the scale.
 - Never repair a fault with `overflow: hidden`: it hides the fault and what is in it.
 

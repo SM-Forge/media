@@ -25,6 +25,8 @@
   grid-area: 1 / 2;
   font-size: 15px;
   line-height: 20px;
+  /* The step has the second line of the bar. */
+  -webkit-line-clamp: 1;
 }
 .phone-step {
   grid-area: 2 / 2;

@@ -272,7 +272,9 @@ function Wizard() {
                   {references.map((r) => (
                     <li key={r.assetId}>
                       <Icon name="film" size={12} />
-                      <span>{r.name}</span>
+                      <span className="two-lines" title={r.name}>
+                        {r.name}
+                      </span>
                       <button
                         type="button"
                         aria-label={`Remove ${r.name}`}

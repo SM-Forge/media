@@ -282,6 +282,11 @@ function Designer({
       }),
   });
   const busy = save.isPending || approve.isPending;
+  const about = current
+    ? `v${current.version} · ${versionState(history, current)}`
+    : latest
+      ? `v${latest.version} · unsaved changes`
+      : "No avatar yet: save this one, or change it first";
   useKeys({
     "mod+s": () => {
       if (!current && !busy) save.mutate();
@@ -298,14 +303,10 @@ function Designer({
       <section className="stage" aria-labelledby="stage-title">
         <header className="stage-head">
           <div className="lab-title">
-            <h2 id="stage-title">{channel.name}</h2>
-            <small>
-              {current
-                ? `v${current.version} · ${versionState(history, current)}`
-                : latest
-                  ? `v${latest.version} · unsaved changes`
-                  : "No avatar yet: save this one, or change it first"}
-            </small>
+            <h2 id="stage-title" title={channel.name}>
+              {channel.name}
+            </h2>
+            <small title={about}>{about}</small>
           </div>
           <div className="actions">
             {versions.length > (current ? 1 : 0) && (
@@ -468,7 +469,9 @@ function AvatarRail({ channelId }: { channelId: string }) {
                   </span>
                 )}
                 <span>
-                  <b>{c.name}</b>
+                  <b className="two-lines" title={c.name}>
+                    {c.name}
+                  </b>
                   <small>
                     {!history?.inUse
                       ? latest

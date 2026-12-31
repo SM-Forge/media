@@ -118,7 +118,7 @@ export function TopTopics({
               onClick={() => (picked?.id === t.id ? onUndo() : onPick(t))}
             >
               <b title="Score out of 100">{t.score}</b>
-              <span>{t.title}</span>
+              <span className="two-lines">{t.title}</span>
               <small>
                 {SOURCE_LABELS[t.source.type]} · {t.why}
               </small>

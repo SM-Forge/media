@@ -282,8 +282,14 @@ export function CommandPalette({
               onClick={() => run(c)}
             >
               <Icon name={c.icon} />
-              <span>{c.text}</span>
-              {c.detail && <small>{c.detail}</small>}
+              <span className="two-lines" title={c.text}>
+                {c.text}
+              </span>
+              {c.detail && (
+                <small className="two-lines" title={c.detail}>
+                  {c.detail}
+                </small>
+              )}
             </div>
           </div>
         ))}

@@ -127,9 +127,6 @@
 .samples .row > .row-text {
   flex-basis: calc(100% - 60px);
 }
-.row-text b {
-  white-space: normal;
-}
 .sample-new > .row-text {
   flex: 1 0 100%;
 }
@@ -377,9 +374,6 @@
 }
 .blind-round > .row-text {
   flex: 1 0 100%;
-}
-.blind-round .row-text b {
-  overflow-wrap: anywhere;
 }
 
 /* ── Deleting a channel ── */

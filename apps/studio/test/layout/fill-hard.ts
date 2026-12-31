@@ -34,6 +34,8 @@ import { fill } from "../phone/fill.js";
 // and a video at each step.
 
 const WORD = "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunt";
+/** As wide as a name of one word gets. */
+export const LONG_NAME = WORD.toUpperCase();
 const NAMES = [
   "Everything about terminals, shells and the tools around them",
   WORD,
@@ -59,6 +61,8 @@ export interface Hard {
   byHand: string;
   /** The page of one topic. */
   topic: string;
+  /** Where a voice with a long name is: on a channel, and in a blind test. */
+  voices: string[];
 }
 
 /** The clock of this Studio and of its pages: a Wednesday, before noon. What is
@@ -91,6 +95,39 @@ async function redate({ db }: Lab) {
           where ${column} > '2026-01-01'`,
     );
   }
+}
+
+/** Voices with long names: one that a channel speaks with, and the two of a
+    finished blind test. */
+async function nameVoices({ api, db }: Lab): Promise<string[]> {
+  const [made] = await db
+    .insert(voice)
+    .values({ name: LONG_NAME, language: "en" })
+    .returning();
+  const [version] = await db
+    .insert(voiceVersion)
+    .values({
+      ...{ voiceId: made!.id, version: 1 },
+      config: asLibraryConfig("af_heart"),
+    })
+    .returning();
+  const speaker = (await api.channels()).find((c) => c.slug === "hard-0")!;
+  await db
+    .update(channel)
+    .set({ voiceVersionId: version!.id })
+    .where(eq(channel.id, speaker.id));
+  const [test] = await db
+    .select()
+    .from(blindTest)
+    .where(isNotNull(blindTest.finishedAt));
+  await db
+    .update(blindTest)
+    .set({ entries: test!.entries.map((e) => ({ ...e, name: LONG_NAME })) })
+    .where(eq(blindTest.id, test!.id));
+  return [
+    `/channels/${speaker.id}?tab=voice`,
+    `/voices/blind-test/${test!.id}`,
+  ];
 }
 
 export async function fillHard(real: Lab): Promise<Hard> {
@@ -349,44 +386,16 @@ export async function fillHard(real: Lab): Promise<Hard> {
     })),
   );
   pages.push(`/library?kind=font&channel=${ids[1]}`);
+  const voices = await nameVoices(lab);
+  pages.push(voices[0]!);
   // The queue would go by the clock of Postgres, and nothing is made any more.
   await today(() => lab.queue.stop());
   await redate(lab);
   const [one] = await db.select().from(trendTopic).limit(1);
-  return { pages, byHand, topic: `/topics/${one!.channelId}/${one!.id}` };
-}
-
-/** As wide as a name of one word gets. */
-export const LONG_NAME = WORD.toUpperCase();
-/** Voices with long names: one that a channel speaks with, and the two of a
-    finished blind test. Their pages; the lists of all others stay as they are. */
-export async function nameVoices({ api, db }: Lab): Promise<string[]> {
-  const [made] = await db
-    .insert(voice)
-    .values({ name: LONG_NAME, language: "en" })
-    .returning();
-  const [version] = await db
-    .insert(voiceVersion)
-    .values({
-      ...{ voiceId: made!.id, version: 1 },
-      config: asLibraryConfig("af_heart"),
-    })
-    .returning();
-  const speaker = (await api.channels()).find((c) => c.slug === "hard-0")!;
-  await db
-    .update(channel)
-    .set({ voiceVersionId: version!.id })
-    .where(eq(channel.id, speaker.id));
-  const [test] = await db
-    .select()
-    .from(blindTest)
-    .where(isNotNull(blindTest.finishedAt));
-  await db
-    .update(blindTest)
-    .set({ entries: test!.entries.map((e) => ({ ...e, name: LONG_NAME })) })
-    .where(eq(blindTest.id, test!.id));
-  return [
-    `/channels/${speaker.id}?tab=voice`,
-    `/voices/blind-test/${test!.id}`,
-  ];
+  return {
+    pages,
+    byHand,
+    topic: `/topics/${one!.channelId}/${one!.id}`,
+    voices,
+  };
 }

@@ -152,9 +152,10 @@ function ChannelCard({
       <div className="channel-text">
         <h2>
           <Link
-            className="cover-link"
+            className="cover-link two-lines"
             to="/channels/$channelId"
             params={{ channelId: c.id }}
+            title={c.name}
           >
             {c.name}
           </Link>

@@ -898,8 +898,12 @@ function PostCard({
           ))}
         </span>
       </span>
-      <b>{o.title}</b>
-      <small>{channel?.name}</small>
+      <b className="two-lines" title={o.title}>
+        {o.title}
+      </b>
+      <small className="two-lines" title={channel?.name}>
+        {channel?.name}
+      </small>
       <span className={`status status-${tone}`}>{text}</span>
     </button>
   );
@@ -998,8 +1002,12 @@ function ReadyList({
                   palette={channel?.palette}
                 />
                 <button type="button" onClick={() => onPick(v)}>
-                  <b>{v.title}</b>
-                  <small>{channel?.name}</small>
+                  <b className="two-lines" title={v.title}>
+                    {v.title}
+                  </b>
+                  <small className="two-lines" title={channel?.name}>
+                    {channel?.name}
+                  </small>
                   {why(v) && <small className="wait-why">{why(v)}</small>}
                 </button>
                 <button
@@ -1244,7 +1252,9 @@ export function CalendarPage() {
             ? "1 video is ready to post"
             : `${due.length} videos are ready to post`}
         </b>
-        <span>{due.map((o) => o.title).join(" · ")}</span>
+        <span className="two-lines" title={due.map((o) => o.title).join("\n")}>
+          {due.map((o) => o.title).join(" · ")}
+        </span>
       </div>
       <button type="button" className="btn sm" onClick={() => pick(due[0]!)}>
         Start

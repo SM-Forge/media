@@ -11,7 +11,7 @@ import {
   there,
   type Lab,
 } from "../phone/browser.js";
-import { fillHard, nameVoices, NOW, LONG_NAME } from "./fill-hard.js";
+import { fillHard, LONG_NAME, NOW } from "./fill-hard.js";
 
 // #481: every page, with hard content, in the windows people have: phones, one
 // of them on its side, tablets and computers, also low ones. known.json has the
@@ -33,17 +33,44 @@ const SIZES = [
 /** `view` says nothing to the page: it gives the grid lines of its own on the list. */
 const GRID = ["/videos?view=grid", "/videos?view=grid&show=in_progress"];
 
+// #488. What no finding says: a short word of ours broken over two lines, and
+// a title that is cut and has the rest of it nowhere, or leaves the phone's
+// bar. A scene opens under a finger.
+const WORDS_HOLD = String.raw`(() => {
+  const seen = [...document.querySelectorAll("#root *")].filter(
+    (e) => e.checkVisibility() && !e.closest("[aria-hidden=true], .screen, .scene-still, svg, .sr-only, .rail-closed h1"),
+  );
+  const range = document.createRange();
+  const broken = (n) =>
+    [...n.data.matchAll(/(?<=^|[\s“"(])\p{L}{2,12}(?=$|[\s.,:;…”")])/gu)].some((m) => {
+      range.setStart(n, m.index);
+      range.setEnd(n, m.index + m[0].length);
+      return new Set([...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top / 4))).size > 1;
+    });
+  const texts = (e) => [...e.childNodes].filter((n) => n.nodeType === 3);
+  const title = (e) => getComputedStyle(e).webkitLineClamp !== "none";
+  const words = seen.every((e) => title(e) || !texts(e).some(broken));
+  const titles = seen.every(
+    // Without any room, "gone" says it.
+    (e) => !title(e) || e.clientWidth < 24 || e.scrollHeight <= e.clientHeight + 3 ||
+      e.closest("[title], summary"),
+  );
+  const bar = [...document.querySelectorAll(".phone-top > *")].every((e) => e.getBoundingClientRect().top >= 0);
+  return words && titles && bar;
+})()`;
+
 let studio: Awaited<ReturnType<typeof openStudio>>;
 let pages: string[];
 let byHand: string;
 let topic: string;
+let voices: string[];
 let lab: Lab;
 
 beforeAll(async () => {
   if (!chrome) return;
   studio = await openStudio(async (made) => {
     lab = made;
-    ({ pages, byHand, topic } = await fillHard(lab));
+    ({ pages, byHand, topic, voices } = await fillHard(lab));
   });
 }, 60_000);
 afterAll(async () => {
@@ -72,7 +99,7 @@ there(
       studio.look(
         ...what,
         ...["--now", NOW, "--themes", "dark", "--only", "sideways,layout"],
-        ...["--known", file("known.json")],
+        ...["--known", file("known.json"), "--holds", WORDS_HOLD],
         ...(process.env.LAYOUT_WRITE ? ["--write"] : []),
       );
     const all = await look(
@@ -88,7 +115,7 @@ there(
     // Every page was opened: also each one that is on the list.
     const looks = [...said.matchAll(/^[✓✗] (\/\S*) \d+x\d+ dark$/gm)];
     expect(looks).toHaveLength(
-      62 * SIZES.length + GRID.length * (SIZES.length - 2),
+      63 * SIZES.length + GRID.length * (SIZES.length - 2),
     );
     const opened = new Set(
       looks.map(([, page]) =>
@@ -200,7 +227,6 @@ there(
   "a long name stays inside its button: a voice, a saved view",
   { timeout: 60_000 },
   async () => {
-    const voices = await nameVoices(lab);
     const look = (...args: string[]) =>
       studio.look("--themes", "dark", "--now", NOW, ...args);
     const inside = (
@@ -242,6 +268,59 @@ there(
   },
 );
 
+// #488. A question, the search and a card are no page of their own.
+there(
+  "a title of one word is whole in a question and in the search, and no cover cuts a line",
+  { timeout: 60_000 },
+  async () => {
+    const look = (...args: string[]) =>
+      studio.look(
+        ...["--themes", "dark", "--now", NOW],
+        ...["--only", "sideways,outside,cut,halfline,holds", ...args],
+      );
+    const said = await Promise.all([
+      look(
+        ...["--pages", `/videos?q=${LONG_NAME}`, "--sizes", "360,768,1440"],
+        ...["--tap", ".delete-video", "--holds"],
+        `(() => {
+          const [box, title] = [document.querySelector(".confirm"), document.querySelector(".confirm h2")];
+          return title.textContent.length > 60 &&
+            title.getBoundingClientRect().right <= box.getBoundingClientRect().right - 12;
+        })()`,
+      ),
+      look(
+        ...["--pages", "/help", "--sizes", "768,1440"],
+        ...[
+          "--tap",
+          `.search-trigger,[role=combobox]:=${LONG_NAME}`,
+          "--holds",
+        ],
+        `[...document.querySelectorAll(".command-it > *")].some((e) => e.textContent.length > 50) &&
+          [...document.querySelectorAll(".command-it")].every((row) =>
+            [...row.children].every((e) => e.clientHeight <= row.clientHeight))`,
+      ),
+      look(
+        ...["--pages", "/videos", "--sizes", "390x844,844x390,1440x900"],
+        ...["--only", "holds", "--holds"],
+        // Its lines are as high as its box, so the last one is whole; and a
+        // finger, which can't hover, has each title whole.
+        `[...document.querySelectorAll(".poster-title")].every((e) => {
+          const lines = e.clientHeight / parseFloat(getComputedStyle(e).lineHeight);
+          return Math.abs(lines - Math.round(lines)) < 0.15;
+        }) && (!matchMedia("(any-pointer: coarse)").matches ||
+          [...document.querySelectorAll(".vtitle a, .vcard .cover-link")].every((e) => e.scrollHeight <= e.clientHeight + 3))`,
+      ),
+    ]);
+    const all = said.map((s) => s.said).join("\n");
+    expect(all.match(/✓/g), all).toHaveLength(8);
+    expect(
+      said.map((s) => s.code),
+      all,
+    ).toEqual([0, 0, 0]);
+  },
+);
+
+// #487. These tests change the channels: they come last.
 async function inboxHolds(sizes: string, holds: string) {
   const { said, code } = await studio.look(
     "--pages",
@@ -424,7 +503,7 @@ test.runIf(process.env.LAYOUT_HOLD)(
     const args = [...studio.args, "--now", NOW];
     writeFileSync(
       hold,
-      JSON.stringify({ args, pages, byHand, topic }, null, 2),
+      JSON.stringify({ args, pages, byHand, topic, voices }, null, 2),
     );
     while (existsSync(hold)) await new Promise((r) => setTimeout(r, 500));
   },
