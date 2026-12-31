@@ -375,14 +375,17 @@ code {
 }
 .sidebar-foot {
   display: flex;
-  position: sticky;
-  bottom: 0;
   flex: none;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px 12px;
   border-top: 1px solid var(--line);
+}
+/* The setup popover needs to sit above the page's own controls. */
+.sidebar-foot:not(:has(> .overlay)) {
+  position: sticky;
+  bottom: 0;
 }
 .auto-row {
   display: flex;

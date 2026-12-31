@@ -354,8 +354,10 @@ there(
       };
       const withSetup = await both();
       setup.click();
-      await new Promise(requestAnimationFrame);
-      document.querySelector(".setup-pop .modal-foot button")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const hide = document.querySelector(".setup-pop .modal-foot button");
+      if (!hide || !inSight(hide)) return false;
+      hide.click();
       await new Promise((resolve) => setTimeout(resolve, 120));
       const withoutSetup = !side.querySelector(".setup-widget") && await both();
       document.querySelector(".toast button")?.click();
